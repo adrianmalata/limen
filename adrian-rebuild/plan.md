@@ -198,7 +198,8 @@ R-046 jest ready, najpóźniej 16:30) i D-142 (arkusz wariantów R-046 według r
 manual koordynatora i budżety tokenów); R-046 i R-114 ready do nocy. Przebieg weekendowy 28/29.11 (do 8:30) ruszył
 o 15:32 od `5ced72c`; R-046 zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu
 i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego; R-113 zamknięty (prune przenosi folder,
-którego statusu Git nie odczyta; recenzja PASS w trzech rundach, bramka 1589/1589). -->
+którego statusu Git nie odczyta; recenzja PASS w trzech rundach, bramka 1589/1589). Przebieg skończył się o 17:17
+z powodem `no-ticket`: w etapie 4 zostały R-046 (czeka na odpowiedź Adriana na Q-105) i R-114 (po R-046). -->
 
 
 
@@ -6509,3 +6510,17 @@ Weekend run of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 15:32:54
   G1 (Decision 5, the last round: the test reads the message from `worktreeChanges` instead of copying its wording);
   round 3 PASS, its `outcome.md` note fixed by the main session. The main session's gates 1589/1589 (356.0 s, 399.5 s,
   450.2 s), `fails-before.mjs` exit 0 after each. For gate 5.4: R-113's Open points 2–4.
+- End of run 1 (about 17:17, long before 08:30): no `night` ticket of stage 4 can start (R-046 `blocked` on Q-105,
+  R-114 after R-046), so the run ends with the reason `no-ticket` (`.night/status.json`). One commit of a ticket,
+  `R-113:` (`62d714a`), pushed; no test failed in any gate of the main session (three gates and their
+  `fails-before.mjs` runs, all exit 0); no review reply was rejected; no command was denied. By D-137 (3) no run
+  `--until 19:30` follows, since no `night` ticket can start.
+- Stage 4 now: 19 of its 21 tickets `done` (R-038–R-045, R-047, R-104–R-113); left R-046 (`blocked`, Q-105) and R-114
+  (`ready`, after R-046). The gate grew from 1588 tests at `28b0b86` to 1589.
+- For Adrian on Sunday (by day, after his return): Q-105 in `.night/questions.md` (which role keeps the ticket contract
+  and the picture front-matter lines; recommended: the worker keeps both, `templates/modules/picture/coordinator.md`
+  goes with `git rm`), and R-046's night default (`ticket.md` → `## Decisions`: `src/job/group-packet.ts` reads
+  `templates/group-member.md` through the one strip function). With his answer the day session moves it into R-046's
+  `ticket.md`, R-046 is `ready` again, and it starts from a clean tree with a fresh `rebuild-implementer` (nothing was
+  implemented); then R-114, then the close of stage 4 and gate 5.4 (the draft summary above; add R-113's Open points
+  2–4).
