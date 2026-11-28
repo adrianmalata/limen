@@ -199,7 +199,8 @@ manual koordynatora i budżety tokenów); R-046 i R-114 ready do nocy. Przebieg 
 o 15:32 od `5ced72c`; R-046 zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu
 i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego; R-113 zamknięty (prune przenosi folder,
 którego statusu Git nie odczyta; recenzja PASS w trzech rundach, bramka 1589/1589). Przebieg skończył się o 17:17
-z powodem `no-ticket`: w etapie 4 zostały R-046 (czeka na odpowiedź Adriana na Q-105) i R-114 (po R-046). -->
+z powodem `no-ticket`: w etapie 4 zostały R-046 (czeka na odpowiedź Adriana na Q-105) i R-114 (po R-046). D-143:
+odpowiedź Adriana na Q-105 (oba bloki zostają u workera) i zgoda na restart nocy; R-046 znowu ready. -->
 
 
 
@@ -1709,6 +1710,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   that ticket; V-11 (a) R-046 splits: part 1 (M) keeps the ID, and R-114 (stage 4, M, `pair`, `night`, after R-046)
   rewrites the coordinator manual and sets the budgets (M-13), so R-086 depends on it too. Both keep the mode `pair`
   with `Run` `night`, and `rebuild-implementer` implements them. Check: both tickets' `ticket.md` → `## Decisions`.
+- 2026-11-28 D-143 (Adrian, about 16:30, before he went offline: "rekomendacja, zgoda na restart, decyzja domyślna
+  ok"; Q-105 of the weekend run, relayed in the conversation once the sources were searched): (1) Q-105 → option 1:
+  the worker keeps the ticket contract and the picture front matter; `## Ticket contract` leaves
+  `templates/coordinator.md`, and `templates/modules/picture/coordinator.md` is removed with `git rm` (R-046 `## Change`,
+  D-089). (2) R-046's night default (`src/job/group-packet.ts` reads `templates/group-member.md` through the one strip
+  function) stands. (3) His consent to a new start of the runner (D-024): once the run that held the lock ends, the
+  session records (1) and (2), sets R-046 `ready`, runs D-024's preflight and starts `night.mjs --until 08:30`; at that
+  run's end, `--until 19:30` on Sunday when a stage-4 `night` ticket can still start (D-137 (3)). Kept in the session's
+  memory while the lock was held (D-102 (1)). Check: R-046 `ticket.md` → `## Decisions`; `## State`.
 
 ### Gate 2 §2, copied
 
@@ -2128,7 +2138,7 @@ Columns:
 | R-043 | Just-in-time reminders arrive in the triggering tool result | 4 | A-041, H-12 | R-039 | M | delegated | night | — | pi | 4.5 | done |
 | R-044 | Module switches; hooks load by role and module | 4 | G1.10, G1.1, G1.2, G1.9, A-082, A-040, D-122, D-124 | R-015, R-039, R-040 | M | delegated | night | yes | pi | 4.7, 4.9 | done |
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
-| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | blocked |
+| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | ready |
 | R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | ready |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
@@ -6524,3 +6534,9 @@ Weekend run of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 15:32:54
   `ticket.md`, R-046 is `ready` again, and it starts from a clean tree with a fresh `rebuild-implementer` (nothing was
   implemented); then R-114, then the close of stage 4 and gate 5.4 (the draft summary above; add R-113's Open points
   2–4).
+
+`limen-rebuild-45`, after weekend run 1 (2026-11-28, by day, Adrian offline): the runner's end woke the session at
+17:17 (`status.json`: `no-ticket`, modified 17:16:41; run 1 ended with exit 0 at 17:17:00; the lock released); R-113
+`done` (`62d714a`), R-046 `blocked` on Q-105, R-114 waiting. Adrian had answered Q-105 in the conversation at about
+16:30, while the lock was held (D-102 (1)), so the answer waited in the session's memory: → D-143 (R-046 `ticket.md`
+→ `## Decisions` and `## Change`, Q-105 resolved, R-046 `ready`); his consent to the restart is in D-143 (3).

@@ -4,7 +4,8 @@ część dla jobów), rama możliwości i kotwica w formie reguła-powód, trzy 
 i komunikatu, oraz nowy test skanów `test/templates.test.ts`. Przepisanie manuala koordynatora i budżety należą do
 R-114. Stan: napisany 28.11 przy `e7784e9` z inwentarza i odpowiedzi Adriana na arkusz wariantów; w przebiegu
 weekendowym zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu i linie modułu
-picture), z domyślną nocną decyzją o czytniku `src/job/group-packet.ts`. -->
+picture), z domyślną nocną decyzją o czytniku `src/job/group-packet.ts`; odpowiedź Adriana (D-143): oba bloki zostają
+u workera, a decyzja domyślna stoi; znowu ready. -->
 
 # R-046 Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts)
 
@@ -56,6 +57,8 @@ Paths: `src/runtime/context-message.ts`, `hook/communication.ts`, `templates/cap
 `templates/keeper.md`, `templates/coordinator.md`, `templates/group-member.md`, `templates/modules/**`, the new
 `test/templates.test.ts`, the tests of fact 3 and their references, `docs/setup.md`, `CONTRIBUTING.md`, and by the night
 default of 2026-11-28 (`## Decisions`) `src/job/group-packet.ts` with the new `test/job/group-packet.test.ts`.
+By D-143 (Q-105) `templates/modules/picture/coordinator.md` is removed with `git rm`, and `## Ticket contract` leaves
+`templates/coordinator.md`: the worker keeps both blocks.
 `templates/manual.md` and `templates/styleguide.md` do not change (R-114; the styleguide is a project template).
 
 1. Source comments (V-1 (a), V-2 (a)): every section of the package texts of the paths above, and every file with no
@@ -168,3 +171,8 @@ gets R-110's notice once per changed part at its next session; `noticedPaths` re
   (`templates/modules/picture/worker.md` = `templates/modules/picture/coordinator.md`), which Change 8 bans twice across
   the files. Asked as Q-105 in `.night/questions.md` (recommended: the worker keeps both, and
   `templates/modules/picture/coordinator.md` is removed with `git rm`, named in `## Change`). Open until Adrian answers.
+- 2026-11-28 (Adrian, about 16:30: "rekomendacja, zgoda na restart, decyzja domyślna ok"; D-143): Q-105 → option 1:
+  the worker keeps the ticket contract and the picture front matter; `## Ticket contract` leaves
+  `templates/coordinator.md`, and `templates/modules/picture/coordinator.md` is removed with `git rm` (named in
+  `## Change`, D-089). The night default above (`src/job/group-packet.ts` reads `templates/group-member.md` through the
+  one strip function) is confirmed. A fresh `rebuild-implementer` starts from the clean tree (nothing was implemented).
