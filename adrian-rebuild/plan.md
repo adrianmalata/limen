@@ -2138,7 +2138,7 @@ Columns:
 | R-043 | Just-in-time reminders arrive in the triggering tool result | 4 | A-041, H-12 | R-039 | M | delegated | night | — | pi | 4.5 | done |
 | R-044 | Module switches; hooks load by role and module | 4 | G1.10, G1.1, G1.2, G1.9, A-082, A-040, D-122, D-124 | R-015, R-039, R-040 | M | delegated | night | yes | pi | 4.7, 4.9 | done |
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
-| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | ready |
+| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | active |
 | R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | ready |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
@@ -6551,3 +6551,9 @@ context of `limen-rebuild-45` 34 %.
   with `no-ticket`.
 - At its end: a push, `## State`, `.night/status.json`; `--until 19:30` on Sunday only when a stage-4 `night` ticket can
   still start (D-137 (3)); then a handover by D-047 to `limen-rebuild-46`.
+
+Weekend run 2 of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 17:19:38, from `ab8fb34`, the tree clean):
+- R-046 `active` at `ab8fb34` (protocol step 2): `git diff --stat e7784e9 HEAD` over every path of its `## Change`, the
+  tests of its fact 3 and `role-context.mjs` is empty, so its facts' places hold and its grep criteria give the results
+  of run 1 (AC-5–AC-10 and AC-12 match, AC-11 matches, AC-13 does not). A fresh `rebuild-implementer` implements it
+  from the clean tree (D-143), by protocol steps 3–7.
