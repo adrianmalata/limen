@@ -196,7 +196,8 @@ A-093, nowy ticket R-113: prune archiwizuje niezarejestrowany folder, którego s
 nocne zatwierdzone (D-140), definicja implementera uruchamia bramkę z `--out`; D-141 (przebieg weekendowy rusza, gdy
 R-046 jest ready, najpóźniej 16:30) i D-142 (arkusz wariantów R-046 według rekomendacji; podział na R-046 i nowy R-114:
 manual koordynatora i budżety tokenów); R-046 i R-114 ready do nocy. Przebieg weekendowy 28/29.11 (do 8:30) ruszył
-o 15:32 od `5ced72c`; R-046 jest aktywny, implementuje go `rebuild-implementer`. -->
+o 15:32 od `5ced72c`; R-046 zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu
+i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego, następny jest R-113. -->
 
 
 
@@ -2125,7 +2126,7 @@ Columns:
 | R-043 | Just-in-time reminders arrive in the triggering tool result | 4 | A-041, H-12 | R-039 | M | delegated | night | — | pi | 4.5 | done |
 | R-044 | Module switches; hooks load by role and module | 4 | G1.10, G1.1, G1.2, G1.9, A-082, A-040, D-122, D-124 | R-015, R-039, R-040 | M | delegated | night | yes | pi | 4.7, 4.9 | done |
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
-| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | active |
+| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | blocked |
 | R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | ready |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
@@ -6490,3 +6491,11 @@ Weekend run of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 15:32:54
   e7784e9 HEAD` names only its own `ticket.md`, R-114's and `plan.md`), so its facts' places hold; every grep criterion
   run at `HEAD` gives the result before the change (AC-5–AC-10 and AC-12 match, AC-11 matches, AC-13 does not).
   `rebuild-implementer` implements it (D-142), by protocol steps 3–7.
+- R-046 `blocked` (Q-105): `snapshot --git` at `35505fb`; the implementer replied `BLOCKED` before its first edit
+  (`compare --git` → exit 0, the tree clean): Change 8 bans a sentence twice across the files, and the ticket contract
+  (`templates/worker.md:11-14` = `templates/coordinator.md:9-12`) and the picture front-matter lines
+  (`templates/modules/picture/worker.md` = `…/coordinator.md`) stand in two roles each; which role keeps them is role
+  text that A-085 ("in the role that acts on it") and D-142 leave open, so Q-105 in `.night/questions.md` (the four
+  sources searched; recommended: the worker keeps both, the group team's picture file goes with `git rm`). One night
+  default in its `ticket.md` → `## Decisions` (D-054 (2) (b)): `src/job/group-packet.ts` reads `templates/group-member.md`
+  through the one strip function, with a new `test/job/group-packet.test.ts`. R-114 waits for R-046; R-113 is next.

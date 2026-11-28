@@ -2,7 +2,9 @@
 (komentarz źródła w każdej sekcji, usuwany przy wstrzyknięciu; słownik terminów tylko z terminami danej roli; wspólna
 część dla jobów), rama możliwości i kotwica w formie reguła-powód, trzy rejestry, pliki ról i modułów, słowa znacznika
 i komunikatu, oraz nowy test skanów `test/templates.test.ts`. Przepisanie manuala koordynatora i budżety należą do
-R-114. Stan: napisany 28.11 przy `e7784e9` z inwentarza i odpowiedzi Adriana na arkusz wariantów; ready do nocy. -->
+R-114. Stan: napisany 28.11 przy `e7784e9` z inwentarza i odpowiedzi Adriana na arkusz wariantów; w przebiegu
+weekendowym zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu i linie modułu
+picture), z domyślną nocną decyzją o czytniku `src/job/group-packet.ts`. -->
 
 # R-046 Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts)
 
@@ -52,7 +54,8 @@ Paths: `src/runtime/context-message.ts`, `hook/communication.ts`, `templates/cap
 (with the new `templates/registers/glossary.md` and `templates/registers/job.md`), `templates/worker.md`,
 `templates/reviewer.md`, `templates/judge.md`, `templates/researcher.md`, `templates/quality.md`,
 `templates/keeper.md`, `templates/coordinator.md`, `templates/group-member.md`, `templates/modules/**`, the new
-`test/templates.test.ts`, the tests of fact 3 and their references, `docs/setup.md`, `CONTRIBUTING.md`.
+`test/templates.test.ts`, the tests of fact 3 and their references, `docs/setup.md`, `CONTRIBUTING.md`, and by the night
+default of 2026-11-28 (`## Decisions`) `src/job/group-packet.ts` with the new `test/job/group-packet.test.ts`.
 `templates/manual.md` and `templates/styleguide.md` do not change (R-114; the styleguide is a project template).
 
 1. Source comments (V-1 (a), V-2 (a)): every section of the package texts of the paths above, and every file with no
@@ -154,3 +157,14 @@ gets R-110's notice once per changed part at its next session; `noticedPaths` re
 - 2026-11-28 (the main session, from the sources, not asked): the settled items of the inventory's section 7 (a); the
   new parts live under `templates/registers/`, which `role-context.mjs` does not take as roles (fact 4); the old
   notice words stay readable for one release (Change 7), since a changed word would notice every path again.
+- 2026-11-28 night default, for Adrian to confirm in the morning (D-054 (2) (b); the weekend run, from the
+  implementer's `BLOCKED` reply, its Open point 1): `src/job/group-packet.ts:10-20` reads `templates/group-member.md`
+  raw into every group member's task (`src/job/spawning.ts:636`) and each round's text, so Change 1's source comments
+  would reach those tasks against Change 1's "no message, cue or reminder holds `<!--`". The change adds
+  `src/job/group-packet.ts`, which reads the template through the one strip function (T-25 (1)), and its test
+  `test/job/group-packet.test.ts` (T-29 (1)) to the paths of `## Change`.
+- 2026-11-28 `BLOCKED` (the weekend run, before any edit; `review-guard.mjs compare --git` → exit 0): which role keeps
+  the ticket contract (`templates/worker.md:11-14` = `templates/coordinator.md:9-12`) and the picture front-matter lines
+  (`templates/modules/picture/worker.md` = `templates/modules/picture/coordinator.md`), which Change 8 bans twice across
+  the files. Asked as Q-105 in `.night/questions.md` (recommended: the worker keeps both, and
+  `templates/modules/picture/coordinator.md` is removed with `git rm`, named in `## Change`). Open until Adrian answers.
