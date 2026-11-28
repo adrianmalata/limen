@@ -6540,3 +6540,14 @@ Weekend run of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 15:32:54
 `done` (`62d714a`), R-046 `blocked` on Q-105, R-114 waiting. Adrian had answered Q-105 in the conversation at about
 16:30, while the lock was held (D-102 (1)), so the answer waited in the session's memory: → D-143 (R-046 `ticket.md`
 → `## Decisions` and `## Change`, Q-105 resolved, R-046 `ready`); his consent to the restart is in D-143 (3).
+
+Weekend run 2 of 2026-11-28/29 (D-143 (3), until 08:30). Preflight at `4a90894` (D-024): `node --test
+adrian-rebuild/tools/test-night.mjs` → exit 0 (43/43); `node --test adrian-rebuild/tools/test-handover.mjs` → exit 0
+(24/24); `night.mjs` unchanged since `356807f`; `node adrian-rebuild/tools/check.mjs` → exit 0 (2 `ready` tickets);
+`HEAD` equal to `origin/adrian-rebuild` after a fetch, clean tree; a new `claude -p` session listed
+`rebuild-implementer` and `rebuild-reviewer`; no `.night/lock`. Use at 17:19: five-hour window 32 %, weekly 45 %;
+context of `limen-rebuild-45` 34 %.
+- The queue: R-046 (a fresh `rebuild-implementer`, nothing was implemented), then R-114. If R-046 stops, the run ends
+  with `no-ticket`.
+- At its end: a push, `## State`, `.night/status.json`; `--until 19:30` on Sunday only when a stage-4 `night` ticket can
+  still start (D-137 (3)); then a handover by D-047 to `limen-rebuild-46`.
