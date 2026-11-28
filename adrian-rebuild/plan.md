@@ -203,7 +203,10 @@ z powodem `no-ticket`: w etapie 4 zostały R-046 (czeka na odpowiedź Adriana na
 odpowiedź Adriana na Q-105 (oba bloki zostają u workera) i zgoda na restart nocy; R-046 znowu ready. Drugi przebieg
 weekendowy (17:19–21:01) zamknął R-046 i R-114, więc etap 4 ma 21/21 ticketów `done`, a `## State` ma podsumowanie
 bramki 5.4; przekazanie do limen-rebuild-46: poprawka `tools/role-context.mjs`, zamknięcie etapu 4 bez tagu, bramka
-5.4 z Adrianem po jego powrocie. -->
+5.4 z Adrianem po jego powrocie. limen-rebuild-46: commit `Tools:` (narzędzie pomiaru kontekstu działa po R-110;
+recenzja PASS, PASS) i zamknięcie etapu 4 bez tagu: bramka 1613/1613 dwukrotnie, M-10 388,4 s, M-01 przy a0.3.0
+i przy zamknięciu, inwentarz i sprawdzone rozmieszczenie otwartych punktów (dwa nowe tickety naprawcze R-115 i R-116,
+dziewięć pytań); tag `a0.4.0` i bramka 5.4 (Q-106–Q-108) czekają na Adriana. -->
 
 
 
@@ -2293,6 +2296,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `.agents/limen/styleguide.md` in the reverse case (the frozen `AGENTS.md` part reads as the end of the styleguide's);
   when R-048 turns isolation on, the comparison takes the isolation the frozen message was built with, or R-048 shows
   that a parent and its continuation never differ in it.
+- R-048 (`evidence/role-context-r110/outcome.md` → Open point 1): `adrian-rebuild/tools/role-context.mjs` builds each
+  job's message with `bridgeIsolated: false`, as the reference files' test does; once R-048 turns isolation on, M-01
+  measures a job's message as its route builds it (the `AGENTS.md` part included), in the same ticket.
 - R-044, R-045 (R-040 review round 3, note 2; present at `rebuild-base`): `resolvePreamble` accepts any
   `templates/<name>.md`, so `--role manual`, `--role communication`, `--role capability` or `--role styleguide` loads a
   text that is no role as a job's preamble (`resolvePreamble` in `src/job/spawning.ts`); with R-044's role table as the one list of
@@ -6655,3 +6661,81 @@ Sunday 2026-11-29 about 20:00, logged in on his phone. The next session's acts, 
    seat steps 4.0–4.14 of `## Deployment`.
 5. For Adrian, outside the sessions' reach: nothing open.
 The handover after it is `limen-rebuild-47`.
+
+`limen-rebuild-46` (2026-11-28, by day, Adrian away until Sunday 2026-11-29 about 20:00): `close-previous` printed
+`handover: closed tmux session limen-rebuild-45` and `handover: stopped claude 3819723 (claude --remote-control Limen
+rebuild 45 …)` and exited 0; the takeover push was skipped as redundant, the terminal being active; context 7 % at the
+start; `HEAD` = `origin/adrian-rebuild` = `946451b`, the tree clean.
+- The `Tools:` fix of the gate 5.4 summary (`d72dff9`, `evidence/role-context-r110/`): `role-context.mjs` takes
+  `resolvePreamble` from the first module of the ref that exports it (`src/runtime/roles.ts` from R-110 on, else
+  `src/job/spawning.ts`), builds each job's audience with `bridgeIsolated: false` as the reference files' test does,
+  and keeps a hook's handlers per event in their order, measuring the cue from the communication hook's first
+  `before_agent_start` handler: since R-110 the hook has three (the cue, the change notice, the board digest), and the
+  tool's stub kept only the last, which needs a session manager, a second failure behind the import. A new test checks
+  that every cue size is above 0. Review PASS with six notes (G1–G5), PASS with three wording notes (H1–H3);
+  `test-context-size.mjs` 5/5, Biome and `check.mjs` exit 0. Its Open point 1 is a note for R-048 in `## Tickets`.
+  The run between the two fixes wrote a refusal file into the checkout's ignored `.limen/refusals/` (question 9 of the
+  placement below).
+
+Close of stage 4 (2026-11-28, `limen-rebuild-46`, by day, `## Stages` → Closing a stage, steps 1–3):
+- At `d72dff9` (the tree clean, `HEAD` pushed, no night running) the gate exits 0 with 1613/1613 twice (once alone in
+  388.6 s, once through the gate-time tool), `check.mjs` reports 0 errors and Biome is clean; M-10: 388.4 s
+  (`evidence/gate-time-a0.4.0.md`; 317.2 s at a0.3.0 with 1237 tests).
+- M-01 (`evidence/context-size-a0.3.0.md`; `evidence/context-size-a0.4.0.md`, measured at `d72dff9`, whose code the
+  commit `Stage 4: close` holds unchanged), in a project as `limen init` leaves it:
+  - at a0.3.0 Limen's standing text was system-prompt text (the coordinator 57,539 B ≈14,385; a job 16,582–21,736 B
+    ≈4,146–5,434 per request), which the bridge never forwards (E-1), so only the cue reached the model: the
+    coordinator 882 B ≈221 per prompt (a wake 1,046 B ≈262), a job 947 B ≈237 per prompt, 1,588 B ≈397 once and a
+    note check of 1,618 B ≈405;
+  - at `d72dff9` the context message reaches the model once per session and again after a compaction, and the cue each
+    prompt: the coordinator 39,239 B ≈9,810 and 192 B ≈48 (a wake the same); worker 10,538 B ≈2,635, keeper 10,106 B
+    ≈2,527, reviewer 8,618 B ≈2,155, quality 6,204 B ≈1,551, group team 6,185 B ≈1,546, researcher 5,872 B ≈1,468,
+    judge 5,805 B ≈1,451, each job with a 215 B ≈54 cue; the `finish` schema 259 B ≈65 at both. With every module on,
+    R-114's budget test gives the coordinator 11,832.
+- The inventory for the gate, by a read-only `general-purpose` agent that wrote only to the scratchpad, copied by the
+  main session: `evidence/gate-5.4-inventory.md` (61 night defaults in 9 tickets, 37 of them confirmed by no decision:
+  the night of 2026-11-26/27's R-039 1–12, R-040 1–12 and Decision 12, R-042 1–10 and Decision 9, and R-114's; 13
+  entries named for gate 5.4 in 6 tickets' `## Decisions`; 129 open points, 44 (a), 34 (b), 51 (c); 46 unmeasured
+  items in 21 tickets, 13 with no metric, 3 of them with no seat step either (R-112 two, R-113 one); 10 texts and 5 new
+  error codes; 25 findings; the steps 4.0–4.14; no open night question). The main session checked the unconfirmed
+  night defaults: `limen-rebuild-41`'s handover item 5 sends the night of 2026-11-26/27's to gate 5.4, and D-140
+  confirms only the night of 2026-11-27/28's.
+- The placement of the open points, by a second such agent, checked line by line against its sources by a third (99
+  rows, 7 questions, 14 discrepancies, each fixed by the main session): `evidence/gate-5.4-placement.md` (Q-108):
+  notes for 22 planned tickets; two fix tickets, R-115 (a reminder follows the `limen` call it belongs to; A-041) and
+  R-116 (the bridge and Pi contracts name their failure; T-31, T-32); the rest with no change and its reason; nine
+  questions. The checker also found that the checkout's ignored `.limen/` was never removed, against this section's
+  record in `limen-rebuild-41` (question 9).
+- The commit `Stage 4: close`. Step 4, the tag `a0.4.0` on it, and step 5, gate 5.4, wait for Adrian at the terminal
+  ("Tag zakładasz na bramce, ze mną", the rebuild prompt).
+
+Gate 5.4 summary (at the close; it replaces the earlier summary and the draft):
+- Verdict: stage 4 is complete at the commit `Stage 4: close`: R-038–R-047 and R-104–R-114 are `done`, each with a
+  green gate of the main session and a review PASS; the gate grew from 1237 tests at a0.3.0 to 1613. The models get
+  Limen's instructions for the first time, as one literal, sourced context message per session with a token budget
+  per role, and a cue of only variable parts. Findings closed (inventory section 6): A-002, A-006, A-024, A-029,
+  A-037, A-038, A-039, A-040, A-041, A-042, A-043, A-044, A-051, A-059, A-066, A-077, A-079, A-081, A-082, A-085,
+  A-086, A-089, A-090, A-092, A-093. Unmeasured: 46 items in 21 tickets (inventory section 4), measured by the seat
+  steps 4.1–4.14 and M-02, M-05.
+- Asked at gate 5.4 in the conversation (Adrian's answers become D-144 onwards):
+  - Q-106: the 37 unconfirmed night defaults (inventory section 1): the night of 2026-11-26/27's R-039 `outcome.md` →
+    Deviations / night defaults 1–12, R-040 Decision 12 and 1–12, R-042 Decision 9 and 1–10, and R-114's (`ticket.md`
+    → `## Decisions`, the references regenerated through `git rm` and the test). Options: 1. confirm all
+    (recommended: each passed review, and R-045 and R-046 have since replaced three of their texts); 2. all but the ones
+    named; 3. one by one.
+  - Q-107: the texts and codes of inventory section 5 (10 texts named for the gate, 5 new error codes). Options: 1.
+    they stand as written, but for the ones Adrian names (recommended: each passed review; the final help and texts
+    are R-085's and R-065's, D-104); 2. one ticket at a time.
+  - Q-108: the placement (`evidence/gate-5.4-placement.md`) with its nine questions answered by their recommendations:
+    1 (a) one declaration of Pi's message in the adapter, in R-116; 2 (a) R-085 renames T-18's code identifiers; 3 (a)
+    a fix ticket: the reference tests rewrite their files under a test-only switch; 4 (a) a fix ticket: a refused
+    `deleted` or `unwatched` send is kept until sent; 5 (b) a tool's own output stays no progress; 6 (a) a fix ticket:
+    the prune moves a recorded worktree Git cannot read; 7 (a) a `Tools:` commit: `fails-before.mjs --out`; 8 (b)
+    R-115, R-116 and the fix tickets go first in stage 5; 9 (a) the session runs `rm -r .limen` after Adrian's yes.
+    Options: 1. as proposed (recommended: every line was checked against its sources); 2. another placement or
+    answer, named.
+- Then the tag `a0.4.0` on the commit `Stage 4: close`, its full SHA in the gate reply as the argument of
+  `## Deployment` 0.2, and the seat steps 4.0–4.14.
+
+Handover state of `limen-rebuild-46`: nothing runs; the next act is gate 5.4 with Adrian (Sunday about 20:00), in this
+session or, past 50 % context, in `limen-rebuild-47` started by D-047.
