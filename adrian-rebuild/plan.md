@@ -6469,3 +6469,17 @@ the sources were searched (the decision guard refused the first one until then).
 - R-046's variants sheet (11 questions, with a push; the sources searched first) → D-142: every recommendation. R-046
   (part 1, M) and the new R-114 (M) are `ready`, `pair` with `Run` `night`, their `ticket.md` written at `e7784e9`
   (every grep criterion run at `HEAD`). The weekend queue (D-141): R-046, R-113, R-114 (after R-046).
+
+Weekend run of 2026-11-28/29 (D-137 (3) and D-141, until 08:30; D-137 is Adrian's request for this start, D-024).
+Preflight at `66bff0e` (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → exit 0 (43/43); `node --test
+adrian-rebuild/tools/test-handover.mjs` → exit 0 (24/24); `night.mjs` unchanged since `356807f` (review PASS,
+`evidence/night-reset-wait/review.md`); `node adrian-rebuild/tools/check.mjs` → exit 0 (3 `ready` tickets, their
+criteria against the allow-list); `HEAD` equal to `origin/adrian-rebuild` after a fetch, clean tree; a new `claude -p`
+session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock`. Use at 15:32: five-hour window 7 %,
+weekly 43 %; context of `limen-rebuild-45` 32 %.
+- The queue, in protocol order (`## Agents`, step 1): R-046 (`pair`, `night`, D-142; `rebuild-implementer` implements
+  it), R-113, R-114 (after R-046). If R-046 stops, R-114 waits and R-113 goes on. Each ticket's `ticket.md` is checked
+  again at `HEAD` first (protocol step 2, D-025); R-114's facts' places after R-046.
+- `limen-rebuild-45` starts the runner by D-102 (2) right after the commit of this entry and changes nothing in the
+  repository until its end wakes it. At that end: a push, `## State`, `.night/status.json`; `--until 19:30` on Sunday
+  only when a `night` ticket of stage 4 can still start (D-137 (3)); then a handover by D-047 (context over 30 %).
