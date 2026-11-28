@@ -200,7 +200,10 @@ o 15:32 od `5ced72c`; R-046 zablokowany przed pierwszą zmianą pytaniem Q-105 (
 i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego; R-113 zamknięty (prune przenosi folder,
 którego statusu Git nie odczyta; recenzja PASS w trzech rundach, bramka 1589/1589). Przebieg skończył się o 17:17
 z powodem `no-ticket`: w etapie 4 zostały R-046 (czeka na odpowiedź Adriana na Q-105) i R-114 (po R-046). D-143:
-odpowiedź Adriana na Q-105 (oba bloki zostają u workera) i zgoda na restart nocy; R-046 znowu ready. -->
+odpowiedź Adriana na Q-105 (oba bloki zostają u workera) i zgoda na restart nocy; R-046 znowu ready. Drugi przebieg
+weekendowy (17:19–21:01) zamknął R-046 i R-114, więc etap 4 ma 21/21 ticketów `done`, a `## State` ma podsumowanie
+bramki 5.4; przekazanie do limen-rebuild-46: poprawka `tools/role-context.mjs`, zamknięcie etapu 4 bez tagu, bramka
+5.4 z Adrianem po jego powrocie. -->
 
 
 
@@ -6625,3 +6628,30 @@ Gate 5.4 summary (stage 4's 21 tickets are `done`; the close and the gate are by
   `docs/setup.md:93` says "plant"; 5: the list of scans in `CONTRIBUTING.md` does not name the T-34 test).
 - The handover after this run is `limen-rebuild-46` (by day); stage 4 has no ticket left, so its next step is the tool
   fix above, then the close and gate 5.4.
+
+`limen-rebuild-45`, after weekend run 2 (2026-11-28, Adrian away until Sunday about 20:00): the runner's end woke the
+session at 21:01 (`status.json`: `no-ticket`, modified 21:00:54; run 1 ended with exit 0 at 21:01:07; the lock
+released); R-046 (`8c556e1`) and R-114 (`a5e4655`) `done`, so stage 4 has no ticket left and no run `--until 19:30`
+follows (D-137 (3)); a push to Adrian. `HEAD` = `origin/adrian-rebuild` = `a5e4655`, the tree clean.
+
+Handover of 2026-11-28 (D-047, at 35 % context, with the tree clean and pushed and no night running): `limen-rebuild-45`
+starts `limen-rebuild-46` with `node adrian-rebuild/tools/handover.mjs start 46` and ends its turn. Adrian is away until
+Sunday 2026-11-29 about 20:00, logged in on his phone. The next session's acts, in this order:
+1. A push notification to Adrian (one line in Polish) that it takes over before the close of stage 4; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. The `Tools:` fix of the gate 5.4 summary above: `adrian-rebuild/tools/role-context.mjs` imports `resolvePreamble`
+   from `src/job/spawning.ts`, which R-110 moved to `src/runtime/roles.ts`, so `node --test
+   adrian-rebuild/tools/test-context-size.mjs` fails 3 of 4 (R-046 `outcome.md` → Open point 1). Built by the main
+   session with its test and a `rebuild-reviewer` review in `evidence/<folder>/` (D-105's form, as
+   `evidence/changes-subject/`), a `Tools:` commit. A mechanical fix of a measuring tool, so it needs no decision of
+   Adrian's; a question it raises goes to him in the conversation with a push, after the sources are searched.
+3. The close of stage 4 (`## Stages` → Closing a stage), steps 1–3: the gate twice and the gate-time tool (M-10),
+   `context-size.mjs` at `a0.3.0` and at the closing commit (M-01), the inventory of unmeasured items and of the night
+   defaults, `## State`, the commit `Stage 4: close`, pushed. Step 4, the tag `a0.4.0`, and step 5, gate 5.4, wait for
+   Adrian at the terminal ("Tag zakładasz na bramce, ze mną", the rebuild prompt).
+4. Gate 5.4 when Adrian is back: the summary above with the night defaults of R-114 (`ticket.md` → `## Decisions`),
+   the items of the earlier handovers (`limen-rebuild-40` item 4 to `limen-rebuild-44` item 6), the gaps of R-046's
+   inventory (no ticket for T-10's registry of limits or T-18's code renames; T-34 (2)–(4); A-085's script), and the
+   seat steps 4.0–4.14 of `## Deployment`.
+5. For Adrian, outside the sessions' reach: nothing open.
+The handover after it is `limen-rebuild-47`.
