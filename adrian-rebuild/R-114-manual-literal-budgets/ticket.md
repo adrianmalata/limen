@@ -2,7 +2,8 @@
 ze źródłem w każdej sekcji, tytułem „Coordinator manual” i słowami z T-18, oraz budżet tokenów na rolę z testem
 (≈tokeny, wszystkie moduły włączone, bez zapasu do R-086). Zależy od R-046, którego mechanizm (komentarze źródeł,
 słownik, skany) wykorzystuje. Stan: napisany 28.11 przy `e7784e9`; ready do nocy, a sesja nocna przy aktywacji
-sprawdza miejsca faktów po R-046 (krok 2 protokołu). -->
+sprawdza miejsca faktów po R-046 (krok 2 protokołu). W drugim przebiegu weekendowym aktywny od `8c556e1`: miejsca
+faktów po R-046 i nocna decyzja domyślna o odtwarzaniu referencji przez `git rm` są w `## Decisions`. -->
 
 # R-114 The coordinator manual is literal and sourced, and each role's context message has a token budget
 
@@ -47,6 +48,9 @@ session checks their places again after R-046, protocol step 2):
 4. Docs and comments that become false: `CONTRIBUTING.md:35` (the 1,000-line rule for package texts), `docs/setup.md:97`,
    `:187`, the comment at `test/runtime/context-message.test.ts:319`, `## Measurement` M-13's "budget test of R-046"
    (by the main session, as a plan note).
+5. By the night default of 2026-11-28 (`## Decisions`): the references the manual reaches are regenerated through
+   `git rm` and the test: `test/runtime/context-message/owner-facing-coordinator.md`, and any other file of
+   `test/runtime/context-message/` whose message holds the manual.
 
 ## Out of scope
 
@@ -86,3 +90,18 @@ None on disk. A running coordinator keeps its frozen message (R-039) and gets R-
 - 2026-11-28 (Adrian, R-046's variants sheet by D-054 (3), D-142): V-1–V-10 as recommended, which hold for this ticket
   as for R-046 (above all V-5 (a): a budget per role in ≈tokens, every module on, no headroom until R-086), and V-11 (a):
   this ticket, M, `pair`, `night`, after R-046.
+- 2026-11-28 (weekend run 2, protocol step 2 at `8c556e1`, after R-046): the facts' places. Fact 1 holds
+  (`git diff --stat e7784e9 HEAD -- templates/manual.md` is empty). Fact 3's sizes changed with R-046 (its `outcome.md`
+  → Sizes, modules off: the coordinator 44,534 B, the worker 10,538 B); the budgets are measured at this ticket's
+  commit anyway. Fact 4: `MAX_CONTEXT_LINES` is at `src/runtime/context-message.ts:21-22`, and its test's comment at
+  `test/runtime/context-message.test.ts:414` says "until R-114 sets a budget per role". Change 2's exception is
+  `test/templates.test.ts:12`, and the scan's metaphor list already holds the manual's phrases (R-046 `outcome.md` →
+  Deviation 6). Change 4's places hold: `CONTRIBUTING.md:35`, `docs/setup.md:97` and `:187`. R-046 left in the
+  coordinator's message the glossary (`templates/registers/glossary.md`, seven terms) and the owner register's rules,
+  which Change 1's "facts another part already holds leave" (A-085) is checked against. AC-4, AC-5 and AC-6 match at
+  `HEAD` (`templates/manual.md:1`; `:3` and others; `:137`), and AC-7 matches (`:113`).
+- 2026-11-28 night default, for Adrian to confirm in the morning (D-054 (2) (b); the weekend run, the main session): a
+  reference that the manual's text reaches is regenerated, not edited by hand, because the sessions may not run `rm`
+  (R-046 `outcome.md` → Open point 10): `git rm test/runtime/context-message/owner-facing-coordinator.md`, and any other
+  file of `test/runtime/context-message/` whose message holds the manual, then the test writes it again from the
+  builder's output (`test/runtime/context-message.test.ts:88-96`); the paths of `## Change` include these references.
