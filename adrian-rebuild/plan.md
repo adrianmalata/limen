@@ -197,7 +197,8 @@ nocne zatwierdzone (D-140), definicja implementera uruchamia bramkę z `--out`; 
 R-046 jest ready, najpóźniej 16:30) i D-142 (arkusz wariantów R-046 według rekomendacji; podział na R-046 i nowy R-114:
 manual koordynatora i budżety tokenów); R-046 i R-114 ready do nocy. Przebieg weekendowy 28/29.11 (do 8:30) ruszył
 o 15:32 od `5ced72c`; R-046 zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu
-i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego; R-113 jest aktywny. -->
+i linie modułu picture, powtórzone w dwóch rolach), R-114 czeka na niego; R-113 zamknięty (prune przenosi folder,
+którego statusu Git nie odczyta; recenzja PASS w trzech rundach, bramka 1589/1589). -->
 
 
 
@@ -2138,7 +2139,7 @@ Columns:
 | R-110 | A continuation reuses its parent's context message; change notices and the board digest come only on a change | 4 | A-079, A-037, A-051, D-114, D-120, D-126 | R-039, R-042, R-043, R-044 | M | delegated | night | — | pi | 4.2 | done |
 | R-111 | A wake is settled only by the run it entered; an idle sweep starts one run | 4 | A-089, A-090, D-128, D-129 | R-038 | L | delegated | night | — | pi | 4.14 | done |
 | R-112 | The wake hook's tests stop the hook before they remove its folder | 4 | A-092, D-133, D-136, E-22 | R-043 | S | delegated | night | — | — | — | done |
-| R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | active |
+| R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
@@ -6501,3 +6502,10 @@ Weekend run of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 15:32:54
   through the one strip function, with a new `test/job/group-packet.test.ts`. R-114 waits for R-046; R-113 is next.
 - R-113 `active` at `41dd278` (protocol step 2): `git diff --stat 0352dab HEAD -- src test docs` is empty, so its facts'
   places hold; AC-3 and AC-4 exit 1 at `HEAD`, as before the change.
+- R-113 `done` (delegated): no `BLOCKED`. Review round 1 PASS → F1–F2 (Decision 4: the move test proves the escape of
+  Git's part with a tab in the folder's name and compares the whole line; `docs/jobs.md:139` names the registered
+  worktree and the move), two notes unchanged with reasons (a folder a job's record names fails earlier in
+  `unlandedWorktrees`, outside D-139: `outcome.md` → Open point 4; an older Git's wording: Open point 2); round 2 PASS →
+  G1 (Decision 5, the last round: the test reads the message from `worktreeChanges` instead of copying its wording);
+  round 3 PASS, its `outcome.md` note fixed by the main session. The main session's gates 1589/1589 (356.0 s, 399.5 s,
+  450.2 s), `fails-before.mjs` exit 0 after each. For gate 5.4: R-113's Open points 2–4.

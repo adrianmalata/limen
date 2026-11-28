@@ -26,6 +26,7 @@ import {
 import { jobsLock } from "../job/reference.ts";
 import { unlandedWork } from "../job/unlanded.ts";
 import { moveLockedFolder, withLock } from "../lock.ts";
+import { LimenError } from "../outcome.ts";
 import {
 	branchExists,
 	deleteBranch,
@@ -510,10 +511,12 @@ type PrunePass = {
  * worktree is removed. A folder Git does not register is no checkout whose files a branch holds, with a `.git` or not:
  * a clone keeps commits only its own `.git` holds, so it moves into the project's archive whole instead of being
  * removed (`archiveUnregistered`, z. 29, D-107 (4)); one `git status` shows dirty stays, as above (R-104 Decision 1).
+ * One whose status Git cannot read, as for a `.git` file that names a gitdir that is gone, moves whole too, its line
+ * carrying Git's failure (`unregisteredReason`, D-139), while a registered worktree whose status fails ends the prune.
  */
 async function prunePass(pass: PrunePass): Promise<PassResult> {
 	const jobOf = (path: string) => passJob(pass, path);
-	const keep = keptCandidates(pass);
+	const { keep, unreadable } = keptCandidates(pass);
 	const present = new Set(pass.registered);
 	const removed: PruneRemoval[] = [];
 	const kept: PruneKept[] = [];
@@ -533,7 +536,7 @@ async function prunePass(pass: PrunePass): Promise<PassResult> {
 			// A folder another prune moved since the listing is gone: every move of one holds the worktree lock.
 			if (existsSync(path)) {
 				const to = await archiveUnregistered(pass.root, path);
-				removed.push({ path, jobDir: owner?.jobDir, reason: owner?.reason ?? UNREGISTERED, to });
+				removed.push({ path, jobDir: owner?.jobDir, reason: unregisteredReason(owner, unreadable.get(path)), to });
 			}
 			continue;
 		}
@@ -555,19 +558,39 @@ async function archiveUnregistered(root: string, path: string): Promise<string> 
 	await atomicRename(path, to);
 	return to;
 }
+/**
+ * Why prune moved a folder of the worktree root that Git does not register: the reason of the job whose record names
+ * it, else `UNREGISTERED`, followed by Git's failure when Git cannot read its status (D-139). The failure is the
+ * status read's message whole, never parsed (T-01), and escaped, since it holds a path a job can name (z. 15).
+ */
+function unregisteredReason(owner: { readonly reason: string } | undefined, failure: string | undefined): string {
+	const reason = owner?.reason ?? UNREGISTERED;
+	return failure === undefined ? reason : `${reason}; Git cannot read it: ${shownField(failure)}`;
+}
 /** The job a candidate of `pass` belongs to: the one whose unlanded work it holds, else its newest record's. */
 function passJob(pass: PrunePass, path: string): string | undefined {
 	const owner = pass.owners.get(path) ?? pass.removedOwners.get(path);
 	return pass.unlanded.get(path) ?? (owner ? basename(owner.jobDir) : undefined);
 }
 /**
- * Each candidate of `pass` that holds what no removal may take, read before anything moves: unlanded work, a dirty
- * `git status`, or a nested commit the project's repository lacks; with the cause its line names when that is not
- * `unlanded work`.
+ * What the reads before any move found: each candidate that holds what no removal may take, with the cause its line
+ * names when that is not `unlanded work`, and each folder Git does not register whose status Git cannot read, with
+ * Git's failure, which its line carries when it moves (D-139).
  */
-function keptCandidates(pass: PrunePass): Map<string, string | undefined> {
+type CandidateReads = {
+	readonly keep: Map<string, string | undefined>;
+	readonly unreadable: Map<string, string>;
+};
+/**
+ * Each candidate of `pass` that holds what no removal may take, read before anything moves: unlanded work, a dirty
+ * `git status`, or a nested commit the project's repository lacks. A folder Git does not register whose status Git
+ * cannot read is not kept: it holds no checkout whose files a branch holds, so it moves whole, with all it holds, as
+ * every such folder does (D-139, D-107 (4)).
+ */
+function keptCandidates(pass: PrunePass): CandidateReads {
 	const keep = new Map<string, string | undefined>();
-	for (const [path] of pass.candidates) {
+	const unreadable = new Map<string, string>();
+	for (const [path, registered] of pass.candidates) {
 		if (within(path, pass.kept)) {
 			continue;
 		}
@@ -575,13 +598,37 @@ function keptCandidates(pass: PrunePass): Map<string, string | undefined> {
 			keep.set(path, undefined);
 			continue;
 		}
-		const changes = worktreeChanges(path, passJob(pass, path));
+		const changes = candidateChanges(pass, path, registered);
+		if (changes instanceof LimenError) {
+			unreadable.set(path, changes.message);
+			continue;
+		}
 		const unsaved = changes?.length === 0 ? unsavedNested(path, pass.repository) : undefined;
 		if ((changes?.length ?? 0) > 0 || unsaved) {
 			keep.set(path, unsaved);
 		}
 	}
-	return keep;
+	return { keep, unreadable };
+}
+/**
+ * What `git status` lists in the candidate `path` of `pass` (`worktreeChanges`), or, for a folder Git does not
+ * register (`registered` false), the `GIT_FAILED` of a status Git cannot read there, whose message the folder's line
+ * carries when it moves (D-139). Any other error, and any error for a registered worktree, is thrown and ends the
+ * prune, so work Git cannot read in a checkout never reads as none (A-001).
+ */
+function candidateChanges(
+	pass: PrunePass,
+	path: string,
+	registered: boolean,
+): readonly string[] | undefined | LimenError {
+	try {
+		return worktreeChanges(path, passJob(pass, path));
+	} catch (error) {
+		if (!registered && error instanceof LimenError && error.code === "GIT_FAILED") {
+			return error;
+		}
+		throw error;
+	}
 }
 /** Whether `path` is one of `folders` or inside one. */
 function within(path: string, folders: Iterable<string>): boolean {

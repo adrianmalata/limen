@@ -2,7 +2,8 @@
 (Git 2.56.1: plik `.git` wskazuje nieistniejący gitdir), zatrzymuje dzienny prune z `GIT_FAILED` co minutę. Prune
 przenosi taki folder w całości do `.limen/archive/unregistered/` z linią, która niesie błąd Gita; zmiana tylko
 w `src/runtime/pruning.ts`, a `worktreeChanges` i jego inni wywołujący zostają bez zmian. Stan: napisany 28.11 przy
-`0352dab`, gotowy do nocy (ready). -->
+`0352dab`; zamknięty w przebiegu weekendowym po dwóch rundach poprawek z recenzji (F1–F2: test escapowania i zdanie
+`docs/jobs.md`; G1: test bierze komunikat z `worktreeChanges`). -->
 
 # R-113 The daily prune archives an unregistered folder whose status Git cannot read
 
@@ -111,3 +112,21 @@ Settled when the ticket was written (2026-11-28, by day; the main session's read
 2. The reason keeps R-104's wording and adds `; Git cannot read it: ` with the error's message whole, escaped with
    `shownField` (T-18: one wording per cause; z. 15: a job can name the path in it; T-01: no parsing of the message).
 3. The test of R-104 Decision 9 changes into the move's test (D-140 confirmed that decision until R-113 by D-139).
+
+Review round 1 (2026-11-28, weekend run; `review.md` → Round 1), the findings to fix:
+4. F1 (note 2): Change 1's escape of Git's message (z. 15) gets a test. The move test's folder name holds a control
+   character (a tab, as the test "prune names a nested repository whose path holds a tab whole in the kept line"
+   does), the test asserts that Git's words, when `git status` there fails with another message than `not a git
+   repository`, hold that raw tab, and it compares the whole line: the folder and the target as `pruneLine` shows them,
+   then `; Git cannot read it: ` and `shownField` of Git's words, with no raw control character in the line. The line is
+   compared whole instead of through a marker and `includes`. F2 (note 3): `docs/jobs.md:139`'s last sentence says
+   that the daily prune exits 4 with `GIT_FAILED` for a registered worktree whose `git status` fails, and that a folder
+   of the worktree root that Git does not register moves into the archive instead, with Git's failure on its line
+   ([Seat sweep](commands.md#seat-sweep)). `docs/jobs.md` joins the paths of `## Change`.
+
+Review round 2 (2026-11-28, weekend run; `review.md` → Round 2), the finding to fix, the last round (protocol step 6):
+5. G1 (note 1): the move test no longer copies `worktreeChanges`'s wording (`src/project/git.ts:377`). Before the
+   prune it reads the error's message from `worktreeChanges` itself on that folder (a `GIT_FAILED` `LimenError`, caught
+   only with that code), so the expected line is `pruneLine`'s folder and target, then `; Git cannot read it: ` and
+   `shownField` of that message; the rest of F1 stays (the tab in the name, the raw tab in Git's words, the whole line,
+   no raw control character). A reworded message in `src/project/git.ts` then fails no prune test (T-29).

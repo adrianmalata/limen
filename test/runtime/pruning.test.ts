@@ -2,15 +2,18 @@
 // into the job archive, byte for byte and once, skips a folder gone since its listing, and names what it moved on one
 // line; a finished job's live scope keeps its worktree; and the gitlink rule.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs, { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { shownField } from "../../src/boundary.ts";
 import { worktreeGuard } from "../../src/job/publication.ts";
 import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { worktreeChanges } from "../../src/project/git.ts";
 import { pruneFinishedWorktrees, pruneLine } from "../../src/runtime/pruning.ts";
 import { withEnvironment } from "../environment.ts";
 import { git, jobDir, jobRecord, nestedJob, type Plant, plant, spawnJob, waitJob, writeRecord } from "../plant.ts";
@@ -224,21 +227,85 @@ test("prune moves a clean clone in the worktree root that Git does not register,
 	});
 });
 
-// R-104 Decision 9 (z. 29): Git 2.56.1 reads such a `.git` as a failure, `gitfile does not point to a valid
-// repository`, not as no checkout, so the held checks, which come first (Decision 1), stop the prune before anything
-// moves; this guard keeps that stop from turning into a deletion of what the folder holds.
-test("a folder of the worktree root whose .git names a gitdir that is gone fails the prune with GIT_FAILED, the message names the folder, and the folder stays byte for byte", async (t) => {
+/** Writes into `folder` a `.git` file that names a gitdir of the plant `p` that is gone. */
+async function staleGitFile(p: Plant, folder: string): Promise<void> {
+	await writeFile(join(folder, ".git"), `gitdir: ${join(p.root, ".git", "worktrees", "gone")}\n`);
+}
+
+/**
+ * Git's words when `git status` in `folder` fails with a message other than `not a git repository`, which the status
+ * read takes for no checkout (src/project/git.ts); undefined when it succeeds or says that.
+ */
+function statusFailure(folder: string): string | undefined {
+	const status = spawnSync("git", ["status", "--porcelain"], { cwd: folder, encoding: "utf8" });
+	const words = status.stderr.trim();
+	return status.status === 0 || words.includes("not a git repository") ? undefined : words;
+}
+
+/**
+ * The message of the `GIT_FAILED` that the status read (`worktreeChanges`) throws for `folder`, a folder no job's
+ * record names, whose prune line carries that message whole (D-139); undefined when the read does not fail. The test
+ * takes it from the read instead of repeating its wording, so a reworded message fails no prune test (T-29).
+ */
+function statusReadFailure(folder: string): string | undefined {
+	try {
+		worktreeChanges(folder, undefined);
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "GIT_FAILED") {
+			return error.message;
+		}
+		throw error;
+	}
+	return undefined;
+}
+
+// D-139, A-093 (z. 29): Git 2.56.1 reads such a `.git` as a failure, `gitfile does not point to a valid repository`,
+// not as no checkout, and before R-113 the held checks threw GIT_FAILED for it, so the daily prune failed every minute
+// and moved nothing (R-104 Decision 9). A Git that says `not a git repository` there moves it with no Git part. The
+// folder's name holds a tab, which Git's words repeat, so the line proves that Git's part is escaped (z. 15).
+test("prune moves a folder of the worktree root whose .git names a gitdir that is gone into the project's archive, every file byte for byte, with Git's failure escaped on its line, once", async (t) => {
 	const p = await fresh(t);
-	const stale = join(worktreeRoot(p), "stale");
+	const stale = join(worktreeRoot(p), "stale\tfolder");
 	await mkdir(stale, { recursive: true });
-	await writeFile(join(stale, ".git"), `gitdir: ${join(p.root, ".git", "worktrees", "gone")}\n`);
+	await staleGitFile(p, stale);
 	await writeFile(join(stale, "notes.txt"), "a note that no branch holds\n");
 	const before = tree(stale);
+	const words = statusFailure(stale);
+	const failure = statusReadFailure(stale);
+	const { to, shown } = await prunedTwice(p, stale);
+	const plain = `archived ${shownField(stale)} to ${shownField(to)} (job none): ${UNREGISTERED}`;
+	assert.deepEqual(
+		{
+			...shown,
+			wordsHoldTab: words?.includes("\t"),
+			rawControl: shown.lines.filter((line) => /\p{Cc}/u.test(line)),
+		},
+		{
+			left: false,
+			into: unregisteredOf(p),
+			archived: before,
+			lines: [failure === undefined ? plain : `${plain}; Git cannot read it: ${shownField(failure)}`],
+			again: [],
+			wordsHoldTab: words === undefined ? undefined : true,
+			rawControl: [],
+		},
+	);
+});
+
+// D-139 (R-113 Decision 1): the move covers only a folder Git does not register; a registered worktree whose status
+// Git cannot read still ends the daily prune, as every other reader of that status ends its command.
+test("a registered worktree whose .git names a gitdir that is gone fails the prune with GIT_FAILED, the message names the worktree, and the worktree stays byte for byte", async (t) => {
+	const p = await fresh(t);
+	const worktree = join(worktreeRoot(p), "broken");
+	git(p.root, "worktree", "add", "-q", "--detach", worktree);
+	await staleGitFile(p, worktree);
+	await writeFile(join(worktree, "notes.txt"), "a note that no branch holds\n");
+	const before = tree(worktree);
 	await assert.rejects(
 		pruneFinishedWorktrees(p.root),
-		(error: unknown) => error instanceof LimenError && error.code === "GIT_FAILED" && error.message.includes(stale),
+		(error: unknown) => error instanceof LimenError && error.code === "GIT_FAILED" && error.message.includes(worktree),
 	);
-	assert.deepEqual(tree(stale), before);
+	assert.deepEqual(tree(worktree), before);
 });
 
 // R-104, R-101 open point 6: prune waited up to 60 s for a folder's own lock while it held the jobs lock, which every
