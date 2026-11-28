@@ -1,9 +1,10 @@
 /* PL: Test narzędzia context-size.mjs (M-01, R-039, R-042) w obu formach. Forma nowa: kod drzewa roboczego
    zatwierdzony w repozytorium tymczasowym, gdzie raport daje dla każdej roli z szablonów wiadomość kontekstową
-   o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz cue, a bez `src/job/task-note.ts` (od R-042)
-   żadnej linii o notatce zadania. Forma stara: ref a0.3.0, gdzie zostają kolumny promptu systemowego i rozmiary
-   notatki. Oba przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę, a raport trafia do katalogu tymczasowego
-   systemu. Stan: działa. */
+   o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz niepuste cue (także cue budzenia
+   koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts` (od R-042) żadnej linii
+   o notatce zadania. Forma stara: ref a0.3.0, gdzie zostają kolumny promptu systemowego i rozmiary notatki. Oba
+   przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę, a raport trafia do katalogu tymczasowego systemu. Stan:
+   działa. */
 // Usage: node --test adrian-rebuild/tools/test-context-size.mjs   (from the repo root)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -88,6 +89,23 @@ test("for a ref with the context message module, the report gives each role's co
 	assert.deepEqual(
 		{ header: report.includes("\n| Role | Context message | Cue |\n"), sized },
 		{ header: true, sized: ROWS.map(([name]) => [name, true]) },
+	);
+});
+
+// From R-110 on the communication hook has three handlers of before_agent_start: the turn cue's first, then the change
+// notice's, which gives a text only on a change, and the board digest's, which gives none in a job, so a job's cue
+// taken from either would be empty.
+// The coordinator's cell holds its wake cue too ("<size>; wake <size>"), so every size in a cell is checked.
+test("for a ref with the context message module, each role's cue is the turn cue, which is never empty", (t) => {
+	const report = measure(t, scratch(t), "HEAD");
+	const cues = ROWS.map(([name]) => {
+		const cell = row(report, name)?.split(" | ")[2] ?? "";
+		const sizes = (cell.match(/\d+(?= B ≈)/g) ?? []).map(Number);
+		return [name, sizes.length > 0 && sizes.every((size) => size > 0)];
+	});
+	assert.deepEqual(
+		cues,
+		ROWS.map(([name]) => [name, true]),
 	);
 });
 

@@ -1,12 +1,14 @@
 /* PL: Moduł pomiaru kontekstu ról Limena, używany przez context-size.mjs. Rozpakowuje drzewo danego refa do katalogu
    tymczasowego, tworzy fiksturę projektu prawdziwym `limen init` (z atrapą `pi` na PATH, bo od R-020 init jej wymaga;
    opcjonalnie z plikami prawdziwego projektu, kopiowanymi tylko do odczytu) i bierze listę ról z szablonów refa (bez
-   podręcznika, także `templates/manual.md` od R-040, i bez rejestrów z `templates/registers/`). Dla
-   refa z `src/runtime/context-message.ts` (od R-039) mierzy wiadomość kontekstową każdej roli z tego modułu i cue
-   z hooka `communication`; dla starszego refa, jak dotąd, prompt systemowy, cue i dodatki raz na sesję z hooków
-   z atrapą API silnika; teksty notatki zadania (sprawdzenie przed `finish`, dopisek do steera) tylko dla refa
-   z `src/job/task-note.ts`, czyli sprzed R-042. Fikstura działa w trybie testowym (`LIMEN_TEST_MODE=1`). Stan:
-   działa; test w tools/test-context-size.mjs. */
+   podręcznika, także `templates/manual.md` od R-040, i bez rejestrów z `templates/registers/`). Dla refa
+   z `src/runtime/context-message.ts` (od R-039) mierzy wiadomość kontekstową każdej roli z tego modułu, z preambułą
+   z `resolvePreamble` refa (od R-110 w `src/runtime/roles.ts`, wcześniej w `src/job/spawning.ts`) i bez izolacji
+   bridge'a, jak pliki wzorcowe testu, oraz cue z pierwszego handlera `before_agent_start` hooka `communication` (od
+   R-110 po nim idą powiadomienie o zmianach i skrót tablicy, których M-01 nie liczy); dla starszego refa, jak dotąd,
+   prompt systemowy, cue i dodatki raz na sesję z hooków z atrapą API silnika; teksty notatki zadania (sprawdzenie
+   przed `finish`, dopisek do steera) tylko dla refa z `src/job/task-note.ts`, czyli sprzed R-042. Fikstura działa
+   w trybie testowym (`LIMEN_TEST_MODE=1`). Stan: działa; test w tools/test-context-size.mjs. */
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,6 +23,8 @@ export const GROUP_ROLES = ["coordinator"];
 const NOT_ROLES = new Set(["agents", "manual", "capability", "communication", "styleguide", "group-member", "linear"]);
 // The module that builds a role's context message, from R-039 on; an older ref has none.
 const CONTEXT_MODULE = "src/runtime/context-message.ts";
+// The modules that export `resolvePreamble`, the newest first: from R-110 on the role table's, before it spawn's.
+const PREAMBLE_MODULES = ["src/runtime/roles.ts", "src/job/spawning.ts"];
 // The task note's module, up to R-042, which cut it; a later ref has none.
 const NOTE_MODULE = "src/job/task-note.ts";
 const JOB_ID = "2026-01-01-size-probe-00000000";
@@ -107,12 +111,12 @@ function setEnv(values) {
 	}
 }
 
-/** Installs a hook against a stub engine API and returns its handlers and registered tools. */
+/** Installs a hook against a stub engine API; returns its handlers, by event in their order, and its tools. */
 async function install(pkg, hook) {
 	const handlers = new Map();
 	const tools = [];
 	const api = {
-		on: (event, handler) => handlers.set(event, handler),
+		on: (event, handler) => handlers.set(event, [...(handlers.get(event) ?? []), handler]),
 		registerTool: (tool) => tools.push(tool),
 		sendMessage: () => undefined,
 		sendUserMessage: () => undefined,
@@ -126,11 +130,13 @@ async function install(pkg, hook) {
 /**
  * One session of the communication hook: the first prompt and a second ordinary prompt. The difference between the
  * two cues is what enters once per session (the job's note start, up to R-042); `system` is the system prompt the
- * first returned, which a ref from R-039 on never returns.
+ * first returned, which a ref from R-039 on never returns. The cue's handler is the hook's first for the event: from
+ * R-110 on, the change notice's and the board digest's follow it (D-120), and M-01 counts only the context message and
+ * the cue (`plan.md` → `## Measurement`), so they are not measured.
  */
 async function session(pkg, root, prompt) {
 	const { handlers } = await install(pkg, "communication.ts");
-	const start = handlers.get("before_agent_start");
+	const [start] = handlers.get("before_agent_start");
 	const first = (await start({ prompt, systemPrompt: "" }, { cwd: root })) ?? {};
 	const second = (await start({ prompt, systemPrompt: "" }, { cwd: root })) ?? {};
 	const firstCue = first.message?.content ?? "";
@@ -182,16 +188,29 @@ function preamble(pkg, root, role) {
 	return undefined;
 }
 
+/** The ref's `resolvePreamble`, from the first of `PREAMBLE_MODULES` that exports it. */
+async function preambleResolver(pkg) {
+	for (const path of PREAMBLE_MODULES.filter((path) => existsSync(join(pkg, path)))) {
+		const { resolvePreamble } = await import(pathToFileURL(join(pkg, path)).href);
+		if (typeof resolvePreamble === "function") {
+			return resolvePreamble;
+		}
+	}
+	throw new Error(`no module of ${PREAMBLE_MODULES.join(", ")} exports resolvePreamble`);
+}
+
 /**
  * The context message of the coordinator and of each role, from the ref's own module, each job role's preamble chosen
- * as its spawn chooses it (`resolvePreamble`).
+ * as its spawn chooses it (`resolvePreamble`). A job's bridge runs isolated in none of them, as in the reference files
+ * of test/runtime/context-message.test.ts; a ref before R-040 has no such field and ignores it.
  */
 async function contextMessages(pkg, root, roles) {
 	const { contextMessage } = await import(pathToFileURL(join(pkg, CONTEXT_MODULE)).href);
-	const { resolvePreamble } = await import(pathToFileURL(join(pkg, "src/job/spawning.ts")).href);
+	const resolvePreamble = await preambleResolver(pkg);
 	const messages = { coordinator: contextMessage(root, { session: "coordinator" }) };
 	for (const role of roles) {
-		messages[`job ${role}`] = contextMessage(root, { session: "job", role, preamble: resolvePreamble(root, role) });
+		const preamble = resolvePreamble(root, role);
+		messages[`job ${role}`] = contextMessage(root, { session: "job", role, preamble, bridgeIsolated: false });
 	}
 	return messages;
 }
