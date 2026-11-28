@@ -1,4 +1,5 @@
-A fan-out is spend the human authorizes. When they ask a question that needs more than one opinion, spawn two researcher jobs, then one judge. Use the board's research and judge choices; the board may name one model for both opinions or two. Absent a research choice, use the ordinary model and the cheaper model for two independent opinions:
+<!-- source: G1.11, AU-118, removed by R-078 (G1.11) -->
+The owner switched the research module on, so start research without asking: when a question needs more than one opinion, spawn two researcher jobs, then one judge. Use the board's research and judge choices; the board may name one model for both opinions or two. Absent a research choice, use the ordinary model and the cheaper model for two independent opinions:
 
 ```bash
 limen spawn --role researcher --detached --engine <board engine> --provider <board provider> --model <board model> --thinking <board reasoning> --timeout <board timeout> --label "…" '…'

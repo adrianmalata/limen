@@ -18,6 +18,11 @@ import { writeRecord } from "../plant.ts";
 const JOB_ID = "2026-11-19-context-tools-1a2b3c4d";
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 
+/** The package file at `path` as the model gets it: without the lines that hold only a source comment (T-09). */
+async function packageText(path: string): Promise<string> {
+	return (await readFile(join(PACKAGE, path), "utf8")).replace(/^[ \t]*<!--.*-->[ \t]*\n/gm, "");
+}
+
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** Sets each variable, or removes it when its value is undefined. */
@@ -388,7 +393,7 @@ test("A-039: a register the project holds leaves the coordinator's turn cue unch
 
 /** The capability frame's one-sentence anchor, the turn cue's last line (A-043). */
 async function anchor(): Promise<string> {
-	const section = markdownSection(await readFile(join(PACKAGE, "templates/capability.md"), "utf8"), "Cue");
+	const section = markdownSection(await packageText("templates/capability.md"), "Cue");
 	return section.split("\n").slice(1).join("\n").trim();
 }
 
@@ -452,6 +457,17 @@ test('T-13: the coordinator\'s turn cue holds no "English", and a job\'s holds "
 	assert.deepEqual([owner.includes("English"), agent.includes("Plain technical English.")], [false, true]);
 });
 
+// T-09: the anchor's file carries a source comment for its maintainers, which the cue leaves out.
+test("T-09: the turn cue holds no source comment of the capability file it takes its anchor from", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const commented = (await readFile(join(PACKAGE, "templates/capability.md"), "utf8")).includes("<!-- source: ");
+	assert.deepEqual(
+		{ commented, cue: cueText(await sessionStart(project)).includes("<!--") },
+		{ commented: true, cue: false },
+	);
+});
+
 test("D-134: the turn cue is a hidden custom message of type limen-turn-cue", async (t) => {
 	const { project, home } = await fixture(t);
 	environment(t, coordinatorSession(home));
@@ -490,9 +506,9 @@ function resultText(result: unknown): string {
 		.join("\n");
 }
 
-/** The package's specs register as the reminder appends it: the `## Specs` section. */
+/** The package's specs register as the reminder appends it: the `## Specs` section, without its source comment. */
 async function specsSection(): Promise<string> {
-	return markdownSection(await readFile(join(PACKAGE, "templates/registers/specs.md"), "utf8"), "Specs");
+	return markdownSection(await packageText("templates/registers/specs.md"), "Specs");
 }
 
 // A-039: the specs reminder holds the package's specs register, the text every role's message holds, never a project's.
@@ -650,11 +666,22 @@ test("A-041: the specs reminder holds the package's Specs section after its head
 	assert.deepEqual([text.startsWith(header), text.endsWith(end)], [true, true], text);
 });
 
-/** The reminder of the picture module's specs file: its header line, then its text (R-044 Decision 19 F2). */
+// T-09: the register carries a source comment for its maintainers, which the reminder leaves out.
+test("T-09: the specs reminder holds no source comment of the specs register", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const commented = (await readFile(join(PACKAGE, "templates/registers/specs.md"), "utf8")).includes("<!-- source: ");
+	assert.deepEqual({ commented, reminder: specsWrite(project).includes("<!--") }, { commented: true, reminder: false });
+});
+
+/**
+ * The reminder of the picture module's specs file (R-044 Decision 19 F2): its header line, which counts the file's own
+ * lines, then its text without its source comment.
+ */
 async function pictureSpecsReminder(): Promise<string> {
-	const text = (await readFile(join(PACKAGE, "templates/modules/picture/specs.md"), "utf8")).trim();
-	const header = `[limen] Picture module (limen/templates/modules/picture/specs.md lines 1-${text.split("\n").length})`;
-	return `${header}: check this edit against these rules.\n${text}`;
+	const lines = (await readFile(join(PACKAGE, "templates/modules/picture/specs.md"), "utf8")).trim().split("\n");
+	const header = `[limen] Picture module (limen/templates/modules/picture/specs.md lines 1-${lines.length})`;
+	return `${header}: check this edit against these rules.\n${(await packageText("templates/modules/picture/specs.md")).trim()}`;
 }
 
 // A-040, A-041: the context message holds an enabled module's specs file right after the register, so the reminder
@@ -877,8 +904,8 @@ test("T-23: a job's run in a project with a board returns no board digest", asyn
 
 /** The project's styleguide, a part of every role's context message. */
 const STYLE = ".agents/limen/styleguide.md";
-/** The notice of a changed styleguide (A-037's words), in its tag pair. */
-const STYLE_NOTICE = `<limen-notice>\nchanged ${STYLE}, new text from the next session\n</limen-notice>`;
+/** The notice of a changed styleguide (T-18's words, D-142 V-7 (a)), in its tag pair. */
+const STYLE_NOTICE = `<limen-notice>\nchanged ${STYLE}; the next session gets the new text\n</limen-notice>`;
 
 /** Writes the fixture's styleguide, one rule under its heading. */
 async function styleguide(project: string): Promise<void> {
@@ -939,6 +966,15 @@ test("A-037: a path comes in one notice per context: the next run, and one after
 		[first.at(-1), typesOf(next), typesOf(after)],
 		[NOTICE_MESSAGE, ["limen-turn-cue"], ["limen-turn-cue"]],
 	);
+});
+
+// A session that started before this release holds notices in A-037's words; read for one release, so no path of such
+// a session is named twice (R-085 removes them).
+test("A-037: a notice in the words of the release before counts, so a run names its path no more", async (t) => {
+	const { hook, project, entries } = await changedStyleguide(t, jobSession, workerMessage);
+	const old = `<limen-notice>\nchanged ${STYLE}, new text from the next session\n</limen-notice>`;
+	entries.push({ type: "custom_message", customType: "limen-notice", content: old, display: false });
+	assert.deepEqual(typesOf(await runIn(hook, project, entries)), ["limen-turn-cue"]);
 });
 
 // z. 4: the context the model holds after a compaction lacks the notice the compaction summarised.

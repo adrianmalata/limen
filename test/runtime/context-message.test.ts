@@ -1,7 +1,8 @@
-// src/runtime/context-message.ts: each role's exact message against its reference file, its marker, the registers of
-// its audience, the package as the only source of Limen's texts, the project's AGENTS.md only with an isolated bridge,
-// what it never holds, its line bound, that it is built from files alone (T-36), the module parts it holds only for
-// the modules switched on (G1.10, A-040), and the paths whose part changed since a message was built (A-037).
+// src/runtime/context-message.ts: each role's exact message against its reference file, its marker, its glossary, the
+// registers of its audience and a job's shared part, the package as the only source of Limen's texts, the project's
+// AGENTS.md only with an isolated bridge, what it never holds, its line bound, that it is built from files alone (T-36),
+// the module parts it holds only for the modules switched on (G1.10, A-040), and the paths whose part changed since a
+// message was built (A-037).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -9,6 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MODULES } from "../../src/project/modules.ts";
 import { type ContextAudience, changedSince, contextMessage } from "../../src/runtime/context-message.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
@@ -23,11 +25,11 @@ const INIT_COPIES = [
 	["templates/spec/build.md", "spec/build.md"],
 ] as const;
 /**
- * Each role with its name and its reference file: the owner-facing coordinator, which is no job, then each job role by
- * the role its record names, a group team's (`coordinator`, `templates/coordinator.md`) last.
+ * Each role with the name its marker gives it and its reference file: the owner's coordinator, which is no job, then
+ * each job role by the role its record names, a group team's (`coordinator`, `templates/coordinator.md`) last.
  */
 const ROLES = [
-	{ name: "owner-facing coordinator", reference: "owner-facing-coordinator.md", role: undefined },
+	{ name: "coordinator", reference: "owner-facing-coordinator.md", role: undefined },
 	{ name: "worker", reference: "worker.md", role: "worker" },
 	{ name: "reviewer", reference: "reviewer.md", role: "reviewer" },
 	{ name: "judge", reference: "judge.md", role: "judge" },
@@ -49,8 +51,8 @@ async function initProject(t: TestContext): Promise<string> {
 }
 
 /**
- * The audience of `role` in `root`: the owner-facing coordinator for none, else the job with its resolved preamble,
- * whose bridge runs isolated only with `bridgeIsolated`, as no job's does until R-048.
+ * The audience of `role` in `root`: the owner's coordinator for none, else the job with its resolved preamble, whose
+ * bridge runs isolated only with `bridgeIsolated`, as no job's does until R-048.
  */
 function audience(root: string, role: string | undefined, bridgeIsolated = false): ContextAudience {
 	return role === undefined
@@ -67,6 +69,19 @@ function everyMessage(root: string): string[] {
 async function plantFile(root: string, path: string, text: string): Promise<void> {
 	await mkdir(dirname(join(root, path)), { recursive: true });
 	await writeFile(join(root, path), text);
+}
+
+/** The project's limits file with every module switched on. */
+const EVERY_MODULE = `{ "modules": { ${MODULES.map((module) => `"${module}": true`).join(", ")} } }\n`;
+
+/** `text` without its lines that hold only an HTML comment, as a message holds a package text (T-09). */
+function withoutCommentLines(text: string): string {
+	return text.replace(/^[ \t]*<!--.*-->[ \t]*\n/gm, "");
+}
+
+/** The package file at `path` as a message holds it: without its comment lines, trimmed. */
+async function packageText(path: string): Promise<string> {
+	return withoutCommentLines(await readFile(join(PACKAGE, path), "utf8")).trim();
 }
 
 for (const { name, reference, role } of ROLES) {
@@ -95,15 +110,13 @@ function moduleFiles(): string[] {
 
 /** The part of the package file `path` with its heading `label`, as the message holds it (src/runtime/context-message.ts). */
 async function packagePart(path: string, label: string): Promise<string> {
-	return `## ${label} (limen/${path})\n${(await readFile(join(PACKAGE, path), "utf8")).trim()}`;
+	return `## ${label} (limen/${path})\n${await packageText(path)}`;
 }
 
 // G1.10, A-038: a module that is off contributes no text, so no message of a project as limen init leaves it holds one.
 test("G1.10: with every module off no role's message holds a module part or the text of a module file", async (t) => {
 	const root = await initProject(t);
-	const texts = await Promise.all(
-		moduleFiles().map(async (path) => (await readFile(join(PACKAGE, path), "utf8")).trim()),
-	);
+	const texts = await Promise.all(moduleFiles().map((path) => packageText(path)));
 	assert.ok(texts.length >= 6, `${texts.length} module files`);
 	const found = everyMessage(root).flatMap((message, index) => [
 		...(message.includes(" module (limen/templates/modules/") ? [`${ROLES[index]?.reference}: a module part`] : []),
@@ -115,13 +128,12 @@ test("G1.10: with every module off no role's message holds a module part or the 
 });
 
 // A-040: an enabled module's text is always on, as its own part right after the part it adds to, in the module order.
-test("A-040: with the picture module on, the worker's, keeper's, group team's and coordinator's messages hold their picture file right after its part", async (t) => {
+test("A-040: with the picture module on, the worker's, keeper's and coordinator's messages hold their picture file right after its part", async (t) => {
 	const root = await initProject(t);
 	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
 	const pairs: ReadonlyArray<readonly [string | undefined, string, string, string]> = [
-		["worker", "templates/worker.md", "Role", "templates/modules/picture/worker.md"],
-		["keeper", "templates/keeper.md", "Role", "templates/modules/picture/keeper.md"],
-		["coordinator", "templates/coordinator.md", "Role", "templates/modules/picture/coordinator.md"],
+		["worker", "templates/worker.md", "Role: worker", "templates/modules/picture/worker.md"],
+		["keeper", "templates/keeper.md", "Role: keeper", "templates/modules/picture/keeper.md"],
 		[undefined, "templates/manual.md", "Coordinator manual", "templates/modules/picture/manual.md"],
 		[undefined, "templates/registers/specs.md", "Specs register", "templates/modules/picture/specs.md"],
 	];
@@ -129,7 +141,7 @@ test("A-040: with the picture module on, the worker's, keeper's, group team's an
 	for (const [role, part, label, module] of pairs) {
 		const expected = `${await packagePart(part, label)}\n\n${await packagePart(module, "Picture module")}\n\n`;
 		if (!contextMessage(root, audience(root, role)).includes(expected)) {
-			missing.push(`${role ?? "owner-facing coordinator"}: ${module} after ${part}`);
+			missing.push(`${role ?? "coordinator"}: ${module} after ${part}`);
 		}
 	}
 	assert.deepEqual(missing, []);
@@ -148,8 +160,10 @@ test("A-051: the worker's context message with the picture module on is its refe
 	assert.equal(message, await readFile(path, "utf8"));
 });
 
-// E-14: until the seat shows how Claude Code takes a leading slash, the message never starts with one.
-test("D-114 (3): every message opens with the marker that names its role and ends with the closing tag, so none starts with a slash", async (t) => {
+// E-14: until the seat shows how Claude Code takes a leading slash, the message never starts with one. T-18 names the
+// owner's coordinator `coordinator`, so a group's team, whose record keeps the role `coordinator` until R-077, is
+// `group team`.
+test("D-114 (3): every message opens with the marker that names its role, the owner's coordinator and a group team apart, and ends with the closing tag, so none starts with a slash", async (t) => {
 	const root = await initProject(t);
 	const marks = everyMessage(root).map((message) => [
 		message.split("\n", 1)[0],
@@ -158,7 +172,87 @@ test("D-114 (3): every message opens with the marker that names its role and end
 	]);
 	assert.deepEqual(
 		marks,
-		ROLES.map(({ role }) => [`<limen-context role="${role ?? "owner-facing coordinator"}">`, true, false]),
+		ROLES.map(({ name }) => [`<limen-context role="${name}">`, true, false]),
+	);
+});
+
+/** The glossary file: one `- <term>: <definition>` line per term (T-14). */
+const GLOSSARY = "templates/registers/glossary.md";
+/** The heading of the glossary part. */
+const GLOSSARY_HEADING = `## Glossary (limen/${GLOSSARY})`;
+
+/** The lines of the glossary, each with its term, in the file's order. */
+async function glossaryLines(): Promise<{ readonly term: string; readonly line: string }[]> {
+	return (await readFile(join(PACKAGE, GLOSSARY), "utf8")).split("\n").flatMap((line) => {
+		const term = /^- ([a-z]+): /.exec(line)?.[1];
+		return term ? [{ term, line }] : [];
+	});
+}
+
+/** Whether `text` uses `term`: as a whole word in any case, also with an ending, such as `lands` or `landed`. */
+function uses(text: string, term: string): boolean {
+	return new RegExp(`\\b${term}(?:s|es|d|ed|ing)?\\b`, "i").test(text);
+}
+
+/** The lines of the glossary part right after the marker of `message`, none without one, and the text after it. */
+function glossaryOf(message: string): { readonly held: readonly string[]; readonly rest: string } {
+	const lines = message.split("\n");
+	if (lines[2] !== GLOSSARY_HEADING) {
+		return { held: [], rest: lines.slice(2).join("\n") };
+	}
+	const end = lines.indexOf("", 3);
+	return { held: lines.slice(3, end), rest: lines.slice(end + 1).join("\n") };
+}
+
+// T-14 Check: "every glossary term has a definition and every definition is used", per message (D-142 V-3 (a)), so
+// a role pays for no term it does not use (T-09).
+test("T-14: each role's message holds right after its marker a glossary of exactly the terms the rest of it uses, with every module off and on", async (t) => {
+	const entries = await glossaryLines();
+	const off = await initProject(t);
+	const on = await initProject(t);
+	await plantFile(on, ".agents/limen/limits.json", EVERY_MODULE);
+	const wrong = [off, on].flatMap((root) =>
+		everyMessage(root).flatMap((message, index) => {
+			const { held, rest } = glossaryOf(message);
+			const expected = entries.filter(({ term }) => uses(rest, term)).map(({ line }) => line);
+			const right = held.join("\n") === expected.join("\n") && !rest.includes("## Glossary (");
+			return right ? [] : [`${ROLES[index]?.name}: holds [${held.join(" | ")}], uses [${expected.join(" | ")}]`];
+		}),
+	);
+	assert.deepEqual(wrong, []);
+});
+
+// T-09: a source comment is for the maintainers, so it reaches no model; a project's own files keep theirs (D-142 V-2).
+test("T-09: with every module on no role's message holds an HTML comment of the package texts", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	await plantFile(root, ".agents/limen/styleguide.md", "# Styleguide\n\nA rule.\n");
+	await plantFile(root, "spec/vision.md", "# Vision\n\nA principle.\n");
+	const commented = (await readFile(join(PACKAGE, "templates/capability.md"), "utf8")).includes("<!-- source: ");
+	const found = everyMessage(root).flatMap((message, index) => (message.includes("<!--") ? [ROLES[index]?.name] : []));
+	assert.deepEqual({ commented, found }, { commented: true, found: [] });
+});
+
+/** The heading of the part every job role shares (D-142 V-8 (a)). */
+const JOB_HEADING = "## Job (limen/templates/registers/job.md)";
+
+/** The part headings of `message` in their order: the lines `## <label> (<path>)` that the builder writes. */
+function partHeadings(message: string): string[] {
+	return message.split("\n").filter((line) => /^## [^()]+ \([^()]+\)$/.test(line));
+}
+
+// A-085: a fact every job shares is one part, which follows the role's own text; the coordinator is no job.
+test("A-085: every job role's message holds the job part once, right after its role part, and the coordinator's none", async (t) => {
+	const root = await initProject(t);
+	const placed = everyMessage(root).map((message, index) => {
+		const headings = partHeadings(message);
+		const at = headings.indexOf(JOB_HEADING);
+		const count = headings.filter((heading) => heading === JOB_HEADING).length;
+		return [ROLES[index]?.name, count, Boolean(headings[at - 1]?.startsWith(`## Role: ${ROLES[index]?.name} (`))];
+	});
+	assert.deepEqual(
+		placed,
+		ROLES.map(({ name, role }) => [name, role === undefined ? 0 : 1, role !== undefined]),
 	);
 });
 
@@ -178,7 +272,7 @@ const REGISTER_HEADINGS = {
 } as const;
 /** The registers of the roles that get more than the agent register, by their name in `ROLES` (A-038). */
 const WIDER_REGISTERS: Readonly<Record<string, readonly string[]>> = {
-	"owner-facing coordinator": ["agent", "specs", "owner"],
+	coordinator: ["agent", "specs", "owner"],
 	keeper: ["agent", "specs"],
 };
 
@@ -211,7 +305,7 @@ const VISION_LINE = "Vision (read-only): `spec/vision.md` — durable intent. Lo
 // D-134 (3): the line rides the job's frozen message instead of every turn, in the coordinator's vision part's place.
 test("D-134: a worker's message holds the vision line once, between the agent register and the styleguide, only while the project holds spec/vision.md", async (t) => {
 	const root = await initProject(t);
-	const agent = (await readFile(join(PACKAGE, "templates/registers/agent.md"), "utf8")).trim();
+	const agent = await packageText("templates/registers/agent.md");
 	const held = contextMessage(root, audience(root, "worker"));
 	await rm(join(root, "spec/vision.md"));
 	const none = contextMessage(root, audience(root, "worker"));
@@ -284,6 +378,7 @@ test("A-038: no message holds a maintainer note of the package's speech texts", 
 
 /** The package texts a coordinator's message reads, each of which a broken install can lack. */
 const PACKAGE_TEXTS = [
+	"templates/registers/glossary.md",
 	"templates/capability.md",
 	"templates/manual.md",
 	"templates/registers/agent.md",
@@ -316,7 +411,7 @@ test("no message holds the project's or the package's absolute path, a date or a
 	assert.deepEqual(found, []);
 });
 
-// T-10: until R-046 sets a budget per role, each part keeps the 1,000-line bound, and the cut is never silent.
+// T-10: until R-114 sets a budget per role, each part keeps the 1,000-line bound, and the cut is never silent.
 test("T-10: a part over 1,000 lines is cut to 1,000 with a notice that names the file and its length", async (t) => {
 	const root = await initProject(t);
 	const lines = Array.from({ length: 1001 }, (_, index) => `line ${index + 1}`);

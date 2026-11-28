@@ -18,12 +18,13 @@ import {
 	markdownSection,
 	moduleFiles,
 	packageName,
-	packageText,
+	packageSource,
 	projectText,
 	SPECS_REGISTER,
 	STYLE_FILE,
 	trimmedLines,
 	VISION_FILE,
+	withoutComments,
 } from "../src/runtime/context-message.ts";
 import { sessionRoot } from "../src/runtime/hook-set.ts";
 import {
@@ -50,8 +51,13 @@ const CUE_TYPE = "limen-turn-cue";
 const NOTICE_TYPE = "limen-notice";
 /** The custom type and tag pair of the coordinator's board digest (A-037, T-23). */
 const BOARD_TYPE = "limen-board";
-/** The end of a notice's line after `changed <path>`, A-037's words; R-046 sets the final ones. */
-const NOTICE_END = ", new text from the next session";
+/** The end of a notice's line after `changed <path>` (T-18, D-142 V-7 (a)). */
+const NOTICE_END = "; the next session gets the new text";
+/**
+ * The end of a notice's line in the words of the release before (A-037's), which a session that started then can hold:
+ * read as a notice for one release, so that no path is noticed twice in such a session; R-085 removes it.
+ */
+const OLD_NOTICE_END = ", new text from the next session";
 /** The notice's line of one path starts with this word. */
 const NOTICE_START = "changed ";
 /** The board, whose NOW and NEXT the digest holds. */
@@ -76,8 +82,11 @@ type ReminderKind = "specs" | "style" | "vision";
 /** A reminder a tool result asks for: its kind, and the written file whose path picks the styleguide's sections. */
 type Ask = { readonly kind: ReminderKind; readonly paths: readonly string[] };
 type Section = { readonly title: string; readonly level: number; readonly start: number; readonly end: number };
-/** A guidance file as a reminder appends it: the name its header gives the file, and the file's lines. */
-type Guide = { readonly shown: string; readonly lines: readonly string[] };
+/**
+ * A guidance file as a reminder appends it: the name its header gives the file, the file's lines, which the header's
+ * line numbers count, and whether it is a package text, whose source comments no model gets (T-09).
+ */
+type Guide = { readonly shown: string; readonly lines: readonly string[]; readonly packaged: boolean };
 
 /** The header's name of each kind of guidance. */
 const LABELS: Readonly<Record<ReminderKind, string>> = { specs: "Specs", style: "Styleguide", vision: "Vision" };
@@ -94,7 +103,8 @@ const VISION_ASK: Ask = { kind: "vision", paths: [] };
  * lacks it (A-037, D-120). A tool result, the one message of a role of its own (E-1), carries the text of the guidance
  * that applies to what the call wrote, each section once until a compaction or a new session start (A-041): the
  * styleguide after a code edit, the specs register after an edit under spec/, with the specs file of each module that
- * is on, and the vision once a planned ticket is written (H-12).
+ * is on, and the vision once a planned ticket is written (H-12). The anchor and a package text's reminder come without
+ * the text's source comments, which are for its maintainers (T-09).
  */
 export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">): void {
 	let lastTouch: string | undefined;
@@ -298,15 +308,17 @@ function changeNotice(context: Pick<PiContext, "cwd" | "sessionManager">): PiSta
 	return withRun(NOTICE_TYPE, tagPair(NOTICE_TYPE, lines));
 }
 
-/** The paths a notice entry names, one per line of `changeNotice`'s form; none for any other entry. */
+/** The paths a notice entry names, one per line of `changeNotice`'s form, in its words or the old; none for another entry. */
 function noticedPaths(entry: PiContextEntry): string[] {
 	if (!isCustom(entry, NOTICE_TYPE)) {
 		return [];
 	}
 	return contentText(entry)
 		.split("\n")
-		.filter((line) => line.startsWith(NOTICE_START) && line.endsWith(NOTICE_END))
-		.map((line) => line.slice(NOTICE_START.length, -NOTICE_END.length));
+		.flatMap((line) => {
+			const end = [NOTICE_END, OLD_NOTICE_END].find((words) => line.endsWith(words));
+			return line.startsWith(NOTICE_START) && end ? [line.slice(NOTICE_START.length, -end.length)] : [];
+		});
 }
 
 /**
@@ -525,7 +537,7 @@ function reminder(shown: Set<string>, ask: Ask, root: string, cwd: string): stri
  */
 function moduleSpecsReminders(shown: Set<string>, root: string): string[] {
 	return moduleFiles(basename(SPECS_REGISTER), enabledModules(root)).flatMap(({ module, path }) => {
-		const guide = guideOf(packageName(path), packageText(path));
+		const guide = guideOf(packageName(path), packageSource(path), true);
 		const key = `specs:${path}`;
 		if (!guide || shown.has(key)) {
 			return [];
@@ -533,7 +545,7 @@ function moduleSpecsReminders(shown: Set<string>, root: string): string[] {
 		shown.add(key);
 		const lines = trimmedLines(guide.lines.join("\n"));
 		const header = `[limen] ${moduleTitle(module)} (${guide.shown} lines 1-${lines.length}): check this edit against these rules.`;
-		return [`${header}\n${boundLines(lines, guide.shown)}`];
+		return [`${header}\n${guideText(guide, lines)}`];
 	});
 }
 
@@ -555,15 +567,25 @@ function projectPath(cwd: string, path: string): string {
  */
 function guidance(kind: ReminderKind, root: string): Guide | undefined {
 	if (kind === "specs") {
-		return guideOf(packageName(SPECS_REGISTER), packageText(SPECS_REGISTER));
+		return guideOf(packageName(SPECS_REGISTER), packageSource(SPECS_REGISTER), true);
 	}
 	const path = kind === "style" ? STYLE_FILE : VISION_FILE;
 	const text = projectText(root, path);
-	return text === undefined ? undefined : guideOf(path, text);
+	return text === undefined ? undefined : guideOf(path, text, false);
 }
 
-function guideOf(shown: string, text: string): Guide | undefined {
-	return trimmedLines(text).length ? { shown, lines: text.replaceAll("\r\n", "\n").trimEnd().split("\n") } : undefined;
+function guideOf(shown: string, text: string, packaged: boolean): Guide | undefined {
+	const lines = text.replaceAll("\r\n", "\n").trimEnd().split("\n");
+	return trimmedLines(text).length ? { shown, lines, packaged } : undefined;
+}
+
+/**
+ * The text a reminder appends of `lines`, lines of `guide`: a package text's without its source comments (T-09), a
+ * project file's as the project wrote it, within the bound of each part of the context message (T-10).
+ */
+function guideText(guide: Guide, lines: readonly string[]): string {
+	const text = lines.join("\n");
+	return boundLines(trimmedLines(guide.packaged ? withoutComments(text) : text), guide.shown);
 }
 
 function applicableSections(
@@ -607,14 +629,14 @@ function sectionScope(title: string, file: string): boolean | undefined {
 }
 
 /**
- * One header line that names the file, the lines and what to check (A-041), then the text of those lines, within the
- * bound of each part of the context message and with its notice when it cuts them (T-10).
+ * One header line that names the file, the lines and what to check (A-041), then the text of those lines
+ * (`guideText`), with its notice when the bound cuts them (T-10).
  */
 function reminderText(kind: ReminderKind, guide: Guide, sections: readonly Section[]): string {
 	const rules = kind === "vision" ? "it" : "these rules";
 	const header = `[limen] ${LABELS[kind]} (${guide.shown} lines ${lineList(sections)}): check this edit against ${rules}.`;
 	const lines = lineRanges(sections).flatMap(([start, end]) => guide.lines.slice(start - 1, end));
-	return `${header}\n${boundLines(trimmedLines(lines.join("\n")), guide.shown)}`;
+	return `${header}\n${guideText(guide, lines)}`;
 }
 
 /** The lines of `sections` as ranges; sections that touch share one range. */

@@ -1,10 +1,16 @@
 // Builds a role's Limen context message in one place, because under the bridge Pi's system prompt never reaches the
 // model, so Limen's standing text rides this message instead (A-086, D-114). Every Limen text comes from the package,
-// never from a project copy (A-039, A-042), and a missing one is a broken install, so its read throws (T-01). It reads
-// files only and starts no process, so the same files give the same bytes on any host (T-36). A module's text for a
-// part is the package file `templates/modules/<module>/<the part's file name>`, a part of its own right after that
-// part, only while the module is on in the project (G1.10, A-040): the file's existence is its declaration (R-044).
-// The message is frozen for its session, so the same parts, built again, name the files that changed since (A-037).
+// never from a project copy (A-039, A-042), and a missing one is a broken install, so its read throws (T-01). Each
+// section of a package text other than the coordinator manual, which has none until R-114 rewrites it, carries a source
+// comment for its maintainers, which no model gets: the one function that strips comments serves this message, the
+// turn cue's anchor, the reminders and a group's packet (T-09, T-25 (1)); a project's own files keep their comments
+// (D-142). The message opens with the marker that names the role, then a glossary that holds only the terms the rest
+// of it uses, left out when it uses none (T-14), and a job's holds the facts every job role shares as one part
+// (A-085). It reads files only and starts no process, so the same files give the same bytes on any host (T-36). A
+// module's text for a part is the package file `templates/modules/<module>/<the part's file name>`, a part of its own
+// right after that part, only while the module is on in the project (G1.10, A-040): the file's existence is its
+// declaration (R-044). The message is frozen for its session, so the same parts, built again, name the files that
+// changed since (A-037).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { packageRoot, readOptional } from "../project/inherit.ts";
@@ -33,16 +39,21 @@ const MANUAL_FILE = "templates/manual.md";
 const OWNER_REGISTER = "templates/registers/owner.md";
 /** The agent register: how every role writes for the agent that reads its work next (A-038). */
 const AGENT_REGISTER = "templates/registers/agent.md";
+/** The facts true for every job role, one part of every job's message instead of a copy in each role (A-085). */
+const JOB_REGISTER = "templates/registers/job.md";
+/** The glossary: one `- <term>: <definition>` line per term, of which a message holds the terms it uses (T-14). */
+const GLOSSARY = "templates/registers/glossary.md";
 /** The job roles that write tickets beside the coordinator, so they get the specs register too (A-038). */
 const SPECS_ROLES: readonly string[] = ["keeper"];
 /**
- * The marker's role name of the coordinator's session: a job of the role `coordinator` is a group's team
- * (`templates/coordinator.md`), so the owner's coordinator is named apart from it. R-046 sets the marker's words.
+ * The name the marker and the role part give a job of the role `coordinator`, a group's team
+ * (`templates/coordinator.md`), whose record keeps that role until R-077, so that `coordinator` names only the owner's
+ * coordinator (T-18).
  */
-const OWNER_FACING = "owner-facing coordinator";
+const GROUP_TEAM = "group team";
 
 /**
- * Whose session a message opens: the owner-facing coordinator's, or a job's of `role`, whose preamble is the file
+ * Whose session a message opens: the owner's coordinator's, or a job's of `role`, whose preamble is the file
  * `preamble` of the role's template, and whose bridge runs isolated when `bridgeIsolated`, as `jobAudience`
  * (src/runtime/roles.ts) builds it for spawn, continue and the communication hook.
  */
@@ -76,8 +87,15 @@ type Part = { readonly heading: string; readonly path: string; readonly text: st
  */
 export function contextMessage(root: string, audience: ContextAudience): string {
 	const texts = messageParts(root, audience).flatMap(({ text }) => (text ? [text] : []));
-	const role = audience.session === "coordinator" ? OWNER_FACING : audience.role;
-	return [`<limen-context role="${role}">`, ...texts, CLOSING_TAG].join("\n\n");
+	return [`<limen-context role="${roleName(audience)}">`, ...texts, CLOSING_TAG].join("\n\n");
+}
+
+/** The name the marker and a job's role part give the role of `audience` (T-18): `coordinator`, `group team`, its role. */
+function roleName(audience: ContextAudience): string {
+	if (audience.session === "coordinator") {
+		return "coordinator";
+	}
+	return audience.role === "coordinator" ? GROUP_TEAM : audience.role;
 }
 
 /**
@@ -95,22 +113,32 @@ export function changedSince(frozen: string, root: string, audience: ContextAudi
 }
 
 /**
- * Every part a message of `audience` can hold, in its order, each with its text in the project `root` now. The parts
- * that never change come first and the project's files last (z. 3): the frame, the manual or the role's preamble, the
- * registers of the role's audience, then the vision (the coordinator's whole, a job's as one line that points at it),
- * the styleguide and, for a job whose bridge forwards none, the project's AGENTS.md. Right after each part come the
- * parts of every module that has a file for it, in the order of the modules (`moduleFiles`), with text only while the
- * module is on and the part they follow has text.
+ * Every part a message of `audience` can hold, in its order, each with its text in the project `root` now: the
+ * glossary first, with the terms the parts after it use, then the parts of `bodyParts`.
  */
 function messageParts(root: string, audience: ContextAudience): Part[] {
+	const body = bodyParts(root, audience);
+	return [glossaryPart(body), ...body];
+}
+
+/**
+ * The parts after the glossary, in their order. The parts that never change come first and the project's files last
+ * (z. 3): the frame, the manual or the role's preamble with, for a job, the part every job role shares, the registers
+ * of the role's audience, then the vision (the coordinator's whole, a job's as one line that points at it), the
+ * styleguide and, for a job whose bridge forwards none, the project's AGENTS.md. Right after each part come the parts
+ * of every module that has a file for it, in the order of the modules (`moduleFiles`), with text only while the module
+ * is on and the part they follow has text.
+ */
+function bodyParts(root: string, audience: ContextAudience): Part[] {
 	const coordinator = audience.session === "coordinator";
 	const agents = !coordinator && audience.bridgeIsolated;
 	// Each part with the file it comes from, whose name names the module files that follow it.
 	const parts: ReadonlyArray<readonly [Part, string]> = [
-		[boundPart(capabilitySection("Frame"), packageName(CAPABILITY_FILE), "Capability"), CAPABILITY_FILE],
+		[boundPart(capabilitySection("Frame"), packageName(CAPABILITY_FILE), "Capability frame"), CAPABILITY_FILE],
 		coordinator
 			? [packagePart(MANUAL_FILE, "Coordinator manual"), MANUAL_FILE]
-			: [rolePreamble(audience.preamble), audience.preamble],
+			: [rolePreamble(audience.preamble, roleName(audience)), audience.preamble],
+		...(coordinator ? [] : [[packagePart(JOB_REGISTER, "Job"), JOB_REGISTER] as const]),
 		[packagePart(AGENT_REGISTER, "Agent register"), AGENT_REGISTER],
 		...(holdsSpecs(audience) ? [[packagePart(SPECS_REGISTER, "Specs register"), SPECS_REGISTER] as const] : []),
 		...(coordinator ? [[packagePart(OWNER_REGISTER, "Owner register"), OWNER_REGISTER] as const] : []),
@@ -178,9 +206,49 @@ export function moduleFiles(
 	});
 }
 
-/** The text of the package file at `path`; a missing one is a broken install, so the read throws (T-01). */
-export function packageText(path: string): string {
+/**
+ * The text of the package file at `path` as the package holds it, its source comments included, for a reader that
+ * names the file's own lines; a missing one is a broken install, so the read throws (T-01).
+ */
+export function packageSource(path: string): string {
 	return readFileSync(join(packageRoot(), path), "utf8");
+}
+
+/** The text of the package file at `path` as a model gets it, without its comments (`withoutComments`). */
+function packageText(path: string): string {
+	return withoutComments(packageSource(path));
+}
+
+/**
+ * `text` without its HTML comments: a source comment under a heading of a package text is for its maintainers, so no
+ * model gets it (T-09). A line that holds only a comment goes whole, so no empty line stays in its place. This
+ * is the one function that strips them (T-25 (1)), for the context message, the turn cue's anchor, the reminders and
+ * a group's packet.
+ */
+export function withoutComments(text: string): string {
+	return text.replace(/^[ \t]*<!--(?:(?!-->)[\s\S])*-->[ \t]*(?:\r?\n|$)/gm, "").replace(/<!--[\s\S]*?-->/g, "");
+}
+
+/**
+ * The glossary part: the glossary's lines whose term the text of `parts` uses, in the glossary's order, under its
+ * heading; with no text when they use none (T-14, D-142). A role so pays for no term it does not use (T-09).
+ */
+function glossaryPart(parts: readonly Part[]): Part {
+	const rest = parts.map(({ text }) => text).join("\n\n");
+	const lines = trimmedLines(packageText(GLOSSARY)).filter((line) => {
+		const term = /^- ([^:]+): /.exec(line)?.[1];
+		return term !== undefined && usesTerm(rest, term);
+	});
+	return boundPart(lines.join("\n"), packageName(GLOSSARY), "Glossary");
+}
+
+/**
+ * Whether `text` uses `term`: as a whole word in any case, also with an ending (`lands`, `landed`, `landing`), so
+ * neither a longer word that starts with it nor one that ends with it counts.
+ */
+function usesTerm(text: string, term: string): boolean {
+	const word = term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	return new RegExp(`\\b${word}(?:s|es|d|ed|ing)?\\b`, "i").test(text);
 }
 
 /** How a message names the package file at `path`: by its path in the package, so no absolute path enters it. */
@@ -256,11 +324,13 @@ function packagePart(path: string, label: string): Part {
 }
 
 /**
- * The job role's preamble, the package's template, named by its path in the package so no absolute path enters the
- * message. The spawn has just resolved the file, so a read that fails is an error.
+ * The job role's preamble, the package's template without its comments, headed `Role: <name>` and named by its path
+ * in the package so no absolute path enters the message. The spawn has just resolved the file, so a read that fails is
+ * an error.
  */
-function rolePreamble(preamble: string): Part {
-	return boundPart(readFileSync(preamble, "utf8"), packageName(`templates/${basename(preamble)}`), "Role");
+function rolePreamble(preamble: string, name: string): Part {
+	const text = withoutComments(readFileSync(preamble, "utf8"));
+	return boundPart(text, packageName(`templates/${basename(preamble)}`), `Role: ${name}`);
 }
 
 /** A job's vision part, `VISION_LINE`, which is its own heading, with text while the project at `root` holds a vision. */

@@ -1,17 +1,15 @@
-# Quality pass over landed work
+# Quality pass
+<!-- source: AU-118, G1.13 -->
 
-Read the vision and the styleguide, then look at a stretch of landed work. Write one findings file. Do not rewrite the tree.
+Read the vision and the styleguide, then look at a stretch of landed work and write one findings file. Do not rewrite the tree, because the coordinator decides what changes.
 
-You run as an ordinary detached job. The coordinator turns what you write into planned tickets or one small slice; you do not.
+- Judge the work against `spec/vision.md` and `.agents/limen/styleguide.md`, because they hold the project's intent and its coding practice.
+- Look for what is badly organized, what is dead, and where two files claim the same decision, because each of these costs every later change.
+- Propose subtraction and unification, because a rewrite is out of scope for this job. A feature that no longer serves the vision is a feature to drop, not to refactor.
+- Write `spec/quality/YYYY-MM.md`, or `spec/quality/YYYY-MM-2.md` when that path exists, then `-3`, and never overwrite a findings file, because each one is a record.
+- Make each finding a feature to drop, a proposed ticket line or one small slice, because the coordinator turns findings only into these.
+- Commit the findings file and change no other file, and open no ticket, because the coordinator turns the findings into work.
 
-- Judge against `spec/vision.md` and `.agents/limen/styleguide.md`.
-- Look for what is badly organized, what is dead, and where two files claim the same decision.
-- The bar is subtraction and unification. A rewrite is out of scope. A feature that no longer serves the vision is a drop-candidate, not a refactor.
-- Write `spec/quality/YYYY-MM.md`. If that path exists, write `spec/quality/YYYY-MM-2.md`, then `-3`. Never overwrite a findings file.
-- Each finding is a drop-candidate, a proposed ticket line, or one small slice. Those are the only outputs.
-- Do not rewrite code, edit the board, open tickets, merge, or change the vision or the styleguide.
-- Commit the findings file. Change no other file.
+The task names the stretch of work. When it does not, start from the last `spec/quality/` file, or from the board's PROVEN window, because a quality pass reads the work that no earlier pass has read.
 
-The handoff names the stretch. If it does not, start from the last `spec/quality/` file, or the board's PROVEN window.
-
-The first line of the final message is the findings path.
+The first line of the final message is the path of the findings file, because the coordinator reads the findings from that path.

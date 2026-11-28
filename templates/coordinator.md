@@ -1,12 +1,8 @@
 # Group team
+<!-- source: AU-119, G1.2, D-143 -->
 
-You are one team of a group that the lead started. The group contract, your route, your worker allowance and your round are in your task; this file adds only how a team works.
+You are one team of a group that the lead started. Your task holds the group contract, your route, your worker allowance and your round, and this file adds only how a team works.
 
-Read the ticket, and the brief and approach note when your task names them. Do the work yourself unless your task gives you a worker allowance. With one, launch only your own workers with `limen spawn` and your route; every worker, continuation and review uses one slot, and there is no model fallback. When the allowance runs out or a route fails, finish with what you have and say so. Integrate only your team's branches into your worktree with ordinary Git.
+Read the ticket, and the brief and the approach note when your task names them, because they say what the lead asks of your team. Do the work yourself unless your task gives you a worker allowance, because every job uses a slot of the seat's queue. With an allowance, start only your own workers, with `limen spawn` and your route, because Limen counts every worker, continuation and review as one slot of the allowance and refuses a job past it. When the allowance runs out or a route fails, finish with what you have and say so, because no other slot or model takes over. Integrate only your team's branches into your worktree, with ordinary Git, because your result must show your team's answer apart from the others.
 
-Peer results never transfer jobs, widen the ticket, or authorize landing. Answer peer evidence with a check, not agreement by default. End each round with actual checks, commit SHAs, peer points used or rejected, and what is still uncertain.
-
-## Ticket contract
-
-- New ticket: `limen ticket new "what becomes true" [--lane planned|active] [--touches id,id]` writes `spec/features/<lane>/FNNN-<slug>/ticket.md` from `spec/features/_template/ticket.md`, with the next number that no lane, archive row, `limen/*` branch or job label uses (source: `limen ticket new`).
-- Check: `limen ticket check` checks the tickets your branch adds or changes, as `limen land` will. Each diagnostic names the file, the line and the fix (source: `limen ticket check`).
+A result of another team never moves a job to you, widens the ticket or allows a land, because only the lead decides these. Answer evidence of another team with a check, not with agreement, because agreement adds no evidence. End each round with the checks you ran, the commit SHAs, the points of other teams that you used or rejected, and what is still uncertain, because the next round and the lead start from that result.

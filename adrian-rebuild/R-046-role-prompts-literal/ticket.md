@@ -5,7 +5,8 @@ i komunikatu, oraz nowy test skanów `test/templates.test.ts`. Przepisanie manua
 R-114. Stan: napisany 28.11 przy `e7784e9` z inwentarza i odpowiedzi Adriana na arkusz wariantów; w przebiegu
 weekendowym zablokowany przed pierwszą zmianą pytaniem Q-105 (która rola zachowuje kontrakt ticketu i linie modułu
 picture), z domyślną nocną decyzją o czytniku `src/job/group-packet.ts`; odpowiedź Adriana (D-143): oba bloki zostają
-u workera, a decyzja domyślna stoi; znowu ready. -->
+u workera, a decyzja domyślna stoi. W drugim przebiegu weekendowym zaimplementowany; recenzja rundy 1: FAIL, poprawki
+F1–F6; rundy 2: PASS, ostatnia runda poprawek G1–G3 w `## Decisions`. -->
 
 # R-046 Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts)
 
@@ -176,3 +177,36 @@ gets R-110's notice once per changed part at its next session; `noticedPaths` re
   `templates/coordinator.md`, and `templates/modules/picture/coordinator.md` is removed with `git rm` (named in
   `## Change`, D-089). The night default above (`src/job/group-packet.ts` reads `templates/group-member.md` through the
   one strip function) is confirmed. A fresh `rebuild-implementer` starts from the clean tree (nothing was implemented).
+- 2026-11-28 review round 1 (weekend run 2, the main session; `review.md` → Round 1): fix F1–F6, each in the paths of
+  `## Change`:
+  - F1 (finding 1, blocking): every doc and comment sentence on the message describes this commit (T-30): the header of
+    `src/runtime/context-message.ts` and `docs/setup.md:185` no longer say that every section of a package text
+    carries a source comment (the coordinator manual has none until R-114), and the header says that the message opens
+    with the marker, then the glossary.
+  - F2 (finding 3): a passage that a later ticket removes with its mechanism keeps its words at `HEAD` (Change 6,
+    V-10 (a)), among them the filing lines of `judge.md`, `researcher.md` and `reviewer.md` (R-070), the R-068 passage
+    of `owner.md` and the R-077 passages of `group-member.md`. Its words change only where a scan of
+    `test/templates.test.ts`, a criterion, or another item of `## Change` (the shared job part of Change 3, D-143's
+    ticket contract, T-18's and T-21's words) forces it; `outcome.md` → Deviation 4 lists each such change with what
+    forced it.
+  - F3 (finding 4): each changed rule outside the passages F2 keeps states its reason (T-14): `quality.md:13`, `:15`,
+    `coordinator.md:6` (the allowance sentence), `researcher.md:11`, `judge.md:11`, `group-member.md:21`, and any
+    other the implementer finds.
+  - F4 (finding 5): "lane" as a concept becomes "folder" (V-4 (a)) in `templates/registers/specs.md:8`, `:17` and in
+    every other text of `## Change` outside the passages F2 keeps; a quoted command keeps its `--lane` flag.
+  - F5 (finding 6): one copy of each fact (A-085): the agent register states once that the reader has only what you
+    wrote (outside the verbatim ASD-STE100 paragraph of D-134), and `worker.md`'s commit rule gives a reason that does
+    not repeat `job.md`'s "only your commits … remain".
+  - F6 (finding 9): `CONTRIBUTING.md` says what `test/templates.test.ts` checks (its scans, exact repeated sentences
+    among them), and that "the rule and its reason" and "one copy of a fact" are the reviewer's check.
+- 2026-11-28 review round 2 (weekend run 2, the main session; `review.md` → Round 2; the last round of fixes): fix
+  G1–G3, each in the paths of `## Change`:
+  - G1 (note 1): `templates/worker.md` states again that a repair starts by reproducing the finding with the named
+    test, with its reason (T-14), since no other text holds that rule. The other removals the note names stay out: the
+    worker's "`done` because you exited 0" (its action, to open the final message with what is not done, is in the
+    final-message rule; T-09, A-085) and the owner register's deviation, caption and pasted-style rules (V-9 (b): the
+    five forms shrink to one sentence on size, and T-15's Why puts content and evidence over formatting); `outcome.md`
+    → Deviations names each removal with that reason.
+  - G2 (note 4): the glossary's `land` says what a land does in the code: a merge onto the branch checked out in the
+    project's checkout (`src/job/landing.ts:2`, `:187`), not "into `main`" (T-14).
+  - G3 (note 2): `CONTRIBUTING.md:35` says that the job part follows the role's part and the parts its modules add.

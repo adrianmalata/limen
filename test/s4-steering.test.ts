@@ -33,9 +33,12 @@ const STYLE = "style-marker-s4";
 const REGISTER = "register-marker-s4";
 const VISION = "vision-marker-s4";
 const BOARD = "board-body-marker-s4";
-const [, FRAME = "", CUE = ""] = readFileSync(`${PACKAGE}templates/capability.md`, "utf8").split(/\s*## \w+\s*|\s+$/);
+// The frame and the cue as the model gets them, without the source comment under each heading (T-09).
+const [, FRAME = "", CUE = ""] = readFileSync(`${PACKAGE}templates/capability.md`, "utf8")
+	.replace(/^<!-- source: .* -->\n/gm, "")
+	.split(/\s*## \w+\s*|\s+$/);
 // A sentence of the package's agent register (`templates/registers/agent.md`, `## Shared`), which every role gets.
-const PACKAGED = "Write like a person. Plain words, specific claims, active voice, varied sentence length.";
+const PACKAGED = "Keep what you ran apart from what you believe, because the reader acts on each in a different way.";
 
 let p: Plant;
 let parent = "";

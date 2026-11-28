@@ -1,16 +1,19 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { withoutComments } from "../runtime/context-message.ts";
 import type { GroupMember, GroupRun, TeamRoute } from "./group-cabinet.ts";
 import { teamRoute } from "./group-cabinet.ts";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 
-/** `templates/group-member.md`: the contract every member reads, then one `## Round: NAME` section per round. */
+/**
+ * `templates/group-member.md`: the contract every member reads, then one `## Round: NAME` section per round. It is read
+ * through the one function that strips a package text's source comments (T-25 (1)), so no member's task holds one.
+ */
 async function memberTemplate(): Promise<{ contract: string; rounds: Map<string, string> }> {
-	const [contract = "", ...sections] = (await readFile(`${PACKAGE_ROOT}/templates/group-member.md`, "utf8")).split(
-		/^## Round: /m,
-	);
+	const template = withoutComments(await readFile(`${PACKAGE_ROOT}/templates/group-member.md`, "utf8"));
+	const [contract = "", ...sections] = template.split(/^## Round: /m);
 	const rounds = new Map<string, string>();
 	for (const section of sections) {
 		const [name = "", ...body] = section.split("\n");

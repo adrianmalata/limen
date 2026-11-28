@@ -2138,7 +2138,7 @@ Columns:
 | R-043 | Just-in-time reminders arrive in the triggering tool result | 4 | A-041, H-12 | R-039 | M | delegated | night | — | pi | 4.5 | done |
 | R-044 | Module switches; hooks load by role and module | 4 | G1.10, G1.1, G1.2, G1.9, A-082, A-040, D-122, D-124 | R-015, R-039, R-040 | M | delegated | night | yes | pi | 4.7, 4.9 | done |
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
-| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | active |
+| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | done |
 | R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | ready |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
@@ -2580,6 +2580,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-077 (D-122 (2)): `group-peer` registers a coordinator as lead and runs its 1-second timer only while the session
   leads an open group run (A-082), with `group start`'s lead rule as a state condition; criterion: with groups on and no
   run led, the coordinator registers no lead and starts no timer.
+- R-077 (R-046 `review.md` → Rounds 2 and 3, notes 3 and 1; D-092): a group team's message holds `templates/registers/job.md`,
+  which says "Do not push, merge or land" and that the final message goes whole to the coordinator, beside
+  `templates/coordinator.md`'s "Integrate only your team's branches into your worktree, with ordinary Git" and the
+  group texts' "the lead" and round results; the team's texts say which merge a team makes and name one actor once the
+  team role is renamed (T-18; the same conflict stood at `HEAD` between the group contract and the role file).
 - R-050 (D-123): the coordinator start script starts the coordinator with the role table's coordinator entry (R-045):
   its tools by `--tools` and no skills, with a test of the argv.
 
@@ -6557,3 +6562,18 @@ Weekend run 2 of 2026-11-28/29 (until 08:30; `night.mjs` run 1 started at 17:19:
   tests of its fact 3 and `role-context.mjs` is empty, so its facts' places hold and its grep criteria give the results
   of run 1 (AC-5–AC-10 and AC-12 match, AC-11 matches, AC-13 does not). A fresh `rebuild-implementer` implements it
   from the clean tree (D-143), by protocol steps 3–7.
+- R-046 `done` (`rebuild-implementer`, D-142): no `BLOCKED`. Review round 1 FAIL (blocking: the header of
+  `src/runtime/context-message.ts` and `docs/setup.md:185` said every package text's section carries a source comment,
+  while the coordinator manual has none until R-114) → F1–F6 (the doc sentences; the kept passages of V-10 (a) back
+  in their words at `HEAD` but for forced changes; a reason for each rule; "folder" for "lane"; one copy of a fact;
+  `CONTRIBUTING.md`'s account of the scans); round 2 PASS → G1–G3 (the last round: the worker's repair rule back with
+  its reason, the other removals in Deviation 9; the glossary's `land` merges onto the checked-out branch; the job
+  part's place in `CONTRIBUTING.md`); round 3 PASS, its two notes to R-077's notes in `## Tickets` and to
+  `outcome.md` → Open point 8 (D-092). The main session's gates 1603/1603 (581.6 s, 369.2 s, 369.9 s),
+  `fails-before.mjs` exit 0 after each. Denied to the implementers and not worked around: `rm`, `mktemp`, `node -e`, a
+  write to `/tmp`, and two compound commands with `cd`; the references were edited by hand and the tests compare each
+  with the builder's output (`outcome.md` → Open point 10). For gate 5.4: R-046's Deviations 1–9 and Open points 1–10;
+  above all Open point 1: `adrian-rebuild/tools/role-context.mjs` imports `resolvePreamble` from
+  `src/job/spawning.ts`, which R-110 moved to `src/runtime/roles.ts`, so `node --test
+  adrian-rebuild/tools/test-context-size.mjs` fails 3 of 4 at `HEAD` already, and `context-size.mjs` cannot measure
+  the close of stage 4 until a `Tools:` change (D-105) fixes it.

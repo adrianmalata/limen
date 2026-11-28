@@ -148,9 +148,9 @@ test("a continuation of a parent folder without context.md publishes one built f
 const REFERENCES = fileURLToPath(new URL("../runtime/context-message", import.meta.url));
 /** The instruction of each continuation below, a script line of the fake engine. */
 const NEXT = "say next";
-/** The notice of a changed styleguide (A-037's words), in its tag pair. */
+/** The notice of a changed styleguide (T-18's words, D-142 V-7 (a)), in its tag pair. */
 const STYLE_NOTICE =
-	"<limen-notice>\nchanged .agents/limen/styleguide.md, new text from the next session\n</limen-notice>";
+	"<limen-notice>\nchanged .agents/limen/styleguide.md; the next session gets the new text\n</limen-notice>";
 /** The turn cue in a prompt, which R-041 rewrote and the goldens leave out. */
 const CUE = /\n\n<limen-turn-cue>\n[\s\S]*?\n<\/limen-turn-cue>/;
 
