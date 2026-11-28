@@ -8,7 +8,9 @@ w R-007); 26.11 doszło A-089 (budzenie wysłane w trakcie settle liczone jako n
 i wysyłane ponownie; decyzja fix w R-111) oraz A-090 (dwa budzenia z jednego sweepa przy bezczynnej sesji ścigają się
 w Pi, drugie ginie; decyzja fix w R-111); A-091 (test bramki padł raz w nocy, nazwa nieznana;
 accepted-risk po D-130); A-092 (test wake usuwa swój katalog przed zatrzymaniem hooka i padł raz w bramce R-043; fix
-w R-112 po D-133; reprodukcja R-112 pokazała przyczynę: zapis rejestru projektów bez `await`, D-136); razem fix 81, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+w R-112 po D-133; reprodukcja R-112 pokazała przyczynę: zapis rejestru projektów bez `await`, D-136); 28.11 A-093
+(dzienny prune pada co minutę na niezarejestrowanym folderze, którego `.git` wskazuje nieistniejący gitdir, bo Git
+2.56.1 zgłasza to nowym komunikatem; fix w R-113 po D-139); razem fix 82, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1808,6 +1810,21 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-087 (a lock-contention test that failed now and then until R-019), A-089 (a wake test that hung once until R-111), A-091 (a lost gate failure).
 - Note: Added in rebuild stage 5 (2026-11-27, `plan.md` D-133) from one gate failure. R-112's reproduction showed the cause (`plan.md` D-136): the hook's session start began the project's registration in the seat folder without awaiting it, and its `session_shutdown` handler returned before that write ended, so stopping the hook first would not have been enough; R-112 makes the shutdown wait for it and stops the hook before the removal.
 - Decision: fix — R-112 (D-133).
+
+### A-093 The daily prune fails every minute on an unregistered folder whose `.git` names a gitdir that is gone
+- Area: reliability
+- Severity: medium
+- Location: `src/project/git.ts:320`
+- Evidence: at `rebuild-base` the worktree check reads a failed `git status` as "no checkout" only when Git's message holds `not a git repository`. In the night of 2026-11-27/28 (R-104 Decision 9, `.night/questions.md` Q-104) Git 2.56.1 printed `fatal: gitfile does not point to a valid repository: <path>/.git` for a folder of the worktree root whose `.git` file names a gitdir that is gone; `worktreeChanges`, which replaced that check, throws `GIT_FAILED` for it, so the prune's held checks stop the daily prune before anything moves, and the test of R-104 Decision 9 asserts that failure.
+- Rule: z. 29, z. 1
+- Verdict: non-compliant
+- Direction: the prune moves such a folder, which Git does not register, whole into `.limen/archive/unregistered/`, with a line that carries Git's failure, in `src/runtime/pruning.ts` only; `worktreeChanges` and its other callers stay as they are (R-113, D-139).
+- Scenario: A folder with a stale `.git` file stays in the worktree root after its repository entry went; from then on the project's daily steps fail every minute with `GIT_FAILED`, write no stamp, and the worktree pass waits until someone moves the folder by hand.
+- Candidates: none (found in rebuild stage 5, R-104, 2026-11-27)
+- Status: new
+- History: Related: A-001 (prune and unlanded work), A-024 (the seat sweep's daily steps); D-107 (4) (every folder Git does not register goes to the archive).
+- Note: Added in rebuild stage 5 (2026-11-28, `plan.md` D-139) from R-104's night question Q-104. With a Git that prints the older wording the folder reads as no checkout, and R-104 already archives it.
+- Decision: fix — R-113 (D-139).
 
 ## Pass 2: hypotheses from the owner's analysis
 

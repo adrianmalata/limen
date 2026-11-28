@@ -191,7 +191,9 @@ ticketu po temacie, dokładna linia Rollback przy kolizji; commit `Tools:`); prz
 zrobiła preflight nocy (testy runnera 43/43, handover 24/24, check.mjs bez błędów, 8 ticketów ready) i uruchamia
 night.mjs do 8:00. Noc 27/28.11: zamknięte R-047, R-104–R-110 (osiem commitów, bramki do 1588/1588), domyślne nocne
 w R-047, R-104, R-105 i R-106 do potwierdzenia, pytanie Q-104 o folder z nieistniejącym gitdirem; koniec `no-ticket`,
-w etapie 4 został R-046 (pair), a `## State` ma szkic podsumowania bramki 5.4. -->
+w etapie 4 został R-046 (pair), a `## State` ma szkic podsumowania bramki 5.4. Rano 28.11: Q-104 → D-139 (znalezisko
+A-093, nowy ticket R-113: prune archiwizuje niezarejestrowany folder, którego statusu Git nie odczyta), domyślne
+nocne zatwierdzone (D-140), definicja implementera uruchamia bramkę z `--out`. -->
 
 
 
@@ -1669,6 +1671,22 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the change, and the comments cite this entry, which R-045's commit carries). A commit body of the main session
   starts no line with `R-NNN:`, since such a line would make an older entry's Rollback collide. Check: `node --test
   adrian-rebuild/tools/test-changes-entries.mjs`.
+- 2026-11-28 D-139 (Adrian: "Q-104: rekomendacja"; option 1, with "yes" to the new finding and ticket, asked in the
+  conversation with a push after the sources were searched): a folder of the worktree root that Git does not register
+  and whose `git status` fails (Git 2.56.1: `gitfile does not point to a valid repository` for a `.git` file that
+  names a gitdir that is gone) is moved whole by the daily prune into `.limen/archive/unregistered/`, with a line that
+  carries Git's failure, by D-107 (4)'s letter and z. 29; the change is in `src/runtime/pruning.ts` only, and
+  `worktreeChanges` and its other callers (spawn, `limen status`, abandon, land, the pass over registered worktrees)
+  stay as they are, so a registered worktree whose status fails still fails the step with `GIT_FAILED`. Finding A-093
+  (medium, `fix`) and ticket R-113 (stage 4, S, `delegated`, `night`, after R-104). Check: R-113's criteria;
+  `audit.md` → A-093.
+- 2026-11-28 D-140 (Adrian: "decyzje nocne: zatwierdzam"): the four night defaults of the night of 2026-11-27/28 stand
+  as recorded (D-054 (2)): R-047 Decision 11 (the Pi type contract counts a union field as checked when one member
+  types it), R-104 Decision 9 (the gone-gitdir test asserts `GIT_FAILED`, as at `HEAD`, until R-113 changes it by
+  D-139), R-105 Decision 10 (the walk in `test/structure.test.ts`, a mixed command file's entry covers its reads' waits,
+  `startOrder`, the shared queue fixtures in `test/plant.ts`) and R-106 Decision 8 (systemd's flat credentials
+  `watch_<file>`, the `unwatched` key by streak, resends, run-time entry checks, per-call git bounds), with each
+  ticket's `outcome.md` → Night defaults. Check: the four tickets' `ticket.md` → `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -1961,7 +1979,8 @@ R-104 (the daily prune and the start queue) and R-105 (the T-04 and T-26 scans),
 §7 D1 per project), from D-112 the fixes R-107–R-109 of the close of stage 3 on the seat, from D-114 R-110 (the
 continuation's reuse of the context message, the change notices and the digest, split from R-039), from D-128 R-111
 (a wake sent during a settle, A-089, found with R-038's fake; from D-129 also two idle sends of one sweep, A-090), and
-from D-133 R-112 (the wake test's teardown order, A-092, found in R-043's gate).
+from D-133 R-112 (the wake test's teardown order, A-092, found in R-043's gate), and from D-139 R-113 (an unregistered
+folder whose status Git cannot read, A-093, found in R-104).
 
 ### Stage 5 — The trust boundary (a0.5.0)
 
@@ -2097,6 +2116,7 @@ Columns:
 | R-110 | A continuation reuses its parent's context message; change notices and the board digest come only on a change | 4 | A-079, A-037, A-051, D-114, D-120, D-126 | R-039, R-042, R-043, R-044 | M | delegated | night | — | pi | 4.2 | done |
 | R-111 | A wake is settled only by the run it entered; an idle sweep starts one run | 4 | A-089, A-090, D-128, D-129 | R-038 | L | delegated | night | — | pi | 4.14 | done |
 | R-112 | The wake hook's tests stop the hook before they remove its folder | 4 | A-092, D-133, D-136, E-22 | R-043 | S | delegated | night | — | — | — | done |
+| R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
@@ -6401,3 +6421,14 @@ Adrian, after R-046):
   test), R-058 and R-065 (their reads' waits), R-083 (two test files' opening lines), R-048 (a continuation's bridge
   isolation), the stale R-102 note corrected.
 - The handover after it is `limen-rebuild-46` (by day); `## Agents` → protocol step 1 gives the next ticket: R-046.
+
+`limen-rebuild-45`, after the night (2026-11-28, by day): the runner's end woke the session at 06:53 (`status.json`:
+`no-ticket`, modified 06:53:30; run 1 of 3 ended with exit 0 at 06:53:50; the lock released); a push to Adrian once
+the sources were searched (the decision guard refused the first one until then). `HEAD` = `origin/adrian-rebuild` =
+`084dadf`, the tree clean.
+- Adrian removed the three `head-run-*` folders and made the change of `.claude/agents/rebuild-implementer.md`
+  (`gate.mjs --out node_modules/.rebuild-review/R-NNN.gate`, D-130; `evidence/gate-out/outcome.md` → Open points 5,
+  closed), committed by the main session with his consent (`4642d27`).
+- Q-104 → D-139 (finding A-093, ticket R-113, `planned` until its `ticket.md`); the night defaults → D-140.
+- Next: R-113's `ticket.md`, then `ready`; R-046's variants sheet (D-054 (3)), so that R-046 can run in the weekend
+  runs of D-137 (3) once Adrian answers it.
