@@ -193,7 +193,9 @@ night.mjs do 8:00. Noc 27/28.11: zamknięte R-047, R-104–R-110 (osiem commitó
 w R-047, R-104, R-105 i R-106 do potwierdzenia, pytanie Q-104 o folder z nieistniejącym gitdirem; koniec `no-ticket`,
 w etapie 4 został R-046 (pair), a `## State` ma szkic podsumowania bramki 5.4. Rano 28.11: Q-104 → D-139 (znalezisko
 A-093, nowy ticket R-113: prune archiwizuje niezarejestrowany folder, którego statusu Git nie odczyta), domyślne
-nocne zatwierdzone (D-140), definicja implementera uruchamia bramkę z `--out`. -->
+nocne zatwierdzone (D-140), definicja implementera uruchamia bramkę z `--out`; D-141 (przebieg weekendowy rusza, gdy
+R-046 jest ready, najpóźniej 16:30) i D-142 (arkusz wariantów R-046 według rekomendacji; podział na R-046 i nowy R-114:
+manual koordynatora i budżety tokenów); R-046 i R-114 ready do nocy. -->
 
 
 
@@ -1692,6 +1694,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   with D-024's preflight and `night.mjs --until 08:30`; without his answers by 16:30 it starts with R-113 alone. While
   the runner holds the lock the day session changes nothing (D-102 (1)), so a start at 15:00 would leave R-046 out of
   the weekend. Check: `## State`.
+- 2026-11-28 D-142 (Adrian: "nie rozumiem pytania o budżet, reszta zgodnie z rekomendacjami", then for the budget
+  "zgodnie z rekomendacją"; R-046's variants sheet by D-054 (3), from `evidence/inventories/R-046.md` → section 7 (b)):
+  every recommendation: V-1 (a) an author's practice item (AU-NNN) counts as a source; V-2 (a) one source comment per
+  section; V-3 (a) a glossary of only the terms each role's message uses; V-4 (a) few terms, plain words for the rest;
+  V-5 (a) a budget per role in ≈tokens (bytes/4), every module on, no headroom until R-086; V-6 (b) the frame and the
+  cue's anchor in rule-and-reason lines; V-7 (a) T-18's words for the marker (`coordinator`, `group team`), the part
+  headings and the notice; V-8 (a) one shared part for every job role, A-085's check over the files; V-9 (b) T-15 (1)
+  as one reply rule, "Before you send" goes; V-10 (a) a passage that another ticket deletes keeps its words and names
+  that ticket; V-11 (a) R-046 splits: part 1 (M) keeps the ID, and R-114 (stage 4, M, `pair`, `night`, after R-046)
+  rewrites the coordinator manual and sets the budgets (M-13), so R-086 depends on it too. Both keep the mode `pair`
+  with `Run` `night`, and `rebuild-implementer` implements them. Check: both tickets' `ticket.md` → `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -1985,7 +1998,8 @@ R-104 (the daily prune and the start queue) and R-105 (the T-04 and T-26 scans),
 continuation's reuse of the context message, the change notices and the digest, split from R-039), from D-128 R-111
 (a wake sent during a settle, A-089, found with R-038's fake; from D-129 also two idle sends of one sweep, A-090), and
 from D-133 R-112 (the wake test's teardown order, A-092, found in R-043's gate), and from D-139 R-113 (an unregistered
-folder whose status Git cannot read, A-093, found in R-104).
+folder whose status Git cannot read, A-093, found in R-104); from D-142 R-114 (the coordinator manual's rewrite and the
+budgets, split from R-046).
 
 ### Stage 5 — The trust boundary (a0.5.0)
 
@@ -2110,7 +2124,8 @@ Columns:
 | R-043 | Just-in-time reminders arrive in the triggering tool result | 4 | A-041, H-12 | R-039 | M | delegated | night | — | pi | 4.5 | done |
 | R-044 | Module switches; hooks load by role and module | 4 | G1.10, G1.1, G1.2, G1.9, A-082, A-040, D-122, D-124 | R-015, R-039, R-040 | M | delegated | night | yes | pi | 4.7, 4.9 | done |
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
-| R-046 | Role prompts are literal, sourced and budgeted | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040 | R-040, R-041, R-042, R-044 | L | pair | day-after | — | — | — | planned |
+| R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | ready |
+| R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | ready |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
 | R-105 | The T-04 and T-26 scans follow what their rules name | 4 | T-04, T-26, D-107, D-116 | R-032, R-104 | M | delegated | night | — | — | — | done |
@@ -2160,7 +2175,7 @@ Columns:
 | R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | planned |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19 | R-080 | S | pair | day | yes | — | — | planned |
-| R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080 | S | delegated | night | — | — | — | planned |
+| R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114 | S | delegated | night | — | — | — | planned |
 
 Taste rules with no ticket of their own:
 - T-17: binds the rebuild files, not Limen; its check runs in `adrian-rebuild/tools/check.mjs` since rebuild stage 3.
@@ -2975,7 +2990,7 @@ because every attempt is a whole ticket on the shared Max window (z. 17).
 | M-10 | Run time of the gate at every stage tag (T-11) | gate-time tool (R-011), laptop | 79–88 s (`evidence/baseline.md`) | at the close of every stage, recorded in `evidence/` | every stage |
 | M-11 | Failure kinds and rounds per ticket (A-016, A-015) | `limen stats` | B.3; gate 2 §1: 18 failed jobs (12 limit, 3 timeout, 2 stall, 1 exit) | 9.1 | R-029, R-069 |
 | M-12 | A footer entry stays outside the model's context (T-15) | seat step 7.2 | — | 7.2 | R-073 |
-| M-13 | Token budget of each role's context message (T-09) | the budget test of R-046, laptop | the size at the close of stage 4 | set by R-086 to the size measured then + 10 % (T-09) | R-046, R-086 |
+| M-13 | Token budget of each role's context message (T-09) | the budget test of R-114 (split from R-046 by D-142), laptop | the size at the close of stage 4 | set by R-086 to the size measured then + 10 % (T-09) | R-046, R-114, R-086 |
 
 The units of `limen stats` for M-03, M-04, M-06 and M-07 (R-098, D-098): a landed ticket is a land, a job with a
 `landed` marker together with its `parent` chain and the reviewers of its branch; a coordinator turn is one assistant
@@ -6451,3 +6466,6 @@ the sources were searched (the decision guard refused the first one until then).
   registry of limits; no ticket renames T-18's code identifiers (`pulse`, `PLANT_LIMITS`, a group team's role
   `coordinator`); T-34 (2)–(4) lie between R-046, R-062 and R-065; A-085's sentence-duplicate script is not in the
   repository; `context-size.mjs` without `--out` writes `evidence/context-size-<ref>.md`.
+- R-046's variants sheet (11 questions, with a push; the sources searched first) → D-142: every recommendation. R-046
+  (part 1, M) and the new R-114 (M) are `ready`, `pair` with `Run` `night`, their `ticket.md` written at `e7784e9`
+  (every grep criterion run at `HEAD`). The weekend queue (D-141): R-046, R-113, R-114 (after R-046).
