@@ -1687,6 +1687,11 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `startOrder`, the shared queue fixtures in `test/plant.ts`) and R-106 Decision 8 (systemd's flat credentials
   `watch_<file>`, the `unwatched` key by streak, resends, run-time entry checks, per-call git bounds), with each
   ticket's `outcome.md` → Night defaults. Check: the four tickets' `ticket.md` → `## Decisions`.
+- 2026-11-28 D-141 (Adrian: "mamy jeszcze czas do 16:30", then "przesuwamy"; amends D-137 (3)): the weekend run starts
+  once R-046 is `ready` (its variants sheet answered by D-054 (3) and its `ticket.md` written), at the latest at 16:30,
+  with D-024's preflight and `night.mjs --until 08:30`; without his answers by 16:30 it starts with R-113 alone. While
+  the runner holds the lock the day session changes nothing (D-102 (1)), so a start at 15:00 would leave R-046 out of
+  the weekend. Check: `## State`.
 
 ### Gate 2 §2, copied
 
@@ -6434,3 +6439,15 @@ the sources were searched (the decision guard refused the first one until then).
   runs of D-137 (3) once Adrian answers it.
 - R-113 `ready` with its `ticket.md` at `0352dab` (the main session's reading of D-139 in its Decisions 1–3; AC-3 and
   AC-4 exit 1 at `HEAD`, every criterion against the allow-list by `check.mjs`). Next: R-046's variants sheet.
+- D-141: the weekend run starts once R-046 is `ready`, at the latest at 16:30.
+- The implementer's own full gate: Adrian agreed to a change of `.claude/agents/rebuild-implementer.md` if it improves
+  the work (a run of only the touched tests instead of the full gate). The outcomes say it would not: before `DONE` the
+  implementer's own gate caught failures in tests outside the ticket's own files (R-013: six callers of the final line;
+  R-023: `test/s2-herdr.test.ts`; R-090: `test/structure.test.ts`), each of which would otherwise have cost a resume, at
+  night a fresh implementer (D-026); the full gate costs wall time only. Not changed.
+- R-046's read-only inventory `evidence/inventories/R-046.md` (a subagent at `25dd835`): ten open questions V-1–V-10
+  and a proposed split (R-046 part 1, M; a new R-114, the manual's rewrite and the budget numbers); the variants sheet
+  goes to Adrian with a push. For gate 5.4 (the inventory's section 6 and "surprised" notes): no ticket builds T-10's
+  registry of limits; no ticket renames T-18's code identifiers (`pulse`, `PLANT_LIMITS`, a group team's role
+  `coordinator`); T-34 (2)–(4) lie between R-046, R-062 and R-065; A-085's sentence-duplicate script is not in the
+  repository; `context-size.mjs` without `--out` writes `evidence/context-size-<ref>.md`.
