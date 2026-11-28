@@ -1,16 +1,16 @@
 // templates/: the package texts that the context message, the turn cue, the reminders and a group's packet read, by
-// their words (T-14, T-08, T-18, T-21), their source comments (T-09, T-30 (2)) and their sentences (A-085).
+// their words (T-14, T-08, T-18, T-21), their source comments (T-09, T-30 (2)) and their sentences (A-085), and the
+// coordinator manual's sentence on waiting (T-34 (1)).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { WAKE_SENTENCE } from "../src/runtime/mistake-guard.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
 /** The templates that `limen init` copies into a project, which owns its copy: no package text of a message. */
 const PROJECT_TEMPLATES: ReadonlySet<string> = new Set(["templates/styleguide.md"]);
-/** The one package text outside these scans until R-114 rewrites it (D-142). */
-const NOT_YET: ReadonlySet<string> = new Set(["templates/manual.md"]);
 
 /** The text of the file at `path` in the package. */
 function packageFile(path: string): string {
@@ -30,7 +30,7 @@ function packageTexts(): string[] {
 		markdownIn(`templates/modules/${module}`),
 	);
 	return [...markdownIn("templates"), ...markdownIn("templates/registers"), ...modules]
-		.filter((path) => !PROJECT_TEMPLATES.has(path) && !NOT_YET.has(path))
+		.filter((path) => !PROJECT_TEMPLATES.has(path))
 		.sort();
 }
 
@@ -48,7 +48,7 @@ function matches(pattern: RegExp): string[] {
 
 /**
  * The author's metaphors and slogans (T-14): the five that AU-125 and T-14 name, the ones of the role texts and
- * registers that R-046 rewrote, and those of the coordinator manual that R-114 rewrites.
+ * registers that R-046 rewrote, and those of the coordinator manual that R-114 rewrote.
  */
 const METAPHORS = [
 	"mortal turn",
@@ -192,7 +192,8 @@ test("T-30: every entry of a package text's source comment resolves in audit.md,
 
 /**
  * The sentences of `text`, each with its spaces collapsed: every line outside code blocks, headings and source comments,
- * without its list mark and its bold lead label, cut after each `.`, `!` or `?` that a space follows.
+ * without its list mark and its bold lead label, cut after each `.`, `!` or `?` that a space follows. A piece with no
+ * letter, such as a table's separator row or the `|` that ends a table row after a full stop, is markup, not a sentence.
  */
 function sentences(text: string): string[] {
 	let fenced = false;
@@ -208,7 +209,7 @@ function sentences(text: string): string[] {
 		return prose
 			.split(/(?<=[.!?])\s+/)
 			.map((sentence) => sentence.replace(/\s+/g, " ").trim())
-			.filter(Boolean);
+			.filter((sentence) => /\p{L}/u.test(sentence));
 	});
 }
 
@@ -222,6 +223,12 @@ test("A-085: no sentence stands twice in the package texts", () => {
 	}
 	const twice = [...seen].filter(([, paths]) => paths.length > 1).map(([sentence, paths]) => `${paths}: ${sentence}`);
 	assert.deepEqual(twice, []);
+});
+
+// T-34 (1): the manual keeps one sentence on waiting, the words the mistake guard's refusal ends with, and it stands in
+// a section whose source comment names the tickets that remove the rest, so a test keeps it, not a comment (z. 14).
+test("T-34: the coordinator manual holds the mistake guard's sentence on waiting word for word", () => {
+	assert.ok(packageFile("templates/manual.md").includes(WAKE_SENTENCE), `templates/manual.md lacks: ${WAKE_SENTENCE}`);
 });
 
 /** The glossary, where each line holds a term and its definition (T-14). */

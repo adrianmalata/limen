@@ -5,7 +5,7 @@ R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-0
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046. -->
+R-113, R-046, R-114. -->
 
 # Changes
 
@@ -617,3 +617,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, M-13; the budget per role is R-114's)
 - Commit: R-046
 - Rollback: git revert $(git log --format=%H --grep='^R-046:' adrian-rebuild --)
+
+## 2026-11-28 R-114 The coordinator manual is literal and sourced, and each role's context message has a token budget
+- What: `templates/manual.md` (titled "Coordinator manual", one source comment per section, each rewritten rule with its reason; passages a later ticket removes keep their words but for forced changes; facts another part holds left; T-34 (1)'s sentence kept, "about five minutes" replaced by T-34 (2)'s survey sentence); `src/runtime/context-message.ts` (a package part comes whole, a project file keeps the 1,000-line cut with its notice); `test/templates.test.ts` (the manual's exception gone; the T-34 test of `WAKE_SENTENCE`); `test/runtime/context-message.test.ts` (one budget per role in ≈tokens with every module on, no headroom: the coordinator 11,832; the T-10 test of seven package-part kinds) and the coordinator reference regenerated; `CONTRIBUTING.md`, `docs/setup.md`
+- Why: T-09, T-14, T-08, T-18, T-34, A-085, D-142
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-114.gate` → exit 0 (1613/1613); `node adrian-rebuild/tools/fails-before.mjs test/runtime/context-message.test.ts test/templates.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-05, M-13 (the final values by R-086), M-01 at the close of stage 4)
+- Commit: R-114
+- Rollback: git revert $(git log --format=%H --grep='^R-114:' adrian-rebuild --)

@@ -3,7 +3,8 @@ ze źródłem w każdej sekcji, tytułem „Coordinator manual” i słowami z T
 (≈tokeny, wszystkie moduły włączone, bez zapasu do R-086). Zależy od R-046, którego mechanizm (komentarze źródeł,
 słownik, skany) wykorzystuje. Stan: napisany 28.11 przy `e7784e9`; ready do nocy, a sesja nocna przy aktywacji
 sprawdza miejsca faktów po R-046 (krok 2 protokołu). W drugim przebiegu weekendowym aktywny od `8c556e1`: miejsca
-faktów po R-046 i nocna decyzja domyślna o odtwarzaniu referencji przez `git rm` są w `## Decisions`. -->
+faktów po R-046 i nocna decyzja domyślna o odtwarzaniu referencji przez `git rm` są w `## Decisions`;
+zaimplementowany, recenzja rundy 1: PASS, poprawki H1–H6 w `## Decisions`. -->
 
 # R-114 The coordinator manual is literal and sourced, and each role's context message has a token budget
 
@@ -105,3 +106,21 @@ None on disk. A running coordinator keeps its frozen message (R-039) and gets R-
   (R-046 `outcome.md` → Open point 10): `git rm test/runtime/context-message/owner-facing-coordinator.md`, and any other
   file of `test/runtime/context-message/` whose message holds the manual, then the test writes it again from the
   builder's output (`test/runtime/context-message.test.ts:88-96`); the paths of `## Change` include these references.
+- 2026-11-28 review round 1 (weekend run 2, the main session; `review.md` → Round 1): fix H1–H6, each in the paths of
+  `## Change`, and set the budgets again to the sizes after them (Change 3):
+  - H1 (note 1): "the lanes" and "these lanes" in the manual's Board and Tabs passages name the state folders as the
+    Project files section does (V-4 (a)), a change that rewritten section forces in the kept passages; `outcome.md`
+    → Deviation 3 lists it.
+  - H2 (note 2): each of the three instructions the note names (`templates/manual.md:133`, `:180`, `:181`) states its
+    reason (T-14).
+  - H3 (note 3): one copy of each fact in the coordinator's message (A-085): the opening leaves the fact that the kept
+    table row holds (a worker or reviewer starts with `limen spawn`), and the Seat section leaves "only the seat stays
+    on", which the glossary's `seat` holds.
+  - H4 (note 4): `test/templates.test.ts` checks that `templates/manual.md` holds `WAKE_SENTENCE` of
+    `src/runtime/mistake-guard.ts` word for word, so the ticket that removes the Default loop's passages keeps T-34
+    (1)'s sentence by a test, not by a comment (z. 14).
+  - H5 (note 5): the T-10 test proves for every kind of package part the builder reads (the capability frame, the
+    glossary, the manual, a role's text, the job part, a register, a module part) that a part over 1,000 lines comes
+    whole, while a project file over 1,000 lines is still cut with its notice.
+  - H6 (note 7): the Seat section names the remote guide as `limen/docs/remote.md`, as the message names the other
+    package files.

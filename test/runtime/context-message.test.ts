@@ -1,8 +1,8 @@
 // src/runtime/context-message.ts: each role's exact message against its reference file, its marker, its glossary, the
 // registers of its audience and a job's shared part, the package as the only source of Limen's texts, the project's
-// AGENTS.md only with an isolated bridge, what it never holds, its line bound, that it is built from files alone (T-36),
-// the module parts it holds only for the modules switched on (G1.10, A-040), and the paths whose part changed since a
-// message was built (A-037).
+// AGENTS.md only with an isolated bridge, what it never holds, the line bound of a project file's part, each role's
+// token budget, that it is built from files alone (T-36), the module parts it holds only for the modules switched on
+// (G1.10, A-040), and the paths whose part changed since a message was built (A-037).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -411,8 +411,8 @@ test("no message holds the project's or the package's absolute path, a date or a
 	assert.deepEqual(found, []);
 });
 
-// T-10: until R-114 sets a budget per role, each part keeps the 1,000-line bound, and the cut is never silent.
-test("T-10: a part over 1,000 lines is cut to 1,000 with a notice that names the file and its length", async (t) => {
+// T-10: a project's own file keeps the 1,000-line bound, and the cut is never silent.
+test("T-10: a project file's part over 1,000 lines is cut to 1,000 with a notice that names the file and its length", async (t) => {
 	const root = await initProject(t);
 	const lines = Array.from({ length: 1001 }, (_, index) => `line ${index + 1}`);
 	await writeFile(join(root, "spec/vision.md"), `${lines.join("\n")}\n`);
@@ -427,6 +427,97 @@ test("T-10: a part over 1,000 lines is cut to 1,000 with a notice that names the
 		[true, false, true],
 	);
 });
+
+/** One line more than the line bound of a project file's part, so a part cut to the bound loses its last line. */
+const OVER_BOUND = 1001;
+
+/** `OVER_BOUND` lines, `<path> line 1` to `<path> line 1001`, so each line names the file it was added to. */
+function linesOver(path: string): string {
+	return Array.from({ length: OVER_BOUND }, (_, index) => `${path} line ${index + 1}`).join("\n");
+}
+
+/** The glossary terms added in a package copy, `term1` to `term1001`, each unlike any word of the package's texts. */
+const ADDED_TERMS = Array.from({ length: OVER_BOUND }, (_, index) => `term${index + 1}`);
+
+/**
+ * Each kind of package part the builder reads, with its file, the message that holds it (the coordinator's, or the
+ * worker's with the picture module on) and its last line once `lengthen` has added `OVER_BOUND` lines to it.
+ */
+const PACKAGE_PARTS = [
+	{ kind: "capability frame", path: "templates/capability.md", holder: "coordinator" },
+	{ kind: "glossary", path: GLOSSARY, holder: "coordinator", last: `- term${OVER_BOUND}: an added term.` },
+	{ kind: "manual", path: "templates/manual.md", holder: "coordinator" },
+	{ kind: "role's text", path: "templates/worker.md", holder: "worker" },
+	{ kind: "job part", path: "templates/registers/job.md", holder: "worker" },
+	{ kind: "register", path: "templates/registers/agent.md", holder: "worker" },
+	{ kind: "module part", path: "templates/modules/picture/worker.md", holder: "worker" },
+] as const;
+
+/**
+ * Adds `OVER_BOUND` lines to the part of each of `PACKAGE_PARTS` in the package copy `pkg`, at the end of its file. The
+ * frame is the capability file's `## Frame`, so its lines go above `## Cue`. A message holds a glossary term only when
+ * it uses the term, so the owner register, which no other kind lengthens, uses each added term.
+ */
+async function lengthen(pkg: string): Promise<void> {
+	const capability = join(pkg, "templates/capability.md");
+	const text = await readFile(capability, "utf8");
+	await writeFile(capability, text.replace("## Cue", `${linesOver("templates/capability.md")}\n\n## Cue`));
+	await appendFile(join(pkg, GLOSSARY), ADDED_TERMS.map((term) => `- ${term}: an added term.\n`).join(""));
+	await appendFile(join(pkg, "templates/registers/owner.md"), `\n${ADDED_TERMS.join(" ")}\n`);
+	for (const { path } of PACKAGE_PARTS) {
+		if (path !== "templates/capability.md" && path !== GLOSSARY) {
+			await appendFile(join(pkg, path), `\n${linesOver(path)}\n`);
+		}
+	}
+}
+
+// T-10: the budget of each role bounds the package's texts, so no kind of package part is cut to the line bound.
+test("T-10: each kind of package part over 1,000 lines comes whole, with no notice, since the role's budget bounds the message", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
+	const pkg = await mkdtemp(join(tmpdir(), "limen-context-package-"));
+	t.after(() => rm(pkg, { recursive: true, force: true }));
+	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
+	withEnvironment(t, { LIMEN_PACKAGE: pkg });
+	await lengthen(pkg);
+	const preamble = join(pkg, "templates/worker.md");
+	const messages = {
+		coordinator: contextMessage(root, { session: "coordinator" }),
+		worker: contextMessage(root, { session: "job", role: "worker", preamble, bridgeIsolated: false }),
+	};
+	const cut = PACKAGE_PARTS.filter((part) => {
+		const message = messages[part.holder];
+		const last = "last" in part ? part.last : `${part.path} line ${OVER_BOUND}`;
+		return !message.includes(`\n${last}\n`) || message.includes(`${part.path} truncated`);
+	}).map(({ kind }) => kind);
+	assert.deepEqual(cut, []);
+});
+
+/**
+ * Each role's token budget (T-09, D-142 V-5 (a)): ≈tokens as M-01 counts them, the UTF-8 bytes of its context message
+ * divided by 4 and rounded, with every module on in a project as limen init leaves it. Each equals that role's size at
+ * R-114's commit, with no headroom: a text that adds tokens removes as many, or records a raise in
+ * adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13).
+ */
+const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
+	coordinator: 11_832,
+	worker: 2_804,
+	reviewer: 2_202,
+	judge: 1_451,
+	keeper: 3_063,
+	researcher: 1_468,
+	quality: 1_551,
+	"group team": 1_546,
+};
+
+for (const { name, role } of ROLES) {
+	test(`T-09: the ${name}'s context message with every module on is at most its budget`, async (t) => {
+		const root = await initProject(t);
+		await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+		const tokens = Math.round(Buffer.byteLength(contextMessage(root, audience(root, role)), "utf8") / 4);
+		assert.ok(tokens <= BUDGETS[name], `${tokens} ≈tokens, over the budget of ${BUDGETS[name]}`);
+	});
+}
 
 /** A folder that holds a `jg` which writes the marker file `ran` each time it runs and exits 0, as Jevgrep's does. */
 async function jgFolder(t: TestContext): Promise<{ readonly bin: string; readonly ran: string }> {

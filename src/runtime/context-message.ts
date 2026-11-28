@@ -1,12 +1,13 @@
 // Builds a role's Limen context message in one place, because under the bridge Pi's system prompt never reaches the
 // model, so Limen's standing text rides this message instead (A-086, D-114). Every Limen text comes from the package,
 // never from a project copy (A-039, A-042), and a missing one is a broken install, so its read throws (T-01). Each
-// section of a package text other than the coordinator manual, which has none until R-114 rewrites it, carries a source
-// comment for its maintainers, which no model gets: the one function that strips comments serves this message, the
-// turn cue's anchor, the reminders and a group's packet (T-09, T-25 (1)); a project's own files keep their comments
-// (D-142). The message opens with the marker that names the role, then a glossary that holds only the terms the rest
-// of it uses, left out when it uses none (T-14), and a job's holds the facts every job role shares as one part
-// (A-085). It reads files only and starts no process, so the same files give the same bytes on any host (T-36). A
+// section of a package text carries a source comment for its maintainers, which no model gets: the one function that
+// strips comments serves this message, the turn cue's anchor, the reminders and a group's packet (T-09, T-25 (1)); a
+// project's own files keep their comments (D-142). The message opens with the marker that names the role, then a
+// glossary that holds only the terms the rest of it uses, left out when it uses none (T-14), and a job's holds the
+// facts every job role shares as one part (A-085). A project file's part is cut at the line bound with a notice, while
+// a package part comes whole, because a test bounds each role's whole message by a token budget (T-09, T-10). It
+// reads files only and starts no process, so the same files give the same bytes on any host (T-36). A
 // module's text for a part is the package file `templates/modules/<module>/<the part's file name>`, a part of its own
 // right after that part, only while the module is on in the project (G1.10, A-040): the file's existence is its
 // declaration (R-044). The message is frozen for its session, so the same parts, built again, name the files that
@@ -18,7 +19,10 @@ import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules
 
 /** The file of a job's folder that holds the context message its session opens with (A-079). */
 export const CONTEXT_FILE = "context.md";
-/** The line bound of each part, with a notice of how much was left out and where the whole is (T-10). */
+/**
+ * The line bound of a project file's part and of the text the communication hook appends, with a notice of how much
+ * was left out and where the whole is (T-10). A package part has none: each role's token budget bounds it (T-09).
+ */
 export const MAX_CONTEXT_LINES = 1000;
 /** The project's styleguide, which every role gets. */
 export const STYLE_FILE = ".agents/limen/styleguide.md";
@@ -134,7 +138,7 @@ function bodyParts(root: string, audience: ContextAudience): Part[] {
 	const agents = !coordinator && audience.bridgeIsolated;
 	// Each part with the file it comes from, whose name names the module files that follow it.
 	const parts: ReadonlyArray<readonly [Part, string]> = [
-		[boundPart(capabilitySection("Frame"), packageName(CAPABILITY_FILE), "Capability frame"), CAPABILITY_FILE],
+		[wholePart(capabilitySection("Frame"), packageName(CAPABILITY_FILE), "Capability frame"), CAPABILITY_FILE],
 		coordinator
 			? [packagePart(MANUAL_FILE, "Coordinator manual"), MANUAL_FILE]
 			: [rolePreamble(audience.preamble, roleName(audience)), audience.preamble],
@@ -155,7 +159,7 @@ function moduleParts(file: string, after: Part, on: readonly Module[]): Part[] {
 	return moduleFiles(file, MODULES).map(({ module, path }) => {
 		const name = packageName(path);
 		const title = moduleTitle(module);
-		const text = after.text && on.includes(module) ? boundText(packageText(path), name, title) : "";
+		const text = after.text && on.includes(module) ? headedText(packageText(path), name, title) : "";
 		return { heading: headingOf(title, name), path: name, text };
 	});
 }
@@ -239,7 +243,7 @@ function glossaryPart(parts: readonly Part[]): Part {
 		const term = /^- ([^:]+): /.exec(line)?.[1];
 		return term !== undefined && usesTerm(rest, term);
 	});
-	return boundPart(lines.join("\n"), packageName(GLOSSARY), "Glossary");
+	return wholePart(lines.join("\n"), packageName(GLOSSARY), "Glossary");
 }
 
 /**
@@ -308,7 +312,7 @@ export function trimmedLines(text: string): readonly string[] {
 
 /**
  * `text` under the heading `## <label> (<path>)`, cut to the line bound with its notice (`boundLines`); "" when `text`
- * has no line. The board digest of the communication hook has the same shape (A-037).
+ * has no line. A project file's part has this shape, and so has the board digest of the communication hook (A-037).
  */
 export function boundText(text: string, path: string, label: string): string {
 	const lines = trimmedLines(text);
@@ -318,9 +322,21 @@ export function boundText(text: string, path: string, label: string): string {
 	return `${headingOf(label, path)}\n${boundLines(lines, path)}`;
 }
 
+/**
+ * `text` whole under the heading `## <label> (<path>)`; "" when `text` has no line. A package part has this shape: the
+ * token budget of each role bounds the package's texts, so no line bound cuts them (T-09, T-10).
+ */
+function headedText(text: string, path: string, label: string): string {
+	const lines = trimmedLines(text);
+	if (!lines.length) {
+		return "";
+	}
+	return `${headingOf(label, path)}\n${lines.join("\n")}`;
+}
+
 /** The package file at `path` as a part headed `label`, named by its path in the package. */
 function packagePart(path: string, label: string): Part {
-	return boundPart(packageText(path), packageName(path), label);
+	return wholePart(packageText(path), packageName(path), label);
 }
 
 /**
@@ -330,7 +346,7 @@ function packagePart(path: string, label: string): Part {
  */
 function rolePreamble(preamble: string, name: string): Part {
 	const text = withoutComments(readFileSync(preamble, "utf8"));
-	return boundPart(text, packageName(`templates/${basename(preamble)}`), `Role: ${name}`);
+	return wholePart(text, packageName(`templates/${basename(preamble)}`), `Role: ${name}`);
 }
 
 /** A job's vision part, `VISION_LINE`, which is its own heading, with text while the project at `root` holds a vision. */
@@ -344,9 +360,14 @@ function projectPart(root: string, path: string, label: string): Part {
 	return boundPart(projectText(root, path) ?? "", path, label);
 }
 
-/** `text` as the part headed `label` that names `path` (`boundText`). */
+/** `text` as the part of a project file headed `label` that names `path`, cut to the line bound (`boundText`). */
 function boundPart(text: string, path: string, label: string): Part {
 	return { heading: headingOf(label, path), path, text: boundText(text, path, label) };
+}
+
+/** `text` as the part of a package text headed `label` that names `path`, whole (`headedText`). */
+function wholePart(text: string, path: string, label: string): Part {
+	return { heading: headingOf(label, path), path, text: headedText(text, path, label) };
 }
 
 /** The heading of a part: its label, then the path that names its file. */
