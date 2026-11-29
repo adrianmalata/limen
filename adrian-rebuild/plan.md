@@ -217,7 +217,8 @@ R-120 i tag a0.4.1, D-149: pozostałe kroki idą dalej na a0.4.0, D-150: kroki z
 D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48, która prowadzi z Adrianem trasę próbną 0.6
 na F011: koordynator po recenzji PASS sam zmienił kod i w swojej turze czekał około 16 minut na przebieg Windows
 w GitHub, więc D-152: land dopiero po recenzji 2 końcowego commita; recenzja 2 PASS, land F011, kroki 4.2 (d), 4.3,
-4.4 i 4.5 zaliczone; dalej 4.14, 4.12, 4.2 (c) i 4.13 na jobach próbnych. -->
+4.4 i 4.5 zaliczone; potem 4.12, 4.14 i pierwsza połowa 4.13 zaliczone na jobach próbnych, a 4.2 (c) nieważny przez
+wybór pliku (job ma wizję tylko jako linię wskazującą, więc powtórka na styleguide); przekazanie do limen-rebuild-49. -->
 
 
 
@@ -7104,6 +7105,52 @@ the takeover push was skipped as redundant, the terminal being active; context 9
     jobs 2 and 4 two each (22:44:26.952 and 22:45:55.289; 22:50:03.157 and 22:50:10.814). Job 2's first came before
     its end, so it is taken to be the start notice of a job that waited in the start queue; the texts are asked
     next, to confirm that each wake's text came once.
+  - Confirmed: the first entries of jobs 2 and 4 are start notices (`… started after 1m in the start queue: …`,
+    `… started after 58s in the start queue: …`), the others completion wakes (`… is done (<id>) on branch …`), one
+    each. Job 4's notice came at 22:50:03, after its end, because the coordinator's turn held it. 4.14 passes.
+- 4.12 passes: `2026-11-29-trial-stall-seat-4-12-f94f3a83`, spawned from a shell with `env -u HERDR_ENV -u HERDR_TAB_ID
+  -u HERDR_PANE_ID -u PI_SESSION_ID` (no coordinator answers for it), its task a write of a file in `/tmp` and `sleep
+  300` in one message, started 22:55:52 and ended `failed`, kind `stall`, at 22:59:01: its log holds `stalled tool bash
+  sleep 300: scope CPU idle and no tool progress for 180s; TERM sent to process group …`. The phone got `synchronizer
+  failed:stall 2026-11-29-trial-stall-seat-4-12-f94f3a83`. The `/tmp` file was removed.
+- 4.13, first half passes: no job log of either project holds `not ended: exit code 4` stamped after 20:08:09 (`lines:
+  0`). Its second half (no `stuck` alert for a job with no cgroup) is Adrian's phone: he reported only the stall
+  alert; to be confirmed in words.
+- 4.2 (c), first try: void, by the session's choice of file. The parent `2026-11-29-trial-parent-seat-4-2c-e266ce01`
+  (done, its `context.md` 17,877 B) and its continuation `…-continue-66f3c313` (done; started 22:58:38 after a visible
+  line was inserted as line 2 of synchronizer's `spec/vision.md`) show the parent's `limen-context` (17,875 chars) and
+  no `limen-notice`. A job's message holds the vision only as `VISION_LINE`, a line that points at the file
+  (`visionPart`, `src/runtime/context-message.ts` at `a0.4.0`), so a vision edit changes no part of it; the file whose
+  whole text a job's message holds is the styleguide, `.agents/limen/styleguide.md` (`STYLE_FILE`). `spec/vision.md`
+  was restored. Repeat: a new parent from the shell as above, a visible line inserted into the styleguide (or the file
+  made, if the project has none), `limen continue <parent> "Reply done again." --provider pi-claude --model
+  claude-opus-5-5 --thinking low` from the same shell, then the continuation's session entries (expected: one
+  `limen-notice` naming `.agents/limen/styleguide.md`), then the file restored (or removed).
+
+Handover of 2026-11-30 (D-047, at 30 % context, with the tree clean and pushed and no night running): `limen-rebuild-48`
+starts `limen-rebuild-49` with `node adrian-rebuild/tools/handover.mjs start 49` and ends its turn. Adrian is at the
+terminal (midnight local time); the coordinator session in synchronizer stays open, ledger's reloaded old session runs
+too, and no job runs. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over in the middle of a0.4.0's seat steps; then
+   `node adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. The seat steps left, with Adrian one step at a time (D-147, D-149, D-150), each check written and tried on a local
+   fixture first (seat facts: the project memory note):
+   - 4.13's second half: Adrian's word that no `stuck` alert came since the deployment.
+   - 4.2 (c) again, on the styleguide, as above.
+   - 4.9: nothing to switch on (0.4); a new coordinator session in ledger.
+   - 4.10 (the `main` watcher: deploy keys, root's watch entries, R-106's install, the scratch-repository alert check).
+   - 4.8 (M-02 and M-05) after the main session's proposal of a name-independent evaluator and of keeping the attempts
+     out of the production checkout (D-050).
+3. A question to Adrian, with a push (search the sources first): where the coordinator's 16-minute wait goes (above,
+   "The waits"; T-34, R-047's guard sees one `sleep` call at a time and Limen has no wake for a GitHub run). Options to
+   weigh: a new finding and fix ticket (the guard also refuses a loop around a short `sleep` and a long `gh run watch`
+   or `timeout`), or a Limen-side wait for an external run that wakes the coordinator, or accepted as the guard's
+   declared limit (z. 14; T-34 calls it a mistake guard, not a boundary).
+4. D-148: R-120, its `ticket.md`, the PATCH close, the tag `a0.4.1` with Adrian, its deployment by 0.1–0.3, step 4.1
+   again for a new coordinator session and a new job, and with it 4.2 (f) (a job spawned by that coordinator ends while
+   no session runs in its tab; the next coordinator session gets the context message first and the wake after it).
+5. Then stage 5 (`## Stages` → Stage 5): R-115–R-119 first, by `## Agents` → protocol step 1, then R-048–R-060.
+The handover after it is `limen-rebuild-50`.
 - 4.3 passes, on review 1:
   - The reviewer's worktree has an empty `git status --porcelain --untracked-files=all` (exit 0).
   - Its Pi session's `system` entry adds the tools `read,bash,finish`, with sections `preamble,tools,rules,docs,
