@@ -223,7 +223,7 @@ limen-rebuild-49: kroki 4.13 i 4.2 (c) (powtórka na styleguide) zaliczone; D-15
 kończy się po 120 s, poza samym poleceniem `limen` (R-121, krok 5.21); D-154: sprawdzenie Windows po publikacji
 `main`, a nieudany przebieg dzwoni na telefon i budzi koordynatora, bo krok 5.1 zabiera kontu agentów token
 z prawem zapisu (R-122, krok 5.22). Kroki 4.9 (nowa sesja w ledger) i 4.10 część A (obserwator `main` obu projektów)
-zaliczone; część B (alerty na repo próbnym) w toku. -->
+zaliczone; część B (alerty `main:deleted` i `main:forced` na repo próbnym) zaliczona. -->
 
 
 
@@ -7233,3 +7233,9 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   branch switched to `old` and `main` deleted (expected `limen-watch-trial main:deleted <tip>`); then `main` made again
   from `old`, not on top of the held tip, which `follow` (`seat/main-watch.ts`) takes as a forced update (expected
   `limen-watch-trial main:forced <tip>`, the old held tip); then the entry and the repository removed (D-109).
+- 4.10, part B passes: the scratch entry was checked by the install, and the runs said `holds main at 70c57ce9478d`
+  (23:31:59 UTC), `gone; 70c57ce9478d stays held` (23:34:59) after the default branch went to `old` and `main` was
+  deleted, and `forced from 70c57ce9478d to 5507c0d7b4da; the old tip stays as refs/watch/forced/20261129T233558.543Z`
+  (23:36:00) after `main` was made again from `old`; `Result=success`. The phone got `limen-watch-trial main:deleted
+  70c57ce9478d` and `limen-watch-trial main:forced 70c57ce9478d`, one each. Adrian removed the scratch entry files as
+  root; the alerts' copy `main/limen-watch-trial.git` in their state folder holds no secret and stays.
