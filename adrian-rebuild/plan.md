@@ -211,7 +211,10 @@ teksty zostają, notatki dla 22 ticketów, tickety naprawcze R-115–R-119 na po
 z T-18 w kodzie; lokalny tag `a0.4.0` na `667ab92`; `rm -r .limen` odrzucony przez uprawnienia; dalej commit `Tools:`
 dla `fails-before.mjs --out` i etap 5 w nowej sesji. limen-rebuild-47: commit `Tools:` (D-146 (7): `fails-before.mjs
 --out` zapisuje cały przebieg do pliku, w checkoucie tylko pod `node_modules/`; recenzja FAIL, PASS, PASS); D-147:
-wdrożenie a0.4.0 na seat teraz, krok po kroku z Adrianem; Q-110 (`.limen/` w checkoucie, `rm` na liście deny) otwarte. -->
+wdrożenie a0.4.0 na seat teraz, krok po kroku z Adrianem: 0.1–0.4, 4.2 (a, b, e), 4.6, 4.7 i 4.11 zaliczone; kontrakt
+bridge'a w 4.1 dał exit 1 przez błędny widok R-038 (wpis `system` Pi dzieli pierwszą turę), więc D-148: ticket naprawczy
+R-120 i tag a0.4.1, D-149: pozostałe kroki idą dalej na a0.4.0, D-150: kroki z jobami próbnymi teraz (trasa na F011),
+D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48. -->
 
 
 
@@ -1773,6 +1776,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   a0.4.0, against D-119's "before a0.4.0's further steps", because the session files show that the model receives
   the context message whole and first, and those steps measure the seat's behaviour, not the view; after a0.4.1 only
   step 4.1 runs again. Check: `## State` → "`limen-rebuild-47`".
+- 2026-11-29 D-150 (Adrian: "zgodnie z rekomendacjami", Q-113 option 1): the seat steps that need jobs run now as
+  deployment steps, not as D-113's resumption of the projects: 0.6, the trial route, with synchronizer's F011 (the
+  coordinator's proposal: small, needing nothing of Adrian), with 4.3, 4.4's second half, 4.5 and 4.2 (c), (d) and (f)
+  on it; 4.12–4.14 with throwaway trial jobs (`sleep`, a file write) that change no project code; and 4.1's job part
+  on a0.4.1 (D-148). The projects otherwise stay paused (D-113). Check: `## State` → "`limen-rebuild-47`".
+- 2026-11-29 D-151 (Adrian: "zgodnie z rekomendacjami", Q-110 option 1): the laptop checkout's ignored `.limen/`
+  stays (D-146 (9) closes as "leave"): `Bash(rm *)` is denied, so no permission prompt can allow its removal, and
+  `gate.mjs` counts only ignored files new since its own start. Check: `## State` → "`limen-rebuild-47`".
 
 ### Gate 2 §2, copied
 
@@ -6956,3 +6967,46 @@ the takeover push was skipped as redundant, the terminal being active; context 7
     at its ends, `trimmedLines` in `src/runtime/context-message.ts`); a visible line inserted as line 2 brought one
     `limen-notice` `changed spec/vision.md; the next session gets the new text` with the next request and none with
     the one after it; the file was restored (`git restore`). 4.2 (c), (d) and (f) wait for the trial jobs.
+  - 4.11: the unit written by 0.2 holds `Environment=NODE_OPTIONS=--dns-result-order=ipv4first` (its line 9); Adrian
+    removed the drop-in `ipv4first.conf` (the folder's only file), ran `systemctl daemon-reload`, and `systemctl show -p
+    Environment limen-alerts.service` names it; the alerts' journal since the deployment holds no `429`. That the next
+    alert reaches the phone is seen when one comes.
+  - Q-113 → D-150 (the steps with jobs run now, the trial route on F011), Q-110 → D-151 (`.limen/` stays).
+
+Handover of 2026-11-29 (D-047, at 39 % context, with the tree clean and pushed and no night running): `limen-rebuild-47`
+starts `limen-rebuild-48` with `node adrian-rebuild/tools/handover.mjs start 48` and ends its turn. Adrian is at the
+terminal; the new coordinator session in synchronizer (started with `CLAUDE_BRIDGE_DEBUG=1`, session file
+`2026-11-29T20-16-03-641Z_01a228f3-…`) stays open, and ledger's reloaded old session runs too. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over in the middle of a0.4.0's seat steps; then
+   `node adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. The seat steps left, with Adrian one step at a time (D-147, D-149, D-150; he runs them, the session states each
+   with paste-ready commands, reads his results and records them here):
+   - 0.6, the trial route, on synchronizer's F011 through the open coordinator session (land only on Adrian's word,
+     D-004), watching 4.3 (the review job's declared tools and skills; the review ends `done`; no file outside
+     `.gitignore` in the reviewer's worktree), 4.4's second half (a ticket the coordinator writes or edits from the
+     Polish conversation is in English), 4.5 (an edit of a ticket in `spec/features/planned/` brings the vision
+     reminder inside that tool result), 4.2 (d) (the request after `limen land` ends with the board digest, the next
+     with an unchanged board has none), and, where the route gives the chance, 4.2 (c) (a `limen continue` of a job
+     whose files changed shows the parent's message and one notice) and (f) (a coordinator started while a finished
+     job's wake is owed gets the context message first and the wake after it).
+   - 4.12 (a stall trial job: a file write and `sleep 300` in one message, ended after 180 s of idle scope CPU, its log
+     holding `stalled tool bash sleep 300`), 4.14 (two trial jobs finishing in the same second, once with the
+     coordinator idle and once in a turn), then 4.13 (no job log holds `not ended: exit code 4` stamped after
+     `deployed-2026-11-29-200809`; no `stuck` alert for a job with no cgroup).
+   - 4.9: nothing to switch on (0.4); a new coordinator session in ledger (synchronizer's is open).
+   - 4.10 (the `main` watcher: deploy keys, root's watch entries, R-106's install, the scratch-repository alert check).
+   - 4.8 (M-02 and M-05) after the main session's proposal of a name-independent evaluator and of keeping the attempts
+     out of the production checkout (D-050); M-02's method reads the Claude Code session file, not the CLI log (4.2
+     (a) above).
+   The seat's paths for commands: the agents' home is the one the deployment's registry check printed; root's
+   snapshots and the coordinator start are as in this section's 0.1 and 4.1 (a project memory note holds the names).
+3. D-148: R-120, a stage-4 fix ticket: its row in `## Tickets` (stage 4, S, delegated, sources T-31 and D-148, with
+   `## Stages`' stage-4 counts), its `ticket.md` (the view's trailing run stops at a `system` entry as
+   `trailingUserRunStart` does, `system` entries dropped from the history records; Claude Code's assistant record
+   `No response requested.` after a rebuilt history that ends in a user record, an engine fact observed here; the
+   fake's reference views and `test/runtime/bridge-view.test.ts`; 4.2's and M-02's method text), by the protocol;
+   then the PATCH close (gate, `context-size.mjs` if the context changes), the tag `a0.4.1` with Adrian at the
+   terminal, its deployment by 0.1–0.3, and step 4.1 again for a new coordinator session and a new job.
+4. Then stage 5 (`## Stages` → Stage 5): R-115–R-119 first, by `## Agents` → protocol step 1, then R-048–R-060.
+5. For Adrian, outside the sessions' reach: nothing open (D-151 closed D-146 (9)).
+The handover after it is `limen-rebuild-49`.
