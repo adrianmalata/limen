@@ -7033,8 +7033,35 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   - It then edited two code files and one test file in the worker's worktree itself (`3 files changed, 57
     insertions(+), 31 deletions(-)`), ran the project's gate (`verify: PASS, 11 checks in 539.4 s`), and `limen ticket
     check` ended `ok`.
-  - So the tip offered for land is not the reviewed commit. Land waits for Adrian's word; the facts of the change
-    after review are asked next.
+  - So the tip offered for land is not the reviewed commit. Land waits for Adrian's word (Q-114 below).
+  - The branch after `main`: `896d371` (the worker, 21:02:24), `4124120` (review 1 filed, 21:56:50) and `aa61755`
+    "F011: stop gives exit code 6 when a holder of the lock does not answer, as docs/architecture.md says (review 1)"
+    (21:58:42). From `896d371` to the tip: `src/cli/connect.ts` 21 lines, `test/integration/squatter.test.ts` 49,
+    `test/integration/stop.test.ts` 18, the ticket 6, `notes.md` 8, `review-1.md` 59 (122 insertions, 39 deletions).
+  - Review 1 judged `stop`'s exit 0 for a lock holder that does not answer "not a blocking defect against the ticket,
+    but it contradicts `docs/`" and recommended to the owner a follow-up ticket or a sentence in `docs/`. The
+    coordinator changed the behaviour in the candidate instead, by its own hands. The coordinator manual allows own
+    hands only for "a few lines" with checks of "about a minute", and says "A finding that widens the slice becomes a
+    ticket line, not a repair" (`templates/manual.md` at `a0.4.0`, lines 135 and 163). Gate 2's A-013 V3 (R-071, stage
+    7): "land accepts only a PASS on exactly the tip being merged; a new commit after PASS needs a new review".
+  - The main session's message to the coordinator said "ewentualne naprawy po recenzji prowadź sam" ("run any repairs
+    after the review yourself"), meant as "without asking Adrian"; it can be read as "with your own hands".
+  - The waits, from the coordinator's Pi session (result times): `sleep 240` refused at 20:38:57 (4.6); `sleep 5; gh run
+    list …` at 21:23:37; `timeout 1500 gh run watch 46311874351 --interval 30 --exit-status …` ended at 21:23:43 with
+    exit 1; then `end=$((SECONDS+1500)); while [ $SECONDS -lt $end ] && [ "$(gh run view 46311874351 --json status
+    --jq .status)" != completed ]; do sleep 20; done` ran until 21:40:00, about 16 minutes in one turn. Each `sleep`
+    is under 30 s, so R-047's guard let the loop pass, while T-34's rule is that the coordinator never waits. Limen
+    has no wake for a GitHub run. To be placed with Adrian after the seat steps.
+- 4.4 passes in full: the clarification the coordinator added from the Polish message is one English acceptance line
+  (`d2c1636`: "`npx vitest run --project integration test/integration/stop.test.ts` passes. On one seat, its test shows
+  three things. …").
+- 4.5 passes: the coordinator's `edit` of `spec/features/planned/F011-a-command-stops-the-background-process/ticket.md`
+  (20:57:24) got `[limen] Specs (limen/templates/registers/specs.md lines 1-24): check this edit against these rules.`
+  and `[limen] Vision (spec/vision.md lines 1-17): check this edit against it.` in that tool result; its `git mv` to
+  `active/` and the commit got none.
+- Q-114, asked in the conversation with a push (sources: A-013 V3 and A-012 in `gate-2-decisions.md`, D-004, the
+  manual's own-hands rule; A-013's code comes with R-071 at a0.7.0, and until then land is Adrian's word, so none
+  settles today's land): land F011 at `aa61755` now, or a review 2 of the tip first. Recommended: review 2 first.
 - 4.3 passes, on review 1:
   - The reviewer's worktree has an empty `git status --porcelain --untracked-files=all` (exit 0).
   - Its Pi session's `system` entry adds the tools `read,bash,finish`, with sections `preamble,tools,rules,docs,
