@@ -1,7 +1,7 @@
 <!-- PL: Propozycja przed krokiem 4.8 (D-050): ewaluator prób tego samego zadania niezależny od nazw z rozwiązania
 referencyjnego oraz odcięcie prób od produkcyjnych checkoutów projektów na seacie. Obie zmiany zostawiają wynik B.2 bez
-zmian, bo żadna ważna próba B.2 nie ma kandydata. Stan: propozycja do decyzji Adriana (Q-117); polecenia na seat
-powstaną po jego zgodzie. -->
+zmian, bo żadna ważna próba B.2 nie ma kandydata. Stan: przyjęta jako D-155 (E1 + I1, próby po a0.4.1); polecenia na seat
+powstaną przed próbami. -->
 
 # M-05 after stage 4: the evaluator and the isolation (D-050)
 

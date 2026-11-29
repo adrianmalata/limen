@@ -223,7 +223,8 @@ limen-rebuild-49: kroki 4.13 i 4.2 (c) (powtórka na styleguide) zaliczone; D-15
 kończy się po 120 s, poza samym poleceniem `limen` (R-121, krok 5.21); D-154: sprawdzenie Windows po publikacji
 `main`, a nieudany przebieg dzwoni na telefon i budzi koordynatora, bo krok 5.1 zabiera kontu agentów token
 z prawem zapisu (R-122, krok 5.22). Kroki 4.9 (nowa sesja w ledger) i 4.10 część A (obserwator `main` obu projektów)
-zaliczone; część B (alerty `main:deleted` i `main:forced` na repo próbnym) zaliczona. -->
+zaliczone; część B (alerty `main:deleted` i `main:forced` na repo próbnym) zaliczona. D-155: pomiar M-05 w 4.8
+z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), po wdrożeniu a0.4.1. -->
 
 
 
@@ -1813,6 +1814,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   and a failed run rings the phone and wakes the coordinator, which opens a fix ticket; no candidate is pushed before
   land, and the owner channel gets no request queue. Ticket R-122 (stage 5, M, delegated, night, after R-055 and
   R-051). Check: `## Tickets` row R-122; step 5.22.
+- 2026-11-30 D-155 (Adrian: "zgodnie z rekomendacjami", Q-117, `evidence/m05-after-proposal.md`): M-05 at step 4.8
+  runs with E1 and I1. E1: the hidden set is the three files that drive synchronizer from outside
+  (`test/integration/listener.ts`, `proof.test.ts`, `seat.ts`), without the unit test that imports the reference's
+  names; every name they import is exported at the start commit `1fe9df6`; the controls run first (the reference with
+  the set passes, `1fe9df6` with it fails at the test's behaviour, not at `tsc`, else E2). I1: root starts each
+  attempt as a transient system service of the agents' account with `InaccessiblePaths=` both production checkouts,
+  tried first on B.2's one-line smoke ticket. The three attempts run after a0.4.1 is deployed, at a time Adrian picks
+  for the Max window; the main session writes and tries the commands first. B.2's result stays as it is. Check:
+  `evidence/m05-after-proposal.md`; `## State`.
 
 ### Gate 2 §2, copied
 
@@ -7254,3 +7264,4 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   possible: the hidden set `test/integration/listener.ts`, `proof.test.ts` and `seat.ts`. A shape the reference gave
   one of these names would still fail `tsc` on another implementation; the start commit's control shows it (it must
   fail at the test's behaviour, not at `tsc`), and E2 is the fallback then.
+- Q-117 → D-155 (E1 + I1; the attempts after a0.4.1). Next: R-120 (D-148), its row and `ticket.md`, by the protocol.
