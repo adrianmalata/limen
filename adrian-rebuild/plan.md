@@ -6833,3 +6833,22 @@ Gate 5.4 decided (2026-11-29, `limen-rebuild-46`, Adrian at the terminal: "zgodn
 - Open after the gate: D-146 (7)'s `Tools:` commit (`fails-before.mjs --out`), by day, by the main session, in
   D-105's form; then stage 5 in a new session, R-115–R-119 first. The seat steps 4.0–4.14 are Adrian's (`## Deployment`
   → After stage 4 (a0.4.0)); stage 5 does not wait for them unless he says so (`## Stages` → Closing a stage).
+
+Handover of 2026-11-29 (D-047, at 31 % context, after the commit of D-144–D-146 (`de277e5`), with the tree clean and
+pushed and no night running): `limen-rebuild-46` starts `limen-rebuild-47` with `node
+adrian-rebuild/tools/handover.mjs start 47` and ends its turn. Adrian is at the terminal. The next session's acts, in
+this order:
+1. A push notification to Adrian (one line in Polish) that it takes over after gate 5.4; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. Adrian's seat deployment of a0.4.0, if he wants the session beside him, as D-106 did for a0.3.0: `## Deployment`
+   0.1–0.4, then 4.0 with the SHA `667ab92808e7c3a2d1163c99d0c57186023aaa39`, 0.5 and 4.1–4.14, one step at a time
+   (he runs them; the session states each step, reads his results and records them here). Stage 5 does not wait for
+   them unless he says so.
+3. D-146 (7): the `Tools:` commit of `adrian-rebuild/tools/fails-before.mjs --out <file>` (the whole run, as
+   `gate.mjs` by D-130), by the main session with its test and a `rebuild-reviewer` review in
+   `evidence/<folder>/` (D-105's form).
+4. D-146 (9): the checkout's ignored `.limen/` stays while `rm` is denied; Adrian's choice (allow the command at its
+   prompt, or leave it).
+5. Stage 5 (`## Stages` → Stage 5): R-115–R-119 first, by `## Agents` → protocol step 1 (their `ticket.md` files),
+   then R-048–R-060.
+The handover after it is `limen-rebuild-48`.
