@@ -6888,3 +6888,26 @@ the takeover push was skipped as redundant, the terminal being active; context 7
   `test-ticket-rules.mjs` 37/37, Biome and `check.mjs` exit 0; the main session's gate on the final tree
   (`gate.mjs --out`) exit 0, 1613/1613.
 - The seat deployment of a0.4.0 (D-147) starts with 0.1; its results follow here step by step.
+  - 0.1 (2026-11-29, about 20:05 local time): `limen status` (a0.3.0) in both projects: `Running (0)`, final lines
+    `ok`; one coordinator session runs in ledger. The snapshot of both projects' `.limen/` and the seat folder is a new
+    archive in root's snapshot folder: 67196 entries in the source and 67196 in the archive. The archive of 2026-11-25
+    stays until a0.4.0's trial route.
+  - 0.2 (as root): `seat/deploy.ts 667ab92808e7c3a2d1163c99d0c57186023aaa39` printed the registry check (2 projects, 0
+    running jobs each), `deployed 667ab92… in /opt/limen (previous 6f8a872c237c5ffc8176f37d493b43dffb50c888), tag
+    deployed-2026-11-29-200809`, `alerts: made the watch folder …, root's with mode 0700; no main is watched until root
+    writes its entries` (R-106's folder, for step 4.10), `alerts: wrote limen-alerts.service …; verified and reloaded`
+    and the `next` of step 0.3. a0.3.0's script ran the sweep units' verification (R-032), whose output it prints only
+    on a failure, and tags only after every verification, so the tag shows it passed; a0.4.0 adds no verification to
+    `seat/deploy.ts`, so none runs by hand.
+  - 0.3: Adrian reloaded the running ledger coordinator with `/reload`, without an error. Its context message is fixed
+    per session (R-039), so 4.1 and 4.2 use a new session.
+  - 0.4, `limen migrate --dry-run` (a0.4.0) in both projects, final lines `ok` with `next` `null`, nothing written:
+    every module `not in use` in both (R-044's report: `github`, `group`, `picture`, `workspace`, `research`,
+    `quality`), so 4.9 switches nothing on; every job folder already a record; markers: synchronizer `0 landed and 0
+    abandoned would be written; 62 finished jobs left without one` (as after a0.3.0's 3.6), ledger `0 … ; 86 …`, the 72
+    of a0.3.0 and the 14 jobs of F012 from 2026-11-25 (`sqlite-adapter`, six repairs, seven reviews), which hold no
+    closing commit of land.
+  - Found for 4.2 and M-02: `CLAUDE_BRIDGE_DEBUG` is not on R-087's allow-list (`JOB_PASSES`, `src/config.ts` at
+    `a0.4.0`), and the bridge writes its debug logs only with that variable (`evidence/engine-sources/bridge-5.0.3.md`
+    §9), so no job writes a per-query CLI log on the seat; the coordinator, the largest role, does. To be settled at
+    4.2.
