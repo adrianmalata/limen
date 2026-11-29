@@ -3,7 +3,8 @@
    wpisu decyzji wskazanego w statusie; ticket pair może mieć `Run` = `night` dopiero z datowanym wpisem w swoim
    `## Decisions`; polecenia kryteriów ticketów `ready` i `active` są dopasowywane do allow-listy Claude Code, a ich
    `## Change` nie może trzymać ścieżki w jednym spanie z `git rm` albo `git mv` (D-099); każdy plik, który uruchamia
-   test ich kryterium albo nazywa pathspec `git grep`, istnieje albo stoi sam w spanie `## Change` (D-105).
+   test ich kryterium albo nazywa pathspec `git grep`, istnieje albo stoi sam w spanie `## Change` (D-105); plik po
+   `--out` narzędzia jest zapisywany, nie czytany, więc nie musi istnieć (D-146 (7)).
    Stan: działa; test w tools/test-ticket-rules.mjs. */
 
 import { changePaths, covered } from "./review-guard.mjs";
@@ -295,14 +296,18 @@ function changeFormErrors({ path, text }) {
 
 /**
  * The files that the lists of FILE_LISTS in a command name, read from the parts the allow-list reads. A word that
- * starts with `-` is an option (one whose value stands as its own word is not told apart: criteria write `--name=value`),
- * one that starts with `:` is a pathspec's magic, and a glob is a pattern the runner or git expands. A command the
- * allow-list rule refuses names none.
+ * starts with `-` is an option (one whose value stands as its own word is not told apart: criteria write `--name=value`;
+ * only the tools' `--out <file>` is, since its file is written, not read: D-146 (7)), one that starts with `:` is a
+ * pathspec's magic, and a glob is a pattern the runner or git expands. A command the allow-list rule refuses names none.
  */
 function namedFiles(command) {
 	return (splitCommand(command).parts ?? []).flatMap((part) => {
 		const list = FILE_LISTS.find((start) => start.test(part));
 		const words = list === undefined ? [] : part.replace(list, "").split(/\s+/);
+		const out = words.indexOf("--out");
+		if (out >= 0) {
+			words.splice(out, 2);
+		}
 		return words.map((word) => word.replace(/^['"]|['"]$/g, "")).filter((word) => !/^[-:]|[*?[]/.test(word));
 	});
 }

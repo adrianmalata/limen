@@ -4,8 +4,8 @@
    według faktów z nocnych logów: goły program pasuje do reguły z „ *”, każda część złożonego polecenia osobno,
    `$`, przekierowanie i reguła deny odrzucają; ścieżka w jednym spanie z `git rm` albo `git mv` w `## Change`
    ticketu `ready` lub `active` jest błędem (D-099), tak jak plik testu albo pathspec `git grep` z kryterium, który
-   nie istnieje i nie stoi sam w spanie `## Change` (D-105); wzorzec grepa, magia pathspeca, opcje i globy nie są
-   sprawdzane.
+   nie istnieje i nie stoi sam w spanie `## Change` (D-105); wzorzec grepa, magia pathspeca, opcje, plik po `--out`
+   (D-146 (7)) i globy nie są sprawdzane.
    Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-ticket-rules.mjs
 import assert from "node:assert/strict";
@@ -312,4 +312,18 @@ test("section ignores a heading inside a fenced block", () => {
 	const text = "## A\none\n```\n## B\n```\ntwo\n## C\nthree\n";
 	assert.equal(section(text, "A"), "one\n```\n## B\n```\ntwo\n");
 	assert.equal(section(text, "B"), "");
+});
+
+test("D-146 (7): a criterion's fails-before run with --out names its tests, not the --out file", () => {
+	const text = ticketText(
+		"- AC-1: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-001.fails " +
+			"test/e.test.ts` → exit 0",
+	);
+	const asked = [];
+	const exists = (path) => {
+		asked.push(path);
+		return true;
+	};
+	assert.deepEqual(checkReady([row({ Status: "active" })], { files: file(text), decisions, exists }), []);
+	assert.deepEqual(asked, ["test/e.test.ts"]);
 });

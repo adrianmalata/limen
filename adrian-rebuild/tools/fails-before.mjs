@@ -2,12 +2,25 @@
    Rozpakowuje `git archive HEAD` do prywatnego TMPDIR bramki (jako repo z jednym commitem; od 23.11 nie do /tmp,
    punkt otwarty 3 R-018), kopiuje tam nowe i zmienione pliki spod test/ z drzewa roboczego i uruchamia nowe
    i zmienione pliki testów w środowisku bramki. Kod 0, gdy padają (oczekiwane); kod 1, gdy przechodzą na HEAD albo gdy
-   nie ma żadnego testu. Stan: działa; test w tools/test-fails-before.mjs. */
-// Usage: node adrian-rebuild/tools/fails-before.mjs [<test path>…]
+   nie ma żadnego testu. Od D-146 (7) z `--out <plik>` zapisuje cały przebieg (stdout i stderr w kolejności), werdykt
+   i kod wyjścia atomowo do pliku, bo konsola dostaje tylko 40 ostatnich linii; nieznana opcja, `--out` bez pliku
+   i plik `--out` w checkoucie poza `node_modules/` (np. pomyłkowo podana ścieżka testu) dają kod 2.
+   Stan: działa; test w tools/test-fails-before.mjs. */
+// Usage: node adrian-rebuild/tools/fails-before.mjs [--out <file>] [<test path>…]
 //   Without paths it takes every new or changed file under test/ from `git status`.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	symlinkSync,
+	writeSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { takeOut, writeAtomicWith } from "./atomic-write.mjs";
 import { gateEnv, repoRoot } from "./gate-env.mjs";
 
 const TEST_FILE = /\.test\.(ts|mts|mjs|js)$/;
@@ -57,8 +70,45 @@ function fillWithHead(work, repo, paths) {
 	}
 }
 
+const USAGE = "usage: node adrian-rebuild/tools/fails-before.mjs [--out <file>] [<test path>…]";
+/** Refuses the arguments before anything runs, with exit 2 and the usage, as `gate.mjs` refuses another argument. */
+function refuse(reason) {
+	console.error(`fails-before: ${reason}; ${USAGE}`);
+	process.exit(2);
+}
+
+/**
+ * Whether the `--out` file may be removed and replaced: it lies outside the checkout at `repo` or below its
+ * `node_modules/`, where the protocol puts it. A test path written after `--out` by mistake (`--out test/x.test.ts`)
+ * would otherwise be deleted and then overwritten by the run of the changed tests, so an untracked test would be lost
+ * (review round 1, F1), and an ignored file may be one only this laptop holds, such as the rebuild's inputs (round 2).
+ */
+function replaceable(repo, file) {
+	const path = relative(repo, resolve(file));
+	const outside = path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path);
+	return outside || path.startsWith(`node_modules${sep}`);
+}
+
+let parsed;
+try {
+	parsed = takeOut(process.argv.slice(2));
+} catch (error) {
+	refuse(error.message);
+}
+const { file, rest: listed } = parsed;
+const options = listed.filter((word) => word.startsWith("-"));
+if (options.length > 0) {
+	// A mistyped option would be copied as a path and end the run with a stack trace, keeping nothing (D-146 (7)).
+	refuse(`unknown options: ${options.join(" ")}`);
+}
 const repo = repoRoot();
-const listed = process.argv.slice(2);
+if (file !== undefined) {
+	if (!replaceable(repo, file)) {
+		refuse(`--out ${file} lies in the checkout outside node_modules/, so the run would replace a file of it`);
+	}
+	// A run that ends before its rename must not leave an earlier run's file to be read as its own (D-130, D-146 (7)).
+	rmSync(resolve(file), { force: true });
+}
 const paths = listed.length > 0 ? listed : changedTests(repo);
 const tests = paths.filter((path) => TEST_FILE.test(path));
 if (tests.length === 0) {
@@ -71,20 +121,47 @@ const env = gateEnv(repo, base);
 // The copy lies in the gate's private TMPDIR, where the tests run: the code under test refuses a path below a folder
 // other users can write, as the GitHub poller's `privatePath` does with its own module path (R-018, open point 3).
 const work = mkdtempSync(join(env.TMPDIR, "fails-before-"));
-try {
-	fillWithHead(work, repo, paths);
-	const result = spawnSync("node", ["--test", "--test-timeout=180000", "--test-force-exit", ...tests], {
+const testRun = (stdio) =>
+	spawnSync("node", ["--test", "--test-timeout=180000", "--test-force-exit", ...tests], {
 		cwd: work,
 		env,
+		stdio,
 		encoding: "utf8",
 		maxBuffer: 1 << 30,
 	});
-	const tail = `${result.stdout}${result.stderr}`.trim().split("\n").slice(-40).join("\n");
+
+/** The tool's exit code and verdict line for a finished run at HEAD: the tests must fail there to show the change. */
+function verdict(result) {
 	if (result.status === 0) {
-		console.error(`fails-before: ${tests.join(", ")} pass at HEAD, so they do not show the change\n${tail}`);
-		process.exitCode = 1;
+		return { code: 1, line: `fails-before: ${tests.join(", ")} pass at HEAD, so they do not show the change` };
+	}
+	return { code: 0, line: `fails-before: ${tests.join(", ")} fail at HEAD (exit ${result.status ?? result.signal})` };
+}
+
+/** Prints the verdict with the run's last 40 lines, on stdout when the tests fail at HEAD as they must. */
+function report({ code, line }, output) {
+	const tail = output.trim().split("\n").slice(-40).join("\n");
+	(code === 0 ? console.log : console.error)(`${line}\n${tail}`);
+}
+
+try {
+	fillWithHead(work, repo, paths);
+	if (file === undefined) {
+		const result = testRun("pipe");
+		const outcome = verdict(result);
+		report(outcome, `${result.stdout}${result.stderr}`);
+		process.exitCode = outcome.code;
 	} else {
-		console.log(`fails-before: ${tests.join(", ")} fail at HEAD (exit ${result.status ?? result.signal})\n${tail}`);
+		// D-146 (7): the console keeps only the tail, so with several failing tests it names the last; the whole run goes
+		// to the file, written by the run into the temporary file itself, so stdout and stderr keep their order (D-130).
+		const code = writeAtomicWith(resolve(file), (fd, temp) => {
+			const outcome = verdict(testRun(["pipe", fd, fd]));
+			report(outcome, readFileSync(temp, "utf8"));
+			writeSync(fd, `${outcome.line}\nfails-before: exit ${outcome.code}\n`);
+			return outcome.code;
+		});
+		console.error(`fails-before: exit ${code}; the whole run is in ${file}`);
+		process.exitCode = code;
 	}
 } finally {
 	rmSync(work, { recursive: true, force: true });

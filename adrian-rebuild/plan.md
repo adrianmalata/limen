@@ -209,7 +209,9 @@ i przy zamknięciu, inwentarz i sprawdzone rozmieszczenie otwartych punktów (dw
 dziewięć pytań). Bramka 5.4 rozstrzygnięta 29.11 zgodnie z rekomendacjami (D-144–D-146): domyślne nocne i nowe
 teksty zostają, notatki dla 22 ticketów, tickety naprawcze R-115–R-119 na początku etapu 5, R-085 zmienia nazwy
 z T-18 w kodzie; lokalny tag `a0.4.0` na `667ab92`; `rm -r .limen` odrzucony przez uprawnienia; dalej commit `Tools:`
-dla `fails-before.mjs --out` i etap 5 w nowej sesji. -->
+dla `fails-before.mjs --out` i etap 5 w nowej sesji. limen-rebuild-47: commit `Tools:` (D-146 (7): `fails-before.mjs
+--out` zapisuje cały przebieg do pliku, w checkoucie tylko pod `node_modules/`; recenzja FAIL, PASS, PASS); D-147:
+wdrożenie a0.4.0 na seat teraz, krok po kroku z Adrianem; Q-110 (`.limen/` w checkoucie, `rm` na liście deny) otwarte. -->
 
 
 
@@ -1752,6 +1754,11 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   answer gives; (10) the notes for 22 planned tickets go into `## Tickets` and step 4.2 gains R-039 Open point 1's
   check. Check: `## Tickets` rows R-115–R-119, R-085 and the notes of gate 5.4; `## Stages` → Stage 5; step 4.2;
   `git log --grep='^Tools:'`.
+- 2026-11-29 D-147 (Adrian: "wdrażamy etap 4 teraz", Q-109 option 1): the seat deployment of a0.4.0 runs now, with
+  the session beside Adrian one step at a time, as D-106 did for a0.3.0 (he runs the steps; the session states each,
+  reads his results and records them in `## State`): `## Deployment` 0.1–0.3, 0.4's dry run of `limen migrate`, 4.1,
+  4.7, 4.2–4.6, 4.9, 4.10, 4.11, 4.12–4.14, 0.6 with 4.3, and 4.8 after the session's proposal (D-050). Stage 5 does
+  not wait for it (`## Stages` → Closing a stage). Check: `## State` → "`limen-rebuild-47`".
 
 ### Gate 2 §2, copied
 
@@ -3183,8 +3190,10 @@ Protocol per ticket (rebuild stage 5):
 4. The main session runs `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-NNN.gate` itself, so
    a failing test can be named from the file whatever the tool output shows (D-130); its run counts, not a subagent's
    report. For a
-   change of mechanism it also runs `node adrian-rebuild/tools/fails-before.mjs`, which must exit 0 (the new and
-   changed tests fail at HEAD), and puts its output into the draft `outcome.md` under `## Fails before`. When either
+   change of mechanism it also runs `node adrian-rebuild/tools/fails-before.mjs --out
+   node_modules/.rebuild-review/R-NNN.fails`, which must exit 0 (the new and changed tests fail at HEAD), and puts the
+   run from that file into the draft `outcome.md` under `## Fails before`, so every failing test is named, not only
+   the last of the console's 40 lines (D-146 (7)). When either
    fails after `DONE`, the main session resumes the implementer with the output; a second failure of the same step goes
    to Adrian (z. 1). The main session starts the gate once the subagent's final report (its hand-back) has arrived
    and `compare --git` exits 0, without waiting for the task's completion notification (D-059). A test that failed
@@ -3266,7 +3275,7 @@ Every stage:
 | reviewer: checks | `node --test <test file>`, `node bin/limen <args>` on a test fixture (never the full gate, D-015) |
 | main session, implementer: checks | `node adrian-rebuild/tools/gate.mjs`, `node adrian-rebuild/tools/gate.mjs --out <file>` (D-130), `npm run check`, `npm run typecheck`, `npx tsc --noEmit`, `npx biome check --error-on-warnings <path>`, `node --test <test file>`, `node adrian-rebuild/tools/check.mjs`, `node --test adrian-rebuild/tools/test-changes-entries.mjs`, `node --test adrian-rebuild/tools/test-review-guard.mjs`, `node --test adrian-rebuild/tools/test-fails-before.mjs`, `node --test adrian-rebuild/tools/test-review-verdict.mjs`, `node --test adrian-rebuild/tools/test-night.mjs`, `node --test adrian-rebuild/tools/test-tool-calls.mjs`, `node --test adrian-rebuild/tools/test-handover.mjs`, `node --test adrian-rebuild/tools/test-ticket-rules.mjs`, `node --test adrian-rebuild/tools/test-decision-guard.mjs`, `node --test adrian-rebuild/tools/test-gate.mjs`, `sh adrian-rebuild/tools/test-pre-push.sh`, `node bin/limen <args>` on a test fixture |
 | main session, implementer: changes | `npx biome format --write <path>`, `npm ci`; `git rm <path>`, `git rm -r <path>` and `git mv <old> <new>` on the paths a ticket's `## Change` names (the cuts of stage 1, R-042 and R-059 replace files, R-083 renames test files, and others); every deletion and move goes through them, so the list stays the same every night (D-014) |
-| main session only | `node adrian-rebuild/tools/review-guard.mjs snapshot --out <file>`, `snapshot --git --out <file>`, `diff --out <file>`, `compare <file>` and `compare --git <file> <ticket.md>`; `node adrian-rebuild/tools/fails-before.mjs`; `node adrian-rebuild/tools/review-verdict.mjs <reply> <ticket.md>`; `git restore --source=HEAD -- <path>` and `git apply --include=<path> <diff>` (after a void review); `git add <paths>` (`git add -A -- <paths>` for deletions and renames), `git commit`, `git push origin adrian-rebuild`; `sh adrian-rebuild/tools/install-hooks.sh` (after a move or a new clone); `node adrian-rebuild/tools/handover.mjs start <n>` and `node adrian-rebuild/tools/handover.mjs close-previous` (by day, D-047); at the close of a stage `git tag <tag> <sha>` (local), the gate-time tool of R-011 (`node adrian-rebuild/tools/gate-time.mjs --out <file>`) and, from stage 4, `node adrian-rebuild/tools/context-size.mjs <ref>` |
+| main session only | `node adrian-rebuild/tools/review-guard.mjs snapshot --out <file>`, `snapshot --git --out <file>`, `diff --out <file>`, `compare <file>` and `compare --git <file> <ticket.md>`; `node adrian-rebuild/tools/fails-before.mjs`, `node adrian-rebuild/tools/fails-before.mjs --out <file>` (D-146 (7)); `node adrian-rebuild/tools/review-verdict.mjs <reply> <ticket.md>`; `git restore --source=HEAD -- <path>` and `git apply --include=<path> <diff>` (after a void review); `git add <paths>` (`git add -A -- <paths>` for deletions and renames), `git commit`, `git push origin adrian-rebuild`; `sh adrian-rebuild/tools/install-hooks.sh` (after a move or a new clone); `node adrian-rebuild/tools/handover.mjs start <n>` and `node adrian-rebuild/tools/handover.mjs close-previous` (by day, D-047); at the close of a stage `git tag <tag> <sha>` (local), the gate-time tool of R-011 (`node adrian-rebuild/tools/gate-time.mjs --out <file>`) and, from stage 4, `node adrian-rebuild/tools/context-size.mjs <ref>` |
 
 In addition, per stage:
 
@@ -6852,3 +6861,30 @@ this order:
 5. Stage 5 (`## Stages` → Stage 5): R-115–R-119 first, by `## Agents` → protocol step 1 (their `ticket.md` files),
    then R-048–R-060.
 The handover after it is `limen-rebuild-48`.
+
+`limen-rebuild-47` (2026-11-29, by day, Adrian at the terminal): `close-previous` printed `handover: closed tmux session
+limen-rebuild-46` and `handover: stopped claude 3274128 (claude --remote-control Limen rebuild 46 …)` and exited 0;
+the takeover push was skipped as redundant, the terminal being active; context 7 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `5901115`, the tree clean.
+- Two questions in the conversation, with a push (the sources searched: `gate-2-decisions.md`, `taste.md`,
+  `zasady-budowy-harnessu.md`, `## Decisions` D-106 and D-146; none settles either):
+  - Q-109: the seat deployment of a0.4.0 now, with the session beside Adrian (handover act 2). Adrian: "wdrażamy etap 4
+    teraz" → D-147.
+  - Q-110: the checkout's ignored `.limen/` (D-146 (9); `refusals/3278049-74369139.json` and an old `.tmp`). This
+    section's "allow the command at its prompt" cannot happen: `Bash(rm *)` is on the deny list of
+    `.claude/settings.local.json`, so no prompt appears, and a workaround (`node -e` with `fs.rmSync`) is not allowed.
+    Options: 1. it stays and the point closes as "leave" (recommended: it is ignored, and `gate.mjs` counts only
+    ignored files new since its own start); 2. Adrian removes it himself. Open.
+- D-146 (7) done (`evidence/fails-before-out/`, a `Tools:` commit): `fails-before.mjs --out <file>` writes the whole
+  test run at `HEAD` (one descriptor for stdout and stderr), its verdict and `fails-before: exit <code>` atomically;
+  the console keeps the verdict and the last 40 lines; `--out` without a file, an unknown option, and an `--out` file
+  in the checkout outside `node_modules/` refuse with exit 2 before anything is removed or run; `check.mjs`
+  (`ticket-rules.mjs`) does not require a criterion's `--out` file to exist; `## Agents` → protocol step 4 runs
+  `fails-before.mjs --out node_modules/.rebuild-review/R-NNN.fails` and `## Commands` names the form, which the
+  allow-list entry `fails-before.mjs *` already covers. Review FAIL (F1, blocking: a test path written after `--out`
+  by mistake was deleted and overwritten), PASS with two notes (G1: inside the checkout only `node_modules/`; G2: a
+  test independent of order), PASS with two notes (one in `outcome.md`, one to its Open point 5); the seven new tests
+  fail at `HEAD`'s tool, and five mutations each fail the expected tests; `test-fails-before.mjs` 12/12,
+  `test-ticket-rules.mjs` 37/37, Biome and `check.mjs` exit 0; the main session's gate on the final tree
+  (`gate.mjs --out`) exit 0, 1613/1613.
+- The seat deployment of a0.4.0 (D-147) starts with 0.1; its results follow here step by step.

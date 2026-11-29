@@ -1,11 +1,24 @@
 /* PL: Test narzędzia fails-before.mjs na fiksturze (D-015): w tymczasowym repo test, który sprawdza zmienione
    zachowanie, pada na HEAD (narzędzie kończy się kodem 0), test, który przechodzi już na HEAD, daje błąd (kod 1),
    a brak nowego testu też daje kod 1; od 23.11 także, że kopia HEAD leży w prywatnym TMPDIR bramki i że kopia, której
-   nie dało się zrobić, nie zostaje w nim (punkt otwarty 3 R-018). Stan: działa. */
+   nie dało się zrobić, nie zostaje w nim (punkt otwarty 3 R-018). Od D-146 (7) także `--out`: plik ma cały przebieg
+   dłuższy niż 40 linii ogona konsoli, werdykt i kod wyjścia, który się nie zmienia; `--out` bez pliku, nieznana opcja
+   i plik `--out` w checkoucie poza `node_modules/` (śledzony, nowy test albo ignorowany plik lokalny) niczego nie
+   uruchamiają i niczego nie zmieniają, plik poza
+   checkoutem jest zapisywany, a stary plik nie przetrwa biegu, który skończył się przed zapisem. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-fails-before.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -30,7 +43,8 @@ const run = (...paths) => spawnSync("node", [tool, ...paths], { cwd: work, env, 
 const testOf = (body) => `import assert from "node:assert/strict";\nimport { test } from "node:test";\n${body}\n`;
 
 git("init", "-q");
-write(".gitignore", "node_modules/\n");
+// `local/` stands for an ignored folder only this laptop holds, such as the rebuild's inputs: no `--out` target.
+write(".gitignore", "node_modules/\nlocal/\n");
 write("lib.mjs", "export const value = 1;\n");
 git("add", "-A");
 git("commit", "-q", "-m", "base");
@@ -97,4 +111,98 @@ test("D-015: a test that passes at HEAD is an error", () => {
 	const result = run("test/trivial.test.mjs");
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /pass at HEAD/);
+});
+
+const outOf = (path) => readFileSync(join(work, path), "utf8");
+const MANY = Array.from({ length: 6 }, (_, index) => `failing-${index + 1} on purpose`);
+
+test("D-146 (7): --out writes the whole run, the verdict and the exit line, past the console's 40-line tail", () => {
+	write(
+		"test/many.test.mjs",
+		testOf(`for (const message of ${JSON.stringify(MANY)}) {\n\ttest(message, () => assert.fail(message));\n}`),
+	);
+	const result = run("--out", "node_modules/out/many.txt", "test/many.test.mjs");
+	assert.equal(result.status, 0, result.stderr);
+	const text = outOf("node_modules/out/many.txt");
+	for (const message of MANY) {
+		assert.ok(text.includes(message), `${message} is missing from the file:\n${text}`);
+	}
+	// The console keeps its tail, which the run outgrows: the first failure is only in the file (R-111 open point 8).
+	assert.equal(result.stdout.includes(MANY[0]), false, result.stdout);
+	assert.match(text, /fails-before: test\/many\.test\.mjs fail at HEAD \(exit 1\)\nfails-before: exit 0\n$/);
+	assert.ok(
+		result.stderr.includes("fails-before: exit 0; the whole run is in node_modules/out/many.txt"),
+		result.stderr,
+	);
+	assert.deepEqual(readdirSync(join(work, "node_modules/out")), ["many.txt"]);
+});
+
+test("D-146 (7): with --out, a test that passes at HEAD gives its verdict and exit 1 in the file", () => {
+	write("test/passing.test.mjs", testOf('test("passes at HEAD", () => assert.ok(true));'));
+	const result = run("--out", "node_modules/out/passing.txt", "test/passing.test.mjs");
+	assert.equal(result.status, 1, result.stdout);
+	assert.match(
+		outOf("node_modules/out/passing.txt"),
+		/fails-before: test\/passing\.test\.mjs pass at HEAD, so they do not show the change\nfails-before: exit 1\n$/,
+	);
+});
+
+/** A test file that leaves a probe file when it runs, so a refusal can show that nothing ran. */
+function probed(path) {
+	const probe = join(work, `.probe-${path.replaceAll("/", "-")}`);
+	write(
+		path,
+		testOf(
+			'import { writeFileSync } from "node:fs";\n' +
+				`test("leaves a probe", () => {\n\twriteFileSync(${JSON.stringify(probe)}, "ran");\n\tassert.fail("on purpose");\n});`,
+		),
+	);
+	return probe;
+}
+
+test("D-146 (7): --out without a file refuses with exit 2 and the usage before anything runs", () => {
+	const probe = probed("test/no-file.test.mjs");
+	const result = run("test/no-file.test.mjs", "--out");
+	assert.equal(result.status, 2, result.stderr);
+	assert.match(result.stderr, /^fails-before: --out needs a file; usage: /);
+	assert.equal(existsSync(probe), false, "the test ran");
+});
+
+test("D-146 (7): an unknown option refuses with exit 2 and the usage before anything runs", () => {
+	const probe = probed("test/option.test.mjs");
+	const result = run("--output", "node_modules/out/option.txt", "test/option.test.mjs");
+	assert.equal(result.status, 2, result.stderr);
+	assert.match(result.stderr, /fails-before: unknown options: --output; usage: /);
+	assert.equal(existsSync(probe), false, "the test ran");
+});
+
+test("D-146 (7): an earlier run's --out file is gone when this run ends before its own file is written", () => {
+	write("node_modules/out/earlier.txt", "an earlier run\n");
+	const result = run("--out", "node_modules/out/earlier.txt", "test/missing.test.mjs");
+	assert.notEqual(result.status, 0, result.stdout);
+	assert.equal(existsSync(join(work, "node_modules/out/earlier.txt")), false);
+});
+
+test("D-146 (7): an --out file in the checkout outside node_modules/ refuses with exit 2 and stays intact", () => {
+	// A test path written after `--out` by mistake is untracked, and an ignored file may exist only on this laptop, so a
+	// run that replaced either would lose it for good; a tracked file would lose its changes.
+	const probe = probed("test/target.test.mjs");
+	write("local/keep.txt", "only here\n");
+	for (const path of ["test/target.test.mjs", "lib.mjs", "local/keep.txt"]) {
+		const before = readFileSync(join(work, path), "utf8");
+		const result = run("--out", path);
+		assert.equal(result.status, 2, result.stderr);
+		assert.ok(result.stderr.includes(`--out ${path} lies in the checkout outside node_modules/`), result.stderr);
+		assert.equal(readFileSync(join(work, path), "utf8"), before, `${path} changed`);
+	}
+	assert.equal(existsSync(probe), false, "the test ran");
+});
+
+test("D-146 (7): an --out file outside the checkout is written", () => {
+	const outside = mkdtempSync(join(tmpdir(), "fails-before-outside-"));
+	after(() => rmSync(outside, { recursive: true, force: true }));
+	write("test/outside.test.mjs", testOf('test("fails at HEAD", () => assert.fail("on purpose"));'));
+	const result = run("--out", join(outside, "run.txt"), "test/outside.test.mjs");
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(readFileSync(join(outside, "run.txt"), "utf8"), /fails-before: exit 0\n$/);
 });
