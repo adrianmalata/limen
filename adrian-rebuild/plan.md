@@ -215,8 +215,9 @@ wdrożenie a0.4.0 na seat teraz, krok po kroku z Adrianem: 0.1–0.4, 4.2 (a, b,
 bridge'a w 4.1 dał exit 1 przez błędny widok R-038 (wpis `system` Pi dzieli pierwszą turę), więc D-148: ticket naprawczy
 R-120 i tag a0.4.1, D-149: pozostałe kroki idą dalej na a0.4.0, D-150: kroki z jobami próbnymi teraz (trasa na F011),
 D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48, która prowadzi z Adrianem trasę próbną 0.6
-na F011 (worker i recenzja `done`, krok 4.3 zaliczony; koordynator po recenzji PASS sam zmienił kod, a w swojej turze
-czekał około 19 minut na przebieg Windows w GitHub). -->
+na F011: koordynator po recenzji PASS sam zmienił kod i w swojej turze czekał około 16 minut na przebieg Windows
+w GitHub, więc D-152: land dopiero po recenzji 2 końcowego commita; recenzja 2 PASS, land F011, kroki 4.2 (d), 4.3,
+4.4 i 4.5 zaliczone; dalej 4.14, 4.12, 4.2 (c) i 4.13 na jobach próbnych. -->
 
 
 
@@ -7068,6 +7069,27 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   manual's own-hands rule; A-013's code comes with R-071 at a0.7.0, and until then land is Adrian's word, so none
   settles today's land): land F011 at `aa61755` now, or a review 2 of the tip first. Recommended: review 2 first.
   Adrian sent the coordinator option 1's message → D-152; review 2 has ended, and its checks come next.
+- 0.6 ends, with 4.3 again and 4.2 (d):
+  - Review 2 `2026-11-29-f011-synchronizer-stop-re-review-3934e62b` ran 22:21:34–22:27:14 and ended `done`; its result
+    starts `PASS aa61755dacad6ebf3549138df55eaafce13184d1`, the branch tip, with no commit after it.
+  - 4.3 again: the reviewer's worktree status is empty (exit 0), Pi adds `read,bash,finish` with no skills block, and
+    Claude Code has the same four tools and the same attachments as review 1.
+  - Adrian wrote "land". The worker's record: `landed` `{"sha":"aa61755…","at":"2026-11-29T22:34:24.139Z"}`, `land`
+    `closed` (`218627f`, 22:34:24.724Z) and `cleaned` (22:34:25.273Z); the merge was a fast-forward. `main` is
+    `218627f` "Close F011: landed by …", then two commits of the coordinator on `main` at 22:34:50: `13b9a92`
+    "Describe the output of synchronizer stop in docs/architecture.md, as Adrian agreed on 2026-11-29 (F011)" and
+    `8907ba7` "F011: file review 2 (PASS at aa61755) and the outcome". The checkout is clean.
+  - The route took 1 h 37 min from the spawn (20:57:42) to the land's last step (22:34:25): worker 24.0 min, review 1
+    13.9 min, review 2 5.7 min; the rest is the coordinator's Windows wait, its post-review change and Adrian's answers.
+  - 4.2 (d) passes: the first run after the land (22:36:21, Adrian's "Jednym zdaniem: co teraz robisz?") carried one
+    `limen-board` of 339 B ("## Board digest (spec/build.md)", generated from `spec/features/active/`); the next run
+    (22:36:28), with the board unchanged, carried only the turn cue. The runs inside the land's own turn carried none,
+    as D-120 has it (the digest rides with the next run).
+  - Not reached on this route: 4.2 (c) (no `limen continue`) and (f) (no coordinator start with an owed wake).
+- Next, by D-150: 4.14 with two pairs of trial jobs spawned by the coordinator (its wakes reach its session), the
+  first pair while it is idle, the second while its turn runs a loop of `sleep 25` across the pair's end; then 4.12
+  and 4.2 (c) with trial jobs spawned from a shell with no Herdr variables, so that no coordinator answers for them;
+  then 4.13. 4.2 (f) goes with 4.1's repeat at a0.4.1, which needs a new coordinator session anyway.
 - 4.3 passes, on review 1:
   - The reviewer's worktree has an empty `git status --porcelain --untracked-files=all` (exit 0).
   - Its Pi session's `system` entry adds the tools `read,bash,finish`, with sections `preamble,tools,rules,docs,
