@@ -7243,3 +7243,8 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   without the unit test that imports the reference's names, chosen by a seat check of the imports; I1: each attempt as
   a transient system service of the agents' account with `InaccessiblePaths=` both production checkouts; both leave
   B.2 unchanged). Asked as Q-117, with a push.
+- Adrian confirmed the scratch repository `limen-watch-trial` deleted on GitHub (4.10 part B's clean-up done).
+- Q-117's seat check of the imports: of the four hidden files, `test/integration/listener.ts` imports nothing from
+  `src/`; `test/integration/proof.test.ts` (line 18), the helper `test/integration/seat.ts` (line 11) and the unit test
+  `test/unit/core/local-interface.test.ts` (line 26) import from `src/core/local-interface.ts`. E1 holds only if every
+  name the integration test and its helper import is exported at the start commit `1fe9df6`; the next check lists them.
