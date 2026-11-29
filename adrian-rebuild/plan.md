@@ -1786,6 +1786,11 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
 - 2026-11-29 D-151 (Adrian: "zgodnie z rekomendacjami", Q-110 option 1): the laptop checkout's ignored `.limen/`
   stays (D-146 (9) closes as "leave"): `Bash(rm *)` is denied, so no permission prompt can allow its removal, and
   `gate.mjs` counts only ignored files new since its own start. Check: `## State` → "`limen-rebuild-47`".
+- 2026-11-29 D-152 (Adrian sent the coordinator the message of Q-114 option 1, then: "no recenzja 2 się skończyła, co
+  robić?"): F011's trial route lands only after a review 2 of the tip `aa61755`, which holds the coordinator's own
+  change after review 1's PASS at `896d371`. This applies A-013 V3 by hand until R-071 (a0.7.0) codes it; a commit
+  after the PASS that touches only `spec/` (the filed review) needs no new review (A-013 V2). Check: `## State` →
+  "`limen-rebuild-48`".
 
 ### Gate 2 §2, copied
 
@@ -7062,6 +7067,7 @@ the takeover push was skipped as redundant, the terminal being active; context 9
 - Q-114, asked in the conversation with a push (sources: A-013 V3 and A-012 in `gate-2-decisions.md`, D-004, the
   manual's own-hands rule; A-013's code comes with R-071 at a0.7.0, and until then land is Adrian's word, so none
   settles today's land): land F011 at `aa61755` now, or a review 2 of the tip first. Recommended: review 2 first.
+  Adrian sent the coordinator option 1's message → D-152; review 2 has ended, and its checks come next.
 - 4.3 passes, on review 1:
   - The reviewer's worktree has an empty `git status --porcelain --untracked-files=all` (exit 0).
   - Its Pi session's `system` entry adds the tools `read,bash,finish`, with sections `preamble,tools,rules,docs,
