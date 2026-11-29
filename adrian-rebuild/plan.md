@@ -7239,3 +7239,7 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   (23:36:00) after `main` was made again from `old`; `Result=success`. The phone got `limen-watch-trial main:deleted
   70c57ce9478d` and `limen-watch-trial main:forced 70c57ce9478d`, one each. Adrian removed the scratch entry files as
   root; the alerts' copy `main/limen-watch-trial.git` in their state folder holds no secret and stays.
+- 4.8, the proposal of D-050: `evidence/m05-after-proposal.md` (E1: hidden tests that drive the program from outside,
+  without the unit test that imports the reference's names, chosen by a seat check of the imports; I1: each attempt as
+  a transient system service of the agents' account with `InaccessiblePaths=` both production checkouts; both leave
+  B.2 unchanged). Asked as Q-117, with a push.
