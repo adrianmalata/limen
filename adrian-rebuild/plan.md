@@ -224,7 +224,9 @@ kończy się po 120 s, poza samym poleceniem `limen` (R-121, krok 5.21); D-154: 
 `main`, a nieudany przebieg dzwoni na telefon i budzi koordynatora, bo krok 5.1 zabiera kontu agentów token
 z prawem zapisu (R-122, krok 5.22). Kroki 4.9 (nowa sesja w ledger) i 4.10 część A (obserwator `main` obu projektów)
 zaliczone; część B (alerty `main:deleted` i `main:forced` na repo próbnym) zaliczona. D-155: pomiar M-05 w 4.8
-z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), po wdrożeniu a0.4.1. -->
+z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), po wdrożeniu a0.4.1. R-120
+(D-148) ma ticket.md i jest `active`: widok bridge'a zatrzyma końcowy ciąg na wpisie `system` Pi; E-23 i nowa metoda
+kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. -->
 
 
 
@@ -1947,6 +1949,7 @@ the sources itself.
 | E-20 | What Pi does with a message sent while `agent_settled` is emitted (A-089; the package source, 2026-11-26) | Run after the event: `prompt` and an idle `sendCustomMessage` with `triggerTurn` push themselves onto `_deferredSettledActions` while `_isEmittingAgentSettled` is set (`pi-coding-agent@1.5.1/dist/core/agent-session.js#L1696-L1699`, `#L1967-L1971`); `_emitAgentSettled` marks the session idle, awaits every handler, then runs the held actions one by one, each as a run of its own that ends with its own `agent_settled` (`#L738-L760`, `#L1528-L1536`), depth first, with no `catch`, so a throwing action drops the rest. No event carries a run or message id; `agent_settled` carries only `aborted`; `pi.sendUserMessage` returns nothing (`extensions/loader.js#L315-L318`). | A-089 | yes (code; `evidence/wake-settle-deferral.md`, `evidence/inventories/R-111.md` → section 1) |
 | E-21 | What Pi does with two hook sends made in one synchronous stretch while the session is idle (A-090; the package source, 2026-11-26) | Both start runs: `prompt` awaits `_preparePrompt` before it reads `isStreaming` (`agent-session.js#L1720`, `#L1749`), and only `_startRun` marks the session busy (`#L1488`), so neither send sees the other and `deliverAs` is not read. The second run's `agent.prompt` throws "Agent is already processing a prompt" (`pi-agent-core@1.5.1/dist/agent.js#L246-L248`) before any `message_start`; its `finally` emits `agent_settled` inside the first run and marks the session idle (`agent-session.js#L740`); the message is dropped and the error goes only to the extension error channel. Deterministic when no extension has an `input` handler and the auth check is synchronous. | A-090 | yes (code, traced and not run; `evidence/inventories/R-111.md` → section 2) |
 | E-22 | Does Pi wait for an extension's `session_shutdown` handler (A-092; the package source, 2026-11-27) | Yes, on every path that ends a session: `emitSessionShutdownEvent` awaits `extensionRunner.emit(event)` (`pi-coding-agent@1.5.1/dist/core/extensions/runner.js#L80-L85`), and `emit` awaits each handler of each extension in turn, a throw going to the extension error channel (`#L821-L848`); the process exit (`dist/core/agent-session-runtime.js#L301-L310`, reason `quit`), a session switch (`#L102-L112`) and `/reload` (`dist/core/agent-session.js#L3103`) await it before the session is disposed. So a handler that returns a promise holds the stop until the promise settles. | A-092 | yes (code, not run) |
+| E-23 | What a session's first call holds under the bridge (D-148; the seat, 2026-11-29 and 2026-11-30, and the package sources) | Pi 1.5.1 records an empty `system` entry before a run whenever its system prompt's sections differ from the last ones recorded, so before a session's first run (`pi-coding-agent@1.5.1/dist/core/agent-session.js#L1387-L1393`); Limen's `limen-context`, sent before that run, stands before it. The bridge's trailing run stops at that entry (`trailingUserRunStart`, `bridge@5.0.3/src/session-persistence.ts#L413-L417`), so the context message is imported as history (REBUILD, `#L646-L681`). Claude Code, resuming a file whose last record is a user record with text, writes `No response requested.` as an assistant record before the prompt (seat step 4.1). | D-148, R-120 | yes; seat 4.1 and 4.2 (c); a history ending in a tool result not observed |
 
 **Consequences (main session, 2026-11-17).**
 - **A-086 (critical, `fix`; Adrian, gate 2 revision 2):** E-1 means that on the seat's only route Limen's role
@@ -2057,7 +2060,7 @@ questions; their number cannot be known in advance.
 | 1 | a0.1.0 | 17: 6 / 4 / 7 | 2: R-014, R-088 (day-after) | 4: gate 5.1; the golden help of R-014 (the wording is set by T-19, Adrian confirms the output); the same-task ticket before B.2 (R-011); the leftover list before `--drop-leftovers` (1.1) | 4 (1.0 bootstrap), plus B.1 and B.2 before it |
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
-| 4 | a0.4.0 | 17: 6 / 8 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
+| 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 20: 5 / 11 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
@@ -2117,7 +2120,8 @@ continuation's reuse of the context message, the change notices and the digest, 
 (a wake sent during a settle, A-089, found with R-038's fake; from D-129 also two idle sends of one sweep, A-090), and
 from D-133 R-112 (the wake test's teardown order, A-092, found in R-043's gate), and from D-139 R-113 (an unregistered
 folder whose status Git cannot read, A-093, found in R-104); from D-142 R-114 (the coordinator manual's rewrite and the
-budgets, split from R-046).
+budgets, split from R-046); from D-148, after the seat steps of a0.4.0, the PATCH R-120 (the bridge view stops the
+trailing run at Pi's `system` entry, as the bridge does, a0.4.1).
 
 ### Stage 5 — The trust boundary (a0.5.0)
 
@@ -2249,6 +2253,7 @@ Columns:
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
 | R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | done |
 | R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | done |
+| R-120 | The bridge view stops the trailing run at Pi's `system` entry and declares Claude Code's reply to a history that ends in a user record | 4 | T-31, D-148 | R-038 | S | delegated | night | — | pi, bridge | 4.1 | active |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
 | R-105 | The T-04 and T-26 scans follow what their rules name | 4 | T-04, T-26, D-107, D-116 | R-032, R-104 | M | delegated | night | — | — | — | done |
@@ -3012,13 +3017,14 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 ### After stage 4 (a0.4.0)
 
 - **4.0** Deploy a0.4.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.4.
-- **4.1** The bridge contract (T-31, D-119; R-038; item 16), on the agents' account with `CLAUDE_BRIDGE_DEBUG=1`: first
-  the format of the Claude Code session file of one job turn is shown (its record types and the shape of a `user`
-  record's `message.content`, no text of it), against D-119's declaration; a mismatch is a finding to fix before the
-  further steps. Then step 0.5's command for the first turn of a new coordinator session and of a new job (the Pi
+- **4.1** The bridge contract (T-31, D-119; R-038, and on a0.4.1 again with R-120, D-148; item 16), on the agents'
+  account with `CLAUDE_BRIDGE_DEBUG=1`: first the format of the Claude Code session file of one job turn is shown (its
+  record types and the shape of a `user` record's `message.content`, no text of it), against D-119's declaration; a
+  mismatch is a finding to fix before the further steps. Then step 0.5's command for the first turn of a new coordinator session and of a new job (the Pi
   session file, and the Claude Code session file of the same run, the newest in the Claude Code project folder of its
   cwd), each exit 0; an exit 1 names the first difference.
-- **4.2** The per-query CLI log shows the Limen context message in the request, whole and first, also for the largest
+- **4.2** The Claude Code session file of the run (its `user` records; the `api-request-*` records for the request's
+  parts, R-120) shows the Limen context message in the request, whole and first, also for the largest
   role, and it does not start with `/` (E-14); after a manual `/compact` it is sent again (item 12; R-039); a `limen
   continue` of a job whose files changed since its parent shows the parent's message and one notice of those files
   (R-110, D-114); the coordinator's request after a `limen land` ends with the board digest, and the next one with an
@@ -3173,7 +3179,7 @@ because every attempt is a whole ticket on the shared Max window (z. 17).
 | ID | Metric | Source | Before | After | Tickets |
 |---|---|---|---|---|---|
 | M-01 | Fixed context per role, bytes and ≈tokens | `node adrian-rebuild/tools/context-size.mjs <ref>` on the laptop; `--project` on the seat | `rebuild-base` (`evidence/context-size-rebuild-base.md`): system-prompt text the bridge drops, plus the cue that reaches the model | at the close of every stage from stage 4: the context message and the cue | R-039–R-047, R-086 |
-| M-02 | One raw request per role (coordinator turn, job turn) | per-query CLI log with `CLAUDE_BRIDGE_DEBUG=1` | B.1, done 2026-11-17 (`## Engine facts`) | 4.8, 9.1 | R-039 |
+| M-02 | One raw request per role (coordinator turn, job turn) | the Claude Code session file of the run: its `user` and `api-request-*` records (the per-query CLI log holds no request text, seat step 4.2 (a); R-120) | B.1, done 2026-11-17 (`## Engine facts`) | 4.8, 9.1 | R-039 |
 | M-03 | Coordinator cache-read tokens per landed ticket (A-078) | `limen stats` | B.3, M1 history; reference from B.1: about 297k–313k cache-read tokens per coordinator request | 9.1, the next ten landed tickets | R-051 |
 | M-04 | Coordinator cache-write tokens in the turn after a land (A-037) | `limen stats` | B.3 | 9.1 | R-039, R-110 |
 | M-05 | Same-task pass^k, with per run: owner commands outside owner-channel actions (T-41, target 0), `sleep` calls and repeated `status` reads by the coordinator (T-34), share of model replies with their own Done / In progress / Waiting for you lines (T-15, target 0 from a0.7.0), reply language equal to the owner's (T-13), metaphors from the T-14 list in replies | same-task runner (R-011) and its transcript counts | B.2, `rebuild-base` | 4.8 (a0.4.0), 9.1 (a1.0.0) | R-011, R-039–R-047, R-067, R-073 |
@@ -7265,3 +7271,23 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   one of these names would still fail `tsc` on another implementation; the start commit's control shows it (it must
   fail at the test's behaviour, not at `tsc`), and E2 is the fallback then.
 - Q-117 → D-155 (E1 + I1; the attempts after a0.4.1). Next: R-120 (D-148), its row and `ticket.md`, by the protocol.
+- R-120 (D-148): its row in `## Tickets` (stage 4, S, delegated, `active`), `## Stages` → Stage 4 and its counts (the
+  table's stage-4 row was stale at 17 and is 22 now: 8 S, 11 M, 3 L), `ticket.md` at `8edf365`, and the `plan.md`
+  changes D-148 lists beside the code: E-23 in `## Engine facts`, step 4.1 names R-120, step 4.2 and M-02 read the
+  Claude Code session file instead of the per-query CLI log. Protocol step 3 next.
+
+Handover of 2026-11-30 (D-047, at 33 % context, after the commit of R-120's `ticket.md`, with the tree clean and pushed
+and no night running): `limen-rebuild-49` starts `limen-rebuild-50` with `node adrian-rebuild/tools/handover.mjs start
+50` and ends its turn. Adrian is at the terminal (about 00:50 local time). The coordinator sessions of both projects
+run (synchronizer's from 4.1, ledger's new one from 4.9); no job runs. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at R-120; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. R-120 by `## Agents` → protocol steps 3–7 (`delegated`; its `ticket.md` is written and `active`).
+3. The PATCH close of a0.4.1 (`## Stages` → Closing a stage), the tag `a0.4.1` with Adrian, its deployment by 0.1–0.3,
+   and step 4.1 again: a new coordinator session and a new job, each through `seat/bridge-contract.ts` (expected exit
+   0), with 4.2 (f) (a job spawned by that coordinator ends while no session runs in its tab; the next coordinator
+   session gets the context message first and the wake after it).
+4. 4.8 by D-155: the commands for the controls, the isolation's trial on B.2's smoke ticket and the three attempts,
+   each written and tried on a local fixture first; the attempts at a time Adrian picks.
+5. Stage 5 (`## Stages` → Stage 5) by protocol step 1: R-115–R-119 first, then R-048–R-060, R-121 and R-122.
+The handover after it is `limen-rebuild-51`.
