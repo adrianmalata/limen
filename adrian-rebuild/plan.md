@@ -222,7 +222,8 @@ wybór pliku (job ma wizję tylko jako linię wskazującą, więc powtórka na s
 limen-rebuild-49: kroki 4.13 i 4.2 (c) (powtórka na styleguide) zaliczone; D-153: każde wywołanie Bash koordynatora
 kończy się po 120 s, poza samym poleceniem `limen` (R-121, krok 5.21); D-154: sprawdzenie Windows po publikacji
 `main`, a nieudany przebieg dzwoni na telefon i budzi koordynatora, bo krok 5.1 zabiera kontu agentów token
-z prawem zapisu (R-122, krok 5.22). -->
+z prawem zapisu (R-122, krok 5.22). Kroki 4.9 (nowa sesja w ledger) i 4.10 część A (obserwator `main` obu projektów)
+zaliczone; część B (alerty na repo próbnym) w toku. -->
 
 
 
@@ -7216,3 +7217,19 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   and one `limen-notice`: `changed .agents/limen/styleguide.md; the next session gets the new text`. The file was
   restored from its copy and `git status --short -- .agents` is empty.
 - Q-115 → D-153 (R-121, step 5.21) and Q-116 → D-154 (R-122, step 5.22): Adrian, "zgodnie z rekomendacjami".
+- 4.9 passes: nothing to switch on (0.4); Adrian ended ledger's reloaded session and started a new one. Its Pi session
+  (started 23:20:27 UTC) holds `limen-context` (46,154 chars, starting `<limen-context role="coordinator">` and the
+  glossary), the empty `system` entry, his Polish prompt (68), `limen-turn-cue` (192), `limen-board` (769) and the reply.
+- 4.10, part A passes (the procedure of `docs/seat/agent-setup.md` phase 6 for both projects): a read-only deploy key
+  per repository (generated as root outside the watch folder, its public half added on GitHub with write access off,
+  the private copies removed after), the two entries and `known_hosts` with the fingerprint GitHub publishes
+  (`SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU`, the same from the laptop); the install printed `checked 2
+  watch entries in /etc/limen/watch`, the grants, the units unchanged and the timer enabled. The next run held `main`
+  of each (`holds main at daa91d1f9fd8`, ledger; `2699d60f49e5`, synchronizer), the next two said `as held`, and
+  `Result=success`. synchronizer's `main` on GitHub is `2699d60`, before F011's land (`218627f`, `13b9a92`, `8907ba7`
+  on the seat), since Adrian pushes `main` by hand until the owner channel (R-055).
+- 4.10, part B (the alert check on a scratch private repository, `limen-watch-trial`): by GitHub's web pages only, so
+  no write credential is used on the seat: `main` at a second commit with a branch `old` at the first; the default
+  branch switched to `old` and `main` deleted (expected `limen-watch-trial main:deleted <tip>`); then `main` made again
+  from `old`, not on top of the held tip, which `follow` (`seat/main-watch.ts`) takes as a forced update (expected
+  `limen-watch-trial main:forced <tip>`, the old held tip); then the entry and the repository removed (D-109).
