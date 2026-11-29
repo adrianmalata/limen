@@ -219,9 +219,10 @@ na F011: koordynator po recenzji PASS sam zmienił kod i w swojej turze czekał 
 w GitHub, więc D-152: land dopiero po recenzji 2 końcowego commita; recenzja 2 PASS, land F011, kroki 4.2 (d), 4.3,
 4.4 i 4.5 zaliczone; potem 4.12, 4.14 i pierwsza połowa 4.13 zaliczone na jobach próbnych, a 4.2 (c) nieważny przez
 wybór pliku (job ma wizję tylko jako linię wskazującą, więc powtórka na styleguide); przekazanie do limen-rebuild-49.
-limen-rebuild-49: powtórka 4.2 (c) na styleguide przygotowana i sprawdzona na fiksturach; pytania Q-115 (gdzie trafia
-czekanie koordynatora na zewnętrzny przebieg) i Q-116 (gdzie trafia sprawdzenie Windows, skoro krok 5.1 zabiera
-kontu agentów token z prawem zapisu). -->
+limen-rebuild-49: kroki 4.13 i 4.2 (c) (powtórka na styleguide) zaliczone; D-153: każde wywołanie Bash koordynatora
+kończy się po 120 s, poza samym poleceniem `limen` (R-121, krok 5.21); D-154: sprawdzenie Windows po publikacji
+`main`, a nieudany przebieg dzwoni na telefon i budzi koordynatora, bo krok 5.1 zabiera kontu agentów token
+z prawem zapisu (R-122, krok 5.22). -->
 
 
 
@@ -1796,6 +1797,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   change after review 1's PASS at `896d371`. This applies A-013 V3 by hand until R-071 (a0.7.0) codes it; a commit
   after the PASS that touches only `spec/` (the filed review) needs no new review (A-013 V2). Check: `## State` →
   "`limen-rebuild-48`".
+- 2026-11-30 D-153 (Adrian: "zgodnie z rekomendacjami", Q-115 option 1, the limit at its default): on F011's route the
+  coordinator waited about 16 minutes in one Bash call, a loop around `sleep 20`, which R-047's guard passes because
+  it judges one `sleep` at a time (z. 14). Every Bash call of the coordinator ends after 120 s by code: the hook of
+  R-047 sets the call's `timeout` to at most 120 s (Pi 1.5.1 lets a `tool_call` handler change `event.input`, and its
+  `bash` tool takes `timeout` in seconds with no default); a call that is one `limen` command and nothing else keeps
+  its own timeout, so `limen land` is never cut half-way. The `sleep` refusal of R-047 stays. This also makes the
+  manual's own-hands bound (checks of about a minute) hold in code. Ticket R-121 (stage 5, S, delegated, night).
+  Check: `## Tickets` row R-121; step 5.21.
+- 2026-11-30 D-154 (Adrian: "zgodnie z rekomendacjami", Q-116 option 1): synchronizer's Windows check of a candidate
+  pushed a branch from the agents' account (`limen/windows/f011-896d371`, created and deleted), which step 5.1 ends
+  (the agents' account gets a read-only token, G2 B1″). The Windows check runs after publication instead: the
+  project's GitHub Actions run it on the published `main`, Limen reads the run's conclusion with the read-only token,
+  and a failed run rings the phone and wakes the coordinator, which opens a fix ticket; no candidate is pushed before
+  land, and the owner channel gets no request queue. Ticket R-122 (stage 5, M, delegated, night, after R-055 and
+  R-051). Check: `## Tickets` row R-122; step 5.22.
 
 ### Gate 2 §2, copied
 
@@ -2031,7 +2047,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 17: 6 / 8 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 18: 4 / 10 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 21 |
+| 5 | a0.5.0 | 20: 5 / 11 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2102,7 +2118,9 @@ Adrian's word, D-004); the owner channel publishes those lands under the coverag
 where Adrian pushes them by hand without reviewing them (gate 2 §1). Tickets R-048–R-060, and first, from gate 5.4
 (D-146), the fixes R-115 (a reminder follows its `limen` call), R-116 (the bridge and Pi contracts name their failure;
 Pi's message declared once), R-117 (the reference tests regenerate their files), R-118 (the `main` watcher keeps a
-refused send) and R-119 (the prune moves a recorded worktree Git cannot read).
+refused send) and R-119 (the prune moves a recorded worktree Git cannot read); from the seat steps of a0.4.0, R-121
+(the coordinator's Bash calls end after 120 s, D-153) and R-122 (a failed check run on the published `main` wakes the
+coordinator, D-154).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2236,6 +2254,7 @@ Columns:
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | planned |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | planned |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
@@ -2249,6 +2268,7 @@ Columns:
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
 | R-059 | Seat code is typed, linted and tested in `seat/`; one usage poller | 5 | A-047, A-016, A-067 | R-020, R-034 | M | delegated | night | yes | pi, systemd | 5.5, 5.18 | planned |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
+| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -3079,6 +3099,13 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   appears in the next sweep report and stays untouched (R-060).
 - **5.20** After the migration: the coordinator and a job run the root-owned Claude Code (5.9), both environments
   have `DISABLE_UPDATES=1`, and the copy in the agents' home directory is removed (D-017; R-049, R-050).
+- **5.21** In the coordinator's Bash, a loop of `sleep 20` that would run 300 s ends at 120 s with a timeout, while a
+  `limen` command alone keeps its own timeout (D-153; R-121).
+- **5.22** Before 5.1 takes the write token: synchronizer's Windows workflow runs on every push to `main` (a project
+  ticket where it does not yet), and the project's instruction to push a `limen/windows/*` branch before land goes, by
+  the owner channel where it is in an owner file. Then, on a scratch private repository as in 4.10 (D-109), a published
+  `main` whose check run fails rings the phone and wakes its coordinator once, and a passing run does neither; then
+  the scratch entry and repository are removed (D-154; R-122).
 
 ### After stage 6 (a0.6.0)
 
@@ -7181,3 +7208,11 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   the agents' account (`limen/windows/f011-896d371`), which needs a write credential; step 5.1 (R-055) gives that
   account a read-only token (gate 2 G2, B1″), so the practice ends at a0.5.0 unless it gets a home. Asked as Q-116,
   beside act 3's Q-115.
+- 4.13 passes in full: Adrian's phone got one alert since the deployment, the stall alert of 4.12, and no `stuck`.
+- 4.2 (c) passes, on the styleguide: the parent `2026-11-29-trial-styleguide-seat-4-2c-5986a31d` (done, `context.md`
+  17,877 B) and its continuation `…-conti-e209b637` (done, started after a line was inserted as line 2 of synchronizer's
+  `.agents/limen/styleguide.md`). The continuation's session holds the parent's entries (its `limen-context` of 17,875
+  chars, the `system` entry, the parent's prompt, cue, tool call and reply), then its own prompt (17), the cue (165)
+  and one `limen-notice`: `changed .agents/limen/styleguide.md; the next session gets the new text`. The file was
+  restored from its copy and `git status --short -- .agents` is empty.
+- Q-115 → D-153 (R-121, step 5.21) and Q-116 → D-154 (R-122, step 5.22): Adrian, "zgodnie z rekomendacjami".
