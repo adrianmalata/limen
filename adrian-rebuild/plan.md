@@ -206,7 +206,10 @@ bramki 5.4; przekazanie do limen-rebuild-46: poprawka `tools/role-context.mjs`, 
 5.4 z Adrianem po jego powrocie. limen-rebuild-46: commit `Tools:` (narzędzie pomiaru kontekstu działa po R-110;
 recenzja PASS, PASS) i zamknięcie etapu 4 bez tagu: bramka 1613/1613 dwukrotnie, M-10 388,4 s, M-01 przy a0.3.0
 i przy zamknięciu, inwentarz i sprawdzone rozmieszczenie otwartych punktów (dwa nowe tickety naprawcze R-115 i R-116,
-dziewięć pytań); tag `a0.4.0` i bramka 5.4 (Q-106–Q-108) czekają na Adriana. -->
+dziewięć pytań). Bramka 5.4 rozstrzygnięta 29.11 zgodnie z rekomendacjami (D-144–D-146): domyślne nocne i nowe
+teksty zostają, notatki dla 22 ticketów, tickety naprawcze R-115–R-119 na początku etapu 5, R-085 zmienia nazwy
+z T-18 w kodzie; lokalny tag `a0.4.0` na `667ab92`; `rm -r .limen` odrzucony przez uprawnienia; dalej commit `Tools:`
+dla `fails-before.mjs --out` i etap 5 w nowej sesji. -->
 
 
 
@@ -1725,6 +1728,30 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   session records (1) and (2), sets R-046 `ready`, runs D-024's preflight and starts `night.mjs --until 08:30`; at that
   run's end, `--until 19:30` on Sunday when a stage-4 `night` ticket can still start (D-137 (3)). Kept in the session's
   memory while the lock was held (D-102 (1)). Check: R-046 `ticket.md` → `## Decisions`; `## State`.
+- 2026-11-29 D-144 (Adrian: "zgodnie z rekomendacjami", gate 5.4, Q-106 option 1): the 37 night defaults no decision
+  had confirmed stand as recorded: the night of 2026-11-26/27's R-039 `outcome.md` → Deviations / night defaults
+  1–12, R-040 Decision 12 and 1–12, R-042 Decision 9 and 1–10, and R-114's (`ticket.md` → `## Decisions`, the
+  references regenerated through `git rm` and the test). Check: `evidence/gate-5.4-inventory.md` → section 1.
+- 2026-11-29 D-145 (Adrian: "zgodnie z rekomendacjami", gate 5.4, Q-107 option 1): the ten texts and five new error
+  codes of `evidence/gate-5.4-inventory.md` → section 5 stand as written; the final texts and help stay R-085's and
+  R-065's (D-104). Check: that section.
+- 2026-11-29 D-146 (Adrian: "zgodnie z rekomendacjami", gate 5.4, Q-108 option 1): stage 4's open points go as
+  `evidence/gate-5.4-placement.md` proposes, with its nine questions answered by their recommendations: (1) Pi's
+  message shape is declared once, in the adapter (`src/runtime/pi-api.ts`), and the bridge view imports it, in R-116,
+  which is M (T-32 (1)); (2) R-085 renames T-18's code identifiers left at its time and adds T-18's check, S → M;
+  (3) a fix ticket, R-117: the reference tests rewrite their files under a switch only the tests read, so one allowed
+  `node --test` command regenerates them; (4) a fix ticket, R-118: a refused `deleted` or `unwatched` send stays in
+  the watch's state folder until it is sent, which amends R-106 Decision 8 (3) and Decision 9 F1; (5) a tool's own
+  output (`tool_execution_update`) stays no progress for the stall rule: R-108 Open point 1 is `rejected` (T-17),
+  revisited when the seat shows a `stalled tool` failure of a tool that printed within its window; (6) a fix ticket,
+  R-119: the daily prune moves a folder that a job's record names as its worktree and whose status Git cannot read, as
+  D-139 moves one no record names, which amends D-139's "the change is in `src/runtime/pruning.ts` only"; (7) a
+  `Tools:` commit: `fails-before.mjs --out <file>` writes the whole run, as `gate.mjs` does by D-130, in D-105's form;
+  (8) R-115, R-116, R-117, R-118 and R-119 come first in stage 5, as D-107 (1) placed gate 5.3's fixes, and a0.4.0 is
+  tagged at the close commit; (9) the session removes the checkout's ignored `.limen/` after Adrian's yes, which this
+  answer gives; (10) the notes for 22 planned tickets go into `## Tickets` and step 4.2 gains R-039 Open point 1's
+  check. Check: `## Tickets` rows R-115–R-119, R-085 and the notes of gate 5.4; `## Stages` → Stage 5; step 4.2;
+  `git log --grep='^Tools:'`.
 
 ### Gate 2 §2, copied
 
@@ -1960,11 +1987,11 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 17: 6 / 8 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 13: 0 / 9 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 21 |
+| 5 | a0.5.0 | 18: 4 / 10 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 21 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
-| 9 | a1.0.0 | 6: 2 / 3 / 1 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
+| 9 | a1.0.0 | 6: 1 / 4 / 1 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -2028,7 +2055,10 @@ one registered coordinator, Limen's messages as custom messages and job or GitHu
 files and the published copy, publication of `main` by the owner channel, egress allow-list templates, and seat code
 under the same checks as the rest. Until R-071, land is decided as at `rebuild-base` (the coordinator lands after
 Adrian's word, D-004); the owner channel publishes those lands under the coverage rule, which is no weaker than today,
-where Adrian pushes them by hand without reviewing them (gate 2 §1). Tickets R-048–R-060.
+where Adrian pushes them by hand without reviewing them (gate 2 §1). Tickets R-048–R-060, and first, from gate 5.4
+(D-146), the fixes R-115 (a reminder follows its `limen` call), R-116 (the bridge and Pi contracts name their failure;
+Pi's message declared once), R-117 (the reference tests regenerate their files), R-118 (the `main` watcher keeps a
+refused send) and R-119 (the prune moves a recorded worktree Git cannot read).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2157,6 +2187,11 @@ Columns:
 | R-111 | A wake is settled only by the run it entered; an idle sweep starts one run | 4 | A-089, A-090, D-128, D-129 | R-038 | L | delegated | night | — | pi | 4.14 | done |
 | R-112 | The wake hook's tests stop the hook before they remove its folder | 4 | A-092, D-133, D-136, E-22 | R-043 | S | delegated | night | — | — | — | done |
 | R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | done |
+| R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | planned |
+| R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
@@ -2194,7 +2229,7 @@ Columns:
 | R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01 | R-080 | M | delegated | night | — | — | — | planned |
 | R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | planned |
-| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19 | R-080 | S | pair | day | yes | — | — | planned |
+| R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080 | M | pair | day | yes | — | — | planned |
 | R-086 | Context-message budgets from the final measurement | 9 | T-09 | R-046, R-080, R-114 | S | delegated | night | — | — | — | planned |
 
 Taste rules with no ticket of their own:
@@ -2600,6 +2635,48 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   kept by a test of `test/templates.test.ts` (R-114 H4).
 - R-050 (D-123): the coordinator start script starts the coordinator with the role table's coordinator entry (R-045):
   its tools by `--tools` and no skills, with a test of the argv.
+- Notes of gate 5.4 (D-146, `evidence/gate-5.4-placement.md` → Notes for planned tickets):
+  - R-066 (R-040 OP 2): `SPECS_ROLES` holds only `keeper` (`src/runtime/context-message.ts` line 51 at a0.4.0), so it is empty once
+    R-066 cuts the keeper; R-066 names the roles that then hold the specs register.
+  - R-077 (R-043 OP 2): `hook/group-peer.ts`'s own `tool_result` handler replaces the content without
+    `structuredContent`, so a group member's bash or read result loses it when a delivery is appended; the rewrite of
+    the group hook (D-122 (2)) returns it beside the new content, as R-043 Decision 10 does.
+  - R-080 (R-044 OP 3): `limen picture build --dir <project>` run from a folder outside every project refuses
+    `MODULE_OFF` unless that folder switches picture on; R-080 decides whether `--dir` names the project as `root`
+    does, which changes R-044 Decision 17.
+  - R-050 (R-044 OP 7): commands read a coordinator's switches at its project root (`projectRootAt`,
+    `src/project/git.ts` line 43 at a0.4.0), its hooks and context message at the session's cwd (`sessionRoot`,
+    `src/runtime/hook-set.ts` line 33 at a0.4.0); they differ for a coordinator started below its repository's top, and the start
+    script fixes the coordinator's root.
+  - R-059 (R-044 OP 9): `docs/seat/github-setup.sh` line 92-99 at a0.4.0 grants `limen-github` no traverse on `.agents/` and
+    `.agents/limen/` and no read on `limits.json`; the TypeScript setup in `seat/` grants them (step 4.9 checks the
+    read until then).
+  - R-081 (R-046 OP 4 and 9, R-106 OP 2, R-114 OP 3 and 5): `CONTRIBUTING.md` line 28 at a0.4.0 ("Behavior incidents should normally
+    change templates, not add guards") contradicts T-09's order of repair; `docs/setup.md` line 185 at a0.4.0 lists a job's parts
+    without those a module adds; `docs/remote.md` line 81 at a0.4.0 says the alerts send failed jobs and long waits "and nothing
+    else", untrue since R-032's `stuck` and R-106's `main` lines; `docs/setup.md` line 94 at a0.4.0 and 19 more lines of `docs/` and
+    `CONTRIBUTING.md` say "plant" (T-18); `CONTRIBUTING.md` line 37 at a0.4.0 does not name the T-34 test of `test/templates.test.ts`.
+  - R-062 (R-114 OP 2): `templates/spec/vision.md` line 3 at a0.4.0, which `limen init` copies into a project
+    (`src/project/setup.ts` line 69 at a0.4.0), says "Human-owned" and repeats the manual's vision rule, so a project that keeps it
+    holds the fact twice in the coordinator's message (A-085; T-18: owner).
+  - R-084 (R-040 OP 4): `test/hook/communication.test.ts` line 514 at a0.4.0 calls the specs register "the text every role's message
+    holds", though only the coordinator and the keeper get it (T-30).
+  - R-073 (R-110 OP 2): with neither `## NOW` nor `## NEXT`, or no `spec/build.md`, no digest is sent and an earlier
+    digest stays in the context until a compaction; R-073 replaces the digest's text (R-110 Decision 16, T-37 (3)).
+  - R-083 (R-111 OP 9): the A-089 test releases its held settle by writing a FIFO (`test/hook/wake.test.ts` line 687 at a0.4.0 makes
+    it, line 704 writes it), which blocks with no bound of its own if the engine died after its sends; the scan of
+    waiting in tests (T-31 (4)) covers it.
+  - R-050, R-051, R-058, R-062, R-063, R-065, R-066, R-067, R-068, R-069, R-070, R-071, R-073, R-075, R-077, R-078,
+    R-079, R-080 (R-114 OP 4, R-046 Dev 4): `templates/` holds 47 passages kept in their words whose source comment
+    says `removed by R-NNN (<ID>)` (D-142 V-10 (a)); the ticket each names removes them and keeps the budget test of
+    T-09 green or records a raise; `test/templates.test.ts` checks only that the named ticket is in this table.
+  - R-063 (`limen-rebuild-45`'s inventory of R-046; R-046 Dev 8): T-10's registry of limits in code and its Check, a
+    script that requires every number in `templates/` to come from the registry or carry the judgment-rule mark;
+    neither exists, and R-114 built only the budgets.
+  - R-085 (D-146 (2)): it renames T-18's code identifiers left at its time (`pulse`, `keeper`, `cabinet`, `doorbell`,
+    `PLANT_LIMITS`, `plantLimits`; "owner-facing coordinator" or "lead" in nine places, four of them refusal messages;
+    `src/project/inherit.ts`, which inherits nothing) and adds T-18's check that rejects them in user-facing text and
+    in identifiers; its size goes from S to M.
 
 ## Deployment
 
@@ -2704,7 +2781,8 @@ full SHA.
 - **0.5** From a0.4.0: the bridge contract of R-038 (T-31, D-119), `node /opt/limen/seat/bridge-contract.ts <pi
   session file> <claude code session file>` for the first turn of a new coordinator session and of a new job, each
   exit 0. It runs at every tag and after any change of the Pi, bridge or Claude Code version; a version change lands
-  only after the bridge and the type contract pass (D-017).
+  only after the bridge and the type contract pass (D-017). From the tag with R-116, a line the contract cannot read
+  ends it with `BAD_DATA` (exit 4), its code named in the line (D-146 (1)).
 - **0.6** Trial route in one project: one small ticket through spawn, review and land; note the exit codes and the
   time. The stage's steps name what else to watch.
 - **0.7** Rollback: copy the current `<project>/.limen/` of both projects aside, to be kept (z. 29); run
@@ -2870,7 +2948,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   continue` of a job whose files changed since its parent shows the parent's message and one notice of those files
   (R-110, D-114); the coordinator's request after a `limen land` ends with the board digest, and the next one with an
   unchanged board has none; after a hand edit of the project's `spec/vision.md` (undone after the step) the next
-  coordinator request holds one `changed spec/vision.md` notice and the one after it none (R-110, D-120).
+  coordinator request holds one `changed spec/vision.md` notice and the one after it none (R-110, D-120); a coordinator
+  started while a finished job's wake is owed gets the context message first and the wake after it, not the message
+  as a steer (R-039 `outcome.md` → Open point 1, D-146 (10)).
 - **4.3** A review job sees only its declared tools and skills, and the seat's Claude Code lists no tool it would load
   on demand (item 12; E-5; R-045); the trial route's review ends `done`, so the projects' checks leave no file outside
   `.gitignore` in a reviewer's worktree (R-045 `ticket.md` → Risk).
@@ -6739,3 +6819,17 @@ Gate 5.4 summary (at the close; it replaces the earlier summary and the draft):
 
 Handover state of `limen-rebuild-46`: nothing runs; the next act is gate 5.4 with Adrian (Sunday about 20:00), in this
 session or, past 50 % context, in `limen-rebuild-47` started by D-047.
+
+Gate 5.4 decided (2026-11-29, `limen-rebuild-46`, Adrian at the terminal: "zgodnie z rekomendacjami"):
+- Q-106 → D-144, Q-107 → D-145, Q-108 → D-146 (the placement as proposed, its nine questions by their
+  recommendations). Applied in this commit: rows R-115–R-119 in `## Tickets` (stage 5, first; 4 S and 1 M, all
+  delegated and night), R-085 M, `## Stages` → Stage 5 and the cost table, the notes of gate 5.4 for 22 planned
+  tickets, and R-039 Open point 1's check in step 4.2.
+- The tag: `git tag -a a0.4.0 -m "Rebuild stage 4: a0.4.0" 667ab92808e7c3a2d1163c99d0c57186023aaa39`, local; its full
+  SHA `667ab92808e7c3a2d1163c99d0c57186023aaa39` is the argument of `## Deployment` 0.2 for step 4.0.
+- D-146 (9): the session's `rm -r .limen` was refused by the permission settings (2026-11-29), so the checkout's
+  ignored `.limen/` stays, with its two files; not worked around. Adrian's choice remains: allow the command at its
+  prompt, or leave the folder.
+- Open after the gate: D-146 (7)'s `Tools:` commit (`fails-before.mjs --out`), by day, by the main session, in
+  D-105's form; then stage 5 in a new session, R-115–R-119 first. The seat steps 4.0–4.14 are Adrian's (`## Deployment`
+  → After stage 4 (a0.4.0)); stage 5 does not wait for them unless he says so (`## Stages` → Closing a stage).
