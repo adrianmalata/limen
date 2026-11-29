@@ -7090,6 +7090,20 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   first pair while it is idle, the second while its turn runs a loop of `sleep 25` across the pair's end; then 4.12
   and 4.2 (c) with trial jobs spawned from a shell with no Herdr variables, so that no coordinator answers for them;
   then 4.13. 4.2 (f) goes with 4.1's repeat at a0.4.1, which needs a new coordinator session anyway.
+- Adrian: he agreed to the coordinator's `docs/architecture.md` change of `13b9a92` ("Zgodziłem się na zmianę w
+  `architecture.md`").
+- 4.14, two pairs spawned by the coordinator with one shared target second (`sleep $(( T - $(date +%s) ))`, `T` 150 s
+  after the spawn), each told to do nothing with the wakes:
+  - Pair 1, the coordinator idle: `trial-wake-1-seat-4-14-edfac6ad` and `…-2-…-a289b512` started 22:43:17 and 22:43:20
+    and ended 22:45:51.501 and 22:45:51.757, 0.256 s apart.
+  - Pair 2, the coordinator in a turn (its Bash ran seven `sleep 25` after the spawns): `…-3-…-9cbcb928` and
+    `…-4-…-a4514061` ended 22:49:23.295 and 22:49:25.336, 2.041 s apart (the model's last reply, not Limen).
+  - All four `done`; no job log holds `unsuccessful wake attempt` (grep exit 1); Adrian saw no `automatic delivery
+    stopped`.
+  - User messages naming each id in the coordinator's Pi session: jobs 1 and 3 one each (22:45:51.551, 22:50:06.789);
+    jobs 2 and 4 two each (22:44:26.952 and 22:45:55.289; 22:50:03.157 and 22:50:10.814). Job 2's first came before
+    its end, so it is taken to be the start notice of a job that waited in the start queue; the texts are asked
+    next, to confirm that each wake's text came once.
 - 4.3 passes, on review 1:
   - The reviewer's worktree has an empty `git status --porcelain --untracked-files=all` (exit 0).
   - Its Pi session's `system` entry adds the tools `read,bash,finish`, with sections `preamble,tools,rules,docs,
