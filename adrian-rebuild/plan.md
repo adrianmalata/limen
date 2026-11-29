@@ -7248,3 +7248,9 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   `src/`; `test/integration/proof.test.ts` (line 18), the helper `test/integration/seat.ts` (line 11) and the unit test
   `test/unit/core/local-interface.test.ts` (line 26) import from `src/core/local-interface.ts`. E1 holds only if every
   name the integration test and its helper import is exported at the start commit `1fe9df6`; the next check lists them.
+- Q-117's name check (tried on a local fixture first): every name the integration test and its helper import from
+  `src/core/local-interface.ts` is exported at `1fe9df6` (`lockFile`, `logFolder`, `metadataFolder`, `processFile`,
+  `ProcessRecord` in `proof.test.ts`; `parseProcessRecord`, `processFile`, `ProcessRecord` in `seat.ts`), so E1 is
+  possible: the hidden set `test/integration/listener.ts`, `proof.test.ts` and `seat.ts`. A shape the reference gave
+  one of these names would still fail `tsc` on another implementation; the start commit's control shows it (it must
+  fail at the test's behaviour, not at `tsc`), and E2 is the fallback then.
