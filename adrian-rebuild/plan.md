@@ -214,7 +214,9 @@ dla `fails-before.mjs --out` i etap 5 w nowej sesji. limen-rebuild-47: commit `T
 wdrożenie a0.4.0 na seat teraz, krok po kroku z Adrianem: 0.1–0.4, 4.2 (a, b, e), 4.6, 4.7 i 4.11 zaliczone; kontrakt
 bridge'a w 4.1 dał exit 1 przez błędny widok R-038 (wpis `system` Pi dzieli pierwszą turę), więc D-148: ticket naprawczy
 R-120 i tag a0.4.1, D-149: pozostałe kroki idą dalej na a0.4.0, D-150: kroki z jobami próbnymi teraz (trasa na F011),
-D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48. -->
+D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48, która prowadzi z Adrianem trasę próbną 0.6
+na F011 (worker i recenzja `done`, krok 4.3 zaliczony; koordynator po recenzji PASS sam zmienił kod, a w swojej turze
+czekał około 19 minut na przebieg Windows w GitHub). -->
 
 
 
@@ -7010,3 +7012,37 @@ terminal; the new coordinator session in synchronizer (started with `CLAUDE_BRID
 4. Then stage 5 (`## Stages` → Stage 5): R-115–R-119 first, by `## Agents` → protocol step 1, then R-048–R-060.
 5. For Adrian, outside the sessions' reach: nothing open (D-151 closed D-146 (9)).
 The handover after it is `limen-rebuild-49`.
+
+`limen-rebuild-48` (2026-11-29, by day, Adrian at the terminal): `close-previous` printed `handover: closed tmux session
+limen-rebuild-47` and `handover: stopped claude 3435100 (claude --remote-control Limen rebuild 47 …)` and exited 0;
+the takeover push was skipped as redundant, the terminal being active; context 9 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `e6e96bc`, the tree clean.
+- 0.6, the trial route on synchronizer's F011 (D-150), through the coordinator session opened for 4.1 (times UTC):
+  - Before it: synchronizer's tree clean at `2699d60` (`main` = `origin/main`), F011 in `spec/features/planned/`,
+    `limen status` `Running (0)`, final line `ok`.
+  - Adrian's Polish message asked the coordinator to add one clarification to F011's ticket, to run F011 through a
+    worker and a review, to run any repair itself, and to land only on his "land".
+  - The coordinator committed `d2c1636` "Start F011: …, with an acceptance check by one command" at 20:57:34.
+  - The worker `2026-11-29-f011-synchronizer-stop-ends-the-e8942fca` ran 20:57:42–21:21:43 and ended `done`.
+  - Between them the coordinator ran a Windows check of the candidate on GitHub in its own turn: a diagnostic branch
+    `limen/windows/f011-896d371` (the project's practice for F010 and F022), `timeout 1500 gh run watch … --interval
+    30`, then a polling loop bounded by 1500 s, the run's log and artefact, and the branch deleted after.
+  - Review 1 `2026-11-29-f011-synchronizer-stop-review-1-16efc07a` ran 21:40:49–21:54:46 and ended `done`.
+  - `limen spawn --review` and `limen ticket check` ended with the final line `ok`.
+  - The coordinator filed the verdict as `4124120` "F011: file review 1 (PASS at 896d371)".
+  - It then edited two code files and one test file in the worker's worktree itself (`3 files changed, 57
+    insertions(+), 31 deletions(-)`), ran the project's gate (`verify: PASS, 11 checks in 539.4 s`), and `limen ticket
+    check` ended `ok`.
+  - So the tip offered for land is not the reviewed commit. Land waits for Adrian's word; the facts of the change
+    after review are asked next.
+- 4.3 passes, on review 1:
+  - The reviewer's worktree has an empty `git status --porcelain --untracked-files=all` (exit 0).
+  - Its Pi session's `system` entry adds the tools `read,bash,finish`, with sections `preamble,tools,rules,docs,
+    project_context,cwd` and no skills block.
+  - Its Claude Code session file's `api-request-shape` names the tools `mcp__custom-tools__bash`, `…__finish`,
+    `DeferredToolPlaceholder` and `mcp__custom-tools__read`. The file names no other `mcp__` tool and has no
+    attachment that lists tools to load on demand; its attachments are `environment`, `model`, `total_tokens_reminder`,
+    `instructions`, `session_context`, `date`, `credential_org`, `prompt_snapshot` and `silent_turn_reminder`.
+  - `DeferredToolPlaceholder` is Claude Code's reserved tool with `defer_loading: true`, whose description says it
+    keeps on-demand tool loading switched on and must never be called. The description was read in a laptop Claude
+    Code session file. With no `ToolSearch` in the list, the model has no tool it could load on demand.
