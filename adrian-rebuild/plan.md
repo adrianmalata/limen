@@ -6935,3 +6935,24 @@ the takeover push was skipped as redundant, the terminal being active; context 7
     starting `<limen-context role="coordinator">`, so not with `/`), `assistant` `No response requested.` (22), and the
     prompt with the cue and the board (694). Cause and decision: D-148 (fix R-120, a0.4.1, 4.1 again) and D-149 (4.2–4.14
     go on now). The coordinator answered in Polish (4.4, first half).
+  - 4.2 (a), on the same session: the context message reaches the model whole and first (the first `user` record of
+    the Claude Code session file, 48,201 B, starting `<limen-context role="coordinator">`, not `/`); Claude Code puts
+    its own `<system-reminder>` blocks (2,356 and 1,366 chars: the project's instructions and its context) into the
+    prompt's record, not before the context message. The step's method does not hold: the per-query CLI log
+    (`cc-cli-logs/`) holds no request text (`limen-context` 0 times in it), and the bridge wrote one such log for the
+    session's first query only; the request's parts are in the session file's `api-request-*` records (its new tail
+    only). Step 4.2's text and M-02's method name the session file instead of the CLI log: a docs fix, with R-120.
+  - 4.2 (b): the session was too small for `/compact` (`Nothing to compact (session too small)`: Pi keeps the last
+    20,000 tokens, `keepRecentTokens`), so the coordinator first read `docs/jobs.md` and `docs/commands.md` of
+    `/opt/limen`. After the manual `/compact` the hook sent `limen-context` again (48,201 B), and the Claude Code file,
+    rebuilt, holds the compaction summary (6,914), the kept messages, and a prompt record of 48,861 B = the context
+    message + the prompt (47) + the cue (192) + the board (415), joined by blank lines.
+  - 4.6: the coordinator's `sleep 240` was refused with `Refused \`sleep 240\`: the coordinator's session runs no sleep
+    of 30 s or more, or of a length Limen cannot read. Limen wakes you when a job ends; end your turn instead of
+    waiting.`, and the coordinator did not work around it.
+  - 4.7: with every module off, the session wrote no lead file into `synchronizer/.limen/group-leads/`; the folder
+    holds five lead files of 2026-11-10, from before the rebuild (leftovers, read by nothing while the module is off).
+  - 4.2 (e): a blank line appended to `spec/vision.md` brought no notice, as designed (a part's text drops blank lines
+    at its ends, `trimmedLines` in `src/runtime/context-message.ts`); a visible line inserted as line 2 brought one
+    `limen-notice` `changed spec/vision.md; the next session gets the new text` with the next request and none with
+    the one after it; the file was restored (`git restore`). 4.2 (c), (d) and (f) wait for the trial jobs.
