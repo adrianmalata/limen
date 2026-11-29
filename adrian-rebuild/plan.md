@@ -1759,6 +1759,20 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   reads his results and records them in `## State`): `## Deployment` 0.1–0.3, 0.4's dry run of `limen migrate`, 4.1,
   4.7, 4.2–4.6, 4.9, 4.10, 4.11, 4.12–4.14, 0.6 with 4.3, and 4.8 after the session's proposal (D-050). Stage 5 does
   not wait for it (`## Stages` → Closing a stage). Check: `## State` → "`limen-rebuild-47`".
+- 2026-11-29 D-148 (Adrian: "obie zgodnie z rekomendacjami", Q-111 option 1): step 4.1's bridge contract exited 1 on
+  a new coordinator session; the cause is R-038's view, not the model's input: Pi 1.5.1 puts an empty `system` entry
+  between the session's `limen-context` message and the first prompt, the bridge's trailing user run stops at it
+  (`trailingUserRunStart`, `bridge@5.0.3/src/session-persistence.ts#L413-L417`), so the context message is imported
+  as its own history record (REBUILD), and Claude Code adds `No response requested.` as the assistant record after it
+  on resume; `src/runtime/bridge-view.ts` drops `system` entries before it finds the run (`trailingRun`), so it
+  declares one joined `fresh` record. A fix, not the rollback of 0.7: a stage-4 fix ticket R-120 (the view finds the
+  run as the bridge does and declares Claude Code's record after a rebuilt history that ends in a user record, with
+  its tests and the fake's reference views), the PATCH tag a0.4.1, its deployment, and step 4.1 again (`## Stages` →
+  Closing a stage). Check: `## Tickets` row R-120; `## State` → "`limen-rebuild-47`".
+- 2026-11-29 D-149 (Adrian: "obie zgodnie z rekomendacjami", Q-112 option 1): the seat steps 4.2–4.14 go on now on
+  a0.4.0, against D-119's "before a0.4.0's further steps", because the session files show that the model receives
+  the context message whole and first, and those steps measure the seat's behaviour, not the view; after a0.4.1 only
+  step 4.1 runs again. Check: `## State` → "`limen-rebuild-47`".
 
 ### Gate 2 §2, copied
 
@@ -6911,3 +6925,13 @@ the takeover push was skipped as redundant, the terminal being active; context 7
     `a0.4.0`), and the bridge writes its debug logs only with that variable (`evidence/engine-sources/bridge-5.0.3.md`
     §9), so no job writes a per-query CLI log on the seat; the coordinator, the largest role, does. To be settled at
     4.2.
+  - 4.1, part 1 (a new coordinator session in synchronizer, started by Adrian with `CLAUDE_BRIDGE_DEBUG=1`; its first
+    prompt in Polish, so it is also 4.4's first half): the Claude Code session file's `user` records hold text blocks,
+    as D-119 declares; Claude Code's own record types (`attachment`, `queue-operation`, `api-request-*`, `last-prompt`,
+    `mode`, `atis-latch`, `tools-used`, `cost-state`) are ones the contract does not read. `seat/bridge-contract.ts`
+    exited 1: the first user record differs from the view at byte 48277, the record ending where the view goes on with
+    `\n\n` and the prompt. The Pi session holds `limen-context` (48,201 B), an empty `system` entry, the user prompt
+    (83), `limen-turn-cue` (192) and `limen-board` (415); the Claude Code file holds the context message (48,201,
+    starting `<limen-context role="coordinator">`, so not with `/`), `assistant` `No response requested.` (22), and the
+    prompt with the cue and the board (694). Cause and decision: D-148 (fix R-120, a0.4.1, 4.1 again) and D-149 (4.2–4.14
+    go on now). The coordinator answered in Polish (4.4, first half).
