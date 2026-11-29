@@ -218,7 +218,10 @@ D-151: `.limen/` w checkoucie zostaje; przekazanie do limen-rebuild-48, która p
 na F011: koordynator po recenzji PASS sam zmienił kod i w swojej turze czekał około 16 minut na przebieg Windows
 w GitHub, więc D-152: land dopiero po recenzji 2 końcowego commita; recenzja 2 PASS, land F011, kroki 4.2 (d), 4.3,
 4.4 i 4.5 zaliczone; potem 4.12, 4.14 i pierwsza połowa 4.13 zaliczone na jobach próbnych, a 4.2 (c) nieważny przez
-wybór pliku (job ma wizję tylko jako linię wskazującą, więc powtórka na styleguide); przekazanie do limen-rebuild-49. -->
+wybór pliku (job ma wizję tylko jako linię wskazującą, więc powtórka na styleguide); przekazanie do limen-rebuild-49.
+limen-rebuild-49: powtórka 4.2 (c) na styleguide przygotowana i sprawdzona na fiksturach; pytania Q-115 (gdzie trafia
+czekanie koordynatora na zewnętrzny przebieg) i Q-116 (gdzie trafia sprawdzenie Windows, skoro krok 5.1 zabiera
+kontu agentów token z prawem zapisu). -->
 
 
 
@@ -7162,3 +7165,19 @@ The handover after it is `limen-rebuild-50`.
   - `DeferredToolPlaceholder` is Claude Code's reserved tool with `defer_loading: true`, whose description says it
     keeps on-demand tool loading switched on and must never be called. The description was read in a laptop Claude
     Code session file. With no `ToolSearch` in the list, the model has no tool it could load on demand.
+
+`limen-rebuild-49` (2026-11-30, by day, Adrian at the terminal): `close-previous` printed `handover: closed tmux session
+limen-rebuild-48` and `handover: stopped claude 3587258 (claude --remote-control Limen rebuild 48 …)` and exited 0;
+the takeover push was skipped as redundant, the terminal being active; context 9 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `020a432`, the tree clean.
+- 4.2 (c) again, prepared: a job's continuation is checked against the project root, not the job's worktree
+  (`LIMEN_CONTEXT_ROOT` = the continuation's `root`, `commandRoot`, `src/job/continuation.ts` at `a0.4.0`), and a
+  styleguide that is new since the parent's message counts as changed as well (`changedSince`: "a part with text now
+  whose heading `frozen` lacks"), so the step edits `.agents/limen/styleguide.md` of the primary checkout, or makes it
+  when the project has none. The parent gets its own label, `trial styleguide · seat 4.2c`, matched whole (an id sorts
+  by its label, not by time). The blocks refuse a second run and restore the file from a copy, or remove a file they
+  made; tried on two local fixtures (the file there and not there, each block run twice).
+- Found while searching the sources for act 3: synchronizer's Windows check pushed and deleted a branch on GitHub from
+  the agents' account (`limen/windows/f011-896d371`), which needs a write credential; step 5.1 (R-055) gives that
+  account a read-only token (gate 2 G2, B1″), so the practice ends at a0.5.0 unless it gets a home. Asked as Q-116,
+  beside act 3's Q-115.
