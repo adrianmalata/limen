@@ -5,7 +5,7 @@ R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-0
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118. -->
+R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121. -->
 
 # Changes
 
@@ -673,3 +673,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; on the seat, a refused `main:deleted` or `main:unwatched` line reaches the phone after `main` comes back or the remote is reached, `outcome.md` → Unmeasured)
 - Commit: R-118
 - Rollback: git revert $(git log --format=%H --grep='^R-118:' adrian-rebuild --) (+ on the seat, remove each `main/<project>.deleted` of the alerts' state folder, by the older release's message)
+
+## 2026-12-01 R-121 Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout
+- What: `src/runtime/mistake-guard.ts` (`callTimeout`, `CALL_SECONDS`, `SUBSTITUTION`); `src/job/session-commands.ts` (`runsLimen`, moved from the communication hook); `hook/communication.ts`; `src/runtime/pi-api.ts` (`PiBashInput.timeout`, `piBashInput`, `setBashTimeout`); `hook/wake.ts` (the coordinator's `tool_call` handler sets the bound after the `sleep` refusal); `test/runtime/mistake-guard.test.ts`, `test/hook/wake.test.ts`, `test/job/session-commands.test.ts`, `test/runtime/pi-api.test.ts`
+- Why: T-34, D-153 (R-047's guard judged one `sleep` at a time)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-121.gate` → exit 0 (1653/1653); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-121.fails` → exit 0; `node --test test/runtime/mistake-guard.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's `sleep` calls; `## Deployment` 5.21 checks the bound on the seat's Pi and bridge)
+- Commit: R-121
+- Rollback: git revert $(git log --format=%H --grep='^R-121:' adrian-rebuild --)

@@ -1,5 +1,6 @@
-// src/runtime/mistake-guard.ts: which Bash command the coordinator's session refuses as a sleep of 30 s or more, and the
-// wake sentence that ends its reason and that the coordinator's context message holds.
+// src/runtime/mistake-guard.ts: which Bash command the coordinator's session refuses as a sleep of 30 s or more, the
+// wake sentence that ends its reason and that the coordinator's context message holds, and the timeout each Bash call
+// of that session runs with.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { contextMessage } from "../../src/runtime/context-message.ts";
-import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
+import { callTimeout, sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 
 /** The commands of `commands` that the guard refuses, in their order. */
 function refused(commands: readonly string[]): string[] {
@@ -71,8 +72,67 @@ test("T-34: the coordinator's context message holds the wake sentence once", asy
 	assert.equal(message.split(WAKE_SENTENCE).length - 1, 1);
 });
 
-// T-38, AC-11: a refusal leaves no trace; a module that imports nothing can start no process and touch no file.
-test("the mistake guard's module imports no module, so it starts no process, reads no file and writes nothing", async () => {
-	const source = await readFile(fileURLToPath(new URL("../../src/runtime/mistake-guard.ts", import.meta.url)), "utf8");
-	assert.deepEqual(source.match(/^\s*import\b.*$/gm), null);
+// D-153: every Bash call of the coordinator ends after 120 s; Pi's bash tool has no timeout of its own.
+test("D-153: a call that is not one limen command runs at most 120 s: none and 300 become 120, and 60 stays 60", () => {
+	assert.deepEqual(
+		[undefined, 300, 60].map((timeout) => callTimeout("npm test", timeout)),
+		[120, 120, 60],
+	);
+});
+
+// R-121 Decision 2: Pi refuses such a value (`core/tools/bash.js:16-27`), so the call runs bounded instead of failing.
+test("D-153: a timeout Pi would refuse becomes 120 s: 0, -5, NaN and a non-number", () => {
+	assert.deepEqual(
+		[0, -5, Number.NaN, "60"].map((timeout) => callTimeout("npm test", timeout)),
+		[120, 120, 120, 120],
+	);
+});
+
+// D-153: `limen land` is never cut half-way; a leading assignment or a path to the binary still makes one limen call.
+test("D-153: a call that is exactly one limen command keeps its own timeout, none included", () => {
+	const commands = ["limen land f1", "/opt/limen/bin/limen land f1", "CI=1 limen status"];
+	assert.deepEqual(
+		commands.map((command) => [callTimeout(command, undefined), callTimeout(command, 600)]),
+		commands.map(() => [undefined, 600]),
+	);
+});
+
+test("D-153: a call of more than one command runs at most 120 s, a limen command among them or not", () => {
+	const commands = [
+		"cd x && limen land f1",
+		"limen land f1 | tee log",
+		"limen land $(sleep 300)",
+		"while true; do sleep 20; done",
+	];
+	assert.deepEqual(
+		commands.map((command) => callTimeout(command, undefined)),
+		commands.map(() => 120),
+	);
+});
+
+// R-121 Decision 4: in double quotes or an unquoted heredoc body a substitution leaves one simple command, yet it runs a
+// command of its own, so the limen call is no longer one limen command and nothing else (R-047 Decision 4: fail closed).
+test("D-153: a limen call whose text holds a command or process substitution runs at most 120 s, quoted or in a heredoc body", () => {
+	const commands = [
+		'limen status "$(while true; do sleep 20; done)"',
+		'limen land "`sleep 300`"',
+		'limen ticket new "Title" <<EOF\n## Problem\n$(sleep 300)\nEOF',
+		'limen ticket new "Title" < <(sleep 300)',
+		"limen land f1 > >(tee log)",
+	];
+	assert.deepEqual(
+		commands.map((command) => callTimeout(command, undefined)),
+		commands.map(() => 120),
+	);
+});
+
+// T-38, AC-11: a refusal leaves no trace; a module whose one import is the shell-call reader, which imports nothing,
+// can start no process and touch no file.
+test("the mistake guard's module imports only the shell-call reader, which imports no module, so it starts no process, reads no file and writes nothing", async () => {
+	const imports = async (path: string): Promise<RegExpMatchArray | null> =>
+		(await readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8")).match(/^import\b.*$/gm);
+	assert.deepEqual(
+		[await imports("../../src/runtime/mistake-guard.ts"), await imports("../../src/job/session-commands.ts")],
+		[['import { runsLimen, simpleCommands } from "../job/session-commands.ts";'], null],
+	);
 });

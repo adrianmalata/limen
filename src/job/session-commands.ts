@@ -1,12 +1,15 @@
 // The simple commands of one shell call, by which `limen stats` finds the coordinator's lands in its recorded bash
-// calls (src/job/statistics.ts) and the communication hook finds the limen calls of a Bash call for its vision
-// reminder (hook/communication.ts). Limen reads the call's text; it never runs or replays it.
+// calls (src/job/statistics.ts), the communication hook finds the limen calls of a Bash call for its vision reminder
+// (hook/communication.ts), and the coordinator's mistake guard finds a call that is one limen command and keeps its
+// timeout (src/runtime/mistake-guard.ts). Limen reads the call's text; it never runs or replays it.
 
 // A heredoc body is data, not commands: `<<'EOF'` up to the line that ends it, or to the end of an unfinished one.
 // The rest of the opening line stays.
 const HEREDOC = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g;
 // Leading assignments, `!` and wrappers that run the rest: `CI=1 timeout 60 npm test` runs `npm test`.
 const PREFIX = /^(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|[^\s'"])*\s+|!\s+|(?:time|nohup|env|command)\s+|timeout\s+\S+\s+)+/;
+// A simple command that runs Limen: its first word is `limen` or a path ending in `/limen`.
+const RUNS_LIMEN = /^(?:\S*\/)?limen(?: |$)/;
 
 /**
  * The simple commands of one shell call, each without its leading assignments and wrappers, in order: `cd x && CI=1
@@ -18,6 +21,15 @@ export function simpleCommands(command: string): string[] {
 	return pieces(command)
 		.map((words) => words.replace(PREFIX, ""))
 		.filter(Boolean);
+}
+
+/**
+ * Whether the simple command `command`, one that `simpleCommands` gives, is a limen call: its first word is `limen` or a
+ * path ending in `/limen`, so `limen-x`, `xlimen` and a folder named limen in an argument are none. The one test of a
+ * limen call (T-25 (1)), for the communication hook and the coordinator's mistake guard.
+ */
+export function runsLimen(command: string): boolean {
+	return RUNS_LIMEN.test(command);
 }
 
 /** Splits a shell call at its unquoted separators into the words between them. Comments are dropped. */

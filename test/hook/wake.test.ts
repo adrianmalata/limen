@@ -4,7 +4,8 @@
 // sweep releases it (A-016 (2)), one advisory wake per source and session (the D-092 note), a wake settled only by
 // the run it entered (A-089), one wake that starts a run per idle sweep, the others its follow-ups (A-090), the
 // count of a wake that entered no run, a stop that ends once the hook's registration of its project is
-// written (A-092), and the coordinator's bash sleep of 30 s or more that its tool_call handler blocks (T-34).
+// written (A-092), the coordinator's bash sleep of 30 s or more that its tool_call handler blocks (T-34), and the
+// timeout of at most 120 s it gives every other bash call but one limen command (D-153).
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -159,6 +160,27 @@ test("T-34: in a coordinator's session the hook's tool_call handler returns noth
 	const handler = toolCallHandler(t);
 	const read = { type: "tool_call", toolCallId: "2", toolName: "read", input: { path: "sleep 240" } };
 	assert.deepEqual([handler(bashCall("sleep 5")), handler(read)], [undefined, undefined]);
+});
+
+// D-153: R-047's guard judges one sleep at a time, so a loop of short sleeps passes it; Pi runs the input its handlers
+// left (`core/extensions/types.d.ts:998-1003`), and its bash tool kills the call at that timeout.
+test("D-153: in a coordinator's session the hook's tool_call handler gives a bash loop of sleep 20 a timeout of 120 s and returns nothing", (t) => {
+	const call = bashCall("while true; do sleep 20; done");
+	const result = toolCallHandler(t)(call);
+	assert.deepEqual([result, call.input], [undefined, { command: "while true; do sleep 20; done", timeout: 120 }]);
+});
+
+test("D-153: in a coordinator's session the hook's tool_call handler leaves a bash limen land f1 without a timeout", (t) => {
+	const call = bashCall("limen land f1");
+	const result = toolCallHandler(t)(call);
+	assert.deepEqual([result, call.input], [undefined, { command: "limen land f1" }]);
+});
+
+// R-121 Decision 3: the bound comes after the refusal, so a call Pi does not run is not also rewritten.
+test("D-153: in a coordinator's session the hook's tool_call handler leaves the input of a refused bash sleep 240 as Pi gave it", (t) => {
+	const call = bashCall("sleep 240");
+	toolCallHandler(t)(call);
+	assert.deepEqual(call.input, { command: "sleep 240" });
 });
 
 // T-34 (1): the guard is the coordinator's; a job's model may sleep (seat steps 3.8 and 4.12, R-060 for timers).

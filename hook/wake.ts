@@ -52,16 +52,17 @@ import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
 import { registerProject } from "../src/project/seat.ts";
 import { ownerState } from "../src/runtime/liveness.ts";
-import { sleepRefusal } from "../src/runtime/mistake-guard.ts";
+import { callTimeout, sleepRefusal } from "../src/runtime/mistake-guard.ts";
 import {
 	type PiApi,
 	type PiContext,
 	type PiMessageEvent,
-	piBashCommand,
+	piBashInput,
 	piCommandArgs,
 	piContext,
 	piEvent,
 	recorded,
+	setBashTimeout,
 } from "../src/runtime/pi-api.ts";
 
 const CACHE_REFRESH_MS = 30_000;
@@ -1133,7 +1134,10 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 	}
 	// T-34 (1): Limen wakes the coordinator when a job ends, so a long sleep in its Bash only holds the conversation. Pi
 	// runs no blocked call and gives its reason to the model as the call's error result in the same run, which a
-	// `terminate` would end first (z. 12). A job registers no such handler: its sleep is a stall the wrapper watches.
+	// `terminate` would end first (z. 12). D-153: a loop of short sleeps passes that refusal, so every call that passes
+	// it runs with the guard's timeout, at which Pi's bash tool ends it; a call that is one limen command keeps its own,
+	// none included, and a refused call is not also rewritten (R-121 Decision 3). A job registers no such handler: its
+	// sleep is a stall the wrapper watches.
 	pi.on(
 		"tool_call",
 		recorded((raw: unknown) => {
@@ -1141,8 +1145,17 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			if (event.toolName !== "bash") {
 				return undefined;
 			}
-			const reason = sleepRefusal(piBashCommand(event));
-			return reason === undefined ? undefined : { block: true, reason };
+			const input = piBashInput(event);
+			const reason = sleepRefusal(input.command);
+			if (reason !== undefined) {
+				return { block: true, reason };
+			}
+			// Only a number of seconds is written: a limen call's own timeout that is none, or not a number, stays as given.
+			const timeout = callTimeout(input.command, input.timeout);
+			if (typeof timeout === "number") {
+				setBashTimeout(input, timeout);
+			}
+			return undefined;
 		}),
 	);
 	pi.registerCommand("limen", {

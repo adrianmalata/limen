@@ -1,8 +1,9 @@
 <!-- PL: Ticket R-121 (T-34, D-153, krok 5.21): koordynator na trasie F011 czekał około 16 minut w jednym wywołaniu Bash
 (pętla wokół `sleep 20`), które strażnik R-047 przepuszcza, bo ocenia każdy `sleep` osobno. Hook koordynatora ustawia
 każdemu wywołaniu Bash `timeout` najwyżej 120 s; wywołanie, które jest jednym poleceniem `limen` i niczym więcej, zachowuje
-własny limit, więc `limen land` nie zostaje przerwany w połowie. Stan: napisany 30.11 przy `6422b70`, do realizacji przez
-`rebuild-implementer`, z krokiem 5.21 na seacie. -->
+własny limit, więc `limen land` nie zostaje przerwany w połowie. Stan: napisany 30.11 przy `6422b70`, zrobiony w nocy
+30.11/1.12 z poprawką F1 z rundy 1 recenzji (Decision 4: podstawienie w tekście odbiera wyjątek `limen`), z krokiem
+5.21 na seacie. -->
 
 # R-121 Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout
 
@@ -128,3 +129,15 @@ Settled when the ticket was written (2026-11-30, by day; the main session's read
 2. A `timeout` that Pi would reject (0, below 0, not finite) becomes 120 rather than being passed on: the guard fails
    closed (R-047 Decision 4), and the call runs bounded instead of failing on its argument.
 3. The bound is set in the same handler as the `sleep` refusal, after it, so a refused call is not also rewritten.
+
+Review round 1 (2026-12-01, night; `review.md`), the finding to fix:
+4. F1 (note 1): a limen call whose text holds a command substitution inside double quotes or in a heredoc body is
+   still one simple command for `simpleCommands`, so `limen status "$(while true; do sleep 20; done)"` keeps no
+   timeout, against D-153's "one `limen` command and nothing else" and the guard's fail-closed rule (R-047 Decision 4,
+   T-01). `callTimeout` keeps a limen call's own timeout only when the call's text also holds no command or process
+   substitution anywhere, quoted or not, heredoc body included: no `$(`, no backtick, no `<(` and no `>(`; any such
+   call gets the bound like every other call. `simpleCommands` does not change (its other users read it as today).
+   The comment of `callTimeout` says it. Tests in `test/runtime/mistake-guard.test.ts`: `limen status "$(while true;
+   do sleep 20; done)"`, ``limen land "`sleep 300`" `` and a `limen ticket new` call with an unquoted heredoc whose body
+   holds `$(sleep 300)` get 120 with none given; `limen land f1` still keeps none. A quoted heredoc whose body holds
+   Markdown backticks also gets 120, which is harmless, since such a call ends well inside the bound.

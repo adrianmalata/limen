@@ -1,5 +1,6 @@
 // src/runtime/pi-api.ts: each guard returns a Pi value of the right shape as it is and refuses a wrong one with BAD_DATA,
-// and every hook's handler records a guard's refusal, in a job's record or in a coordinator process's refusal file.
+// every hook's handler records a guard's refusal, in a job's record or in a coordinator process's refusal file, and the
+// one write of Pi's input, a bash call's timeout, takes effect or throws.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -13,7 +14,7 @@ import { LimenError } from "../../src/outcome.ts";
 import {
 	isRecorded,
 	type PiContext,
-	piBashCommand,
+	piBashInput,
 	piCommandArgs,
 	piContext,
 	piContextEntries,
@@ -21,6 +22,7 @@ import {
 	piRateLimit,
 	piToolInput,
 	recorded,
+	setBashTimeout,
 } from "../../src/runtime/pi-api.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import { knownFilesBelow } from "../known-files.ts";
@@ -174,10 +176,22 @@ test("piEvent returns a tool_call with its input and refuses one whose input is 
 	assert.deepEqual([piEvent("tool_call", event).input, where(error)], [event.input, ["Pi event tool_call", "input"]]);
 });
 
-test("piBashCommand returns a bash call's command and refuses one whose command is not a string", () => {
-	const command = piBashCommand({ toolName: "bash", input: { command: "sleep 240", timeout: 5 } });
-	const error = refusal(() => piBashCommand({ toolName: "bash", input: { command: ["sleep", "240"] } }));
-	assert.deepEqual([command, where(error)], ["sleep 240", ["Pi event tool_call", "input.command"]]);
+test("piBashInput returns a bash call's input itself and refuses one whose command is not a string", () => {
+	const event = { toolName: "bash", input: { command: "sleep 240", timeout: 5 } };
+	const error = refusal(() => piBashInput({ toolName: "bash", input: { command: ["sleep", "240"] } }));
+	assert.deepEqual([piBashInput(event) === event.input, where(error)], [true, ["Pi event tool_call", "input.command"]]);
+});
+
+// D-153: Pi runs the input object its tool_call handlers got (`core/extensions/types.d.ts:998-1003`).
+test("setBashTimeout writes the timeout into the bash call's input object itself", () => {
+	const input = { command: "npm test", timeout: 300 };
+	setBashTimeout(input, 120);
+	assert.deepEqual(input, { command: "npm test", timeout: 120 });
+});
+
+// T-01: a write that does not take effect would leave the call unbounded, so it throws, and Pi blocks the call.
+test("setBashTimeout throws when the input object refuses the write", () => {
+	assert.throws(() => setBashTimeout(Object.freeze({ command: "npm test" }), 120), TypeError);
 });
 
 /** A tool result with a text and an image part, as Pi gives it to the handlers. */

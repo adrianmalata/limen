@@ -67,8 +67,14 @@ export type PiMessageEvent = { readonly message: PiMessage };
 export type PiContextEvent = { readonly messages: readonly PiMessage[] };
 /** `tool_call`: a tool call before it runs, with its input, whose fields are the tool's own. */
 export type PiToolCallEvent = { readonly toolName: string; readonly input: Readonly<Record<string, unknown>> };
-/** The input of a call of Pi's bash tool that a hook reads: its command (`core/tools/bash.d.ts:7-8`). */
-export type PiBashInput = { readonly command: string };
+/**
+ * The input of a call of Pi's bash tool that a hook reads: its command and its optional timeout in seconds, which has
+ * no default (`core/tools/bash.d.ts:6-9`). Pi validates both before its `tool_call` handlers run
+ * (`pi-agent-core/dist/agent-loop.js:497-503`); the guard here checks only the command, so the timeout is any value,
+ * which the coordinator's bound reads as one it may replace (src/runtime/mistake-guard.ts). A hook writes the timeout
+ * only through `setBashTimeout`.
+ */
+export type PiBashInput = { readonly command: string; readonly timeout?: unknown };
 /** A JSON value, as Pi's `JsonValue` (pi-ai `types.d.ts:322`): what a tool's structured content may be. */
 export type PiJson = null | boolean | number | string | readonly PiJson[] | { readonly [key: string]: PiJson };
 /**
@@ -396,8 +402,11 @@ const CONTEXT: { readonly [K in keyof PiContext]-?: Check } = {
 	shutdown: callable,
 };
 
-/** The check of a bash call's input: the command a hook reads, a string (`core/tools/bash.d.ts:7-8`). */
-const BASH_INPUT = shape<PiBashInput>({ command: text });
+/**
+ * The check of a bash call's input: the command a hook reads, a string (`core/tools/bash.d.ts:7-8`). The timeout is
+ * declared as any value, so it needs no check.
+ */
+const BASH_INPUT = shape<Pick<PiBashInput, "command">>({ command: text });
 
 /** The check of the bridge's rate-limit event (E-9): the fields a hook reads, each of them optional. */
 const RATE_LIMIT = shape<PiRateLimit>({ rateLimitType: maybe(text), resetAtMs: maybe(epochTime) });
@@ -484,14 +493,24 @@ function assertBashInput(value: unknown): asserts value is PiBashInput {
 }
 
 /**
- * The command of a call of Pi's bash tool, from its `tool_call` payload, when the call's input holds it as a string;
+ * The input of a call of Pi's bash tool itself, from its `tool_call` payload, when it holds the command as a string;
  * otherwise BAD_DATA names `input.command`. Pi declares each built-in tool's input through typebox, which the vendor
  * copy of the type contract does not hold, so this guard is the one check of the field.
  */
-export function piBashCommand(event: PiToolCallEvent): string {
+export function piBashInput(event: PiToolCallEvent): PiBashInput {
 	const { input } = event;
 	assertBashInput(input);
-	return input.command;
+	return input;
+}
+
+/**
+ * Sets the timeout, in seconds, that the bash call whose input is `input` runs with: the one way a hook writes Pi's
+ * input, which it otherwise only reads. Pi runs the object its `tool_call` handlers got and checks it no more
+ * (`core/extensions/types.d.ts:998-1003`), so the call runs with this timeout; a write the object refuses throws, and
+ * Pi blocks a call whose `tool_call` handler throws.
+ */
+export function setBashTimeout(input: PiBashInput, seconds: number): void {
+	Object.assign(input, { timeout: seconds });
 }
 
 /** The parameters of a call of the tool `tool` itself, when they are an object; otherwise BAD_DATA. */

@@ -2,14 +2,27 @@
 // Bash `sleep` of 30 s or more there only holds the conversation. It guards against a mistake and is no boundary: it
 // reads a command's text, not what the command runs, so `bash -c "sleep 60"` passes (z. 14). It finds a `sleep` where
 // M-05 counts one (`adrian-rebuild/tools/same-task.mjs`), with a copy of that definition, so it refuses what the metric
-// counts; a length it cannot read counts as 30 s or more, since a guard fails closed. It is a pure function of the
-// text: it starts no process, reads no file and writes nothing, so a refusal leaves no trace (T-38). R-060 adds T-42's
-// timers to this module.
+// counts; a length it cannot read counts as 30 s or more, since a guard fails closed. Since a loop of short sleeps
+// passes that refusal, the guard also bounds the length of every Bash call that is not one limen command (D-153), and
+// Pi's bash tool ends the call at that bound. Both are pure functions of the call's text, which they read through the
+// one reader of a shell call (src/job/session-commands.ts, T-25 (1)): they start no process, read no file and write
+// nothing, so a refusal leaves no trace (T-38). R-060 adds T-42's timers to this module.
+import { runsLimen, simpleCommands } from "../job/session-commands.ts";
 
 /** T-34's sentence, which ends every refusal here; the coordinator manual holds the same words (templates/manual.md). */
 export const WAKE_SENTENCE = "Limen wakes you when a job ends; end your turn instead of waiting.";
 /** The length, in seconds, from which the coordinator's session refuses a sleep (T-34 (1)). */
 const REFUSED_SECONDS = 30;
+/**
+ * The longest a Bash call of the coordinator runs, in seconds, unless it is one limen command (D-153): Limen wakes the
+ * coordinator when a job ends, and a check it runs in its own hands takes about a minute (templates/manual.md).
+ */
+const CALL_SECONDS = 120;
+/**
+ * A command or process substitution anywhere in a call's text: `$(`, a backtick, `<(` or `>(`. It is read as plain text,
+ * quotes and heredoc bodies included, so `$((` and Markdown backticks count too, since a guard fails closed.
+ */
+const SUBSTITUTION = /\$\(|`|[<>]\(/;
 /**
  * The start of a shell command, as M-05 counts one: after a separator, then any reserved words that open a body or a
  * group (`do`, `then`, `else`, `{`, `!`, `(`), assignments, and the wrappers that run the rest. A word inside quotes
@@ -41,6 +54,24 @@ export function sleepRefusal(command: string): string | undefined {
 		}
 	}
 	return undefined;
+}
+
+/**
+ * The timeout, in seconds, that the coordinator's Bash call `command` runs with, given its own `timeout` (D-153). A call
+ * whose simple commands are exactly one limen call, and whose text holds no SUBSTITUTION, keeps its own, none included,
+ * so `limen land` is never cut half-way. The text check is apart because a substitution in double quotes or in a heredoc
+ * body leaves one simple command, yet it runs a command of its own (R-121 Decision 4); a quoted heredoc whose body
+ * holds Markdown backticks then runs bounded too, which such a call ends well inside. Any other call keeps its own only
+ * when it is a number above 0 and at most CALL_SECONDS, and runs CALL_SECONDS otherwise: a value Pi would refuse (0,
+ * below 0, not finite) included, since a guard fails closed and the call then runs bounded instead of failing on its
+ * argument (R-121 Decision 2).
+ */
+export function callTimeout<T>(command: string, timeout: T): T | number {
+	const calls = simpleCommands(command);
+	if (calls.length === 1 && calls.every(runsLimen) && !SUBSTITUTION.test(command)) {
+		return timeout;
+	}
+	return typeof timeout === "number" && timeout > 0 && timeout <= CALL_SECONDS ? timeout : CALL_SECONDS;
 }
 
 /**

@@ -252,7 +252,8 @@ drugi ticket pomiaru D-161 (c); AC-6 poprawione w Decision 2); fakty do R-048 ze
 ścieżkę Claude Code daje tylko `claude-bridge.json` w katalogu agenta Pi; D-162: ticket R-123 (prune workspace czyta
 niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 na życzenie Adriana.
 Noc 30.11/1.12: R-118 zrobiony (strażnik `main` trzyma odrzuconą wysyłkę `deleted` i `unwatched`, recenzja PASS w
-jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu. -->
+jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu; R-121 zrobiony
+(Bash koordynatora najwyżej 120 s poza jednym poleceniem `limen`, recenzja PASS w dwóch rundach z poprawką F1). -->
 
 
 
@@ -2372,7 +2373,7 @@ Columns:
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | done |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | done |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
-| R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | ready |
+| R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
@@ -7880,3 +7881,14 @@ Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:3
   sent) stays as `outcome.md` → Open point 1 (D-092), with Q-122 in `.night/questions.md` (recommended: an S fix ticket
   R-124); note 3 (Deviation 3) kept with its reason (`review.md`). The implementer ran `npm run check` once against
   D-161 (a) (its Deviation 5; the output was cut, so no failing test is known, D-130); the main session's gate counts.
+- R-121 `active` at `65c2521` (protocol step 2): `git diff --stat 6422b70 HEAD` over its cited files is empty, so its
+  facts' places hold; AC-4's `git grep` finds nothing at `HEAD`, as expected.
+- R-121 `done` (delegated): no `BLOCKED`; `compare --git` exit 0 after each implementer run; the main session's gates
+  exit 0, 1652/1652 (364.4 s) and, after F1, 1653/1653 (366.0 s), `fails-before.mjs` exit 0 after each. Review at
+  effort `high` (D-161 (c), ticket 4 of 5): round 1 PASS with two notes: note 1 (a limen call holding a command
+  substitution in double quotes or a heredoc body kept no timeout) → F1, `ticket.md` → Decision 4, made by a fresh
+  implementer (D-026); note 2 (Pi blocks a call whose handler throws) confirmed by the main session in Pi's
+  `prepareToolCall` (the agent loop of the vendor copy, D-055), no change. Round 2 PASS with two notes, no fix: a here-string gap of `simpleCommands`
+  predating the ticket → `outcome.md` → Open point 3 (D-092); the unlisted `pi-api` test is Deviation 2. Reviewer cost:
+  round 1 23 tool calls, 130 s, 61,580 tokens; round 2 18, 108 s, 63,628. The round-1 implementer also ran
+  `fails-before.mjs`, a main-session tool (`## Commands`); the main session's runs count.
