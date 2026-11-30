@@ -228,8 +228,8 @@ z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), 
 (D-148) ma ticket.md i jest `active`: widok bridge'a zatrzyma końcowy ciąg na wpisie `system` Pi; E-23 i nowa metoda
 kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. limen-rebuild-50: R-120 zamknięty
 (widok idzie ścieżką REBUILD z wiadomością kontekstową jako historią i odpowiedzią `No response requested.`; fake
-dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618); dalej zamknięcie PATCH a0.4.1 i tag
-z Adrianem. -->
+dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618) i zamknięcie PATCH a0.4.1: bramka
+1618/1618 dwukrotnie, M-10 364,6 s, M-01 bez zmian; tag a0.4.1 i wdrożenie czekają na Adriana. -->
 
 
 
@@ -7321,3 +7321,17 @@ the takeover push was skipped as redundant, the terminal being active; context 8
   M-01 only if the context changes, which R-120 does not: it changes the view's declaration, not Limen's message),
   `Stage 4: close (a0.4.1)`, the tag with Adrian at the terminal, its deployment by 0.1–0.3 and step 4.1 again with
   4.2 (f).
+
+Close of a0.4.1 (2026-11-30, `limen-rebuild-50`, by day, `## Stages` → Closing a stage, steps 1–3):
+- At `6223a18` (the commit `R-120:`, the tree clean, `HEAD` pushed, no night running) the gate exits 0 with 1618/1618
+  twice (once alone in 373.9 s, once through the gate-time tool), `check.mjs` reports 0 errors and Biome is clean on
+  `adrian-rebuild`; M-10: 364.6 s (`evidence/gate-time-a0.4.1.md`; 388.4 s at a0.4.0 with 1613 tests).
+- M-01: unchanged. `context-size.mjs 6223a18` (written to `node_modules/.rebuild-review/`, not kept) gives a "Context
+  per role" table equal to `evidence/context-size-a0.4.0.md`'s line for line (`diff` exit 0): R-120 changes what the
+  view declares, not Limen's message or cue. Under the bridge a session's first call now holds, besides them, Claude
+  Code's 22 B `No response requested.` (E-23), which is the engine's, not Limen's.
+- Tickets since a0.4.0: R-120 (done). Findings closed: none (R-120's sources are T-31 and D-148); D-148's fix is in.
+- Unmeasured: R-120's view against the seat's Claude Code session file (M-02; step 4.1 again on a0.4.1).
+- The commit `Stage 4: close (a0.4.1)`. Step 4, the tag `a0.4.1` on it, waits for Adrian at the terminal ("Tag
+  zakładasz na bramce, ze mną", the rebuild prompt); then its deployment by 0.1–0.3 (`## Deployment` → Every tag), step
+  4.1 again with 4.2 (f), and 4.8 by D-155.
