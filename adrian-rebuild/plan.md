@@ -254,7 +254,8 @@ niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 n
 Noc 30.11/1.12: R-118 zrobiony (strażnik `main` trzyma odrzuconą wysyłkę `deleted` i `unwatched`, recenzja PASS w
 jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu; R-121 zrobiony
 (Bash koordynatora najwyżej 120 s poza jednym poleceniem `limen`, recenzja PASS w dwóch rundach z poprawką F1); R-123
-zrobiony (prune workspace czyta niezarejestrowane foldery wszystkich repozytoriów, recenzja PASS w jednej rundzie). -->
+zrobiony (prune workspace czyta niezarejestrowane foldery wszystkich repozytoriów, recenzja PASS w jednej rundzie);
+pomiar D-161 (c) zakończony, decyzja o effort recenzenta w Q-123; noc skończona z powodem no-ticket. -->
 
 
 
@@ -7900,3 +7901,25 @@ Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:3
   round 1 at effort `high` (D-161 (c), ticket 5 of 5: 12 tool calls, 66 s, 45,438 tokens) PASS with two notes, no
   blocking finding, both already named by the ticket's `## Risk` and `outcome.md` → Open point 2 (a failing `git
   worktree list` of any repository now ends the prune before the first pass), so no change (`review.md`).
+- End of the night (about 00:35, before 08:30): the night's three tickets are `done` (R-118, R-121, R-123; commits
+  `65c2521`, `a7a2e73`, `2be9f04`, each pushed), so no `ready` ticket is left and the night ends with the reason
+  `no-ticket` (`.night/status.json`). No ticket stopped and no test failed in any gate of the main session (four gates
+  and four `fails-before.mjs` runs, all exit 0); no review reply was rejected or voided; no command was refused by the
+  permissions. Two implementer slips, neither a guard breach (`compare --git` exit 0 each time): R-118's ran `npm run
+  check` once against D-161 (a), and R-121's round-1 implementer ran `fails-before.mjs`, a main-session tool; the
+  calls after it named the second rule too. Gate 5.5 is not due: stage 5 has R-048–R-060 and R-122 left (`planned`, no
+  `ticket.md`).
+- D-161 (c)'s measurement is complete (five tickets at effort `high`: R-119, R-117, R-118, R-121, R-123): 1.6 rounds a
+  ticket against 2.5; per round 0.13 blocking findings (the one, R-117's, was the main session's missing paste) against
+  0.13, 2.1 notes against 3.9, 0.13 `FAIL` verdicts against 0.12; a reviewer run 15.6 tool calls, 112 s and 52.8k
+  tokens by the harness's count, its $ not computed at night (the cost script reads session files outside the
+  repository); no round, gate or seat run after a review has found a defect in a part it passed. All five were S
+  tickets. The decision is Q-123 in
+  `.night/questions.md` (recommended: `high` for five more tickets that include M ones, then the comparison again with
+  the $ by day).
+- For Adrian in the morning: Q-122 (R-118 Open point 1: a fix ticket R-124 for the one-run window of a second deletion
+  of `main`; recommended: yes) and Q-123 (the reviewer's effort after D-161 (c); recommended: option 2). No night
+  default was decided. For gate 5.5: R-118's Deviations 1–5 and Open points 1–2, R-121's Deviations 1–4 and Open points
+  1–3 (Open point 3: a here-string gap of `simpleCommands`), R-123's Deviations 1–2 and Open points 1–2. Next by day:
+  protocol step 1 for stage 5 (R-048's `ticket.md` from the facts in "`limen-rebuild-56`" above, then R-049–R-060 and
+  R-122), keeping at least two independent `ready` tickets for a night.
