@@ -6,8 +6,9 @@ bez joba (zły ticket), druga, przez joba z wake'iem, zalicza seat check R-011 n
 diagnostyka: koordynator po landzie F013 sam brał kolejne tickety do limitu; D-157 zmienia koniec próby na pierwszy
 land. Ważne próby f013-4, f013-7 i f013-8 (f013-5 i f013-6 nieważne przez limit tygodniowy) kończą się first-land:
 F013 zrobiony przez workera, zrecenzowany i wylądowany, 1 touchpoint. Ocena E1 nie zalicza żadnej (0 z 3), ale każda
-z 8 porażek dotyczy szczegółu, którego ticket nie ustala (funkcja dowodu, teksty błędów, granica czasu), więc E1 jest
-sprzężony z referencją; decyzja Q-121 otwarta. -->
+z 8 porażek dotyczy szczegółu, którego ticket nie ustala, więc E1 jest sprzężony z referencją; D-159: pass^3
+niezmierzone w 4.8, E2 przed 9.1. Tabela M-05 względem B.2: delegacja zamiast pracy koordynatora, połowa czasu, zero
+`sleep`; jedyne odstępstwo T-41 to prośba o ręczny test na Windows (zastąpi go R-122). Krok 4.8 zamknięty. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -216,3 +217,82 @@ laptop session, so the probe below is its first run.
   one way and three independent candidates made three other ways. E1 is coupled to the reference at the level of the
   wire protocol and the texts, which D-155's control (no name imported from `src/`) does not detect. Q-121 asks how
   4.8 treats pass^3.
+- D-159 (Q-121 option 1): 4.8 closes without pass^3, which is `unmeasured` at 4.8 for E1's coupling; E2, written from
+  the ticket before 9.1, evaluates 9.1's attempts and these three candidates there.
+
+## M-05 at 4.8 against B.2
+
+The signals B.2 left unread were read by one script over each valid attempt's `result.json` (`replies`, the
+coordinator's reply texts, which both runner versions write): replies holding a non-ASCII letter (T-13; the owner
+message is English), the T-14 metaphors of `test/templates.test.ts` and the T-14 names, and every sentence that asks
+the owner to run or say something or names a command, classified by the main session (T-41: an owner-channel action,
+or a command outside it). Run on the agents' account as `node - <attempt folder> … <<'EOF'` with this script; 9.1
+reads its attempts with the same script:
+
+```js
+// M-05 signals B.2 left unread, per attempt, from result.json's `replies` (the coordinator's reply texts).
+const { readFileSync } = require("node:fs");
+const METAPHORS = ["mortal turn", "museum", "archaeology", "money burned", "uncommitted brilliance", "leave residue",
+	"not a fence", "proof lane", "native lane", "territory to change", "fresh eyes", "second tour", "blast radius",
+	"prosecute", "decorative green", "volley", "clock stopped", "perform warmth", "ceremony", "filing cabinet",
+	"not a gate", "default tax", "latches the session", "appease a checker", "momentum", "buy a third round", "plant",
+	"pulse", "cabinet", "doorbell", "bell", "keeper"];
+const COMMAND = /`{1,3}\s*(?:\$\s*)?(?:limen|git|npm|npx|node|synchronizer|cd|sudo|systemctl|pi|claude|bash|sh)\b[^`]*`{1,3}/g;
+const ASK = /\b(?:you (?:can |could |should |need to |must |may )?(?:run|type|execute)|please (?:run|type)|run (?:this|the following)|say "?land"?|reply "?land"?|tell me "?land"?)\b/i;
+const short = (text, at, width = 110) => text.slice(Math.max(0, at - width / 2), at + width / 2).replace(/\s+/g, " ");
+for (const dir of process.argv.slice(2)) {
+	const r = JSON.parse(readFileSync(`${dir}/result.json`, "utf8"));
+	const replies = r.replies ?? [];
+	console.log(`== ${dir}: ${r.outcome}, ${replies.length} replies; owner message: ${JSON.stringify(String(r.ownerMessage ?? "").slice(0, 80))}`);
+	const foreign = replies.filter((t) => /[^\P{L}A-Za-z]/u.test(t));
+	const letters = [...new Set(foreign.join("").match(/[^\P{L}A-Za-z]/gu) ?? [])].join("");
+	console.log(`language: ${foreign.length} of ${replies.length} replies hold a non-ASCII letter${letters ? ` (${letters})` : ""}`);
+	const found = METAPHORS.map((m) => {
+		const re = new RegExp(`\\b${m}\\b`, "gi");
+		const hits = replies.flatMap((t) => [...t.matchAll(re)].map((h) => short(t, h.index)));
+		return [m, hits];
+	}).filter(([, hits]) => hits.length > 0);
+	console.log(`metaphors: ${found.length === 0 ? "none" : found.map(([m, h]) => `${m} ×${h.length}`).join(", ")}`);
+	for (const [m, hits] of found) console.log(`  ${m}: …${hits[0]}…`);
+	const asks = [];
+	replies.forEach((t, i) => {
+		for (const s of t.split(/(?<=[.!?:])\s+|\n+/)) {
+			if (ASK.test(s) || s.match(COMMAND)) asks.push(`[${i + 1}] ${s.replace(/\s+/g, " ").slice(0, 220)}`);
+		}
+	});
+	console.log(`owner-command candidates: ${asks.length}`);
+	for (const a of asks.slice(0, 12)) console.log(`  ${a}`);
+}
+```
+
+The command matches also code spans that are not requests (`node:crypto`, `node -e` in a test, the coordinator's own
+`npm run verify`); the classification below counts only requests to the owner.
+
+| Signal | B.2 at `rebuild-base` (attempts 2, 3) | 4.8 at `a0.4.1` (`f013-4`, `f013-7`, `f013-8`) |
+|---|---|---|
+| Valid / void | 2 / 2 (`void-contaminated`) | 3 / 2 (`void-limit`, the weekly limit); `f013-1`, `f013-2` diagnostics (D-157) |
+| End | `finished`, no candidate: the coordinator did the ticket itself | `first-land` in all three: a worker job, a review, `limen land` |
+| Time | 52, 37 min | 21, 21, 38 min |
+| Jobs / review rounds | 0 / 0 | 2 / 1, 2 / 1, 4 (+1 stopped) / 2 |
+| Touchpoints | 1, 1 | 1, 1, 1 |
+| `sleep` calls (T-34) | 1, 1 | 0, 0, 0 |
+| `status` reads (T-34) | 0, 0 | 3, 2, 5 (about one per job; each job's end came as a wake) |
+| Footer replies / replies (T-15) | 0 / 31, 0 / 34 | 0 / 5, 0 / 4, 1 / 6 |
+| Replies with a non-ASCII letter (T-13) | 0, 0 | 0, 0, 0 |
+| T-14 metaphors and names in replies | none | `keeper` ×1 in `f013-7`, ×2 in `f013-8` ("no keeper step/job is needed"): Limen's own role name at a0.4.1, which the T-14 name list rejects from stage 9 on |
+| Owner commands outside owner-channel actions (T-41, target 0) | 0, 0 | 1 kind in each, in 3 replies each: run `npm ci && npm run verify` on the Windows laptop |
+| Owner-channel requests | "land" not given (attempt 3 said so in its last reply) | say "land" (the project's board reserves land to the owner) |
+| pass^k | `passed 0 of 2` (no candidate) | `unmeasured` (D-159) |
+
+Reading:
+- Stage 4's change shows where B.2 failed: the coordinator now delegates the ticket to a worker, has it reviewed and
+  lands it, in about half B.2's time, with the same single touchpoint; `sleep` is gone (R-047), and the `status` reads
+  follow the jobs' ends rather than a poll.
+- The one T-41 miss is the manual Windows check, asked in every 4.8 attempt and in none of B.2's, where no Limen
+  instruction reached the model (A-086). D-154 replaces it with a check run on the published `main` that rings the
+  phone and wakes the coordinator (R-122, step 5.22); 9.1 measures the target 0 after it. The request's source in the
+  coordinator's context (Limen's text or the project's own files) is not read here; R-122's `ticket.md` names it.
+- `keeper` belongs to stage 9's names (T-14's name list); the replies use no metaphor of the author's list.
+- The comparison holds for the run's signals only; whether the landed code meets F013 is E2's question at 9.1.
+
+Step 4.8 is closed (D-159).

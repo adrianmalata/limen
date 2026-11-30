@@ -237,7 +237,11 @@ limen-rebuild-51: polecenia kroku 4.8 gotowe i sprawdzone na fiksturach (evidenc
 worktree'y produkcji, resztę ~/same-task, historię sesji konta i własny folder seata próby (odczyt D-021 (4) i D-051).
 limen-rebuild-52: druga próba dymna w I1 zalicza seat check R-011 na a0.4.1; próby F013 pokazały, że koordynator po
 landzie sam bierze kolejne tickety do limitu 180 min; D-157: f013-2 i f013-3 zatrzymane, runner kończy próbę przy
-pierwszym landzie (zmiana w evidence/same-task-first-land/), potem trzy nowe próby. -->
+pierwszym landzie (zmiana w evidence/same-task-first-land/), potem trzy nowe próby.
+limen-rebuild-53: trzy ważne próby (f013-4, f013-7, f013-8; dwie nieważne przez limit tygodniowy) kończą się landem
+F013 przez workera i recenzję, z 1 touchpointem; E1 nie zalicza żadnej na szczegółach spoza ticketu, więc D-159:
+pass^3 niezmierzone w 4.8, E2 z ticketu przed 9.1. Jedyne odstępstwo T-41 to prośba o ręczny test na Windows
+(zastąpi go R-122). Krok 4.8 zamknięty; przekazanie do limen-rebuild-54, która zaczyna etap 5. -->
 
 
 
@@ -7640,3 +7644,26 @@ stopped claude 160309 (claude --remote-control Limen rebuild 52 …)` and exited
   sentences that ask the owner to run or say something or name a command (T-41), for the main session to classify;
   tried on synthetic results. Next: Adrian's output over B.2's `f013-a2`, `f013-a3` and 4.8's `f013-4`, `f013-7`,
   `f013-8`, then the comparison with B.2 and the close of 4.8.
+- The signals (`evidence/m05-after-a041.md` → "M-05 at 4.8 against B.2", the script there for 9.1): no reply with a
+  non-ASCII letter in any attempt; no metaphor of the author's list, and `keeper` (a stage 9 name) ×1 in `f013-7`
+  and ×2 in `f013-8`; B.2 asked the owner for no command, while every 4.8 attempt asks, in 3 replies, for a manual
+  `npm ci && npm run verify` on the Windows laptop, the one T-41 miss, which R-122 (D-154, step 5.22) replaces;
+  R-122's `ticket.md` names where the request comes from in the coordinator's context. Against B.2: the ticket is
+  delegated, reviewed and landed instead of done by the coordinator, in 21–38 min against 37–52, with the same single
+  touchpoint and no `sleep`. Step 4.8 is closed (D-159); it was the last open step of D-147's seat list, so stage 5
+  starts in the next session.
+
+Handover of 2026-11-30 (D-047, at the close of step 4.8, after the commit `State: step 4.8 closed …`, with the tree
+clean and pushed and no night running): `limen-rebuild-53` starts `limen-rebuild-54` with `node
+adrian-rebuild/tools/handover.mjs start 54` and ends its turn. Adrian is at the terminal. On the seat: no same-task
+service runs; the `a041` folder holds the attempts `f013-1`–`f013-8` (the valid `f013-4`, `f013-7`, `f013-8` with
+`evaluation.json` and `eval/`, kept for E2 at 9.1, D-159 (2)) and the `smoke`/`smoke2` runs; the runner's checkout is
+at `941e2b2`. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. Stage 5 (`## Stages` → Stage 5) by protocol step 1: R-115–R-119 first, then R-048–R-060, R-121 and R-122; by day
+   it also makes the coming night's tickets `ready` (D-054 (1)) and sends the variants sheet of every pair ticket
+   whose dependencies are `done` (D-054 (3)). R-122's `ticket.md` names the source of 4.8's Windows-check request
+   (`evidence/m05-after-a041.md`).
+3. E2 (D-159 (2)) waits for 9.1; nothing of it is due in stage 5.
+The handover after it is `limen-rebuild-55`.
