@@ -7454,3 +7454,17 @@ the takeover push was skipped as redundant, the terminal being active; context 8
   writes a blob only for a message its transcript lacks; the command now resolves such a part from the transcript's
   records by the same hash (tried on the laptop) and runs again (`evidence/m05-after-a041.md`). Next: that rerun and
   I1's preparation, root's script and the probe.
+- 4.8 with Adrian: M-02 measured with the corrected command (the context message whole and first in both roles'
+  first request: coordinator 48,277 B, trial job 17,877 B; table in `evidence/m05-after-a041.md`); root's I1 script
+  written by Adrian as root's own file, and its probe passes (every hidden path unreadable, the own folders empty,
+  Node, Pi and Claude Code found, a user scope from inside the service starts and keeps the namespace).
+- Found before the smoke attempt: since R-021 a job folder holds one `record.json` and no `state`, `pid` or `tip`
+  file, so B.2's runner (at `91cc2e4`) would read every a0.4.1 job as running, run each attempt to its limit and find
+  no candidate. The main session changes the runner to read the record (B.2's format stays readable) as a `Tools:`
+  commit with its test, the gate and a `rebuild-reviewer` review (`evidence/same-task-record/`), the session's reading
+  of D-155. Next: that commit, the seat's runner checkout moved to it, then the smoke attempt in I1.
+- The runner's change: review round 1 FAIL (the time-limit test passed at `HEAD`; six notes), all fixed by the main
+  session; round 2 PASS with three notes kept and reasoned in `evidence/same-task-record/review.md`; the gate after the
+  fixes exit 0, 1618/1618 (382.1 s); 66 runner tests pass, the nine new ones fail with `HEAD`'s runner. Committed as
+  `Tools: the same-task runner reads a job's record.json (D-155, step 4.8)`. Next: the seat's runner checkout moved to
+  that commit, then the smoke attempt in I1.

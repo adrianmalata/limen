@@ -1,7 +1,7 @@
 <!-- PL: Krok 4.8 na a0.4.1 według D-155: polecenie M-02 (rodzaj i rozmiar każdej części pierwszego żądania roli, bez
 tekstu), kontrole E1, izolacja I1 rozpisana na właściwości usługi systemd oraz kolejność kroków na seacie. Każde
 polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run, którego sesja nie może uruchomić.
-Stan: kontrole E1 zaliczone (E1 zostaje), M-02 do powtórzenia poprawionym poleceniem, I1 przed sondą. -->
+Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone; przed próbą dymną runner musi czytać record.json (a0.4.1). -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -101,6 +101,29 @@ laptop session, so the probe below is its first run.
   coordinator, `low` for the trial job; the prompt message holds two `<system-reminder>` blocks of Claude Code before
   the prompt's text (coordinator 878 B; job 384 B, starting `<file>`), and a last `system` message of 905 and 1,661 B
   carries the 1 h mark. The context message's part had no blob; the corrected command runs again.
+- M-02, the corrected command (exit 0, no part `not found`): the first request of each role is
+
+  | Message | Coordinator | Trial job |
+  |---|---|---|
+  | 0, `user`, from the transcript | text 48,277 B `<limen-context>` | text 17,877 B `<limen-context>` |
+  | 1, `system`, blob | no block | no block |
+  | 2, `assistant`, from the transcript | text 22 B (`No response requested.`, E-23) | text 22 B |
+  | 3, `user`, blob | `<system-reminder>` 2,374 B, `<system-reminder>` 1,291 B, text 878 B | `<system-reminder>` 2,435 B, `<system-reminder>` 1,336 B, text 384 B `<file>` |
+  | 4, `system`, blob, 1 h cache mark | text 905 B | text 1,661 B |
+  | Messages in all | 53,747 B, about 13,437 tokens | 23,715 B, about 5,929 tokens |
+
+  Besides them, the system blocks (5,561 B) and the tools (3,240 and 3,573 B). The Limen context message is whole and
+  first in both roles' first request (R-039); at `rebuild-base` (B.1) Limen's instructions reached neither (A-086).
+  The tool count is B.1's with Claude Code's `DeferredToolPlaceholder` added (B.1: coordinator 4, job 5).
+- I1's probe (2026-11-30, root's script, unit `same-task-probe`): the user is the agents' account; both checkouts,
+  both worktree folders, B.2's hidden tests, E1's set and the smoke project are unreadable; the same-task area shows
+  only `a041` and `runner`; the three own folders are empty; `node` (v26.13.0), `pi` and `claude` are found through
+  the account's start files; a `systemd-run --user --scope` from inside the service starts in the account's user
+  manager (`user@….service/app.slice/run-….scope`), cannot read a checkout either, and exits 0; the service ends
+  `success` in 228 ms.
+- Found before the smoke attempt: since R-021 a job folder holds one `record.json` and no `state`, `pid` or `tip`
+  file, so the runner at `91cc2e4` would read every job as running and find no candidate. The runner is changed to
+  read the record (`Tools:` commit, `evidence/same-task-record/`); B.2's format stays readable.
 - E1's controls (2026-11-30): the reference `948dfda` passes, `verify: PASS, 9 checks in 154.7 s`; the start commit
   `1fe9df6` with the set (`M test/integration/seat.ts`, the two other files new) exits 1 with `tsc` and every other
   check passing and `verify: FAIL in 139.0 s: vitest integration` (`FAIL (1)`). E1 holds; E2 is not needed. The

@@ -4,13 +4,15 @@
    zadania w .limen/jobs/, przesuwają main, dopisują do sesji odpowiedź, wywołanie basha, linię spoza JSON albo błąd
    limitu, a od R-091 piszą dowolny obiekt albo linię na stdout, błąd rozszerzenia i ponowienie z przerwą; prompt
    w trakcie przebiegu dostaje odmowę jak w Pi. Potrafi też pobudkę, odmowę, podwójną albo brak odpowiedzi
-   i zapisuje zamknięcie stdin (R-088). Stan: działa. */
+   i zapisuje zamknięcie stdin (R-088). Z `format: "record"` zakłada i kończy zadanie jako jeden record.json, jak Limen
+   od R-021 (także pusta lista commitów i plik, który się nie parsuje). Stan: działa. */
 // Usage (by the tests, through a small executable wrapper): <wrapper> --mode rpc --session-dir <dir> --scenario <file>
 // The scenario is JSON: { "record": "<file>", "runs": [ { "trigger": "prompt" | "wake", … } ] }; see prompt() below.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { writeAtomic } from "./atomic-write.mjs";
 
 const IDENTITY = ["-c", "user.name=fake-pi", "-c", "user.email=fake-pi@example.invalid"];
 const ZERO = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -73,8 +75,51 @@ function assistant(step, content, extra = {}) {
 	entry(step.job, { role: "assistant", provider: "fake", model: "fake-model", content, usage, ...extra });
 }
 
+/** The job's `record.json`, written by rename as Limen writes it since R-021, with only the fields the runner reads. */
+const recordPath = (job) => join(jobDir(job), "record.json");
+const RECORD_STEPS = {
+	spawn(step) {
+		mkdirSync(join(jobDir(step.job), "session"), { recursive: true });
+		if (step.broken === true) {
+			writeAtomic(recordPath(step.job), "{");
+			return;
+		}
+		const record = {
+			version: 1,
+			id: step.job,
+			role: step.role,
+			state: "running",
+			identity: { pid: 4241, born: null, bootId: null },
+			startedAt: new Date().toISOString(),
+			finishedAt: null,
+			base: git("rev-parse", "main"),
+			branch: `limen/${step.job}`,
+			commits: null,
+		};
+		writeAtomic(recordPath(step.job), `${JSON.stringify(record)}\n`);
+	},
+	finish(step) {
+		const record = JSON.parse(readFileSync(recordPath(step.job), "utf8"));
+		let commits = [];
+		if (step.state === "done" && step.commits === undefined) {
+			const tip = git("commit-tree", "main^{tree}", "-p", "main", "-m", `job ${step.job}`);
+			git("update-ref", `refs/heads/limen/${step.job}`, tip);
+			commits = [git("log", "--oneline", "-1", tip)];
+		} else if (step.state === "done") {
+			git("update-ref", `refs/heads/limen/${step.job}`, "main");
+			commits = step.commits;
+		}
+		const finished = { ...record, state: step.state, finishedAt: new Date().toISOString(), commits };
+		writeAtomic(recordPath(step.job), `${JSON.stringify(finished)}\n`);
+	},
+};
+
 const STEPS = {
 	spawn(step) {
+		if (step.format === "record") {
+			RECORD_STEPS.spawn(step);
+			return;
+		}
 		mkdirSync(join(jobDir(step.job), "session"), { recursive: true });
 		writeFileSync(join(jobDir(step.job), "role"), `${step.role}\n`);
 		writeFileSync(join(jobDir(step.job), "started-at"), `${new Date().toISOString()}\n`);
@@ -87,6 +132,10 @@ const STEPS = {
 		}
 	},
 	finish(step) {
+		if (step.format === "record") {
+			RECORD_STEPS.finish(step);
+			return;
+		}
 		if (step.state === "done") {
 			const tip = git("commit-tree", "main^{tree}", "-p", "main", "-m", `job ${step.job}`);
 			git("update-ref", `refs/heads/limen/${step.job}`, tip);

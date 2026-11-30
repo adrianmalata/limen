@@ -8,14 +8,15 @@
    kod 5 ze stosem) zatrzymuje najpierw Pi, potem działające zadania, a zadanie bez pliku `state` albo `pid` zatrzymuje
    ponownie, gdy ma oba (najwyżej 10 min), albo podaje polecenie do wykonania (R-088); błąd protokołu z linią Pi trafia
    najpierw do protocol-error.json. `evaluate` kładzie ukryte testy na tip kandydata i uruchamia polecenia, `report`
-   podaje definicję punktów styku i liczy pass^k. Stan: działa; test w tools/test-same-task.mjs. */
+   podaje definicję punktów styku i liczy pass^k. Zadanie czyta z record.json (Limen od R-021; tip z pierwszego commita
+   albo z bazy), a bez niego z plików pól, jak przy B.2. Stan: działa; test w tools/test-same-task.mjs. */
 // Usage:
 //   node adrian-rebuild/tools/same-task.mjs run --limen <dir> --project <repo> --commit <sha> --reference <sha>
 //        --ticket <path> --time-limit <minutes> --out <dir> [--pi <path>] -- <engine args>
 //   node adrian-rebuild/tools/same-task.mjs evaluate <out> --tests <dir> --command "<cmd>" [--command "<cmd>" …]
 //   node adrian-rebuild/tools/same-task.mjs report <out> [<out> …]
 // Exit 0: the file is written (for run, whatever the outcome); 1: refused; 2: usage error; 4: git, the file system or
-// Pi failed; 5: an internal error, with its stack (T-02).
+// Pi failed, or a job's record.json does not parse; 5: an internal error, with its stack (T-02).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
@@ -35,7 +36,8 @@ const MINUTE = 60_000;
 // D-021 (2): the time limit is 1.5 times the ticket's real time, at least 3 hours.
 const MIN_MINUTES = 180;
 // The settle time after a run ends, the job poll, Pi's response limit and its stop grace times (ticket items 1, 3.5),
-// and the wait for a job's `state` and `pid` files before a second stop (R-011 review round 2; `pid` since R-088).
+// and the wait for a job's `state` and `pid` files before a second stop (R-011 review round 2; `pid` since R-088), or
+// for a record's state and identity's pid.
 const TIMING = {
 	settleMs: 10_000,
 	pollMs: 2_000,
@@ -71,6 +73,8 @@ class Refusal extends Error {}
 class UsageError extends Error {}
 /** A git command failed: exit 4. */
 class GitError extends Error {}
+/** A job's `record.json` does not parse: exit 4. */
+class RecordError extends Error {}
 
 function git(args, env) {
 	const result = spawnSync("git", args, { env, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -104,8 +108,58 @@ const json = (value) => `${JSON.stringify(value, null, "\t")}\n`;
 const iso = (ms) => new Date(ms).toISOString();
 const jobsDir = (clone) => join(clone, ".limen", "jobs");
 
-/** The jobs below `dir` (`.limen/jobs/<id>/`, one file per field), by id; none when the directory does not exist. */
-export function readJobs(dir) {
+/**
+ * The tip of a job's record: the full SHA of the newest line of `commits` (`git log --oneline <base>..<branch>` when
+ * the job ended), its abbreviated hash when the clone of `dir` cannot resolve it, the record's `base` when the job made
+ * no commit (as `rebuild-base` wrote the worktree's HEAD to `tip`), and null when the commits were not counted.
+ */
+function recordTip(dir, { commits, base }, env) {
+	if (!Array.isArray(commits)) {
+		return null;
+	}
+	if (commits.length === 0) {
+		return base ?? null;
+	}
+	const hash = commits[0].split(" ")[0];
+	const resolved = git(["-C", dir, "rev-parse", "--verify", "--quiet", `${hash}^{commit}`], env);
+	return resolved.status === 0 ? resolved.stdout.trim() : hash;
+}
+
+/** A job of unknown state and facts: it counts as running, so the stops try it (R-088). */
+const unknownJob = (id) => ({ id, role: null, state: null, pid: null, tip: null, started: null, finished: null });
+
+/**
+ * A job read from its `record.json`, the one state file of a job since R-021 (`docs/jobs.md`). A record that does not
+ * parse fails the attempt (exit 4); with `lenient`, as the stops read it, it is a job of unknown state instead.
+ */
+function jobFromRecord(dir, id, text, { env, lenient }) {
+	let record;
+	try {
+		record = JSON.parse(text);
+	} catch (error) {
+		if (lenient) {
+			return unknownJob(id);
+		}
+		throw new RecordError(`${join(dir, id, "record.json")} does not parse: ${error.message}`);
+	}
+	return {
+		id,
+		role: record.role ?? null,
+		state: record.state ?? null,
+		pid: record.identity?.pid ?? null,
+		tip: recordTip(dir, record, env),
+		started: record.startedAt ?? null,
+		finished: record.finishedAt ?? null,
+	};
+}
+
+/**
+ * The jobs below `dir` (`.limen/jobs/<id>/`), by id; none when the directory does not exist. A job with a
+ * `record.json` is read from it; one without is read as `rebuild-base` wrote it, one file per field (B.2). `env` is the
+ * environment of the git call that resolves a record's tip; `lenient` reads a record that does not parse as a job of
+ * unknown state.
+ */
+export function readJobs(dir, { env, lenient = false } = {}) {
 	let entries;
 	try {
 		entries = readdirSync(dir, { withFileTypes: true });
@@ -121,6 +175,10 @@ export function readJobs(dir) {
 		.sort()
 		.map((id) => {
 			const at = (name) => field(join(dir, id, name));
+			const record = field(join(dir, id, "record.json"));
+			if (record !== null) {
+				return jobFromRecord(dir, id, record, { env, lenient });
+			}
 			return {
 				id,
 				role: at("role"),
@@ -136,9 +194,9 @@ export function readJobs(dir) {
 /**
  * A job runs while its state says so, and also before it has a state: at `rebuild-base` `spawn` writes `state` after
  * it creates the worktree and before it starts the wrapper (`src/commands/spawn.ts:445`); a queued job already has
- * `running`.
+ * `running`. A record's `starting` (published, its wrapper not yet running) is running too.
  */
-export const isRunning = (job) => job.state === null || job.state === "running";
+export const isRunning = (job) => job.state === null || job.state === "starting" || job.state === "running";
 
 /**
  * The clean copy of D-021 (4): `main` at the commit and checked out, no `origin`, no other ref, no reflog and no
@@ -202,7 +260,7 @@ function coordinatorEnv(base, limen) {
 /** What counts as progress (item 3.5): the job directories and the clone's `main`. */
 function snapshot(clone, env) {
 	return {
-		jobs: readJobs(jobsDir(clone)).map(({ id }) => id),
+		jobs: readJobs(jobsDir(clone), { env }).map(({ id }) => id),
 		main: gitOk(["-C", clone, "rev-parse", "refs/heads/main"], env),
 	};
 }
@@ -272,7 +330,7 @@ function ownerTurn(pi, state, { clone, env, now, timing }) {
 	if (state.active || state.awaitingStart || state.asked !== undefined) {
 		return false;
 	}
-	if (readJobs(jobsDir(clone)).some(isRunning)) {
+	if (readJobs(jobsDir(clone), { env }).some(isRunning)) {
 		state.quietSince = now();
 		return false;
 	}
@@ -341,7 +399,10 @@ function stopOne({ clone, limen, coordinator, err }, id, reason) {
 	return stop;
 }
 
-/** The file a running job still lacks for `limen stop` at `rebuild-base`: `state`, then `pid`; undefined when none. */
+/**
+ * The file a running job still lacks for `limen stop` at `rebuild-base`: `state`, then `pid`; undefined when none. A
+ * record's state and its identity's pid stand for them.
+ */
 const missingForStop = (job) => (job.state === null ? "state" : job.pid === null ? "pid" : undefined);
 
 /**
@@ -352,16 +413,20 @@ const missingForStop = (job) => (job.state === null ? "state" : job.pid === null
  * (`src/commands/spawn.ts:355`); one with neither, as `limen continue` without setup starts, writes it after its
  * engine starts (`src/runtime/wrapper.ts:255`). A queued job has both. A job whose stop failed for lack of one of
  * them is polled until it has both, for at most `timing.stateWaitMs`, and stopped again; one that still lacks a file
- * is named with the command to run (R-088).
+ * is named with the command to run (R-088). At `a0.4.1` the stop reads the record: it ends a `starting` job itself
+ * and refuses a running job whose identity has no pid yet (`src/job/stopping.ts:52`, `:81`), which the same poll
+ * stops again once the pid is there.
  */
 async function stopJobs(context, reason) {
-	const { clone, limen, now, timing, err } = context;
-	const running = readJobs(jobsDir(clone)).filter(isRunning);
+	const { clone, limen, now, timing, err, env } = context;
+	// A record that does not parse must not keep its job from the stop, so the stops read it as unknown.
+	const lenient = { env, lenient: true };
+	const running = readJobs(jobsDir(clone), lenient).filter(isRunning);
 	const stops = running.map(({ id }) => stopOne(context, id, reason));
 	let waiting = running.filter((job, index) => stops[index].exit !== 0 && missingForStop(job) !== undefined);
 	const until = now() + timing.stateWaitMs;
 	while (waiting.length > 0) {
-		const jobs = new Map(readJobs(jobsDir(clone)).map((job) => [job.id, job]));
+		const jobs = new Map(readJobs(jobsDir(clone), lenient).map((job) => [job.id, job]));
 		const ready = waiting.filter(({ id }) => jobs.get(id)?.state === "running" && jobs.get(id).pid !== null);
 		for (const { id } of ready) {
 			stops.push(stopOne(context, id, reason));
@@ -436,9 +501,9 @@ function m05(messages) {
 	};
 }
 
-/** The newest `done` worker job by finish time, or null. */
+/** The newest `done` worker job by finish time, or null; a job with no role is a worker, as Limen reads it. */
 function newestDoneWorker(jobs) {
-	const done = jobs.filter(({ role, state }) => role === "worker" && state === "done");
+	const done = jobs.filter(({ role, state }) => (role ?? "worker") === "worker" && state === "done");
 	done.sort((a, b) => String(a.finished).localeCompare(String(b.finished)));
 	const job = done.at(-1);
 	return job === undefined ? null : { id: job.id, tip: job.tip };
@@ -447,7 +512,7 @@ function newestDoneWorker(jobs) {
 /** The outcome, the final state of the clone and the counts of item 3.8. */
 function summarize(settings, ending, stops) {
 	const { clone, out, env, started } = settings;
-	const jobs = readJobs(jobsDir(clone));
+	const jobs = readJobs(jobsDir(clone), { env });
 	const transcript = join(out, "session");
 	const read = readSession(transcript);
 	const coordinator = read.messages;
@@ -742,7 +807,12 @@ function failure(error, err) {
 		err(`same-task: refused: ${error.message}`);
 		return 1;
 	}
-	if (error instanceof PiError || error instanceof GitError || typeof error?.syscall === "string") {
+	if (
+		error instanceof PiError ||
+		error instanceof GitError ||
+		error instanceof RecordError ||
+		typeof error?.syscall === "string"
+	) {
 		err(`same-task: failed: ${error.message}`);
 		return 4;
 	}

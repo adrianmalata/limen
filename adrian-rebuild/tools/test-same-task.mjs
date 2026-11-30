@@ -9,7 +9,9 @@
    CLI; od R-088 także drugie zatrzymanie zadania, które ma `state`, ale jeszcze nie `pid`, oraz zatrzymanie Pi przed
    zadaniami; od R-091 oznaczenia obiektów Pi 1.5.1 (typ bez oznaczenia, prośby rozszerzenia, na które Pi czeka,
    pomijane typy i metody, obce odpowiedzi i dyspozycje, protocol-error.json z surową linią), koniec przebiegu
-   na `agent_settled`, prompt obsłużony przez rozszerzenie, błędy rozszerzeń i definicję touchpoints. Stan: działa. */
+   na `agent_settled`, prompt obsłużony przez rozszerzenie, błędy rozszerzeń i definicję touchpoints; przed krokiem 4.8
+   także zadania zapisane jako record.json (koniec próby, kandydat z pełnym SHA, rundy, stop przy limicie, rekord bez
+   roli i commitów, rekord, który się nie parsuje, stan `starting`). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-same-task.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -820,6 +822,169 @@ test("an extension error is kept in result.json and the attempt goes on", async 
 	assert.equal(run.result.outcome, "finished");
 	assert.deepEqual(run.result.extensionErrors, [
 		{ type: "extension_error", extensionPath: failure.path, event: failure.event, error: failure.error },
+	]);
+});
+
+describe("an attempt whose jobs are record.json files, as Limen writes them since R-021", () => {
+	let run;
+	const wakeAfter = TIMING.settleMs * 3;
+	const record = { format: "record" };
+	before(async () => {
+		run = await attempt([
+			{
+				trigger: "prompt",
+				steps: [
+					{ do: "spawn", job: "w1", role: "worker", ...record },
+					{ do: "reply", text: "I spawned a worker." },
+				],
+			},
+			{
+				trigger: "wake",
+				after: wakeAfter,
+				steps: [
+					{ do: "finish", job: "w1", state: "done", ...record },
+					{ do: "spawn", job: "r1", role: "reviewer", ...record },
+					{ do: "reply", text: "The worker is done; a reviewer runs." },
+				],
+			},
+			{
+				trigger: "wake",
+				after: wakeAfter,
+				steps: [
+					{ do: "finish", job: "r1", state: "done", ...record },
+					{ do: "land", job: "w1" },
+					{ do: "reply", text: "Landed." },
+				],
+			},
+			NOTHING_MORE,
+		]);
+		assert.equal(run.code, 0, run.printed);
+	});
+
+	test("it ends finished once the jobs are done, not at the time limit", () => {
+		assert.equal(run.result.outcome, "finished");
+		assert.deepEqual(run.limenCalls, []);
+	});
+
+	test("the candidate is the done worker with the full SHA of its branch, landed on main", () => {
+		const tip = git(join(run.out, "clone"), "rev-parse", "limen/w1");
+		assert.deepEqual(run.result.candidate, { id: "w1", tip });
+		assert.equal(run.result.landed, true);
+	});
+
+	test("every job is read from its record, and each reviewer is one round", () => {
+		assert.deepEqual(
+			run.result.jobs.map(({ id, role, state, pid }) => ({ id, role, state, pid })),
+			[
+				{ id: "r1", role: "reviewer", state: "done", pid: 4241 },
+				{ id: "w1", role: "worker", state: "done", pid: 4241 },
+			],
+		);
+		assert.ok(run.result.jobs.every(({ started, finished }) => started !== null && finished !== null));
+		assert.equal(run.result.rounds, 1);
+	});
+});
+
+test("at the time limit only the record job still running is stopped, not the one that is done", async () => {
+	const run = await attempt(
+		[
+			{
+				trigger: "prompt",
+				steps: [
+					{ do: "spawn", job: "w1", role: "worker", format: "record" },
+					{ do: "finish", job: "w1", state: "done", format: "record" },
+					{ do: "spawn", job: "w2", role: "worker", format: "record" },
+					{ do: "reply", text: "I spawned two workers." },
+				],
+			},
+		],
+		{ timeLimitMs: 500 },
+	);
+	assert.equal(run.code, 0, run.printed);
+	assert.deepEqual(
+		run.limenCalls.map(({ argv }) => argv),
+		[["stop", "w2", "same-task time limit"]],
+	);
+});
+
+test("a done record with no role is a worker, so it is the candidate", async () => {
+	const run = await attempt([
+		{
+			trigger: "prompt",
+			steps: [
+				{ do: "spawn", job: "w1", role: null, format: "record" },
+				{ do: "finish", job: "w1", state: "done", format: "record" },
+				{ do: "reply", text: "The work is done." },
+			],
+		},
+		NOTHING_MORE,
+	]);
+	assert.equal(run.code, 0, run.printed);
+	assert.equal(run.result.candidate?.id, "w1");
+});
+
+test("a done record with no commits has the record's base as its tip", async () => {
+	const run = await attempt([
+		{
+			trigger: "prompt",
+			steps: [
+				{ do: "spawn", job: "w1", role: "worker", format: "record" },
+				{ do: "finish", job: "w1", state: "done", commits: [], format: "record" },
+				{ do: "reply", text: "Nothing to change." },
+			],
+		},
+		NOTHING_MORE,
+	]);
+	assert.equal(run.code, 0, run.printed);
+	assert.deepEqual(run.result.candidate, { id: "w1", tip: project.commit });
+});
+
+test("a record that does not parse fails the attempt with exit 4, names its file and still stops its job", async () => {
+	const run = await attempt([
+		{
+			trigger: "prompt",
+			steps: [
+				{ do: "spawn", job: "w1", role: "worker", format: "record", broken: true },
+				{ do: "reply", text: "I spawned a worker." },
+			],
+		},
+		NOTHING_MORE,
+	]);
+	assert.equal(run.code, 4, run.printed);
+	assert.match(run.printed, /w1\/record\.json does not parse/);
+	assert.deepEqual(
+		run.limenCalls.map(({ argv }) => argv),
+		[["stop", "w1", "same-task runner failure"]],
+	);
+});
+
+test("a job in the record's state starting counts as running", () => {
+	assert.equal(isRunning({ state: "starting" }), true);
+});
+
+test("a record maps to a job: state, pid from its identity, its times, and no tip while its commits are uncounted", () => {
+	const jobs = join(work, "records-check");
+	const record = {
+		id: "d1",
+		role: "worker",
+		state: "failed",
+		identity: { pid: 7, born: null, bootId: null },
+		startedAt: "2026-11-30T10:00:00.000Z",
+		finishedAt: "2026-11-30T10:05:00.000Z",
+		base: project.commit,
+		commits: null,
+	};
+	write(jobs, "d1/record.json", JSON.stringify(record));
+	assert.deepEqual(readJobs(jobs), [
+		{
+			id: "d1",
+			role: "worker",
+			state: "failed",
+			pid: 7,
+			tip: null,
+			started: "2026-11-30T10:00:00.000Z",
+			finished: "2026-11-30T10:05:00.000Z",
+		},
 	]);
 });
 
