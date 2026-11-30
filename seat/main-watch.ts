@@ -11,6 +11,8 @@
  * nothing the agents' account writes decides it (D-117 (3), z. 14). Each check is decided by git's exit codes alone,
  * and no git call can move the held tip by force or remove it: the tip moves only by `update-ref` with its old value,
  * and each old tip a forced update leaves stays under a kept ref, so the copy loses no history it held (D-117 (4)).
+ * The state of a deletion or of a run of failures stays in the alerts' state folder until their record of what was
+ * sent holds its line, so a line ntfy refused is not lost when `main` comes back or the remote is reached (D-146 (4)).
  */
 import type { Stats } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
@@ -42,7 +44,10 @@ export type Watch = { readonly events: MainEvent[]; readonly said: string[]; rea
 export type WatchInput = {
 	/** The service's credentials folder, `$CREDENTIALS_DIRECTORY`. */
 	readonly credentials: string;
-	/** The service's state folder, `$STATE_DIRECTORY`; the copies and the counts of failed runs live in its `main/`. */
+	/**
+	 * The service's state folder, `$STATE_DIRECTORY`; the copies, the counts of failed runs and the deletions' states
+	 * live in its `main/`.
+	 */
 	readonly state: string;
 	/** Where git and ssh are found. */
 	readonly path: string | undefined;
@@ -51,6 +56,11 @@ export type WatchInput = {
 	readonly now: Date;
 	/** The base names of the projects the agents' registries hold, which only the line of a missing entry reads. */
 	readonly registered: readonly string[];
+	/**
+	 * Whether the alerts' record of what was sent holds `event`, which ends the state of a deletion or of a run of
+	 * failures (D-146 (4)). The alerts answer it from their own key, so the key has one rule (T-25 (1)).
+	 */
+	readonly sent: (event: MainEvent) => boolean;
 };
 
 /** The characters of a tip that an alert and the run's output show (D-117 (5), D-084). */
@@ -290,8 +300,8 @@ async function copiesFolder(input: WatchInput, watch: Watch): Promise<string | u
 }
 
 /**
- * One project's copy: its bare repository, its count of failed runs, the start of a deletion of `main` it still sees,
- * and how git reaches its remote.
+ * One project's copy: its bare repository, its count of failed runs, the start and the tip of a deletion of `main`
+ * whose state stays, and how git reaches its remote.
  */
 type Copy = {
 	readonly bare: string;
@@ -310,12 +320,16 @@ type Reach =
 type Streak = { readonly runs: number; readonly since: string };
 /** An old tip the copy keeps after a forced update, and the time its kept ref names. */
 type Kept = { readonly at: string; readonly tip: string };
+/** A deletion of `main` whose state stays: its start, and the tip held at it, none in a file an older release wrote. */
+type Deletion = { readonly since: string; readonly tip: string | undefined };
 
 /**
  * One run's watch of `entry`: its copy, made on the first run; the remote's `main`; the change of the held tip; and the
- * events of the copy's state. Each kept ref raises `forced` and a deletion still seen raises `deleted` in every run,
- * each under the time of its occurrence, and the alerts' record of what was sent sends each occurrence once, so a send
- * that failed goes out on a later run (R-106 Decision 8 (3), 9).
+ * events of the copy's state, each under the time of its occurrence, which the alerts' record of what was sent sends
+ * once (R-106 Decision 8 (3), 9). Each kept ref raises `forced` in every run. The state of a deletion raises `deleted`
+ * with its tip, and the count of 15 failed runs or more `unwatched`, in every run until that record holds the event: a
+ * run that sees `main` again, or reaches the remote, removes the state only then, so a send that failed goes out on a
+ * later run (D-146 (4)). Until then, `main` gone again or a remote out of reach again counts as the same occurrence.
  */
 async function watchProject(entry: Entry, input: WatchInput, folder: string, watch: Watch): Promise<void> {
 	const copy = copyOf(entry, input, folder);
@@ -327,28 +341,74 @@ async function watchProject(entry: Entry, input: WatchInput, folder: string, wat
 	const remote = reach(copy, held);
 	const say = (line: string) => watch.said.push(`main of ${entry.project}: ${line}`);
 	const event = (kind: MainKind, at: string, tip?: string): MainEvent => ({ project: entry.project, kind, at, tip });
+	const { deleted, rang } = stateEvents(entry.project, held, deletion, streak);
 	const current: MainEvent[] = [];
 	if (remote.kind === "unreachable") {
 		const failures = await countFailure(copy, streak, input.now);
 		const rings = failures.runs >= UNWATCHED_AFTER;
 		const since = rings ? `; unwatched since ${failures.since}` : "";
 		say(`the remote cannot be reached, ${counted(failures.runs, "run")} in a row (${remote.why})${since}`);
-		current.push(...(rings ? [event("unwatched", failures.since)] : []));
+		current.push(...(rings ? [event("unwatched", failures.since)] : []), ...deleted);
 	} else {
-		await removeState(copy.failures, streak);
+		current.push(...(await endState(copy.failures, streak, rang, input.sent, say)));
 		if (remote.kind === "gone") {
 			say(held === undefined ? "the remote has no main, and no tip is held yet" : `gone; ${short(held)} stays held`);
-			if (held !== undefined) {
-				current.push(event("deleted", deletion ?? (await startDeletion(copy, input.now)), held));
+			if (deletion !== undefined) {
+				current.push(...deleted);
+			} else if (held !== undefined) {
+				current.push(event("deleted", await startDeletion(copy, held, input.now), held));
 			}
 		} else {
-			await removeState(copy.deleted, deletion);
+			current.push(...(await endState(copy.deleted, deletion, deleted, input.sent, say)));
 			const moved = follow(copy, held, remote.tip, input.now);
 			say(moved.said);
 			kept.push(...(moved.kept === undefined ? [] : [moved.kept]));
 		}
 	}
 	watch.events.push(...kept.map(({ at, tip }) => event("forced", at, tip)), ...current);
+}
+
+/**
+ * The events of the states of `project` this run read, which a run that sees `main` again or reaches the remote ends
+ * (D-146 (4)): the deletion's `deleted`, with the tip held at it, or the held tip for a state an older release wrote,
+ * which holds its start alone; and the `unwatched` of a count of 15 failed runs or more, since a lower count rang none.
+ */
+function stateEvents(
+	project: string,
+	held: string | undefined,
+	deletion: Deletion | undefined,
+	streak: Streak | undefined,
+): { readonly deleted: readonly MainEvent[]; readonly rang: readonly MainEvent[] } {
+	const tip = deletion?.tip ?? held;
+	return {
+		deleted: deletion === undefined || tip === undefined ? [] : [{ project, kind: "deleted", at: deletion.since, tip }],
+		rang:
+			streak === undefined || streak.runs < UNWATCHED_AFTER
+				? []
+				: [{ project, kind: "unwatched", at: streak.since, tip: undefined }],
+	};
+}
+
+/**
+ * The end of a deletion or of a run of failures, whose state at `path` this run read as `state` and whose event it
+ * raises, `raised` (at most one): once the alerts' record of what was sent holds the event, or with none, the state is
+ * removed; until then it stays and raises its event again, so a line ntfy refused is not lost (D-146 (4)).
+ */
+async function endState(
+	path: string,
+	state: unknown,
+	raised: readonly MainEvent[],
+	sent: (event: MainEvent) => boolean,
+	say: (line: string) => void,
+): Promise<readonly MainEvent[]> {
+	const unsent = raised.filter((event) => !sent(event));
+	if (unsent.length === 0) {
+		await removeState(path, state);
+	}
+	for (const event of unsent) {
+		say(`main:${event.kind} since ${event.at} stays until its line is sent`);
+	}
+	return unsent;
 }
 
 /** The copy of `entry` in `folder`, reached with the entry's key alone. */
@@ -576,25 +636,31 @@ async function countFailure(copy: Copy, streak: Streak | undefined, now: Date): 
 }
 
 /**
- * The start of the deletion of the remote's `main` at `path`, an ISO time, which keys its `deleted` event (R-106
- * Decision 9); undefined while no run saw `main` gone since a run last saw it.
+ * The deletion of the remote's `main` at `path`, `<ISO time of its start> <tip held at it>`, whose start keys its
+ * `deleted` event (R-106 Decision 9) and whose tip its line names (D-146 (4)); a file an older release wrote holds the
+ * start alone. Undefined when there is none: no run saw `main` gone, or a run saw it again once its line was sent.
  */
-async function readDeletion(path: string): Promise<string | undefined> {
+async function readDeletion(path: string): Promise<Deletion | undefined> {
 	const text = await stateText(path);
 	if (text === undefined) {
 		return undefined;
 	}
-	const since = text.trim();
-	if (!isIsoTime(since)) {
-		throw new WatchFailure(`${path} holds no start of a deletion; remove it, and a deletion still seen rings again`);
+	const [since = "", tip, ...rest] = text.trim().split(" ");
+	if (rest.length > 0 || !isIsoTime(since) || (tip !== undefined && !OID.test(tip))) {
+		throw new WatchFailure(
+			`${path} holds no start and tip of a deletion; remove it, and a deletion still seen rings again`,
+		);
 	}
-	return since;
+	return { since, tip };
 }
 
-/** A deletion of `main` first seen in this run: its start, kept until a run sees `main` again. */
-async function startDeletion(copy: Copy, now: Date): Promise<string> {
+/**
+ * A deletion of `main` first seen in this run: its start, and the tip held at it, which the line names though the held
+ * tip follows a `main` made again before the line was sent (D-146 (4), R-118 Decision 2).
+ */
+async function startDeletion(copy: Copy, tip: string, now: Date): Promise<string> {
 	const since = now.toISOString();
-	await writeState(copy.deleted, `${since}\n`);
+	await writeState(copy.deleted, `${since} ${tip}\n`);
 	return since;
 }
 

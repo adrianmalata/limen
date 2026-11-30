@@ -270,7 +270,11 @@ async function alertRun(input: AlertsInput, said: string[], secret: Secret): Pro
 	}
 	const registered = scan.roots.map((root) => basename(root));
 	const now = input.now();
-	const watch = await watchMain({ credentials, state: folder, path: input.env.PATH, run: input.run, now, registered });
+	// The watch keeps a deletion's or a run of failures' state until this record holds its line (D-146 (4)), and asks
+	// it by `mainAlert`'s key, the one rule for the key of a `main` event (T-25 (1)).
+	const sent = (event: MainEvent) => sender.known.has(mainAlert(event).key);
+	const path = input.env.PATH;
+	const watch = await watchMain({ credentials, state: folder, path, run: input.run, now, registered, sent });
 	said.push(...watch.said);
 	problems.push(...watch.problems);
 	await sendMainEvents(sender, scan.projects === 0 ? state : undefined, watch.events);

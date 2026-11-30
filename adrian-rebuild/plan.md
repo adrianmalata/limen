@@ -250,7 +250,9 @@ ticket naprawczy dla workspace z kilkoma repozytoriami; przekazanie do limen-reb
 limen-rebuild-56: R-117 zrobiony (przełącznik przepisujący referencje, recenzja w trzech rundach na effort high,
 drugi ticket pomiaru D-161 (c); AC-6 poprawione w Decision 2); fakty do R-048 ze źródeł bridge'a: w trybie izolowanym
 ścieżkę Claude Code daje tylko `claude-bridge.json` w katalogu agenta Pi; D-162: ticket R-123 (prune workspace czyta
-niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 na życzenie Adriana. -->
+niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 na życzenie Adriana.
+Noc 30.11/1.12: R-118 zrobiony (strażnik `main` trzyma odrzuconą wysyłkę `deleted` i `unwatched`, recenzja PASS w
+jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu. -->
 
 
 
@@ -2368,7 +2370,7 @@ Columns:
 | R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | done |
 | R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | done |
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | done |
-| R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
+| R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | done |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | ready |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
@@ -7867,3 +7869,14 @@ claude 739066 (claude --remote-control Limen rebuild 55 …)` and exited 0; cont
   (none of the files it cites changed since `c76f913`), with the main session's settled choice in `## Decisions`;
   `check.mjs` checks its criteria against the allow-list. The night's queue: R-118, R-121, R-123, each `night`, S and
   independent of the others.
+
+Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:34, from `6e7f65a`, the tree clean):
+- R-118 `active` at `6e7f65a` (protocol step 2): `git diff --stat 8b4a2b3 HEAD` over its cited files is empty, so its
+  facts' places hold; AC-3's `git grep` finds nothing at `HEAD`, as expected.
+- R-118 `done` (delegated): no `BLOCKED`; `compare --git` exit 0; the main session's gate exit 0, 1642/1642 (367.9 s),
+  `fails-before.mjs` exit 0 (four new tests fail at `HEAD`). Review round 1 at effort `high` (D-161 (c), ticket 3 of 5:
+  21 tool calls, 120 s, 59,581 tokens) PASS with three notes, no blocking finding: note 2 (a README sentence too broad)
+  fixed by the main session (D-053 (2)); note 1 (a second deletion, or run of failures, right after a late send is not
+  sent) stays as `outcome.md` → Open point 1 (D-092), with Q-122 in `.night/questions.md` (recommended: an S fix ticket
+  R-124); note 3 (Deviation 3) kept with its reason (`review.md`). The implementer ran `npm run check` once against
+  D-161 (a) (its Deviation 5; the output was cut, so no failing test is known, D-130); the main session's gate counts.
