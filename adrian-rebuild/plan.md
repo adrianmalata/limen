@@ -8008,3 +8008,28 @@ Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:3
   `.night/questions.md` are marked resolved, through `sed` (the guard treats any write of that file as a question).
 - Ready for a night: R-124 only (one branch). The next acts by day are those of the list above (R-057 and R-059's
   questions, R-048's `ticket.md`, D-163's `Tools:` commit), each by protocol step 1.
+
+Handover of 2026-12-01 (D-167, at 40 % context, after the commit of D-168 and D-169 (`6980dde`), with the tree clean
+and pushed and no night running; Adrian: "zgodnie z rekomendacjami, wprowadź zmiany i działaj dalej"):
+`limen-rebuild-56` starts `limen-rebuild-57` with `node adrian-rebuild/tools/handover.mjs start 57` and ends its turn.
+The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only,
+   and every decision in D-163's form (the recommendation chosen after weighing every option's pros and cons; why,
+   consequences, and the pros and cons of each option, never invented; also the project memory).
+2. R-124 (`ready`, S, delegated) by protocol steps 2–7, by day; its review at effort `high` is ticket 1 of D-169's five.
+3. D-163's `Tools:` commit, which needs no decision of Adrian's: a spec in `evidence/decision-form/` (the form check
+   of a new `.night/questions.md` entry in `decision-guard.mjs`: a recommendation line that names the weighing, and a
+   `Pros:` and a `Cons:` line per option, `none` with a reason allowed; and a `Stop` hook over the assistant text of the
+   current turn that, when it holds a decision question, marked by a line `Pełna odpowiedź:`, requires the same in
+   Polish, `Zalety:` and `Wady:` per option, and a recommendation line naming `po zważeniu zalet i wad`), delegated
+   with tests, reviewed, committed; then the `Stop` hook's JSON for Adrian to paste into
+   `.claude/settings.local.json`. Its own choices (the loop guard of a `Stop` hook that keeps blocking, the marker)
+   go into the spec's `## Decisions` with reasons.
+4. With Adrian present: the questions of R-048 (where the launcher takes the root-owned agent folder's path; what a job
+   does on the seat before R-049 has made it), R-057 and R-059 (`evidence/inventories/R-057.md` §11 and
+   `R-059.md` §10, brought down to the decisions that are Adrian's), in D-163's form; then their `ticket.md` files.
+5. A night only on Adrian's yes with its end time (D-024); before the start, the runner's tests, the pushed SHA, a clean
+   tree and a new `claude -p` session listing both subagent definitions.
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-58`.
