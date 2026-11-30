@@ -2312,9 +2312,9 @@ Columns:
 | R-112 | The wake hook's tests stop the hook before they remove its folder | 4 | A-092, D-133, D-136, E-22 | R-043 | S | delegated | night | — | — | — | done |
 | R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | done |
 | R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | done |
-| R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | planned |
-| R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | planned |
-| R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | ready |
+| R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
+| R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | planned |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
@@ -7683,3 +7683,8 @@ claude 269181 (claude --remote-control Limen rebuild 53 …)` and exited 0; cont
 - Adrian asked whether a night can run tonight: not before R-115 is committed and some tickets are `ready` (none was).
   The main session drafted R-116, R-117 and R-118's `ticket.md` while the implementer ran (outside the tree); next they
   go into the repository as `ready`, each criterion checked at `HEAD` and against the allow-list (D-054 (1)).
+- R-116, R-117 and R-118 `ready` (D-054 (1)): their `ticket.md` files are written at `8b4a2b3` from D-146 (1), (3) and
+  (4), each with the main session's settled choices in `## Decisions`; `check.mjs` checks every criterion against the
+  allow-list (3 `ready`, 0 errors), and their grep criteria run at `HEAD` as expected (each is made true by its ticket).
+  The three have no dependency, so a night has three independent branches. Next: R-119 and R-121's `ticket.md` (by
+  day), then R-048–R-060 and R-122 by protocol step 1.
