@@ -246,7 +246,10 @@ limen-rebuild-55: D-160 (od a0.5.0 pomiary osobno od wdrożenia jako usługi roo
 engine przed oknem, kontrole seata jednym skryptem na blok) i D-161 (tydzień 23.11: ok. 54 USD i 5 % limitu
 tygodniowego na ticket; implementer bez pełnej bramki, inwentarz tylko dla L, pomiar effort high recenzenta na pięciu
 ticketach); R-119 zrobiony (recenzja PASS w jednej rundzie, pierwsza na effort high); R-121 gotowy na noc; pytanie o
-ticket naprawczy dla workspace z kilkoma repozytoriami; przekazanie do limen-rebuild-56. -->
+ticket naprawczy dla workspace z kilkoma repozytoriami; przekazanie do limen-rebuild-56.
+limen-rebuild-56: R-117 zrobiony (przełącznik przepisujący referencje, recenzja w trzech rundach na effort high,
+drugi ticket pomiaru D-161 (c); AC-6 poprawione w Decision 2); fakty do R-048 ze źródeł bridge'a: w trybie izolowanym
+ścieżkę Claude Code daje tylko `claude-bridge.json` w katalogu agenta Pi; noc do 8:30 na życzenie Adriana. -->
 
 
 
@@ -2355,7 +2358,7 @@ Columns:
 | R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | done |
 | R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | done |
 | R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | done |
-| R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
+| R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | done |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | ready |
@@ -7819,3 +7822,33 @@ adrian-rebuild/tools/handover.mjs start 56` and ends its turn. Adrian is at the 
    subagent definitions. A night run's main session reads D-161 from `## Agents` as a day session does.
 5. A pause between tickets when Adrian asks for one means the tree clean and pushed and no subagent running.
 The handover after it is `limen-rebuild-57`.
+
+`limen-rebuild-56` (2026-11-30, by day, Adrian at the terminal): the takeover push was skipped as redundant, the
+terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-55` and `handover: stopped
+claude 739066 (claude --remote-control Limen rebuild 55 …)` and exited 0; context 8 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `c76f913`, the tree clean.
+- R-117 `done` (delegated): `git diff --stat 8b4a2b3 HEAD` over its cited files is empty, so its facts' places hold; a
+  `rebuild-implementer` run ended `DONE` (no `BLOCKED`), `compare --git` exit 0. AC-6 as written could not exit 0:
+  without paths `fails-before.mjs` copies the new helper `test/references.ts` too, so the changed tests pass at `HEAD`;
+  the main session amended AC-6 to name `test/references.test.ts` (`ticket.md` → Decision 2, an error of the ticket, as
+  D-025 treated R-001's AC-6). The main session's gate exit 0, 1637/1637 (366.4 s), `fails-before.mjs …
+  test/references.test.ts` exit 0. Review at effort `high` (D-161 (c), ticket 2 of 5): round 1 `FAIL` on one blocking
+  finding, the main session's own missing paste of AC-6's run into `outcome.md` (fixed); round 2 `PASS` with a note on
+  `git status` for a new reference (fixed in a comment and `CONTRIBUTING.md`); round 3 `PASS` with a note on a
+  154-character comment line, left as `outcome.md` → Open point 3 (D-092). The gate ran again on the final tree: exit
+  0, 1637/1637 (369.1 s).
+- A permission refusal: `mkdir -p adrian-rebuild/input/vendor/pi-claude-bridge` was denied (the deny rule
+  `Edit(./adrian-rebuild/input/**)`), so the bridge's sources were not extracted; the main session read single files of
+  the tarball to stdout with `tar -xzOf` instead, writing nothing.
+- R-048's facts (gathered for its `ticket.md`, not yet written): in isolated mode the bridge takes the Claude Code path
+  only from `claude-bridge.json` in Pi's agent directory (`bridge@5.0.3/src/config.ts#L322-L328`; the directory is
+  `PI_CODING_AGENT_DIR`, else `~/.pi/agent`, `src/package-config.ts#L54-L64`), with no environment variable for the
+  path, and with none configured it runs the SDK's bundled binary (`src/claude-executable.ts#L22-L30`). So D-005's and
+  E-15's "the launcher passes the path from a location the agents' account cannot write" needs Pi's agent directory of
+  a job in such a location, and Pi 1.5.1 writes there at start when `auth.json` is missing
+  (`pi-coding-agent@1.5.1/dist/core/auth-storage.js#L31-L42`), on a settings change, a migration of old files and a
+  crash. Code places at `c76f913`: `src/runtime/engine.ts` lines 104-109 (`--approve`, and `--auto-approve` behind `toolYolo`,
+  false), line 168 (`BRIDGE_ISOLATED`), `src/config.ts` line 323 (`TMPDIR` passed from the spawner), the R-110 and M-01 notes
+  of `## Tickets`. Where a job's agent directory lives is a question for R-048's `ticket.md`, with R-049 (root-owned
+  installs) beside it.
+- Adrian: a night run tonight until 08:30.

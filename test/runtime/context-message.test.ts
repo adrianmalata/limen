@@ -14,9 +14,13 @@ import { MODULES } from "../../src/project/modules.ts";
 import { type ContextAudience, changedSince, contextMessage } from "../../src/runtime/context-message.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
+import { matchReference } from "../references.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
-/** The reference files, one per role: a later ticket that changes a part's text changes its reference too (A-051). */
+/**
+ * The reference files, one per role: a later ticket that changes a part's text rewrites them with `node --test
+ * test/rewrite-references.ts` (A-051).
+ */
 const REFERENCES = fileURLToPath(new URL("./context-message", import.meta.url));
 /** The project files that `limen init` writes from the package and that a message reads (src/project/setup.ts). */
 const INIT_COPIES = [
@@ -85,18 +89,11 @@ async function packageText(path: string): Promise<string> {
 }
 
 for (const { name, reference, role } of ROLES) {
-	// A missing reference is written from the module's output and the test fails, so a new or regenerated reference is
-	// read before it is committed: delete a reference and run this file to write it again.
+	// After a text change of a part, `node --test test/rewrite-references.ts` rewrites every reference from the module's
+	// output, and `git diff` shows the new text before it is committed (test/references.ts).
 	test(`A-051: the context message of the ${name} for a project as limen init leaves it is its reference file, ${reference}`, async (t) => {
 		const root = await initProject(t);
-		const message = contextMessage(root, audience(root, role));
-		const path = join(REFERENCES, reference);
-		if (!existsSync(path)) {
-			await mkdir(REFERENCES, { recursive: true });
-			await writeFile(path, message);
-			assert.fail(`wrote the missing reference ${path}; read it, then run the test again`);
-		}
-		assert.equal(message, await readFile(path, "utf8"));
+		await matchReference(join(REFERENCES, reference), contextMessage(root, audience(root, role)));
 	});
 }
 
@@ -151,13 +148,7 @@ test("A-040: with the picture module on, the worker's, keeper's and coordinator'
 test("A-051: the worker's context message with the picture module on is its reference file, worker-picture.md", async (t) => {
 	const root = await initProject(t);
 	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
-	const message = contextMessage(root, audience(root, "worker"));
-	const path = join(REFERENCES, "worker-picture.md");
-	if (!existsSync(path)) {
-		await writeFile(path, message);
-		assert.fail(`wrote the missing reference ${path}; read it, then run the test again`);
-	}
-	assert.equal(message, await readFile(path, "utf8"));
+	await matchReference(join(REFERENCES, "worker-picture.md"), contextMessage(root, audience(root, "worker")));
 });
 
 // E-14: until the seat shows how Claude Code takes a leading slash, the message never starts with one. T-18 names the

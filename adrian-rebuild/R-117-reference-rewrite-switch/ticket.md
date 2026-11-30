@@ -1,7 +1,7 @@
 <!-- PL: Ticket R-117 (A-051, D-146 (3)): pliki referencyjne wiadomości kontekstu (`test/runtime/context-message/`)
 dziś odtwarza się tylko przez ich usunięcie, a `rm` jest sesjom zabronione, więc R-114 poprawiał je ręcznie. Jeden
 pomocnik testów porównuje wynik z referencją, a uruchomiony przez jeden dozwolony `node --test` na pliku poza globem
-bramki przepisuje wszystkie referencje. Stan: napisany 30.11 przy `8b4a2b3`, do realizacji przez `rebuild-implementer`. -->
+bramki przepisuje wszystkie referencje. Stan: napisany 30.11 przy `8b4a2b3`, zrealizowany 30.11 (AC-6 poprawione w Decision 2). -->
 
 # R-117 The context message's reference tests rewrite their files under a test-only switch
 
@@ -61,8 +61,8 @@ Facts at `8b4a2b3`:
 - AC-4: `node --test test/rewrite-references.ts` → exit 0.
 - AC-5: `git diff --exit-code -- test/runtime/context-message` → exit 0 (after AC-4: the rewrite reproduces every
   reference).
-- AC-6: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-117.fails` → exit 0, its run
-  in `outcome.md` → `## Fails before`.
+- AC-6: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-117.fails
+  test/references.test.ts` → exit 0, its run in `outcome.md` → `## Fails before` (Decision 2).
 - AC-7: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-117.gate` → exit 0.
 - AC-8: `npx biome check --error-on-warnings .` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0.
 - AC-9 (judgment): every reference and golden of facts 1 and 2 goes through `matchReference`; nothing but
@@ -86,3 +86,10 @@ None: no format on disk and no CLI changes.
 Settled when the ticket was written (2026-11-30, by day; the main session's reading of D-146 (3), not a night default):
 1. The switch is a flag of the helper module set by an entry file outside the gate's glob, because `## Commands`
    allows neither an environment assignment before a command nor a test-name filter, and only `node --test <file>`.
+
+2026-11-30, by day (`limen-rebuild-56`; an error of the ticket, as D-025 treated R-001's AC-6):
+2. AC-6 names the new test file. Without paths, `fails-before.mjs` copies every new or changed file under `test/` over
+   `HEAD` (`adrian-rebuild/tools/fails-before.mjs:49`, `:66`, `:112`), the new helper `test/references.ts` included, so
+   the changed tests pass there and the tool exits 1, while the two changed test files only move their comparison into
+   the helper and keep their behaviour. With the path, the one test of the new mechanism runs at `HEAD` without its
+   module and fails (the implementer's `outcome.md` → Open points 1; the form R-002's `## Fails before` used).

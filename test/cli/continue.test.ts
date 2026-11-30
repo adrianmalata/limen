@@ -33,6 +33,7 @@ import {
 	waitJob,
 	writeRecord,
 } from "../plant.ts";
+import { matchReference } from "../references.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** A job id that names no job: a usage error comes before any record is read. */
@@ -242,9 +243,9 @@ const changeStyleguide = (p: Plant) =>
 	appendFile(join(p.root, ".agents/limen/styleguide.md"), "\nA rule added after the parent ended.\n");
 
 for (const { name, reference, modules, parent } of CONTINUED) {
-	// A golden that is missing is written from the call and the test fails, so a new or regenerated golden is read
-	// before it is committed: delete it and run this file to write it again. The parent's turn between the message and
-	// the prompt, whose task differs by role, and the turn cue are left out (R-110 Decision 20).
+	// After a text change of a part, `node --test test/rewrite-references.ts` rewrites every golden from the call, and
+	// `git diff` shows the new text before it is committed (test/references.ts). The parent's turn between the message
+	// and the prompt, whose task differs by role, and the turn cue are left out (R-110 Decision 20).
 	test(`A-051: a ${name}'s continuation after a styleguide change opens its first model call with the ${name}'s message, then the task and one notice, ${reference}-continuation.md`, async (t) => {
 		const view = await continuedView(t, modules, parent, changeStyleguide);
 		const context = readFileSync(join(REFERENCES, `${reference}.md`), "utf8");
@@ -253,13 +254,7 @@ for (const { name, reference, modules, parent } of CONTINUED) {
 			{ path: view?.path, first: view?.messages[0]?.text, held: heldCount(view, context), prompt },
 			{ path: "rebuild", first: [context], held: 1, prompt: `${NEXT}\n\n${STYLE_NOTICE}` },
 		);
-		const golden = `${recordText(view, 0)}\n\n${prompt}`;
-		const path = join(REFERENCES, `${reference}-continuation.md`);
-		if (!existsSync(path)) {
-			await writeFile(path, golden);
-			assert.fail(`wrote the missing golden ${path}; read it, then run the test again`);
-		}
-		assert.equal(golden, readFileSync(path, "utf8"));
+		await matchReference(join(REFERENCES, `${reference}-continuation.md`), `${recordText(view, 0)}\n\n${prompt}`);
 	});
 }
 

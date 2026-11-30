@@ -5,7 +5,7 @@ R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-0
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046, R-114, R-120, R-115, R-116, R-119. -->
+R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117. -->
 
 # Changes
 
@@ -657,3 +657,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; on the seat, the first daily prune after the deployment moves a recorded folder already stuck in a worktree root, `outcome.md` → Unmeasured)
 - Commit: R-119
 - Rollback: git revert $(git log --format=%H --grep='^R-119:' adrian-rebuild --)
+
+## 2026-11-30 R-117 The context message's reference tests rewrite their files under a test-only switch
+- What: `test/references.ts` (new: `matchReference`, the one comparison of a reference file, and `rewriteReferences`, its switch); `test/rewrite-references.ts` (new, outside the gate's glob: `node --test test/rewrite-references.ts` rewrites every reference and continuation golden of `test/runtime/context-message/`); `test/runtime/context-message.test.ts` and `test/cli/continue.test.ts` compare through it; `test/references.test.ts` (new); `CONTRIBUTING.md`
+- Why: A-051, D-146 (3) (R-046 Open point 10)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-117.gate` → exit 0 (1637/1637); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-117.fails test/references.test.ts` → exit 0; `node --test test/rewrite-references.ts` → exit 0 and `git diff --exit-code -- test/runtime/context-message` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-117
+- Rollback: git revert $(git log --format=%H --grep='^R-117:' adrian-rebuild --)
