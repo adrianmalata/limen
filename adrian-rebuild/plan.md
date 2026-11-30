@@ -253,7 +253,8 @@ drugi ticket pomiaru D-161 (c); AC-6 poprawione w Decision 2); fakty do R-048 ze
 niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 na życzenie Adriana.
 Noc 30.11/1.12: R-118 zrobiony (strażnik `main` trzyma odrzuconą wysyłkę `deleted` i `unwatched`, recenzja PASS w
 jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu; R-121 zrobiony
-(Bash koordynatora najwyżej 120 s poza jednym poleceniem `limen`, recenzja PASS w dwóch rundach z poprawką F1). -->
+(Bash koordynatora najwyżej 120 s poza jednym poleceniem `limen`, recenzja PASS w dwóch rundach z poprawką F1); R-123
+zrobiony (prune workspace czyta niezarejestrowane foldery wszystkich repozytoriów, recenzja PASS w jednej rundzie). -->
 
 
 
@@ -2388,7 +2389,7 @@ Columns:
 | R-059 | Seat code is typed, linted and tested in `seat/`; one usage poller | 5 | A-047, A-016, A-067 | R-020, R-034 | M | delegated | night | yes | pi, systemd | 5.5, 5.18 | planned |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
-| R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | ready |
+| R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -7892,3 +7893,10 @@ Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:3
   predating the ticket → `outcome.md` → Open point 3 (D-092); the unlisted `pi-api` test is Deviation 2. Reviewer cost:
   round 1 23 tool calls, 130 s, 61,580 tokens; round 2 18, 108 s, 63,628. The round-1 implementer also ran
   `fails-before.mjs`, a main-session tool (`## Commands`); the main session's runs count.
+- R-123 `active` at `a7a2e73` (protocol step 2): `git diff --stat fde147b HEAD` over its cited files is empty, so its
+  facts' places hold; it has no grep criterion.
+- R-123 `done` (delegated): no `BLOCKED`; `compare --git` exit 0; the main session's gate exit 0, 1654/1654 (392.8 s),
+  `fails-before.mjs … test/runtime/pruning.test.ts` exit 0 (the new test fails at `HEAD` with `GIT_FAILED`). Review
+  round 1 at effort `high` (D-161 (c), ticket 5 of 5: 12 tool calls, 66 s, 45,438 tokens) PASS with two notes, no
+  blocking finding, both already named by the ticket's `## Risk` and `outcome.md` → Open point 2 (a failing `git
+  worktree list` of any repository now ends the prune before the first pass), so no change (`review.md`).

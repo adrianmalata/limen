@@ -17,7 +17,18 @@ import { LimenError } from "../../src/outcome.ts";
 import { worktreeChanges } from "../../src/project/git.ts";
 import { pruneFinishedWorktrees, pruneLine } from "../../src/runtime/pruning.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, jobDir, jobRecord, nestedJob, type Plant, plant, spawnJob, waitJob, writeRecord } from "../plant.ts";
+import {
+	git,
+	jobDir,
+	jobRecord,
+	nestedJob,
+	type Plant,
+	plant,
+	repository,
+	spawnJob,
+	waitJob,
+	writeRecord,
+} from "../plant.ts";
 
 /** A fresh plant, removed after the test. */
 async function fresh(t: TestContext): Promise<Plant> {
@@ -228,9 +239,9 @@ test("prune moves a clean clone in the worktree root that Git does not register,
 	});
 });
 
-/** Writes into `folder` a `.git` file that names a gitdir of the plant `p` that is gone. */
-async function staleGitFile(p: Plant, folder: string): Promise<void> {
-	await writeFile(join(folder, ".git"), `gitdir: ${join(p.root, ".git", "worktrees", "gone")}\n`);
+/** Writes into `folder` a `.git` file that names a gitdir of the repository at `repo` that is gone. */
+async function staleGitFile(repo: string, folder: string): Promise<void> {
+	await writeFile(join(folder, ".git"), `gitdir: ${join(repo, ".git", "worktrees", "gone")}\n`);
 }
 
 /**
@@ -269,7 +280,7 @@ test("prune moves a folder of the worktree root whose .git names a gitdir that i
 	const p = await fresh(t);
 	const stale = join(worktreeRoot(p), "stale\tfolder");
 	await mkdir(stale, { recursive: true });
-	await staleGitFile(p, stale);
+	await staleGitFile(p.root, stale);
 	await writeFile(join(stale, "notes.txt"), "a note that no branch holds\n");
 	const before = tree(stale);
 	const words = statusFailure(stale);
@@ -300,7 +311,7 @@ test("a registered worktree whose .git names a gitdir that is gone fails the pru
 	const p = await fresh(t);
 	const worktree = join(worktreeRoot(p), "broken");
 	git(p.root, "worktree", "add", "-q", "--detach", worktree);
-	await staleGitFile(p, worktree);
+	await staleGitFile(p.root, worktree);
 	await writeFile(join(worktree, "notes.txt"), "a note that no branch holds\n");
 	const before = tree(worktree);
 	await assert.rejects(
@@ -319,7 +330,7 @@ async function recordedStaleFolder(p: Plant, branch: string | null = null) {
 	const id = "2026-11-30-recorded-1a2b3c4d";
 	const folder = join(worktreeRoot(p), "recorded");
 	await mkdir(folder, { recursive: true });
-	await staleGitFile(p, folder);
+	await staleGitFile(p.root, folder);
 	await writeFile(join(folder, "notes.txt"), "a note that no branch holds\n");
 	await writeRecord(jobDir(p, id), { state: "done", startedAt: "2026-11-30T00:00:00.000Z", worktree: folder, branch });
 	return { id, folder };
@@ -384,6 +395,37 @@ test("the unlanded work of a finished job whose recorded folder's .git names a g
 		},
 	);
 	assert.deepEqual(read, failure === undefined ? [] : `GIT_FAILED: ${failure}`);
+});
+
+// D-162, A-093 (z. 29; R-119 Open point 1): in a workspace every repository's pass reads the unlanded work of all the
+// project's jobs, but before R-123 it took as no checkout only its own repository's unregistered folders, so the pass of
+// `a` threw GIT_FAILED for `b`'s recorded folder and the daily prune moved nothing. The passes follow the sorted job
+// folders, so the names of the two jobs make the pass of `a` run first.
+test("in a workspace, prune moves a folder of one repository's worktree root that a finished job's record names and whose .git names a gitdir that is gone, also when another repository's pass runs first", async (t) => {
+	const p = await fresh(t);
+	const workspace = join(p.parent, "workspace");
+	const jobs = join(workspace, ".limen", "jobs");
+	await repository(join(workspace, "a"));
+	await repository(join(workspace, "b"));
+	const startedAt = "2026-11-30T00:00:00.000Z";
+	await writeRecord(join(jobs, "2026-11-30-first-1a2b3c4d"), { state: "done", startedAt, repo: "a" });
+	const folder = join(workspace, ".b-limen-worktrees", "recorded");
+	await mkdir(folder, { recursive: true });
+	await staleGitFile(join(workspace, "b"), folder);
+	await writeFile(join(folder, "notes.txt"), "a note that no branch holds\n");
+	await writeRecord(join(jobs, "2026-11-30-second-5e6f7a8b"), {
+		state: "done",
+		startedAt,
+		repo: "b",
+		worktree: folder,
+	});
+	const before = tree(folder);
+	const { removed } = await pruneFinishedWorktrees(workspace);
+	const [to = ""] = removed.map((removal) => removal.to ?? "");
+	assert.deepEqual(
+		{ left: existsSync(folder), into: dirname(to), archived: tree(to), paths: removed.map(({ path }) => path) },
+		{ left: false, into: join(workspace, ".limen", "archive", "unregistered"), archived: before, paths: [folder] },
+	);
 });
 
 // R-104, R-101 open point 6: prune waited up to 60 s for a folder's own lock while it held the jobs lock, which every

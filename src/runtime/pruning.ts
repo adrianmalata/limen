@@ -124,14 +124,17 @@ function registeredBelow(path: string, registered: Iterable<string>): string | u
  * The daily prune of the project at `root` (D-097 (4)): moves into the job archive what no job keeps and Git does not
  * hold (`archiveUnstarted`), then removes the clean worktrees of each of its repositories that no job keeps, moving
  * every folder of the worktree root that Git does not register into the project's archive, its `.git` with it when it
- * holds one (D-107 (4)). Returns what it removed or moved, the worktrees it kept, and the job folders it kept because
- * another process held a lock their move needs.
+ * holds one (D-107 (4)). Before the first pass it lists the folders that Git does not register in the worktree root of
+ * every repository (`projectUnregistered`), since each pass reads the unlanded work of every job of the project, which
+ * a job of a repository whose pass comes later can hold (D-162). Returns what it removed or moved, the worktrees it
+ * kept, and the job folders it kept because another process held a lock their move needs.
  */
 export async function pruneFinishedWorktrees(root: string): Promise<PruneResult> {
 	const { repositories, removals, owners, held } = await archiveUnstarted(root, `${root}/.limen/jobs`);
+	const unregistered = await projectUnregistered(repositories);
 	const kept: PruneKept[] = [];
 	for (const repository of repositories) {
-		const pruned = await pruneRepositoryWorktrees(repository, root, owners);
+		const pruned = await pruneRepositoryWorktrees(repository, root, owners, unregistered);
 		removals.push(...pruned.removed);
 		kept.push(...pruned.kept);
 	}
@@ -468,19 +471,22 @@ function publicationLeft(record: JobRecord | undefined, changed: number): boolea
  * Removes the worktrees and leftover folders in the repository's Limen worktree root that no job keeps. It lists them
  * first and reads the job records second, under the worktree lock: a job publishes its record before Git makes its
  * worktree, and a job that reuses a worktree publishes under the same lock. A removal is one rename out of reach there;
- * the slow delete runs after the lock.
+ * the slow delete runs after the lock. The read of the unlanded work takes as no checkout the folders Git does not
+ * register that this listing finds or that the listing of every repository before the first pass found
+ * (`unregistered`, D-162); the pass decides only over this listing's candidates.
  */
 async function pruneRepositoryWorktrees(
 	repository: string,
 	root: string,
 	removedOwners: PruneOwners,
+	unregistered: ReadonlySet<string>,
 ): Promise<PassResult> {
 	const jobsRoot = `${root}/.limen/jobs`;
 	const worktreeRoot = await resolved(worktreeRootOf(repository));
 	const listed = await removalCandidates(repository, worktreeRoot);
 	const result = await worktreeLock(jobsRoot, async () => {
 		const { kept, owners } = await worktreeClaims(jobsRoot);
-		const unlanded = await unlandedWorktrees(root, listed.candidates);
+		const unlanded = await unlandedWorktrees(root, new Set([...unregistered, ...unregisteredIn(listed.candidates)]));
 		const pass: PrunePass = { ...listed, root, repository, kept, owners, removedOwners, unlanded };
 		const decided = await prunePass(pass);
 		// Git forgets the moved worktrees before a job can claim their paths again.
@@ -638,13 +644,14 @@ function within(path: string, folders: Iterable<string>): boolean {
 }
 /**
  * The worktree of each finished job of the project whose unlanded work nothing resolved, with the job's id. A job's
- * worktree that is a candidate of this pass (`candidates`) that Git does not register, and whose status Git cannot
- * read, holds no checkout here (`unregisteredChanges`), so the map does not keep it and `prunePass` moves it whole, as
- * it moves one that no record names; the commits of the job's branch still count as its work (D-146 (6), D-139).
+ * worktree that is a folder Git does not register in the worktree root of any repository of the project
+ * (`unregistered`), and whose status Git cannot read, holds no checkout here (`unregisteredChanges`), so the map does
+ * not keep it and the pass of its repository moves it whole, as it moves one that no record names; the commits of the
+ * job's branch still count as its work (D-146 (6), D-139, D-162).
  */
-async function unlandedWorktrees(root: string, candidates: ReadonlyMap<string, boolean>): Promise<Map<string, string>> {
+async function unlandedWorktrees(root: string, unregistered: ReadonlySet<string>): Promise<Map<string, string>> {
 	const unlanded = new Map<string, string>();
-	for (const work of await unlandedWork(root, undefined, unregisteredChanges(candidates))) {
+	for (const work of await unlandedWork(root, undefined, unregisteredChanges(unregistered))) {
 		if (work.worktree) {
 			unlanded.set(await resolved(work.worktree), work.id);
 		}
@@ -653,12 +660,12 @@ async function unlandedWorktrees(root: string, candidates: ReadonlyMap<string, b
 }
 /**
  * The prune's read of a job's worktree for its unlanded work (`worktreeChanges`), in which a `GIT_FAILED` for a
- * worktree whose real path is one of `candidates` that Git does not register reads as no checkout: the one case that
- * `candidateChanges` returns instead of throwing (D-146 (6), D-139). Every other error is thrown as `worktreeChanges`
- * throws it, so a registered worktree whose status fails still ends the prune; every other reader of the unlanded work
- * keeps `worktreeChanges` (A-001).
+ * worktree whose real path is one of `unregistered`, the folders Git does not register in the worktree root of any
+ * repository of the project, reads as no checkout: the one case that `candidateChanges` returns instead of throwing
+ * (D-146 (6), D-139, D-162). Every other error is thrown as `worktreeChanges` throws it, so a registered worktree whose
+ * status fails still ends the prune; every other reader of the unlanded work keeps `worktreeChanges` (A-001).
  */
-function unregisteredChanges(candidates: ReadonlyMap<string, boolean>): ChangesReader {
+function unregisteredChanges(unregistered: ReadonlySet<string>): ChangesReader {
 	return (worktree, job) => {
 		try {
 			return worktreeChanges(worktree, job);
@@ -668,12 +675,31 @@ function unregisteredChanges(candidates: ReadonlyMap<string, boolean>): ChangesR
 			}
 			// The key `resolved` gives a candidate: its real path, or the path itself once nothing is there.
 			const path = existsSync(worktree) ? realpathSync(worktree) : resolve(worktree);
-			if (candidates.get(path) === false) {
+			if (unregistered.has(path)) {
 				return undefined;
 			}
 			throw error;
 		}
 	};
+}
+/**
+ * The folders Git does not register in the worktree root of each of `repositories`, by real path, listed as each pass
+ * lists its candidates (`removalCandidates`) before the first pass, so a pass's read of the unlanded work takes as no
+ * checkout the folder of a repository whose pass comes later (D-162).
+ */
+async function projectUnregistered(repositories: Iterable<string>): Promise<ReadonlySet<string>> {
+	const folders = new Set<string>();
+	for (const repository of repositories) {
+		const listed = await removalCandidates(repository, await resolved(worktreeRootOf(repository)));
+		for (const path of unregisteredIn(listed.candidates)) {
+			folders.add(path);
+		}
+	}
+	return folders;
+}
+/** The candidates of one listing (`removalCandidates`) that Git does not register. */
+function unregisteredIn(candidates: ReadonlyMap<string, boolean>): string[] {
+	return [...candidates].flatMap(([path, registered]) => (registered ? [] : [path]));
 }
 /** The folder beside `repository` that Limen makes its job worktrees in. */
 function worktreeRootOf(repository: string): string {
