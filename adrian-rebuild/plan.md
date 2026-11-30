@@ -255,7 +255,10 @@ Noc 30.11/1.12: R-118 zrobiony (strażnik `main` trzyma odrzuconą wysyłkę `de
 jednej rundzie, trzeci ticket pomiaru D-161 (c)); Q-122 o tickecie naprawczym dla okna jednego przebiegu; R-121 zrobiony
 (Bash koordynatora najwyżej 120 s poza jednym poleceniem `limen`, recenzja PASS w dwóch rundach z poprawką F1); R-123
 zrobiony (prune workspace czyta niezarejestrowane foldery wszystkich repozytoriów, recenzja PASS w jednej rundzie);
-pomiar D-161 (c) zakończony, decyzja o effort recenzenta w Q-123; noc skończona z powodem no-ticket. -->
+pomiar D-161 (c) zakończony, decyzja o effort recenzenta w Q-123; noc skończona z powodem no-ticket.
+Po nocy: D-163 (każda decyzja z zaletami i wadami każdej opcji, sprawdzana hookiem), D-164–D-166 (decyzje do R-057,
+R-059 i R-048), D-167 (przekazanie sesji od 40 % kontekstu, przy 50 % w najbliższym bezpiecznym punkcie); inwentarze
+R-057 i R-059 mają 31 otwartych punktów, więc runner nie ruszył ponownie. -->
 
 
 
@@ -1924,6 +1927,44 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `delegated`, `night`): the reader takes the unregistered folders of every repository of the project, listed before
   the first pass; each pass still decides only over its own candidates. Check: `## Tickets` row R-123;
   `R-123-workspace-prune-every-repository/ticket.md`.
+- 2026-11-30 D-163 (Adrian: "wszystko zgodnie z rekomendacjami", option A; his rule of the same evening): every decision
+  put to Adrian names the recommendation as chosen after weighing the pros and cons of every option, and gives why to
+  choose it, its consequences, its pros and cons (obligatory whenever they exist, never invented) and the pros and cons
+  of each alternative. Enforced in code where code can see it: (1) `tools/decision-guard.mjs` checks a new entry of
+  `.night/questions.md` for the weighing line of its recommendation and a `Pros:` and `Cons:` line per option (`none`
+  with a reason allowed); (2) a new `Stop` hook reads the assistant text of the current turn and, when it holds a
+  decision question (a fixed marker), requires the same in Polish (`Zalety:`, `Wady:`), blocking the end of the turn
+  until the message is fixed. The
+  hooks check the form, not the truth of the pros and cons, as D-083's guard proves searching, not use. A `Tools:`
+  commit with tests, by day; Adrian registers the `Stop` hook in `.claude/settings.local.json` (the sessions may not
+  write `.claude/**`). Also in the project memory. Check: `git log --grep='^Tools:'`; `tools/test-decision-guard.mjs`.
+- 2026-11-30 D-164 (Adrian: "wszystko zgodnie z rekomendacjami", option 1a; R-057): once the claim mirror in a
+  project's `.limen/github/claims/` is cut (A-062), the agents' account reads a claim from the poller's per-project
+  state directory, which stays poller-owned and becomes readable, not writable, for the `limen-github` group
+  (directory 0750, readable claim 0640); the poller writes each claim twice there, the full one 0600 with its outcome
+  nonce and a readable one 0640 without it; the poll lock moves into the poller's private state, and `github
+  disconnect` waits for it only by reading it (at most 60 s, as today). Rejected: (b) the claim passed through `github
+  deliver` and kept by the coordinator (a copy the agents can write, against A-062 and A-007); (c) A-062 moved to R-058
+  (the mirror and the lock would stay in the worker tree until R-058, behind R-051–R-048). Check: R-057's `ticket.md`.
+- 2026-11-30 D-165 (Adrian: "wszystko zgodnie z rekomendacjami", option 2a; R-059): one systemd user timer on the
+  agents' account runs `seat/usage.ts` every 2 minutes, which writes the usage endpoint's answer to `usage.json`
+  atomically; the status line and Limen's quota resume (A-016 (4)) only read that file and check its age. Rejected:
+  (b) the status line's lock-and-cache moved to `seat/` and called by Limen too (a lock between panes and Limen, and
+  the budget held only while every caller takes it). Check: R-059's `ticket.md`.
+- 2026-11-30 D-166 (Adrian: "wszystko zgodnie z rekomendacjami", option 3a; R-048): a job's Pi agent directory is a
+  root-owned folder given by `PI_CODING_AGENT_DIR` in the job's environment, holding `claude-bridge.json` with the
+  pinned Claude Code path and an empty `auth.json`, made by the seat script (R-049, step 5.3), because in isolated mode
+  the bridge reads the executable only from `claude-bridge.json` in Pi's agent directory (`bridge@5.0.3/src/config.ts`,
+  `src/package-config.ts`) and D-005 and E-15 require a place the agents' account cannot write. A seat check confirms
+  that Pi 1.5.1 starts, works and ends a job with that folder read-only (Pi writes there `auth.json` when it is
+  missing, settings on a change, migrations of old files and a crash log). Rejected: (b) `claude-bridge.json` in the
+  agents' `~/.pi/agent/` (a job could point the bridge at another program; against D-005). Check: R-048's `ticket.md`.
+- 2026-12-01 D-167 (Adrian: "zamieniamy dolny limit kontekstu z 30% do 40%"): a session hands over at a safe point
+  when its context is between 40 and 50 % used, no longer from 30 %; 50 % means "hand over at the nearest possible
+  moment", not in the middle of work (Adrian: "limit 50% oznacza »przekazujesz w najbliższym możliwym momencie«, a nie
+  w środku pracy"): from 50 % the session starts nothing new and hands over at the next safe point, so D-033's handover
+  mid-ticket at 50 % is gone (amends D-033 and D-047). Also in the project memory. Check: the handover lines of
+  `## State`.
 
 ### Gate 2 §2, copied
 
@@ -7923,3 +7964,27 @@ Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:3
   1–3 (Open point 3: a here-string gap of `simpleCommands`), R-123's Deviations 1–2 and Open points 1–2. Next by day:
   protocol step 1 for stage 5 (R-048's `ticket.md` from the facts in "`limen-rebuild-56`" above, then R-049–R-060 and
   R-122), keeping at least two independent `ready` tickets for a night.
+
+`limen-rebuild-56` after the night (2026-12-01, about 00:40; the runner's end woke it): `HEAD` = `origin/adrian-rebuild`
+= `a1d35d5`, the tree clean, no `.night/lock`.
+- During the night, with Adrian in the conversation: D-163 (every decision put to Adrian: the recommendation chosen
+  after weighing every option's pros and cons, with why, consequences and the pros and cons of each option; a form
+  check in `decision-guard.mjs` and a new `Stop` hook), D-164–D-166 (R-057: a claim read from the poller's
+  group-readable state; R-059: one usage timer writing `usage.json`; R-048: a root-owned Pi agent directory for jobs),
+  D-167 (a handover from 40 % of context; at 50 % at the nearest safe point, never mid-work). Adrian had agreed to
+  restart the runner once R-057 and R-059 were `ready`; two read-only inventories at effort `high` (D-161 (b), both L
+  now) found 16 and 15 open points, part of them Adrian's (where the agents' side learns the poller's state path, who
+  pins the repo identity, the state folders' modes, where a fork refusal is posted before a claim exists; where
+  `usage.json` lives and whose credentials it reads, how the quota resume uses it, how the status line loads only in
+  coordinators, R-059 against R-052 and R-057), so neither became `ready` and the runner was not restarted (Adrian was
+  told). The inventories are `evidence/inventories/R-057.md` and `evidence/inventories/R-059.md`. A pre-existing point
+  of R-057's inventory: the outcome nonce travels in the argv of `sudo … github deliver`, where other local users can
+  see it (§11, point 5); R-057's questions name it.
+- Next by day (Adrian's answers first):
+  1. Q-122 and Q-123 from `.night/questions.md`, put to Adrian in D-163's form.
+  2. The questions of R-057 and R-059, the inventories' open points brought down to the decisions that are Adrian's,
+     in D-163's form; then their `ticket.md` files.
+  3. R-048's `ticket.md` (D-166), whose open points are where the launcher takes the root-owned folder's path and what
+     a job does on the seat before R-049 has made that folder.
+  4. D-163's `Tools:` commit (the form check of `decision-guard.mjs` and the `Stop` hook, with tests), then the `Stop`
+     hook's registration for Adrian to paste into `.claude/settings.local.json`.
