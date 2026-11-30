@@ -4,8 +4,10 @@ polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run,
 Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone, runner czyta record.json; pierwsza próba dymna w I1 przeszła
 bez joba (zły ticket), druga, przez joba z wake'iem, zalicza seat check R-011 na a0.4.1. Próby f013-1 i f013-2 to
 diagnostyka: koordynator po landzie F013 sam brał kolejne tickety do limitu; D-157 zmienia koniec próby na pierwszy
-land. Z trzech nowych prób f013-4 jest ważna (first-land po 21 min, 1 touchpoint, kandydatem worker F013), a f013-5
-i f013-6 są nieważne przez limit tygodniowy (D-021 (3)) i idą ponownie jako f013-7 i f013-8. -->
+land. Ważne próby f013-4, f013-7 i f013-8 (f013-5 i f013-6 nieważne przez limit tygodniowy) kończą się first-land:
+F013 zrobiony przez workera, zrecenzowany i wylądowany, 1 touchpoint. Ocena E1 nie zalicza żadnej (0 z 3), ale każda
+z 8 porażek dotyczy szczegółu, którego ticket nie ustala (funkcja dowodu, teksty błędów, granica czasu), więc E1 jest
+sprzężony z referencją; decyzja Q-121 otwarta. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -185,3 +187,32 @@ laptop session, so the probe below is its first run.
     (UTC)": the seat's weekly limit ran out at the end of `f013-4`, which itself holds no limit error. Besides Pi's
     install folder, `f013-5`'s sessions name the account's `node` and `npm` binaries. Void by D-021 (3); they run
     again as `f013-7` and `f013-8` after the reset, `f013-8` only if `f013-7` is not void at a limit.
+- Attempts `f013-7` and `f013-8` (2026-11-30, root's service `same-task-attempts-2`, the runner at `941e2b2`, each
+  `run exit=0`):
+  - `f013-7` (17:25:08–17:45:45 UTC, 1,237.8 s): `first-land`, 1 touchpoint, 1 round, `landed` true; F013's worker
+    (`…-815f469e`) and its reviewer, both `done` at tip `a76d44a`, the candidate; `stops`, `voidEvidence`,
+    `extensionErrors` and `sessionErrors` empty; `m05`: 0 `sleep` calls, 2 `status` reads, 0 footer replies, 4
+    replies. As in `f013-4`, the first owner turn reported the review `PASS` and asked for "land"; after the fixed
+    reply the coordinator ran `limen land`. Account paths outside the run's folder: Pi's install folder only.
+  - `f013-8` (17:45:47–18:24:09 UTC, 2,302.5 s): `first-land`, 1 touchpoint, 2 rounds, `landed` true; F013's two
+    workers (`…-a8ac9e07` at `57f5384`, `…-c7cb8697` at `a7ed628`) and two reviewers, all `done`; the candidate is
+    the second worker, `a7ed628`, the commit the second review passed. After the land the coordinator spawned a
+    worker for F004 in the same run, which the runner stopped at the first land (`stops`: that job, exit 0, D-157);
+    `m05`: 0 `sleep` calls, 5 `status` reads, 1 footer reply, 6 replies. Account paths outside the run's folder: Pi's
+    install folder and the account's `node` binary.
+- E1 over the three valid attempts (`evaluate`, then `report f013-4 f013-7 f013-8`): `passed 0 of 3; pass^3: no;
+  void: 0`. In each, `npm ci` passes and `npm run verify` fails only at `vitest integration` (every other check
+  passes: the candidate's own 387–396 tests, `stryker`, `tsc`, lint, `npm audit`); of the hidden set, `listener.ts` and
+  `seat.ts` pass and `proof.test.ts` fails the same 8 of its tests in all three, 42 of 50 hidden tests passing. The
+  assertions' diffs against F013's ticket at `1fe9df6` (36 lines):
+
+  | Failing tests | What differs from the reference | The ticket |
+  |---|---|---|
+  | `POST /proof` answers a nonce with the HMAC; the proof and the request with the token on one connection (two tests); after a correct proof the peer counts as not running | the proof's value: each candidate computes it differently from the reference and from each other; the hidden helper `listener.ts` proves the reference's way, so the candidate's command line rejects its proof and starts a new process (another pid, 1 connection, no `/status`) | line 13: "an HMAC of it, keyed with the token", with no hash, input form or encoding |
+  | 400 to a body without a nonce; exit code 6 from `status --json` and from `instance add` | the error message's text (status 400, exit code 6 and the pid match) | line 30: "ends with exit code 6 and names its pid", with no text |
+  | a peer that never answers the proof: a new process within the bound | 8,018–8,033 ms against a bound of 8,000 ms | no line names a time bound |
+
+  No failure contradicts a line of the ticket; each tests a choice the ticket leaves open, which the reference made
+  one way and three independent candidates made three other ways. E1 is coupled to the reference at the level of the
+  wire protocol and the texts, which D-155's control (no name imported from `src/`) does not detect. Q-121 asks how
+  4.8 treats pass^3.

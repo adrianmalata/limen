@@ -7612,3 +7612,11 @@ stopped claude 160309 (claude --remote-control Limen rebuild 52 …)` and exited
   `/root/limen-same-task-attempts-2.sh` as the unit `same-task-attempts-2`, `f013-8` only if `f013-7` is not void at a
   limit (tried on a stub). Next: Adrian's outputs, then 8b (`evaluate`) over `f013-4`, `f013-7`, `f013-8` and
   `report`.
+- `f013-7` (21 min, 1 round) and `f013-8` (38 min, 2 rounds; an F004 worker spawned after the land, stopped by the
+  runner) are valid and end `first-land` with 1 touchpoint, F013's worker as the candidate and no void. E1:
+  `passed 0 of 3; pass^3: no; void: 0`; every check but `vitest integration` passes, and the same 8 of the 50 hidden
+  tests (`proof.test.ts`) fail in all three, each on a choice F013's ticket leaves open (the proof's HMAC input and
+  encoding, which the hidden `listener.ts` makes the reference's way; error texts; an 8,000 ms bound the ticket does
+  not name): E1 is coupled to the reference beyond D-155's name check (`evidence/m05-after-a041.md`). Asked as Q-121
+  (how 4.8 counts pass^3). Next: Q-121's answer, then the M-05 signals B.2 left unread, the comparison with B.2 and
+  the close of 4.8.
