@@ -231,8 +231,8 @@ kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. lime
 dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618) i zamknięcie PATCH a0.4.1: bramka
 1618/1618 dwukrotnie, M-10 364,6 s, M-01 bez zmian; tag a0.4.1 założony z Adrianem i wdrożony rano 30.11; krok 4.1
 zaliczony (kontrakt bridge'a exit 0 dla nowej sesji koordynatora i dla joba); D-156: sprawdzenie 4.2 (f) przechodzi
-do R-050 i kroku 5.11, bo przed R-050 nowa sesja nie dostaje wake'a joba zakończonego przed nią (A-033); dalej 4.8
-według D-155, potem etap 5 w nowej sesji. -->
+do R-050 i kroku 5.11, bo przed R-050 nowa sesja nie dostaje wake'a joba zakończonego przed nią (A-033); przekazanie
+do limen-rebuild-51: 4.8 według D-155 (M-02, kontrole E1, próba izolacji I1, trzy próby), potem etap 5. -->
 
 
 
@@ -7399,3 +7399,31 @@ czyli rano" (the deployment now, in the morning).
 - Next: 4.8 by D-155 (the controls, I1's trial on B.2's smoke ticket and the three attempts; each command written and
   tried on a local fixture first; the attempts at a time Adrian picks). Then stage 5 in a new session (`## Stages` →
   Closing a stage): R-115–R-119 first, then R-048–R-060, R-121 and R-122.
+
+Handover of 2026-11-30 (D-047, at 29 % context, after the commit `D-156:` (`bcf1395`), with the tree clean and pushed
+and no night running; the next block is large, so it starts with a fresh session): `limen-rebuild-50` starts
+`limen-rebuild-51` with `node adrian-rebuild/tools/handover.mjs start 51` and ends its turn. Adrian is at the terminal
+(morning). On the seat: a0.4.1 deployed (`deployed-2026-11-30-075104`); ledger's coordinator reloaded; synchronizer's
+newest coordinator session (started for 4.2 (f)) runs with no conversation, so Pi wrote no file for it; the trial job
+`2026-11-30-trial-contract-seat-4-1-37f002fb` is `done` with its wake undelivered (A-033); no job runs. The next
+session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at step 4.8; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. 4.8 by D-155 (`evidence/m05-after-proposal.md`, `evidence/b2-same-task.md`, `tools/same-task.mjs`), with Adrian
+   one step at a time, each seat command written and tried on a local fixture first (seat facts: the project memory
+   note):
+   - M-02 (one raw request per role) from the Claude Code session files of 4.1 on a0.4.1, by M-02's method (their
+     `user` and `api-request-*` records): the coordinator's
+     `-home-adrian-synchronizer/1320b802-0b4d-4afc-9730-c69231ee8042.jsonl` and the job's
+     `-home-adrian--synchronizer-limen-worktrees-2026-11-30-trial-contract-seat-4-1-37f002fb/08385145-425a-4c3b-bd8b-1b1ebc202923.jsonl`
+     under the agents' `~/.claude/projects/`; a command that prints each request part's kind and size, no text.
+   - M-05: E1's controls first (`948dfda` with the hidden set `test/integration/listener.ts`, `proof.test.ts`,
+     `seat.ts` passes the gate; `1fe9df6` with it fails at the test's behaviour, not at `tsc`, else E2); then I1's
+     trial (a transient system service of the agents' account with `InaccessiblePaths=` both production checkouts and
+     the account's `XDG_RUNTIME_DIR`) on B.2's one-line smoke ticket; then the three attempts (B.2's runner, input and
+     route, `--time-limit 180`) at a time Adrian picks for the Max window (about 2.5 hours), each followed by
+     `evaluate` and `report`.
+3. Stage 5 (`## Stages` → Stage 5) in the session after 4.8 by protocol step 1: R-115–R-119 first, then R-048–R-060,
+   R-121 and R-122; by day it also makes the coming night's tickets `ready` (D-054 (1)).
+4. For Adrian, outside the sessions' reach: nothing open.
+The handover after it is `limen-rebuild-52`.
