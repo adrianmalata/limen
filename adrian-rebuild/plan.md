@@ -245,7 +245,8 @@ pass^3 niezmierzone w 4.8, E2 z ticketu przed 9.1. Jedyne odstępstwo T-41 to pr
 limen-rebuild-55: D-160 (od a0.5.0 pomiary osobno od wdrożenia jako usługi roota, narzędzia seata sprawdzane na fake
 engine przed oknem, kontrole seata jednym skryptem na blok) i D-161 (tydzień 23.11: ok. 54 USD i 5 % limitu
 tygodniowego na ticket; implementer bez pełnej bramki, inwentarz tylko dla L, pomiar effort high recenzenta na pięciu
-ticketach); R-119 zrobiony (recenzja PASS w jednej rundzie, pierwsza na effort high). -->
+ticketach); R-119 zrobiony (recenzja PASS w jednej rundzie, pierwsza na effort high); R-121 gotowy na noc; pytanie o
+ticket naprawczy dla workspace z kilkoma repozytoriami; przekazanie do limen-rebuild-56. -->
 
 
 
@@ -2357,7 +2358,7 @@ Columns:
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
-| R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | planned |
+| R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | ready |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
@@ -7791,3 +7792,30 @@ claude 278704 (claude --remote-control Limen rebuild 54 …)` and `handover: sto
   still fails the prune when another repository's pass runs first) stays as `outcome.md` → Open point 1 (D-092), with
   the question to Adrian whether a fix ticket follows; note 2 (a `realpathSync` race inside the worktree lock) is
   rejected with its reason (`review.md`).
+- R-121 `ready` (D-054 (1)): its `ticket.md` is the scratchpad draft, written at `6422b70` (none of the files it cites
+  changed since `b4f3751`), with the facts the main session gathered itself (D-161 (b), an S ticket) and its settled
+  choices in `## Decisions`; `check.mjs` checks its criteria against the allow-list, and its grep criterion fails at
+  `HEAD` as expected. R-117, R-118 and R-121 are `ready`, `night` and independent of each other.
+- Open with Adrian (asked in the conversation): whether R-119's Open point 1 (a workspace project with several
+  repositories) gets a fix ticket. Recommended: yes, an S `delegated` `night` fix ticket in stage 5 (the next free ID,
+  R-123), its reader taking the candidates of every pass of the project, because A-093's harm stays for such a project
+  and the fix is small; the alternative is to leave it open until a project on the seat is a workspace.
+
+Handover of 2026-11-30 (D-047, at 35 % context, after the commit of R-119 (`6422b70`) and of R-121 `ready`, with the
+tree clean and pushed and no night running): `limen-rebuild-55` starts `limen-rebuild-56` with `node
+adrian-rebuild/tools/handover.mjs start 56` and ends its turn. Adrian is at the terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+2. Adrian's answer on R-119's Open point 1 (above): on "yes", the row R-123 in `## Tickets` (stage 5, S, delegated,
+   night, sources A-093, D-146 and the new decision) and its `ticket.md` by protocol step 1, as a decision D-162.
+3. By day, within Adrian's window: the next ticket by protocol step 1 (R-117, R-118 and R-121 are `ready`; then
+   R-048–R-060 and R-122's `ticket.md`), keeping at least two independent `ready` tickets for a night. D-161 applies:
+   (a) the call of `rebuild-implementer` carries the sentence of `## Agents` → protocol step 3; (b) an inventory only
+   for an L ticket; (c) the reviewer, and an inventory, at effort `high` for tickets 2–5 of the measurement (R-119 was
+   ticket 1; record each one's rounds, blocking findings, notes, `FAIL` verdicts and the reviewer's tool calls,
+   time and tokens in its `review.md`, then the comparison for Adrian after the fifth).
+4. A night only on Adrian's yes with its end time (D-024): before the start, the runner's tests (`node --test
+   adrian-rebuild/tools/test-night.mjs`), the pushed SHA, a clean tree, and a new `claude -p` session listing both
+   subagent definitions. A night run's main session reads D-161 from `## Agents` as a day session does.
+5. A pause between tickets when Adrian asks for one means the tree clean and pushed and no subagent running.
+The handover after it is `limen-rebuild-57`.
