@@ -641,3 +641,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-115
 - Rollback: git revert $(git log --format=%H --grep='^R-115:' adrian-rebuild --)
+
+## 2026-11-30 R-116 The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once
+- What: `seat/bridge-contract.ts` (a `LimenError` ends the contract with its class's exit code and `bridge contract: <code>: <message>`; the view's `BRIDGE_UNMAPPED` exits 4 with its own `next`; the comments name the compared record); `src/runtime/pi-api.ts` (`PiMessagePart` gains `id`, `name`, `PiMessage` gains `summary`, `toolCallId`, `toolName`, checked by the guards); `src/runtime/bridge-view.ts` (imports them; no `PiCallMessage`, `PiCallPart`); `test/runtime/pi-contract.ts` (`partFields`; `described` names the check); tests in `test/seat/bridge-contract.test.ts`, `test/runtime/pi-contract.test.ts`, `test/runtime/pi-api.test.ts`, `test/runtime/bridge-view.test.ts`; `test/plant.ts` exports `engineLines`, which `test/fake-engine.test.ts` uses
+- Why: T-31, T-32, T-02, T-25, D-119, D-146 (R-038 Open points 3, 5, 6, 8; R-047 Open point 3; R-120 review note 3)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-116.gate` → exit 0 (1630/1630); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-116.fails` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-116
+- Rollback: git revert $(git log --format=%H --grep='^R-116:' adrian-rebuild --)

@@ -8,6 +8,7 @@
 // each rule names its engine fact (`plan.md` → `## Engine facts`) and its source lines there.
 import { dirname, join } from "node:path";
 import { environmentError, type LimenError } from "../outcome.ts";
+import type { PiMessage, PiMessagePart } from "./pi-api.ts";
 
 /**
  * The Claude Code preset the bridge's system prompt starts from; the bridge never replaces it (E-1,
@@ -57,32 +58,15 @@ export const HISTORY_REPLACED = "history replaced";
  */
 export const NO_RESPONSE_REQUESTED = "No response requested.";
 
-/** A part of a Pi message: text, an image, thinking, or a tool call with its id and the tool's name. */
-export type PiCallPart = {
-	readonly type: string;
-	readonly text?: string;
-	readonly id?: string;
-	readonly name?: string;
-};
 /**
- * One message of a model call in Pi's form (`AgentMessage`): `system`, `user`, `custom`, `compactionSummary`,
- * `assistant` or `toolResult`, with its content, a summary's text, and a tool result's call id and tool.
- */
-export type PiCallMessage = {
-	readonly role: string;
-	readonly content?: string | readonly PiCallPart[];
-	readonly summary?: string;
-	readonly toolCallId?: string;
-	readonly toolName?: string;
-};
-/**
- * Pi's side of one model call: Pi's system prompt for the run, every message of the call, the text of the nearest
- * `AGENTS*` file above the cwd (undefined for none), whether the bridge runs with `CLAUDE_BRIDGE_ISOLATED=1`, and the
- * names of Pi's active tools.
+ * Pi's side of one model call: Pi's system prompt for the run, every message of the call in the adapter's form of Pi's
+ * `AgentMessage` (`system`, `user`, `custom`, `compactionSummary`, `assistant` or `toolResult`; T-32 (1)), the text of
+ * the nearest `AGENTS*` file above the cwd (undefined for none), whether the bridge runs with
+ * `CLAUDE_BRIDGE_ISOLATED=1`, and the names of Pi's active tools.
  */
 export type PiCall = {
 	readonly systemPrompt: string;
-	readonly messages: readonly PiCallMessage[];
+	readonly messages: readonly PiMessage[];
 	readonly agents: string | undefined;
 	readonly isolated: boolean;
 	readonly tools: readonly string[];
@@ -121,7 +105,7 @@ export type BridgeView = {
 export type BridgeCursor = {
 	readonly held: number;
 	readonly path: BridgePath;
-	readonly prompt: readonly PiCallMessage[];
+	readonly prompt: readonly PiMessage[];
 	readonly session: readonly ViewRecord[];
 	readonly waits: boolean;
 	readonly replaced: "no" | "rebuild" | "restart";
@@ -155,7 +139,7 @@ export function bridgeView(
  * the query running, its MCP handlers waiting on the results (E-5, `bridge@5.0.3/src/index.ts#L442-L452`); an answer
  * of text ends the Claude Code turn and the query (`bridge@5.0.3/src/index.ts#L1612-L1613`).
  */
-export function answered(cursor: BridgeCursor, answer: PiCallMessage): BridgeCursor {
+export function answered(cursor: BridgeCursor, answer: PiMessage): BridgeCursor {
 	return { ...cursor, waits: toolCalls(answer).length > 0 };
 }
 
@@ -237,11 +221,11 @@ function skillsBlock(prompt: string): string | undefined {
 type Served = {
 	readonly path: BridgePath;
 	readonly records: readonly ViewRecord[];
-	readonly prompt: readonly PiCallMessage[];
+	readonly prompt: readonly PiMessage[];
 };
 
 /** How the bridge serves the call's messages after `cursor`: the path, the records the model sees, and the prompt. */
-function serve(messages: readonly PiCallMessage[], cursor: BridgeCursor | undefined): Served {
+function serve(messages: readonly PiMessage[], cursor: BridgeCursor | undefined): Served {
 	if (cursor === undefined) {
 		// E-23: the trailing run stops at Pi's `system` entry, so a first call of [system, user] has no history and is a
 		// clean start, while one of [custom, system, user, …], the context message sent before Pi's entry, takes REBUILD
@@ -279,7 +263,7 @@ function serve(messages: readonly PiCallMessage[], cursor: BridgeCursor | undefi
  * `bridge@5.0.3/src/index.ts#L1123-L1125`; a `system` entry before the run converts to no record, a clean start,
  * `src/session-persistence.ts#L646-L653`).
  */
-function fresh(run: PiCallMessage[]): Served {
+function fresh(run: PiMessage[]): Served {
 	return { path: "fresh", records: [promptRecord(run)], prompt: run };
 }
 
@@ -288,7 +272,7 @@ function fresh(run: PiCallMessage[]): Served {
  * message before the trailing run (`bridge@5.0.3/src/convert.ts#L143-L148`), Claude Code's reply when those records
  * end in a user record (E-23, D-148), then the run as the query's prompt.
  */
-function rebuild(messages: readonly PiCallMessage[], run: PiCallMessage[]): Served {
+function rebuild(messages: readonly PiMessage[], run: PiMessage[]): Served {
 	return { path: "rebuild", records: [...rebuiltHistory(messages, run), promptRecord(run)], prompt: run };
 }
 
@@ -298,7 +282,7 @@ function rebuild(messages: readonly PiCallMessage[], run: PiCallMessage[]): Serv
  * it, the trailing run, and its notice of a replaced history, which the view marks without text, through REBUILD.
  * When the history's records end in a user record, Claude Code's own reply stands after them (E-23, D-148).
  */
-function restart(messages: readonly PiCallMessage[], cursor: BridgeCursor): Served {
+function restart(messages: readonly PiMessage[], cursor: BridgeCursor): Served {
 	const run = trailingRun(messages);
 	const request = cursor.prompt.filter((asked) => !run.some((message) => sameMessage(message, asked)));
 	const prompt = [...request, ...run];
@@ -313,7 +297,7 @@ function restart(messages: readonly PiCallMessage[], cursor: BridgeCursor): Serv
  * `[empty]` or `[image]` (`storedText`). A history that ends in an assistant record or a tool result gets none: the
  * first is an answer already, and the second was not seen on the seat.
  */
-function rebuiltHistory(messages: readonly PiCallMessage[], run: readonly PiCallMessage[]): ViewRecord[] {
+function rebuiltHistory(messages: readonly PiMessage[], run: readonly PiMessage[]): ViewRecord[] {
 	const records = historyRecords(history(messages, run));
 	const unanswered = records.at(-1)?.role === "user";
 	return unanswered ? [...records, { role: "assistant", text: [NO_RESPONSE_REQUESTED] }] : records;
@@ -325,7 +309,7 @@ function rebuiltHistory(messages: readonly PiCallMessage[], run: readonly PiCall
  * message Pi put after the results follows them here; the bridge holds such a message until the Claude Code turn ends
  * and sends it then (`bridge@5.0.3/src/index.ts#L874-L879`), with the model's reply to the results before it.
  */
-function proceed(cursor: BridgeCursor, tail: readonly PiCallMessage[], results: number): Served {
+function proceed(cursor: BridgeCursor, tail: readonly PiMessage[], results: number): Served {
 	const [call, ...rest] = tail;
 	const answered = rest.slice(0, results).map(toolRecord);
 	const after = rest.slice(results);
@@ -342,7 +326,7 @@ function proceed(cursor: BridgeCursor, tail: readonly PiCallMessage[], results: 
  * How many tool results follow `tail`'s first message, an assistant message with tool calls; undefined when it is no
  * such message or no result follows it (E-5, `bridge@5.0.3/src/index.ts#L800-L808`).
  */
-function toolResultsOf(tail: readonly PiCallMessage[]): number | undefined {
+function toolResultsOf(tail: readonly PiMessage[]): number | undefined {
 	const [first, ...rest] = tail;
 	if (first?.role !== "assistant" || toolCalls(first).length === 0) {
 		return undefined;
@@ -357,7 +341,7 @@ function toolResultsOf(tail: readonly PiCallMessage[]): number | undefined {
  * the bridge forwards): Pi's own, a custom message, or a summary, which Pi hands the bridge as user messages
  * (`pi-coding-agent@1.5.1/dist/core/messages.js#L89-L110`).
  */
-function isUserTurn(message: PiCallMessage): boolean {
+function isUserTurn(message: PiMessage): boolean {
 	return message.role === "user" || message.role === "custom" || message.role === "compactionSummary";
 }
 
@@ -368,7 +352,7 @@ function isUserTurn(message: PiCallMessage): boolean {
  * so the context message that stands before Pi's entry in a session's first run is history, not part of the prompt
  * (D-148).
  */
-function trailingRun(messages: readonly PiCallMessage[]): PiCallMessage[] {
+function trailingRun(messages: readonly PiMessage[]): PiMessage[] {
 	let start = messages.length;
 	while (start > 0 && messages.slice(start - 1, start).every(isUserTurn)) {
 		start -= 1;
@@ -380,7 +364,7 @@ function trailingRun(messages: readonly PiCallMessage[]): PiCallMessage[] {
  * Every message before the trailing run `run`, without Pi's `system` entries, which the bridge drops when it converts
  * the history (E-1, E-23, `bridge@5.0.3/src/convert.ts#L141-L202`; D-148).
  */
-function history(messages: readonly PiCallMessage[], run: readonly PiCallMessage[]): PiCallMessage[] {
+function history(messages: readonly PiMessage[], run: readonly PiMessage[]): PiMessage[] {
 	return messages.slice(0, messages.length - run.length).filter((message) => message.role !== "system");
 }
 
@@ -388,7 +372,7 @@ function history(messages: readonly PiCallMessage[], run: readonly PiCallMessage
  * The trailing run as the one prompt of a query (E-14): each message flattened, joined in Pi's order with a blank
  * line (`bridge@5.0.3/src/index.ts#L202-L207`), and `[continue]` for a run with no text (`#L1138-L1156`).
  */
-function promptRecord(run: readonly PiCallMessage[]): ViewRecord {
+function promptRecord(run: readonly PiMessage[]): ViewRecord {
 	const text = run.map(flattened).join("\n\n");
 	return { role: "user", text: [text.trim() === "" ? EMPTY_PROMPT : text] };
 }
@@ -399,7 +383,7 @@ function promptRecord(run: readonly PiCallMessage[]): ViewRecord {
  * is Pi's user message with its prefix (`pi-coding-agent@1.5.1/dist/core/messages.js#L103-L110`). A run with an image
  * takes the bridge's block path (`bridge@5.0.3/src/index.ts#L212-L247`), which this declaration does not hold.
  */
-function flattened(message: PiCallMessage): string {
+function flattened(message: PiMessage): string {
 	if (message.role === "compactionSummary") {
 		return summaryText(message);
 	}
@@ -422,9 +406,9 @@ function flattened(message: PiCallMessage): string {
  * `bridge@5.0.3/src/convert.ts#L141-L202`), and each tool result right after the assistant record that called it
  * (`bridge@5.0.3/src/convert.ts#L176-L191`).
  */
-function historyRecords(messages: readonly PiCallMessage[]): ViewRecord[] {
+function historyRecords(messages: readonly PiMessage[]): ViewRecord[] {
 	const results = messages.filter((message) => message.role === "toolResult");
-	const placed = new Set<PiCallMessage>();
+	const placed = new Set<PiMessage>();
 	const records: ViewRecord[] = [];
 	for (const message of messages) {
 		if (message.role === "toolResult") {
@@ -444,7 +428,7 @@ function historyRecords(messages: readonly PiCallMessage[]): ViewRecord[] {
 }
 
 /** One message of a rewritten session that is no tool result. */
-function historyRecord(message: PiCallMessage): ViewRecord {
+function historyRecord(message: PiMessage): ViewRecord {
 	if (message.role === "assistant") {
 		return assistantRecord(message);
 	}
@@ -464,7 +448,7 @@ function historyRecord(message: PiCallMessage): ViewRecord {
  * A user message's text as its own record (E-14, `bridge@5.0.3/src/convert.ts#L97-L109`): a string as it is, or
  * `[empty]`; else its non-empty text blocks, unjoined, or `[image]` when none remains.
  */
-function storedText(content: PiCallMessage["content"]): string[] {
+function storedText(content: PiMessage["content"]): string[] {
 	if (typeof content === "string") {
 		return [content === "" ? "[empty]" : content];
 	}
@@ -478,7 +462,7 @@ function storedText(content: PiCallMessage["content"]): string[] {
  * Limen's sessions never record, and another provider's turn gets a prefix (`#L87-L95`), which the seat's one route
  * never needs.
  */
-function assistantRecord(message: PiCallMessage): ViewRecord {
+function assistantRecord(message: PiMessage): ViewRecord {
 	const parts =
 		typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content ?? []);
 	const text = parts.flatMap((part) => (part.type === "text" && part.text ? [part.text] : []));
@@ -491,7 +475,7 @@ function assistantRecord(message: PiCallMessage): ViewRecord {
  * of its tool, named under the bridge's prefix (`bridge@5.0.3/src/index.ts#L800-L808`, `#L316-L343`), and a rewritten
  * session keeps it right after its tool use (`src/convert.ts#L176-L191`).
  */
-function toolRecord(message: PiCallMessage): ViewRecord {
+function toolRecord(message: PiMessage): ViewRecord {
 	const parts =
 		typeof message.content === "string" ? [{ type: "text", text: message.content }] : (message.content ?? []);
 	const text = parts.flatMap((part) => (part.type === "text" && part.text !== undefined ? [part.text] : []));
@@ -499,7 +483,7 @@ function toolRecord(message: PiCallMessage): ViewRecord {
 }
 
 /** The tool calls of an assistant message, the bridge's tool uses (E-5, `bridge@5.0.3/src/convert.ts#L149-L169`). */
-function toolCalls(message: PiCallMessage): PiCallPart[] {
+function toolCalls(message: PiMessage): PiMessagePart[] {
 	return typeof message.content === "string" ? [] : (message.content ?? []).filter((part) => part.type === "toolCall");
 }
 
@@ -507,14 +491,14 @@ function toolCalls(message: PiCallMessage): PiCallPart[] {
  * A message's content as Pi hands it to the bridge: a custom message's string as one text block (E-1,
  * `pi-coding-agent@1.5.1/dist/core/messages.js#L89-L96`), any other content as the message holds it.
  */
-function handedContent(message: PiCallMessage): PiCallMessage["content"] {
+function handedContent(message: PiMessage): PiMessage["content"] {
 	return message.role === "custom" && typeof message.content === "string"
 		? [{ type: "text", text: message.content }]
 		: message.content;
 }
 
 /** Pi's text of a compaction summary (E-13, `pi-coding-agent@1.5.1/dist/core/messages.js#L103-L110`). */
-function summaryText(message: PiCallMessage): string {
+function summaryText(message: PiMessage): string {
 	return `${SUMMARY_PREFIX}${message.summary ?? ""}${SUMMARY_SUFFIX}`;
 }
 
@@ -522,7 +506,7 @@ function summaryText(message: PiCallMessage): string {
  * Whether two messages of a prompt are the same message, the same role and the same content, as the restart re-sends
  * a request only when the trailing run does not hold it (E-13, `bridge@5.0.3/src/index.ts#L612-L625`).
  */
-function sameMessage(one: PiCallMessage, other: PiCallMessage): boolean {
+function sameMessage(one: PiMessage, other: PiMessage): boolean {
 	return one === other || (one.role === other.role && JSON.stringify(one.content) === JSON.stringify(other.content));
 }
 

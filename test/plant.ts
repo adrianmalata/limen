@@ -795,8 +795,11 @@ export function engineViews(dir: string): BridgeView[] {
 	return engineLines(dir, "fake-view.jsonl");
 }
 
-/** The JSON lines of the fake engine's record `name` in `dir`; none when it wrote no such record. */
-function engineLines<T>(dir: string, name: string): T[] {
+/**
+ * The JSON lines of the file `name` in `dir` that the fake engine, or a test's extension in it, writes; none when it
+ * wrote no such file.
+ */
+export function engineLines<T>(dir: string, name: string): T[] {
 	const path = join(dir, name);
 	return existsSync(path) ? JSON.parse(`[${readFileSync(path, "utf8").trim().split("\n").join(",")}]`) : [];
 }

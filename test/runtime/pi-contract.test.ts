@@ -20,14 +20,21 @@ const PI_AI = `export interface TextContent { type: "text"; text: string; textSi
 export interface ImageContent { type: "image"; data: string; mimeType: string }
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
 export type JsonObject = { [key: string]: JsonValue };
+export interface ToolCall { type: "toolCall"; id: string; name: string; arguments: JsonObject }
 export interface UserMessage { role: "user"; content: string | (TextContent | ImageContent)[] }
 export interface AssistantMessage {
 	role: "assistant";
-	content: TextContent[];
+	content: (TextContent | ToolCall)[];
 	stopReason: "stop" | "error" | "aborted";
 	errorMessage?: string;
 }
-export interface ToolResultMessage { role: "toolResult"; content: (TextContent | ImageContent)[]; isError: boolean }
+export interface ToolResultMessage {
+	role: "toolResult";
+	toolCallId: string;
+	toolName: string;
+	content: (TextContent | ImageContent)[];
+	isError: boolean;
+}
 export type Message = UserMessage | AssistantMessage | ToolResultMessage;
 `;
 
@@ -39,6 +46,10 @@ export type AgentMessage = Message | CustomAgentMessages[keyof CustomAgentMessag
 /** Pi's extension API in the shape of Pi 1.5.1, reduced to the members, events and fields that the adapter declares. */
 const PI_CODING_AGENT = `import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ImageContent, JsonValue, TextContent } from "@earendil-works/pi-ai";
+export interface CompactionSummaryMessage { role: "compactionSummary"; summary: string; tokensBefore: number }
+declare module "@earendil-works/pi-agent-core" {
+	interface CustomAgentMessages { compactionSummary: CompactionSummaryMessage }
+}
 export interface SessionStartEvent { type: "session_start"; reason: "startup" | "reload" | "new" | "resume" | "fork" }
 export interface SessionShutdownEvent { type: "session_shutdown"; reason: "quit" | "reload" }
 export interface SessionCompactEvent { type: "session_compact"; reason: "manual" | "threshold" | "overflow"; willRetry: boolean }
@@ -244,6 +255,18 @@ test("the contract fails Pi types whose tool_result handler result lacks structu
 	);
 });
 
+// T-32 (2), D-146 (1): the bridge view reads a tool call's name from the parts of a message the adapter declares.
+test("the contract fails Pi types whose message parts lack name, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("id: string; name: string; arguments", "id: string; arguments"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("message.content.name checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
 /**
  * A change of the fixture that makes its tool_call payload a union, as Pi 1.5.1 declares it: the call of the bash tool,
  * whose input is `any`, as a typebox type is where typebox is not vendored, and the call of a custom tool, whose input
@@ -269,6 +292,16 @@ test("the contract passes a union payload whose field one member types, and fail
 		[typed, vacuous.some((line) => line.includes("tool_call.input checks nothing"))],
 		[[], true],
 		[...typed, ...vacuous].join("\n\n"),
+	);
+});
+
+// R-047 Open point 3: `eventsFit` assigns every member of a union payload to the adapter's event, so a custom member's
+// input of another type fails the contract, although the union's field checks something.
+test("the contract fails a union payload whose custom member's input is a string, on eventsFit", async (t) => {
+	const diagnostics = await piContract(await fixture(t, { change: toolCallUnion("string") }));
+	assert.ok(
+		diagnostics.some((line) => line.includes("eventsFit")),
+		diagnostics.join("\n\n"),
 	);
 });
 

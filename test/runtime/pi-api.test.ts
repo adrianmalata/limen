@@ -120,6 +120,36 @@ test("piEvent refuses a message part of type text that carries no text", () => {
 	assert.equal(refusal(() => piEvent("message_end", bare)).field, "message.content.1.text");
 });
 
+// D-146 (1): the bridge view reads a summary's text, a tool result's call and tool, and a tool call's id and name in the
+// adapter's form of a message, so the guard checks each of them that is present.
+test("piEvent returns a message_end whose summary, toolCallId, toolName and part id and name are strings, and refuses each that is not, naming the field", () => {
+	const typed = {
+		role: "toolResult",
+		content: [{ type: "toolCall", id: "c1", name: "bash" }],
+		summary: "s",
+		toolCallId: "c1",
+		toolName: "bash",
+	};
+	const broken = [
+		{ ...typed, summary: 1 },
+		{ ...typed, toolCallId: 1 },
+		{ ...typed, toolName: 1 },
+		{ ...typed, content: [{ type: "toolCall", id: 1, name: "bash" }] },
+		{ ...typed, content: [{ type: "toolCall", id: "c1", name: 1 }] },
+	];
+	const event = { message: typed };
+	assert.deepEqual(
+		[
+			piEvent("message_end", event) === event,
+			broken.map((each) => refusal(() => piEvent("message_end", { message: each })).field),
+		],
+		[
+			true,
+			["message.summary", "message.toolCallId", "message.toolName", "message.content.0.id", "message.content.0.name"],
+		],
+	);
+});
+
 test("piEvent returns a context event and refuses one whose messages are not a list", () => {
 	const event = { type: "context", messages: [message, { role: "toolResult", content: [] }] };
 	assert.equal(piEvent("context", event), event);

@@ -156,3 +156,18 @@ night default):
    `BAD_DATA`: the code says which side stopped the comparison.
 2. Change 3 adds the part check, since D-146 (1) puts the part fields into the adapter and T-32 (2) requires the contract
    to check what the adapter declares.
+
+Review round 1 (2026-11-30, by day; `review.md` → Round 1): PASS with three notes. To fix, by the resumed implementer,
+then the gate and round 2:
+3. F1 (note 1): the adapter's guards now refuse a message whose `summary`, `toolCallId` or `toolName`, or a non-text
+   part whose `id` or `name`, is present and not a string (Deviation 2), with no test (T-28 (4)). A test in
+   `test/runtime/pi-api.test.ts`, through the guard a hook uses for a message (as that file tests the other guards):
+   each of the five fields present with a non-string value is refused with `BAD_DATA` naming the field, and the same
+   message with each field a string passes. It fails at `HEAD` for the refusals.
+4. F2 (note 2): the view's `BRIDGE_UNMAPPED` gets its own `next`, not the Pi file's ("check that <pi> is a whole Pi
+   session" points at the wrong cause for a whole file the view does not declare): `record the call the view does not
+   declare as a finding (plan.md D-119), then run <the same contract>`; the `BRIDGE_UNMAPPED` test of
+   `test/seat/bridge-contract.test.ts` asserts that `next`. This amends Change 1's "with the `next` the contract gives
+   today for that file" for the view's error only.
+5. Not fixed (note 3): `described` in `test/runtime/pi-contract.ts` names the check a diagnostic points at (Deviation 1);
+   Change 4's line that names `eventsFit` needs it, and its only callers are tests.

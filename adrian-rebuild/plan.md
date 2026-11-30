@@ -2312,7 +2312,7 @@ Columns:
 | R-112 | The wake hook's tests stop the hook before they remove its folder | 4 | A-092, D-133, D-136, E-22 | R-043 | S | delegated | night | — | — | — | done |
 | R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | done |
 | R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | done |
-| R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | ready |
+| R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | done |
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | planned |
@@ -7688,3 +7688,17 @@ claude 269181 (claude --remote-control Limen rebuild 53 …)` and exited 0; cont
   allow-list (3 `ready`, 0 errors), and their grep criteria run at `HEAD` as expected (each is made true by its ticket).
   The three have no dependency, so a night has three independent branches. Next: R-119 and R-121's `ticket.md` (by
   day), then R-048–R-060 and R-122 by protocol step 1.
+- Adrian (20:40): "mamy jeszcze okno 3 godziny, żeby robić tickety dzienne": by day the session takes R-116 (D-146 (8)
+  puts the fix tickets first), so R-117 and R-118 stay `ready` for a night, two independent branches. R-116: a
+  `rebuild-implementer` run (`compare --git` exit 0); the main session's gate exit 0, 1629/1629; `fails-before.mjs`
+  exit 0 (five tests); review round 1 PASS with three notes, two fixed by the resumed implementer (F1: a guard test of
+  the adapter's new fields; F2: the view's `BRIDGE_UNMAPPED` gets its own `next`, amending Change 1, `ticket.md` →
+  Decisions 3–5), one kept with its reason; the gate after the fixes exit 0, 1630/1630 (380.3 s), `fails-before.mjs`
+  exit 0 (six tests); round 2 PASS with one note on `outcome.md`, fixed by the main session (D-053 (2)). R-116 `done`.
+- R-119's `ticket.md` is drafted in the session's scratchpad (not in the repository), from D-146 (6): the prune passes
+  `unlandedWork` a reader of a worktree's changes that reads a `GIT_FAILED` of a candidate Git does not register as no
+  checkout, so D-139's move takes the folder; the next session writes it at its `HEAD` (the draft's facts at `f246b78`:
+  `unlandedWork` in `src/job/unlanded.ts` lines 111-118, the read at line 231, a work's `worktree` undefined for no
+  checkout at line 247; `unlandedWorktrees` in `src/runtime/pruning.ts` lines 637-646, `keptCandidates` lines 584-612).
+- Adrian asked for a pause between tickets to log in to his second Claude account; the session pauses after this
+  commit with the tree clean and no subagent running.

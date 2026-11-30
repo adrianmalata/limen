@@ -10,19 +10,19 @@ import {
 	EMPTY_PROMPT,
 	historyReplaced,
 	type PiCall,
-	type PiCallMessage,
 	SUMMARY_PREFIX,
 	SUMMARY_SUFFIX,
 } from "../../src/runtime/bridge-view.ts";
+import type { PiMessage } from "../../src/runtime/pi-api.ts";
 
-const user = (text: string): PiCallMessage => ({ role: "user", content: [{ type: "text", text }] });
-const custom = (text: string): PiCallMessage => ({ role: "custom", content: text });
-const reply = (text: string): PiCallMessage => ({ role: "assistant", content: [{ type: "text", text }] });
-const toolUse = (id: string): PiCallMessage => ({
+const user = (text: string): PiMessage => ({ role: "user", content: [{ type: "text", text }] });
+const custom = (text: string): PiMessage => ({ role: "custom", content: text });
+const reply = (text: string): PiMessage => ({ role: "assistant", content: [{ type: "text", text }] });
+const toolUse = (id: string): PiMessage => ({
 	role: "assistant",
 	content: [{ type: "toolCall", id, name: "bash" }],
 });
-const result = (id: string, text: string): PiCallMessage => ({
+const result = (id: string, text: string): PiMessage => ({
 	role: "toolResult",
 	toolCallId: id,
 	toolName: "bash",
@@ -33,7 +33,7 @@ const result = (id: string, text: string): PiCallMessage => ({
 const AGENT_DIR = "/home/u/.pi/agent";
 
 /** A call of `messages` with no system prompt, no `AGENTS*` file and no tools, unless `call` says otherwise. */
-function piCall(messages: readonly PiCallMessage[], call: Partial<PiCall> = {}): PiCall {
+function piCall(messages: readonly PiMessage[], call: Partial<PiCall> = {}): PiCall {
 	return { systemPrompt: "", messages, agents: undefined, isolated: false, tools: [], ...call };
 }
 
@@ -112,7 +112,7 @@ test("a custom message reaches the model as a user message", () => {
 });
 
 test("a Pi system entry is dropped, and a call after one in the new messages rebuilds the session", () => {
-	const system: PiCallMessage = { role: "system", content: "" };
+	const system: PiMessage = { role: "system", content: "" };
 	const [first, second] = views(
 		piCall([system, user("task")]),
 		piCall([system, user("task"), reply("ok"), system, user("next")]),
@@ -133,7 +133,7 @@ test("a Pi system entry is dropped, and a call after one in the new messages reb
 });
 
 /** Pi's empty `system` entry, which Pi records before a session's first run, after a custom message sent before it. */
-const PI_SYSTEM: PiCallMessage = { role: "system", content: "" };
+const PI_SYSTEM: PiMessage = { role: "system", content: "" };
 
 test("E-23: a first call with a custom message before Pi's system entry rebuilds the session: that message, Claude Code's reply, then the prompt", () => {
 	const view = bridgeView(piCall([custom("ctx"), PI_SYSTEM, user("task"), custom("cue")]), undefined).view;
@@ -171,7 +171,7 @@ test("a rebuilt session whose history ends in a tool result gets no record of Cl
 });
 
 test("E-23: a query restarted after a compaction, with a history that ends in a user record, gets Claude Code's reply before its request", () => {
-	const summary: PiCallMessage = { role: "compactionSummary", summary: "s" };
+	const summary: PiMessage = { role: "compactionSummary", summary: "s" };
 	const started = bridgeView(piCall([user("task"), custom("cue")]), undefined).cursor;
 	const replaced = historyReplaced(answered(started, toolUse("c1")));
 	const view = bridgeView(piCall([summary, PI_SYSTEM, custom("steer")]), replaced).view;
@@ -184,7 +184,7 @@ test("E-23: a query restarted after a compaction, with a history that ends in a 
 });
 
 test("E-14: a reused session gets the trailing user run as one prompt, messages apart by a blank line, blocks by a newline", () => {
-	const twoBlocks: PiCallMessage = {
+	const twoBlocks: PiMessage = {
 		role: "user",
 		content: [
 			{ type: "text", text: "a" },
@@ -225,7 +225,7 @@ test("a first call with history rebuilds the session: each message its own recor
 });
 
 test("E-13: after a compaction the session is rebuilt with Pi's summary as one user record with Pi's prefix", () => {
-	const summary: PiCallMessage = { role: "compactionSummary", summary: "what happened" };
+	const summary: PiMessage = { role: "compactionSummary", summary: "what happened" };
 	const cursor = historyReplaced(answered(bridgeView(piCall([user("task")]), undefined).cursor, reply("ok")));
 	const after = bridgeView(piCall([summary, user("task"), reply("ok"), user("next")]), cursor).view;
 	assert.deepEqual(
@@ -235,7 +235,7 @@ test("E-13: after a compaction the session is rebuilt with Pi's summary as one u
 });
 
 test("E-13: a compaction while a query runs restarts it with its request and the bridge's notice, marked without text", () => {
-	const summary: PiCallMessage = { role: "compactionSummary", summary: "s" };
+	const summary: PiMessage = { role: "compactionSummary", summary: "s" };
 	const started = bridgeView(piCall([user("task"), custom("cue")]), undefined).cursor;
 	const replaced = historyReplaced(answered(started, toolUse("c1")));
 	const view = bridgeView(piCall([summary, toolUse("c1"), result("c1", "out")]), replaced).view;

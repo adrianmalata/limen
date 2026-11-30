@@ -22,7 +22,7 @@ const TYPE_ROOTS = fileURLToPath(new URL("../../node_modules/@types", import.met
 
 /** The contract file. Its diagnostics name the line, so each check is one statement. */
 const CONTRACT = `import type { ExtensionAPI, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import type { PiApi, PiContext, PiContextEntry, PiEvents, PiMessage, PiToolResultPatch } from "ADAPTER";
+import type { PiApi, PiContext, PiContextEntry, PiEvents, PiMessage, PiMessagePart, PiToolResultPatch } from "ADAPTER";
 
 declare const unrelated: unique symbol;
 /** True when T checks nothing: any (also a type whose package did not resolve) or never. */
@@ -54,6 +54,8 @@ declare const api: ExtensionAPI;
 declare const context: ExtensionContext;
 declare const payloads: { readonly [K in keyof PiEvents]: Payload<K> };
 declare const message: Field<Payload<"message_end">, "message">;
+/** Each kind of part of a message's content, a string content left out. */
+declare const part: Exclude<Element<Field<typeof message, "content">>, string>;
 /** The custom message entry among the entries of the context's compaction-aware session (R-039). */
 declare const customEntry: Extract<
 	Element<ReturnType<Field<Field<ExtensionContext, "sessionManager">, "buildContextEntries">>>,
@@ -62,14 +64,16 @@ declare const customEntry: Extract<
 declare const patch: PiToolResultPatch;
 
 // Each type the contract compares checks something: Pi's API and context, each event the adapter reads, each field
-// of them that the adapter declares, the fields of a message, those of a custom message entry, and those of a
-// tool_result handler's result (R-043: Pi drops a result's structured content that a handler does not return).
+// of them that the adapter declares, the fields of a message and of its parts (D-146 (1): the bridge view reads a tool
+// call's id and name), those of a custom message entry, and those of a tool_result handler's result (R-043: Pi drops a
+// result's structured content that a handler does not return).
 export const piTypes: None<(Vacuous<ExtensionAPI> extends true ? "ExtensionAPI" : never) | (Vacuous<ExtensionContext> extends true ? "ExtensionContext" : never)> = "none";
 export const apiMembers: None<Unchecked<PiApi, ExtensionAPI, "ExtensionAPI.">> = "none";
 export const contextFields: None<Unchecked<PiContext, ExtensionContext, "ExtensionContext.">> = "none";
 export const events: None<{ [K in keyof PiEvents & string]: Vacuous<Payload<K>> extends true ? K : never }[keyof PiEvents & string]> = "none";
 export const eventFields: None<{ [K in keyof PiEvents & string]: Unchecked<PiEvents[K], Payload<K>, \`\${K}.\`> }[keyof PiEvents & string]> = "none";
 export const messageFields: None<Unchecked<PiMessage, typeof message, "message.">> = "none";
+export const partFields: None<Unchecked<PiMessagePart, typeof part, "message.content.">> = "none";
 export const entryFields: None<Unchecked<PiContextEntry, typeof customEntry, "custom_message.">> = "none";
 export const patchFields: None<Unchecked<PiToolResultPatch, ToolResultEventResult, "ToolResultEventResult.">> = "none";
 
@@ -107,14 +111,24 @@ async function contractConfig(types: string): Promise<object> {
 	};
 }
 
-/** One diagnostic as `<file>:<line>: TS<code>: <message>`, the message's chain joined by line breaks. */
+/** A name as TypeScript writes an identifier. */
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * One diagnostic as `<file>:<line>: <name>: TS<code>: <message>`, the message's chain joined by line breaks. The name is
+ * the identifier the diagnostic marks, in the contract the check that failed, such as `eventsFit`, whose message names
+ * only the types it compares (R-047 Open point 3); a diagnostic that marks no single identifier has none.
+ */
 function described(diagnostic: ts.Diagnostic): string {
 	const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n");
-	if (diagnostic.file === undefined || diagnostic.start === undefined) {
+	const { file, start } = diagnostic;
+	if (file === undefined || start === undefined) {
 		return `TS${diagnostic.code}: ${message}`;
 	}
-	const { line } = diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start);
-	return `${basename(diagnostic.file.fileName)}:${line + 1}: TS${diagnostic.code}: ${message}`;
+	const { line } = file.getLineAndCharacterOfPosition(start);
+	const marked = file.text.slice(start, start + (diagnostic.length ?? 0));
+	const name = IDENTIFIER.test(marked) ? `${marked}: ` : "";
+	return `${basename(file.fileName)}:${line + 1}: ${name}TS${diagnostic.code}: ${message}`;
 }
 
 /** The diagnostics of the project whose `tsconfig.json` is `config`. */

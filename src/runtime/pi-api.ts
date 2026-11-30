@@ -22,13 +22,32 @@ export type PiImage = { readonly type: "image"; readonly data: string; readonly 
 /** A part of a tool result: Pi's tool content is text and images only. */
 export type PiPart = PiText | PiImage;
 /** A part of a message: text, an image, thinking or a tool call, of which only text carries `text`, always. */
-export type PiMessagePart = { readonly type: string; readonly text?: string };
-/** A message of the session: the owner's, the model's, a tool result, or a custom message such as a wake. */
+export type PiMessagePart = {
+	readonly type: string;
+	readonly text?: string;
+	/** The id of a tool call, which its tool result names (pi-ai `ToolCall`, `types.d.ts:278-281`). */
+	readonly id?: string;
+	/** The tool a tool call runs (pi-ai `ToolCall`, `types.d.ts:278-281`). */
+	readonly name?: string;
+};
+/**
+ * A message of the session or of a model call: the owner's, the model's, a tool result, a compaction summary, or a
+ * custom message such as a wake. src/runtime/bridge-view.ts reads the model call's messages in this form too.
+ */
 export type PiMessage = {
 	readonly role: string;
 	readonly content?: string | readonly PiMessagePart[];
 	readonly stopReason?: string;
 	readonly errorMessage?: string;
+	/**
+	 * The text of a compaction or a branch summary (`CompactionSummaryMessage`, `BranchSummaryMessage`,
+	 * `core/messages.d.ts:40-51`).
+	 */
+	readonly summary?: string;
+	/** The id of the tool call a tool result answers (pi-ai `ToolResultMessage`, `types.d.ts:434-437`). */
+	readonly toolCallId?: string;
+	/** The tool whose result a tool result is (pi-ai `ToolResultMessage`, `types.d.ts:434-437`). */
+	readonly toolName?: string;
 };
 
 /** `before_agent_start`: a run starts from a prompt, which has `prompt`, or from a custom message, which has none. */
@@ -330,14 +349,18 @@ const json: Check = (value, field) => {
 	return undefined;
 };
 
+/** A part of a message that is no text part: its `text`, `id` and `name`, when present, are strings, as a `ToolCall`'s. */
+const otherPart = shape<PiMessagePart>({ type: text, text: maybe(text), id: maybe(text), name: maybe(text) });
 /** A part of a message: a text part carries its text, as Pi's `TextContent` does; another part may have none. */
-const messagePart: Check = (value, field) =>
-	(partType(value) === "text" ? textPart : shape<PiMessagePart>({ type: text, text: maybe(text) }))(value, field);
+const messagePart: Check = (value, field) => (partType(value) === "text" ? textPart : otherPart)(value, field);
 const message = shape<PiMessage>({
 	role: text,
 	content: maybe(textOrList(messagePart)),
 	stopReason: maybe(text),
 	errorMessage: maybe(text),
+	summary: maybe(text),
+	toolCallId: maybe(text),
+	toolName: maybe(text),
 });
 
 /** A custom message entry carries its type and content, as Pi stores a hook's message; another entry its type alone. */

@@ -10,8 +10,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readSessionFile } from "../src/job/usage.ts";
-import type { BridgeView } from "../src/runtime/bridge-view.ts";
-import { engineEvents, plant, until, writeRecord } from "./plant.ts";
+import { engineEvents, engineLines, engineViews, plant, until, writeRecord } from "./plant.ts";
 
 const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url));
 /** Pi's agent directory of the fake engine in these tests, below each test's own folder. */
@@ -63,15 +62,8 @@ function again(dir: string, ...prompt: string[]): void {
 		closeSync(errors);
 	}
 }
-/** The JSON lines of the record `name` in `dir`; none when the engine wrote no such record. */
-function lines<T>(dir: string, name: string): T[] {
-	const path = join(dir, name);
-	return existsSync(path) ? JSON.parse(`[${readFileSync(path, "utf8").trim().split("\n").join(",")}]`) : [];
-}
-/** The view of each model call, in order (fake-view.jsonl). */
-const views = (dir: string) => lines<BridgeView>(dir, "fake-view.jsonl");
 /** The last record of each call's view: its prompt, or the result its call brought. */
-const lastRecords = (dir: string) => views(dir).map((view) => view.messages.at(-1));
+const lastRecords = (dir: string) => engineViews(dir).map((view) => view.messages.at(-1));
 /** A user record of `text`. */
 const asked = (text: string) => ({ role: "user", text: [text] });
 /** A test extension's lines that send `send` once, at the first agent_settled. */
@@ -87,7 +79,7 @@ test("before_agent_start fires once per run, and its message enters that run's c
 		`let n = 0;\npi.on("before_agent_start", (event) => { n += 1; note(event.messageType); return { message: { customType: "cue", content: \`cue \${n}\`, display: false } }; });\n${afterFirstSettle(WAKE)}`,
 	);
 	assert.deepEqual(
-		{ runs: lines(dir, "seen.jsonl"), prompts: lastRecords(dir) },
+		{ runs: engineLines(dir, "seen.jsonl"), prompts: lastRecords(dir) },
 		{ runs: ["user", "custom"], prompts: [asked("say done\n\ncue 1"), asked("wake\n\ncue 2")] },
 	);
 });
@@ -99,7 +91,7 @@ test("a steer sent while a call runs enters the next call of the same run", asyn
 		'let sent = false;\npi.on("message_end", (event) => { if (!sent && event.message.role === "assistant") { sent = true; pi.sendUserMessage("steer now", { deliverAs: "steer" }); } });',
 	);
 	assert.deepEqual(
-		views(dir).map((view) => [view.path, view.messages.at(-1)]),
+		engineViews(dir).map((view) => [view.path, view.messages.at(-1)]),
 		[
 			["fresh", asked("say done")],
 			["reuse", asked("steer now")],
@@ -134,7 +126,7 @@ test("a message sent with triggerTurn false while idle is appended at once and s
 	// E-23: the message stands before Pi's `system` entry of the session's first run, so the bridge imports it as
 	// history, and Claude Code's reply comes before the run's prompt.
 	assert.deepEqual(
-		views(dir).map((view) => view.messages),
+		engineViews(dir).map((view) => view.messages),
 		[[asked("context first"), { role: "assistant", text: ["No response requested."] }, asked("say done")]],
 	);
 });
@@ -146,7 +138,7 @@ test("a tool_call handler's block stops the call, and its reason is the result i
 		'pi.on("tool_call", (event) => ({ block: true, reason: "blocked " + event.input.command }));\npi.on("tool_result", () => note("tool_result"));',
 	);
 	assert.deepEqual(
-		{ results: lines(dir, "seen.jsonl"), last: lastRecords(dir).at(-1) },
+		{ results: engineLines(dir, "seen.jsonl"), last: lastRecords(dir).at(-1) },
 		{ results: [], last: { role: "tool", text: ["blocked rm -rf x"], tools: ["mcp__custom-tools__bash"] } },
 	);
 });
@@ -172,7 +164,7 @@ test("edit and write call Pi's edit and write tools with { path }, through tool_
 	);
 	const path = { path: "notes/a.md" };
 	assert.deepEqual(
-		{ seen: lines(dir, "seen.jsonl"), file: readFileSync(join(dir, "notes", "a.md"), "utf8") },
+		{ seen: engineLines(dir, "seen.jsonl"), file: readFileSync(join(dir, "notes", "a.md"), "utf8") },
 		{
 			seen: [
 				["tool_call", "write", path],
@@ -210,7 +202,7 @@ test("the model view lists Pi's defaults and each registered tool without --tool
 	const listed = await fake(t, "say done", body, {}, ["--tools", "read,bash,finish,nonesuch"]);
 	const served = (names: readonly string[]) => names.map((name) => `mcp__custom-tools__${name}`);
 	assert.deepEqual(
-		{ plain: views(plain)[0]?.tools, listed: views(listed)[0]?.tools },
+		{ plain: engineViews(plain)[0]?.tools, listed: engineViews(listed)[0]?.tools },
 		{ plain: served(["read", "bash", "edit", "write", "finish", "extra"]), listed: served(["read", "bash", "finish"]) },
 	);
 });
@@ -218,7 +210,7 @@ test("the model view lists Pi's defaults and each registered tool without --tool
 test("a run ends with agent_end, then agent_settled", async (t) => {
 	const names = ["agent_start", "agent_end", "agent_settled", "session_shutdown"];
 	const dir = await fake(t, "say done", `for (const name of ${JSON.stringify(names)}) pi.on(name, () => note(name));`);
-	assert.deepEqual(lines(dir, "seen.jsonl"), names);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), names);
 });
 
 test("compact writes the compaction entry, rebuilds the context and awaits session_compact before the next call", async (t) => {
@@ -231,7 +223,7 @@ test("compact writes the compaction entry, rebuilds the context and awaits sessi
 	const summary =
 		"The conversation history before this point was compacted into the following summary:\n\n<summary>\nThe fake engine's summary of 3 messages.\n</summary>";
 	assert.deepEqual(
-		{ seen: lines(dir, "seen.jsonl"), next: views(dir)[1]?.messages[0] },
+		{ seen: engineLines(dir, "seen.jsonl"), next: engineViews(dir)[1]?.messages[0] },
 		{
 			seen: ["context", { entry: "compaction", reason: "overflow", willRetry: true, fromExtension: false }, "context"],
 			next: asked(summary),
@@ -245,7 +237,7 @@ test("compact manual aborts an active run first, which settles aborted and does 
 		"tool ls\ncompact manual\ntool pwd\nsay done",
 		'pi.on("agent_settled", (event) => note({ aborted: event.aborted }));\npi.on("session_compact", (event) => note({ compact: event.reason }));\npi.on("tool_execution_start", (event) => note({ tool: event.args.command }));',
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [{ tool: "ls" }, { aborted: true }, { compact: "manual" }]);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), [{ tool: "ls" }, { aborted: true }, { compact: "manual" }]);
 });
 
 test("compact threshold during the task's run compacts in its next call's preparation, before that call's view", async (t) => {
@@ -255,7 +247,7 @@ test("compact threshold during the task's run compacts in its next call's prepar
 	const summary =
 		"The conversation history before this point was compacted into the following summary:\n\n<summary>\nThe fake engine's summary of 4 messages.\n</summary>";
 	const bash = ["mcp__custom-tools__bash"];
-	assert.deepEqual(views(dir)[1] && [views(dir)[1]?.path, views(dir)[1]?.messages], [
+	assert.deepEqual(engineViews(dir)[1] && [engineViews(dir)[1]?.path, engineViews(dir)[1]?.messages], [
 		"rebuild",
 		[
 			asked(summary),
@@ -274,7 +266,7 @@ test("compact threshold outside the task's run compacts when the next run ends, 
 		"compact threshold\nsay done",
 		`for (const name of ${JSON.stringify(names)}) pi.on(name, () => note(name));`,
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), names);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), names);
 });
 
 // R-039: a hook reads which messages the model's context still holds through Pi's `buildContextEntries`
@@ -294,7 +286,7 @@ test("the context's buildContextEntries gives Pi's compaction-aware entries: a c
 			'pi.on("agent_settled", (_event, context) => note(kinds(context)));',
 		].join("\n"),
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), [
 		["early"],
 		["compaction"],
 		["compaction", "late", "message", "message", "message"],
@@ -303,13 +295,13 @@ test("the context's buildContextEntries gives Pi's compaction-aware entries: a c
 
 test("the AGENTS* file of Pi's agent directory that the test sets enters the view, and none of the account's", async (t) => {
 	const dir = await fake(t, "say done", "", { [`${AGENT_DIR}/AGENTS.md`]: "agent-dir-marker\n" });
-	assert.deepEqual(views(dir)[0]?.system.append, ["# CLAUDE.md\n\nagent-dir-marker\n"]);
+	assert.deepEqual(engineViews(dir)[0]?.system.append, ["# CLAUDE.md\n\nagent-dir-marker\n"]);
 });
 
 test("--continue opens the session file Pi continues: the most recently changed one, so after new the newer session", async (t) => {
 	const dir = await fake(t, "new\nsay first", "");
 	again(dir, "--continue", "say again");
-	assert.deepEqual(views(dir).at(-1)?.messages, [
+	assert.deepEqual(engineViews(dir).at(-1)?.messages, [
 		asked("new\nsay first"),
 		{ role: "assistant", text: ["first"] },
 		asked("say again"),
@@ -326,7 +318,9 @@ test("E-23: Pi's empty system entry enters the transcript once, after a custom m
 	);
 	again(dir, "--continue", "say again");
 	type Entry = { type: string; customType?: string; message?: { role: string; content: unknown } };
-	const entries: Entry[] = lines<Entry>(join(dir, "session"), "fake.jsonl").filter((entry) => entry.type !== "session");
+	const entries: Entry[] = engineLines<Entry>(join(dir, "session"), "fake.jsonl").filter(
+		(entry) => entry.type !== "session",
+	);
 	assert.deepEqual(
 		{
 			kinds: entries.map((entry) => entry.customType ?? entry.message?.role ?? entry.type),
@@ -348,7 +342,7 @@ test("a reload while a run is active is refused, as Pi refuses /reload while it 
 		"tool ls\nreload\nsay done",
 		'pi.on("session_start", (event) => note({ start: event.reason }));\npi.on("session_shutdown", (event) => note({ shutdown: event.reason }));',
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [{ start: "startup" }, { shutdown: "quit" }]);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), [{ start: "startup" }, { shutdown: "quit" }]);
 });
 
 test("new while a run is active aborts that run first, so it settles aborted before the new session starts", async (t) => {
@@ -357,7 +351,7 @@ test("new while a run is active aborts that run first, so it settles aborted bef
 		"tool ls\nnew\nsay done",
 		'pi.on("session_start", (event) => note({ start: event.reason }));\npi.on("agent_settled", (event) => note({ aborted: event.aborted }));',
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [{ start: "startup" }, { aborted: true }, { start: "new" }]);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), [{ start: "startup" }, { aborted: true }, { start: "new" }]);
 });
 
 test("session_start carries Pi's reason: startup at the start, then reload, then new with the previous session file", async (t) => {
@@ -366,7 +360,7 @@ test("session_start carries Pi's reason: startup at the start, then reload, then
 		"reload\nnew\nsay done",
 		'pi.on("session_start", (event) => note({ reason: event.reason, previous: event.previousSessionFile }));',
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), [
 		{ reason: "startup" },
 		{ reason: "reload" },
 		{ reason: "new", previous: join(dir, "session", "fake.jsonl") },
@@ -379,7 +373,7 @@ test("the context event holds every message of the call, those of the earlier tu
 		"say done",
 		'let sent = false;\npi.on("context", (event) => note(event.messages.map((message) => message.role)));\npi.on("message_end", (event) => { if (!sent && event.message.role === "assistant") { sent = true; pi.sendUserMessage("steer now", { deliverAs: "steer" }); } });',
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [["user"], ["user", "assistant", "user"]]);
+	assert.deepEqual(engineLines(dir, "seen.jsonl"), [["user"], ["user", "assistant", "user"]]);
 });
 
 // R-096 open point 1: Pi's prompt defers itself while agent_settled is emitted and runs before the settle returns.
@@ -390,7 +384,7 @@ test("a message a hook sends during agent_settled gets its run after the first s
 		`${afterFirstSettle('pi.sendUserMessage("after settle")')}\npi.on("agent_settled", () => note("agent_settled"));\npi.on("session_shutdown", () => note("session_shutdown"));`,
 	);
 	assert.deepEqual(
-		{ seen: lines(dir, "seen.jsonl"), prompts: lastRecords(dir) },
+		{ seen: engineLines(dir, "seen.jsonl"), prompts: lastRecords(dir) },
 		{
 			seen: ["agent_settled", "agent_settled", "session_shutdown"],
 			prompts: [asked("say done"), asked("after settle")],
@@ -416,7 +410,7 @@ pi.registerCommand("race", { handler: () => { pi.sendUserMessage("first"); pi.se
 test("E-21: two sends made in one stretch while the session is idle start two runs; the second fails with Pi's text and settles inside the first", async (t) => {
 	const dir = await fake(t, "/race\nsay done", RACE);
 	type Seen = { start?: string; enter?: string; end?: true; settled?: boolean; idle?: boolean };
-	const seen = lines<Seen>(dir, "seen.jsonl");
+	const seen = engineLines<Seen>(dir, "seen.jsonl");
 	const [first, end] = [seen.findIndex((one) => one.start === "first"), seen.findIndex((one) => one.end)];
 	const busy =
 		"Agent is already processing a prompt. Use steer() or followUp() to queue messages, or wait for completion.";

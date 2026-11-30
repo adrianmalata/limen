@@ -23,15 +23,27 @@ function piEntry(type: string, fields: Record<string, unknown>): string {
 	});
 }
 
+/** The header of a Pi 1.5.1 session file. */
+const PI_HEADER = JSON.stringify({
+	type: "session",
+	version: 3,
+	id: "s1",
+	timestamp: "2026-11-26T10:00:00.000Z",
+	cwd: "/work",
+});
+/** The cue as the custom message a `before_agent_start` handler returns, which ends the run's prompt. */
+const PI_CUE = piEntry("custom_message", { customType: "limen-turn-cue", content: CUE, display: false });
+/** The model's reply, which ends the first call. */
+const PI_REPLY = piEntry("message", {
+	message: { role: "assistant", content: [{ type: "text", text: "ok" }], provider: "p", model: "m", timestamp: 2 },
+});
+
+/** A Pi user message whose content is `content`. */
+const piUser = (content: readonly unknown[]) =>
+	piEntry("message", { message: { role: "user", content, timestamp: 1 } });
+
 /** A new job's Pi session: its header, the task, the cue as a custom message, and the reply. */
-const PI_SESSION = [
-	JSON.stringify({ type: "session", version: 3, id: "s1", timestamp: "2026-11-26T10:00:00.000Z", cwd: "/work" }),
-	piEntry("message", { message: { role: "user", content: [{ type: "text", text: TASK }], timestamp: 1 } }),
-	piEntry("custom_message", { customType: "limen-turn-cue", content: CUE, display: false }),
-	piEntry("message", {
-		message: { role: "assistant", content: [{ type: "text", text: "ok" }], provider: "p", model: "m", timestamp: 2 },
-	}),
-];
+const PI_SESSION = [PI_HEADER, piUser([{ type: "text", text: TASK }]), PI_CUE, PI_REPLY];
 
 /** A record of a Claude Code session file: the SDK writes a string prompt as one text block (D-119). */
 function codeRecord(type: string, content?: unknown): string {
@@ -39,15 +51,21 @@ function codeRecord(type: string, content?: unknown): string {
 	return JSON.stringify({ type, uuid: `u-${type}`, sessionId: "c1", ...message });
 }
 
-/** Writes the two files into a folder of the OS temporary folder and runs the contract on them. */
-async function contract(t: TestContext, code: readonly string[]) {
+/**
+ * Writes the two files, the Claude Code lines `code` and the Pi lines `session`, into a folder of the OS temporary
+ * folder and runs the contract on them.
+ */
+async function contract(t: TestContext, code: readonly string[], session: readonly string[] = PI_SESSION) {
 	const dir = await mkdtemp(join(tmpdir(), "limen-bridge-contract-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const [pi, claude] = [join(dir, "pi.jsonl"), join(dir, "claude.jsonl")];
-	await writeFile(pi, `${PI_SESSION.join("\n")}\n`);
+	await writeFile(pi, `${session.join("\n")}\n`);
 	await writeFile(claude, `${code.join("\n")}\n`);
-	return { ...(await runBridgeContract({ args: [pi, claude] })), claude };
+	return { ...(await runBridgeContract({ args: [pi, claude] })), pi, claude };
 }
+
+/** The first line of the contract's stderr: its failure, before the line with the next step. */
+const failure = (run: { readonly stderr: string }) => run.stderr.split("\n")[0];
 
 /** The contract's one line on a pass, with the two paths as placeholders. */
 const passed = (run: { readonly stdout: string; readonly claude: string }) =>
@@ -91,7 +109,83 @@ test("a first user record that lacks text the view holds fails with exit 1 where
 	assert.deepEqual([run.code, /at byte (\d+):/.exec(run.stderr)?.[1]], [1, String(Buffer.byteLength(TASK))]);
 });
 
-test("BAD_DATA: a line of the Claude Code file that is not JSON ends the contract with exit 4, naming the line", async (t) => {
+test("BAD_DATA: a line of the Claude Code file that is not JSON ends the contract with exit 4, naming the code and the line", async (t) => {
 	const run = await contract(t, [codeRecord("user", PROMPT), "{ not json"]);
-	assert.deepEqual([run.code, run.stderr.includes(`${run.claude}:2: expected JSON`)], [4, true]);
+	assert.deepEqual(
+		[run.code, failure(run)?.startsWith(`bridge contract: BAD_DATA: ${run.claude}:2: expected JSON`)],
+		[4, true],
+		run.stderr,
+	);
+});
+
+test("BAD_DATA: a line of the Pi session file that is not JSON ends the contract with exit 4, naming the code and the line", async (t) => {
+	const run = await contract(t, [codeRecord("user", PROMPT)], [...PI_SESSION, "{ not json"]);
+	assert.deepEqual(
+		[run.code, failure(run)?.startsWith(`bridge contract: BAD_DATA: ${run.pi}:5: expected JSON`)],
+		[4, true],
+		run.stderr,
+	);
+});
+
+test("BAD_DATA: a Claude Code user record whose content is neither a string nor a list ends the contract with exit 4, naming the field", async (t) => {
+	const run = await contract(t, [codeRecord("user", { text: PROMPT })]);
+	assert.deepEqual(
+		[run.code, failure(run)?.startsWith(`bridge contract: BAD_DATA: ${run.claude}:1: message.content: expected`)],
+		[4, true],
+		run.stderr,
+	);
+});
+
+// R-038 Open point 5: the view declares no prompt run with an image, so the contract ends on its environment failure;
+// the file is whole, so the next step is the finding of D-119, not a check of the file (R-116 Decision 4).
+test("BRIDGE_UNMAPPED: a Pi first call whose user message holds an image ends the contract with exit 4, naming the code and the finding to record", async (t) => {
+	const image = { type: "image", data: "aGk=", mimeType: "image/png" };
+	const session = [PI_HEADER, piUser([{ type: "text", text: TASK }, image]), PI_CUE, PI_REPLY];
+	const run = await contract(t, [codeRecord("user", PROMPT)], session);
+	const again = `node seat/bridge-contract.ts ${run.pi} ${run.claude}`;
+	assert.deepEqual(
+		[
+			run.code,
+			failure(run)?.startsWith("bridge contract: BRIDGE_UNMAPPED: the bridge view: a prompt run with an image"),
+			run.stderr.split("\n")[1],
+		],
+		[4, true, `next: record the call the view does not declare as a finding (plan.md D-119), then run ${again}`],
+		run.stderr,
+	);
+});
+
+const CONTEXT = "<limen-context>\nthe coordinator's context\n</limen-context>";
+/**
+ * A new coordinator session's first turn as step 4.1 met it (D-148): the context message, sent before the run, Pi's
+ * empty `system` entry, the owner's prompt, the cue, and the reply.
+ */
+const COORDINATOR_SESSION = [
+	PI_HEADER,
+	piEntry("custom_message", { customType: "limen-context", content: CONTEXT, display: false }),
+	piEntry("message", { message: { role: "system", content: "", timestamp: 1 } }),
+	piUser([{ type: "text", text: TASK }]),
+	PI_CUE,
+	PI_REPLY,
+];
+
+// E-23: Pi's `system` entry ends the bridge's trailing run, so the context message is a history record of its own.
+test("a new coordinator session passes when its first user record is the context message alone", async (t) => {
+	const run = await contract(
+		t,
+		[
+			codeRecord("user", CONTEXT),
+			codeRecord("assistant", [{ type: "text", text: "No response requested." }]),
+			codeRecord("user", PROMPT),
+		],
+		COORDINATOR_SESSION,
+	);
+	assert.deepEqual(
+		[run.code, run.stderr, passed(run).includes(`, ${Buffer.byteLength(CONTEXT)} bytes compared;`)],
+		[0, "", true],
+	);
+});
+
+test("a new coordinator session fails with exit 1 when its first user record joins the context message and the prompt", async (t) => {
+	const run = await contract(t, [codeRecord("user", `${CONTEXT}\n\n${PROMPT}`)], COORDINATOR_SESSION);
+	assert.deepEqual([run.code, /at byte (\d+):/.exec(run.stderr)?.[1]], [1, String(Buffer.byteLength(CONTEXT))]);
 });
