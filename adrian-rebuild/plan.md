@@ -241,7 +241,11 @@ pierwszym landzie (zmiana w evidence/same-task-first-land/), potem trzy nowe pr�
 limen-rebuild-53: trzy ważne próby (f013-4, f013-7, f013-8; dwie nieważne przez limit tygodniowy) kończą się landem
 F013 przez workera i recenzję, z 1 touchpointem; E1 nie zalicza żadnej na szczegółach spoza ticketu, więc D-159:
 pass^3 niezmierzone w 4.8, E2 z ticketu przed 9.1. Jedyne odstępstwo T-41 to prośba o ręczny test na Windows
-(zastąpi go R-122). Krok 4.8 zamknięty; przekazanie do limen-rebuild-54, która zaczyna etap 5. -->
+(zastąpi go R-122). Krok 4.8 zamknięty; przekazanie do limen-rebuild-54, która zaczyna etap 5.
+limen-rebuild-55: D-160 (od a0.5.0 pomiary osobno od wdrożenia jako usługi roota, narzędzia seata sprawdzane na fake
+engine przed oknem, kontrole seata jednym skryptem na blok) i D-161 (tydzień 23.11: ok. 54 USD i 5 % limitu
+tygodniowego na ticket; implementer bez pełnej bramki, inwentarz tylko dla L, pomiar effort high recenzenta na pięciu
+ticketach); R-119 w toku. -->
 
 
 
@@ -1871,6 +1875,38 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   only, every assertion traceable to a ticket line, checked by the same controls (the reference passes, `1fe9df6`
   fails at the test's behaviour); at 9.1 it evaluates 9.1's attempts and, retroactively, the candidates of `f013-4`,
   `f013-7` and `f013-8`, whose folders stay on the seat. Check: `evidence/m05-after-a041.md`; `## Deployment` → 9.1.
+- 2026-11-30 D-160 (Adrian: "Zapisz to na przyszłość, zgodnie z rekomendacjami"; his question why a0.4.0's deployment
+  took two days): from the tag `a0.4.0` (2026-11-28 22:17) to the close of step 4.8 (2026-11-30 20:00) about 17 hours
+  were work: 4.7 h the deployment and the seat checks of a0.4.0, 2 h the fix R-120 with a0.4.1's second deployment,
+  and 10.5 h step 4.8's M-05 attempts, whose runner did not yet read R-021's `record.json` and measured to the time
+  limit instead of the first land (two `Tools:` commits during the window, D-155 and D-157), two attempts void at the
+  weekly limit and E1 coupled to the reference (D-159); the rest was Adrian's absence and the night. From a0.5.0 on:
+  (1) a stage's deployment and seat checks are apart from its measurements (M-NN): a measurement runs as root's
+  unattended service, the main session reads its one report at the end, and the next stage does not wait for it;
+  (2) before the seat window, every seat tool that the stage's checks or measurements run (the same-task runner,
+  M-02's command, the block scripts of (3)) runs against the stage's tag on the fake engine, so a change of format
+  such as R-021's is found on the laptop; (3) the seat checks of one block are one script, tried on stubs, that Adrian
+  runs once and whose one output he pastes, instead of one step at a time. Check: `## Stages` → Closing a stage,
+  steps 2 and 5; `## Deployment` → After stage 5 (a0.5.0), written in this form at the close of stage 5.
+- 2026-11-30 D-161 (Adrian: "zgodnie z rekomendacjami"; his question whether a weekly limit spent in three days is the
+  real need): the week of 2026-11-23 on the laptop cost $1,836 at Opus 5.5 API rates for 34 tickets, about $54 a
+  ticket and about 5 % of the weekly limit; the implementer 48 %, the main sessions 25 %, the reviewer 17 %, the
+  inventories 9 %; cache reads 53 %, cache writes 27 %, output 20 %, all at effort `xhigh`
+  (`evidence/cost-2026-w48.md`). (a) The implementer runs the tests of its scope (`node --test` of the test files its
+  change adds or changes and of the modules it changes), `npx tsc --noEmit`, `check.mjs` and Biome, never the full
+  gate: the main session's gate of protocol step 4 is the one that counts and now the only one. 67 of the
+  implementer's 68 cache rewrites above 100k tokens came after a pause longer than 5 minutes, the subagents' cache
+  lifetime, which its own gate of about 6.5–7 min exceeds ($133). The definition in `.claude/agents/` still names the
+  gate and only Adrian can change it, so the main session's call of the implementer states (a) (`## Agents` → protocol
+  step 3). (b) The main session delegates a read-only inventory of a ticket's facts only for an L ticket; for S and M
+  it gathers them itself with `git grep` and `sed -n` (the inventories cost $174, and the implementer reads the same
+  code again). (c) A measurement, not yet a rule: the reviewer and the inventories run at effort `high` (the Agent
+  call's `effort`, by Adrian's explicit choice) for the next five tickets reviewed, R-119 first; the implementer and
+  the main session stay at `xhigh`. Per ticket it records the review rounds, blocking findings, notes, `FAIL`
+  verdicts, the reviewer's API-equivalent cost a run, and any defect that a next round, the gate or the seat finds in
+  a part the review passed, against the baseline of the 34 tickets at `xhigh` (2.5 rounds a ticket; 11 blocking
+  findings, 334 notes and 10 `FAIL` verdicts in 85 rounds; $2.8 a reviewer run); then Adrian decides whether `high`
+  stays. Check: `## Agents` → protocol steps 2, 3 and 5; `evidence/cost-2026-w48.md`.
 
 ### Gate 2 §2, copied
 
@@ -2083,15 +2119,20 @@ Conventions for every ticket:
 
 When every ticket of the stage is `done` or `dropped`, the main session:
 1. runs the gate (D-001) and `check.mjs` on the last commit; both exit 0;
-2. records M-10 (the gate's run time) and, from stage 4 on, M-01 (fixed context per role) in `evidence/`;
+2. records M-10 (the gate's run time) and, from stage 4 on, M-01 (fixed context per role) in `evidence/`; from stage
+   5 on, it also runs every seat tool that the stage's checks or measurements run (the same-task runner, M-02's
+   command, the block scripts of `## Deployment`) against that commit on the fake engine and records the runs in
+   `evidence/` (D-160 (2));
 3. updates `## State`, commits `Stage N: close` and pushes;
 4. creates the local tag (`a0.N.0`, `a1.0.0` for stage 9) on that commit;
 5. writes the gate summary in its reply to Adrian: the verdict, the decisions he has to take, the tickets, the findings
    closed, the changes marked `unmeasured`, the fixed context before and after, the tag with its full SHA (the argument of `## Deployment` 0.2), and
-   the deployment steps of the stage.
+   the deployment steps of the stage: from stage 5 on, the seat checks as one script per block and the measurements as
+   root's unattended services apart from them (D-160 (1), (3)).
 
 Adrian decides: go on, a fix, or a change of the plan. A fix is a ticket in the same stage and a PATCH tag. The seat
-steps and the seat measurements are Adrian's; the next stage does not wait for them unless he says so. When a seat
+steps and the seat measurements are Adrian's; the next stage does not wait for them unless he says so, and never for a
+measurement (D-160 (1)). When a seat
 step fails, Adrian chooses the rollback of 0.7 or a fix. The next stage starts in a new session.
 
 ### Cost and effect per stage
@@ -2315,7 +2356,7 @@ Columns:
 | R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | done |
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
-| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | ready |
+| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | active |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
@@ -3267,8 +3308,9 @@ first line; `check.mjs` accepts that form for these two files.
 
 - **rebuild-implementer**: tools `Read`, `Grep`, `Glob`, `Edit`, `Write`, `Bash`; `disallowedTools`: `Agent`. Reads
   `ticket.md`, `taste.md` → Part B in full, the harness principles in `input/`, the plan's Decisions and Engine facts,
-  and the findings the ticket names. Writes the failing test first, then the change; runs the gate, `check.mjs` and
-  Biome; drafts `outcome.md`. Leaves HEAD and refs unchanged, stages only `git rm` and `git mv` of the paths that
+  and the findings the ticket names. Writes the failing test first, then the change; runs the tests of its scope,
+  `npx tsc --noEmit`, `check.mjs` and Biome, not the full gate, which the main session runs (D-161 (a)); drafts
+  `outcome.md`. Leaves HEAD and refs unchanged, stages only `git rm` and `git mv` of the paths that
   `## Change` names, and changes no reserved path (D-015). On a question it stops and replies `BLOCKED: <question>`
   with options and a recommendation; two failures of the same step also end in `BLOCKED`.
 - **rebuild-reviewer**: tools `Read`, `Grep`, `Glob`, `Bash`; `disallowedTools`: `Write`, `Edit`, `Agent`. Gets only
@@ -3315,10 +3357,14 @@ Protocol per ticket (rebuild stage 5):
    every match is one the ticket removes; a global property that a subsequent ticket makes true is that ticket's criterion
    (D-025). A criterion names only commands on the list of `## Commands`; a script that runs only on the seat is
    checked through its tests (D-036). Every file a criterion's test run or `git grep` pathspec names exists, or
-   `## Change` names it alone in backticks as one the ticket creates; `check.mjs` checks it (D-105 (2)).
+   `## Change` names it alone in backticks as one the ticket creates; `check.mjs` checks it (D-105 (2)). The main
+   session delegates a read-only inventory of the ticket's facts only for an L ticket, at effort `high` while D-161 (c)
+   measures; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)).
 3. `delegated`: the main session runs `node adrian-rebuild/tools/review-guard.mjs snapshot --git --out
    node_modules/.rebuild-review/R-NNN.git`, starts
-   `rebuild-implementer` by its name (not a fork) with the ticket folder's path, changes nothing in the working tree
+   `rebuild-implementer` by its name (not a fork) with the ticket folder's path and the sentence "D-161 (a): run the
+   tests of your scope, `npx tsc --noEmit`, `check.mjs` and Biome; do not run the full gate, the main session runs
+   it" (its definition still names the gate), changes nothing in the working tree
    while it runs, and afterwards runs `node adrian-rebuild/tools/review-guard.mjs compare --git
    node_modules/.rebuild-review/R-NNN.git <ticket.md>`. It exits 1 when HEAD, a ref, git's config, hooks or
    `info/`, `.claude/settings.local.json`, a file in `input/` or a reserved path changed, or when the index holds anything but deletions and moves of the paths
@@ -3343,7 +3389,8 @@ Protocol per ticket (rebuild stage 5):
 5. Review: `node adrian-rebuild/tools/review-guard.mjs snapshot --out node_modules/.rebuild-review/R-NNN.before` and
    `node adrian-rebuild/tools/review-guard.mjs diff --out node_modules/.rebuild-review/R-NNN.diff` (an ignored
    directory, like the gate's helper, so the guard does not see the files; `--out` creates it and writes atomically,
-   D-018), then `rebuild-reviewer` with the three paths, then `node adrian-rebuild/tools/review-guard.mjs compare
+   D-018), then `rebuild-reviewer` with the three paths (at effort `high` while D-161 (c) measures), then `node
+   adrian-rebuild/tools/review-guard.mjs compare
    node_modules/.rebuild-review/R-NNN.before`. Exit 1 voids the review: for each path the guard names, the main
    session runs `git restore --source=HEAD -- <path>` and `git apply --include=<path>
    node_modules/.rebuild-review/R-NNN.diff`; a file the reviewer created is removed by Adrian himself, because `rm` is
@@ -7723,3 +7770,18 @@ Adrian is at the terminal, on his second Claude account (the 7-day limit reset t
 5. Adrian asked for a pause between tickets when he needs one; a pause means the tree clean and pushed and no subagent
    running.
 The handover after it is `limen-rebuild-56`.
+
+`limen-rebuild-55` (2026-11-30, by day, Adrian at the terminal): the takeover push was skipped as redundant, the
+terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-54`, `handover: stopped
+claude 278704 (claude --remote-control Limen rebuild 54 …)` and `handover: stopped claude 737185 (claude -r)` and exited
+0 (the main session does not know whose `claude -r` the second was; Adrian was told); context 8 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `b4f3751`, the tree clean.
+- R-119 `active` at `b4f3751` (protocol step 2): `git diff --stat 12307a5 HEAD -- src test docs` is empty, so its facts'
+  places hold; AC-3 exits 1 at `HEAD`. A `rebuild-implementer` run ended `DONE` (its own gate exit 0, 1633/1633, before
+  D-161 (a)); `compare --git` exit 0. Next: protocol steps 4–7, the review at effort `high`, the first of D-161 (c)'s
+  five.
+- R-121's `ticket.md` is drafted in the session's scratchpad, from D-153 and Pi 1.5.1's sources (`tool_call`'s
+  `event.input` is mutable and not validated again; the bash tool's `timeout` in seconds with no default; the timeout
+  kills the call's process tree); the next step writes it at `HEAD` as `ready`.
+- Adrian asked why a0.4.0's deployment took two days → D-160, and whether a weekly limit spent in three days is the
+  real need → D-161 (`evidence/cost-2026-w48.md`); both "zgodnie z rekomendacjami".
