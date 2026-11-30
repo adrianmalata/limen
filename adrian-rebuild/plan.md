@@ -7335,3 +7335,19 @@ Close of a0.4.1 (2026-11-30, `limen-rebuild-50`, by day, `## Stages` → Closing
 - The commit `Stage 4: close (a0.4.1)`. Step 4, the tag `a0.4.1` on it, waits for Adrian at the terminal ("Tag
   zakładasz na bramce, ze mną", the rebuild prompt); then its deployment by 0.1–0.3 (`## Deployment` → Every tag), step
   4.1 again with 4.2 (f), and 4.8 by D-155.
+
+Gate 5.4.1 (2026-11-30, `limen-rebuild-50`, Adrian at the terminal): "Decyzja 1: tak" (the tag) and "Decyzja 2: teraz
+czyli rano" (the deployment now, in the morning).
+- The tag: `git tag -a a0.4.1 -m "Rebuild stage 4: a0.4.1" 1a0d12ebf9b7ffdf44568bd1a6bb54004344e4ba`, local; the full
+  SHA `1a0d12ebf9b7ffdf44568bd1a6bb54004344e4ba` is the argument of `## Deployment` 0.2.
+- 0.1 (07:50 UTC): `limen status` (a0.4.0) in both projects: `Running (0)`, final lines `ok`; each shows `Older: 62
+  records` (synchronizer 62 at a0.4.0's 0.4 plus F011's three jobs and nine trial jobs since, ledger 86 then; the next
+  check counts `.limen/jobs/` and `.limen/archive/<month>/` in each, R-104's daily prune retiring landed and abandoned
+  records there). The snapshot of both projects' `.limen/` and the seat folder: 67567 entries in the source and 67567 in
+  the archive (146,528,896 B), with `tar: synchronizer/.limen: file changed as we read it`: an entry was made or renamed
+  directly in that folder during the read (an atomic write's rename, guessed: the open coordinator session or a seat
+  timer); a0.4.1 changes no on-disk format, so 0.7 would not restore it. The archive of 2026-11-29 stays until a0.4.1's
+  trial route.
+- 0.2 (as root): `seat/deploy.ts 1a0d12e…` printed the registry check (2 projects, 0 running jobs each), `deployed
+  1a0d12e… in /opt/limen (previous 667ab92808e7c3a2d1163c99d0c57186023aaa39), tag deployed-2026-11-30-075104`,
+  `alerts: limen-alerts.service and limen-alerts.timer unchanged …; reloaded` and the `next` of step 0.3.
