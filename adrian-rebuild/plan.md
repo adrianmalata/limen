@@ -245,7 +245,7 @@ pass^3 niezmierzone w 4.8, E2 z ticketu przed 9.1. Jedyne odstępstwo T-41 to pr
 limen-rebuild-55: D-160 (od a0.5.0 pomiary osobno od wdrożenia jako usługi roota, narzędzia seata sprawdzane na fake
 engine przed oknem, kontrole seata jednym skryptem na blok) i D-161 (tydzień 23.11: ok. 54 USD i 5 % limitu
 tygodniowego na ticket; implementer bez pełnej bramki, inwentarz tylko dla L, pomiar effort high recenzenta na pięciu
-ticketach); R-119 w toku. -->
+ticketach); R-119 zrobiony (recenzja PASS w jednej rundzie, pierwsza na effort high). -->
 
 
 
@@ -2356,7 +2356,7 @@ Columns:
 | R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | done |
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
-| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | active |
+| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
@@ -7785,3 +7785,9 @@ claude 278704 (claude --remote-control Limen rebuild 54 …)` and `handover: sto
   kills the call's process tree); the next step writes it at `HEAD` as `ready`.
 - Adrian asked why a0.4.0's deployment took two days → D-160, and whether a weekly limit spent in three days is the
   real need → D-161 (`evidence/cost-2026-w48.md`); both "zgodnie z rekomendacjami".
+- R-119 `done` (delegated): no `BLOCKED`; the main session's gate exit 0, 1633/1633 (398.3 s), `fails-before.mjs` exit
+  0 (two tests fail at `HEAD`); review round 1 at effort `high` (D-161 (c), ticket 1 of 5: 17 tool calls, 155 s,
+  60,391 tokens) PASS with two notes and no blocking finding: note 1 (a workspace project with several repositories
+  still fails the prune when another repository's pass runs first) stays as `outcome.md` → Open point 1 (D-092), with
+  the question to Adrian whether a fix ticket follows; note 2 (a `realpathSync` race inside the worktree lock) is
+  rejected with its reason (`review.md`).

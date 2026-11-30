@@ -7,7 +7,7 @@
 // once its state is on a branch and only what prune could remove itself (src/job/abandoning.ts), through
 // `removalBlock`, `removeWorktree` and `removeTrash` here.
 import { randomUUID } from "node:crypto";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { atomicRename, makeDurableFolder } from "../atomic-write.ts";
@@ -24,7 +24,7 @@ import {
 	unregisteredArchive,
 } from "../job/record.ts";
 import { jobsLock } from "../job/reference.ts";
-import { unlandedWork } from "../job/unlanded.ts";
+import { type ChangesReader, unlandedWork } from "../job/unlanded.ts";
 import { moveLockedFolder, withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import {
@@ -480,7 +480,7 @@ async function pruneRepositoryWorktrees(
 	const listed = await removalCandidates(repository, worktreeRoot);
 	const result = await worktreeLock(jobsRoot, async () => {
 		const { kept, owners } = await worktreeClaims(jobsRoot);
-		const unlanded = await unlandedWorktrees(root);
+		const unlanded = await unlandedWorktrees(root, listed.candidates);
 		const pass: PrunePass = { ...listed, root, repository, kept, owners, removedOwners, unlanded };
 		const decided = await prunePass(pass);
 		// Git forgets the moved worktrees before a job can claim their paths again.
@@ -512,7 +512,9 @@ type PrunePass = {
  * a clone keeps commits only its own `.git` holds, so it moves into the project's archive whole instead of being
  * removed (`archiveUnregistered`, z. 29, D-107 (4)); one `git status` shows dirty stays, as above (R-104 Decision 1).
  * One whose status Git cannot read, as for a `.git` file that names a gitdir that is gone, moves whole too, its line
- * carrying Git's failure (`unregisteredReason`, D-139), while a registered worktree whose status fails ends the prune.
+ * carrying Git's failure (`unregisteredReason`, D-139), also when a finished job's record names it as its worktree,
+ * whose unlanded work then holds no checkout there (`unlandedWorktrees`, D-146 (6)); a registered worktree whose
+ * status fails ends the prune.
  */
 async function prunePass(pass: PrunePass): Promise<PassResult> {
 	const jobOf = (path: string) => passJob(pass, path);
@@ -634,15 +636,44 @@ function candidateChanges(
 function within(path: string, folders: Iterable<string>): boolean {
 	return [...folders].some((folder) => path === folder || path.startsWith(`${folder}/`));
 }
-/** The worktree of each finished job of the project whose unlanded work nothing resolved, with the job's id. */
-async function unlandedWorktrees(root: string): Promise<Map<string, string>> {
+/**
+ * The worktree of each finished job of the project whose unlanded work nothing resolved, with the job's id. A job's
+ * worktree that is a candidate of this pass (`candidates`) that Git does not register, and whose status Git cannot
+ * read, holds no checkout here (`unregisteredChanges`), so the map does not keep it and `prunePass` moves it whole, as
+ * it moves one that no record names; the commits of the job's branch still count as its work (D-146 (6), D-139).
+ */
+async function unlandedWorktrees(root: string, candidates: ReadonlyMap<string, boolean>): Promise<Map<string, string>> {
 	const unlanded = new Map<string, string>();
-	for (const work of await unlandedWork(root)) {
+	for (const work of await unlandedWork(root, undefined, unregisteredChanges(candidates))) {
 		if (work.worktree) {
 			unlanded.set(await resolved(work.worktree), work.id);
 		}
 	}
 	return unlanded;
+}
+/**
+ * The prune's read of a job's worktree for its unlanded work (`worktreeChanges`), in which a `GIT_FAILED` for a
+ * worktree whose real path is one of `candidates` that Git does not register reads as no checkout: the one case that
+ * `candidateChanges` returns instead of throwing (D-146 (6), D-139). Every other error is thrown as `worktreeChanges`
+ * throws it, so a registered worktree whose status fails still ends the prune; every other reader of the unlanded work
+ * keeps `worktreeChanges` (A-001).
+ */
+function unregisteredChanges(candidates: ReadonlyMap<string, boolean>): ChangesReader {
+	return (worktree, job) => {
+		try {
+			return worktreeChanges(worktree, job);
+		} catch (error) {
+			if (!(error instanceof LimenError && error.code === "GIT_FAILED")) {
+				throw error;
+			}
+			// The key `resolved` gives a candidate: its real path, or the path itself once nothing is there.
+			const path = existsSync(worktree) ? realpathSync(worktree) : resolve(worktree);
+			if (candidates.get(path) === false) {
+				return undefined;
+			}
+			throw error;
+		}
+	};
 }
 /** The folder beside `repository` that Limen makes its job worktrees in. */
 function worktreeRootOf(repository: string): string {

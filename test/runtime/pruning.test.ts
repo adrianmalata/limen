@@ -11,6 +11,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { shownField } from "../../src/boundary.ts";
 import { worktreeGuard } from "../../src/job/publication.ts";
+import { unlandedWork } from "../../src/job/unlanded.ts";
 import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { worktreeChanges } from "../../src/project/git.ts";
@@ -243,13 +244,14 @@ function statusFailure(folder: string): string | undefined {
 }
 
 /**
- * The message of the `GIT_FAILED` that the status read (`worktreeChanges`) throws for `folder`, a folder no job's
- * record names, whose prune line carries that message whole (D-139); undefined when the read does not fail. The test
- * takes it from the read instead of repeating its wording, so a reworded message fails no prune test (T-29).
+ * The message of the `GIT_FAILED` that the status read (`worktreeChanges`) throws for `folder`, which names `job`, the
+ * job whose record names the folder, or none, and whose prune line carries that message whole (D-139); undefined when
+ * the read does not fail. The test takes it from the read instead of repeating its wording, so a reworded message
+ * fails no prune test (T-29).
  */
-function statusReadFailure(folder: string): string | undefined {
+function statusReadFailure(folder: string, job?: string): string | undefined {
 	try {
-		worktreeChanges(folder, undefined);
+		worktreeChanges(folder, job);
 	} catch (error) {
 		if (error instanceof LimenError && error.code === "GIT_FAILED") {
 			return error.message;
@@ -306,6 +308,82 @@ test("a registered worktree whose .git names a gitdir that is gone fails the pru
 		(error: unknown) => error instanceof LimenError && error.code === "GIT_FAILED" && error.message.includes(worktree),
 	);
 	assert.deepEqual(tree(worktree), before);
+});
+
+/**
+ * Plants the finished job `2026-11-30-recorded-1a2b3c4d` of the plant `p`, whose record names as its worktree the
+ * folder `recorded` of the worktree root, which Git does not register, and `branch`, when one is given; the folder
+ * holds a `.git` file that names a gitdir that is gone and a note no branch holds. Returns the job's id and the folder.
+ */
+async function recordedStaleFolder(p: Plant, branch: string | null = null) {
+	const id = "2026-11-30-recorded-1a2b3c4d";
+	const folder = join(worktreeRoot(p), "recorded");
+	await mkdir(folder, { recursive: true });
+	await staleGitFile(p, folder);
+	await writeFile(join(folder, "notes.txt"), "a note that no branch holds\n");
+	await writeRecord(jobDir(p, id), { state: "done", startedAt: "2026-11-30T00:00:00.000Z", worktree: folder, branch });
+	return { id, folder };
+}
+
+// D-146 (6), A-093 (z. 29; R-113 Open point 4): when a job's record still named such a folder as its worktree, the read
+// of the unlanded work threw GIT_FAILED for it before the held checks, so the daily prune failed every minute and moved
+// nothing. A Git that says `not a git repository` there moves it with no Git part.
+test("prune moves a folder of the worktree root that a finished job's record names and whose .git names a gitdir that is gone into the project's archive, every file byte for byte, its line naming the job and Git's failure, once", async (t) => {
+	const p = await fresh(t);
+	const { id, folder } = await recordedStaleFolder(p);
+	const before = tree(folder);
+	const failure = statusReadFailure(folder, id);
+	const { to, shown } = await prunedTwice(p, folder);
+	const plain = `archived ${shownField(folder)} to ${shownField(to)} (job ${id}): job done`;
+	assert.deepEqual(shown, {
+		left: false,
+		into: unregisteredOf(p),
+		archived: before,
+		lines: [failure === undefined ? plain : `${plain}; Git cannot read it: ${shownField(failure)}`],
+		again: [],
+	});
+});
+
+// D-146 (6) (z. 29): the move takes the folder only; the commits the job's branch holds outside HEAD stay its work.
+test("after the prune moves a recorded folder whose .git names a gitdir that is gone, the job's commits on its branch still count as its unlanded work, and the branch keeps its tip", async (t) => {
+	const p = await fresh(t);
+	const branch = "limen/recorded";
+	git(p.root, "switch", "-q", "-c", branch);
+	await writeFile(join(p.root, "work.txt"), "the job's work, which only its branch holds\n");
+	git(p.root, "add", "work.txt");
+	git(p.root, "commit", "-q", "-m", "the job's work");
+	git(p.root, "switch", "-q", "main");
+	const commit = git(p.root, "rev-parse", branch);
+	const { id } = await recordedStaleFolder(p, branch);
+	await pruneFinishedWorktrees(p.root);
+	const works = (await unlandedWork(p.root)).map((work) => ({
+		id: work.id,
+		worktree: work.worktree,
+		branch: work.branch,
+		commits: work.commits,
+	}));
+	assert.deepEqual(
+		{ works, tip: git(p.root, "rev-parse", branch) },
+		{ works: [{ id, worktree: undefined, branch, commits: 1 }], tip: commit },
+	);
+});
+
+// D-146 (6), D-139: only the prune reads such a folder as no checkout; every other reader of the unlanded work, as
+// `limen status`, spawn and the daily retire, still fails with GIT_FAILED for it until the prune moved it.
+test("the unlanded work of a finished job whose recorded folder's .git names a gitdir that is gone fails with GIT_FAILED, naming the folder and the job, before the prune moves it", async (t) => {
+	const p = await fresh(t);
+	const { id, folder } = await recordedStaleFolder(p);
+	const failure = statusReadFailure(folder, id);
+	const read = await unlandedWork(p.root).then(
+		(works) => works.map((work) => work.id),
+		(error: unknown) => {
+			if (error instanceof LimenError) {
+				return `${error.code}: ${error.message}`;
+			}
+			throw error;
+		},
+	);
+	assert.deepEqual(read, failure === undefined ? [] : `GIT_FAILED: ${failure}`);
 });
 
 // R-104, R-101 open point 6: prune waited up to 60 s for a folder's own lock while it held the jobs lock, which every

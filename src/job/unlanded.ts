@@ -20,6 +20,12 @@ import { type Abandoned, type JobRecord, type JobState, jobFolders, readRecord }
 /** The reads of the job records this module makes: a validate's view (src/operation.ts), or the records themselves. */
 export type JobReader = Pick<StateView, "jobs" | "record">;
 const RECORDS: JobReader = { jobs: jobFolders, record: readRecord };
+/**
+ * The read of what `git status` lists in the worktree a job's record names, undefined when no checkout is there:
+ * `worktreeChanges` for every caller but the daily prune, whose reader takes one more case for no checkout
+ * (src/runtime/pruning.ts, D-146 (6)).
+ */
+export type ChangesReader = (worktree: string, job: string) => readonly string[] | undefined;
 /** The standing of a job whose record says nothing. */
 const UNFINISHED = { kind: "unfinished", state: undefined } as const;
 
@@ -108,10 +114,17 @@ export function takesOver(work: Work, takeover: Takeover): boolean {
 	return own && (work.worktree === undefined || (reused && pathKey(work.worktree) === pathKey(takeover.reuses ?? "")));
 }
 
-/** The finished jobs of the project at `root` whose unlanded work no landing, continuation or abandon resolved. */
-export async function unlandedWork(root: string, reader: JobReader = RECORDS): Promise<Work[]> {
+/**
+ * The finished jobs of the project at `root` whose unlanded work no landing, continuation or abandon resolved, each
+ * worktree read by `changes`.
+ */
+export async function unlandedWork(
+	root: string,
+	reader: JobReader = RECORDS,
+	changes: ChangesReader = worktreeChanges,
+): Promise<Work[]> {
 	const project = await projectJobs(root, reader);
-	const standings = await standingsOf(project, project.entries);
+	const standings = await standingsOf(project, project.entries, changes);
 	return standings.flatMap((standing) =>
 		standing.kind === "finished" && !standing.abandoned && hasWork(standing.work) ? [standing.work] : [],
 	);
@@ -123,7 +136,7 @@ export async function unlandedWork(root: string, reader: JobReader = RECORDS): P
  */
 export async function jobStandings(root: string, reader: JobReader = RECORDS): Promise<ReadonlyMap<string, Standing>> {
 	const project = await projectJobs(root, reader);
-	const standings = await standingsOf(project, project.entries);
+	const standings = await standingsOf(project, project.entries, worktreeChanges);
 	return new Map(project.entries.map((entry, index) => [entry.id, standings[index] ?? UNFINISHED]));
 }
 
@@ -134,7 +147,7 @@ export async function jobStanding(root: string, id: string, reader: JobReader = 
 	if (!entry) {
 		return { kind: "unfinished", state: undefined };
 	}
-	const [standing] = await standingsOf(project, [entry]);
+	const [standing] = await standingsOf(project, [entry], worktreeChanges);
 	return standing ?? { kind: "unfinished", state: undefined };
 }
 
@@ -218,8 +231,8 @@ function order(entry: Entry): string {
 	return `${entry.record.startedAt ?? entry.record.transitions[0]?.at ?? ""}\0${entry.id}`;
 }
 
-/** The standing of each of `entries`, with the branch facts read once per repository. */
-async function standingsOf(project: Project, entries: readonly Entry[]): Promise<Standing[]> {
+/** The standing of each of `entries`, each worktree read by `changes`, with the branch facts read once per repository. */
+async function standingsOf(project: Project, entries: readonly Entry[], changes: ChangesReader): Promise<Standing[]> {
 	const held: { readonly entry: Entry; readonly changed: readonly string[] | undefined }[] = [];
 	const standings = new Map<Entry, Standing>();
 	for (const entry of entries) {
@@ -228,7 +241,7 @@ async function standingsOf(project: Project, entries: readonly Entry[]): Promise
 			standings.set(entry, standing);
 		} else {
 			const { worktree } = entry.record;
-			held.push({ entry, changed: worktree ? worktreeChanges(worktree, entry.id) : undefined });
+			held.push({ entry, changed: worktree ? changes(worktree, entry.id) : undefined });
 		}
 	}
 	const facts = branchFacts(
