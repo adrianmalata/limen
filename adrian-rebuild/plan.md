@@ -7351,3 +7351,27 @@ czyli rano" (the deployment now, in the morning).
 - 0.2 (as root): `seat/deploy.ts 1a0d12e…` printed the registry check (2 projects, 0 running jobs each), `deployed
   1a0d12e… in /opt/limen (previous 667ab92808e7c3a2d1163c99d0c57186023aaa39), tag deployed-2026-11-30-075104`,
   `alerts: limen-alerts.service and limen-alerts.timer unchanged …; reloaded` and the `next` of step 0.3.
+- The count of 0.1: synchronizer `jobs 74, archive 17`, ledger `jobs 86, archive 12`. `Older` counts the records that
+  finished more than seven days ago (`RECENT_MS`, `src/job/listing.ts`): synchronizer 74 = 62 + the twelve jobs since
+  2026-11-29; ledger holds its 86 records of a0.4.0's 0.4, so none is lost, and its 62 is a coincidence.
+- 0.3: ledger's coordinator reloaded with `/reload`; synchronizer's ended with `/quit`, for 4.1's new session.
+- 4.1 passes (D-148's repeat, on a0.4.1):
+  - A new coordinator session in synchronizer, started with `CLAUDE_BRIDGE_DEBUG=1`, its first message in Polish
+    asking for one trial job: its Pi session (`2026-11-30T08-04-05-856Z_01a22b7b-…`) holds `limen-context` (48,201),
+    the empty `system` entry, the prompt (332), `limen-turn-cue` (192), `limen-board` (339); `seat/bridge-contract.ts`
+    → `the first user record … equals the view …, 48277 bytes compared; skipped 27 records` (Claude Code's own types),
+    exit 0.
+  - The job `2026-11-30-trial-contract-seat-4-1-37f002fb` (spawned by that coordinator: `sleep 150`, then done; its
+    worktree under the agents' home): its Pi session against the Claude Code file of its worktree's project folder →
+    `equals the view …, 17877 bytes compared; skipped 32 records`, exit 0.
+- 4.2 (f) cannot happen on a0.4.x: the coordinator answered and Adrian ended its session at once, so the job ended with
+  no session in the tab (`notify/` then held `subscribers/01a22b7b-…`, `started/01a22b7b-…`, `ready` and
+  `seat/_terminal.done.…`, and no claim or delivery). A new coordinator session started then got no wake in 4 minutes,
+  and Pi wrote no file for it (Pi writes a session file only once it holds a conversation, `_persist` and
+  `_hasConversation`, `session-manager.js:795`). Cause: A-033, known and `fix` in R-050 (stage 5): at `session_start`
+  the wake hook subscribes only running jobs, and a fallback wake goes only to a session that is a subscriber of some
+  job of the project (`sessionOwnsJobs`, `src/job/wake-delivery.ts:316`; the grace `DEFAULT_FALLBACK_GRACE_MS`, 5
+  minutes), so a new session receives no wake of a job that finished before it, and R-039 Open point 1's order (the
+  context message first, the wake after it) has no case to show until R-050 delivers those wakes at `session_start`.
+  Asked as Q-118. The trial job's wake stays undelivered; a later session of that coordinator that spawns a job owns
+  jobs, so it may get it once as a fallback wake (its text: do not act for another coordinator).
