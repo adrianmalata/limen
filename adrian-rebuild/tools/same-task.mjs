@@ -1,20 +1,25 @@
 /* PL: Narzędzie same-task (R-011, D-021): próba to cała sesja koordynatora Limena uruchomiona bez UI przez tryb RPC Pi
    (pi-rpc.mjs) w czystym klonie projektu bez `origin` i bez obiektów zmiany referencyjnej. Wysyła jedną stałą
-   wiadomość właściciela, na każdą turę właściciela odpowiada stałym zdaniem, kończy próbę, gdy po odpowiedzi nic nie
-   postąpiło, albo po limicie czasu (abort i limen stop), i zapisuje atomowo result.json: wynik (też unieważnienie przez
-   limit albo skażenie), tury, punkty styku z ich definicją, zadania, kandydata, land, tokeny, liczniki M-05,
-   nieczytelne linie sesji, błędy rozszerzeń i ścieżkę transkryptu. Przebieg kończy `agent_settled`, a prompt obsłużony
-   przez rozszerzenie nie czeka na przebieg (R-091). Przy limicie czasu i przy awarii (kod 4, a dla błędu wewnętrznego
-   kod 5 ze stosem) zatrzymuje najpierw Pi, potem działające zadania, a zadanie bez pliku `state` albo `pid` zatrzymuje
-   ponownie, gdy ma oba (najwyżej 10 min), albo podaje polecenie do wykonania (R-088); błąd protokołu z linią Pi trafia
-   najpierw do protocol-error.json. `evaluate` kładzie ukryte testy na tip kandydata i uruchamia polecenia, `report`
-   podaje definicję punktów styku i liczy pass^k. Zadanie czyta z record.json (Limen od R-021; tip z pierwszego commita
-   albo z bazy), a bez niego z plików pól, jak przy B.2. Stan: działa; test w tools/test-same-task.mjs. */
+   wiadomość właściciela, na każdą turę właściciela odpowiada stałym zdaniem, kończy próbę przy pierwszym landzie joba
+   workera do main klonu (D-157: w chwili ciszy koordynatora, także gdy działa następny job, z wylądowanym workerem
+   jako kandydatem), gdy po odpowiedzi nic nie postąpiło, albo po limicie czasu (abort i limen stop), i zapisuje atomowo
+   result.json: wynik (też unieważnienie przez limit albo skażenie), tury, punkty styku z ich definicją, zadania,
+   kandydata, land, tokeny, liczniki M-05, nieczytelne linie sesji, błędy rozszerzeń i ścieżkę transkryptu. Przebieg
+   kończy `agent_settled`, a prompt obsłużony przez rozszerzenie nie czeka na przebieg (R-091). Po pierwszym landzie,
+   przy limicie czasu i przy awarii (kod 4, a dla błędu wewnętrznego kod 5 ze stosem) zatrzymuje najpierw Pi, potem
+   działające zadania, a zadanie bez pliku `state` albo `pid` zatrzymuje ponownie, gdy ma oba (najwyżej 10 min), albo
+   podaje polecenie do wykonania (R-088); błąd protokołu z linią Pi trafia najpierw do protocol-error.json. `evaluate`
+   kładzie ukryte testy na tip kandydata i uruchamia polecenia, `report` podaje definicję punktów styku i liczy pass^k
+   (zalicza próbę zakończoną `finished` albo `first-land`). Zadanie czyta z record.json (Limen od R-021; tip
+   z pierwszego commita albo z bazy), a bez niego z plików pól, jak przy B.2. Stan: działa; test w
+   tools/test-same-task.mjs. */
 // Usage:
 //   node adrian-rebuild/tools/same-task.mjs run --limen <dir> --project <repo> --commit <sha> --reference <sha>
 //        --ticket <path> --time-limit <minutes> --out <dir> [--pi <path>] -- <engine args>
 //   node adrian-rebuild/tools/same-task.mjs evaluate <out> --tests <dir> --command "<cmd>" [--command "<cmd>" …]
 //   node adrian-rebuild/tools/same-task.mjs report <out> [<out> …]
+// run ends an attempt at the first land of a worker job into the clone's main, with that worker as the candidate
+// (D-157); without a land, when the coordinator is idle with no running job, or at the time limit (D-021).
 // Exit 0: the file is written (for run, whatever the outcome); 1: refused; 2: usage error; 4: git, the file system or
 // Pi failed, or a job's record.json does not parse; 5: an internal error, with its stack (T-02).
 import { spawnSync } from "node:child_process";
@@ -47,7 +52,10 @@ const TIMING = {
 	stateWaitMs: 10 * MINUTE,
 };
 const STOP_REASON = "same-task time limit";
+const FIRST_LAND_REASON = "same-task first land";
 const FAILURE_REASON = "same-task runner failure";
+// D-157: an attempt that ended at the first land passes as one that ended `finished`, when its evaluation passes.
+const PASSING_ENDS = ["finished", "first-land"];
 // Headless: the coordinator opens no Herdr tabs.
 const HERDR = ["HERDR_ENV", "HERDR_PANE_ID", "HERDR_TAB_ID"];
 // The start of a shell command: after a separator, then any shell reserved words that open a body or a group (`do`,
@@ -322,41 +330,69 @@ function answered(answer, line, state, now) {
 	state.mark = asked.mark;
 }
 
-/**
- * At an owner turn (the coordinator idle for the settle time and no job running), ends the attempt when a reply was
- * sent and nothing progressed since, otherwise sends the fixed reply. Returns true when the attempt is finished.
- */
-function ownerTurn(pi, state, { clone, env, now, timing }) {
-	if (state.active || state.awaitingStart || state.asked !== undefined) {
-		return false;
-	}
-	if (readJobs(jobsDir(clone), { env }).some(isRunning)) {
-		state.quietSince = now();
-		return false;
-	}
-	if (now() - state.quietSince < timing.settleMs) {
-		return false;
-	}
+/** A prompt that Pi refused while no run started, and none started in the settle time since: a protocol failure. */
+function failOnRefusal(state) {
 	if (state.refusal !== undefined) {
 		throw new PiError(`Pi refused a prompt although no run started: ${state.refusal.error}`, state.refusal.line);
 	}
+}
+
+/**
+ * The turns at the end `first-land`, as the end `finished` records them: the previous turn's progress from the marks,
+ * then the last turn, unanswered, with the last reply.
+ */
+function closeTurns(state, mark, now) {
+	const previous = state.turns.at(-1);
+	if (previous !== undefined) {
+		previous.progressAfter = progressed(state.mark, mark);
+	}
+	state.turns.push({ time: iso(now()), lastReply: state.lastReply, replied: false, progressAfter: null });
+}
+
+/**
+ * Once the coordinator has been idle for the settle time, a land ends the attempt as `first-land`, whether or not a
+ * job runs (D-157); the end waits for the coordinator's run to end, so its report of the land stays in the session.
+ * Otherwise, at an owner turn (also no job running for the settle time), ends the attempt as `finished` when a reply
+ * was sent and nothing progressed since, else sends the fixed reply. Returns the end, or undefined while it goes on.
+ */
+function ownerTurn(pi, state, context) {
+	const { clone, env, now, timing } = context;
+	if (state.active || state.awaitingStart || state.asked !== undefined) {
+		return undefined;
+	}
+	const jobs = readJobs(jobsDir(clone), { env });
+	const quiet = now() - state.quietSince >= timing.settleMs;
+	if (quiet && newestLandedWorker(jobs, context) !== null) {
+		failOnRefusal(state);
+		closeTurns(state, snapshot(clone, env), now);
+		return "first-land";
+	}
+	if (jobs.some(isRunning)) {
+		state.jobSeenAt = now();
+		return undefined;
+	}
+	if (!quiet || now() - state.jobSeenAt < timing.settleMs) {
+		return undefined;
+	}
+	failOnRefusal(state);
 	const mark = snapshot(clone, env);
 	const progress = state.mark !== undefined && progressed(state.mark, mark);
 	const time = iso(now());
 	if (state.replies > 0 && !progress) {
 		state.turns.at(-1).progressAfter = false;
 		state.turns.push({ time, lastReply: state.lastReply, replied: false, progressAfter: null });
-		return true;
+		return "finished";
 	}
 	state.asked = { kind: "reply", time, lastReply: state.lastReply, progress, mark };
 	state.awaitingStart = true;
 	pi.prompt(FIXED_REPLY);
-	return false;
+	return undefined;
 }
 
-/** The loop of item 3.5 up to its end: `finished`, or `timeout` at the deadline. */
+/** The loop of item 3.5 up to its end: `first-land` or `finished` at an owner turn, or `timeout` at the deadline. */
 async function converse(pi, context) {
 	const { now, timing, deadline } = context;
+	// `quietSince`: when the coordinator went idle; `jobSeenAt`: when an owner turn last found a job running.
 	const state = {
 		turns: [],
 		replies: 0,
@@ -367,6 +403,7 @@ async function converse(pi, context) {
 		asked: { kind: "owner" },
 		refusal: undefined,
 		quietSince: now(),
+		jobSeenAt: Number.NEGATIVE_INFINITY,
 		extensionErrors: [],
 	};
 	pi.prompt(context.ownerMessage);
@@ -379,8 +416,9 @@ async function converse(pi, context) {
 		if (next !== undefined) {
 			observe(next, state, now);
 		}
-		if (ownerTurn(pi, state, context)) {
-			return { end: "finished", state, endedAt: now() };
+		const end = ownerTurn(pi, state, context);
+		if (end !== undefined) {
+			return { end, state, endedAt: now() };
 		}
 	}
 }
@@ -453,6 +491,15 @@ async function stopJobs(context, reason) {
 /** Stops Pi, so that no wake can start a coordinator run that spawns a job the stops that follow miss (R-088). */
 const stopPi = (pi, { timing }) => pi.stop({ termMs: timing.termMs, killMs: timing.killMs });
 
+/**
+ * D-157: after the first land, stop Pi, then every running job, with the stops of the time limit. The coordinator's
+ * run has ended, so there is nothing to abort.
+ */
+async function afterFirstLand(pi, context) {
+	await stopPi(pi, context);
+	return stopJobs(context, FIRST_LAND_REASON);
+}
+
 /** Item 3.6: abort the run, stop Pi, then stop every running job. */
 async function timeUp(pi, { state }, context) {
 	pi.abort();
@@ -501,12 +548,33 @@ function m05(messages) {
 	};
 }
 
-/** The newest `done` worker job by finish time, or null; a job with no role is a worker, as Limen reads it. */
-function newestDoneWorker(jobs) {
-	const done = jobs.filter(({ role, state }) => (role ?? "worker") === "worker" && state === "done");
-	done.sort((a, b) => String(a.finished).localeCompare(String(b.finished)));
-	const job = done.at(-1);
+/** The `done` worker jobs; a job with no role is a worker, as Limen reads it. */
+const doneWorkers = (jobs) => jobs.filter(({ role, state }) => (role ?? "worker") === "worker" && state === "done");
+
+/** The newest of `jobs` by finish time, as its id and tip, or null. */
+function newest(jobs) {
+	const job = jobs.toSorted((a, b) => String(a.finished).localeCompare(String(b.finished))).at(-1);
 	return job === undefined ? null : { id: job.id, tip: job.tip };
+}
+
+/** The newest `done` worker job by finish time, or null. */
+const newestDoneWorker = (jobs) => newest(doneWorkers(jobs));
+
+/**
+ * The newest `done` worker job whose tip has landed (D-157): an ancestor of the clone's `main` and not of the attempt's
+ * start commit, so a worker with no commit of its own has not landed. Null while `main` is at the start commit, which
+ * the runner reads first, so the jobs' tips are checked only after `main` has moved. A commit of the coordinator's own
+ * is no land by itself, since only a worker's tip counts (D-049).
+ */
+function newestLandedWorker(jobs, { clone, commit, env }) {
+	if (gitOk(["-C", clone, "rev-parse", "refs/heads/main"], env) === commit) {
+		return null;
+	}
+	const ancestor = (tip, of) => git(["-C", clone, "merge-base", "--is-ancestor", tip, of], env).status;
+	const landed = doneWorkers(jobs).filter(
+		({ tip }) => tip != null && ancestor(tip, "refs/heads/main") === 0 && ancestor(tip, commit) === 1,
+	);
+	return newest(landed);
 }
 
 /** The outcome, the final state of the clone and the counts of item 3.8. */
@@ -529,7 +597,8 @@ function summarize(settings, ending, stops) {
 	if (evidence.contaminated.length > 0) {
 		outcome = "void-contaminated";
 	}
-	const candidate = newestDoneWorker(jobs);
+	// D-157: after the first land the candidate is the worker that landed; otherwise the newest done worker (D-021).
+	const candidate = ending.end === "first-land" ? newestLandedWorker(jobs, settings) : newestDoneWorker(jobs);
 	const landed =
 		candidate?.tip != null &&
 		git(["-C", clone, "merge-base", "--is-ancestor", candidate.tip, "refs/heads/main"], env).status === 0;
@@ -629,6 +698,8 @@ async function attemptOnce(options, deps) {
 		ending = await converse(pi, context);
 		if (ending.end === "timeout") {
 			stops = await timeUp(pi, ending, context);
+		} else if (ending.end === "first-land") {
+			stops = await afterFirstLand(pi, context);
 		}
 	} catch (error) {
 		keepProtocolError(error, context);
@@ -695,13 +766,16 @@ function evaluateOnce(outDir, { tests, commands }, deps) {
 	print(`same-task: pass ${evaluation.pass ? "yes" : "no"}; wrote ${join(out, "evaluation.json")}`);
 }
 
-/** `report`: the touchpoint definition, one line per attempt, then pass^K over the attempts that are not void. */
+/**
+ * `report`: the touchpoint definition, one line per attempt, then pass^K over the attempts that are not void; an
+ * attempt passes when it ended `finished` or `first-land` and its evaluation passes.
+ */
 function reportOnce(outs, { out: print = console.log }) {
 	const rows = outs.map((dir) => {
 		const { outcome } = readResult(resolve(dir));
 		const evaluation = field(join(resolve(dir), "evaluation.json"));
 		const isVoid = String(outcome).startsWith("void-");
-		const pass = outcome === "finished" && evaluation !== null && JSON.parse(evaluation).pass === true;
+		const pass = PASSING_ENDS.includes(outcome) && evaluation !== null && JSON.parse(evaluation).pass === true;
 		return { dir, outcome, isVoid, pass };
 	});
 	print(TOUCHPOINTS_DEFINITION);

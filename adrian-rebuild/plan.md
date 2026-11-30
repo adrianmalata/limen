@@ -1851,6 +1851,12 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   following job as at the time limit; without a land the end and the candidate stay as D-021 has them. The input
   stays (D-049 (3)), B.2's result stays (D-050, z. 40), `f013-1` and `f013-2` stay as diagnostics, and three new
   attempts run. Check: `evidence/same-task-first-land/`; `evidence/m05-after-a041.md`; `## State`.
+- 2026-11-30 D-158 (Adrian: "rekomendacja", Q-120 option A; the precedents are D-035, D-089 and D-099):
+  `review-guard.mjs compare --git` voided the implementer's run of D-157's runner change only because the spec's
+  `## Change` did not name `adrian-rebuild/tools/test-same-task.mjs` (every path under `tools/` is reserved unless
+  named), which AC-1 and AC-4 need and the main session's prompt put in scope; HEAD, the refs, git's config, hooks and
+  the other reserved paths were unchanged. Adrian accepted the run: `## Change` names the test file, a new `snapshot
+  --git` and `compare --git` exit 0. Check: `evidence/same-task-first-land/ticket.md` → `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -7549,3 +7555,11 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   root and the running F006 job's scope of `f013-2` as the agents' account (its jobs: F013 `done`, two F004 `done`,
   F006 `running`); no job scope is left. Next: the runner's change (`evidence/same-task-first-land/ticket.md`,
   delegated to `rebuild-implementer`), the gate, a review, the commit, then three new attempts `f013-4`–`f013-6`.
+- The runner's change by D-157 (`evidence/same-task-first-land/`): a `rebuild-implementer` run, voided by `compare
+  --git` for the spec's omission of the test file and accepted (Q-120 → D-158); the main session's run of `HEAD`'s
+  runner with the new test and fake files: 77 tests, 65 pass, 12 fail (the new and changed tests; the guards (c) and
+  (d) pass by design); the gate exit 0, 1618/1618 (395.7 s); review `PASS` in round 1 with six notes, two fixed by the
+  main session (`outcome.md`, D-158), four rejected with reasons, two of them open points of `outcome.md`. Committed
+  as `Tools: the same-task runner ends an attempt at the first land (D-157, step 4.8)`. Next: the seat's runner
+  checkout moved to that commit, then three new attempts `f013-4`–`f013-6` through root's I1 script, one after another
+  as a root service, then `evaluate` and `report`.

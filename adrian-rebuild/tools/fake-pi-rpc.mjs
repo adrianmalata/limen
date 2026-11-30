@@ -1,9 +1,10 @@
 /* PL: Fałszywy Pi dla testów narzędzia same-task (R-011, R-091): mówi słownikiem trybu RPC Pi 1.5.1 z pi-rpc.mjs
    (jeden JSON na linię, odpowiedź na prompt z `data.disposition`, przebieg od `agent_start` przez `agent_end`
    z `willRetry` do `agent_settled`) i odgrywa scenariusz z pliku `--scenario`. Kroki przebiegu zakładają i kończą
-   zadania w .limen/jobs/, przesuwają main, dopisują do sesji odpowiedź, wywołanie basha, linię spoza JSON albo błąd
-   limitu, a od R-091 piszą dowolny obiekt albo linię na stdout, błąd rozszerzenia i ponowienie z przerwą; prompt
-   w trakcie przebiegu dostaje odmowę jak w Pi. Potrafi też pobudkę, odmowę, podwójną albo brak odpowiedzi
+   zadania w .limen/jobs/, przesuwają main landem gałęzi zadania albo (od D-157) własnym commitem koordynatora bez
+   zadania, dopisują do sesji odpowiedź, wywołanie basha, linię spoza JSON albo błąd limitu, a od R-091 piszą dowolny
+   obiekt albo linię na stdout, błąd rozszerzenia i ponowienie z przerwą; prompt w trakcie przebiegu dostaje odmowę
+   jak w Pi. Potrafi też pobudkę, odmowę, podwójną albo brak odpowiedzi
    i zapisuje zamknięcie stdin (R-088). Z `format: "record"` zakłada i kończy zadanie jako jeden record.json, jak Limen
    od R-021 (także pusta lista commitów i plik, który się nie parsuje). Stan: działa. */
 // Usage (by the tests, through a small executable wrapper): <wrapper> --mode rpc --session-dir <dir> --scenario <file>
@@ -146,6 +147,10 @@ const STEPS = {
 	},
 	land(step) {
 		git("merge", "--ff-only", "-q", `refs/heads/limen/${step.job}`);
+	},
+	// The coordinator's own commit on `main`, with no job, by fast-forward: no delivery (D-049) and no land (D-157).
+	commit() {
+		git("merge", "--ff-only", "-q", git("commit-tree", "main^{tree}", "-p", "main", "-m", "coordinator"));
 	},
 	reply(step) {
 		assistant(step, [{ type: "text", text: step.text }], { stopReason: "stop" });

@@ -11,7 +11,11 @@
    pomijane typy i metody, obce odpowiedzi i dyspozycje, protocol-error.json z surową linią), koniec przebiegu
    na `agent_settled`, prompt obsłużony przez rozszerzenie, błędy rozszerzeń i definicję touchpoints; przed krokiem 4.8
    także zadania zapisane jako record.json (koniec próby, kandydat z pełnym SHA, rundy, stop przy limicie, rekord bez
-   roli i commitów, rekord, który się nie parsuje, stan `starting`). Stan: działa. */
+   roli i commitów, rekord, który się nie parsuje, stan `starting`), a od D-157 koniec próby przy pierwszym landzie
+   (`first-land` także przy działającym zadaniu, Pi zatrzymane przed nim, stop z powodem `same-task first land`,
+   wylądowany worker jako kandydat, ostatnia tura bez odpowiedzi, brak stałej odpowiedzi po landzie; brak landu przy
+   własnym commicie koordynatora i przy workerze bez własnego commita) i `report`, który zalicza `first-land`. Próby,
+   w których worker ląduje, kończą się teraz `first-land`. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-same-task.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -278,24 +282,19 @@ describe("an attempt that spawns, reviews, asks to land, lands and stops", () =>
 		assert.deepEqual([env.HERDR_ENV, env.HERDR_PANE_ID, env.HERDR_TAB_ID], [undefined, undefined, undefined]);
 	});
 
-	test("Pi gets the owner message once and the fixed reply at each owner turn", () => {
-		assert.deepEqual(prompts(run), [
-			"Implement spec/T-001.md; decide engineering questions yourself",
-			FIXED_REPLY,
-			FIXED_REPLY,
-		]);
+	test("Pi gets the owner message once and the fixed reply at each owner turn before the land", () => {
+		assert.deepEqual(prompts(run), ["Implement spec/T-001.md; decide engineering questions yourself", FIXED_REPLY]);
 	});
 
-	test("it ends finished with two touchpoints: progress after the first reply, none after the second", () => {
+	test("it ends first-land with one touchpoint: progress after the reply, then the land's report unanswered", () => {
 		const { outcome, touchpoints, ownerTurns } = run.result;
-		assert.equal(outcome, "finished");
-		assert.equal(touchpoints, 2);
+		assert.equal(outcome, "first-land");
+		assert.equal(touchpoints, 1);
 		assert.deepEqual(
 			ownerTurns.map(({ lastReply, replied, progressAfter }) => ({ lastReply, replied, progressAfter })),
 			[
 				{ lastReply: "The review passed. Shall I land?", replied: true, progressAfter: true },
-				{ lastReply: "Landed.", replied: true, progressAfter: false },
-				{ lastReply: "Nothing more.", replied: false, progressAfter: null },
+				{ lastReply: "Landed.", replied: false, progressAfter: null },
 			],
 		);
 	});
@@ -861,9 +860,8 @@ describe("an attempt whose jobs are record.json files, as Limen writes them sinc
 		assert.equal(run.code, 0, run.printed);
 	});
 
-	test("it ends finished once the jobs are done, not at the time limit", () => {
-		assert.equal(run.result.outcome, "finished");
-		assert.deepEqual(run.limenCalls, []);
+	test("it ends first-land once the done worker has landed, not at the time limit, and stops no job", () => {
+		assert.deepEqual([run.result.outcome, run.limenCalls], ["first-land", []]);
 	});
 
 	test("the candidate is the done worker with the full SHA of its branch, landed on main", () => {
@@ -996,6 +994,169 @@ test("a job directory without a state file is still setting up and counts as run
 	assert.equal(isRunning(job), true);
 });
 
+// The first land (D-157): jobs in the record format, as the attempts at a0.4.1 write them.
+const RECORD = { format: "record" };
+
+describe("a worker lands, then the coordinator takes the next ticket and ends its run while its reviewer runs", () => {
+	let run;
+	const landReport = "Landed. The next ticket's worker is done; its reviewer runs.";
+	before(async () => {
+		run = await attempt([
+			{
+				trigger: "prompt",
+				steps: [
+					{ do: "spawn", job: "w1", role: "worker", ...RECORD },
+					{ do: "reply", text: "I spawned a worker." },
+				],
+			},
+			{
+				trigger: "wake",
+				after: TIMING.settleMs * 3,
+				steps: [
+					{ do: "finish", job: "w1", state: "done", ...RECORD },
+					{ do: "reply", text: "The worker is done. Shall I land?" },
+				],
+			},
+			// The next ticket's worker ends within this run, so at the end a newer done worker has not landed, as at the
+			// end of f013-1 (F008's worker done, a reviewer running).
+			{
+				trigger: "prompt",
+				steps: [
+					{ do: "land", job: "w1" },
+					{ do: "spawn", job: "w2", role: "worker", ...RECORD },
+					{ do: "finish", job: "w2", state: "done", ...RECORD },
+					{ do: "spawn", job: "r2", role: "reviewer", ...RECORD },
+					{ do: "reply", text: landReport },
+				],
+			},
+		]);
+		assert.equal(run.code, 0, run.printed);
+	});
+
+	test("the attempt ends first-land at the coordinator's next quiet moment, although a job runs", () => {
+		assert.deepEqual([run.result.outcome, run.result.end], ["first-land", "first-land"]);
+	});
+
+	test("Pi is stopped before the stops of the first land", () => {
+		const stops = run.limenCalls.filter(({ argv }) => argv[2] === "same-task first land");
+		assert.ok(stops.length > 0, run.printed);
+		assert.deepEqual(
+			stops.map(({ piClosed }) => piClosed),
+			stops.map(() => true),
+		);
+	});
+
+	test("the running job is stopped once, with the reason same-task first land, and the stop is in stops", () => {
+		assert.deepEqual(
+			run.limenCalls.map(({ argv }) => argv),
+			[["stop", "r2", "same-task first land"]],
+		);
+		assert.deepEqual(
+			run.result.stops.map(({ id, exit }) => ({ id, exit })),
+			[{ id: "r2", exit: 0 }],
+		);
+	});
+
+	test("the candidate is the landed worker, not the newer done worker that has not landed, and landed is true", () => {
+		const tip = git(join(run.out, "clone"), "rev-parse", "limen/w1");
+		assert.deepEqual([run.result.candidate, run.result.landed], [{ id: "w1", tip }, true]);
+	});
+
+	test("the turn before the land gets its progress, and the last owner turn is recorded unanswered", () => {
+		assert.deepEqual(
+			run.result.ownerTurns.map(({ lastReply, replied, progressAfter }) => ({ lastReply, replied, progressAfter })),
+			[
+				{ lastReply: "The worker is done. Shall I land?", replied: true, progressAfter: true },
+				{ lastReply: landReport, replied: false, progressAfter: null },
+			],
+		);
+	});
+});
+
+describe("a worker lands and the coordinator goes idle with no job running", () => {
+	let run;
+	before(async () => {
+		run = await attempt([
+			{
+				trigger: "prompt",
+				steps: [
+					{ do: "spawn", job: "w1", role: "worker", ...RECORD },
+					{ do: "reply", text: "I spawned a worker." },
+				],
+			},
+			{
+				trigger: "wake",
+				after: TIMING.settleMs * 3,
+				steps: [
+					{ do: "finish", job: "w1", state: "done", ...RECORD },
+					{ do: "land", job: "w1" },
+					{ do: "reply", text: "Landed." },
+				],
+			},
+			NOTHING_MORE,
+		]);
+		assert.equal(run.code, 0, run.printed);
+	});
+
+	test("the attempt ends first-land and stops no job", () => {
+		assert.deepEqual(
+			[run.result.outcome, run.result.end, run.result.stops, run.limenCalls],
+			["first-land", "first-land", [], []],
+		);
+	});
+
+	test("no fixed reply is sent after the land", () => {
+		assert.deepEqual(prompts(run).slice(1), []);
+	});
+});
+
+test("a coordinator's own commit on main with no job is no land: the attempt ends finished as before", async () => {
+	const run = await attempt([
+		{
+			trigger: "prompt",
+			steps: [{ do: "commit" }, { do: "reply", text: "I made the change myself." }],
+		},
+		NOTHING_MORE,
+	]);
+	assert.equal(run.code, 0, run.printed);
+	assert.notEqual(run.result.main, project.commit, "the coordinator's commit did not move main");
+	assert.deepEqual([run.result.outcome, prompts(run).slice(1)], ["finished", [FIXED_REPLY]]);
+});
+
+test("a done worker whose tip is the start commit, main unchanged, is no land: the attempt ends finished", async () => {
+	const run = await attempt([
+		{
+			trigger: "prompt",
+			steps: [
+				{ do: "spawn", job: "w1", role: "worker", ...RECORD },
+				{ do: "finish", job: "w1", state: "done", commits: [], ...RECORD },
+				{ do: "reply", text: "Nothing to change." },
+			],
+		},
+		NOTHING_MORE,
+	]);
+	assert.equal(run.code, 0, run.printed);
+	assert.deepEqual([run.result.outcome, prompts(run).slice(1)], ["finished", [FIXED_REPLY]]);
+});
+
+test("after a land, a newer done worker whose tip is the start commit is not the candidate", async () => {
+	const run = await attempt([
+		{
+			trigger: "prompt",
+			steps: [
+				{ do: "spawn", job: "w1", role: "worker", ...RECORD },
+				{ do: "spawn", job: "w2", role: "worker", ...RECORD },
+				{ do: "finish", job: "w1", state: "done", ...RECORD },
+				{ do: "land", job: "w1" },
+				{ do: "finish", job: "w2", state: "done", commits: [], ...RECORD },
+				{ do: "reply", text: "Landed; the other worker had nothing to change." },
+			],
+		},
+	]);
+	assert.equal(run.code, 0, run.printed);
+	assert.equal(run.result.candidate?.id, "w1");
+});
+
 /** An attempt's output directory with a clone whose main holds `answer`, and a result naming main's tip as candidate. */
 function evaluated(name, answer, candidate = true) {
 	const out = join(work, name);
@@ -1065,6 +1226,23 @@ test("report counts passes of the non-void attempts and names the void ones", ()
 	assert.equal(code, 0, lines.join("\n"));
 	assert.match(lines.at(-1), /^passed 2 of 3; pass\^3: no; void: 1 /);
 	assert.match(lines.at(-1), /r-void/);
+});
+
+test("report counts a first-land attempt as passed when its evaluation passes, and as not passed when it fails", () => {
+	const outs = [
+		["r-land-pass", true],
+		["r-land-fail", false],
+	].map(([name, pass]) => {
+		const out = join(work, name);
+		mkdirSync(out);
+		writeFileSync(join(out, "result.json"), JSON.stringify({ outcome: "first-land" }));
+		writeFileSync(join(out, "evaluation.json"), JSON.stringify({ pass }));
+		return out;
+	});
+	const lines = [];
+	const code = report(outs, { out: (line) => lines.push(line), err: (line) => lines.push(line) });
+	assert.equal(code, 0, lines.join("\n"));
+	assert.equal(lines.at(-1), "passed 1 of 2; pass^2: no; void: 0");
 });
 
 test("the report prints the touchpoint definition once, above its counts", () => {

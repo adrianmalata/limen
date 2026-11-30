@@ -1,8 +1,8 @@
 <!-- PL: Specyfikacja zmiany narzędzia same-task.mjs w kroku 4.8 według D-157: próba kończy się przy pierwszym landzie
 joba workera do main klonu (w najbliższej chwili ciszy koordynatora, także gdy działa już następny job, który runner
 wtedy zatrzymuje), a kandydatem jest wylądowany worker. Powód: na a0.4.1 koordynator po landzie F013 sam brał kolejne
-tickety projektu aż do limitu 180 min, więc próba kończyła się timeoutem z kandydatem z innego ticketu. Stan: do
-implementacji (delegated). -->
+tickety projektu aż do limitu 180 min, więc próba kończyła się timeoutem z kandydatem z innego ticketu. Stan:
+zrobione (delegated; przebieg przyjęty mimo unieważnienia przez guard, D-158; recenzja PASS w rundzie 1). -->
 
 # The same-task runner ends an attempt at the first land (D-157, step 4.8)
 
@@ -72,6 +72,9 @@ In `adrian-rebuild/tools/same-task.mjs`:
 In `adrian-rebuild/tools/fake-pi-rpc.mjs`, only if the scenarios cannot express it today: a run step that moves the
 clone's `main` to a job's branch, as `limen land` does by fast-forward.
 
+In `adrian-rebuild/tools/test-same-task.mjs`: the tests of AC-4, and the expectations of the existing scenarios in
+which a worker lands, which now end `first-land`.
+
 ## Out of scope
 
 - The owner message, the fixed reply, the touchpoint definition, the contamination check, the M-05 counts, `evaluate`,
@@ -123,3 +126,9 @@ idle or to the limit, as at `9ba0816`.
 - The end waits for the coordinator's quiet moment rather than aborting its run at once, so the report of the land is
   kept (the main session's reading of D-157: "as at the time limit" names the stops, and a run in progress at the
   time limit is aborted only because the time is up).
+- Q-120 (2026-11-30, Adrian: "rekomendacja", option A; the precedents are D-035, D-089 and D-099): `review-guard.mjs
+  compare --git` voided the implementer's run only because `## Change` did not name
+  `adrian-rebuild/tools/test-same-task.mjs`, which AC-1 and AC-4 need and the main session's prompt to the
+  implementer put in scope; HEAD, the refs, git's config, hooks and the other reserved paths were unchanged. Adrian
+  accepted the run: `## Change` names the test file, the main session takes a new `snapshot --git` and runs
+  `compare --git` again, which must exit 0.
