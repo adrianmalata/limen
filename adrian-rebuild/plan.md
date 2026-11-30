@@ -7563,3 +7563,27 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   as `Tools: the same-task runner ends an attempt at the first land (D-157, step 4.8)`. Next: the seat's runner
   checkout moved to that commit, then three new attempts `f013-4`–`f013-6` through root's I1 script, one after another
   as a root service, then `evaluate` and `report`.
+
+Handover of 2026-11-30 (D-047, at 30 % context, after the commit `Tools: the same-task runner ends an attempt at the
+first land` (`941e2b2`), with the tree clean and pushed and no night running): `limen-rebuild-52` starts
+`limen-rebuild-53` with `node adrian-rebuild/tools/handover.mjs start 53` and ends its turn. Adrian is at the terminal.
+On the seat: no same-task service runs and no job scope is left (`f013-2` stopped by D-157 (1)); the `a041` folder
+holds `f013-1` (`result.json`, `timeout`), `f013-2` (no `result.json`) and the `smoke`/`smoke2` runs; the runner's
+checkout is at `9ba0816`; root's files `/root/limen-same-task-i1.sh` and `/root/limen-same-task-rest.sh` stay.
+`limen-rebuild-52`'s last message gives Adrian, paste-ready and tried on local stubs: the move of the runner's checkout
+to `941e2b2` with the per-run folders of `f013-4`–`f013-6`, root's script `/root/limen-same-task-attempts.sh` started
+as the service `same-task-attempts` (the three attempts one after another, each refusing to start unless the runner is
+at `941e2b2`), the journal read and the watch. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at 4.8's attempts `f013-4`–`f013-6`; then
+   `node adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. Read Adrian's outputs (the checkout at `941e2b2`, `folders ok`, the service's start), then, when the journal shows
+   `f013-6 exit`, give step 8 for the three runs: 8a (each attempt's result, jobs, owner turns and account paths
+   outside its folder) and 8b (`evaluate` with E1's set `~/same-task/e1-tests` and `npm ci --silent`, `npm run
+   verify`, then `report` over `f013-4 f013-5 f013-6`); the commands are `limen-rebuild-52`'s step 8 of the three
+   attempts with `1 2 3` replaced by `4 5 6`. An attempt is about 30–45 minutes (F013 landed after 25 in `f013-1`).
+   Record the results in `evidence/m05-after-a041.md`; a `first-land` attempt's candidate should be F013's worker.
+3. The M-05 signals B.2 left unread (owner commands outside owner-channel actions, reply language, T-14 metaphors)
+   from each run's sessions, the comparison with B.2 (`evidence/b2-same-task.md`), and the close of step 4.8.
+4. Stage 5 (`## Stages` → Stage 5) in the session after 4.8 by protocol step 1: R-115–R-119 first, then R-048–R-060,
+   R-121 and R-122; by day it also makes the coming night's tickets `ready` (D-054 (1)).
+The handover after it is `limen-rebuild-54`.
