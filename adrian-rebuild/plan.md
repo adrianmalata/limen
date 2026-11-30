@@ -7508,3 +7508,11 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   (run `smoke2`, its own folders) with `main` of the mirror, guarded to be the child of `912e729`.
 - A permission refusal: one command of the main session began with a stray `python3` by mistake and was refused (deny
   list); the text went in through Edit, nothing worked around.
+- 4.8, smoke attempt 2 in I1 (run `smoke2`, commit `2b743c6`, B.2's ticket through a job) passes B.2's seat check of
+  R-011 on a0.4.1: `finished` in 90 s, `run exit=0`, one worker job read from its `record.json`, `done` with a full
+  tip that is the candidate, `landed` true; no void, protocol, extension or session error, `stops` empty; the
+  coordinator's session holds `limen-context` first, then the prompt, `limen spawn`, the wake as a user turn, two owner
+  turns (it asked for "land", by the project's board) and `limen land`; no account path outside the run's folder but
+  Pi's install folder (`evidence/m05-after-a041.md`). The watch command of both smoke attempts matched `"id":"`,
+  which a0.4.1's indented `record.json` never holds, so it showed no job; the attempts' command is corrected. Next:
+  the three attempts `f013-1`–`f013-3`, one after another, through root's script, at a time Adrian picks.

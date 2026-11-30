@@ -2,7 +2,7 @@
 tekstu), kontrole E1, izolacja I1 rozpisana na właściwości usługi systemd oraz kolejność kroków na seacie. Każde
 polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run, którego sesja nie może uruchomić.
 Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone, runner czyta record.json; pierwsza próba dymna w I1 przeszła
-bez joba (zły ticket), druga, z ticketem przez joba, czeka. -->
+bez joba (zły ticket), druga, przez joba z wake'iem, zalicza seat check R-011 na a0.4.1; trzy próby F013 czekają. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -137,3 +137,17 @@ laptop session, so the probe below is its first run.
   for no job) instead of the second's (the ticket "Delegate this ticket to one Limen worker job", the child of
   `912e729` and `main` of the smoke mirror), so the worker, its wake and the runner's record read are not exercised
   yet; smoke attempt 2 (run `smoke2`) takes `main` of the mirror, checked to be that child.
+- Smoke attempt 2 in I1 (2026-11-30, run `smoke2`, commit `2b743c6`, the child of `912e729`) passes B.2's seat check
+  of R-011 on a0.4.1: the service ends `success` in 1 min 30.9 s; the runner prints `finished, 2 touchpoints`,
+  `run exit=0`; one job, read from its `record.json`: a worker, `done`, tip `66fd633` in full, which is the
+  candidate, and `landed` true (`limen land` fast-forwarded `main`); `voidEvidence`, `extensionErrors`, `stops` and
+  `sessionErrors` empty, no `protocol-error.json`; `m05`: 0 `sleep` calls, 1 `status` read, 0 footer replies, 4
+  replies. The coordinator's session holds, in order, `limen-context` (48,277 B), Pi's empty `system` entry, the owner
+  message, `limen-turn-cue` (192 B), `limen-board` (421 B), a `limen spawn` call ("End your turn; Limen wakes you when
+  the job ends"), the wake as a user turn (`Limen job "smoke file in docs · smoke ticket": … is done`), a cue, the
+  check of the job's branch, the first owner turn (it asked for "land", which the project's board reserves to the
+  owner), the fixed reply, `limen land`, the second owner turn and the fixed reply. The only account path outside the
+  run's folder that the sessions name is Pi's own install folder.
+- The watch command the main session gave for both smoke attempts printed no job: it matched `"id":"`, while a0.4.1
+  writes `record.json` with two-space indent and a space after each colon (`src/job/record.ts:990`); the command for
+  the attempts matches `"state": "`.
