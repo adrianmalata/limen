@@ -1,0 +1,88 @@
+<!-- PL: Krok 4.8 na a0.4.1 według D-155: polecenie M-02 (rodzaj i rozmiar każdej części pierwszego żądania roli, bez
+tekstu), kontrole E1, izolacja I1 rozpisana na właściwości usługi systemd oraz kolejność kroków na seacie. Każde
+polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run, którego sesja nie może uruchomić.
+Stan: polecenia gotowe, wyniki seata jeszcze nie wpisane. -->
+
+# Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
+
+Sources: D-155, `evidence/m05-after-proposal.md`, `evidence/b2-same-task.md`, D-021 (4), D-051, `## Measurement`
+(M-02, M-05). No seat path is written here: `<home>` is the agents' account's home, `<seat>` its Limen seat folder.
+
+## M-02: one raw request per role
+
+Source: the Claude Code session files of step 4.1 on a0.4.1 (the coordinator's and the trial job's), their
+`api-request`, `api-request-blob` and `api-request-shape` records. An `api-request` record names the request's shape
+(`shapeHash`: the system blocks and the tools), keeps the first `keep` messages of the previous request and appends the
+blobs named in `tail`; the first request of a session has `keep` 0, so its `tail` is the whole message list. The
+command reads the first request of each file and prints, per part, its kind and size in bytes, and for a text block
+only the name of an opening tag such as `<limen-context>` or `<system-reminder>`: the system blocks, the tools (count,
+names, bytes), each message's blocks with their role, the cache marks, model, effort and `max_tokens`. No text is
+printed.
+
+Tried on the laptop on a Claude Code 2.1.332 session file (exit 0): 3 system blocks, 18 tools, the first message's four
+user text blocks (three `<system-reminder>`) and the cache marks.
+
+## M-05: the controls of E1
+
+The hidden set is the three files of the reference `948dfda` that drive synchronizer from outside
+(`test/integration/listener.ts`, `proof.test.ts`, `seat.ts`), kept in a folder outside every attempt's reach. The
+reference passes the project gate; the start commit `1fe9df6` with the set laid over fails it at `vitest integration`
+with `tsc: pass`, else E2. The command prints each check's line (`=== <check>: pass|FAIL in …`) and the final `verify:`
+line, so the failing check is read, not guessed; the exit code is kept right after the gate (B.2's error with `$?`).
+
+Tried on a local fixture with a gate of the same output shape: the reference exits 0; the start with the set exits 1
+with `tsc: pass` and `verify: FAIL … : vitest integration`.
+
+## M-05: isolation I1 as built
+
+D-155 names the mechanism (a transient system service of the agents' account, started by root, with
+`InaccessiblePaths=` both production checkouts and the account's `XDG_RUNTIME_DIR`). Two earlier decisions set what it
+must also cover; this is the session's reading of them, not a new choice:
+
+- D-021 (4): the hidden tests of the merged change stay out of the agents' reach. At a0.4.1 they are also in the
+  production worktree folders (`.<project>-limen-worktrees`, every worktree after F013 holds them), in the other
+  folders of the same-task area (B.2's hidden tests, its controls, the smoke project, which is a full clone), and in
+  the account's Pi and Claude Code session history of the F013 work.
+- D-051: the "after" runs give each attempt its own seat folder (it named `LIMEN_HOME`, which a0.4.1 reads only in test
+  mode). Since R-035 every job of the seat passes the shared start queue in `<seat>/start-queue/` while the gate is on
+  (the default); a waiting wrapper resolves the jobs of the registered projects (`projectJob`,
+  `src/runtime/queue-reading.ts` at `a0.4.1`), which inside I1 would fail with `EACCES` and end the attempt's job, and
+  the seat sweep removes the entries of an unregistered clone. The wake hook also registers every coordinator's root
+  in `<seat>/projects` (`hook/wake.ts:963` at `a0.4.1`).
+
+So the service has, besides the user and `XDG_RUNTIME_DIR`:
+
+| Property | What it does |
+|---|---|
+| `TemporaryFileSystem=` the same-task area | the area's other folders are not there |
+| `BindPaths=` the area's `a041` folder | the attempts, their source mirror and their own folders |
+| `BindReadOnlyPaths=` the runner's checkout | the runner of B.2, at `91cc2e4`, read-only |
+| `BindPaths=` an empty folder per run over `~/.claude/projects` and `~/.pi/agent/sessions` | the account's session history is not there; the run's own files are kept |
+| `BindPaths=` an empty folder per run over `<seat>` | its own registry and start queue (D-051) |
+| `InaccessiblePaths=-` both checkouts and both worktree folders | D-155, D-021 (4) |
+
+The service runs `bash -lic` with the command, so the account's interactive start files give the same `PATH` (Node,
+Pi, Claude Code) as B.2's shell. The runner's `--project` is a mirror of the project inside the `a041` folder, since
+the service cannot read the checkout; the clone it makes is the same (`main` at the commit, no `origin`, no other ref,
+no object of the reference), and its contamination check now names the mirror's path. Tried on a local fixture with
+the fake Pi: a bare mirror as `--project` gives `finished`, a clone with only `refs/heads/main`, no remote and no
+reference commit. The script that root runs is root's own file, written from the text the main session gives, never a
+file of the agents' account (`docs/seat/README.md`: root does not run code the account can change); its syntax and its
+two refusals (usage exit 2, missing folder exit 1) were tried on the laptop. `systemd-run` itself is not allowed to the
+laptop session, so the probe below is its first run.
+
+## Order on the seat
+
+1. M-02 (agents' account; seconds).
+2. E1's controls (agents' account; a few minutes, no Max window).
+3. I1's preparation (agents' account: the `a041` folder, the mirrors, the per-run folders, a copy of the start gate if
+   the seat has one), root's script, and a probe service (no Max window): the hidden paths unreadable, the three own
+   folders empty, `node`, `pi` and `claude` found, and a `systemd-run --user --scope` from inside the service that
+   starts and cannot read a production checkout.
+4. The smoke attempt of B.2's one-line ticket in I1 (a few minutes of the Max window).
+5. The three attempts at a time Adrian picks (about 2.5 hours of the window), then `evaluate` and `report`, and a list
+   of every account path outside the attempt's folder that a tool call named.
+
+## Results
+
+Not yet run.

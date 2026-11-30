@@ -232,7 +232,9 @@ dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618) i z
 1618/1618 dwukrotnie, M-10 364,6 s, M-01 bez zmian; tag a0.4.1 założony z Adrianem i wdrożony rano 30.11; krok 4.1
 zaliczony (kontrakt bridge'a exit 0 dla nowej sesji koordynatora i dla joba); D-156: sprawdzenie 4.2 (f) przechodzi
 do R-050 i kroku 5.11, bo przed R-050 nowa sesja nie dostaje wake'a joba zakończonego przed nią (A-033); przekazanie
-do limen-rebuild-51: 4.8 według D-155 (M-02, kontrole E1, próba izolacji I1, trzy próby), potem etap 5. -->
+do limen-rebuild-51: 4.8 według D-155 (M-02, kontrole E1, próba izolacji I1, trzy próby), potem etap 5.
+limen-rebuild-51: polecenia kroku 4.8 gotowe i sprawdzone na fiksturach (evidence/m05-after-a041.md); I1 obejmuje też
+worktree'y produkcji, resztę ~/same-task, historię sesji konta i własny folder seata próby (odczyt D-021 (4) i D-051). -->
 
 
 
@@ -7427,3 +7429,22 @@ session's acts:
    R-121 and R-122; by day it also makes the coming night's tickets `ready` (D-054 (1)).
 4. For Adrian, outside the sessions' reach: nothing open.
 The handover after it is `limen-rebuild-52`.
+
+`limen-rebuild-51` (2026-11-30, by day, Adrian at the terminal): `close-previous` printed `handover: closed tmux session
+limen-rebuild-50` and `handover: stopped claude 3607992 (claude --remote-control Limen rebuild 50 …)` and exited 0;
+the takeover push was skipped as redundant, the terminal being active; context 8 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `7c3e7eb`, the tree clean.
+- 4.8's commands, each tried on a local fixture first (`evidence/m05-after-a041.md`): M-02's command over the first
+  request of a Claude Code session file (its `api-request`, `-blob` and `-shape` records; kinds and sizes, no text;
+  exit 0 on a laptop file); E1's controls (a fixture gate of the same output shape: the reference exits 0, the start
+  with the set exits 1 at `vitest integration` with `tsc: pass`); the runner with a bare mirror as `--project` (the
+  fake Pi: `finished`, a clone with only `main`, no remote, no reference commit); root's I1 script (syntax and its two
+  refusals; `systemd-run` is not allowed to the laptop session, so the seat's probe is its first run).
+- I1 as built, the session's reading of D-021 (4) and D-051 beside D-155 (not a new choice): besides both checkouts the
+  service hides both production worktree folders, the same-task area's other folders (B.2's hidden tests and
+  controls, the smoke project, a full clone) and the account's Pi and Claude Code session history, and gives each run
+  its own empty seat folder, since every job passes the seat's start queue at a0.4.1 and a waiting wrapper resolves
+  the registered projects' jobs (`EACCES` inside I1). The runner of B.2 stays at `91cc2e4` (its code is unchanged in
+  behaviour since).
+- Next: 4.8 with Adrian, one step at a time: M-02 and E1's controls, then I1's preparation and probe, the smoke
+  attempt, and the three attempts at a time he picks.
