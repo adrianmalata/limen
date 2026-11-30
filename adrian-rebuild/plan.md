@@ -7468,3 +7468,30 @@ the takeover push was skipped as redundant, the terminal being active; context 8
   fixes exit 0, 1618/1618 (382.1 s); 66 runner tests pass, the nine new ones fail with `HEAD`'s runner. Committed as
   `Tools: the same-task runner reads a job's record.json (D-155, step 4.8)`. Next: the seat's runner checkout moved to
   that commit, then the smoke attempt in I1.
+
+Handover of 2026-11-30 (D-047, at 39 % context, after the commit `Tools: the same-task runner reads a job's
+record.json` (`9ba0816`), with the tree clean and pushed and no night running): `limen-rebuild-51` starts
+`limen-rebuild-52` with `node adrian-rebuild/tools/handover.mjs start 52` and ends its turn. Adrian is at the terminal.
+On the seat: the `a041` folder of the same-task area holds both mirrors and the per-run folders of `probe`, `smoke`,
+`f013-1`, `f013-2` and `f013-3`; E1's set and controls sit beside it; root's I1 script is root's own file; the runner's
+checkout is still at `91cc2e4`. `limen-rebuild-51`'s last message gives Adrian, paste-ready, the move of the runner's
+checkout to `9ba0816`, the smoke attempt through root's script (run `smoke`, B.2's smoke ticket `912e729`/`d06cba6`,
+the mirror as `--project`, `--limen` the deployed checkout, B.2's engine args) and the reads after it. The next
+session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at 4.8's smoke attempt; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. Read Adrian's output of the smoke attempt against B.2's seat check of R-011 (`evidence/b2-same-task.md`): the
+   coordinator holds `limen-context`; its worker ends `done` and the wake reaches it; `result.json` lists the jobs as
+   read from their records, a candidate with a full SHA, no `protocol-error.json`, no extension error, `stops` empty,
+   no void; and the list of account paths outside the run's folder that a tool call named. Record it in
+   `evidence/m05-after-a041.md`.
+3. The three attempts at a time Adrian picks (about 2.5 hours of the Max window): runs `f013-1`, `f013-2`, `f013-3`
+   through root's script, each with B.2's runner arguments (`--commit 1fe9df6…`, `--reference 948dfda…`, F013's
+   ticket, `--time-limit 180`, the synchronizer mirror as `--project`), each run's log and exit kept; then, as the
+   agents' account, `evaluate` with E1's set and `npm ci --silent`, `npm run verify`, `report` over the three, and the
+   M-05 signals B.2 left unread (owner commands outside owner-channel actions, reply language, T-14 metaphors) from
+   each run's sessions. Commands are written paste-ready (seat facts: the project memory note; the smoke command in
+   `limen-rebuild-51`'s last message is the template).
+4. Stage 5 (`## Stages` → Stage 5) in the session after 4.8 by protocol step 1: R-115–R-119 first, then R-048–R-060,
+   R-121 and R-122; by day it also makes the coming night's tickets `ready` (D-054 (1)).
+The handover after it is `limen-rebuild-53`.
