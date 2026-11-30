@@ -7368,10 +7368,10 @@ czyli rano" (the deployment now, in the morning).
   no session in the tab (`notify/` then held `subscribers/01a22b7b-…`, `started/01a22b7b-…`, `ready` and
   `seat/_terminal.done.…`, and no claim or delivery). A new coordinator session started then got no wake in 4 minutes,
   and Pi wrote no file for it (Pi writes a session file only once it holds a conversation, `_persist` and
-  `_hasConversation`, `session-manager.js:795`). Cause: A-033, known and `fix` in R-050 (stage 5): at `session_start`
+  `_hasConversation`, `pi-coding-agent@1.5.1/dist/core/session-manager.js#L795-L800`). Cause: A-033, known and `fix` in R-050 (stage 5): at `session_start`
   the wake hook subscribes only running jobs, and a fallback wake goes only to a session that is a subscriber of some
   job of the project (`sessionOwnsJobs`, `src/job/wake-delivery.ts:316`; the grace `DEFAULT_FALLBACK_GRACE_MS`, 5
   minutes), so a new session receives no wake of a job that finished before it, and R-039 Open point 1's order (the
   context message first, the wake after it) has no case to show until R-050 delivers those wakes at `session_start`.
-  Asked as Q-118. The trial job's wake stays undelivered; a later session of that coordinator that spawns a job owns
+  Asked as Q-118. The trial job's wake stays undelivered; the next session of that coordinator that spawns a job owns
   jobs, so it may get it once as a fallback wake (its text: do not act for another coordinator).
