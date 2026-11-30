@@ -7495,3 +7495,16 @@ session's acts:
 4. Stage 5 (`## Stages` → Stage 5) in the session after 4.8 by protocol step 1: R-115–R-119 first, then R-048–R-060,
    R-121 and R-122; by day it also makes the coming night's tickets `ready` (D-054 (1)).
 The handover after it is `limen-rebuild-53`.
+
+`limen-rebuild-52` (2026-11-30, by day, Adrian at the terminal): `close-previous` printed `handover: closed tmux session
+limen-rebuild-51` and `handover: stopped claude 4142778 (claude --remote-control Limen rebuild 51 …)` and exited 0;
+the takeover push was skipped as redundant, the terminal being active; context 9 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `be8e1cf`, the tree clean.
+- 4.8, smoke attempt 1 in I1 (run `smoke`): the service ends `success` in 1 min, the runner `finished`, exit 0, no job,
+  no candidate, `landed` false, no void, no protocol or extension error, `limen-context` in the coordinator's session,
+  and no account path outside the run's folder but Pi's install folder. `limen-rebuild-51` had given the commit of
+  B.2's first smoke ticket (`912e729`, no job) instead of the second's (through a job, `main` of the smoke mirror), so
+  the wake and the runner's record read are not exercised yet (`evidence/m05-after-a041.md`). Next: smoke attempt 2
+  (run `smoke2`, its own folders) with `main` of the mirror, guarded to be the child of `912e729`.
+- A permission refusal: one command of the main session began with a stray `python3` by mistake and was refused (deny
+  list); the text went in through Edit, nothing worked around.

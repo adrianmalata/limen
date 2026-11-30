@@ -1,7 +1,8 @@
 <!-- PL: Krok 4.8 na a0.4.1 według D-155: polecenie M-02 (rodzaj i rozmiar każdej części pierwszego żądania roli, bez
 tekstu), kontrole E1, izolacja I1 rozpisana na właściwości usługi systemd oraz kolejność kroków na seacie. Każde
 polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run, którego sesja nie może uruchomić.
-Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone; przed próbą dymną runner musi czytać record.json (a0.4.1). -->
+Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone, runner czyta record.json; pierwsza próba dymna w I1 przeszła
+bez joba (zły ticket), druga, z ticketem przez joba, czeka. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -128,3 +129,11 @@ laptop session, so the probe below is its first run.
   `1fe9df6` with the set (`M test/integration/seat.ts`, the two other files new) exits 1 with `tsc` and every other
   check passing and `verify: FAIL in 139.0 s: vitest integration` (`FAIL (1)`). E1 holds; E2 is not needed. The
   seat has no `start-gate.json`, so the gate is the default; the runner's checkout is at `91cc2e4` and clean.
+- Smoke attempt 1 in I1 (2026-11-30, run `smoke`, unit `same-task-smoke`, the runner at `9ba0816`): the service ends
+  `success` in 1 min 0.35 s; the runner prints `finished, 1 touchpoints` and exits 0; `jobs` is empty, `candidate`
+  null, `landed` false, `voidEvidence`, `extensionErrors` and `stops` empty, no `protocol-error.json`; the
+  coordinator's session holds `limen-context`; the only account path outside the run's folder that the sessions name
+  is Pi's own install folder. The main session had given the commit of B.2's first smoke ticket (`912e729`, which asks
+  for no job) instead of the second's (the ticket "Delegate this ticket to one Limen worker job", the child of
+  `912e729` and `main` of the smoke mirror), so the worker, its wake and the runner's record read are not exercised
+  yet; smoke attempt 2 (run `smoke2`) takes `main` of the mirror, checked to be that child.
