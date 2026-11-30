@@ -258,7 +258,8 @@ zrobiony (prune workspace czyta niezarejestrowane foldery wszystkich repozytori�
 pomiar D-161 (c) zakończony, decyzja o effort recenzenta w Q-123; noc skończona z powodem no-ticket.
 Po nocy: D-163 (każda decyzja z zaletami i wadami każdej opcji, sprawdzana hookiem), D-164–D-166 (decyzje do R-057,
 R-059 i R-048), D-167 (przekazanie sesji od 40 % kontekstu, przy 50 % w najbliższym bezpiecznym punkcie); inwentarze
-R-057 i R-059 mają 31 otwartych punktów, więc runner nie ruszył ponownie. -->
+R-057 i R-059 mają 31 otwartych punktów, więc runner nie ruszył ponownie. D-168 (ticket R-124 gotowy: drugie
+usunięcie `main` dzwoni) i D-169 (recenzent na effort high jeszcze przez pięć ticketów, w tym M). -->
 
 
 
@@ -1965,6 +1966,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   w środku pracy"): from 50 % the session starts nothing new and hands over at the next safe point, so D-033's handover
   mid-ticket at 50 % is gone (amends D-033 and D-047). Also in the project memory. Check: the handover lines of
   `## State`.
+- 2026-12-01 D-168 (Adrian: "zgodnie z rekomendacjami", Q-122 option 1): R-118's Open point 1 gets a fix ticket,
+  R-124 (stage 5, S, `delegated`, `night`): a watcher state whose line is still unsent when a run sees `main` (or
+  reaches the remote) is marked `ended`, and the next deletion (or run of failures) starts its own occurrence once that
+  line is sent, so a second deletion of `main` rings (D-110 (1); A-066: the bell is the only escalation path).
+  Check: `## Tickets` row R-124; `R-124-watch-ended-state/ticket.md`.
+- 2026-12-01 D-169 (Adrian: "zgodnie z rekomendacjami", Q-123 option 2): the reviewer and the inventories stay at
+  effort `high` for five more reviewed tickets that include M tickets of stage 5, recorded per ticket as D-161 (c)
+  records them, then the same comparison with the $ a run from the cost script by day, and Adrian decides whether
+  `high` stays; D-161 (c)'s five S tickets showed 1.6 rounds a ticket against 2.5 and no defect found after a review, but their
+  size differs from the baseline's (z. 40). Check: `## Agents` → protocol steps 2 and 5; each `review.md`.
 
 ### Gate 2 §2, copied
 
@@ -2432,6 +2443,7 @@ Columns:
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
+| R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | ready |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -3418,8 +3430,8 @@ Protocol per ticket (rebuild stage 5):
    (D-025). A criterion names only commands on the list of `## Commands`; a script that runs only on the seat is
    checked through its tests (D-036). Every file a criterion's test run or `git grep` pathspec names exists, or
    `## Change` names it alone in backticks as one the ticket creates; `check.mjs` checks it (D-105 (2)). The main
-   session delegates a read-only inventory of the ticket's facts only for an L ticket, at effort `high` while D-161 (c)
-   measures; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)).
+   session delegates a read-only inventory of the ticket's facts only for an L ticket, at effort `high` while D-161 (c) and
+   D-169 measure; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)).
 3. `delegated`: the main session runs `node adrian-rebuild/tools/review-guard.mjs snapshot --git --out
    node_modules/.rebuild-review/R-NNN.git`, starts
    `rebuild-implementer` by its name (not a fork) with the ticket folder's path and the sentence "D-161 (a): run the
@@ -3449,7 +3461,7 @@ Protocol per ticket (rebuild stage 5):
 5. Review: `node adrian-rebuild/tools/review-guard.mjs snapshot --out node_modules/.rebuild-review/R-NNN.before` and
    `node adrian-rebuild/tools/review-guard.mjs diff --out node_modules/.rebuild-review/R-NNN.diff` (an ignored
    directory, like the gate's helper, so the guard does not see the files; `--out` creates it and writes atomically,
-   D-018), then `rebuild-reviewer` with the three paths (at effort `high` while D-161 (c) measures), then `node
+   D-018), then `rebuild-reviewer` with the three paths (at effort `high` while D-161 (c) and D-169 measure), then `node
    adrian-rebuild/tools/review-guard.mjs compare
    node_modules/.rebuild-review/R-NNN.before`. Exit 1 voids the review: for each path the guard names, the main
    session runs `git restore --source=HEAD -- <path>` and `git apply --include=<path>
@@ -7988,3 +8000,11 @@ Night run of 2026-11-30/12-01 (until 08:30; `night.mjs` run 1 started at 22:58:3
      a job does on the seat before R-049 has made that folder.
   4. D-163's `Tools:` commit (the form check of `decision-guard.mjs` and the `Stop` hook, with tests), then the `Stop`
      hook's registration for Adrian to paste into `.claude/settings.local.json`.
+- Q-122 and Q-123 were put to Adrian in D-163's form (the decision guard first refused the push until the two sources
+  not yet searched since the last question were searched: A-066 and z. 40 then went into the questions). Adrian:
+  "zgodnie z rekomendacjami" → D-168 (R-124 `ready`: its `ticket.md` written at `40638dc` from R-118's Open point 1
+  and `seat/main-watch.ts`, with the main session's settled choice in `## Decisions`) and D-169 (`high` for five more
+  reviewed tickets that include M ones; `## Agents` → protocol steps 2 and 5 name it). Both entries of
+  `.night/questions.md` are marked resolved, through `sed` (the guard treats any write of that file as a question).
+- Ready for a night: R-124 only (one branch). The next acts by day are those of the list above (R-057 and R-059's
+  questions, R-048's `ticket.md`, D-163's `Tools:` commit), each by protocol step 1.
