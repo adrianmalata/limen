@@ -249,7 +249,8 @@ ticketach); R-119 zrobiony (recenzja PASS w jednej rundzie, pierwsza na effort h
 ticket naprawczy dla workspace z kilkoma repozytoriami; przekazanie do limen-rebuild-56.
 limen-rebuild-56: R-117 zrobiony (przełącznik przepisujący referencje, recenzja w trzech rundach na effort high,
 drugi ticket pomiaru D-161 (c); AC-6 poprawione w Decision 2); fakty do R-048 ze źródeł bridge'a: w trybie izolowanym
-ścieżkę Claude Code daje tylko `claude-bridge.json` w katalogu agenta Pi; noc do 8:30 na życzenie Adriana. -->
+ścieżkę Claude Code daje tylko `claude-bridge.json` w katalogu agenta Pi; D-162: ticket R-123 (prune workspace czyta
+niezarejestrowane foldery wszystkich repozytoriów) gotowy na noc; noc do 8:30 na życzenie Adriana. -->
 
 
 
@@ -1911,6 +1912,13 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   a part the review passed, against the baseline of the 34 tickets at `xhigh` (2.5 rounds a ticket; 11 blocking
   findings, 334 notes and 10 `FAIL` verdicts in 85 rounds; $2.8 a reviewer run); then Adrian decides whether `high`
   stays. Check: `## Agents` → protocol steps 2, 3 and 5; `evidence/cost-2026-w48.md`.
+- 2026-11-30 D-162 (Adrian: "R-123 zgodnie z rekomendacją"; R-119 `outcome.md` → Open point 1): in a workspace project
+  with several repositories, a pass of the daily prune reads every job's unlanded work but takes as no checkout only its
+  own unregistered folders, so a job of another repository whose recorded folder Git cannot read still fails the prune
+  with `GIT_FAILED` when that pass runs first (A-093's harm, for such a project). A fix ticket, R-123 (stage 5, S,
+  `delegated`, `night`): the reader takes the unregistered folders of every repository of the project, listed before
+  the first pass; each pass still decides only over its own candidates. Check: `## Tickets` row R-123;
+  `R-123-workspace-prune-every-repository/ticket.md`.
 
 ### Gate 2 §2, copied
 
@@ -2226,7 +2234,8 @@ where Adrian pushes them by hand without reviewing them (gate 2 §1). Tickets R-
 Pi's message declared once), R-117 (the reference tests regenerate their files), R-118 (the `main` watcher keeps a
 refused send) and R-119 (the prune moves a recorded worktree Git cannot read); from the seat steps of a0.4.0, R-121
 (the coordinator's Bash calls end after 120 s, D-153) and R-122 (a failed check run on the published `main` wakes the
-coordinator, D-154).
+coordinator, D-154); from R-119's Open point 1, R-123 (the prune of a workspace reads every repository's unregistered
+folders, D-162).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2376,6 +2385,7 @@ Columns:
 | R-059 | Seat code is typed, linted and tested in `seat/`; one usage poller | 5 | A-047, A-016, A-067 | R-020, R-034 | M | delegated | night | yes | pi, systemd | 5.5, 5.18 | planned |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
+| R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | ready |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -7852,3 +7862,8 @@ claude 739066 (claude --remote-control Limen rebuild 55 …)` and exited 0; cont
   of `## Tickets`. Where a job's agent directory lives is a question for R-048's `ticket.md`, with R-049 (root-owned
   installs) beside it.
 - Adrian: a night run tonight until 08:30.
+- R-117 committed (`fde147b`) and pushed.
+- Adrian: "R-123 zgodnie z rekomendacją" → D-162; R-123 `ready` (D-054 (1)): its `ticket.md` is written at `fde147b`
+  (none of the files it cites changed since `c76f913`), with the main session's settled choice in `## Decisions`;
+  `check.mjs` checks its criteria against the allow-list. The night's queue: R-118, R-121, R-123, each `night`, S and
+  independent of the others.
