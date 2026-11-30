@@ -131,7 +131,12 @@ test("a message sent with triggerTurn false while idle is appended at once and s
 		"say done",
 		'pi.on("session_start", () => pi.sendMessage({ customType: "context", content: "context first", display: false }, { triggerTurn: false }));',
 	);
-	assert.deepEqual(lastRecords(dir), [asked("context first\n\nsay done")]);
+	// E-23: the message stands before Pi's `system` entry of the session's first run, so the bridge imports it as
+	// history, and Claude Code's reply comes before the run's prompt.
+	assert.deepEqual(
+		views(dir).map((view) => view.messages),
+		[[asked("context first"), { role: "assistant", text: ["No response requested."] }, asked("say done")]],
+	);
 });
 
 test("a tool_call handler's block stops the call, and its reason is the result in the next call", async (t) => {
@@ -222,8 +227,9 @@ test("compact writes the compaction entry, rebuilds the context and awaits sessi
 		"compact overflow retry\nsay done",
 		`pi.on("context", () => note("context"));\npi.on("session_compact", (event) => note({ entry: event.compactionEntry.type, reason: event.reason, willRetry: event.willRetry, fromExtension: event.fromExtension }));\n${afterFirstSettle(WAKE)}`,
 	);
+	// The three messages before the compaction: Pi's `system` entry of the session's first run (E-23), the task, the reply.
 	const summary =
-		"The conversation history before this point was compacted into the following summary:\n\n<summary>\nThe fake engine's summary of 2 messages.\n</summary>";
+		"The conversation history before this point was compacted into the following summary:\n\n<summary>\nThe fake engine's summary of 3 messages.\n</summary>";
 	assert.deepEqual(
 		{ seen: lines(dir, "seen.jsonl"), next: views(dir)[1]?.messages[0] },
 		{
@@ -245,8 +251,9 @@ test("compact manual aborts an active run first, which settles aborted and does 
 test("compact threshold during the task's run compacts in its next call's preparation, before that call's view", async (t) => {
 	const task = "tool ls\ncompact threshold\ntool pwd\nsay done";
 	const dir = await fake(t, task, "");
+	// The four messages before the compaction: Pi's `system` entry (E-23), the task, the tool call and its result.
 	const summary =
-		"The conversation history before this point was compacted into the following summary:\n\n<summary>\nThe fake engine's summary of 3 messages.\n</summary>";
+		"The conversation history before this point was compacted into the following summary:\n\n<summary>\nThe fake engine's summary of 4 messages.\n</summary>";
 	const bash = ["mcp__custom-tools__bash"];
 	assert.deepEqual(views(dir)[1] && [views(dir)[1]?.path, views(dir)[1]?.messages], [
 		"rebuild",
@@ -271,7 +278,9 @@ test("compact threshold outside the task's run compacts when the next run ends, 
 });
 
 // R-039: a hook reads which messages the model's context still holds through Pi's `buildContextEntries`
-// (`core/session-manager.js:201-229`): the latest compaction, the entries it kept, then every entry after it.
+// (`core/session-manager.js:201-229`): the latest compaction, the entries it kept, then every entry after it. The run
+// after the compaction is the session's first, so its three message entries are Pi's `system` entry (E-23), the task
+// and the reply.
 test("the context's buildContextEntries gives Pi's compaction-aware entries: a custom message from before a compact is gone after it, one sent after it is there", async (t) => {
 	const kinds =
 		"const kinds = (context) => context.sessionManager.buildContextEntries().map((entry) => entry.customType ?? entry.type);";
@@ -285,7 +294,11 @@ test("the context's buildContextEntries gives Pi's compaction-aware entries: a c
 			'pi.on("agent_settled", (_event, context) => note(kinds(context)));',
 		].join("\n"),
 	);
-	assert.deepEqual(lines(dir, "seen.jsonl"), [["early"], ["compaction"], ["compaction", "late", "message", "message"]]);
+	assert.deepEqual(lines(dir, "seen.jsonl"), [
+		["early"],
+		["compaction"],
+		["compaction", "late", "message", "message", "message"],
+	]);
 });
 
 test("the AGENTS* file of Pi's agent directory that the test sets enters the view, and none of the account's", async (t) => {
@@ -301,6 +314,32 @@ test("--continue opens the session file Pi continues: the most recently changed 
 		{ role: "assistant", text: ["first"] },
 		asked("say again"),
 	]);
+});
+
+// R-120: Pi records the entry before a session's first run (`core/agent-session.js#L1387-L1393`); a continuation's
+// copied session already holds it, and step 4.2 (c) saw no new one there.
+test("E-23: Pi's empty system entry enters the transcript once, after a custom message sent before the session's first run and before its prompt; a later run and a continued session add none", async (t) => {
+	const dir = await fake(
+		t,
+		"say first",
+		`pi.on("session_start", () => pi.sendMessage({ customType: "context", content: "context", display: false }, { triggerTurn: false }));\n${afterFirstSettle(WAKE)}`,
+	);
+	again(dir, "--continue", "say again");
+	type Entry = { type: string; customType?: string; message?: { role: string; content: unknown } };
+	const entries: Entry[] = lines<Entry>(join(dir, "session"), "fake.jsonl").filter((entry) => entry.type !== "session");
+	assert.deepEqual(
+		{
+			kinds: entries.map((entry) => entry.customType ?? entry.message?.role ?? entry.type),
+			system: entries.flatMap((entry) => (entry.message?.role === "system" ? [entry.message.content] : [])),
+		},
+		{
+			kinds: [
+				...["context", "system", "user", "assistant", "wake", "assistant"],
+				...["context", "user", "assistant", "wake", "assistant"],
+			],
+			system: [""],
+		},
+	);
 });
 
 test("a reload while a run is active is refused, as Pi refuses /reload while it streams", async (t) => {

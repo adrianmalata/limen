@@ -27,7 +27,8 @@
 // while a session waits: a wake, a command, a `block`. Every other run starts from a message a hook sends, as Pi 1.5.1
 // runs it: a user message sent while the session is idle marks it busy only after Pi's awaits before `_startRun`, so
 // two sent in one stretch both start a run, and the second fails with Pi's error and settles inside the first (E-21); a
-// custom message starts its run at the send.
+// custom message starts its run at the send. A session's first run starts with Pi's empty `system` entry, after any
+// custom message sent before it (E-23, `systemEntry`).
 // For every model call the fake builds Pi's context and appends what the model receives under the bridge, from
 // src/runtime/bridge-view.ts, as one line of fake-view.jsonl (T-31 (1)); the fake applies no mapping of its own.
 // A SIGTERM ends it as Pi's print mode does (E-17): one `sigterm` event, then exit 143; a second one exits 143 at once.
@@ -388,6 +389,18 @@ async function prepare(trigger) {
 	messages.push(...results.flatMap((result) => (result?.message ? [customMessage(result.message)] : [])));
 	return { systemPrompt, messages, results, decide: async () => ({ reply: "ok" }) };
 }
+/**
+ * Pi's empty `system` entry ahead of a run's messages, as a list of none or one. Pi records it whenever the system
+ * prompt's sections differ from the last ones recorded (`_preparePromptAndToolLoadout`,
+ * `pi-coding-agent@1.5.1/dist/core/agent-session.js#L1387-L1393`, put first at `#L1589-L1592`), so before a session's
+ * first run, after a custom message sent before that run (E-23, D-148). The fake records it only when the session holds
+ * none: a continuation's copied session holds it already, and a compaction keeps Pi's in its entry
+ * (`core/session-manager.js:189`, `:894`). The run's start decides it, not its preparation, which is early for the task.
+ */
+function systemEntry() {
+	const held = session.entries.some((entry) => entry.type === "message" && entry.message.role === "system");
+	return held ? [] : [{ role: "system", content: "", timestamp: Date.now() }];
+}
 /** One run (`core/agent-session.js:1487-1535`): its loops, then one `agent_settled`, every run deferred during it after. */
 async function execute(preparing) {
 	reserved = true;
@@ -403,7 +416,7 @@ async function execute(preparing) {
 	}
 	flushPendingCustom();
 	try {
-		let starting = run.messages;
+		let starting = [...systemEntry(), ...run.messages];
 		let poll = true;
 		// An abort ends the run's loops (`core/agent-session.js:1514`).
 		while (starting.length > 0 && !aborting) {

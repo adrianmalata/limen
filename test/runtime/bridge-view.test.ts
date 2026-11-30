@@ -132,6 +132,57 @@ test("a Pi system entry is dropped, and a call after one in the new messages reb
 	);
 });
 
+/** Pi's empty `system` entry, which Pi records before a session's first run, after a custom message sent before it. */
+const PI_SYSTEM: PiCallMessage = { role: "system", content: "" };
+
+test("E-23: a first call with a custom message before Pi's system entry rebuilds the session: that message, Claude Code's reply, then the prompt", () => {
+	const view = bridgeView(piCall([custom("ctx"), PI_SYSTEM, user("task"), custom("cue")]), undefined).view;
+	assert.deepEqual(
+		[view.path, view.messages],
+		[
+			"rebuild",
+			[
+				{ role: "user", text: ["ctx"] },
+				{ role: "assistant", text: ["No response requested."] },
+				{ role: "user", text: ["task\n\ncue"] },
+			],
+		],
+	);
+});
+
+test("a rebuilt session whose history ends in an assistant record gets no record of Claude Code's before the prompt", () => {
+	const view = bridgeView(piCall([custom("ctx"), PI_SYSTEM, user("task"), reply("ok"), user("next")]), undefined).view;
+	assert.deepEqual(view.messages, [
+		{ role: "user", text: ["ctx"] },
+		{ role: "user", text: ["task"] },
+		{ role: "assistant", text: ["ok"] },
+		{ role: "user", text: ["next"] },
+	]);
+});
+
+test("a rebuilt session whose history ends in a tool result gets no record of Claude Code's before the prompt", () => {
+	const view = bridgeView(piCall([user("task"), toolUse("c1"), result("c1", "out"), custom("wake")]), undefined).view;
+	assert.deepEqual(view.messages, [
+		{ role: "user", text: ["task"] },
+		{ role: "assistant", text: [], tools: ["mcp__custom-tools__bash"] },
+		{ role: "tool", text: ["out"], tools: ["mcp__custom-tools__bash"] },
+		{ role: "user", text: ["wake"] },
+	]);
+});
+
+test("E-23: a query restarted after a compaction, with a history that ends in a user record, gets Claude Code's reply before its request", () => {
+	const summary: PiCallMessage = { role: "compactionSummary", summary: "s" };
+	const started = bridgeView(piCall([user("task"), custom("cue")]), undefined).cursor;
+	const replaced = historyReplaced(answered(started, toolUse("c1")));
+	const view = bridgeView(piCall([summary, PI_SYSTEM, custom("steer")]), replaced).view;
+	assert.deepEqual(view.messages, [
+		{ role: "user", text: [`${SUMMARY_PREFIX}s${SUMMARY_SUFFIX}`] },
+		{ role: "assistant", text: ["No response requested."] },
+		{ role: "user", text: ["task\n\ncue\n\nsteer"] },
+		{ role: "user", text: [], notice: "history replaced" },
+	]);
+});
+
 test("E-14: a reused session gets the trailing user run as one prompt, messages apart by a blank line, blocks by a newline", () => {
 	const twoBlocks: PiCallMessage = {
 		role: "user",

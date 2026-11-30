@@ -2,10 +2,10 @@
 // (T-25 (1), T-31 (1), D-115 (1)): a pure function from Pi's system prompt, the call's messages in Pi's form, the cwd's
 // `AGENTS*` text, the isolation switch and the bridge's cursor after the previous call, to the call's view: the system
 // prompt, the path the bridge takes, the whole conversation the model sees and its tools. test/fake-engine.mjs writes
-// the view of every call it makes, and seat/bridge-contract.ts compares a new session's first prompt with the Claude
-// Code session file on the seat (D-119). The rules come from `evidence/engine-sources/bridge-5.0.3.md`, read from the
-// bridge's sources on 2026-11-17, and not from those sources, which the repository does not hold (D-115 (2)); each rule
-// names its engine fact (`plan.md` → `## Engine facts`) and its source lines there.
+// the view of every call it makes, and seat/bridge-contract.ts compares a new session's first user record with the
+// Claude Code session file on the seat (D-119). The rules come from `evidence/engine-sources/bridge-5.0.3.md`, read
+// from the bridge's sources on 2026-11-17, and not from those sources, which the repository does not hold (D-115 (2));
+// each rule names its engine fact (`plan.md` → `## Engine facts`) and its source lines there.
 import { dirname, join } from "node:path";
 import { environmentError, type LimenError } from "../outcome.ts";
 
@@ -49,6 +49,13 @@ export const EMPTY_PROMPT = "[continue]";
  * does not hold (E-13, `bridge@5.0.3/src/index.ts#L590`).
  */
 export const HISTORY_REPLACED = "history replaced";
+/**
+ * The text of the assistant record that Claude Code writes before the query's prompt when it resumes a session file
+ * whose last record is a user record (E-23, seen on the seat in step 4.1); the bridge stores every user record with
+ * text, `[empty]` or `[image]` when nothing else is left. A history that ends in a tool result was not seen, so the
+ * view declares the record only after a user record.
+ */
+export const NO_RESPONSE_REQUESTED = "No response requested.";
 
 /** A part of a Pi message: text, an image, thinking, or a tool call with its id and the tool's name. */
 export type PiCallPart = {
@@ -236,8 +243,9 @@ type Served = {
 /** How the bridge serves the call's messages after `cursor`: the path, the records the model sees, and the prompt. */
 function serve(messages: readonly PiCallMessage[], cursor: BridgeCursor | undefined): Served {
 	if (cursor === undefined) {
-		// E-14: a first turn arrives as [system, user] with its system entries dropped
-		// (`bridge@5.0.3/src/session-persistence.ts#L646-L653`); a first turn with history takes REBUILD (`#L519-L552`).
+		// E-23: the trailing run stops at Pi's `system` entry, so a first call of [system, user] has no history and is a
+		// clean start, while one of [custom, system, user, …], the context message sent before Pi's entry, takes REBUILD
+		// with that message as its history (D-148; `bridge@5.0.3/src/session-persistence.ts#L562`, `#L646-L681`).
 		const run = trailingRun(messages);
 		return history(messages, run).length === 0 ? fresh(run) : rebuild(messages, run);
 	}
@@ -267,8 +275,8 @@ function serve(messages: readonly PiCallMessage[], cursor: BridgeCursor | undefi
 }
 
 /**
- * A new session: the trailing run is the whole conversation, sent as one prompt (E-14, the prompt
- * `bridge@5.0.3/src/index.ts#L1123-L1125`, a first turn's `system` entries dropped
+ * A new session: the trailing run, with no history before it, sent as one prompt (E-14, the prompt
+ * `bridge@5.0.3/src/index.ts#L1123-L1125`; a `system` entry before the run converts to no record, a clean start,
  * `src/session-persistence.ts#L646-L653`).
  */
 function fresh(run: PiCallMessage[]): Served {
@@ -277,16 +285,18 @@ function fresh(run: PiCallMessage[]): Served {
 
 /**
  * The session rewritten from Pi's history (E-14, `bridge@5.0.3/src/session-persistence.ts#L671-L683`): one record per
- * message before the trailing run (`bridge@5.0.3/src/convert.ts#L143-L148`), then the run as the query's prompt.
+ * message before the trailing run (`bridge@5.0.3/src/convert.ts#L143-L148`), Claude Code's reply when those records
+ * end in a user record (E-23, D-148), then the run as the query's prompt.
  */
 function rebuild(messages: readonly PiCallMessage[], run: PiCallMessage[]): Served {
-	return { path: "rebuild", records: [...historyRecords(history(messages, run)), promptRecord(run)], prompt: run };
+	return { path: "rebuild", records: [...rebuiltHistory(messages, run), promptRecord(run)], prompt: run };
 }
 
 /**
  * A compaction between turns of a run (E-13, `bridge@5.0.3/src/index.ts#L612-L625`): the bridge kills the query and
  * sends Pi's messages before the trailing run, the request the killed query answered unless the trailing run holds
  * it, the trailing run, and its notice of a replaced history, which the view marks without text, through REBUILD.
+ * When the history's records end in a user record, Claude Code's own reply stands after them (E-23, D-148).
  */
 function restart(messages: readonly PiCallMessage[], cursor: BridgeCursor): Served {
 	const run = trailingRun(messages);
@@ -294,7 +304,19 @@ function restart(messages: readonly PiCallMessage[], cursor: BridgeCursor): Serv
 	const prompt = [...request, ...run];
 	const sent = prompt.length > 0 ? [promptRecord(prompt)] : [];
 	const notice: ViewRecord = { role: "user", text: [], notice: HISTORY_REPLACED };
-	return { path: "rebuild", records: [...historyRecords(history(messages, run)), ...sent, notice], prompt };
+	return { path: "rebuild", records: [...rebuiltHistory(messages, run), ...sent, notice], prompt };
+}
+
+/**
+ * The records of the history before the trailing run `run`, then the assistant record that Claude Code writes when it
+ * resumes a file whose last record is a user record (E-23, D-148); an empty or image-only message stands there as
+ * `[empty]` or `[image]` (`storedText`). A history that ends in an assistant record or a tool result gets none: the
+ * first is an answer already, and the second was not seen on the seat.
+ */
+function rebuiltHistory(messages: readonly PiCallMessage[], run: readonly PiCallMessage[]): ViewRecord[] {
+	const records = historyRecords(history(messages, run));
+	const unanswered = records.at(-1)?.role === "user";
+	return unanswered ? [...records, { role: "assistant", text: [NO_RESPONSE_REQUESTED] }] : records;
 }
 
 /**
@@ -339,23 +361,27 @@ function isUserTurn(message: PiCallMessage): boolean {
 	return message.role === "user" || message.role === "custom" || message.role === "compactionSummary";
 }
 
-/** The trailing run of user messages, which the query sends as its prompt (E-14, `bridge@5.0.3/src/index.ts#L1123-L1125`). */
+/**
+ * The trailing run of user messages, which the query sends as its prompt (E-14,
+ * `bridge@5.0.3/src/index.ts#L1123-L1125`). The bridge walks back over the messages as Pi hands them and stops at the
+ * first that is no user turn, a `system` entry included (E-23, `bridge@5.0.3/src/session-persistence.ts#L413-L417`),
+ * so the context message that stands before Pi's entry in a session's first run is history, not part of the prompt
+ * (D-148).
+ */
 function trailingRun(messages: readonly PiCallMessage[]): PiCallMessage[] {
-	const visible = messages.filter((message) => message.role !== "system");
-	let start = visible.length;
-	while (start > 0 && visible.slice(start - 1, start).every(isUserTurn)) {
+	let start = messages.length;
+	while (start > 0 && messages.slice(start - 1, start).every(isUserTurn)) {
 		start -= 1;
 	}
-	return visible.slice(start);
+	return messages.slice(start);
 }
 
 /**
- * The messages before the trailing run `run`, without Pi's `system` entries, which the bridge drops (E-1,
- * `bridge@5.0.3/src/convert.ts#L141-L202`).
+ * Every message before the trailing run `run`, without Pi's `system` entries, which the bridge drops when it converts
+ * the history (E-1, E-23, `bridge@5.0.3/src/convert.ts#L141-L202`; D-148).
  */
 function history(messages: readonly PiCallMessage[], run: readonly PiCallMessage[]): PiCallMessage[] {
-	const visible = messages.filter((message) => message.role !== "system");
-	return visible.slice(0, visible.length - run.length);
+	return messages.slice(0, messages.length - run.length).filter((message) => message.role !== "system");
 }
 
 /**

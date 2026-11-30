@@ -226,7 +226,10 @@ z prawem zapisu (R-122, krok 5.22). Kroki 4.9 (nowa sesja w ledger) i 4.10 czę�
 zaliczone; część B (alerty `main:deleted` i `main:forced` na repo próbnym) zaliczona. D-155: pomiar M-05 w 4.8
 z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), po wdrożeniu a0.4.1. R-120
 (D-148) ma ticket.md i jest `active`: widok bridge'a zatrzyma końcowy ciąg na wpisie `system` Pi; E-23 i nowa metoda
-kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. -->
+kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. limen-rebuild-50: R-120 zamknięty
+(widok idzie ścieżką REBUILD z wiadomością kontekstową jako historią i odpowiedzią `No response requested.`; fake
+dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618); dalej zamknięcie PATCH a0.4.1 i tag
+z Adrianem. -->
 
 
 
@@ -2253,7 +2256,7 @@ Columns:
 | R-045 | Tools and skills per role; a read-only role that writes fails | 4 | A-081, E-5, D-123, D-125 | R-042, R-044 | M | delegated | night | — | pi, bridge | 4.3 | done |
 | R-046 | Role prompts are literal, sourced and budgeted (part 1: mechanism, frame, registers, role and module texts) | 4 | T-09, T-14, T-15, T-08, T-10, T-21, A-043, A-085, A-040, D-142 | R-040, R-041, R-042, R-044 | M | pair | night | — | — | — | done |
 | R-114 | The coordinator manual is literal and sourced, and each role's context message has a token budget | 4 | T-09, T-14, T-08, T-18, T-34, A-085, D-142 | R-046 | M | pair | night | — | — | — | done |
-| R-120 | The bridge view stops the trailing run at Pi's `system` entry and declares Claude Code's reply to a history that ends in a user record | 4 | T-31, D-148 | R-038 | S | delegated | night | — | pi, bridge | 4.1 | active |
+| R-120 | The bridge view stops the trailing run at Pi's `system` entry and declares Claude Code's reply to a history that ends in a user record | 4 | T-31, D-148 | R-038 | S | delegated | night | — | pi, bridge | 4.1 | done |
 | R-047 | The coordinator never waits | 4 | T-34 | R-039 | S | delegated | night | — | pi | 4.6 | done |
 | R-104 | The sweep's daily prune archives every unregistered folder and waits on no job's lock; a queue entry is live only for a project's job | 4 | A-002, A-024, T-25, D-107 | R-101 | M | delegated | night | — | — | — | done |
 | R-105 | The T-04 and T-26 scans follow what their rules name | 4 | T-04, T-26, D-107, D-116 | R-032, R-104 | M | delegated | night | — | — | — | done |
@@ -2715,6 +2718,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   kept by a test of `test/templates.test.ts` (R-114 H4).
 - R-050 (D-123): the coordinator start script starts the coordinator with the role table's coordinator entry (R-045):
   its tools by `--tools` and no skills, with a test of the argv.
+- R-116 (R-120 `review.md` → Round 1, note 3; D-092): `test/seat/bridge-contract.test.ts` line 27-34 at R-120 runs the
+  contract on a synthetic Pi session with no context message and no `system` entry, so no test holds the first-turn
+  shape that failed in step 4.1 (`limen-context`, Pi's empty `system` entry, the prompt); and `seat/bridge-contract.ts`
+  line 2-4 and 67-69 at R-120 still call the view's first user record the call's "prompt", which after R-120 is the
+  context message alone (T-30).
 - Notes of gate 5.4 (D-146, `evidence/gate-5.4-placement.md` → Notes for planned tickets):
   - R-066 (R-040 OP 2): `SPECS_ROLES` holds only `keeper` (`src/runtime/context-message.ts` line 51 at a0.4.0), so it is empty once
     R-066 cuts the keeper; R-066 names the roles that then hold the specs register.
@@ -7291,3 +7299,25 @@ run (synchronizer's from 4.1, ledger's new one from 4.9); no job runs. The next 
    each written and tried on a local fixture first; the attempts at a time Adrian picks.
 5. Stage 5 (`## Stages` → Stage 5) by protocol step 1: R-115–R-119 first, then R-048–R-060, R-121 and R-122.
 The handover after it is `limen-rebuild-51`.
+
+`limen-rebuild-50` (2026-11-30, by day, Adrian at the terminal): `close-previous` printed `handover: closed tmux session
+limen-rebuild-49` and `handover: stopped claude 3597015 (claude --remote-control Limen rebuild 49 …)` and exited 0;
+the takeover push was skipped as redundant, the terminal being active; context 8 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `d1195ca`, the tree clean.
+- R-120 `done` (delegated, by `## Agents` → protocol steps 3–7): the view's trailing run stops at Pi's `system` entry
+  and `history` drops it, so a first call of `[custom, system, user, custom…]` takes REBUILD with the context message
+  as its own record, then `No response requested.` (`NO_RESPONSE_REQUESTED`, after any rewritten history whose last
+  record is a user record, in `rebuild` and `restart`), then the prompt; the fake writes Pi's empty `system` entry
+  before a session's first run. `compare --git` exit 0 twice; the main session's gate exit 0, 1618/1618 (358.2 s,
+  then 356.2 s on the final tree); `fails-before.mjs --out` exit 0 (4 of 85 fail with the new fake over `HEAD`; the
+  implementer's run with `HEAD`'s fake, 8 of 85; the draft had the first run's two groups the other way round, which
+  the main session corrected in `outcome.md`). Review PASS with three notes (F1: a dead `text.length > 0`; F2: a
+  sentence of `restart`'s comment; fixed in one round), then PASS with one note (a line number in `outcome.md` and
+  `review.md`, fixed by the main session). Note 3 of round 1 (no test of the seat contract on the first-turn shape,
+  its stale comments) is a note for R-116 in `## Tickets`. A permission refusal: one `cat >>` of the main session had
+  a stray `python3` appended by mistake and was refused (deny list); the text went in through Edit, nothing worked
+  around. Unmeasured: the seat's Claude Code file against the view (M-02; step 4.1 again on a0.4.1).
+- Next: the PATCH close of a0.4.1 (`## Stages` → Closing a stage: the gate and `check.mjs` on the last commit, M-10,
+  M-01 only if the context changes, which R-120 does not: it changes the view's declaration, not Limen's message),
+  `Stage 4: close (a0.4.1)`, the tag with Adrian at the terminal, its deployment by 0.1–0.3 and step 4.1 again with
+  4.2 (f).

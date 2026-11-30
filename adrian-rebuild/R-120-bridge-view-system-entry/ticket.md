@@ -3,7 +3,7 @@ wiadomości użytkownika, a bridge zatrzymuje ten ciąg na wpisie `system`. Dlat
 kontekstowa, pusty wpis `system`, prompt) była w widoku jednym rekordem `fresh`, a na seacie jest REBUILD: wiadomość
 kontekstowa jako historia, odpowiedź Claude Code `No response requested.` i prompt. Ticket poprawia widok, fake engine
 (pusty wpis `system` Pi przed pierwszym przebiegiem sesji) i testy; potem tag PATCH a0.4.1 i ponowny krok 4.1. Stan:
-napisany 30.11 przy `8edf365`, `active`. -->
+napisany 30.11 przy `8edf365`; zamknięty 30.11 (`done`), z poprawkami F1–F2 po recenzji rundy 1 w decyzji 1. -->
 
 # R-120 The bridge view stops the trailing run at Pi's `system` entry and declares Claude Code's reply to a history that ends in a user record
 
@@ -132,3 +132,14 @@ None: no format on disk changes.
 `seat/deploy.ts` with its full SHA.
 
 ## Decisions
+
+Review round 1 (2026-11-30, by day; `review.md` → Round 1), the findings to fix:
+1. F1 (note 2): `rebuiltHistory` (`src/runtime/bridge-view.ts`) drops `&& last.text.length > 0`, which never fails,
+   because the bridge stores every user record with text (`storedText`: `[empty]` or `[image]` when nothing else is
+   left) and a summary record always has text; a tool result is a `tool` record, so the role alone excludes it. The
+   comments of `rebuiltHistory` and `NO_RESPONSE_REQUESTED` state the rule as "the last record is a user record" (an
+   empty or image-only message stands there as `[empty]` or `[image]`), and Change 1's "user record with text (not a
+   tool result)" is read that way. No test changes: the behaviour is the same. F2 (T-30): `restart`'s comment says
+   what the bridge sends (Pi's messages before the trailing run, the request the killed query answered unless the
+   run holds it, the run, the notice) and, apart from it, that Claude Code's reply stands after the history's records
+   when they end in a user record (E-23, D-148), so no sentence reads as if the bridge sent that reply.

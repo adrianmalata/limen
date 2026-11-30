@@ -532,8 +532,10 @@ test("T-38: a spawn refused after its context message was built leaves no contex
 	assert.deepEqual([readOutcome(run).code, contextFiles(p)], ["BRANCH_MISSING", []]);
 });
 
-// A-086, E-14: the bridge drops Pi's system prompt, so Limen's text reaches the model as the first user message.
-test("A-086: a spawned worker's first model call holds its context message whole and first, then its task and the cue, as one prompt", async (t) => {
+// A-086, E-14: the bridge drops Pi's system prompt, so Limen's text reaches the model as the first user message. E-23:
+// Pi's `system` entry stands between that message and the task, so the bridge imports the message as history, and
+// Claude Code answers it with its own record before the prompt (D-148).
+test("A-086: a spawned worker's first model call holds its context message whole and first as its own record, then Claude Code's reply, then its task and the cue as one prompt", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say viewed");
@@ -544,8 +546,15 @@ test("A-086: a spawned worker's first model call holds its context message whole
 	);
 	const [first] = engineViews(dir);
 	assert.deepEqual(
-		{ prompt: first?.messages, path: first?.path },
-		{ prompt: [{ role: "user", text: [`${context}\n\n${task}\n\n${cue}`] }], path: "fresh" },
+		{ messages: first?.messages, path: first?.path },
+		{
+			messages: [
+				{ role: "user", text: [context] },
+				{ role: "assistant", text: ["No response requested."] },
+				{ role: "user", text: [`${task}\n\n${cue}`] },
+			],
+			path: "rebuild",
+		},
 	);
 });
 
