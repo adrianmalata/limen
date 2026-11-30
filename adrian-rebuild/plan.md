@@ -1857,6 +1857,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   named), which AC-1 and AC-4 need and the main session's prompt put in scope; HEAD, the refs, git's config, hooks and
   the other reserved paths were unchanged. Adrian accepted the run: `## Change` names the test file, a new `snapshot
   --git` and `compare --git` exit 0. Check: `evidence/same-task-first-land/ticket.md` → `## Decisions`.
+- 2026-11-30 D-159 (Adrian: "rekomendacja", Q-121 option 1): E1 failed the three valid attempts of 4.8 (`f013-4`,
+  `f013-7`, `f013-8`) on the same 8 hidden tests, each on a choice F013's ticket leaves open (the proof's HMAC input
+  and encoding, which the hidden `listener.ts` makes the reference's way; error texts; an 8,000 ms bound), so by z. 41
+  E1 is not a correct evaluator of this task. (1) 4.8 closes without pass^3: E1's `passed 0 of 3` is recorded as the
+  evaluator's coupling to the reference, and pass^3 at 4.8 is `unmeasured` for that reason; 4.8's M-05 result is the
+  run signals by z. 37 (the owner's decisions, delegation, review, land, the candidates' own gates, the M-05 counts)
+  against B.2. (2) Before step 9.1 the main session writes E2 (D-155's fallback): a black-box test from F013's ticket
+  only, every assertion traceable to a ticket line, checked by the same controls (the reference passes, `1fe9df6`
+  fails at the test's behaviour); at 9.1 it evaluates 9.1's attempts and, retroactively, the candidates of `f013-4`,
+  `f013-7` and `f013-8`, whose folders stay on the seat. Check: `evidence/m05-after-a041.md`; `## Deployment` → 9.1.
 
 ### Gate 2 §2, copied
 
@@ -3202,7 +3212,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 ### After stage 9 (a1.0.0)
 
 - **9.0** Deploy a1.0.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.9.
-- **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09 and M-11.
+- **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09 and M-11. M-05's
+  evaluator is E2 (D-159 (2)), written and checked by its controls before the attempts; it also evaluates the
+  candidates of 4.8's `f013-4`, `f013-7` and `f013-8`.
 
 ## Measurement
 
@@ -7620,3 +7632,11 @@ stopped claude 160309 (claude --remote-control Limen rebuild 52 …)` and exited
   not name): E1 is coupled to the reference beyond D-155's name check (`evidence/m05-after-a041.md`). Asked as Q-121
   (how 4.8 counts pass^3). Next: Q-121's answer, then the M-05 signals B.2 left unread, the comparison with B.2 and
   the close of 4.8.
+- Q-121 → D-159 (option 1): 4.8 closes without pass^3 (E1's coupling recorded, pass^3 `unmeasured`), its M-05 result
+  is the run signals against B.2, and E2 is written before 9.1, where it also evaluates 4.8's three candidates
+  (`## Deployment` → 9.1). The M-05 signals B.2 left unread are read by one script over each attempt's `result.json`
+  (`replies`, which B.2's runner at `91cc2e4` also writes): replies holding a non-ASCII letter (T-13; the owner
+  message is English), the T-14 metaphors of `test/templates.test.ts` and the T-14 name list in replies, and the
+  sentences that ask the owner to run or say something or name a command (T-41), for the main session to classify;
+  tried on synthetic results. Next: Adrian's output over B.2's `f013-a2`, `f013-a3` and 4.8's `f013-4`, `f013-7`,
+  `f013-8`, then the comparison with B.2 and the close of 4.8.
