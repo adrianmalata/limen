@@ -7600,3 +7600,15 @@ stopped claude 160309 (claude --remote-control Limen rebuild 52 …)` and exited
   list); the text went in through Edit, nothing worked around.
 - Next: Adrian's outputs of `limen-rebuild-52`'s steps 1 and 2 (the checkout at `941e2b2`, `folders ok`, the unit
   `same-task-attempts`), then step 8 when the journal shows `f013-6 exit`.
+- The attempts had already run (Adrian had started steps 1 and 2 before this session's message): step 1 again showed
+  the runner at `941e2b2` and the run folders existing; the main session's guarded restart (it starts nothing when a
+  same-task unit is active, an attempt's folder exists or a run folder is not empty; tried on stubs in `bash` and
+  `sh`) printed `NOT STARTED` with every attempt's folder present and `f013-6 exit 0 at 15:38:04 UTC` in the journal.
+  A second permission refusal: a stub test of the main session began with `rm` (deny list); it was rewritten to use
+  new folders, without deleting.
+- Step 8a (`evidence/m05-after-a041.md`): `f013-4` is valid, `first-land` in 21 min with 1 touchpoint, 1 round,
+  `landed` true and F013's worker `71d76d2` as the candidate; `f013-5` and `f013-6` are `void-limit` (the seat's
+  weekly limit, "resets 4pm (UTC)"), so by D-021 (3) they run again as `f013-7` and `f013-8`, through root's
+  `/root/limen-same-task-attempts-2.sh` as the unit `same-task-attempts-2`, `f013-8` only if `f013-7` is not void at a
+  limit (tried on a stub). Next: Adrian's outputs, then 8b (`evaluate`) over `f013-4`, `f013-7`, `f013-8` and
+  `report`.

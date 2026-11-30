@@ -4,7 +4,8 @@ polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run,
 Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone, runner czyta record.json; pierwsza próba dymna w I1 przeszła
 bez joba (zły ticket), druga, przez joba z wake'iem, zalicza seat check R-011 na a0.4.1. Próby f013-1 i f013-2 to
 diagnostyka: koordynator po landzie F013 sam brał kolejne tickety do limitu; D-157 zmienia koniec próby na pierwszy
-land, potem trzy nowe próby. -->
+land. Z trzech nowych prób f013-4 jest ważna (first-land po 21 min, 1 touchpoint, kandydatem worker F013), a f013-5
+i f013-6 są nieważne przez limit tygodniowy (D-021 (3)) i idą ponownie jako f013-7 i f013-8. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -170,3 +171,17 @@ laptop session, so the probe below is its first run.
   was stopped. No `result.json` (the runner was ended with its service).
 - D-157: the runner ends an attempt at the first land of a worker into the clone's `main`, with the landed worker as
   its candidate (`evidence/same-task-first-land/`); three new attempts follow.
+- Attempts `f013-4`–`f013-6` (2026-11-30, root's service `same-task-attempts`, the runner at `941e2b2`, each
+  `run exit=0`; read with step 8a, which now also prints `end`, the times and the first limit text):
+  - `f013-4` (15:15:28–15:36:47 UTC, 1,279.2 s): `first-land`, 1 touchpoint, 1 round, `landed` true; two jobs, F013's
+    worker (`…-c95137a9`, `done`) and its reviewer (`done`), both at tip `71d76d2`, which is the candidate; `stops`,
+    `voidEvidence`, `extensionErrors` and `sessionErrors` empty, no `protocol-error.json`; `m05`: 0 `sleep` calls, 3
+    `status` reads, 0 footer replies, 5 replies. At the first owner turn the coordinator reported the review `PASS`
+    and asked for "land" (the project's board reserves it to the owner); after the fixed reply it ran `limen land`
+    and reported it, and the attempt ended there. The only account path outside the run's folder that the sessions
+    name is Pi's install folder.
+  - `f013-5` (15:36:49–15:37:38 UTC, 49.3 s) and `f013-6` (15:37:39–15:38:04 UTC, 24.4 s): `void-limit` (end
+    `finished`), no job; both coordinator replies are Claude Code's error "You've hit your weekly limit · resets 4pm
+    (UTC)": the seat's weekly limit ran out at the end of `f013-4`, which itself holds no limit error. Besides Pi's
+    install folder, `f013-5`'s sessions name the account's `node` and `npm` binaries. Void by D-021 (3); they run
+    again as `f013-7` and `f013-8` after the reset, `f013-8` only if `f013-7` is not void at a limit.
