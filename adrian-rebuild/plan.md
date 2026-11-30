@@ -2315,7 +2315,7 @@ Columns:
 | R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | done |
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | ready |
-| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | ready |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | planned |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
@@ -7702,3 +7702,24 @@ claude 269181 (claude --remote-control Limen rebuild 53 …)` and exited 0; cont
   checkout at line 247; `unlandedWorktrees` in `src/runtime/pruning.ts` lines 637-646, `keptCandidates` lines 584-612).
 - Adrian asked for a pause between tickets to log in to his second Claude account; the session pauses after this
   commit with the tree clean and no subagent running.
+- Adrian logged in to his second Claude account (`/login`, "już"); R-119 `ready`: its `ticket.md` is the draft above,
+  written at `12307a5` (none of the files it cites changed since `f246b78`); `check.mjs` checks its criteria against
+  the allow-list, and its grep criterion fails at `HEAD` as expected.
+
+Handover of 2026-11-30 (D-047, at 36 % context, after the commit of R-116 (`12307a5`) and of R-119 `ready`, with the
+tree clean and pushed and no night running; Adrian's "przekaż po moim sygnale przelogowania", then "już"):
+`limen-rebuild-54` starts `limen-rebuild-55` with `node adrian-rebuild/tools/handover.mjs start 55` and ends its turn.
+Adrian is at the terminal, on his second Claude account (the 7-day limit reset this evening). The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section.
+2. Write to Adrian in Polish only (the rebuild prompt, "Język"; `limen-rebuild-54` drifted into English and Adrian
+   noticed).
+3. By day, within Adrian's window (about three hours from 20:40): R-119 (`ready`) by protocol steps 3–7, then R-121's
+   `ticket.md` (D-153, step 5.21) and the next tickets by protocol step 1 (R-048–R-060, R-122); keep at least two
+   independent `ready` tickets for a night (now R-117 and R-118).
+4. A night only on Adrian's yes with its end time (D-024; `limen-rebuild-54` recommended 07:00): before the start, the
+   runner's tests (`node --test adrian-rebuild/tools/test-night.mjs`, 43/43 at `12307a5`), the pushed SHA, a clean tree,
+   and a new `claude -p` session listing both subagent definitions.
+5. Adrian asked for a pause between tickets when he needs one; a pause means the tree clean and pushed and no subagent
+   running.
+The handover after it is `limen-rebuild-56`.
