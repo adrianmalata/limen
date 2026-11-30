@@ -7587,3 +7587,16 @@ at `941e2b2`), the journal read and the watch. The next session's acts:
 4. Stage 5 (`## Stages` → Stage 5) in the session after 4.8 by protocol step 1: R-115–R-119 first, then R-048–R-060,
    R-121 and R-122; by day it also makes the coming night's tickets `ready` (D-054 (1)).
 The handover after it is `limen-rebuild-54`.
+
+`limen-rebuild-53` (2026-11-30, by day, Adrian at the terminal): the takeover push was skipped as redundant, the
+terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-52` and `handover:
+stopped claude 160309 (claude --remote-control Limen rebuild 52 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`e221e6d`, the tree clean.
+- The runner at `941e2b2` writes every field step 8a reads (`outcome`, `end`, `elapsedSeconds`, `touchpoints`,
+  `rounds`, `landed`, `jobs`, `candidate`, `voidEvidence`, `extensionErrors`, `stops`, `sessionErrors`, `m05`,
+  `ownerTurns`), so `limen-rebuild-52`'s step 8 holds for `f013-4`–`f013-6` with the numbers replaced and `end`
+  printed beside `outcome`.
+- A permission refusal: one command of the main session ended with a stray `python3` by mistake and was refused (deny
+  list); the text went in through Edit, nothing worked around.
+- Next: Adrian's outputs of `limen-rebuild-52`'s steps 1 and 2 (the checkout at `941e2b2`, `folders ok`, the unit
+  `same-task-attempts`), then step 8 when the journal shows `f013-6 exit`.
