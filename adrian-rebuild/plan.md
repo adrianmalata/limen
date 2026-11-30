@@ -7448,3 +7448,9 @@ the takeover push was skipped as redundant, the terminal being active; context 8
   behaviour since).
 - Next: 4.8 with Adrian, one step at a time: M-02 and E1's controls, then I1's preparation and probe, the smoke
   attempt, and the three attempts at a time he picks.
+- 4.8 with Adrian: E1's controls pass (the reference `verify: PASS, 9 checks`; `1fe9df6` with the set fails only at
+  `vitest integration`, `tsc` passing), so E1 stays. M-02's first run read the first requests (tools: coordinator 5,
+  job 6; three system blocks; effort `xhigh` and `low`), but the context message's part had no blob: Claude Code
+  writes a blob only for a message its transcript lacks; the command now resolves such a part from the transcript's
+  records by the same hash (tried on the laptop) and runs again (`evidence/m05-after-a041.md`). Next: that rerun and
+  I1's preparation, root's script and the probe.

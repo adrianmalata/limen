@@ -1,7 +1,7 @@
 <!-- PL: Krok 4.8 na a0.4.1 według D-155: polecenie M-02 (rodzaj i rozmiar każdej części pierwszego żądania roli, bez
 tekstu), kontrole E1, izolacja I1 rozpisana na właściwości usługi systemd oraz kolejność kroków na seacie. Każde
 polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run, którego sesja nie może uruchomić.
-Stan: polecenia gotowe, wyniki seata jeszcze nie wpisane. -->
+Stan: kontrole E1 zaliczone (E1 zostaje), M-02 do powtórzenia poprawionym poleceniem, I1 przed sondą. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -21,6 +21,15 @@ printed.
 
 Tried on the laptop on a Claude Code 2.1.332 session file (exit 0): 3 system blocks, 18 tools, the first message's four
 user text blocks (three `<system-reminder>`) and the cache marks.
+
+The seat's first run (2026-11-30) found two of the first request's five messages without a blob (`messages.0` and
+`messages.2`) and one blob with no block (`messages.1`): Claude Code writes a blob only for a message that its
+transcript does not already hold. A part's hash is the SHA-256 of the message `{role, content}` serialized as JSON with
+sorted keys (found on a laptop file); the transcript's `user` and `assistant` records hashed the same way, a string
+content also as one text block and an assistant message's records joined by `message.id`, resolve every one of the
+laptop file's 121 parts without a blob. The command now resolves a part from the blob or else from the records and
+names which (`blob`, `record`), and a message with no block shows as such; tried on the laptop on two requests with
+parts from the records.
 
 ## M-05: the controls of E1
 
@@ -85,4 +94,14 @@ laptop session, so the probe below is its first run.
 
 ## Results
 
-Not yet run.
+- M-02, first run (2026-11-30; the coordinator's file of 4.1 and the trial job's): each file's first request has
+  `keep` 0 and source `sdk` (the coordinator's file holds 2 requests, the job's 3); system: three blocks of 62, 1,233
+  and 4,266 B for both roles, the last two with a 1 h cache mark; tools: the coordinator 5 (`bash`, `edit`, `read`,
+  `write` of Pi and `DeferredToolPlaceholder`, 3,240 B), the job 6 (also `finish`, 3,573 B); effort `xhigh` for the
+  coordinator, `low` for the trial job; the prompt message holds two `<system-reminder>` blocks of Claude Code before
+  the prompt's text (coordinator 878 B; job 384 B, starting `<file>`), and a last `system` message of 905 and 1,661 B
+  carries the 1 h mark. The context message's part had no blob; the corrected command runs again.
+- E1's controls (2026-11-30): the reference `948dfda` passes, `verify: PASS, 9 checks in 154.7 s`; the start commit
+  `1fe9df6` with the set (`M test/integration/seat.ts`, the two other files new) exits 1 with `tsc` and every other
+  check passing and `verify: FAIL in 139.0 s: vitest integration` (`FAIL (1)`). E1 holds; E2 is not needed. The
+  seat has no `start-gate.json`, so the gate is the default; the runner's checkout is at `91cc2e4` and clean.
