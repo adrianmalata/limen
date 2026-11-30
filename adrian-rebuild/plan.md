@@ -7516,3 +7516,14 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   Pi's install folder (`evidence/m05-after-a041.md`). The watch command of both smoke attempts matched `"id":"`,
   which a0.4.1's indented `record.json` never holds, so it showed no job; the attempts' command is corrected. Next:
   the three attempts `f013-1`–`f013-3`, one after another, through root's script, at a time Adrian picks.
+- 4.8, the three attempts: root's loop started `f013-1` at 10:14:24 UTC (unit `same-task-f013-1`); the root terminal
+  was closed by accident during it, which ended the loop but not the service (systemd runs it; `systemctl` showed it
+  `active running`), so `f013-2` and `f013-3` would not start. At 12:09 UTC `f013-1` held 8 jobs (5 workers, 3
+  reviewers; one worker running), against B.2's attempts of 37–52 min with no job and F013's real 5 jobs in 102 min;
+  its limit ends it at 13:14:24 UTC at the latest (`timeout` is a valid attempt that does not pass, D-021 (2)). At
+  12:14:01 UTC root started `same-task-rest.service` (`systemd-run --collect`, root's own script, tried on local stubs
+  first): it waits until `f013-1` is no longer active, then runs `f013-2` and `f013-3` one after another through the
+  I1 script and logs each exit to the journal, so no terminal has to stay open; their end is about 19:15 UTC at the
+  latest. Next: when the journal shows `f013-3 exit`, step 8 (8a: each attempt's result, jobs, owner turns and
+  account paths outside its folder; 8b: `evaluate` with E1's set, then `report`), then the M-05 signals B.2 left
+  unread.
