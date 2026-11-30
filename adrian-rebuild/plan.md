@@ -229,7 +229,10 @@ z ewaluatorem E1 (tylko testy integracyjne) i izolacją I1 (InaccessiblePaths), 
 kroku 4.2 i M-02 (plik sesji Claude Code); przekazanie do limen-rebuild-50. limen-rebuild-50: R-120 zamknięty
 (widok idzie ścieżką REBUILD z wiadomością kontekstową jako historią i odpowiedzią `No response requested.`; fake
 dopisuje wpis `system` Pi; recenzja PASS w dwóch rundach, bramka 1618/1618) i zamknięcie PATCH a0.4.1: bramka
-1618/1618 dwukrotnie, M-10 364,6 s, M-01 bez zmian; tag a0.4.1 i wdrożenie czekają na Adriana. -->
+1618/1618 dwukrotnie, M-10 364,6 s, M-01 bez zmian; tag a0.4.1 założony z Adrianem i wdrożony rano 30.11; krok 4.1
+zaliczony (kontrakt bridge'a exit 0 dla nowej sesji koordynatora i dla joba); D-156: sprawdzenie 4.2 (f) przechodzi
+do R-050 i kroku 5.11, bo przed R-050 nowa sesja nie dostaje wake'a joba zakończonego przed nią (A-033); dalej 4.8
+według D-155, potem etap 5 w nowej sesji. -->
 
 
 
@@ -1828,6 +1831,13 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   tried first on B.2's one-line smoke ticket. The three attempts run after a0.4.1 is deployed, at a time Adrian picks
   for the Max window; the main session writes and tries the commands first. B.2's result stays as it is. Check:
   `evidence/m05-after-proposal.md`; `## State`.
+- 2026-11-30 D-156 (Adrian: "rekomendacja", Q-118 option 1): step 4.2's last check (R-039 Open point 1, D-146 (10): a
+  coordinator started while a finished job's wake is owed gets the context message first and the wake after it) moves
+  to R-050, because before R-050 a new session receives no wake of a job that finished before it (A-033: subscriptions
+  per session, a fallback wake only for a session that is a subscriber of some job; seat step 4.2 on a0.4.1). R-050's
+  notes in `## Tickets` carry the order (the wakes delivered at `session_start` follow the context message), and step
+  5.11 checks it after the reboot; step 4.2 names the move. Check: `## Tickets` → the notes, R-050; `## Deployment`
+  4.2 and 5.11; `## State` → "`limen-rebuild-50`".
 
 ### Gate 2 §2, copied
 
@@ -2718,6 +2728,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   kept by a test of `test/templates.test.ts` (R-114 H4).
 - R-050 (D-123): the coordinator start script starts the coordinator with the role table's coordinator entry (R-045):
   its tools by `--tools` and no skills, with a test of the argv.
+- R-050 (D-156; R-039 `outcome.md` → Open point 1): the undelivered wakes the hook delivers at `session_start` (A-033)
+  come after the session's context message, never before it, so the message is not sent as a steer into the wake's
+  request (the stub loads `wake` before `communication`, and the wake hook's `session_start` sweeps at once); a test
+  on the fake engine starts a coordinator with an owed wake and shows the order, and step 5.11 checks it on the seat.
 - R-116 (R-120 `review.md` → Round 1, note 3; D-092): `test/seat/bridge-contract.test.ts` line 27-34 at R-120 runs the
   contract on a synthetic Pi session with no context message and no `system` entry, so no test holds the first-turn
   shape that failed in step 4.1 (`limen-context`, Pi's empty `system` entry, the prompt); and `seat/bridge-contract.ts`
@@ -3037,9 +3051,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   continue` of a job whose files changed since its parent shows the parent's message and one notice of those files
   (R-110, D-114); the coordinator's request after a `limen land` ends with the board digest, and the next one with an
   unchanged board has none; after a hand edit of the project's `spec/vision.md` (undone after the step) the next
-  coordinator request holds one `changed spec/vision.md` notice and the one after it none (R-110, D-120); a coordinator
-  started while a finished job's wake is owed gets the context message first and the wake after it, not the message
-  as a steer (R-039 `outcome.md` → Open point 1, D-146 (10)).
+  coordinator request holds one `changed spec/vision.md` notice and the one after it none (R-110, D-120). The check of
+  a coordinator started while a finished job's wake is owed (R-039 `outcome.md` → Open point 1, D-146 (10)) moved to
+  step 5.11 (D-156): before R-050 a new session gets no such wake (A-033).
 - **4.3** A review job sees only its declared tools and skills, and the seat's Claude Code lists no tool it would load
   on demand (item 12; E-5; R-045); the trial route's review ends `done`, so the projects' checks leave no file outside
   `.gitignore` in a reviewer's worktree (R-045 `ticket.md` → Risk).
@@ -3106,6 +3120,8 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.9** The per-query log shows the Claude Code binary the launcher pins, and its version (item 12; E-1, E-15; R-048).
 - **5.10** The jiti cache path, Node's compile cache and the `-e` module resolution of a job (item 12; E-4; R-049).
 - **5.11** Reboot test: Herdr restores the coordinator pane, and the start script registers it again (item 13; R-050).
+  A job that ended while no coordinator ran: the restarted coordinator's session holds the context message first and
+  the job's wake after it, not the message as a steer (R-039 `outcome.md` → Open point 1; D-156).
 - **5.12** An idle coordinator wakes when a job ends, a busy one gets the wake after its current turn, and its session
   shows the wake as a custom entry, not as a user message (E-16; R-051).
 - **5.13** The coordinator calls the handoff tool at a threshold; the new session's first message is a pointer, and
@@ -7375,3 +7391,11 @@ czyli rano" (the deployment now, in the morning).
   context message first, the wake after it) has no case to show until R-050 delivers those wakes at `session_start`.
   Asked as Q-118. The trial job's wake stays undelivered; the next session of that coordinator that spawns a job owns
   jobs, so it may get it once as a fallback wake (its text: do not act for another coordinator).
+- The main session's commit `5fa283b` was pushed with two `check.mjs` errors (a source reference that is no path at
+  `rebuild-base`, a filler word): its chain tested `grep -o '[0-9]* errors'`, which matches "2 errors" too. Fixed in
+  `9799d29`; the session reads `check.mjs`'s exit code since.
+- Q-118 → D-156 (Adrian: "rekomendacja"): 4.2 (f) moves to R-050 (its notes in `## Tickets`, step 5.11), and step 4.2
+  names the move. Every check of 4.2 is now done or moved.
+- Next: 4.8 by D-155 (the controls, I1's trial on B.2's smoke ticket and the three attempts; each command written and
+  tried on a local fixture first; the attempts at a time Adrian picks). Then stage 5 in a new session (`## Stages` →
+  Closing a stage): R-115–R-119 first, then R-048–R-060, R-121 and R-122.
