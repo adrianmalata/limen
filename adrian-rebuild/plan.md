@@ -234,7 +234,10 @@ zaliczony (kontrakt bridge'a exit 0 dla nowej sesji koordynatora i dla joba); D-
 do R-050 i kroku 5.11, bo przed R-050 nowa sesja nie dostaje wake'a joba zakończonego przed nią (A-033); przekazanie
 do limen-rebuild-51: 4.8 według D-155 (M-02, kontrole E1, próba izolacji I1, trzy próby), potem etap 5.
 limen-rebuild-51: polecenia kroku 4.8 gotowe i sprawdzone na fiksturach (evidence/m05-after-a041.md); I1 obejmuje też
-worktree'y produkcji, resztę ~/same-task, historię sesji konta i własny folder seata próby (odczyt D-021 (4) i D-051). -->
+worktree'y produkcji, resztę ~/same-task, historię sesji konta i własny folder seata próby (odczyt D-021 (4) i D-051).
+limen-rebuild-52: druga próba dymna w I1 zalicza seat check R-011 na a0.4.1; próby F013 pokazały, że koordynator po
+landzie sam bierze kolejne tickety do limitu 180 min; D-157: f013-2 i f013-3 zatrzymane, runner kończy próbę przy
+pierwszym landzie (zmiana w evidence/same-task-first-land/), potem trzy nowe próby. -->
 
 
 
@@ -1840,6 +1843,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   notes in `## Tickets` carry the order (the wakes delivered at `session_start` follow the context message), and step
   5.11 checks it after the reboot; step 4.2 names the move. Check: `## Tickets` → the notes, R-050; `## Deployment`
   4.2 and 5.11; `## State` → "`limen-rebuild-50`".
+- 2026-11-30 D-157 (Adrian: "Decyzja 1: zatrzymane", "Decyzja 2: rekomendacja", Q-119 option A): at `a0.4.1` the
+  coordinator of a same-task attempt lands the ticket and then takes the project's next tickets on its own until the
+  time limit (`f013-1`: F013 landed after 25 minutes, then F004–F008, outcome `timeout`, candidate F008's worker;
+  `f013-2` the same), so (1) `f013-2` and the queued `f013-3` are stopped, and (2) the runner ends an attempt at the
+  first land of a worker job into the clone's `main`, with the landed worker as its candidate, stopping Pi and any
+  following job as at the time limit; without a land the end and the candidate stay as D-021 has them. The input
+  stays (D-049 (3)), B.2's result stays (D-050, z. 40), `f013-1` and `f013-2` stay as diagnostics, and three new
+  attempts run. Check: `evidence/same-task-first-land/`; `evidence/m05-after-a041.md`; `## State`.
 
 ### Gate 2 §2, copied
 
@@ -7527,3 +7538,14 @@ the takeover push was skipped as redundant, the terminal being active; context 9
   latest. Next: when the journal shows `f013-3 exit`, step 8 (8a: each attempt's result, jobs, owner turns and
   account paths outside its folder; 8b: `evaluate` with E1's set, then `report`), then the M-05 signals B.2 left
   unread.
+- 4.8, `f013-1` read while `f013-2` ran: F013 done in 25 minutes (worker 10:14:44–10:31:01, review `PASS` at
+  10:37:57, `limen land` after the first fixed reply, the second owner turn at 10:39:49); then the coordinator took
+  F004, F006 (and a repair), F007 (a repair and a second review) and F008 on its own until the limit: outcome
+  `timeout`, 13 jobs, candidate F008's worker `bfb8b0e`, 2 touchpoints, 12 `status` reads, 29 replies, no void and no
+  error. One coordinator `ps` call listed the runner's command line (the I1 service shares `/proc` with the
+  account), so the coordinator could see the runner's arguments, the reference SHA among them; the reference's
+  objects are not in the clone, and no tool call named the SHA or the project path (`voidEvidence` empty). Asked as
+  Q-119 with a stop of the attempts → D-157 (option A). Adrian stopped `same-task-rest` and `same-task-f013-2` as
+  root and the running F006 job's scope of `f013-2` as the agents' account (its jobs: F013 `done`, two F004 `done`,
+  F006 `running`); no job scope is left. Next: the runner's change (`evidence/same-task-first-land/ticket.md`,
+  delegated to `rebuild-implementer`), the gate, a review, the commit, then three new attempts `f013-4`–`f013-6`.

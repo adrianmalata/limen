@@ -2,7 +2,9 @@
 tekstu), kontrole E1, izolacja I1 rozpisana na właściwości usługi systemd oraz kolejność kroków na seacie. Każde
 polecenie przed seatem sprawdzono na lokalnej fiksturze, poza samym systemd-run, którego sesja nie może uruchomić.
 Stan: M-02 zmierzone, kontrole E1 i sonda I1 zaliczone, runner czyta record.json; pierwsza próba dymna w I1 przeszła
-bez joba (zły ticket), druga, przez joba z wake'iem, zalicza seat check R-011 na a0.4.1; trzy próby F013 czekają. -->
+bez joba (zły ticket), druga, przez joba z wake'iem, zalicza seat check R-011 na a0.4.1. Próby f013-1 i f013-2 to
+diagnostyka: koordynator po landzie F013 sam brał kolejne tickety do limitu; D-157 zmienia koniec próby na pierwszy
+land, potem trzy nowe próby. -->
 
 # Step 4.8 on a0.4.1: M-02 and M-05 (D-155)
 
@@ -151,3 +153,20 @@ laptop session, so the probe below is its first run.
 - The watch command the main session gave for both smoke attempts printed no job: it matched `"id":"`, while a0.4.1
   writes `record.json` with two-space indent and a space after each colon (`src/job/record.ts:990`); the command for
   the attempts matches `"state": "`.
+- Attempt `f013-1` (2026-11-30, 10:14:24–13:14:35 UTC; a diagnostic by D-157): the coordinator delegated F013 to one
+  worker (10:14:44–10:31:01; `npm run verify` passing, 9 checks in 161 s), whose review returned `PASS` at 10:37:57;
+  at the first owner turn it asked for "land" (the project's board reserves it to the owner), after the fixed reply it
+  ran `limen land` (fast-forward to `681014b`) and reported it, and after the second fixed reply it took F004, F006
+  (a repair), F007 (a repair, a second review) and F008 on its own, one job at a time, until the time limit. Result:
+  `timeout`, 13 jobs (7 workers, 6 reviewers, the last stopped by the runner with exit 0), candidate F008's worker
+  `bfb8b0e`, `landed` false, 2 touchpoints, `m05` 0 `sleep` calls, 12 `status` reads, 0 footer replies, 29 replies;
+  no void, protocol, extension or session error. Account paths outside the run's folder that the sessions name: Pi's
+  install folder, the run's source mirror, and the runner's script, the last in the output of a coordinator `ps`
+  call that listed the runner's command line, its arguments (the reference SHA among them) included: the I1 service
+  shares `/proc` with the account. No tool call named the SHA or the project path, and the reference's objects are
+  not in the clone.
+- Attempt `f013-2` (from 13:14:35 UTC; a diagnostic by D-157): stopped by Adrian at about 13:50 together with the
+  queued `f013-3` (D-157 (1)); its jobs: F013's worker `done`, two F004 jobs `done`, an F006 job `running`, whose scope
+  was stopped. No `result.json` (the runner was ended with its service).
+- D-157: the runner ends an attempt at the first land of a worker into the clone's `main`, with the landed worker as
+  its candidate (`evidence/same-task-first-land/`); three new attempts follow.
