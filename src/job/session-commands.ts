@@ -1,5 +1,6 @@
-// The simple commands of one recorded shell call, by which `limen stats` finds the coordinator's lands in its bash
-// calls (src/job/statistics.ts). Limen reads the call's text; it never runs or replays it.
+// The simple commands of one shell call, by which `limen stats` finds the coordinator's lands in its recorded bash
+// calls (src/job/statistics.ts) and the communication hook finds the limen calls of a Bash call for its vision
+// reminder (hook/communication.ts). Limen reads the call's text; it never runs or replays it.
 
 // A heredoc body is data, not commands: `<<'EOF'` up to the line that ends it, or to the end of an unfinished one.
 // The rest of the opening line stays.
@@ -9,7 +10,9 @@ const PREFIX = /^(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|[^\s'"])*\s+|!\s+|(?:time|no
 
 /**
  * The simple commands of one shell call, each without its leading assignments and wrappers, in order: `cd x && CI=1
- * limen land y` holds `cd x` and `limen land y`. `limen stats` finds the coordinator's lands in its bash calls with it.
+ * limen land y` holds `cd x` and `limen land y`. `limen stats` finds the coordinator's lands in its bash calls with it
+ * (src/job/statistics.ts), and the communication hook the `limen ticket new` calls that bring the vision
+ * (hook/communication.ts).
  */
 export function simpleCommands(command: string): string[] {
 	return pieces(command)

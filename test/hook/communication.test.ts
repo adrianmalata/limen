@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -611,6 +611,32 @@ test("H-12: a Bash git mv into a planned ticket with a -C path ending in limen a
 	assert.equal(resultText(tool("bash", { command })), `Done.\n\n${VISION_REMINDER}`);
 });
 
+// R-043 Open point 6: a line end ends a call as `;` does, so the limen call on the next line is read as one.
+test("H-12: in a multi-line Bash call a limen spawn on the second line gets no vision, and a limen ticket new there appends it", async (t) => {
+	const spawned = await coordinatorWithVision(t);
+	const created = await coordinatorWithVision(t);
+	const spawn = 'cd /repo\nlimen spawn worker F001 --note "touch spec/features/planned/F001-x/ticket.md first"';
+	const create = 'cd /repo\nlimen ticket new "x"';
+	assert.deepEqual(
+		[spawned.tool("bash", { command: spawn }), resultText(created.tool("bash", { command: create }))],
+		[undefined, `Done.\n\n${VISION_REMINDER}`],
+	);
+});
+
+// R-043 Open point 7: `ticket new` is read from the limen call's own words, so a spawn's note that names it is no call.
+test("H-12: a Bash limen spawn whose note names limen ticket new gets no vision", async (t) => {
+	const { tool } = await coordinatorWithVision(t);
+	const command = 'limen spawn worker F001 --note "then run limen ticket new Y; done"';
+	assert.equal(tool("bash", { command }), undefined);
+});
+
+// R-043 Open point 7: `--lane active` is read from the limen call it belongs to, so another call's lane leaves this one.
+test("H-12: a Bash limen ticket new followed by one with --lane active appends the vision", async (t) => {
+	const { tool } = await coordinatorWithVision(t);
+	const command = 'limen ticket new "a" && limen ticket new "b" --lane active';
+	assert.equal(resultText(tool("bash", { command })), `Done.\n\n${VISION_REMINDER}`);
+});
+
 // A-041, z. 4: the appended text stays in the context until a compaction summarises it, so it comes once until then.
 test("A-041: the vision comes once per context: a second planned ticket gets none until a compaction, then it comes again", async (t) => {
 	const { hook, tool } = await coordinatorWithVision(t);
@@ -701,6 +727,23 @@ test("A-041: with the picture module on the specs reminder appends its specs fil
 		[false, true, false],
 		first,
 	);
+});
+
+// R-046 Open point 8: a packaged guide is judged empty on its text without source comments, as the context message
+// leaves out such a module part, so a module specs file that holds only its source comment adds no header.
+test("A-041: with the picture module on, a picture specs file that holds only its source comment adds no header to the specs reminder", async (t) => {
+	const { project, home } = await fixture(t);
+	const pkg = await mkdtemp(join(tmpdir(), "limen-context-package-"));
+	t.after(() => rm(pkg, { recursive: true, force: true }));
+	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
+	await writeFile(join(pkg, "templates/modules/picture/specs.md"), "<!-- source: G1.4 -->\n");
+	await mkdir(join(project, ".agents/limen"), { recursive: true });
+	await writeFile(join(project, ".agents/limen/limits.json"), '{ "modules": { "picture": true } }\n');
+	environment(t, { ...coordinatorSession(home), LIMEN_PACKAGE: pkg });
+	const edit = toolResult("edit", { path: "spec/notes.md" });
+	const text = resultText(loadHook().fire("tool_result", edit, { cwd: project }));
+	const end = `): check this edit against these rules.\n${await specsSection()}`;
+	assert.deepEqual([text.endsWith(end), text.includes("Picture module")], [true, false], text);
 });
 
 // A-038: only the roles that write tickets hold the specs register in their message, so only they get it again.

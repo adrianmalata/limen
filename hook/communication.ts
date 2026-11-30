@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { transport } from "../src/config.ts";
 import { type JobRecord, readRecordSync } from "../src/job/record.ts";
+import { simpleCommands } from "../src/job/session-commands.ts";
 import { readOptional } from "../src/project/inherit.ts";
 import { moduleTitle } from "../src/project/modules.ts";
 import { ticketPointers } from "../src/project/planning.ts";
@@ -92,6 +93,12 @@ type Guide = { readonly shown: string; readonly lines: readonly string[]; readon
 const LABELS: Readonly<Record<ReminderKind, string>> = { specs: "Specs", style: "Styleguide", vision: "Vision" };
 /** The vision is one section, which no path scopes. */
 const VISION_ASK: Ask = { kind: "vision", paths: [] };
+/** A simple command that runs Limen: its first word is `limen` or a path ending in `/limen`. */
+const RUNS_LIMEN = /^(?:\S*\/)?limen(?: |$)/;
+/** A limen call that writes a ticket: its next two words are `ticket` and `new`. */
+const TICKET_NEW = /^\S+ ticket new(?: |$)/;
+/** A call's own `--lane active`, its word quoted or not, or `--lane=active`: the ticket starts active, not planned. */
+const ACTIVE_LANE = / --lane(?: |=)(["']?)active\1(?: |$)/;
 
 /**
  * Limen's standing text is the session's context message (A-086), which Pi's system prompt cannot carry under the
@@ -488,14 +495,17 @@ function isCodePath(path: string): boolean {
 
 /**
  * `limen ticket new` writes spec/features/planned/FNNN-…/ticket.md unless the ticket starts active
- * (src/project/ticket-folders.ts); a command that makes, copies or moves a file names that folder itself. A command
- * that runs another `limen` command writes no ticket, whatever its arguments name (a spawn's note, H-12). `limen`
- * runs only in command position, at the start or after `;`, `&`, `|` or `(`, by its name or a path ending in it, so a
- * folder named limen in an argument is no limen command.
+ * (src/project/ticket-folders.ts); a command that makes, copies or moves a file names that folder itself. The command
+ * is read as its simple commands through `simpleCommands`, the one reader of a shell call (T-25 (1)), and one whose
+ * first word is `limen` or a path ending in `/limen` is a limen call, so a folder named limen in an argument is none.
+ * A command that holds a limen call writes a ticket only when one of its limen calls is `limen ticket new` with no
+ * `--lane active` of its own; any other limen call writes none, whatever its arguments name (a spawn's note, H-12). A
+ * line end so ends a call as `;` does, and a quoted text in a call is that call's argument (R-043 Open points 6 and 7).
  */
 function createsPlannedTicket(command: string): boolean {
-	if (/(?:^|[;&|(])\s*(?:\S*\/)?limen\s+[a-z]/.test(command)) {
-		return /\blimen\s+ticket\s+new\b/.test(command) && !/--lane(?:\s+|=)["']?active\b/.test(command);
+	const calls = simpleCommands(command).filter((call) => RUNS_LIMEN.test(call));
+	if (calls.length) {
+		return calls.some((call) => TICKET_NEW.test(call) && !ACTIVE_LANE.test(call));
 	}
 	return /\b(?:mkdir|cp|mv|touch|install)\b/.test(command) && /spec\/features\/planned\//.test(command);
 }
@@ -563,7 +573,8 @@ function projectPath(cwd: string, path: string): string {
 /**
  * The guidance file of `kind`, read when the tool result is built through the readers each role's context message reads
  * it with (T-25 (1)): the package's specs register (A-039), or the project root's styleguide or vision, each named as
- * the message names it; undefined for a project file that is missing or holds no text, which the message leaves out.
+ * the message names it; undefined for a project file that is missing or holds no text, and for a register that holds
+ * no line beyond its source comments (`guideOf`), each of which the message leaves out.
  */
 function guidance(kind: ReminderKind, root: string): Guide | undefined {
 	if (kind === "specs") {
@@ -574,9 +585,15 @@ function guidance(kind: ReminderKind, root: string): Guide | undefined {
 	return text === undefined ? undefined : guideOf(path, text, false);
 }
 
+/**
+ * The guide named `shown` with the lines of `text`; undefined when it holds no line. A package text is judged on its
+ * text without source comments (`withoutComments`), as the context message leaves out a package part with no line
+ * (src/runtime/context-message.ts), so the specs register or a module's specs file that holds only its source comments
+ * gives no reminder and no header; a project file is judged on its text as the project wrote it (R-046 Open point 8).
+ */
 function guideOf(shown: string, text: string, packaged: boolean): Guide | undefined {
 	const lines = text.replaceAll("\r\n", "\n").trimEnd().split("\n");
-	return trimmedLines(text).length ? { shown, lines, packaged } : undefined;
+	return trimmedLines(packaged ? withoutComments(text) : text).length ? { shown, lines, packaged } : undefined;
 }
 
 /**

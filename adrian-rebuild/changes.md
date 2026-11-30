@@ -633,3 +633,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-02; seat step 4.1 again on a0.4.1)
 - Commit: R-120
 - Rollback: git revert $(git log --format=%H --grep='^R-120:' adrian-rebuild --)
+
+## 2026-11-30 R-115 A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none
+- What: `hook/communication.ts` (`createsPlannedTicket` reads the command through `simpleCommands`, so a line end separates calls and `ticket new` and `--lane active` are read from the one `limen` call; `guideOf` judges a package text on its text without source comments); `src/job/session-commands.ts` (comments name both users); `test/hook/communication.test.ts` (four new tests)
+- Why: A-041, H-12, D-146 (R-043 Open points 6 and 7, R-046 Open point 8)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-115.gate` → exit 0 (1622/1622); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-115.fails` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-115
+- Rollback: git revert $(git log --format=%H --grep='^R-115:' adrian-rebuild --)

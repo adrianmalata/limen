@@ -2311,7 +2311,7 @@ Columns:
 | R-111 | A wake is settled only by the run it entered; an idle sweep starts one run | 4 | A-089, A-090, D-128, D-129 | R-038 | L | delegated | night | — | pi | 4.14 | done |
 | R-112 | The wake hook's tests stop the hook before they remove its folder | 4 | A-092, D-133, D-136, E-22 | R-043 | S | delegated | night | — | — | — | done |
 | R-113 | The daily prune archives an unregistered folder whose status Git cannot read | 4 | A-093, D-139 | R-104 | S | delegated | night | — | — | — | done |
-| R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | planned |
+| R-115 | A reminder follows the `limen` call it belongs to; a reminder file with only its source comment gives none | 5 | A-041, H-12, D-146 | — | S | delegated | night | — | — | — | done |
 | R-116 | The bridge and Pi contracts name their failure and test what they claim; Pi's message is declared once | 5 | T-31, T-32, T-02, T-25, D-119, D-146 | — | M | delegated | night | — | pi, bridge | 0.5 | planned |
 | R-117 | The context message's reference tests rewrite their files under a test-only switch | 5 | A-051, D-146 | — | S | delegated | night | — | — | — | planned |
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | planned |
@@ -7667,3 +7667,19 @@ at `941e2b2`. The next session's acts:
    (`evidence/m05-after-a041.md`).
 3. E2 (D-159 (2)) waits for 9.1; nothing of it is due in stage 5.
 The handover after it is `limen-rebuild-55`.
+
+`limen-rebuild-54` (2026-11-30, by day, Adrian at the terminal): the takeover push was skipped as redundant, the
+terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-53` and `handover: stopped
+claude 269181 (claude --remote-control Limen rebuild 53 …)` and exited 0; context 8 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `d914bb1`, the tree clean.
+- Stage 5 started by protocol step 1 with R-115 (`ticket.md` at `d914bb1`): the hook reads a Bash command through
+  `simpleCommands` (`src/job/session-commands.ts`), the one reader of a shell call's simple commands (T-25 (1)), instead
+  of adding `\n` to its own class (R-115 Decision 1). A `rebuild-implementer` run (`compare --git` exit 0); the main
+  session's gate exit 0, 1622/1622 (419.3 s); `fails-before.mjs` exit 0 (the four new tests fail at `HEAD`); review
+  PASS in round 1 with three notes, one fixed in `outcome.md` by the main session (D-053 (2)), two kept as open points
+  with reasons (`review.md`). R-115 `done`.
+- A permission refusal: one command of the main session (a scratchpad edit) began with a stray `python3` by mistake and
+  was refused (deny list); the text went in through Edit, nothing worked around.
+- Adrian asked whether a night can run tonight: not before R-115 is committed and some tickets are `ready` (none was).
+  The main session drafted R-116, R-117 and R-118's `ticket.md` while the implementer ran (outside the tree); next they
+  go into the repository as `ready`, each criterion checked at `HEAD` and against the allow-list (D-054 (1)).
