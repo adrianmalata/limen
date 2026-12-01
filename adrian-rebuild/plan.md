@@ -287,7 +287,8 @@ Tools (wpis Stop dodaje Adrian); przekazanie do `limen-rebuild-59` przy 40 % kon
 (ścieżki instalacji roota), R-049 (instalacja przez `seat/engine.ts`, odmowa innej wersji Pi i bridge'a) i R-128
 (rozszerzenia i `PATH` sweepa tylko z folderów roota); stub projektu wycina R-050; Claude Code bez przypiętej wersji
 i bez odmowy (najnowszy przy każdym uruchomieniu narzędzia); status line bez kosztu, za to nowy R-129: Limen zna koszt
-każdego przebiegu z katalogu Pi; drugi wiersz footera ze statusami rozszerzeń. -->
+każdego przebiegu z katalogu Pi; drugi wiersz footera ze statusami rozszerzeń. Gotowe na noc: R-126, R-127, R-128,
+R-049, R-129; inwentarz R-050 (19 otwartych punktów, 8 dla Adriana); przekazanie do `limen-rebuild-60` przy 38 %. -->
 
 
 
