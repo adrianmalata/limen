@@ -36,6 +36,14 @@ export interface ToolResultMessage {
 	isError: boolean;
 }
 export type Message = UserMessage | AssistantMessage | ToolResultMessage;
+export interface ModelCost {
+	input: number;
+	output: number;
+	cacheRead: number;
+	cacheWrite: number;
+	tiers?: { input: number; output: number; cacheRead: number; cacheWrite: number; inputTokensAbove: number }[] | undefined;
+}
+export interface Model { id: string; name: string; provider: string; cost: ModelCost; contextWindow: number }
 `;
 
 const PI_AGENT_CORE = `import type { Message } from "@earendil-works/pi-ai";
@@ -45,7 +53,11 @@ export type AgentMessage = Message | CustomAgentMessages[keyof CustomAgentMessag
 
 /** Pi's extension API in the shape of Pi 1.5.1, reduced to the members, events and fields that the adapter declares. */
 const PI_CODING_AGENT = `import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import type { ImageContent, JsonValue, TextContent } from "@earendil-works/pi-ai";
+import type { ImageContent, JsonValue, Model, TextContent } from "@earendil-works/pi-ai";
+export declare class ModelRegistry {
+	getAll(): Model[];
+	find(provider: string, modelId: string): Model | undefined;
+}
 export interface CompactionSummaryMessage { role: "compactionSummary"; summary: string; tokensBefore: number }
 declare module "@earendil-works/pi-agent-core" {
 	interface CustomAgentMessages { compactionSummary: CompactionSummaryMessage }
@@ -99,6 +111,7 @@ export interface ExtensionContext {
 	isIdle(): boolean;
 	shutdown(): void;
 	abort(): void;
+	modelRegistry: ModelRegistry;
 }
 export type ExtensionHandler<E, R = undefined> = (event: E, ctx: ExtensionContext) => Promise<R | void> | R | void;
 export interface CustomMessage { customType: string; content: string | (TextContent | ImageContent)[]; display: boolean; details?: unknown }
@@ -313,6 +326,62 @@ test("the contract fails Pi types that lack the event bus the adapter declares, 
 		diagnostics.some((line) => line.includes("ExtensionAPI.events checks nothing")),
 		diagnostics.join("\n\n"),
 	);
+});
+
+// R-129: the communication hook reads the catalog's rates through the context's model registry.
+test("the contract fails Pi types whose context lacks the model registry, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("\tmodelRegistry: ModelRegistry;\n", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionContext.modelRegistry checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose catalog model lacks its provider, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("name: string; provider: string; ", "name: string; "),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("model.provider checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose catalog model lacks its cost, and names the field", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("cost: ModelCost; ", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("model.cost checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose cost tier lacks its threshold, and names the field", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("; inputTokensAbove: number }[]", " }[]") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("model.cost.tiers.inputTokensAbove checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose cost holds a rate of another type, on contextFits", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("\tcacheRead: number;\n\tcacheWrite", "\tcacheRead: string;\n\tcacheWrite"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("contextFits")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// The vendor copy lacks @earendil-works/pi-schema, which types a model's cost, so its cost is `any` there.
+test("the contract passes a catalog model whose cost is any, as Pi's types give it without the schema package", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("cost: ModelCost; ", "cost: any; ") });
+	assert.deepEqual(await piContract(types), []);
 });
 
 test("the contract fails Pi types without the pi-ai package on the assertion that a compared type is not any", async (t) => {

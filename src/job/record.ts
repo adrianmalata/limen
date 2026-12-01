@@ -100,7 +100,10 @@ export type RateLimit = { readonly type: string | null; readonly resetAt: string
  * and the whole message of the guard's BAD_DATA, and when.
  */
 export type Refusal = { readonly event: string; readonly field: string; readonly message: string; readonly at: string };
-/** A side channel of the terminal transition that failed (T-01), written with the terminal state. */
+/**
+ * A side channel that failed (T-01): one of the terminal transition, written with the terminal state, or one of the
+ * running job's hooks, such as the price capture at its session's start (R-129), written while it runs.
+ */
 export type SideFailure = { readonly channel: string; readonly message: string; readonly at: string };
 export type Transition = { readonly from: JobState | null; readonly to: JobState; readonly at: string };
 /** A job that waits in the seat's start queue: since when, and the wait's reason and place once decided. */
@@ -1182,6 +1185,19 @@ export function refusalDetail(refusal: Refusal): string {
 export async function recordRefusal(jobDir: string, refusal: Refusal): Promise<void> {
 	await transition(jobDir, { from: ["running"], set: (record) => (record.refusal ? {} : { refusal }) });
 	await appendLimenLog(jobDir, refusalDetail(refusal));
+}
+
+/**
+ * Writes the failure of a side channel of the running job `jobDir` into its record's side failures, which `limen show`
+ * and `limen status --all` name, and the line `<channel>: <message>` into its log (T-01). A job that no longer runs
+ * keeps the log line alone, since its end wrote its record's last side failures.
+ */
+export async function recordSideFailure(jobDir: string, failure: SideFailure): Promise<void> {
+	await transition(jobDir, {
+		from: ["running"],
+		set: (record) => ({ sideFailures: [...record.sideFailures, failure] }),
+	});
+	await appendLimenLog(jobDir, `${failure.channel}: ${failure.message}`);
 }
 
 /**

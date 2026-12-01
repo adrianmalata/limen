@@ -2799,7 +2799,7 @@ Columns:
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | done |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | done |
-| R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
+| R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | done |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | ready (D-179) |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | ready (D-179) |
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | ready (D-185) |
@@ -9116,3 +9116,10 @@ stopped claude 2852822 (claude --remote-control Limen rebuild 62 …)` and exite
   z. 16), fixed as F1 (`shownField`); gate 1878/1878 (400.0 s), `fails-before` exit 0, round 2 `PASS` with four notes
   (land's branch read by name twice → a note on R-055; a root `.mcp.json` outside D-181 (6) → `outcome.md` Open point
   5, for gate 5.5).
+- R-129 `done` by day (this commit): implementer `BLOCKED` once (a test outside the change failed in a direct run
+  outside the gate), settled by the session under D-183 and D-186 as R-129's Decision 4 (no finding: the plan's
+  lesson since R-007, a run outside `gate.mjs` is no evidence; it passed in the gate); gate 1916/1916; review round 1
+  `PASS` (its first reply rejected by `review-verdict.mjs` for the findings' format and restated by the same reviewer)
+  with fixes F1–F3 (model ids from session files escaped, z. 16; two tests split, T-29 (3); a T-18 word); gate
+  1922/1922 (398.1 s), `fails-before` exit 0, round 2 `PASS` with three notes, no change (Pi's `emit` catches a
+  `session_start` handler's error, checked in the vendor copy).

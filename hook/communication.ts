@@ -1,9 +1,12 @@
 import { readFileSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { transport } from "../src/config.ts";
-import { type JobRecord, readRecordSync } from "../src/job/record.ts";
+import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
+import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/record.ts";
 import { runsLimen, simpleCommands } from "../src/job/session-commands.ts";
+import { environmentError } from "../src/outcome.ts";
 import { readOptional } from "../src/project/inherit.ts";
+import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
 import { moduleTitle } from "../src/project/modules.ts";
 import { ticketPointers } from "../src/project/planning.ts";
 import {
@@ -39,6 +42,7 @@ import {
 	piContext,
 	piContextEntries,
 	piEvent,
+	piModels,
 	recorded,
 } from "../src/runtime/pi-api.ts";
 import { jobAudience } from "../src/runtime/roles.ts";
@@ -194,7 +198,8 @@ export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">
 /**
  * The model keeps Limen's standing text only while the session's context holds the context message, so the hook sends
  * the bytes the session holds once at its start and again after a compaction removed them, with no turn of its own; the
- * options of each send follow D-114 (1) and E-13. Each handler calls `forget` first.
+ * options of each send follow D-114 (1) and E-13. Each handler calls `forget` first. The session's start also copies
+ * the catalog's prices into the seat's price file (`capturePrices`, R-129), after its message.
  */
 function deliverContext(pi: Pick<PiApi, "on" | "sendMessage">, forget: () => void): void {
 	// The context message this session holds.
@@ -208,12 +213,11 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage">, forget: () => voi
 			piEvent("session_start", raw);
 			const context = piContext("session_start", rawContext, ["cwd", "sessionManager"]);
 			const held = heldContext(piContextEntries("session_start", context));
-			if (held !== undefined) {
-				frozen = contextOf(held);
-				return;
+			frozen = contextOf(held ?? startingContext(context));
+			if (held === undefined) {
+				pi.sendMessage(frozen);
 			}
-			frozen = contextOf(startingContext(context));
-			pi.sendMessage(frozen);
+			return capturePrices(context.cwd, rawContext);
 		}),
 	);
 	pi.on(
@@ -254,6 +258,59 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage">, forget: () => voi
 			ending = false;
 		}),
 	);
+}
+
+/** The provider whose catalog rates the seat's price file keeps: Anthropic's, whose models the bridge serves. */
+const PRICED_PROVIDER = "anthropic";
+/** The side channel of the price capture, as a job's record and log name its failure. */
+const PRICES_CHANNEL = "prices";
+
+/**
+ * Copies the rates of Pi's catalog for Anthropic's models into the seat's price file when they differ from the file's
+ * (R-129, D-178 (5)), so that `limen show` and `limen stats`, which load no Pi package, can price each turn. It runs at
+ * every session start of the coordinator and of a job, both of which load this hook, synchronously, so the session's
+ * first run finds the file written. It is a side channel (T-01): a failure, a registry of another shape included, is
+ * kept where `limen status` names it and never reaches the session; only a failure to keep it goes on to Pi.
+ */
+function capturePrices(cwd: string, rawContext: unknown): Promise<void> | undefined {
+	try {
+		const context = piContext("session_start", rawContext, ["modelRegistry"]);
+		updatePrices(pricesFile(), catalogRates(piModels("session_start", context, PRICED_PROVIDER)), new Date());
+		return undefined;
+	} catch (error) {
+		return keepPriceFailure(cwd, error);
+	}
+}
+
+/**
+ * Keeps the failure of the price capture (T-01) where `limen status` names it: in a job, in its record's side failures
+ * and its log; in a coordinator's session, in the refusal file of its process (T-32 (4)). A failure with no such place,
+ * or whose keeping fails, goes on to Pi as a new error, which Pi reports in the session's chat and which the session
+ * outlives; never as a guard's refusal, which in a job would end it `failed`.
+ */
+async function keepPriceFailure(cwd: string, error: unknown): Promise<void> {
+	const message = `the model prices were not recorded: ${error instanceof Error ? error.message : String(error)}`;
+	await keptFailure(cwd, message).catch((cause: unknown) => {
+		const reason = cause instanceof Error ? cause.message : String(cause);
+		throw environmentError("PRICES_NOT_RECORDED", `${message}; the failure could not be kept: ${reason}`);
+	});
+}
+
+/** Writes `message`, a failure of the price capture, where `limen status` names it, or rejects with why it cannot. */
+async function keptFailure(cwd: string, message: string): Promise<void> {
+	const at = new Date().toISOString();
+	if (transport("LIMEN_JOB") !== "1") {
+		if (coordinatorProject(cwd) === undefined) {
+			throw environmentError("PRICES_NOT_RECORDED", `${cwd} is in no project of Limen`);
+		}
+		await writeCoordinatorRefusal(cwd, { event: "session_start", field: "context.modelRegistry", message, at });
+		return;
+	}
+	const [root, id] = [transport("LIMEN_CONTEXT_ROOT"), transport("LIMEN_JOB_ID")];
+	if (!(root && id)) {
+		throw environmentError("PRICES_NOT_RECORDED", "the job's environment names no job folder");
+	}
+	await recordSideFailure(join(root, ".limen", "jobs", id), { channel: PRICES_CHANNEL, message, at });
 }
 
 /** The context message as the hook sends it: hidden from the owner's chat, which the model still gets (E-11). */

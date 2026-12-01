@@ -7,7 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { BadData } from "../../src/boundary.ts";
-import { firstCallOf, modelLine, readSessionFile, readSessionUsage, type SessionUsage } from "../../src/job/usage.ts";
+import {
+	firstCallOf,
+	modelLine,
+	readOwnEntries,
+	readSessionFile,
+	readSessionUsage,
+	type SessionUsage,
+} from "../../src/job/usage.ts";
 
 /**
  * When the job of these tests started, as its record holds it (`startedAt`): a turn written before it is a parent's,
@@ -214,13 +221,21 @@ test("the entries of a session file come in its order, each with its time, its k
 	});
 	assert.deepEqual(readSessionFile(path), {
 		entries: [
-			{ at: Date.parse("2026-11-14T10:00:01.000Z"), kind: "user", usage: undefined, served: undefined, commands: [] },
+			{
+				at: Date.parse("2026-11-14T10:00:01.000Z"),
+				kind: "user",
+				usage: undefined,
+				served: undefined,
+				commands: [],
+				model: undefined,
+			},
 			{
 				at: Date.parse("2026-11-14T10:00:02.000Z"),
 				kind: "assistant",
 				usage: tokens(1, 10, 100, 1000),
 				served: "p/m",
 				commands: ["limen land 1a2b3c4d"],
+				model: "m",
 			},
 			{
 				at: Date.parse("2026-11-14T10:30:00.000Z"),
@@ -228,6 +243,7 @@ test("the entries of a session file come in its order, each with its time, its k
 				usage: undefined,
 				served: undefined,
 				commands: [],
+				model: undefined,
 			},
 			{
 				at: Date.parse("2026-11-14T10:40:00.000Z"),
@@ -235,10 +251,58 @@ test("the entries of a session file come in its order, each with its time, its k
 				usage: tokens(2, 20, 200, 2000),
 				served: undefined,
 				commands: [],
+				model: "m",
 			},
 		],
 		unread: [],
 	});
+});
+
+/** A compaction at `timestamp` whose summary call spent `tokens`. */
+const compaction = (timestamp: string, tokens: ReturnType<typeof usage>) =>
+	entry("compaction", timestamp, { summary: "s", firstKeptEntryId: "e", tokensBefore: 1, usage: tokens });
+
+// R-129: Pi makes a compaction's call with the session's model, which its last model change or turn named.
+test("an entry with a usage takes the model that served it: its own, else the session's model of the last model change or turn before it", async (t) => {
+	const dir = await jobFolder(t);
+	const path = await transcript(dir, [
+		HEADER,
+		compaction("2026-11-14T10:00:00.000Z", usage(1, 1, 1, 1)),
+		entry("model_change", "2026-11-14T10:00:01.000Z", { provider: "anthropic", modelId: "claude-opus-5-5" }),
+		compaction("2026-11-14T10:00:02.000Z", usage(1, 1, 1, 1)),
+		assistant("2026-11-14T10:00:03.000Z", "claude-sonnet-5-5", usage(1, 1, 1, 1)),
+		compaction("2026-11-14T10:00:04.000Z", usage(1, 1, 1, 1)),
+		entry("usage", "2026-11-14T10:00:05.000Z", {
+			kind: "cache_warm",
+			provider: "anthropic",
+			model: "claude-haiku-5-5",
+			usage: usage(1, 1, 1, 1),
+		}),
+	]);
+	assert.deepEqual(
+		readSessionFile(path).entries.map(({ kind, model }) => [kind, model]),
+		[
+			["compaction", undefined],
+			["compaction", "claude-opus-5-5"],
+			["assistant", "claude-sonnet-5-5"],
+			["compaction", "claude-sonnet-5-5"],
+			["usage", "claude-haiku-5-5"],
+		],
+	);
+});
+
+test("a job's own entries leave out a parent turn copied from before its start, and keep the model its file named", async (t) => {
+	const dir = await jobFolder(t);
+	await transcript(dir, [
+		HEADER,
+		assistant("2026-11-14T09:30:00.000Z", "claude-opus-5-5", usage(1, 1, 1, 1)),
+		compaction("2026-11-14T10:30:00.000Z", usage(2, 2, 2, 2)),
+	]);
+	const { entries, unread } = readOwnEntries(dir, START);
+	assert.deepEqual(
+		[entries.map(({ kind, model, usage: tokens }) => [kind, model, tokens?.input]), unread],
+		[[["compaction", "claude-opus-5-5", 2]], []],
+	);
 });
 
 test("a session line the validators reject is returned as unread, named by its file and line, beside the entries that parse", async (t) => {

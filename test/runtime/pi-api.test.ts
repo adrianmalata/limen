@@ -19,6 +19,7 @@ import {
 	piContext,
 	piContextEntries,
 	piEvent,
+	piModels,
 	piRateLimit,
 	piToolInput,
 	recorded,
@@ -332,6 +333,60 @@ test("piContext refuses a tool context without shutdown", () => {
 
 test("piContext refuses a context that is not an object", () => {
 	assert.equal(refusal(() => piContext("session_start", undefined, ["cwd"])).field, "context");
+});
+
+// R-129: the communication hook copies the catalog's rates of one provider through the context's model registry.
+test("piContext refuses a model registry without getAll", () => {
+	const error = refusal(() => piContext("session_start", { modelRegistry: {} }, ["modelRegistry"]));
+	assert.deepEqual(where(error), ["Pi event session_start", "context.modelRegistry.getAll"]);
+});
+
+const RATES = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+/** A context whose model registry gives `models`, as Pi hands a value whose shape a guard has not checked yet. */
+function catalog(models: unknown): Pick<PiContext, "modelRegistry"> {
+	const handed = JSON.stringify(models);
+	return { modelRegistry: { getAll: () => JSON.parse(handed) } };
+}
+
+test("piModels returns the models of the provider, a tier included, and none of another provider", () => {
+	const opus = { provider: "anthropic", id: "claude-opus-5-5", name: "Opus", cost: { ...RATES, tiers: [] } };
+	const sonnet = { provider: "anthropic", id: "claude-sonnet-5-5", cost: RATES };
+	const other = { provider: "openai", id: "gpt-6", cost: { input: "free" } };
+	assert.deepEqual(piModels("session_start", catalog([opus, other, sonnet]), "anthropic"), [opus, sonnet]);
+});
+
+test("piModels refuses a model of the provider whose rate is no number of at least 0, naming it by its index", () => {
+	const models = [
+		{ provider: "openai", id: "gpt-6", cost: {} },
+		{ provider: "anthropic", id: "claude-opus-5-5", cost: { ...RATES, cacheRead: -1 } },
+	];
+	const error = refusal(() => piModels("session_start", catalog(models), "anthropic"));
+	assert.equal(
+		error.message,
+		"Pi event session_start: context.modelRegistry.getAll().1.cost.cacheRead: expected a number of at least 0, got -1",
+	);
+});
+
+test("piModels refuses a model of the provider whose tier has no threshold, naming the tier's field", () => {
+	const tiered = { provider: "anthropic", id: "claude-opus-5-5", cost: { ...RATES, tiers: [RATES] } };
+	assert.equal(
+		refusal(() => piModels("session_start", catalog([tiered]), "anthropic")).field,
+		"context.modelRegistry.getAll().0.cost.tiers.0.inputTokensAbove",
+	);
+});
+
+test("piModels refuses a catalog whose model names no provider, naming the model by its index", () => {
+	assert.equal(
+		refusal(() => piModels("session_start", catalog([{ id: "x", cost: RATES }]), "anthropic")).field,
+		"context.modelRegistry.getAll().0.provider",
+	);
+});
+
+test("piModels refuses a catalog that is not a list", () => {
+	assert.equal(
+		refusal(() => piModels("session_start", catalog({}), "anthropic")).field,
+		"context.modelRegistry.getAll()",
+	);
 });
 
 test("piToolInput returns a tool's parameters and refuses parameters that are not an object", () => {

@@ -4,6 +4,7 @@ import type { Stats } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { LimenError } from "../outcome.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
+import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
 import {
 	derivePulse,
@@ -16,7 +17,7 @@ import {
 	renderJob,
 } from "./job.ts";
 import { isRateLimit, type JobRecord, type Progress, type Queued, readProgress, readRecord } from "./record.ts";
-import { modelLine, readSessionUsage, tokenLine } from "./usage.ts";
+import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
 
 /** The window of `limen status`: a job that ended longer ago counts under Older. */
@@ -40,9 +41,13 @@ type JobEvidence = {
 	readonly result: string;
 	readonly cleanup: string;
 	readonly herdrWake: string;
-	/** Detail only: the served model (and the requested one when they differ) and the session token totals. */
+	/**
+	 * Detail only: the served model (and the requested one when they differ), the session token totals with their
+	 * cost, and why the cost is unknown when an entry has no price (R-129).
+	 */
 	readonly model: string;
 	readonly tokens: string;
+	readonly unpriced: string;
 };
 /** A job's record with its progress, task and log present, read for one view. */
 type LoadedJob = {
@@ -122,10 +127,13 @@ async function readJobEvidence(jobDir: string, record: JobRecord, detailed: bool
 	const result = detailed ? await text(`${jobDir}/result`) : "";
 	const cleanup = detailed ? await text(`${jobDir}/cleanup`) : "";
 	const herdrWake = detailed ? await text(`${jobDir}/notify/herdr-prompt`) : "";
-	const usage = detailed ? readSessionUsage(jobDir, record.startedAt).usage : undefined;
+	const entries = detailed ? readOwnEntries(jobDir, record.startedAt).entries : [];
+	const usage = usageOf(entries);
 	const model = detailed ? modelLine(record.route.model ?? "", usage) : "";
-	const tokens = usage ? tokenLine(usage) : "";
-	return { result, cleanup, herdrWake, model, tokens };
+	const cost = usage ? costOfEntries(entries, readPriceList()) : undefined;
+	const tokens = usage && cost ? `${tokenLine(usage)} · cost ${costText(cost)}` : "";
+	const unpriced = cost ? unpricedText(cost).join(" · ") : "";
+	return { result, cleanup, herdrWake, model, tokens, unpriced };
 }
 /** Parses the job and asks whether its owner is alive. Throws on a record that does not parse. */
 async function renderReadableJob(loaded: LoadedJob, state: string): Promise<{ compact: string; record: ShownJob }> {
@@ -246,6 +254,7 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["engine", engine && engine !== "pi" ? engine : ""],
 		["model", evidence.model],
 		["tokens", evidence.tokens],
+		["unpriced", evidence.unpriced],
 		["scope", detailed ? scopeText(record) : ""],
 		["advisory", facts.job.phase === "running" ? record.advisory?.text : ""],
 	];
@@ -313,6 +322,7 @@ function shownEvidence(loaded: LoadedJob, texts: ReturnType<typeof recordTexts>,
 		...(evidence.result ? { result: evidence.result } : {}),
 		...(evidence.model ? { model: evidence.model } : {}),
 		...(evidence.tokens ? { tokens: evidence.tokens } : {}),
+		...(evidence.unpriced ? { unpriced: evidence.unpriced } : {}),
 		...(detailed && scopeText(record) ? { scope: scopeText(record) } : {}),
 		...(detailed && failureText(record) ? { failure: failureText(record) } : {}),
 		...(evidence.cleanup ? { cleanup: evidence.cleanup } : {}),

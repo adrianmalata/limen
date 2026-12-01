@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync } from "node:fs";
-import { appendFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -134,9 +134,16 @@ function messagesOf(results: readonly unknown[]): Message[] {
 	});
 }
 
-/** A session's context in `cwd` whose compaction-aware entries are those `entries` holds when Pi asks. */
-function sessionContext(cwd: string, entries: () => readonly object[]) {
-	return { cwd, sessionManager: { getSessionId: () => "session-1", buildContextEntries: entries } };
+/**
+ * A session's context in `cwd` whose compaction-aware entries are those `entries` holds when Pi asks, and whose model
+ * registry gives `models`, no model by default.
+ */
+function sessionContext(cwd: string, entries: () => readonly object[], models: () => readonly object[] = () => []) {
+	return {
+		cwd,
+		sessionManager: { getSessionId: () => "session-1", buildContextEntries: entries },
+		modelRegistry: { getAll: models },
+	};
 }
 
 /** The entry of a context message as Pi's session holds it (E-16). */
@@ -187,6 +194,149 @@ test("a job's session_start sends the context.md of its folder byte for byte", a
 	assert.deepEqual(
 		hook.sent.map(({ content, options }) => [content, options]),
 		[['<limen-context role="worker">\n\nsaved bytes\n\n</limen-context>', undefined]],
+	);
+});
+
+/** A model of Pi's catalog in the shape of pi-ai's `Model`, with fields the price file does not keep. */
+const catalogModel = (provider: string, id: string, cost: object) => ({
+	provider,
+	id,
+	name: id,
+	api: "anthropic-messages",
+	contextWindow: 1_000_000,
+	cost,
+});
+const OPUS = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+const TIER = { inputTokensAbove: 200_000, input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 };
+/** A catalog of two Anthropic models, one with a tier, the bridge's copy of one at cost 0, and another provider's. */
+const CATALOG = [
+	catalogModel("anthropic", "claude-sonnet-5-5", { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 }),
+	catalogModel("anthropic", "claude-opus-5-5", { ...OPUS, tiers: [TIER] }),
+	catalogModel("pi-claude", "claude-opus-5-5", { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }),
+	catalogModel("openai", "gpt-6", { input: 1, output: 2, cacheRead: 0.1, cacheWrite: 0, tiers: "not read" }),
+];
+
+// R-129, D-178 (5): the rates come from Pi's catalog through the extension API, Anthropic's models only.
+test("R-129: a session_start writes the catalog's rates of Anthropic's models to the seat's prices.json", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const before = Date.now();
+	await loadHook().fire(
+		"session_start",
+		START,
+		sessionContext(
+			project,
+			() => [],
+			() => CATALOG,
+		),
+	);
+	const written = JSON.parse(await readFile(join(home, ".limen", "prices.json"), "utf8"));
+	assert.deepEqual(
+		[written.version, Date.parse(written.readAt) >= before - 1, written.models],
+		[
+			1,
+			true,
+			{
+				"claude-opus-5-5": { ...OPUS, tiers: [TIER] },
+				"claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+			},
+		],
+	);
+});
+
+test("R-129: a session_start whose catalog's rates equal those of prices.json writes nothing", async (t) => {
+	const { project, home, job } = await fixture(t);
+	environment(t, jobSession(project, home));
+	await writeFile(join(job, "context.md"), "saved bytes");
+	const context = sessionContext(
+		project,
+		() => [],
+		() => CATALOG,
+	);
+	await loadHook().fire("session_start", START, context);
+	const path = join(home, ".limen", "prices.json");
+	const [text, first] = [await readFile(path, "utf8"), await stat(path)];
+	await loadHook().fire("session_start", { type: "session_start", reason: "reload" }, context);
+	const again = await stat(path);
+	assert.deepEqual([await readFile(path, "utf8"), again.ino, again.mtimeMs], [text, first.ino, first.mtimeMs]);
+});
+
+/** A registry whose `getAll` throws, as a Pi whose catalog failed to load would. */
+const BROKEN = () => {
+	throw new Error("the catalog did not load");
+};
+
+// T-01: the price file is a side channel; its failure is kept where `limen status` names it and never ends the start.
+test("T-01: a coordinator's session_start survives a registry that throws: it sends its message and keeps the failure", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const project = await inTemporaryProject(t, "limen-prices-coordinator-");
+	const hook = loadHook();
+	await hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => [], BROKEN),
+	);
+	const folder = join(project, ".limen", "refusals");
+	const [name = ""] = await readdir(folder);
+	const kept = JSON.parse(await readFile(join(folder, name), "utf8"));
+	assert.deepEqual(
+		[hook.sent.map(({ customType }) => customType), kept.field, kept.message, existsSync(join(home, ".limen"))],
+		[["limen-context"], "context.modelRegistry", "the model prices were not recorded: the catalog did not load", false],
+	);
+});
+
+test("T-01: a job's session_start survives a registry that throws: the failure is a side failure of its record and a log line", async (t) => {
+	const { project, home, job } = await fixture(t);
+	environment(t, jobSession(project, home));
+	await writeRecord(job, { state: "running" });
+	await writeFile(join(job, "context.md"), "saved bytes");
+	const hook = loadHook();
+	await hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => [], BROKEN),
+	);
+	const record = JSON.parse(await readFile(join(job, "record.json"), "utf8"));
+	const message = "the model prices were not recorded: the catalog did not load";
+	assert.deepEqual(
+		[
+			hook.sent.length,
+			record.state,
+			record.sideFailures.map((failure: { channel: string; message: string }) => [failure.channel, failure.message]),
+			(await readFile(join(job, "log"), "utf8")).includes(`prices: ${message}\n`),
+		],
+		[1, "running", [["prices", message]], true],
+	);
+});
+
+// T-32 (4): a registry of another shape is refused by the adapter's guard, and that refusal is the kept failure.
+test("T-01: a job's session_start survives a catalog whose Anthropic model has no cost, keeping the guard's refusal", async (t) => {
+	const { project, home, job } = await fixture(t);
+	environment(t, jobSession(project, home));
+	await writeRecord(job, { state: "running" });
+	await writeFile(join(job, "context.md"), "saved bytes");
+	const broken = [catalogModel("openai", "gpt-6", {}), { provider: "anthropic", id: "claude-opus-5-5" }];
+	await loadHook().fire(
+		"session_start",
+		START,
+		sessionContext(
+			project,
+			() => [],
+			() => broken,
+		),
+	);
+	const record = JSON.parse(await readFile(join(job, "record.json"), "utf8"));
+	assert.deepEqual(
+		[record.state, record.refusal ?? null, record.sideFailures.map(({ message }: { message: string }) => message)],
+		[
+			"running",
+			null,
+			[
+				"the model prices were not recorded: Pi event session_start: context.modelRegistry.getAll().1.cost: " +
+					"expected an object, got nothing",
+			],
+		],
 	);
 });
 

@@ -761,3 +761,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-08; no metric covers the refusal itself: `## Deployment` 5.23 shows a land of a job branch touching an owner file refused on the seat)
 - Commit: R-054
 - Rollback: git revert $(git log --format=%H --grep='^R-054:' adrian-rebuild --)
+
+## 2026-12-01 R-129 Limen knows each run's API-equivalent cost, priced from Pi's catalog
+- What: `src/project/model-prices.ts` (new: the seat's price file `~/.limen/prices.json`, `costOf` by pi-ai's rule with every cache write at the 1 h rate, `unknown` with a reason for an unpriced entry); `src/runtime/pi-api.ts` (`piModels`, the guard over Pi's model registry), `hook/communication.ts` (each session start copies the `anthropic` models' rates into the price file; a failure is a job's side failure or the coordinator's refusal file); `src/job/usage.ts`, `src/job/statistics.ts`, `src/job/listing.ts`, `src/job/view.ts`, `src/job/record.ts` (cost in `limen stats` and `limen show`, model ids escaped); `test/project/model-prices.test.ts` (new), `test/runtime/pi-contract.ts`, `test/runtime/pi-contract.test.ts`, `test/runtime/pi-api.test.ts`, `test/hook/communication.test.ts`, `test/job/statistics.test.ts`, `test/job/usage.test.ts`, `test/cli/stats.test.ts`, `test/cli/show.test.ts`, `test/runtime/hook-set.test.ts`, `test/fake-engine.mjs`; `docs/commands.md`, `docs/jobs.md`
+- Why: §2, T-32, D-174, D-178
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-129.gate` → exit 0 (1922/1922); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-129.fails` → exit 0; `node --test test/project/model-prices.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-07; the cost itself is measured only on the seat: `## Deployment` 5.18 reads the real registry under the bridge and a coordinator turn's cost above 0)
+- Commit: R-129
+- Rollback: git revert $(git log --format=%H --grep='^R-129:' adrian-rebuild --) (the seat's `~/.limen/prices.json` may stay; nothing reads it then)

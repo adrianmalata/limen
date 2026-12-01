@@ -16,24 +16,38 @@ type Tokens = {
 };
 
 /**
- * The four token cells (input, cache write, cache read, output) of the one row of the report on a project whose one
- * job has a transcript of one assistant message with `tokens`.
+ * The report's lines on a project whose one job has a transcript of one assistant message of `model` with `tokens`,
+ * each cost at the rates the seat's price file of the project holds: `models`, or no file when undefined (R-129).
  */
-async function tokenCells(t: TestContext, tokens: Tokens): Promise<string[]> {
+async function report(
+	t: TestContext,
+	tokens: Tokens,
+	{ model = "claude-opus-5-5", models }: { readonly model?: string; readonly models?: object } = {},
+): Promise<string[]> {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const dir = join(p.root, ".limen", "jobs", "2026-11-02-worker-1a2b3c4d");
 	await writeRecord(dir);
-	const message = { role: "assistant", content: [], provider: "anthropic", model: "claude-opus-5-5", usage: tokens };
+	const message = { role: "assistant", content: [], provider: "anthropic", model, usage: tokens };
 	const timestamp = "2026-11-02T10:10:00.000Z";
 	await mkdir(join(dir, "session"));
 	await writeFile(
 		join(dir, "session", "2026-11-02T10-00-00-000Z_0b1c.jsonl"),
 		`${JSON.stringify({ type: "message", id: "a", parentId: null, timestamp, message })}\n`,
 	);
-	// The heading, the line of headers, then the row; its cells stand at least two spaces apart.
-	const [, , row] = (await projectStatistics(p.root)).split("\n");
-	return (row ?? "").trim().split(/ {2,}/).slice(-4);
+	const prices = join(p.parent, ".limen", "prices.json");
+	if (models !== undefined) {
+		await mkdir(join(p.parent, ".limen"), { recursive: true });
+		await writeFile(prices, JSON.stringify({ version: 1, readAt: timestamp, models }));
+	}
+	return (await projectStatistics(p.root, undefined, prices)).split("\n");
+}
+/** The cells of the one row of `lines`, the third line after the heading and the headers, at least two spaces apart. */
+const rowCells = (lines: readonly string[]) => (lines[2] ?? "").trim().split(/ {2,}/);
+
+/** The four token cells (input, cache write, cache read, output) of the one row of the report on `tokens`. */
+async function tokenCells(t: TestContext, tokens: Tokens): Promise<string[]> {
+	return rowCells(await report(t, tokens)).slice(6, 10);
 }
 
 test("the decimal of a token count follows its rounded value: 9,949 tokens are 9.9k, and 9,950 to 10,000 are 10k", async (t) => {
@@ -44,6 +58,35 @@ test("the decimal of a token count follows its rounded value: 9,949 tokens are 9
 test("the unit of a token count follows its rounded value: 99,499 tokens are 99k, and 99,500 to 100,000 are 0.1M", async (t) => {
 	const cells = await tokenCells(t, { input: 99_499, cacheWrite: 99_500, cacheRead: 99_999, output: 100_000 });
 	assert.deepEqual(cells, ["99k", "0.1M", "0.1M", "0.1M"]);
+});
+
+/** Rates of one tier above 200,000 input tokens of a call, whose products here are exact. */
+const TIERED = {
+	input: 4,
+	output: 20,
+	cacheRead: 0.5,
+	cacheWrite: 5,
+	tiers: [{ inputTokensAbove: 200_000, input: 8, output: 40, cacheRead: 1, cacheWrite: 10 }],
+};
+
+// R-129: a turn is priced at the rates of its model, a tier for the call that crossed it, each cache write as 1 h.
+test("the cost of a job's turn is its tokens at its model's rates, at the tier its call crossed, as the row's last cell", async (t) => {
+	const tokens = { input: 1_000, output: 500, cacheRead: 300_000, cacheWrite: 10_000 };
+	// 311,000 input tokens of the call, above 200,000: 8 × 1,000 + 40 × 500 + 1 × 300,000 + 2 × 8 × 10,000, per million.
+	const lines = await report(t, tokens, { models: { "claude-opus-5-5": TIERED } });
+	assert.deepEqual([lines[1]?.trim().split(/ {2,}/).at(-1), rowCells(lines).at(-1)], ["cost", "$0.49"]);
+});
+
+test("the cost of a job whose model has no rates in the price file is unknown, and Not read names the model", async (t) => {
+	const tokens = { input: 1_000, output: 500, cacheRead: 300_000, cacheWrite: 10_000 };
+	const lines = await report(t, tokens, { model: "claude-opus-4-7", models: { "claude-opus-5-5": TIERED } });
+	assert.deepEqual(
+		[
+			rowCells(lines).at(-1),
+			lines.find((line) => line.startsWith("Not read:"))?.includes("no rates for claude-opus-4-7"),
+		],
+		["unknown", true],
+	);
 });
 
 const SHA = "a".repeat(40);

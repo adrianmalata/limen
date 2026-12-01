@@ -31,7 +31,10 @@ export type ShownJob = {
 	/** The side channels of the job's end that failed (T-01), one `<channel>: <message>` per line. */
 	readonly sideFailures?: string;
 	readonly model?: string;
+	/** Detail only: the turns and tokens by class of the job's own transcript, with their cost (R-129). */
 	readonly tokens?: string;
+	/** Detail only: the entries the seat's price file cannot price, by reason, which make the cost unknown. */
+	readonly unpriced?: string;
 	/** Detail only: a failed job's failure kind, and for quota its reset time (A-016 (1)). */
 	readonly failure?: string;
 	/**
@@ -89,6 +92,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("candidate", record.candidate);
 	put("model", record.model);
 	put("tokens", record.tokens);
+	put("unpriced", record.unpriced);
 	put("failure", record.failure);
 	put("scope", record.scope);
 	if (job.phase === "running") {

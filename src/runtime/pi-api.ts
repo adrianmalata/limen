@@ -141,6 +141,21 @@ export type PiUi = {
  * entries, by which a hook tells whether a message it sent is still in the model's context.
  */
 export type PiSessionManager = { getSessionId(): string; buildContextEntries(): readonly PiContextEntry[] };
+/** A model's rates in dollars per million tokens (pi-ai `ModelCostRates`, `dist/providers/model-schema.d.ts:24-29`). */
+export type PiCostRates = {
+	readonly input: number;
+	readonly output: number;
+	readonly cacheRead: number;
+	readonly cacheWrite: number;
+};
+/** Rates that apply to a call of more than `inputTokensAbove` input tokens (pi-ai `ModelCostTier`). */
+export type PiCostTier = PiCostRates & { readonly inputTokensAbove: number };
+/** A model's cost: its base rates and its tiers, when it has any (pi-ai `ModelCost`, `model-schema.d.ts:37-49`). */
+export type PiModelCost = PiCostRates & { readonly tiers?: readonly PiCostTier[] | undefined };
+/** A model of Pi's catalog as the price capture reads it (pi-ai `BaseModel`, `dist/types.d.ts:645-659`). */
+export type PiModel = { readonly provider: string; readonly id: string; readonly cost: PiModelCost };
+/** The context's model registry (`core/model-registry.d.ts:27`): every model Pi knows, its catalog's included. */
+export type PiModelRegistry = { getAll(): readonly PiModel[] };
 /** The fields of the context that a hook reads, in a handler, a command or a tool. */
 export type PiContext = {
 	readonly cwd: string;
@@ -148,6 +163,8 @@ export type PiContext = {
 	readonly sessionManager: PiSessionManager;
 	readonly ui: PiUi;
 	shutdown(): void;
+	/** The catalog whose rates the communication hook copies into the seat's price file (R-129). */
+	readonly modelRegistry: PiModelRegistry;
 };
 
 /** One completion of a command's argument. */
@@ -400,7 +417,28 @@ const CONTEXT: { readonly [K in keyof PiContext]-?: Check } = {
 	sessionManager: shape<PiSessionManager>({ getSessionId: callable, buildContextEntries: callable }),
 	ui: shape<PiUi>({ notify: callable, setStatus: callable }),
 	shutdown: callable,
+	modelRegistry: shape<PiModelRegistry>({ getAll: callable }),
 };
+
+/** A rate: a finite number of at least 0, in dollars per million tokens. */
+const rate: Check = (value, field) =>
+	typeof value === "number" && Number.isFinite(value) && value >= 0
+		? undefined
+		: refusal(field, "a number of at least 0", value);
+const costRates = { input: rate, output: rate, cacheRead: rate, cacheWrite: rate } as const;
+const costTier = shape<PiCostTier>({ ...costRates, inputTokensAbove: rate });
+const catalogModel = shape<PiModel>({
+	provider: text,
+	id: text,
+	cost: shape<PiModelCost>({ ...costRates, tiers: maybe(listOf(costTier)) }),
+});
+/** A model of the catalog as far as a hook reads every one: the provider it belongs to. */
+const anyModel = shape<Pick<PiModel, "provider">>({ provider: text });
+
+/** Whether `value` is a model of `provider` whose fields have their shape. */
+function isModelOf(provider: string, value: unknown): value is PiModel {
+	return isObject(value) && Reflect.get(value, "provider") === provider && catalogModel(value, "") === undefined;
+}
 
 /**
  * The check of a bash call's input: the command a hook reads, a string (`core/tools/bash.d.ts:7-8`). The timeout is
@@ -486,6 +524,33 @@ export function piContextEntries(
 	const entries: unknown = context.sessionManager.buildContextEntries();
 	assertEntries(place, entries);
 	return entries;
+}
+
+/**
+ * The check of the catalog's models: a list whose every item names its provider, and whose items of `provider` have
+ * the shape of `PiModel`; a model of another provider may hold a cost a hook never reads, so only its provider is
+ * checked. A wrong item is named by its index in the whole list.
+ */
+function catalogOf(provider: string): Check {
+	return listOf((value, field) => {
+		const refused = anyModel(value, field);
+		if (refused !== undefined || !isObject(value) || Reflect.get(value, "provider") !== provider) {
+			return refused;
+		}
+		return catalogModel(value, field);
+	});
+}
+
+/**
+ * The models of `provider` among those `context.modelRegistry.getAll()` gives, each itself, when every model names its
+ * provider and each of `provider` has the shape of `PiModel`; otherwise BAD_DATA names the model by its index and the
+ * field. Pi's catalog types a model's cost through a schema package the vendor copy of the type contract does not hold,
+ * so this guard is the one check of the cost's fields there (test/runtime/pi-contract.ts).
+ */
+export function piModels(place: PiPlace, context: Pick<PiContext, "modelRegistry">, provider: string): PiModel[] {
+	const models: unknown = context.modelRegistry.getAll();
+	refuse(place, catalogOf(provider)(models, "context.modelRegistry.getAll()"));
+	return Array.isArray(models) ? models.filter((model): model is PiModel => isModelOf(provider, model)) : [];
 }
 
 function assertBashInput(value: unknown): asserts value is PiBashInput {

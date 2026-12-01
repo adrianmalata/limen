@@ -50,7 +50,8 @@ async function sessionBelowTop(t: TestContext): Promise<string> {
 	const folder = join(top, "session");
 	await mkdir(folder);
 	await switchModules(folder, ["group"]);
-	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "" });
+	// The communication hook writes the seat's price file at a session's start (R-129), so the seat is the test's own.
+	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "", LIMEN_HOME: top });
 	process.chdir(folder);
 	return folder;
 }
@@ -70,7 +71,11 @@ test("a coordinator whose working directory holds the group module on loads grou
 	assert.ok(typeof start === "function");
 	start(
 		{ type: "session_start", reason: "startup" },
-		{ cwd: folder, sessionManager: { getSessionId: () => "session-1", buildContextEntries: () => [] } },
+		{
+			cwd: folder,
+			sessionManager: { getSessionId: () => "session-1", buildContextEntries: () => [] },
+			modelRegistry: { getAll: () => [] },
+		},
 	);
 	assert.deepEqual(
 		[

@@ -2,9 +2,10 @@
 // `session/` (`--session-dir`), and the coordinator's sessions, the files of the folder `limen stats --sessions` names
 // (D-098 (3)). It reads each entry a count needs, in the file's order: the assistant messages, with the commands of
 // their bash tool calls, the owner's messages and Limen's custom messages, which start a run (E-16), and every entry
-// that carries a Pi usage, a compaction included (E-13). A job's tokens are those of the entries written at or after
-// its own start, so that a continuation does not count the parent turns it copied (src/job/publication.ts); which
-// entries count is this module's policy alone, so it takes the start as the record holds it. Each line goes through
+// that carries a Pi usage, a compaction included (E-13), with the model that priced it, which the session's model
+// changes name too (R-129). A job's tokens are those of the entries written at or after its own start, so that a
+// continuation does not count the parent turns it copied (src/job/publication.ts); which entries count is this
+// module's policy alone, so it takes the start as the record holds it. Each line goes through
 // the validators of src/boundary.ts (T-27 (2)); a line that does not parse is kept as its typed error, which names the
 // file and the line, and the other lines still count (z. 10). `limen show` and `limen stats` read it, and so does the
 // bridge contract on the seat, which takes the messages of a session's first model call (seat/bridge-contract.ts).
@@ -20,6 +21,7 @@ import {
 	object,
 	optional,
 	parseJson,
+	shownField,
 	string,
 } from "../boundary.ts";
 import { LimenError } from "../outcome.ts";
@@ -46,8 +48,9 @@ export type Tokens = Readonly<Record<(typeof CLASSES)[number], number>>;
 /**
  * One entry of a session file that a count reads: when Pi wrote it, in milliseconds; its kind, `assistant` or `user`
  * for a message of that role, else the entry's own type, such as `custom_message` or `compaction`; its tokens when it
- * carries a usage, as an assistant message always does; and for an assistant message the route that answered and the
- * command of each of its bash tool calls, in order.
+ * carries a usage, as an assistant message always does; for an assistant message the route that answered and the
+ * command of each of its bash tool calls, in order; and for an entry with a usage the model whose rates price it
+ * (R-129), its id without the provider, undefined when the session named none before it.
  */
 export type SessionEntry = {
 	readonly at: number;
@@ -55,6 +58,7 @@ export type SessionEntry = {
 	readonly usage: Tokens | undefined;
 	readonly served: string | undefined;
 	readonly commands: readonly string[];
+	readonly model: string | undefined;
 };
 /** The entries of one session file that a count reads, in the file's order, and each of its lines that did not parse. */
 export type SessionFile = { readonly entries: readonly SessionEntry[]; readonly unread: readonly BadData[] };
@@ -80,6 +84,16 @@ export function startsRun(entry: SessionEntry): boolean {
  * to read one goes on.
  */
 export function readSessionUsage(jobDir: string, startedAt: string | null): TranscriptUsage {
+	const { entries, unread } = readOwnEntries(jobDir, startedAt);
+	return { usage: usageOf(entries), unread };
+}
+
+/**
+ * The entries of the job's transcripts that are its own, from `startedAt`, the start its record holds, in the order of
+ * the files and their lines, and each line that did not parse: what `readSessionUsage` sums, for a count that reads
+ * each entry, as a cost does (R-129). An entry keeps the model its file names before it, a copied parent turn's too.
+ */
+export function readOwnEntries(jobDir: string, startedAt: string | null): SessionFile {
 	const session = join(jobDir, "session");
 	const since = ownFrom(startedAt);
 	const unread: BadData[] = [];
@@ -93,7 +107,7 @@ export function readSessionUsage(jobDir: string, startedAt: string | null): Tran
 			}
 		}
 	}
-	return { usage: usageOf(own), unread };
+	return { entries: own, unread };
 }
 
 /**
@@ -122,8 +136,33 @@ export function usageOf(entries: Iterable<SessionEntry>): SessionUsage | undefin
 
 /** The entries of the session file at `path` that a count reads, in the file's order, and each line that did not parse. */
 export function readSessionFile(path: string): SessionFile {
-	const { values, unread } = sessionLines(path, readFileSync(path, "utf8"), entryOf);
-	return { entries: values, unread };
+	const { values, unread } = sessionLines(path, readFileSync(path, "utf8"), lineOf);
+	return { entries: withModels(values), unread };
+}
+
+/** A model change of the session (`ModelChangeEntry`, `core/session-manager.d.ts:31-35`): the id of its new model. */
+type ModelChange = { readonly modelChange: string };
+
+/**
+ * The entries of `lines`, each with a usage given the model that priced it: its own, as an assistant message and a
+ * usage entry name it, else the session's model at it, the one the last model change or assistant message before it
+ * named, since Pi makes a compaction's call with the session's model (`core/agent-session.js`, `_runDefaultCompaction`).
+ */
+function withModels(lines: readonly (SessionEntry | ModelChange)[]): SessionEntry[] {
+	const entries: SessionEntry[] = [];
+	let current: string | undefined;
+	for (const line of lines) {
+		if ("modelChange" in line) {
+			current = line.modelChange;
+			continue;
+		}
+		if (line.kind === "assistant") {
+			current = line.model;
+		}
+		const model = line.usage === undefined ? undefined : (line.model ?? current);
+		entries.push(model === line.model ? line : { ...line, model });
+	}
+	return entries;
 }
 
 /** A part of a message's content: its type, and its text when it is a text part. */
@@ -208,17 +247,19 @@ function jsonlFiles(dir: string, absent: readonly string[]): string[] | undefine
 /**
  * The served route, with the requested model beside it when a turn ran another one. A bare requested id matches any
  * provider prefix. While no assistant turn served a model, only the requested one is known: a compaction or another
- * entry with a usage counts tokens but names no model. This informs; it never blocks.
+ * entry with a usage counts tokens but names no model. This informs; it never blocks. A served route comes from a
+ * session file, which a job can write, so the line names each route and the requested model escaped (`shownField`):
+ * one with a newline cannot add a line to what the coordinator reads (z. 16, R-129 Decision 5).
  */
 export function modelLine(requested: string, usage: SessionUsage | undefined): string {
 	if (usage === undefined || usage.served.length === 0) {
-		return requested ? `requested ${requested}; no turn yet` : "";
+		return requested ? `requested ${shownField(requested)}; no turn yet` : "";
 	}
-	const served = usage.served.join(" + ");
+	const served = usage.served.map(shownField).join(" + ");
 	if (!requested || usage.served.every((route) => route === requested || route.endsWith(`/${requested}`))) {
 		return served;
 	}
-	return `served ${served} · requested ${requested}`;
+	return `served ${served} · requested ${shownField(requested)}`;
 }
 
 export function tokenLine(usage: SessionUsage): string {
@@ -238,22 +279,32 @@ export function tokenLine(usage: SessionUsage): string {
 /** The entry type of a Limen message in the coordinator's session (`pi.sendMessage`, E-16), which starts a run. */
 const CUSTOM_MESSAGE = "custom_message";
 
+/** The entry type of Pi's record of the session's model, which it writes at the start and at each change. */
+const MODEL_CHANGE = "model_change";
+/** The entry type of a usage Pi records outside the context, such as a cache warm, which names its own model. */
+const USAGE_ENTRY = "usage";
+
 /**
- * One line as a session entry: what a count reads of it, or undefined for an entry no count reads. An assistant
- * message carries its usage in its message; a compaction, a branch summary and a usage entry carry it at the top, a
- * compaction only when its summary came from a model call. A Limen custom message carries none.
+ * One line as a session entry: what a count reads of it, the model a model change names, or undefined for an entry no
+ * count reads. An assistant message carries its usage in its message; a compaction, a branch summary and a usage
+ * entry carry it at the top, a compaction only when its summary came from a model call. A Limen custom message carries
+ * none.
  */
-function entryOf(value: unknown, field: string): SessionEntry | undefined {
+function lineOf(value: unknown, field: string): SessionEntry | ModelChange | undefined {
 	const fields = object()(value, field);
 	const kind = string(fields.get("type"), at(field, "type"));
 	if (kind === "message") {
 		return messageOf(fields, field);
 	}
+	if (kind === MODEL_CHANGE) {
+		return { modelChange: string(fields.get("modelId"), at(field, "modelId")) };
+	}
 	if (!(fields.has("usage") || kind === CUSTOM_MESSAGE)) {
 		return undefined;
 	}
 	const usage = fields.has("usage") ? tokensOf(fields.get("usage"), at(field, "usage")) : undefined;
-	return { at: writtenAt(fields, field), kind, usage, served: undefined, commands: [] };
+	const model = kind === USAGE_ENTRY ? string(fields.get("model"), at(field, "model")) : undefined;
+	return { at: writtenAt(fields, field), kind, usage, served: undefined, commands: [], model };
 }
 
 /**
@@ -265,7 +316,14 @@ function messageOf(fields: ReadonlyMap<string, unknown>, field: string): Session
 	const message = object()(fields.get("message"), place);
 	const role = string(message.get("role"), at(place, "role"));
 	if (role === "user") {
-		return { at: writtenAt(fields, field), kind: role, usage: undefined, served: undefined, commands: [] };
+		return {
+			at: writtenAt(fields, field),
+			kind: role,
+			usage: undefined,
+			served: undefined,
+			commands: [],
+			model: undefined,
+		};
 	}
 	if (role !== "assistant") {
 		return undefined;
@@ -278,6 +336,7 @@ function messageOf(fields: ReadonlyMap<string, unknown>, field: string): Session
 		usage: tokensOf(message.get("usage"), at(place, "usage")),
 		served: provider ? `${provider}/${model}` : model,
 		commands: (optional(arrayOf(bashCommandOf))(message.get("content"), at(place, "content")) ?? []).flat(),
+		model,
 	};
 }
 

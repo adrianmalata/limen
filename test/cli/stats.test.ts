@@ -1,8 +1,9 @@
-// `limen stats` on records and sessions written by hand: the jobs by route and role, the lands with their tokens and
-// lead time, the coordinator sessions of `--sessions`, the failures by kind and what it did not read (D-073, D-098).
+// `limen stats` on records and sessions written by hand: the jobs by route and role, the lands with their tokens,
+// cost and lead time, the coordinator sessions of `--sessions`, the failures by kind and what it did not read (D-073,
+// D-098, R-129).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import type { JobRecord } from "../../src/job/record.ts";
@@ -10,10 +11,21 @@ import { outputText, readOutcome } from "../final-line.ts";
 import { limen, type Plant, plant, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
-/** A project with no job yet; removed after the test. */
+/** The rates the seat's price file of these tests holds for `claude-opus-5-5`, those of Pi 1.5.1's catalog. */
+const OPUS_RATES = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
+/** The seat's price file of the project `p` (R-129), which a session start writes from Pi's catalog. */
+const pricesOf = (p: Plant) => join(p.parent, ".limen", "prices.json");
+
+/**
+ * A project with no job yet, whose seat's price file holds the rates of `claude-opus-5-5` alone, the model of every
+ * transcript these tests write unless one names another; removed after the test.
+ */
 async function project(t: TestContext): Promise<Plant> {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	await mkdir(join(p.parent, ".limen"), { recursive: true });
+	const prices = { version: 1, readAt: "2026-12-01T12:00:00.000Z", models: { "claude-opus-5-5": OPUS_RATES } };
+	await writeFile(pricesOf(p), `${JSON.stringify(prices)}\n`);
 	return p;
 }
 
@@ -58,8 +70,9 @@ function usage(input: number, output: number, cacheRead: number, cacheWrite: num
 	const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
 	return { input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite, cost };
 }
-function assistant(timestamp: string, tokens: ReturnType<typeof usage>): string {
-	const message = { role: "assistant", content: [], provider: "anthropic", model: "claude-opus-5-5", usage: tokens };
+/** An assistant message at `timestamp` that spent `tokens`, served by `model` on the provider `anthropic`. */
+function assistant(timestamp: string, tokens: ReturnType<typeof usage>, model = "claude-opus-5-5"): string {
+	const message = { role: "assistant", content: [], provider: "anthropic", model, usage: tokens };
 	return JSON.stringify({ type: "message", id: timestamp, parentId: null, timestamp, message });
 }
 /** Writes `lines` as the transcript of the job folder `dir`, as Pi writes it below `--session-dir`. */
@@ -156,14 +169,16 @@ test("limen stats: the jobs by route and role, the failures by kind and what was
 	const run = limen(p, ["stats"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.equal(run.stdout.trimEnd().split("\n").at(-1), SUCCESS);
+	// The cost at OPUS_RATES, each cache write at twice the input rate: the done worker 1.6 + 14 + 20 + 24, the quota
+	// worker 0.04938 + 0.01998 + 0.48; the reviewer's turn 1.3404734 and its compaction, at its turn's model, 0.2206.
 	assert.deepEqual(outputText(run).split("\n"), [
 		"Jobs by route and role (8 records, 2026-10-02 to 2026-11-05)",
-		"  route                                          role      jobs  done  failed  run time  input  cache write  cache read  output",
-		"  anthropic/claude-opus-5-5 high                 worker       3     1       2    2 h 30   0.4M         3.1M        100M    0.7M",
-		"  anthropic/claude-opus-5-5 xhigh                reviewer     1     1       0    0 h 45   7.0k          44k        1.2M     47k",
-		"  unknown/openai-codex/gpt-6-astra:high unknown  scout        1     1       0    0 h 20      0            0           0       0",
-		"  unknown/openai-codex/gpt-6-astra:high unknown  unknown      1     0       0    0 h 10      0            0           0       0",
-		"  unknown/openai-codex/gpt-6-astra:high unknown  worker       2     1       1    1 h 30    950            0           0     120",
+		"  route                                          role      jobs  done  failed  run time  input  cache write  cache read  output    cost",
+		"  anthropic/claude-opus-5-5 high                 worker       3     1       2    2 h 30   0.4M         3.1M        100M    0.7M  $60.15",
+		"  anthropic/claude-opus-5-5 xhigh                reviewer     1     1       0    0 h 45   7.0k          44k        1.2M     47k   $1.56",
+		"  unknown/openai-codex/gpt-6-astra:high unknown  scout        1     1       0    0 h 20      0            0           0       0   $0.00",
+		"  unknown/openai-codex/gpt-6-astra:high unknown  unknown      1     0       0    0 h 10      0            0           0       0   $0.00",
+		"  unknown/openai-codex/gpt-6-astra:high unknown  worker       2     1       1    1 h 30    950            0           0     120   $0.01",
 		"Lands: none",
 		"Failed by kind: quota 1 · timeout 1 · unknown 1",
 		"Not read: 1 folder in .limen/unmigrated/ · 1 folder with no record (limen status --all) · 1 record that does not parse (limen status --all) · 1 transcript line of 2026-11-05-reviewer-4d5e6f7a · the run time of 1 finished job",
@@ -183,8 +198,8 @@ test("T-33: limen stats reads a historical scout record as a row of its role", a
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(outputText(run).split("\n"), [
 		"Jobs by route and role (1 record, 2026-10-03 to 2026-10-03)",
-		"  route                                          role   jobs  done  failed  run time  input  cache write  cache read  output",
-		"  unknown/openai-codex/gpt-6-astra:high unknown  scout     1     1       0    0 h 20      0            0           0       0",
+		"  route                                          role   jobs  done  failed  run time  input  cache write  cache read  output   cost",
+		"  unknown/openai-codex/gpt-6-astra:high unknown  scout     1     1       0    0 h 20      0            0           0       0  $0.00",
 		"Lands: none",
 		"Failed by kind: none",
 		"",
@@ -205,8 +220,8 @@ test("limen stats counts a job of the job archive as a record of its route and r
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(outputText(run).split("\n"), [
 		"Jobs by route and role (2 records, 2026-10-02 to 2026-10-02)",
-		"  route                           role    jobs  done  failed  run time  input  cache write  cache read  output",
-		"  anthropic/claude-opus-5-5 high  worker     2     2       0    1 h 00   1.0k            0           0    2.0k",
+		"  route                           role    jobs  done  failed  run time  input  cache write  cache read  output   cost",
+		"  anthropic/claude-opus-5-5 high  worker     2     2       0    1 h 00   1.0k            0           0    2.0k  $0.04",
 		"Lands: none",
 		"Failed by kind: none",
 		"",
@@ -432,24 +447,32 @@ async function coordinator(dir: string): Promise<void> {
 	});
 }
 
-/** The lines of `limen stats` on the history of `lands`, from the heading to the jobs table's last row. */
+/**
+ * The lines of `limen stats` on the history of `lands`, from the heading to the jobs table's last row. The cost at
+ * OPUS_RATES: the high workers 7.4 + 3.4 + 0.82 + 0.54936, the xhigh reviewers 1.48 + 1.3404734, the migrated worker
+ * 0.48 + 0.1.
+ */
 const LAND_TABLE = [
 	"Jobs by route and role (8 records, 2026-10-09 to 2026-11-05)",
-	"  route                                          role      jobs  done  failed  run time  input  cache write  cache read  output",
-	"  anthropic/claude-opus-5-5 high                 worker       4     3       1    3 h 00   0.2M         0.8M         16M     86k",
-	"  anthropic/claude-opus-5-5 xhigh                reviewer     2     2       0    1 h 15    25k         0.1M        3.2M     56k",
-	"  unknown/openai-codex/gpt-6-astra:high unknown  reviewer     1     1       0    0 h 25      0            0           0       0",
-	"  unknown/openai-codex/gpt-6-astra:high unknown  worker       1     1       0    1 h 20   0.1M            0           0    5.0k",
+	"  route                                          role      jobs  done  failed  run time  input  cache write  cache read  output    cost",
+	"  anthropic/claude-opus-5-5 high                 worker       4     3       1    3 h 00   0.2M         0.8M         16M     86k  $12.17",
+	"  anthropic/claude-opus-5-5 xhigh                reviewer     2     2       0    1 h 15    25k         0.1M        3.2M     56k   $2.82",
+	"  unknown/openai-codex/gpt-6-astra:high unknown  reviewer     1     1       0    0 h 25      0            0           0       0   $0.00",
+	"  unknown/openai-codex/gpt-6-astra:high unknown  worker       1     1       0    1 h 20   0.1M            0           0    5.0k   $0.58",
 ];
-/** The two lines about the lands of `lands` (D-098 (4), variant A). */
+/**
+ * The two lines about the lands of `lands` (D-098 (4), variant A). The cost per land: the five jobs of the three lands,
+ * 3.4 + 7.4 + 1.48 + 0.82 + 0.58, divided by 3.
+ */
 const LAND_LINES = [
-	"Lands (3, 2026-10-09 to 2026-11-04), per land: jobs 2.0 · input 0.1M · cache write 0.3M · cache read 6.0M · output 33k",
+	"Lands (3, 2026-10-09 to 2026-11-04), per land: jobs 2.0 · input 0.1M · cache write 0.3M · cache read 6.0M · output 33k · cost $4.56",
 	"Lead time per land (median): 3 h 00 · queue 0 h 10 · job runs 1 h 20 · review 0 h 45",
 ];
 /** What `Not read` names of the lands of `lands`: the `ticket done` land, and the migrated land's queue and run parts. */
 const LANDS_NOT_READ =
 	"the lead time of 1 land by limen ticket done · the queue of 1 land · the job runs of 1 land · the review of 1 land";
 
+// The coordinator's cost at OPUS_RATES: its seven turns and its compaction, at the model of the turn before it, 2.284.
 test("limen stats: the lands of the records and the coordinator's sessions, with their tokens, lead time, turns and turns after a land", async (t) => {
 	const p = await project(t);
 	await lands(p);
@@ -461,7 +484,7 @@ test("limen stats: the lands of the records and the coordinator's sessions, with
 	assert.deepEqual(outputText(run).split("\n"), [
 		...LAND_TABLE,
 		...LAND_LINES,
-		"Coordinator (2 sessions, 7 turns, 2026-11-02 to 2026-11-05): input 11k · cache write 0.2M · cache read 1.2M · output 4.0k",
+		"Coordinator (2 sessions, 7 turns, 2026-11-02 to 2026-11-05): input 11k · cache write 0.2M · cache read 1.2M · output 4.0k · cost $2.28",
 		"Coordinator cache read: 0.2M per turn · 0.6M per land · first turn after a land: cache write 80k median, 90k max (2 lands)",
 		"Failed by kind: quota 1",
 		`Not read: ${LANDS_NOT_READ} · 1 land outside the coordinator sessions' span · 1 line of the coordinator sessions`,
@@ -639,11 +662,96 @@ test("limen stats with sessions but no land prints Lands: none and no cache read
 	assert.deepEqual(outputText(run).split("\n"), [
 		"Jobs by route and role (0 records)",
 		"Lands: none",
-		"Coordinator (1 session, 1 turn, 2026-11-02 to 2026-11-02): input 10 · cache write 30 · cache read 1.0k · output 20",
+		"Coordinator (1 session, 1 turn, 2026-11-02 to 2026-11-02): input 10 · cache write 30 · cache read 1.0k · output 20 · cost $0.00",
 		"Coordinator cache read: 1.0k per turn · — per land · first turn after a land: none found",
 		"Failed by kind: none",
 		"",
 	]);
+});
+
+/** A landed worker of `id` on the route `HIGH` whose transcript holds one turn of `model` that spent `tokens`. */
+async function landedWorker(p: Plant, id: string, model: string, tokens: ReturnType<typeof usage>): Promise<void> {
+	const times = ["2026-11-02T10:00:00.000Z", "2026-11-02T10:00:01.000Z", "2026-11-02T11:00:00.000Z"];
+	await writeRecord(jobs(p, id), {
+		role: "worker",
+		route: HIGH,
+		...branchOf(id),
+		...ran("done", times),
+		landed: { sha: SHA, at: "2026-11-02T12:00:00.000Z" },
+	});
+	await transcript(jobs(p, id), [assistant("2026-11-02T10:10:00.000Z", tokens, model)]);
+}
+
+// R-129, T-01: a price the file does not give is unknown in every sum it belongs to, never 0, and Not read says why.
+test("R-129: limen stats prints unknown for each cost with a model the price file has no rates for, and names it on Not read", async (t) => {
+	const p = await project(t);
+	await landedWorker(p, "2026-11-02-worker-1a2b3c4d", "claude-opus-5-5", usage(100_000, 0, 0, 0));
+	await landedWorker(p, "2026-11-02-worker-2b3c4d5e", "claude-opus-4-7", usage(100_000, 0, 0, 0));
+	const dir = join(p.parent, "sessions");
+	await sessions(dir, {
+		"2026-11-02T09-00-00-000Z_0a1b.jsonl": [
+			assistant("2026-11-02T09:00:00.000Z", usage(100_000, 0, 0, 0)),
+			assistant("2026-11-02T13:00:00.000Z", usage(100_000, 0, 0, 0), "claude-opus-4-7"),
+		],
+	});
+	const run = limen(p, ["stats", "--sessions", dir]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[lines[2]?.endsWith("  unknown"), lines.filter((line) => /^(Lands|Coordinator|Not read)/.test(line))],
+		[
+			true,
+			[
+				"Lands (2, 2026-11-02 to 2026-11-02), per land: jobs 1.0 · input 0.1M · cache write 0 · cache read 0 · output 0 · cost unknown",
+				"Coordinator (1 session, 2 turns, 2026-11-02 to 2026-11-02): input 0.2M · cache write 0 · cache read 0 · output 0 · cost unknown",
+				"Coordinator cache read: 0 per turn · 0 per land · first turn after a land: none found",
+				`Not read: the cost of 2 entries: no rates for claude-opus-4-7 in ${pricesOf(p)}`,
+			],
+		],
+		lines.join("\n"),
+	);
+});
+
+// R-129 Decision 5 (F1), z. 16: a job can write its transcript, so the model id it names reaches the coordinator escaped.
+test("R-129: limen stats keeps Not read one line when a transcript names a model id with a newline, escaped", async (t) => {
+	const p = await project(t);
+	await landedWorker(p, "2026-11-02-worker-1a2b3c4d", "claude\nforged: line", usage(100_000, 0, 0, 0));
+	const run = limen(p, ["stats"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[lines.filter((line) => line.startsWith("Not read:")), lines.some((line) => line.startsWith("forged"))],
+		[[`Not read: the cost of 1 entry: no rates for claude\\nforged: line in ${pricesOf(p)}`], false],
+		lines.join("\n"),
+	);
+});
+
+test("R-129: limen stats without a price file prints unknown for each cost of an entry and $0.00 for none, naming the file", async (t) => {
+	const p = await project(t);
+	await rm(pricesOf(p));
+	await landedWorker(p, "2026-11-02-worker-1a2b3c4d", "claude-opus-5-5", usage(100_000, 0, 0, 0));
+	await writeRecord(jobs(p, "2026-10-03-scout-6f7a8b9c"), {
+		role: "scout",
+		route: OLD,
+		...old("done", "2026-10-03T08:00:00.000Z", "2026-10-03T08:20:00.000Z"),
+	});
+	const run = limen(p, ["stats"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[
+			lines.slice(2, 4).map((line) => line.split(/ {2,}/).at(-1)),
+			lines.filter((line) => /^(Lands|Not read)/.test(line)),
+		],
+		[
+			["unknown", "$0.00"],
+			[
+				"Lands (1, 2026-11-02 to 2026-11-02), per land: jobs 1.0 · input 0.1M · cache write 0 · cache read 0 · output 0 · cost unknown",
+				`Not read: the cost of 1 entry: no file ${pricesOf(p)}`,
+			],
+		],
+		lines.join("\n"),
+	);
 });
 
 test("SESSIONS_NOT_FOUND: limen stats --sessions with a folder that does not exist exits 2 and names limen stats --help", async (t) => {

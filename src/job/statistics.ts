@@ -1,19 +1,31 @@
 // `limen stats` (D-072, D-073, D-098): every job record of this project, those of the job archive included (gate 2 §2,
 // A-002) but its folders that never ran, and each job's own transcripts, counted by route and role (jobs, done, failed,
-// run time and the four token classes); then the lands, each a job with a `landed` marker with the jobs its `parent`
-// chain reaches and the reviewers of its branch, with their tokens and lead time per land (M-06, M-07); with
-// `--sessions`, the coordinator's sessions in that folder, their tokens and turns, the cache read per turn and per land
-// (M-03) and the cache write of the turn after each land (M-04); then the failed jobs by kind, then what it did not
-// read. It reads the records through src/job/record.ts and every transcript through src/job/usage.ts, never Git or the
-// prose of `log` or `result` (T-37 (1), D-057 (4)), and it writes nothing and waits for nothing (T-04). A part the
-// records do not hold is named `unknown`, or `—` where it would be a number, never guessed, so a null role and a null
-// failure kind get their own row and count, and each folder, record, transcript line, run time, lead time and part of
-// one it could not read is counted on the last line (z. 10). A migrated record is history that it reads like any other
-// (D-057 (4)), and so is the record of a scout that ran (T-33).
+// run time, the four token classes and their API-equivalent cost); then the lands, each a job with a `landed` marker
+// with the jobs its `parent` chain reaches and the reviewers of its branch, with their tokens, cost and lead time per
+// land (M-06, M-07); with `--sessions`, the coordinator's sessions in that folder, their tokens, cost and turns, the
+// cache read per turn and per land (M-03) and the cache write of the turn after each land (M-04); then the failed jobs
+// by kind, then what it did not read. A cost prices each entry at the rates of the seat's price file
+// (src/project/model-prices.ts, R-129), and an entry it cannot price makes its sum `unknown`, never 0, with the reason
+// on `Not read`. It reads the records through src/job/record.ts and every transcript through src/job/usage.ts, never
+// Git or the prose of `log` or `result` (T-37 (1), D-057 (4)), and it writes nothing and waits for nothing (T-04). A
+// part the records do not hold is named `unknown`, or `—` where it would be a number, never guessed, so a null role and
+// a null failure kind get their own row and count, and each folder, record, transcript line, run time, lead time and
+// part of one it could not read is counted on the last line (z. 10). A migrated record is history that it reads like
+// any other (D-057 (4)), and so is the record of a scout that ran (T-33).
 import { join } from "node:path";
 import { LimenError, usageError } from "../outcome.ts";
 import { limenRoot } from "../project/git.ts";
 import { localDay } from "../project/lanes.ts";
+import {
+	type Cost,
+	costOfEntries,
+	costText,
+	type PriceList,
+	pricesFile,
+	readPriceList,
+	sumCosts,
+	unpricedText,
+} from "../project/model-prices.ts";
 import { everRan, isTerminal } from "./job.ts";
 import {
 	archivedJobs,
@@ -30,8 +42,8 @@ import {
 import { simpleCommands } from "./session-commands.ts";
 import {
 	isTurn,
+	readOwnEntries,
 	readSessionFile,
-	readSessionUsage,
 	type SessionEntry,
 	type SessionUsage,
 	sessionFiles,
@@ -47,7 +59,19 @@ const NONE = "—";
 const LAND_COMMAND = /^(?:\S*\/)?limen (?:land|ticket done)(?: |$)/;
 /** A flag the parser takes as help, `--help` or `-h` (`asksHelp`, src/parser.ts), as one word of a simple command. */
 const HELP = / (?:--help|-h)(?: |$)/;
-const HEADERS = ["route", "role", "jobs", "done", "failed", "run time", "input", "cache write", "cache read", "output"];
+const HEADERS = [
+	"route",
+	"role",
+	"jobs",
+	"done",
+	"failed",
+	"run time",
+	"input",
+	"cache write",
+	"cache read",
+	"output",
+	"cost",
+];
 /** The parts of a lead time in the order of their line, each with its name there; the total is the lead time. */
 const LEAD_PARTS = [
 	["total", "lead time"],
@@ -60,8 +84,16 @@ const TEXT_COLUMNS = 2;
 /** The place of each failure kind of A-016 (1) in its list, which orders kinds of an equal count. */
 const KIND_ORDER: ReadonlyMap<string, number> = new Map(FAILURE_KINDS.map((kind, place) => [kind, place]));
 
-/** One job folder's record, with the usage of its transcripts and the number of their lines that do not parse. */
-type Job = { readonly record: JobRecord; readonly usage: SessionUsage | undefined; readonly unread: number };
+/**
+ * One job folder's record, with the usage of its transcripts, their cost, and the number of their lines that do not
+ * parse.
+ */
+type Job = {
+	readonly record: JobRecord;
+	readonly usage: SessionUsage | undefined;
+	readonly cost: Cost;
+	readonly unread: number;
+};
 /** One row of the table: a route and a role, with what its jobs add up to. */
 type Row = {
 	readonly route: string;
@@ -74,6 +106,7 @@ type Row = {
 	cacheWrite: number;
 	cacheRead: number;
 	output: number;
+	cost: Cost;
 };
 /** What the count could not read (z. 10), for the last line. */
 type Skipped = {
@@ -114,12 +147,13 @@ export type LeadTime = {
 /** The first and the last time of the coordinator sessions' entries that carry a usage, in milliseconds. */
 type Span = { readonly first: number; readonly last: number };
 /**
- * What the coordinator's session files of a `--sessions` folder hold: their number, their usage, its span, the cache
- * write of the turn after each land call (M-04), and the number of their lines that do not parse.
+ * What the coordinator's session files of a `--sessions` folder hold: their number, their usage and its cost, its
+ * span, the cache write of the turn after each land call (M-04), and the number of their lines that do not parse.
  */
 type Coordinator = {
 	readonly sessions: number;
 	readonly usage: SessionUsage | undefined;
+	readonly cost: Cost;
 	readonly span: Span | undefined;
 	readonly afterLands: readonly number[];
 	readonly unread: number;
@@ -127,13 +161,15 @@ type Coordinator = {
 
 /**
  * The report of `limen stats` for the project at `cwd`, as text for people, with the coordinator's sessions of the
- * folder `sessions` when it is given (D-098 (3)). NOT_MIGRATED, as every read of the jobs, when a folder holds a record
- * of an older Limen; SESSIONS_NOT_FOUND when no folder is at `sessions`.
+ * folder `sessions` when it is given (D-098 (3)), each cost at the rates of the price file at `prices`, the seat's by
+ * default (R-129). NOT_MIGRATED, as every read of the jobs, when a folder holds a record of an older Limen;
+ * SESSIONS_NOT_FOUND when no folder is at `sessions`.
  */
-export async function projectStatistics(cwd: string, sessions?: string): Promise<string> {
+export async function projectStatistics(cwd: string, sessions?: string, prices = pricesFile()): Promise<string> {
 	const root = limenRoot(cwd);
-	const coordinator = sessions === undefined ? undefined : readCoordinator(sessions);
-	const { jobs, skipped } = await readProjectJobs(root);
+	const list = readPriceList(prices);
+	const coordinator = sessions === undefined ? undefined : readCoordinator(sessions, list);
+	const { jobs, skipped } = await readProjectJobs(root, list);
 	const records = jobs.map((job) => job.record);
 	const lands = landsOf(records);
 	const times = lands.flatMap((land) => leadTimeOf(land) ?? []);
@@ -144,14 +180,15 @@ export async function projectStatistics(cwd: string, sessions?: string): Promise
 		skipped.outsideSessions = lands.length - landsWithin(lands, coordinator.span);
 		skipped.sessionLines = coordinator.unread;
 	}
-	const usages = new Map(jobs.map((job) => [job.record.id, job.usage]));
+	const byId = new Map(jobs.map((job) => [job.record.id, job]));
+	const unpriced = sumCosts([...jobs.map((job) => job.cost), ...(coordinator ? [coordinator.cost] : [])]);
 	return [
 		heading(records),
 		...table(rowsOf(jobs)),
-		...landLines(lands, usages),
+		...landLines(lands, byId),
 		...coordinatorLines(coordinator, lands),
 		failedLine(records),
-		...notReadLine(skipped),
+		...notReadLine(skipped, unpriced),
 	].join("\n");
 }
 
@@ -160,9 +197,12 @@ export async function projectStatistics(cwd: string, sessions?: string): Promise
  * of the archive that never ran (`everRan`: no record, or a `starting` one) is no job: the daily prune moved it there
  * from a start that never ran, where before R-101 it deleted it, so the counts skip it, as the claim lookup does
  * (src/integrations/github-review.ts), and stay what they were before that start (R-101 review round 2, G2). A folder
- * of `.limen/jobs/` counts as it is, since a start may still be there.
+ * of `.limen/jobs/` counts as it is, since a start may still be there. Each job's cost is at the rates of `prices`.
  */
-async function readProjectJobs(root: string): Promise<{ readonly jobs: readonly Job[]; readonly skipped: Skipped }> {
+async function readProjectJobs(
+	root: string,
+	prices: PriceList,
+): Promise<{ readonly jobs: readonly Job[]; readonly skipped: Skipped }> {
 	const jobsRoot = join(root, ".limen", "jobs");
 	const folders = [
 		...(await jobFolders(jobsRoot)).map((id) => ({ id, jobDir: join(jobsRoot, id), archived: false })),
@@ -181,7 +221,7 @@ async function readProjectJobs(root: string): Promise<{ readonly jobs: readonly 
 	};
 	const jobs: Job[] = [];
 	for (const { id, jobDir, archived } of folders) {
-		const job = await readJob(jobDir);
+		const job = await readJob(jobDir, prices);
 		if (archived && job !== "damaged" && !everRan(job?.record.state)) {
 			continue;
 		}
@@ -200,16 +240,16 @@ async function readProjectJobs(root: string): Promise<{ readonly jobs: readonly 
 }
 
 /**
- * The record of the folder `jobDir` with the usage of its transcripts: undefined when the folder holds no record, and
- * "damaged" when its record does not parse.
+ * The record of the folder `jobDir` with the usage of its transcripts and its cost at the rates of `prices`: undefined
+ * when the folder holds no record, and "damaged" when its record does not parse.
  */
-async function readJob(jobDir: string): Promise<Job | "damaged" | undefined> {
+async function readJob(jobDir: string, prices: PriceList): Promise<Job | "damaged" | undefined> {
 	const record = await readRecord(jobDir).catch(unparsed);
 	if (record === undefined || record === "damaged") {
 		return record;
 	}
-	const { usage, unread } = readSessionUsage(jobDir, record.startedAt);
-	return { record, usage, unread: unread.length };
+	const { entries, unread } = readOwnEntries(jobDir, record.startedAt);
+	return { record, usage: usageOf(entries), cost: costOfEntries(entries, prices), unread: unread.length };
 }
 /** A record the read refused (BAD_DATA) does not parse; any other failure goes on (T-01). */
 function unparsed(error: unknown): "damaged" {
@@ -363,10 +403,10 @@ function landsWithin(lands: readonly Land[], span: Span | undefined): number {
 
 /**
  * The coordinator's session files directly in the folder `dir` (D-098 (3)), each line through the one transcript
- * reader, every entry of a file counted, those of an abandoned branch of Pi's tree too, since their tokens were spent.
- * SESSIONS_NOT_FOUND when no folder is there.
+ * reader, every entry of a file counted, those of an abandoned branch of Pi's tree too, since their tokens were spent,
+ * and priced at the rates of `prices`. SESSIONS_NOT_FOUND when no folder is there.
  */
-function readCoordinator(dir: string): Coordinator {
+function readCoordinator(dir: string, prices: PriceList): Coordinator {
 	const names = sessionFiles(dir);
 	if (names === undefined) {
 		throw usageError(
@@ -388,7 +428,8 @@ function readCoordinator(dir: string): Coordinator {
 			afterLands.push(write);
 		}
 	}
-	return { sessions: names.length, usage: usageOf(entries), span: spanOf(entries), afterLands, unread };
+	const cost = costOfEntries(entries, prices);
+	return { sessions: names.length, usage: usageOf(entries), cost, span: spanOf(entries), afterLands, unread };
 }
 /** The first and the last time of the entries that carry a usage, the ones the count takes; undefined for none. */
 function spanOf(entries: readonly SessionEntry[]): Span | undefined {
@@ -433,7 +474,7 @@ function runsLand(command: string): boolean {
 /** The rows of the jobs, one per route and role, sorted by route, then role. */
 function rowsOf(jobs: readonly Job[]): Row[] {
 	const rows = new Map<string, Row>();
-	for (const { record, usage } of jobs) {
+	for (const { record, usage, cost } of jobs) {
 		const route = routeText(record.route);
 		const role = named(record.role);
 		const key = `${route}\n${role}`;
@@ -447,11 +488,13 @@ function rowsOf(jobs: readonly Job[]): Row[] {
 		row.cacheWrite += usage?.cacheWrite ?? 0;
 		row.cacheRead += usage?.cacheRead ?? 0;
 		row.output += usage?.output ?? 0;
+		row.cost = sumCosts([row.cost, cost]);
 	}
 	return [...rows.values()].sort((a, b) => order(a.route, b.route) || order(a.role, b.role));
 }
 function emptyRow(route: string, role: string): Row {
-	return { route, role, jobs: 0, done: 0, failed: 0, runMs: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+	const tokens = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+	return { route, role, jobs: 0, done: 0, failed: 0, runMs: 0, ...tokens, cost: sumCosts([]) };
 }
 /** The order of two texts by their code units, the same in every locale. */
 function order(a: string, b: string): number {
@@ -492,6 +535,7 @@ function table(rows: readonly Row[]): string[] {
 			tokenText(row.cacheWrite),
 			tokenText(row.cacheRead),
 			tokenText(row.output),
+			costText(row.cost),
 		]),
 	];
 	const widths = HEADERS.map((_, column) => Math.max(...lines.map((line) => line[column]?.length ?? 0)));
@@ -529,10 +573,10 @@ function unitText(tokens: number, size: number, unit: string): string {
 /**
  * The two lines of the lands (D-098 (4), variant A): their number and the days of the first and the last, then per
  * land, the total over the lands divided by their number, the jobs and the tokens by class of their jobs' own
- * transcripts (M-07), the coordinator's not added (D-098 (5) (e)); then the median of each lead time part over the
- * lands that have it (M-06). One line `Lands: none` when there is no land.
+ * transcripts (M-07) and their cost, the coordinator's not added (D-098 (5) (e)); then the median of each lead time
+ * part over the lands that have it (M-06). One line `Lands: none` when there is no land.
  */
-function landLines(lands: readonly Land[], usages: ReadonlyMap<string, SessionUsage | undefined>): string[] {
+function landLines(lands: readonly Land[], byId: ReadonlyMap<string, Job>): string[] {
 	if (lands.length === 0) {
 		return ["Lands: none"];
 	}
@@ -540,12 +584,13 @@ function landLines(lands: readonly Land[], usages: ReadonlyMap<string, SessionUs
 	const jobs = lands.flatMap((land) => land.jobs);
 	const total = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
 	for (const job of jobs) {
-		const usage = usages.get(job.id);
+		const usage = byId.get(job.id)?.usage;
 		total.input += usage?.input ?? 0;
 		total.cacheWrite += usage?.cacheWrite ?? 0;
 		total.cacheRead += usage?.cacheRead ?? 0;
 		total.output += usage?.output ?? 0;
 	}
+	const cost = sumCosts(jobs.flatMap((job) => byId.get(job.id)?.cost ?? []));
 	const per = (tokens: number) => tokenText(Math.round(tokens / lands.length));
 	const times = lands.flatMap((land) => leadTimeOf(land) ?? []);
 	const part = (pick: (time: LeadTime) => number | undefined) =>
@@ -553,7 +598,7 @@ function landLines(lands: readonly Land[], usages: ReadonlyMap<string, SessionUs
 	return [
 		`Lands (${lands.length}, ${days[0]} to ${days.at(-1)}), per land: jobs ${tenthsText(jobs.length, lands.length)}` +
 			` · input ${per(total.input)} · cache write ${per(total.cacheWrite)} · cache read ${per(total.cacheRead)}` +
-			` · output ${per(total.output)}`,
+			` · output ${per(total.output)} · cost ${costText({ ...cost, dollars: cost.dollars / lands.length })}`,
 		`Lead time per land (median): ${part((time) => time.total)} · queue ${part((time) => time.queue)}` +
 			` · job runs ${part((time) => time.runs)} · review ${part((time) => time.review)}`,
 	];
@@ -561,21 +606,22 @@ function landLines(lands: readonly Land[], usages: ReadonlyMap<string, SessionUs
 
 /**
  * The two lines of the coordinator's sessions, only with `--sessions` (D-098 (3), (4)): their number, their turns and
- * the days of their span, with their tokens by class; then the cache read per turn, per land whose time lies within
- * the span (M-03, D-098 (2)), and the median and the largest cache write of the turn after a land (M-04).
+ * the days of their span, with their tokens by class and their cost; then the cache read per turn, per land whose
+ * time lies within the span (M-03, D-098 (2)), and the median and the largest cache write of the turn after a land
+ * (M-04).
  */
 function coordinatorLines(coordinator: Coordinator | undefined, lands: readonly Land[]): string[] {
 	if (coordinator === undefined) {
 		return [];
 	}
-	const { sessions, usage, span, afterLands } = coordinator;
+	const { sessions, usage, cost, span, afterLands } = coordinator;
 	const turns = usage?.turns ?? 0;
 	const read = usage?.cacheRead ?? 0;
 	const within = landsWithin(lands, span);
 	const days = span === undefined ? "" : `, ${dayOf(span.first)} to ${dayOf(span.last)}`;
 	const tokens =
 		`input ${tokenText(usage?.input ?? 0)} · cache write ${tokenText(usage?.cacheWrite ?? 0)}` +
-		` · cache read ${tokenText(read)} · output ${tokenText(usage?.output ?? 0)}`;
+		` · cache read ${tokenText(read)} · output ${tokenText(usage?.output ?? 0)} · cost ${costText(cost)}`;
 	const perTurn = turns ? tokenText(Math.round(read / turns)) : NONE;
 	const perLand = within ? tokenText(Math.round(read / within)) : NONE;
 	return [
@@ -637,10 +683,11 @@ function failedLine(records: readonly JobRecord[]): string {
  * not parse with `limen status --all`, which lists both; the lines of a job's transcripts that do not parse, with the
  * job; the run times its transitions do not give; the lead time of the lands by `limen ticket done`, then of the
  * other lands each part of the lead time whose median leaves them out; with `--sessions`, the lands outside the
- * coordinator sessions' span and the lines of those sessions that do not parse (D-098 (4)). No line when nothing was
- * left out.
+ * coordinator sessions' span and the lines of those sessions that do not parse (D-098 (4)); then the cost of the
+ * entries of `unpriced`, the jobs' and the coordinator's, that the price file cannot price, by reason, which makes
+ * each sum they belong to `unknown` (R-129). No line when nothing was left out.
  */
-function notReadLine(skipped: Skipped): string[] {
+function notReadLine(skipped: Skipped, unpriced: Cost): string[] {
 	const { unmigrated, noRecord, damaged, transcripts, runTimes } = skipped;
 	const { noLeadTime, unknownParts, outsideSessions, sessionLines } = skipped;
 	const parts = [
@@ -657,6 +704,7 @@ function notReadLine(skipped: Skipped): string[] {
 		),
 		outsideSessions ? `${counted(outsideSessions, "land")} outside the coordinator sessions' span` : "",
 		sessionLines ? `${counted(sessionLines, "line")} of the coordinator sessions` : "",
+		...unpricedText(unpriced).map((entries) => `the cost of ${entries}`),
 	].filter(Boolean);
 	return parts.length ? [`Not read: ${parts.join(" · ")}`] : [];
 }

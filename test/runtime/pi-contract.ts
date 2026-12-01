@@ -5,7 +5,10 @@
 // under which a type from an unresolved package becomes `any` and passes every assignment; the contract therefore also
 // proves that each type it compares checks something. A field of a union, such as Pi 1.5.1's tool_call payload, whose
 // built-in members take their input from typebox, checks something when one member declares it with a type that is
-// neither `any` nor `never`; the assignments still compare every member with the adapter (R-047 Decision 11).
+// neither `any` nor `never`; the assignments still compare every member with the adapter (R-047 Decision 11). A
+// catalog model's cost is typed through @earendil-works/pi-schema, which the vendor copy does not hold either, so there
+// it is `any`: the contract requires the field, and checks its fields wherever its type resolves (R-129), while the
+// adapter's guard `piModels` checks them at run time.
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -22,7 +25,7 @@ const TYPE_ROOTS = fileURLToPath(new URL("../../node_modules/@types", import.met
 
 /** The contract file. Its diagnostics name the line, so each check is one statement. */
 const CONTRACT = `import type { ExtensionAPI, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import type { PiApi, PiContext, PiContextEntry, PiEvents, PiMessage, PiMessagePart, PiToolResultPatch } from "ADAPTER";
+import type { PiApi, PiContext, PiContextEntry, PiCostTier, PiEvents, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiToolResultPatch } from "ADAPTER";
 
 declare const unrelated: unique symbol;
 /** True when T checks nothing: any (also a type whose package did not resolve) or never. */
@@ -62,11 +65,18 @@ declare const customEntry: Extract<
 	{ type: "custom_message" }
 >;
 declare const patch: PiToolResultPatch;
+/** The context's model registry, and a model of the catalog it gives (R-129). */
+type Registry = Field<ExtensionContext, "modelRegistry">;
+type CatalogModel = Element<ReturnType<Field<Registry, "getAll">>>;
+/** A model's cost, and a tier of it; \`any\` where the schema package that types them is missing. */
+type Cost = Field<CatalogModel, "cost">;
+type Tier = Element<Exclude<Field<Cost, "tiers">, undefined>>;
 
 // Each type the contract compares checks something: Pi's API and context, each event the adapter reads, each field
 // of them that the adapter declares, the fields of a message and of its parts (D-146 (1): the bridge view reads a tool
 // call's id and name), those of a custom message entry, and those of a tool_result handler's result (R-043: Pi drops a
-// result's structured content that a handler does not return).
+// result's structured content that a handler does not return). Of the model registry, its getAll and a model's
+// provider and id; a model's cost is required, and its fields and those of its tiers are checked where it resolves.
 export const piTypes: None<(Vacuous<ExtensionAPI> extends true ? "ExtensionAPI" : never) | (Vacuous<ExtensionContext> extends true ? "ExtensionContext" : never)> = "none";
 export const apiMembers: None<Unchecked<PiApi, ExtensionAPI, "ExtensionAPI.">> = "none";
 export const contextFields: None<Unchecked<PiContext, ExtensionContext, "ExtensionContext.">> = "none";
@@ -76,6 +86,11 @@ export const messageFields: None<Unchecked<PiMessage, typeof message, "message."
 export const partFields: None<Unchecked<PiMessagePart, typeof part, "message.content.">> = "none";
 export const entryFields: None<Unchecked<PiContextEntry, typeof customEntry, "custom_message.">> = "none";
 export const patchFields: None<Unchecked<PiToolResultPatch, ToolResultEventResult, "ToolResultEventResult.">> = "none";
+export const registryFields: None<Unchecked<PiModelRegistry, Registry, "modelRegistry.">> = "none";
+export const modelFields: None<Unchecked<Omit<PiModel, "cost">, CatalogModel, "model.">> = "none";
+export const modelCost: None<"cost" extends keyof CatalogModel ? never : "model.cost"> = "none";
+export const costFields: None<Vacuous<Cost> extends true ? never : Unchecked<PiModelCost, Cost, "model.cost.">> = "none";
+export const tierFields: None<Vacuous<Cost> extends true ? never : Unchecked<PiCostTier, Tier, "model.cost.tiers.">> = "none";
 
 // Pi's own values fit the adapter's declarations, and the result a hook returns fits Pi's.
 export const apiFits: PiApi = api;

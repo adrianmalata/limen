@@ -119,3 +119,20 @@ taste):
 2. Every cache write counts as 1 h, as today's status line counts it, since the session files carry no split; the
    assumption is named in the docs.
 3. A cost is computed per assistant entry, so a tier applies to the call that crossed it, as pi-ai prices it.
+4. Settled by the session under D-183 (D-186's test: answered by the plan, nothing of Adrian's; 2026-12-01, by day,
+   `limen-rebuild-63`), on the implementer's `BLOCKED` (a test outside the change failed once in a direct run): not a
+   finding of D-029. The plan's correction of R-007's case records that "a test run outside `gate.mjs` on this laptop is
+   not evidence of a failure"; this test's fixture sits below `os.tmpdir()`, which outside the gate is `/tmp` (1777),
+   a parent that `checkPollerState` refuses by design, so it fails there every time, and the gate and
+   `fails-before.mjs` give the tests the private `TMPDIR` of `gate-env.mjs` for that reason. The main session's gate
+   run (protocol step 4) decides; R-129 goes on. Rejected: (2) a fix ticket for a test that passes in the gate's
+   environment; (3) holding R-129 for a reproduction the plan already explains.
+5. Review round 1 (2026-12-01, `review.md` → Round 1; settled by the session under D-183, D-186): fixes F1–F3.
+   F1 (note 5, z. 16): a model id read from a session file, which a job can write, is shown through `shownField`
+   (`src/boundary.ts`) wherever this ticket prints it (`limen stats`' Not read line, `limen show`'s `unpriced` line)
+   and on `limen show`'s `model` line, which prints the same field; a test gives a session whose model id holds a
+   newline and checks each line keeps it on one line, escaped; it fails before the fix. F2 (note 3, T-29 (3)): the
+   `piModels` test of `test/runtime/pi-api.test.ts` becomes one test per refusal (a tier without its threshold, a
+   model with no provider, a list that is not an array), and the `costOfEntries` test of
+   `test/project/model-prices.test.ts` one test per reason (no rates for the model, no model named). F3 (T-18): the
+   comment of `test/cli/show.test.ts`'s `prices` helper says "project", not "plant".

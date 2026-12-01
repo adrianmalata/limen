@@ -193,6 +193,9 @@ const context = {
 		// Pi's `ReadonlySessionManager.buildContextEntries` (`core/session-manager.d.ts:323`), of the session open now.
 		buildContextEntries: () => session.buildContextEntries(),
 	},
+	// Pi's model registry (`core/model-registry.d.ts:27`), whose catalog the communication hook prices from (R-129).
+	// The fake's turns name the route `fake/fake` or the one of its flags, which no catalog prices, so it holds none.
+	modelRegistry: { getAll: () => [] },
 };
 
 // Pi's run state (`core/agent-session.js`): a run reserved or active makes the session busy, as `isStreaming` does;
