@@ -309,7 +309,10 @@ dzielony na R-055 (publikacja według reguły pokrycia, kopia, alert), R-134 (`h
 jako akcja kanału właściciela, merge przez sweep); trailer `Limen-Command:` jako dowód pokrycia; do R-065 commity
 ticketów pokryte tymczasowo; ostatni ręczny push przed 5.1; D-183: do Adriana trafia tylko pytanie zmieniające to, co
 on widzi, płaci, utrzymuje lub robi, gwarancję albo ryzyko, albo to, co etap mu daje; resztę sesja rozstrzyga sama.
-Przekazanie do `limen-rebuild-62`. -->
+Przekazanie do `limen-rebuild-62`. `limen-rebuild-62`: `ticket.md` R-055 (publikacja `main` przez kanał
+właściciela, reguła pokrycia z polem `from` markera, kopia przez indeks Gita, alerty), R-134 (`hold`, `replay`, wake
+projektu), R-135 (`land-owner`) i nowego R-136 (słowo „publish” tylko dla kanału właściciela) gotowe; D-184 rozstrzygnięte
+przez sesję pod D-183; Adrian kwestionuje kryterium D-183, propozycja testu przewidywalności czeka na jego odpowiedź. -->
 
 
 
@@ -2264,6 +2267,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   does not block a ticket. This replaces "splits are Adrian's" (D-094, D-174, D-178 (1), D-179 (1), D-181 (1)) and
   the rebuild prompt's "the ticket needs a departure from the plan" for every departure that changes neither (a), (b)
   nor (c). Check: the next questions; the project memory note on the question threshold.
+- 2026-12-01 D-184 (settled by the session under D-183, `limen-rebuild-62`, while writing the `ticket.md` files of
+  R-055, R-134 and R-135 from `evidence/inventories/R-055.md`; Adrian may overturn any): (1) the land marker gains
+  `from`, the HEAD before the merge, and a land covers the commits reachable from its `sha` and not from its `from`:
+  covering from the record's `base`, as the inventory proposed, would let a hand commit made on `main` after a job's
+  base ride on its land unjudged; land's and `ticket done`'s closing commits carry the trailer of D-182 (2).
+  (2) R-055 depends on R-050, so the copy's `<id>` is R-050's function (T-25 (1)). (3) The T-18 renames leave R-055
+  for a new R-136 (S, `delegated`, `night`, no dependency): a job folder is created (`createJob`, `.creating-`), a
+  group finding is shared (`limen group share`, the old form exit 2). (4) R-134 builds a project's wake (one that
+  belongs to a project, not a job, delivered as R-051's `limen-wake`), so it is L, and R-122 depends on R-134 to
+  reuse it; `replay` moves `main`, so it is coordinator-only through R-131's function and R-134 depends on R-131.
+  (5) The copy is written with Git's index tools, never `git archive`, which honours `export-ignore` from the
+  published tree. Check: `## Tickets` rows R-055, R-122, R-134, R-135 and R-136 and their notes; `## Stages`
+  (stage 5: 34 tickets, 8 / 21 / 5); the `ticket.md` files' `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -2505,7 +2521,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 33: 7 / 22 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
+| 5 | a0.5.0 | 34: 8 / 21 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2726,15 +2742,16 @@ Columns:
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | ready |
-| R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | planned |
-| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182 | R-055, R-051 | M | delegated | night | yes | systemd | 5.15 | planned |
-| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | planned |
+| R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | ready (D-182, D-184) |
+| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | ready (D-182, D-184) |
+| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
+| R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | ready |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | ready |
-| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
+| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | ready (D-178) |
@@ -3148,22 +3165,26 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   --owner` (§2, A-006 (3)) and T-10's refusal of an owner file too large to publish; since it brings the owner
   channel's "publication", a job record's `publishJob` (`src/job/publication.ts`) takes another word (T-18).
 - R-055 (D-182; `evidence/inventories/R-055.md` → open points 6–10, 12–14, 16–21): the commits a land covers (from
-  `landed.sha` back to the record's `base`, plus `land.closed.sha`; the archive read too, since retire moves records);
+  `landed.sha` back to the marker's `from`, the HEAD before the merge, D-184 (1); closing commits by their
+  `Limen-Command:` trailer; the archive read too, since retire moves records);
   the owner channel reads the agents' repository and records across accounts with grants like the alerts', its project
   list from a root-owned seat file; `uncovered-commit` through the alerts' one sender; the copy as a link renamed over a
   new tree (POSIX `rename` does not replace a non-empty folder), naming its SHA, its path constant in one module R-133
   reads; the temporary rule of D-182 (1) marked until R-065; the forced command's actions named so R-135 and R-069 add
   theirs, an unknown action exit 2; `seat/deploy.ts` re-renders its units at each tag (D-085); the `.publishing-`
-  prefix on disk read in both forms until a migration.
+  prefix on disk read in both forms until a migration (R-136, D-184 (3)).
 - R-134 (D-182 (5); T-22 (1), (2); the inventory's open points 10, 11, 15): the hold record beside the copy, where the
   agents' account reads it; the sweep's steps when no job runs (publish up to the parent of the first uncovered
   commit, the rest onto `limen/held/<sha>`, `git reset --keep`, a wake with R-051's computed header); `limen replay
   <branch>` on the agents' account, irreversible (T-28 (3)), its coverage by patch-id; `limen status` lists held
-  branches.
+  branches; a project's wake, which R-122 reuses, and `replay` coordinator-only through R-131's function (D-184 (4)).
 - R-135 (D-182 (3), (5); T-10; the inventory's open points 3 and 13): the forced command's `land-owner <project>
   <sha>` action, its record beside the copy, the sweep's merge of exactly that commit when it changes owner files
   alone, its coverage; T-10's size refusal at the action, the limit the context message's 1,000 lines until R-063's
   registry.
+- R-122 (D-184 (4)): its wake for a failed check run is R-134's project wake.
+- R-136 (D-184 (3); T-18): a job folder is created (`createJob`, `.creating-`, prune reading both prefixes) and a group
+  finding is shared (`limen group share`, the old form exit 2); a scan keeps `publish` to the owner channel's modules.
 - R-065 (D-182 (1)): `ticket commit` ends the temporary coverage of hand commits in ticket folders and `spec/build.md`,
   and brings T-22 (3)'s hook on `main` with a seat check (moved from step 5.15).
 - R-068 (D-183): which questions reach Adrian follows D-183's threshold; `limen ask`'s kinds are measured against it.
@@ -3625,6 +3646,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   separate key of Adrian's, kept on his own machines with no agent forwarding, and only with a forced command; move
   the GitHub write token to it; give the agents' account a read-only token (R-055). Right before the token moves,
   Adrian pushes each project's `main` by hand one last time, and the owner channel's state starts there (D-182 (4)).
+  Then root writes the token file `/etc/limen/owner-token` (mode 0600) and, per project, `/etc/limen/owner/<project>.checkout`
+  and `<project>.remote`, runs `node /opt/limen/seat/owner-channel.ts install --account <name>`, and gives the account's
+  key the forced command `/usr/bin/node /opt/limen/seat/owner-channel.ts command` (R-055).
 - **5.2** Where a project has the ruleset of 3.11 (none of `synchronizer` and `ledger`, D-110), extend it: push only
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
@@ -8925,3 +8949,24 @@ adrian-rebuild/tools/handover.mjs start 62` and ends its turn. Adrian is at the 
 4. The gate takes 426–435 s against the session's 600 s tool limit (D-176); a second cut is Q-131's option 3.
 5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-63`.
+
+`limen-rebuild-62` (2026-12-01, from about 13:47, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-61` and `handover:
+stopped claude 2838788 (claude --remote-control Limen rebuild 61 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`aadc166`, the tree clean.
+- `ticket.md` of R-055, R-134, R-135 and a new R-136 (this commit), from `evidence/inventories/R-055.md`, D-181 and
+  D-182, the code facts checked at `aadc166`; R-055, R-134 and R-135 `ready (D-182)` behind their dependencies, R-136
+  `ready`. Settled by the session under D-183 and recorded as D-184: the land marker's `from` (a land covers `sha` back
+  to `from`, not to `base`, which would let a hand commit ride on a land), R-055 after R-050 (the copy's `<id>`), the
+  T-18 renames split into R-136, R-134 L with a project's wake (R-122 now after R-134) and `replay` coordinator-only
+  (R-134 after R-131), the copy written with Git's index tools (no `export-ignore`). Step 5.1 names the install call
+  and the forced command.
+- Adrian (about 13:55) does not accept D-183's distinction (Q-135 and Q-136 against "the rest carry out a decision") as
+  the essence of which questions should reach him. The session's proposal, put to him in D-163's form and not yet
+  answered: a question reaches him only when its answer turns on what only he knows or values and no source settles,
+  so the session cannot predict it (his answers differed from the recommendation only at Q-135 and Q-136); option 1
+  replaces D-183's (a)–(c) with this test, option 2 keeps (a)–(c) as hints. Until he answers, D-183 holds.
+- Next by day: Adrian's answer on D-183 (a new D-NNN, the memory note on the question threshold); then R-058's and
+  R-122's `ticket.md`, then R-133's inventory (at effort `high`, D-177) and `ticket.md`. The night by D-173 at the latest
+  at 03:30; its queue by protocol step 1: R-126, R-127, R-128, R-049, R-054, R-129, then R-050, R-125, R-130, R-131,
+  R-132, R-053, R-051, R-052, R-055, R-060, R-134, R-135, R-136 as their dependencies end.
