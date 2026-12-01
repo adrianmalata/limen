@@ -992,8 +992,9 @@ test("--install writes the sweep's and the usage poll's units, verifies the four
 	assert.deepEqual(
 		{ installed: installed(p), calls: manager.calls() },
 		{
-			installed: [...sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? ""), ...usageUnits(PACKAGE_ROOT)].map((unit) =>
-				renderUnit(unit),
+			// The plant's environment holds no proxy name, so the services carry none (R-056).
+			installed: [...sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "", []), ...usageUnits(PACKAGE_ROOT, [])].map(
+				(unit) => renderUnit(unit),
 			),
 			calls: [`systemd-analyze --user verify ${paths.join(" ")}`, "systemctl --user daemon-reload", ...ENABLES],
 		},
@@ -1024,7 +1025,7 @@ test("--install run again writes and verifies nothing, and reloads the user mana
 test("--install on a seat that holds only the sweep's units adds the usage poll's, keeps the sweep's and enables both timers", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
-	const sweepOnly = sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "");
+	const sweepOnly = sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "", []);
 	mkdirSync(unitFolder(p), { recursive: true });
 	for (const unit of sweepOnly) {
 		writeFileSync(join(unitFolder(p), unit.file), renderUnit(unit));
@@ -1032,7 +1033,7 @@ test("--install on a seat that holds only the sweep's units adds the usage poll'
 	const run = sweep(p, ["--install"], { env: manager.env });
 	assert.deepEqual(
 		[run.status, installed(p), manager.calls().slice(-2)],
-		[0, [...sweepOnly, ...usageUnits(PACKAGE_ROOT)].map((unit) => renderUnit(unit)), ENABLES],
+		[0, [...sweepOnly, ...usageUnits(PACKAGE_ROOT, [])].map((unit) => renderUnit(unit)), ENABLES],
 		run.stderr,
 	);
 });
@@ -1057,6 +1058,27 @@ test("--install writes the PATH it runs with into the service, and an install fr
 			said: outputText(again).includes(`${NAMED} written in ${unitFolder(p)} and verified; reloaded\n`),
 		},
 		{ first: [`Environment="PATH=${path}"`], rewritten: [`Environment="PATH=${other}"`], kept: true, said: true },
+	);
+});
+
+// D-175, R-056: once the egress rule is in place the agents' account reaches the network only through the proxy its
+// profile names, so the install copies those names from the shell it runs in, as it copies the PATH.
+test("--install writes each proxy name of the shell it runs from into both services, and an install without them writes none", async (t) => {
+	const p = await fresh(t);
+	const manager = userManager(p);
+	const proxy = { HTTPS_PROXY: "http://127.0.0.1:3128", NO_PROXY: "127.0.0.1,localhost", NODE_USE_ENV_PROXY: "1" };
+	const environment = (text: string | undefined) =>
+		(text ?? "").split("\n").filter((line) => line.startsWith("Environment=") && !line.includes('"PATH='));
+	const run = sweep(p, ["--install"], { env: { ...manager.env, ...proxy } });
+	assert.equal(run.status, 0, run.stderr);
+	const [service, , usage] = installed(p);
+	const lines = Object.entries(proxy).map(([name, value]) => `Environment="${name}=${value}"`);
+	const without = sweep(p, ["--install"], { env: manager.env });
+	assert.equal(without.status, 0, without.stderr);
+	const [plainService, , plainUsage] = installed(p);
+	assert.deepEqual(
+		[environment(service), environment(usage), environment(plainService), environment(plainUsage)],
+		[lines, lines, [], []],
 	);
 });
 
@@ -1130,7 +1152,7 @@ test("--uninstall on a seat that holds only the sweep's units removes them, and 
 	const p = await fresh(t);
 	const manager = userManager(p);
 	mkdirSync(unitFolder(p), { recursive: true });
-	for (const unit of sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "")) {
+	for (const unit of sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "", [])) {
 		writeFileSync(join(unitFolder(p), unit.file), renderUnit(unit));
 	}
 	const run = sweep(p, ["--uninstall"], { env: manager.env });

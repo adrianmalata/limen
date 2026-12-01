@@ -274,3 +274,5 @@ Review round 2 (2026-12-01, night; `review.md` → Round 2), the last round of f
     For a fresh `rebuild-implementer`: F6's comment names the exceptions without a `LIMEN_` token that the T-03 scan
     reads as a name (for instance "the six registered GitHub exceptions", or the one registered name
     `LIMEN_GITHUB_STATE_DIR` in full); `node --test test/config.test.ts` joins the runs of its scope.
+
+Confirmed by Adrian on 2026-12-01 (D-176): the night's defaults of Decision 11 (b) and (c) stand.

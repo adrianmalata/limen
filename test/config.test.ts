@@ -519,6 +519,38 @@ test("D-005: a job's environment holds CLAUDE_BRIDGE_ISOLATED=1 exactly when its
 	assert.deepEqual([isolated(true), isolated(false)], ["1", undefined]);
 });
 
+/** The proxy names of the agents' profile (R-056), with the egress proxy's values, as seat step 5.16 sets them. */
+const PROXY = {
+	HTTPS_PROXY: "http://127.0.0.1:3128",
+	https_proxy: "http://127.0.0.1:3128",
+	HTTP_PROXY: "http://127.0.0.1:3128",
+	http_proxy: "http://127.0.0.1:3128",
+	NO_PROXY: "127.0.0.1,localhost,::1",
+	no_proxy: "127.0.0.1,localhost,::1",
+	NODE_USE_ENV_PROXY: "1",
+} as const;
+
+// D-175: the rule leaves the agents' account only loopback, so a job reaches its model and its registries only through
+// the proxy its spawner's profile names; the allow-list passes those names into the job and on to its engine.
+test("the seven proxy names pass from the spawner into a job's wrapper and its engine, in and out of test mode", () => {
+	const names = Object.keys(PROXY).sort();
+	const passed = (spawner: Readonly<Record<string, string>>) => {
+		const wrapper = wrapperEnvironment(PASSED, UNISOLATED, { ...spawner, ...PROXY });
+		const engine = engineEnvironment(wrapper.environment, { LIMEN_JOB: "1", LIMEN_JOB_ID: "job-a" });
+		return {
+			wrapper: Object.keys(wrapper.environment).filter((name) => Object.hasOwn(PROXY, name)),
+			engine: Object.fromEntries(Object.entries(engine).filter(([name]) => Object.hasOwn(PROXY, name))),
+			dropped: wrapper.dropped.filter((name) => Object.hasOwn(PROXY, name)),
+		};
+	};
+	const expected = { wrapper: names, engine: PROXY, dropped: [] };
+	const sorted = (seen: ReturnType<typeof passed>) => ({ ...seen, wrapper: [...seen.wrapper].sort() });
+	assert.deepEqual(
+		[sorted(passed(SPAWNER)), sorted(passed({ ...SPAWNER, LIMEN_TEST_MODE: "1" }))],
+		[expected, expected],
+	);
+});
+
 test("engineEnvironment drops every wrapper transport name and every Herdr name of its base, and keeps the rest", () => {
 	const wrapperNames = namesOf("transport").filter((name) => ENVIRONMENT[name].reader === "wrapper");
 	const base = {

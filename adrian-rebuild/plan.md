@@ -275,7 +275,12 @@ stanie, tożsamość repo z pinu roota, PR z forka tylko od autora z prawem zapi
 z poprawkami F1–F10, trzeci ticket pomiaru D-169; dwie domyślne decyzje nocy do potwierdzenia); R-059 zrobiony
 (timer użytkownika co 2 minuty zapisuje `usage.json`, wznowienie po limicie bierze z niego reset, gdy tekst błędu go
 nie podał; recenzja PASS w trzech rundach z poprawkami F1–F5, czwarty ticket pomiaru D-169; dwie domyślne decyzje
-nocy: nagłówek ≤ 100 znaków i odczyt sprzed zatrzymania nieużywany; T-04 wymienia dwie nowe sondy). -->
+nocy: nagłówek ≤ 100 znaków i odczyt sprzed zatrzymania nieużywany; T-04 wymienia dwie nowe sondy); R-056
+zaimplementowany w drzewie roboczym bez commitu, ale bramka dwa razy przerwana limitem 10 minut narzędzia przy
+spowolnionej maszynie (żaden test nie padł), więc `blocked` z pytaniem Q-131, a noc kończy się powodem failed-twice.
+Rano (`limen-rebuild-58`): D-176 (Q-131: bramka ponownie na spokojnej maszynie, 1804/1804; cztery domyślne decyzje
+nocy potwierdzone); R-056 zrobiony (recenzja PASS w dwóch rundach z poprawkami F1–F3: wspólny odczyt konta z passwd,
+NAT64, błąd serwera proxy bez zatrzymania); piąty ticket pomiaru D-169 zamknięty. -->
 
 
 
@@ -2057,6 +2062,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (only its configuration text testable here, regular-expression filters, its version outside the repository's
   checks, CVE-2023-49606); (3) Squid (a large program, mostly unused, only its configuration testable here). Check:
   `R-056-egress-allow-list/ticket.md`.
+- 2026-12-01 D-176 (Adrian: "zgodnie z rekomendacjami", at about 08:33, on the morning's five decisions): (1) Q-131
+  option 1: R-056's gate, cut twice in the night by the session's 600 s tool limit with no failed test, runs again by
+  day once no leftover process is found (the day session looked itself and found none): exit 0, 1804/1804, 435.2 s;
+  rejected: (2) a fresh implementer running the interrupted files one by one first (a cost for a hang nothing pointed
+  at), (3) the gate as a background task with a longer bound (a change of the protocol and of
+  `.claude/settings.local.json`, and a design for nights under D-026). The gate's margin is thin (383 s at R-059, 435
+  s now, against 600 s) and grows with every ticket's tests. (2) The night's defaults are confirmed: R-057 `ticket.md`
+  → Decision 11 (b) (every comment request on a fork's pull whose author cannot write is refused, `work` included)
+  and (c) (the codes `GITHUB_CLAIM_REFUSED`, class 1, and `GITHUB_STATE`, class 4); R-059 `ticket.md` → Decision 6
+  (the 99-character `Usage not read` header) and Decision 7 (a usage reading taken before the job stopped is not used).
+  (3) D-175's "reach only that proxy on loopback" was the main session's summary of B2c (Q-130 asked only which
+  proxy): R-056 accepts every packet through `lo`, and step 5.16 lists the seat's loopback listeners. Check:
+  `.night/questions.md` → Q-131; R-056 `ticket.md` → Decision 5.
 
 ### Gate 2 §2, copied
 
@@ -2517,7 +2535,7 @@ Columns:
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028 | R-050 | M | delegated | night | yes | pi | 5.14 | planned |
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
-| R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | ready |
+| R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
@@ -3378,7 +3396,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   domains Claude Code under the bridge needs (B2c; R-056). Root creates the proxy's system account and runs `node
   /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`; the agents' profile exports the proxy
   names for `http://127.0.0.1:3128` and that account runs `limen seat sweep --install` again from a new login shell;
-  the journal of `limen-egress.service` names each refused host, added by a commit (D-175).
+  the journal of `limen-egress.service` names each refused host, added by a commit (D-175). Two checks for gate 5.5
+  (R-056 `outcome.md` → Open points 4, 5): a lookup through systemd-resolved's own socket (`resolvectl query`) fails as
+  the agents' account, and no loopback listener of the seat (`ss -ltnp`) forwards outward.
 - **5.17** The GitHub module, only if it is connected: root's setup step pins each connected project's repo (D-170),
   and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057); the setup step is
   `seat/github-setup.ts`, its units call `node /opt/limen/seat/<tool>.ts`, and it grants the poller the read of each
@@ -8309,3 +8329,60 @@ Night run of 2026-12-01 (until 08:30; `night.mjs` run 1 started at 02:18:27, fro
   `check.mjs` runs); the main session ran both on the same tree (exit 0) and the review again: PASS with four notes, no
   change (two recorded as `outcome.md` → Open points 5 and 6). Reviewer cost: 41, 38, 28 and 48 tool calls; 296, 240,
   173 and 275 s; 147,025, 135,082, 134,312 and 182,385 tokens (`review.md`).
+- R-059 committed (`bd9c431`) and pushed.
+- R-056 `active` at `bd9c431` (07:25, before 08:30; protocol step 2): of its cited files five and their tests changed
+  since `cb5fee1`, by R-048 and R-059, moving places without changing what the facts say (noted in its `ticket.md` →
+  `## Decisions`); AC-9's `git grep` finds 1 line at `HEAD`, as expected.
+- R-056 `blocked`, Q-131: `rebuild-implementer` ended `DONE` (no `BLOCKED`; its scope's tests 290/290) and
+  `compare --git` exited 0 at about 08:00, but the main session's gate (protocol step 4) was cut twice by the Bash
+  tool's 600 s limit (exit 143; 08:00 and 08:11): "Interrupted while running", no test failed (run 1: 1402 passed when
+  cut; run 2: 1407 reported, 1375 passed, 0 failed), both stopped in the same four files R-056 does not touch, and
+  R-056's own new tests never started. The same tests ran 2–3 times slower than in R-059's gate (383 s at 07:12), so
+  the machine was slow (a leftover process is possible; the session cannot list processes). The same step failed
+  twice (z. 1), so the night ends with `failed-twice`. R-056's change stays in the working tree, uncommitted, with
+  this `plan.md` entry and its `ticket.md`'s note: a commit of the State alone would move `HEAD` and void `compare
+  --git` for R-056's implementer run. `outcome.md` is the implementer's draft (no main-session gate or
+  `fails-before.mjs` run in it yet); there is no `review.md`. After `compare --git` (exit 0, 08:00) the main session
+  edited reserved paths (this file, R-056's `ticket.md` summary), so it took a new `review-guard.mjs snapshot --git
+  --out node_modules/.rebuild-review/R-056.git` at the end (D-035); D-102 (4)'s `compare --git` by day runs against it.
+
+End of the night (about 08:25, the reason `failed-twice` in `.night/status.json`):
+- `done`: R-048 (`ef02c7b`), R-057 (`c21d4db`), R-059 (`bd9c431`), each committed and pushed. `blocked`: R-056 (Q-131),
+  its change uncommitted in the working tree; no other stage-5 ticket is `ready`.
+- For Adrian in the morning:
+  1. Q-131 (R-056's gate; recommended: option 1, Adrian ends any leftover `node` process, then the day session runs
+     the gate and protocol steps 4–7 of R-056 from the working tree; resume by D-102 (4): `compare --git` with
+     `node_modules/.rebuild-review/R-056.git` first).
+  2. Night defaults to confirm (D-054 (2)): R-057 `ticket.md` → Decision 11 (b) (every comment request on a fork's pull
+     whose author cannot write is refused, `work` included) and (c) (the codes `GITHUB_CLAIM_REFUSED`, `GITHUB_STATE`);
+     R-059 `ticket.md` → Decision 6 (the `Usage not read` header of 99 characters, T-10) and Decision 7 (a usage
+     reading taken before the job stopped is not used).
+  3. The main session's own call, not a night default: `taste.md` → T-04 got a dated line naming R-059's two 3 s probes
+     of user units, under D-107 (3) ("each bound named in T-04 by a dated line").
+  4. R-057's `BLOCKED` was the main session's own error (a path-and-line reference in this section that `check.mjs`
+     resolves at `rebuild-base`), fixed by rewriting the entry, with no question.
+  5. D-169's measurement: tickets 2–4 of 5 are R-048, R-057 and R-059 (all M; each `review.md` holds the rounds, notes
+     and the reviewer's tool calls, time and tokens); R-056 would be the fifth.
+  6. Permission refusals, none worked around: five of the main session's own read-only or form slips (two `grep … |
+     awk`, one `sed -n … | grep | sed -E`, one `cat /proc/loadavg`, outside the repository, and one `git push -q
+     origin adrian-rebuild`, after which the listed form ran), and one of R-057's F1–F5 implementer (an export of
+     `HEAD`'s code to a temporary folder; it reasoned from `git show`, which `fails-before.mjs` confirmed).
+  7. For gate 5.5: the deviations and open points of R-048, R-057 and R-059 (`outcome.md` of each); new notes for R-049,
+     R-060 and R-126 in `## Tickets`.
+- Next by day: Q-131's answer, then R-056 by protocol steps 4–7; the after-night list of "`limen-rebuild-58`"'s
+  handover act 5 (D-163's `Tools:` commit from `evidence/decision-form/ticket.md`, R-049's inventory and `ticket.md`).
+
+`limen-rebuild-58` after the night (2026-12-01, from 08:24; the runner's end woke it; context 28 %, five-hour window
+72 %, weekly 22 %): the night ended with `failed-twice`, R-048, R-057 and R-059 `done` and pushed, R-056 `blocked` on
+Q-131 with its change in the working tree.
+- Adrian: "zgodnie z rekomendacjami" on Q-131 and on the four night defaults → D-176. No leftover `node` process
+  (`pgrep -af node`); `compare --git` exit 0 (D-102 (4)); the main session's gate exit 0, 1804/1804 (435.2 s);
+  `fails-before.mjs` exit 0 (7 of 119 tests fail at `HEAD`). R-056 `active` again.
+- R-056 review round 1 at effort `high` (D-169, ticket 5 of 5): PASS with five notes, no blocking finding; notes 3–5 →
+  F1–F3 (`ticket.md` → Decision 6: one account-lookup module, NAT64 judged by its embedded IPv4, a run-time server
+  error logged and survived), for a fresh `rebuild-implementer`; notes 1 and 2 → step 5.16's two checks and
+  `outcome.md` → Open points 4 and 5. Reviewer cost: 25 tool calls, 221 s, 124,249 tokens.
+- R-056: a fresh `rebuild-implementer` made F1–F3 (`DONE`); `compare --git` exit 0; the main session's gate exit 0,
+  1810/1810 (426.5 s), `fails-before.mjs` exit 0 (8 tests fail at `HEAD`). Review round 2 (the last round of fixes):
+  PASS with three notes, no change (21 tool calls, 119 s, 113,848 tokens). R-056 `done` (delegated). D-169's
+  measurement has its fifth ticket: R-124, R-048, R-057, R-059 and R-056 (each `review.md`).

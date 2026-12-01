@@ -228,3 +228,5 @@ Review round 2 (2026-12-01, night; `review.md` → Round 2), the last round of f
    R-125, as `docs/jobs.md` does since F2. F5 (note 2): the test helper `usageFile(seat, reading)` of
    `test/runtime/resuming.test.ts`, which writes a reading, gets a name no other file uses, since
    `src/project/provider-usage.ts` exports `usageFile(folder)`, the path (T-18, T-25). `outcome.md` follows.
+
+Confirmed by Adrian on 2026-12-01 (D-176): the night's defaults of Decisions 6 and 7 stand.

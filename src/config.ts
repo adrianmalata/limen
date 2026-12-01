@@ -5,7 +5,8 @@
  * never a permission), `test` (a knob of the tests and of manual checks, read only in test mode, `LIMEN_TEST_MODE=1`),
  * or `exception` (a setting still read until the ticket named by `until` replaces it). A `removed` name is no longer
  * read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015). The
- * module also builds a job's environment from its allow-list, T1 of A-004 (R-087).
+ * module also builds a job's environment from its allow-list, T1 of A-004 (R-087), and names the proxy names of the
+ * agents' profile, which pass into a job and into the seat sweep's and usage poll's user units (R-056).
  */
 import { join } from "node:path";
 
@@ -312,11 +313,43 @@ type Passed = {
 };
 
 /**
+ * The proxy names of the agents' profile (D-175, R-056): the seat's rule leaves the agents' account only loopback, so
+ * each of its network users reaches the listed hosts only through the egress proxy these names point at. Pi and Claude
+ * Code read the first six, and Node's own `fetch`, which the usage poll uses, follows them only with the seventh.
+ */
+const PROXY_PASSES = {
+	HTTPS_PROXY: { reaches: "job", carries: "the egress proxy that a job's HTTPS requests tunnel through (D-175)" },
+	https_proxy: { reaches: "job", carries: "the same proxy, in the lower case that curl and git read" },
+	HTTP_PROXY: { reaches: "job", carries: "the egress proxy of a job's plain HTTP requests, which the proxy refuses" },
+	http_proxy: { reaches: "job", carries: "the same proxy, in the lower case that curl and git read" },
+	NO_PROXY: { reaches: "job", carries: "the hosts a job reaches without the proxy, loopback on the seat" },
+	no_proxy: { reaches: "job", carries: "the same hosts, in the lower case that curl and git read" },
+	NODE_USE_ENV_PROXY: { reaches: "job", carries: "1, so the fetch of a job's Node processes follows the proxy names" },
+} as const satisfies Readonly<Record<string, Passed>>;
+export type ProxyName = keyof typeof PROXY_PASSES;
+/** The proxy names in the order of the list, which the units write them in. */
+const PROXY_NAMES = Object.keys(PROXY_PASSES).filter((name): name is ProxyName => Object.hasOwn(PROXY_PASSES, name));
+/** The proxy names an environment holds, each with its value, in the list's order. */
+export type ProxyValues = readonly (readonly [ProxyName, string])[];
+
+/**
+ * The proxy names `environment` holds, each with its value, in the list's order: what the seat sweep's install writes
+ * into its user services from the installing shell, as it writes that shell's PATH (R-034 Decision 2, R-056).
+ */
+export function proxyValues(environment: NodeJS.ProcessEnv): ProxyValues {
+	return PROXY_NAMES.flatMap((name) => {
+		const value = environment[name];
+		return value === undefined ? [] : [[name, value] as const];
+	});
+}
+
+/**
  * T1 of A-004 (R-087): the allow-list of what a job's processes see of their spawner's environment, the one filter of
  * it, since the bridge forwards Pi's whole environment to Claude Code (E-4). A key ending in `*` stands for every name
  * with that prefix. Every other name of the spawner stays out: a token, `SSH_*`, `GIT_*`, `PI_*`, `SHELL`, `TERM`, and
  * of Limen's own names the spawner's transport values, `LIMEN_COORDINATOR` (A-061) and the poller's names. A job's
- * `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048).
+ * `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048). The proxy names pass, so a job reaches the network through
+ * the egress proxy its spawner's profile names (R-056).
  */
 export const JOB_PASSES = {
 	HOME: {
@@ -353,6 +386,7 @@ export const JOB_PASSES = {
 		carries: "the tests' global git configuration, in place of the account's",
 	},
 	GIT_CONFIG_NOSYSTEM: { reaches: "job", only: "test", carries: "1, so the tests' git reads no system configuration" },
+	...PROXY_PASSES,
 } as const satisfies Readonly<Record<string, Passed>>;
 
 /**

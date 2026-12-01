@@ -69,10 +69,12 @@ type GitRun = { readonly status: number | null; readonly stdout: string; readonl
 /**
  * The verifications at this commit, in order: the seat sweep's user units, rendered by the new checkout's code and
  * verified by `systemd-analyze verify` in a temporary folder, with no write in any home (R-032 (g),
- * seat/sweep-units.ts). R-056 adds the nftables check.
+ * seat/sweep-units.ts); then the egress rules of the agents' account, rendered by the new checkout's code into a
+ * temporary file and checked by `nft -c -f`, which loads nothing (D-010, seat/egress.ts).
  */
 export const VERIFICATIONS: readonly Verification[] = [
 	{ name: "sweep units", argv: [process.execPath, join("seat", "sweep-units.ts")], timeoutMs: 60_000 },
+	{ name: "egress rules", argv: [process.execPath, join("seat", "egress.ts"), "rules"], timeoutMs: 60_000 },
 ];
 /** The folder of the system manager's units, where `seat/alerts.ts install` put the alerts' units. */
 const SYSTEM_UNITS = "/etc/systemd/system";

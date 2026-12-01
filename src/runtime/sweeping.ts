@@ -16,6 +16,7 @@ import { userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite, atomicWriteSync, TEMPORARY_NAME } from "../atomic-write.ts";
+import { proxyValues } from "../config.ts";
 import { removeDeadRefusals } from "../integrations/coordinator-refusals.ts";
 import { closeLeftoverTabs, showSeatNotification } from "../integrations/herdr.ts";
 import { isTerminal } from "../job/job.ts";
@@ -81,7 +82,7 @@ export async function seatSweep(flags: SweepFlags, out: CommandText, again: stri
 			if (mode === "run") {
 				await sweepSeat(out);
 			} else if (mode === "install") {
-				printed(out, await installSweepUnits(PACKAGE_ROOT, installingPath()));
+				printed(out, await installSweepUnits(PACKAGE_ROOT, installingPath(), proxyValues(process.env)));
 			} else if (mode === "uninstall") {
 				printed(out, await uninstallSweepUnits());
 			} else {

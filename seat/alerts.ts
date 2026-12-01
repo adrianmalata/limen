@@ -25,6 +25,7 @@ import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import { type AccountEntry, accountEntry } from "./accounts.ts";
 import {
 	checkWatchFolder,
 	type MainEvent,
@@ -617,7 +618,7 @@ async function send(topic: string, line: string): Promise<string | undefined> {
 async function install(input: AlertsInput, account: string, said: string[]): Promise<void> {
 	refuseUnlessRoot(input, "install");
 	const passwd = await requiredText(input.passwd, `node ${SCRIPT} install --account ${account}`);
-	await requireOwnAccount(accountEntry(passwd, account, input.passwd), account);
+	await requireOwnAccount(alertsAccountEntry(passwd, account, input.passwd), account);
 	await requireTopicFile(input);
 	said.push(await checkWatchFolder(input.watchFolder, input.rootUid, INSTALL));
 	for (const { probe, need } of SEAT_TOOLS) {
@@ -652,7 +653,7 @@ async function install(input: AlertsInput, account: string, said: string[]): Pro
 async function refreshUnits(input: AlertsInput, account: string, said: string[]): Promise<void> {
 	refuseUnlessRoot(input, "units");
 	const again = `node ${SCRIPT} units --account ${account}`;
-	accountEntry(await requiredText(input.passwd, again), account, input.passwd);
+	alertsAccountEntry(await requiredText(input.passwd, again), account, input.passwd);
 	await watchFolder(input, again, said);
 	await placeUnits(input, account, said);
 }
@@ -676,37 +677,26 @@ function refuseUnlessRoot(input: AlertsInput, command: string): void {
 	}
 }
 
-/** The fields of the password file's line of `account` (name, password, uid, gid, comment, home, shell). */
-function accountEntry(passwd: string, account: string, path: string): readonly string[] {
-	const fields = passwd
-		.split("\n")
-		.map((line) => line.split(":"))
-		.find((each) => each[0] === account);
-	if (fields === undefined) {
-		throw new SeatFailure(
-			1,
-			`refused: the account ${account} does not exist (no line of ${path} names it)`,
-			`as root, create the alerts account, then: node ${SCRIPT} install --account ${account}`,
-		);
-	}
-	return fields;
+/** The password file's line of the alerts' account, through the seat's one lookup (seat/accounts.ts). */
+function alertsAccountEntry(passwd: string, account: string, path: string): AccountEntry {
+	const create = `as root, create the alerts account, then: node ${SCRIPT} install --account ${account}`;
+	return accountEntry(passwd, account, path, create);
 }
 
 /**
  * G2: the alerts run on an account of their own, which reads the records and writes none of them. Root's account
  * writes everything, and an agents' account, whose home holds a Limen registry, writes the records it would report.
  */
-async function requireOwnAccount(fields: readonly string[], account: string): Promise<void> {
+async function requireOwnAccount(entry: AccountEntry, account: string): Promise<void> {
 	const another = `as root, create an account for the alerts alone (useradd --system), then ${INSTALL}`;
-	if (fields[2] === "0") {
+	if (entry.uid === "0") {
 		throw new SeatFailure(
 			1,
 			`refused: ${account} has uid 0, root's; the alerts run on an account of their own`,
 			another,
 		);
 	}
-	const home = fields[5] ?? "";
-	const registry = isAbsolute(home) ? registryOf(home) : undefined;
+	const registry = isAbsolute(entry.home) ? registryOf(entry.home) : undefined;
 	if (registry !== undefined && (await entryAt(registry)) !== undefined) {
 		throw new SeatFailure(
 			1,

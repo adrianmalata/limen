@@ -4,7 +4,7 @@ Operator checklist and the current setup steps. Limen does not run these. Copy t
 
 The seat owns the project copy (the Git checkout), the worktrees, and the job files in `.limen/jobs/`. The laptop is only a window.
 
-Files next to this file: the Pi extensions `coordinator-handoff.ts` and `statusline.ts`. The alerts' units are written by `seat/alerts.ts`, and the sweep's and the usage poll's by `limen seat sweep --install` (both below); the sweep prunes and retires once a day, so no prune unit is left.
+Files next to this file: the Pi extensions `coordinator-handoff.ts` and `statusline.ts`. The alerts' units are written by `seat/alerts.ts`, the sweep's and the usage poll's by `limen seat sweep --install`, and the egress rule and proxy of the agents' account by `seat/egress.ts` (all below); the sweep prunes and retires once a day, so no prune unit is left.
 
 ## Box
 
@@ -59,10 +59,40 @@ The same install writes the usage poll: `limen-usage.service`, with `/usr/bin/no
 
 Install, on the agents' account, from its login shell, once lingering is on:
 
-1. `limen seat sweep --install`. Without lingering it exits 4 and names the command for root, `loginctl enable-linger <account>`; then run it again. It writes `limen-sweep.service`, with the shell's PATH (`Environment="PATH=…"`), `limen-sweep.timer`, `limen-usage.service` and `limen-usage.timer` into `~/.config/systemd/user/` where they differ, verifies the four with `systemd-analyze --user verify` (a failure puts the earlier units back), reloads the user manager and enables both timers. Run again from the same PATH, it changes nothing that is in place; from another PATH it rewrites the sweep's service, so run it again after `pi`, `node` or `herdr` moves. Without a PATH it exits 4 with `NO_PATH`. A seat installed before the usage units came gets them from this install run again.
+1. `limen seat sweep --install`. Without lingering it exits 4 and names the command for root, `loginctl enable-linger <account>`; then run it again. It writes `limen-sweep.service`, with the shell's PATH (`Environment="PATH=…"`), `limen-sweep.timer`, `limen-usage.service` and `limen-usage.timer` into `~/.config/systemd/user/` where they differ, verifies the four with `systemd-analyze --user verify` (a failure puts the earlier units back), reloads the user manager and enables both timers. Both services also get each proxy name the shell holds, one `Environment=` line each, none when it holds none ([Egress](#egress)). Run again from the same PATH and proxy names, it changes nothing that is in place; from another PATH it rewrites the sweep's service, so run it again after `pi`, `node` or `herdr` moves, and from other proxy names both services. Without a PATH it exits 4 with `NO_PATH`. A seat installed before the usage units came gets them from this install run again.
 2. `limen seat sweep --status` prints `limen-sweep.timer is active` and `limen-usage.timer is active`, after the first minute `journalctl --user -u limen-sweep.service` ends with a final line of class `ok`, and after the first two minutes `~/.limen/usage.json` holds a `readAt`.
 
 `node /opt/limen/seat/deploy.ts <sha>` verifies the four units of the new release with `systemd-analyze verify` in a temporary folder and writes no home, so a release that changes them needs the install again. To stop the sweep and the usage poll: `limen seat sweep --uninstall`, which disables both timers and removes the four units.
+
+## Egress
+
+The agents' account sends outbound traffic only to an allow-list of hosts (B2c). An nftables rule for its uid lets it send only through loopback and to no resolver, and Limen's own proxy on `127.0.0.1:3128` tunnels `CONNECT <host>:443` to the names of `EGRESS_HOSTS` in `seat/egress.ts`: `api.anthropic.com`; `github.com`, `api.github.com` and `codeload.github.com`; `registry.npmjs.org`; `repo.maven.apache.org` and `repo1.maven.org`. Every other account, root's, the alerts' and the research account's included, is not restricted.
+
+- The rule, `limen-egress-rules.service`: a oneshot that loads `/etc/limen-egress/rules.nft` with `nft -f` before `network-pre.target`. In the table `inet limen_egress`, chain `output`, for the packets of the account's uid (`meta skuid`): TCP and UDP to port 53 are rejected, a stub resolver on loopback included, so only the proxy resolves names; every packet through `lo` is accepted; every other packet is rejected, so a client fails at once instead of after a timeout. Each load replaces the table whole.
+- The proxy, `limen-egress.service`: `/usr/bin/node /opt/limen/seat/egress-proxy.ts run` on a system account of its own, with `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome` and `PrivateTmp`, restarted whenever it ends. It reads one request head of at most 8 KiB within 10 s and accepts only `CONNECT <host>:443 HTTP/1.x` whose host, in lower case and without one trailing dot, is a listed name. It resolves the name itself and refuses an address that is loopback, private (the shared space `100.64.0.0/10` included), link-local, unspecified or multicast, so a changed DNS answer cannot lead the account to the seat's own services; an IPv4-mapped address and one of the NAT64 prefix `64:ff9b::/96`, which a DNS64 resolver gives, are judged by the IPv4 address they embed. It connects within 10 s, answers `200 Connection Established` and passes the bytes both ways, those sent after the head included, until a side closes or 15 minutes pass with no byte. Another method gets `405`; anything else, a failed resolution or connection included, gets `403`. It does not inspect TLS: a client can name a listed host in `CONNECT` and another in its TLS handshake on a shared front, which the rule still limits to the listed names' addresses.
+- The log: one line per connection in the proxy's journal, `allowed <host>` or `refused <host>:<port>: <reason>` (`-` when no host was read), with control characters escaped. A port the proxy cannot take ends it with exit 4 (`cannot listen on 127.0.0.1:3128: …`), and systemd starts it again; an error of its server once it listens, such as an accept that failed for want of file descriptors, is one line, `the proxy's server failed and keeps serving: …`, and the proxy keeps serving.
+
+The account's network users find the proxy by seven names, which its profile exports (the file its login shell reads, such as `~/.profile`):
+
+```bash
+export HTTPS_PROXY=http://127.0.0.1:3128 https_proxy=http://127.0.0.1:3128
+export HTTP_PROXY=http://127.0.0.1:3128 http_proxy=http://127.0.0.1:3128
+export NO_PROXY=127.0.0.1,localhost,::1 no_proxy=127.0.0.1,localhost,::1
+export NODE_USE_ENV_PROXY=1
+```
+
+Pi, Claude Code under the bridge, git, gh, npm and curl read the first six; Node's own `fetch`, which the usage poll uses, follows them only with `NODE_USE_ENV_PROXY=1`. The coordinator's shell reads the profile, a job takes the seven names from its spawner ([A job's environment](../jobs.md#a-jobs-environment)), and `limen seat sweep --install` writes those its shell holds into the sweep's and the usage poll's services, as it writes the PATH; before the names are in the profile, those services hold none and reach the network directly. git reaches GitHub only over HTTPS through the proxy: a remote over SSH (port 22) is refused by the rule. Maven reads none of the names: a project that builds with Maven sets the proxy in its own settings (`~/.m2/settings.xml`) as a seat step.
+
+Install in this order (seat step 5.16 of `adrian-rebuild/plan.md`):
+
+1. As root, create the proxy's account: `useradd --system --no-create-home --shell /usr/sbin/nologin <name>`; the name stays on the seat.
+2. As root, `node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`. It refuses unless it runs as root, both accounts exist, they differ and neither has uid 0. It renders the rules for the agents' uid and checks them with `nft -c -f` (a failure writes nothing), writes `/etc/limen-egress/rules.nft`, root's with mode 0644, writes both units into `/etc/systemd/system/` where they differ and verifies them with `systemd-analyze verify` (a failure puts the earlier units back), reloads systemd and enables the rules, then the proxy, each with `--now`. A failed step names what that run put in place and the command to run again; run again, it changes nothing that is in place.
+3. On the agents' account: add the seven lines to its profile, open a new login shell, and run `limen seat sweep --install` again from it.
+4. Measure: run one job and one coordinator turn, then read the refused lines, `journalctl -u limen-egress.service | grep refused`. Each host that Claude Code under the bridge or Pi needs is added to `EGRESS_HOSTS` by a commit; once that commit is deployed, `systemctl restart limen-egress.service` makes the proxy read the new list. A process that ignores the proxy names fails on the rule's reject, which names no host, and leaves no line in the proxy's journal.
+
+`node /opt/limen/seat/deploy.ts <sha>` checks the new release's rules, rendered for uid 65534 into a temporary file, with `nft -c -f` (`node seat/egress.ts rules`), which loads nothing; a failure returns the checkout to the previous commit with exit 4. The deployment runs the verifications its own deployed version lists, so this check first runs at the deployment after the one that brings it. The deployment writes neither the rules nor the units: after a release that changes them, run the install again, then `systemctl restart limen-egress-rules.service limen-egress.service`, since `enable --now` does not restart a unit that runs.
+
+To remove the rule and the proxy, as root: `node /opt/limen/seat/egress.ts uninstall`. It disables both units with `--now`, removes them and the rules file, deletes the table and reloads systemd; run again, it runs every step again. Then remove the seven lines from the agents' profile and run `limen seat sweep --install` again from a new login shell.
 
 ## Pi extensions
 

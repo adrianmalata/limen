@@ -1,7 +1,9 @@
 <!-- PL: Ticket R-056: allow-lista ruchu wychodzącego konta agentów (B2c, D-175). Własne proxy `seat/egress-proxy.ts`
 przepuszcza tylko `CONNECT <host>:443` do hostów z typowanej listy, reguła nftables dla UID konta agentów puszcza ruch
 tylko na loopback (bez DNS), narzędzie roota `seat/egress.ts` instaluje regułę i proxy, deploy sprawdza regułę `nft -c`,
-a nazwy proxy przechodzą do jobów i jednostek użytkownika. Stan: gotowy do nocy, po R-048 i R-059. -->
+a nazwy proxy przechodzą do jobów i jednostek użytkownika. Stan: w nocy 1.12 zaimplementowany przy `bd9c431` (bez
+commitu, w drzewie roboczym); bramka sesji głównej dwa razy przerwana limitem 10 minut narzędzia, więc `blocked`
+z pytaniem Q-131. -->
 # R-056 Egress allow-list templates for the agents' account
 
 ## Problem
@@ -160,3 +162,26 @@ Settled when the ticket was written (2026-12-01, by day, `limen-rebuild-58`; the
    resolver" holds for a local stub resolver too.
 4. The proxy refuses a private or loopback address of a listed name, so a changed DNS answer cannot turn the proxy,
    which runs outside the rule, into a way to the seat's own services.
+
+At `bd9c431` (2026-12-01, night run, protocol step 2): of the cited files `src/config.ts`, `src/platform/systemd-units.ts`,
+`docs/jobs.md`, `docs/seat/README.md` and their tests changed since `cb5fee1`, by R-048 and R-059, moving the places
+without changing what the facts say: `wrapperEnvironment` is at `src/config.ts:462` and takes the job's `JobEngine`
+as its second argument (R-048), `sweepUnits` at `src/platform/systemd-units.ts:62`, `renderUnit` at `:178`,
+`placeUnitFiles` at `:212`; R-059 added `usageUnits(packageRoot)` (`:111`), whose service sets no `PATH`, so Change 4
+gives it the proxy names as a parameter of its own. `seat/deploy.ts` and `seat/alerts.ts` did not change. Besides
+`docs/seat/statusline.ts:18`, R-059's `seat/usage-poll.ts` names the same host, `api.anthropic.com`, through Node's
+`fetch`, which needs `NODE_USE_ENV_PROXY=1` (Engine facts above).
+
+5. 2026-12-01, by day (D-176; Adrian: "zgodnie z rekomendacjami", Q-131 option 1): the night's two gate runs were cut by
+   the session's 600 s tool limit with no failed test; the day session found no leftover `node` process and ran the
+   gate again on the quiet machine (exit 0, 1804/1804, 435.2 s). D-175's "reach only that proxy on loopback" was the
+   main session's summary of B2c (Q-130 asked only which proxy), so Change 2's "every packet through `lo` accepted"
+   stands, with a seat check of the loopback listeners at step 5.16 (review round 1, note 2).
+6. Review round 1 (`review.md` → Round 1), findings to fix, for a fresh `rebuild-implementer`:
+   - F1 (note 3, T-25 (2)): the passwd lookup of `accountUid` (`seat/egress.ts`) and `accountEntry` (`seat/alerts.ts`),
+     with its "does not exist" refusal, moves to one module that both tools use; its tests move with it, and both
+     tools keep their refusal texts and exit classes.
+   - F2 (note 4): an address in `64:ff9b::/96` (NAT64) is judged by the IPv4 address it embeds, as an IPv4-mapped one
+     is; a test for a private and a public embedded address.
+   - F3 (note 5): an error of the proxy's server before it listens ends the run as today; an error after it (an accept
+     error such as EMFILE) is logged as one line made safe for the journal and the server keeps serving; a test.

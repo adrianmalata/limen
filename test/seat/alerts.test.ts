@@ -946,13 +946,22 @@ test("install refuses with exit 1 and runs nothing when it does not run as root"
 	assert.deepEqual(calls, []);
 });
 
-test("install refuses with exit 1 and runs nothing when the account does not exist", async (t) => {
+test("install refuses with exit 1 and runs nothing when the account does not exist, naming it and the password file", async (t) => {
 	const f = await fixture(t);
 	const { calls, run: fake } = runner();
 	const ran = await runAlerts(input(f, ["install", "--account", "no-such-account"], { run: fake }));
-	assert.equal(ran.code, 1, ran.stderr);
-	assert.match(ran.stderr, /no-such-account/);
-	assert.deepEqual(calls, []);
+	assert.deepEqual(
+		{ code: ran.code, stderr: ran.stderr, calls },
+		{
+			code: 1,
+			stderr: [
+				`refused: the account no-such-account does not exist (no line of ${f.passwd} names it)`,
+				"next: as root, create the alerts account, then: node /opt/limen/seat/alerts.ts install --account no-such-account",
+				"",
+			].join("\n"),
+			calls: [],
+		},
+	);
 });
 
 test("install refuses with exit 1 and runs nothing when the topic file is missing, not root's or not mode 0600", async (t) => {

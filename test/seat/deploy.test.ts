@@ -474,16 +474,51 @@ test("an installed alerts service with no account in User= refuses the deploymen
 const SWEEP_UNITS_TOOL = fileURLToPath(new URL("../../seat/sweep-units.ts", import.meta.url));
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "");
 
-// R-032 (g), D-010: the deployment verifies the units of the version it deploys, rendered by that version's code.
-test("R-032: the deployment's one verification is the sweep units' check, run from the new checkout under root's Node", () => {
+// R-032 (g), R-056: the deployment verifies the units and the nftables rules of the version it deploys, rendered by
+// that version's code.
+test("D-010: the deployment's verifications are the sweep units' check and the egress rules' check, each run from the new checkout under root's Node", () => {
 	assert.deepEqual(VERIFICATIONS, [
 		{ name: "sweep units", argv: [process.execPath, join("seat", "sweep-units.ts")], timeoutMs: BOUND_MS },
+		{ name: "egress rules", argv: [process.execPath, join("seat", "egress.ts"), "rules"], timeoutMs: BOUND_MS },
 	]);
 });
 
+// D-010, R-056: a release whose nftables rules `nft -c` refuses is not deployed. The fixture's checkout holds no seat/,
+// so the check runs this package's tool by its absolute path, in the checkout, with a fake nft first on PATH.
+test("R-056: a failing egress rules check returns the checkout to the previous commit and exits 4 with no tag", async (t) => {
+	const f = await fixture(t);
+	const egress = VERIFICATIONS.find(({ name }) => name === "egress rules");
+	assert.ok(egress, "no egress rules verification");
+	const [node, tool = "", ...args] = egress.argv;
+	const bin = join(f.dir, "bin");
+	await mkdir(bin);
+	const nft = '#!/bin/sh\necho "Error: Could not process rule: Operation not supported" >&2\nexit 1\n';
+	await writeFile(join(bin, "nft"), nft, { mode: 0o755 });
+	const check: Verification = { ...egress, argv: [node, join(PACKAGE_ROOT, tool), ...args] };
+	const run = await deployTo(f, f.newer, [check], { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}` });
+	assert.deepEqual([run.code, head(f), tags(f)], [4, f.older, ""], run.stderr);
+	assert.ok(run.stderr.includes('verification "egress rules" failed (exit 4)'), run.stderr);
+	assert.ok(run.stderr.includes("Operation not supported"), run.stderr);
+	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
+});
+
+/** The proxy names of src/config.ts's allow-list, which the check takes from its own environment (R-056). */
+const PROXY_NAMES = [
+	"HTTPS_PROXY",
+	"https_proxy",
+	"HTTP_PROXY",
+	"http_proxy",
+	"NO_PROXY",
+	"no_proxy",
+	"NODE_USE_ENV_PROXY",
+];
+/** The one proxy name the check's environment holds in these tests. */
+const CHECK_PROXY = [["HTTPS_PROXY", "http://127.0.0.1:3128"]] as const;
+
 /**
  * A folder of the test for the sweep units' check: a fake `systemd-analyze` on PATH that exits `status` with `said`
- * and copies each file it is given into `seen`, a home and a temporary folder of its own, both empty.
+ * and copies each file it is given into `seen`, a home and a temporary folder of its own, both empty. The check's
+ * environment holds `CHECK_PROXY` and no other proxy name.
  */
 async function sweepUnitsCheck(t: TestContext, status: number, said = "") {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-sweep-units-")));
@@ -498,7 +533,14 @@ async function sweepUnitsCheck(t: TestContext, status: number, said = "") {
 		`exit ${status}`,
 	];
 	await writeFile(join(bin, "systemd-analyze"), `${fake.join("\n")}\n`, { mode: 0o755 });
-	const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ""}`, HOME: home, TMPDIR: temporary };
+	const own = Object.entries(process.env).filter(([name]) => !PROXY_NAMES.includes(name));
+	const env = {
+		...Object.fromEntries(own),
+		...Object.fromEntries(CHECK_PROXY),
+		PATH: `${bin}:${process.env.PATH ?? ""}`,
+		HOME: home,
+		TMPDIR: temporary,
+	};
 	const run = spawnSync(process.execPath, [SWEEP_UNITS_TOOL], { cwd: dir, env, encoding: "utf8", timeout: BOUND_MS });
 	return { run, seen, home, temporary, path: env.PATH };
 }
@@ -511,8 +553,10 @@ test("R-032: the sweep units' check verifies the sweep's and the usage poll's un
 	const { run, seen, home, temporary, path } = await sweepUnitsCheck(t, 0);
 	assert.equal(run.status, 0, run.stderr);
 	const args = (await readFile(join(seen, "args"), "utf8")).trim().split(" ");
-	// The check renders the service with its own PATH, as an install writes the installing shell's (R-034 (g)).
-	const expected = [...sweepUnits(PACKAGE_ROOT, path), ...usageUnits(PACKAGE_ROOT)].map((unit) => renderUnit(unit));
+	// The check renders the services with its own PATH and proxy names, as an install writes the installing shell's
+	// (R-034 (g), R-056).
+	const units = [...sweepUnits(PACKAGE_ROOT, path, CHECK_PROXY), ...usageUnits(PACKAGE_ROOT, CHECK_PROXY)];
+	const expected = units.map((unit) => renderUnit(unit));
 	assert.deepEqual(
 		{
 			verb: args[0],
