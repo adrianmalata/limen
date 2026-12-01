@@ -63,8 +63,9 @@ before(async () => {
 	git(p.root, "commit", "-q", "-m", "project guidance and old hook copies");
 	first = join(p.parent, "first.ts");
 	second = join(p.parent, "second.ts");
+	// The mode is given, so no umask makes a selected extension group-writable, which spawn refuses (R-128).
 	for (const path of [first, second]) {
-		writeFileSync(path, "export default () => {};\n");
+		writeFileSync(path, "export default () => {};\n", { mode: 0o644 });
 	}
 });
 after(() => p.cleanup());

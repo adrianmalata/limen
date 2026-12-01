@@ -3,8 +3,8 @@
 // Pi session, token or git credential helper; reading a running job leaves its index alone; a workspace job works in
 // one child repository; each refusal leaves the shared snapshot identical (T-38 (4)).
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { chown, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { chmod, chown, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { ENVIRONMENT } from "../src/config.ts";
@@ -66,6 +66,13 @@ test("each spawn refusal exits with its class's code, names its cause and its ow
 		await engineInstallRoot(p.parent, "engine-without-bridge", ["bridge"]),
 	];
 	const withPi = `${await folderWithPi(p.parent, "own-pi")}:${p.env.PATH}`;
+	// A-025: an extension in a folder that others can write is code the agents' account could swap (R-128).
+	const shared = join(p.parent, "shared-extensions");
+	await mkdir(shared);
+	await chmod(shared, 0o777);
+	const unsafe = join(shared, "entry.ts");
+	await writeFile(unsafe, "export default () => {};\n", { mode: 0o644 });
+	context.after(() => rm(shared, { recursive: true, force: true }));
 	const clean = snapshot(p.root);
 	const refusals: ReadonlyArray<readonly [readonly string[], string, number, string, Record<string, string>?]> = [
 		[[`Implement F002. Ticket: ${draft}`], draft, 1, "TICKET_NOT_AT_BASE"],
@@ -79,6 +86,12 @@ test("each spawn refusal exits with its class's code, names its cause and its ow
 			{ LIMEN_ENGINE_DIR: noCli, PATH: withPi },
 		],
 		[["--engine", "pi", "--extension", "missing.ts", "work"], "missing.ts", 2, "BAD_EXTENSION"],
+		[
+			["--engine", "pi", "--extension", unsafe, "work"],
+			`${shared} is writable by its group or by others (mode 777)`,
+			2,
+			"BAD_EXTENSION",
+		],
 		[
 			[...BRIDGED, "work"],
 			engineInstallAt(noBridge).bridge,
@@ -172,7 +185,8 @@ const PLANT_NAMES = [
 	"LIMEN_CGROUP_ROOT",
 	"LIMEN_CGROUP",
 	"LIMEN_ENGINE_DIR",
-	"LIMEN_JOB_AGENT_UID",
+	"LIMEN_ROOT_UID",
+	"LIMEN_ROOT_TOP",
 ];
 /**
  * What Limen sets in the environment of a job whose route does not run the bridge isolated, and the transport names a
@@ -263,34 +277,50 @@ test("JOB_AGENT_FOLDER: spawn exits 4 naming a job agent folder that is missing,
 	context.after(() => rm(folders, { recursive: true, force: true }));
 	const uid = process.getuid?.() ?? 0;
 	const foreignRoot = await engineInstallRoot(folders, "foreign-settings", ["agent"]);
-	const foreign = await foreignSettings(engineInstallAt(foreignRoot).agentFolder);
-	const settings = "holds claude-bridge.json, which";
-	const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
-		[await installWith(folders, "missing", () => Promise.resolve()), "is missing"],
-		[await installWith(folders, "file", (folder) => writeFile(folder, "")), "is no folder"],
-		[{ LIMEN_JOB_AGENT_UID: String(uid + 1) }, `is owned by uid ${uid}`],
+	const foreignFolder = engineInstallAt(foreignRoot).agentFolder;
+	const foreign = await foreignSettings(foreignFolder);
+	// The settings file of `foreignSettings` by its real path, the part the check names: a link is resolved first.
+	const foreignReal = realpathSync(join(foreignFolder, "claude-bridge.json"));
+	const root = uid === 0 ? "root" : `uid ${uid}`;
+	const alone = "is not root's alone:";
+	const settings = (folder: string) => `holds claude-bridge.json, which ${alone} ${join(folder, "claude-bridge.json")}`;
+	// Each cause follows the folder's name in the message; the shared check names the first part that fails (R-128).
+	const cases: ReadonlyArray<readonly [Record<string, string>, (folder: string) => string]> = [
+		[await installWith(folders, "missing", () => Promise.resolve()), () => "is missing"],
+		[await installWith(folders, "file", (folder) => writeFile(folder, "")), () => "is no folder"],
+		[
+			{ LIMEN_ROOT_UID: String(uid + 1) },
+			(folder) => `${alone} ${folder} is owned by uid ${uid}, not by uid ${uid + 1}`,
+		],
 		[
 			await installWith(folders, "group", (folder) => agentFolder(folder, 0o775)),
-			"is writable by its group or by others",
+			(folder) => `${alone} ${folder} is writable by its group or by others (mode 775)`,
 		],
 		[
 			await installWith(folders, "others", (folder) => agentFolder(folder, 0o757)),
-			"is writable by its group or by others",
+			(folder) => `${alone} ${folder} is writable by its group or by others (mode 757)`,
 		],
-		[await installWith(folders, "bare", (folder) => agentFolder(folder, 0o755, null)), "holds no claude-bridge.json"],
+		[
+			await installWith(folders, "bare", (folder) => agentFolder(folder, 0o755, null)),
+			() => "holds no claude-bridge.json",
+		],
 		[
 			await installWith(folders, "settings-group", (folder) => agentFolder(folder, 0o755, 0o664)),
-			`${settings} is writable by its group or by others`,
+			(folder) => `${settings(folder)} is writable by its group or by others (mode 664)`,
 		],
 		[
 			await installWith(folders, "settings-others", (folder) => agentFolder(folder, 0o755, 0o646)),
-			`${settings} is writable by its group or by others`,
+			(folder) => `${settings(folder)} is writable by its group or by others (mode 646)`,
 		],
-		[{ LIMEN_ENGINE_DIR: foreignRoot }, `${settings} is owned by uid ${foreign}`],
+		[
+			{ LIMEN_ENGINE_DIR: foreignRoot },
+			() => `holds claude-bridge.json, which ${alone} ${foreignReal} is owned by uid ${foreign}, not by ${root}`,
+		],
 	];
 	const clean = snapshot(p.root);
-	for (const [env, cause] of cases) {
+	for (const [env, causeOf] of cases) {
 		const folder = engineInstallAt(env.LIMEN_ENGINE_DIR ?? p.env.LIMEN_ENGINE_DIR ?? "").agentFolder;
+		const cause = causeOf(folder);
 		const run = limen(p, ["spawn", ...routed([]), "say never"], { env });
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
 		assert.ok(run.stderr.includes(`job agent folder ${folder} ${cause}`), `${cause}: ${run.stderr}`);

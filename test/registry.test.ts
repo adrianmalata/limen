@@ -561,14 +561,13 @@ test("T-28 (1): every refusal and usage code of src/ and hook/ is declared by an
 
 /**
  * T-28 (1): the declared codes that no test named `CODE: …` proves yet. The list may only shrink, and R-082 brings it
- * to zero: a code that gets its test leaves it. Six of them are proved inside a test of other mechanisms (a table of
- * spawn's refusals, a group's whole run, the parser's `--help`), which R-082 splits.
+ * to zero: a code that gets its test leaves it. Four of them are proved inside a test of other mechanisms (a table of
+ * spawn's refusals, a group's whole run, the group extensions test), which R-082 splits.
  */
 const WITHOUT_CODE_TEST: readonly string[] = [
 	"BAD_CLAIM",
 	"BAD_COMMIT",
 	"BAD_DURATION",
-	"BAD_EXTENSION",
 	"BAD_FEATURE",
 	"BAD_GROUP_ID",
 	"BAD_LABEL",

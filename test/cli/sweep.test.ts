@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { type Identity, type JobRecord, readRecordSync, type Scope } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
-import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
+import { renderUnit, SWEEP_PATH, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
@@ -993,9 +993,7 @@ test("--install writes the sweep's and the usage poll's units, verifies the four
 		{ installed: installed(p), calls: manager.calls() },
 		{
 			// The plant's environment holds no proxy name, so the services carry none (R-056).
-			installed: [...sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "", []), ...usageUnits(PACKAGE_ROOT, [])].map(
-				(unit) => renderUnit(unit),
-			),
+			installed: [...sweepUnits(PACKAGE_ROOT, []), ...usageUnits(PACKAGE_ROOT, [])].map((unit) => renderUnit(unit)),
 			calls: [`systemd-analyze --user verify ${paths.join(" ")}`, "systemctl --user daemon-reload", ...ENABLES],
 		},
 	);
@@ -1025,7 +1023,7 @@ test("--install run again writes and verifies nothing, and reloads the user mana
 test("--install on a seat that holds only the sweep's units adds the usage poll's, keeps the sweep's and enables both timers", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
-	const sweepOnly = sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "", []);
+	const sweepOnly = sweepUnits(PACKAGE_ROOT, []);
 	mkdirSync(unitFolder(p), { recursive: true });
 	for (const unit of sweepOnly) {
 		writeFileSync(join(unitFolder(p), unit.file), renderUnit(unit));
@@ -1038,26 +1036,25 @@ test("--install on a seat that holds only the sweep's units adds the usage poll'
 	);
 });
 
-// R-034 (g), R-034 Decision 2: a resumed job's start needs pi, node and herdr, which lie where the installing shell
-// finds them; an install from another PATH rewrites the service, and the timer and the usage units stay as they were.
-test("--install writes the PATH it runs with into the service, and an install from another PATH rewrites only the service", async (t) => {
+// A-025 (R-128): the PATH of the shell the agents' account installs from may put the account's own folders first,
+// where a job the sweep resumes would find a program the account can replace; the service holds the declared PATH of
+// root's folders, so an install from another PATH writes nothing.
+test("--install from any PATH writes the declared PATH into the service, and an install from another PATH writes nothing", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
-	const path = manager.env.PATH ?? "";
-	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
-	const [service, ...others] = installed(p);
-	const other = `${join(p.parent, "tools")}:${path}`;
-	const again = sweep(p, ["--install"], { env: { ...manager.env, PATH: other } });
+	const own = join(p.parent, "home", ".local", "bin");
+	const first = sweep(p, ["--install"], { env: { ...manager.env, PATH: `${own}:${manager.env.PATH}` } });
+	assert.equal(first.status, 0, first.stderr);
+	const units = installed(p);
+	const again = sweep(p, ["--install"], { env: manager.env });
 	assert.equal(again.status, 0, again.stderr);
-	const [rewritten, ...kept] = installed(p);
 	assert.deepEqual(
 		{
-			first: service?.split("\n").filter((line) => line.startsWith("Environment=")),
-			rewritten: rewritten?.split("\n").filter((line) => line.startsWith("Environment=")),
-			kept: kept.every((text, index) => text === others[index]),
-			said: outputText(again).includes(`${NAMED} written in ${unitFolder(p)} and verified; reloaded\n`),
+			path: units[0]?.split("\n").filter((line) => line.startsWith('Environment="PATH=')),
+			kept: installed(p),
+			said: outputText(again).includes(`${NAMED} unchanged in ${unitFolder(p)}; reloaded\n`),
 		},
-		{ first: [`Environment="PATH=${path}"`], rewritten: [`Environment="PATH=${other}"`], kept: true, said: true },
+		{ path: [`Environment="PATH=${SWEEP_PATH}"`], kept: units, said: true },
 	);
 });
 
@@ -1079,18 +1076,6 @@ test("--install writes each proxy name of the shell it runs from into both servi
 	assert.deepEqual(
 		[environment(service), environment(usage), environment(plainService), environment(plainUsage)],
 		[lines, lines, [], []],
-	);
-});
-
-test("NO_PATH: --install from a process with no PATH exits 4, names the install, and writes no unit", async (t) => {
-	const p = await fresh(t);
-	const manager = userManager(p);
-	// The plant's own node runs the CLI, so the process needs no PATH to start; an empty one is no PATH.
-	const run = sweep(p, ["--install"], { env: { ...manager.env, PATH: "" } });
-	assert.deepEqual(
-		[run.status, readOutcome(run), installed(p), manager.calls()],
-		[4, { class: "environment", code: "NO_PATH", next: "limen seat sweep --install" }, UNITS.map(() => undefined), []],
-		run.stderr,
 	);
 });
 
@@ -1152,7 +1137,7 @@ test("--uninstall on a seat that holds only the sweep's units removes them, and 
 	const p = await fresh(t);
 	const manager = userManager(p);
 	mkdirSync(unitFolder(p), { recursive: true });
-	for (const unit of sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "", [])) {
+	for (const unit of sweepUnits(PACKAGE_ROOT, [])) {
 		writeFileSync(join(unitFolder(p), unit.file), renderUnit(unit));
 	}
 	const run = sweep(p, ["--uninstall"], { env: manager.env });

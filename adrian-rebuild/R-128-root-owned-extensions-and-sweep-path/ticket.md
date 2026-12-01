@@ -133,3 +133,18 @@ taste):
    `herdr` live) no longer holds.
 3. A selected extension outside root-owned folders is refused, not ignored (the inventory's open point 9): T-01 rules
    out a silent drop, and a refusal still keeps the path from loading, which is what A-025 asks.
+4. Settled by the session under D-183 (D-186's test: technical, no answer turns on what only Adrian knows or values;
+   2026-12-01, by day, `limen-rebuild-63`), on the implementer's `BLOCKED` (no fixture can pass a walk up to `/`,
+   which is uid 0, while tests run as an ordinary user under `tmpdir()`): the function takes the top of its walk as an
+   argument. The job agent folder's check walks from its file up to the folder itself (above it is R-049's tree); a
+   selected extension's walk goes up to `/`, and in test mode up to a second test knob `LIMEN_ROOT_TOP` ("the folder
+   where a root-owned check stops, in place of /", `kind: "test"`), which the plant sets to its own parent folder. Why:
+   the seat's rule stays word for word, the test is deterministic whatever the host's `TMPDIR`, and T-03 substitutes a
+   system path in tests by a registered knob, as `LIMEN_ENGINE_DIR`, `LIMEN_LINGER_DIR` and `LIMEN_CGROUP_ROOT` do.
+   Rejected: (2) a hidden test-mode stop below `os.tmpdir()`, a rule no registry names; (3) accepting the knob uid
+   besides 0 and sticky world-writable folders, which weakens the seat's rule (a root folder inside `/tmp` would pass).
+   The implementer's readings, accepted: (a) `LIMEN_JOB_AGENT_UID` gets no `removed` entry, since AC-14 wants the name
+   gone from `src` and `test` (a test knob, never an owner setting); (b) the job agent folder's messages name the first
+   part that fails, from the shared function, and the tests follow; (c) a record's path that is not root-owned is
+   refused with `BAD_EXTENSION` through `worker-extensions.ts`'s `bad` (a refusal, exit 1), a command-line path is a
+   usage error (exit 2), as Change 2 says.

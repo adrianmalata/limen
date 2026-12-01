@@ -5,10 +5,11 @@
 // files back on a failure, so a second placement changes nothing that is in place. The seat's alerts (seat/units.ts,
 // seat/alerts.ts) render and place their system units through it; the sweep's install places its user units and the
 // usage poll's in the folder the user manager reads, then reloads the manager and enables both timers, so the install
-// the seat already runs also starts the one poller of the usage endpoint (D-165). The sweep's service carries the PATH
-// of the shell that ran the install, where a job the sweep resumes after the subscription limit finds its tools
-// (R-034 (g)), and both services carry that shell's proxy names, through which alone the agents' account reaches the
-// network once the seat's egress rule is in place (R-056). The calls to systemd are the platform adapter's.
+// the seat already runs also starts the one poller of the usage endpoint (D-165). The sweep's service carries the
+// declared PATH of root's folders, where a job the sweep resumes after the subscription limit finds its tools, never
+// the PATH of the shell that ran the install, which the agents' account sets (R-128), and both services carry that
+// shell's proxy names, through which alone the agents' account reaches the network once the seat's egress rule is in
+// place (R-056). The calls to systemd are the platform adapter's.
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -40,6 +41,13 @@ export const USAGE_TIMER = "limen-usage.timer";
  * of the same text changes nothing.
  */
 const SWEEP_HEADER = "# Written by limen seat sweep --install, which writes it again only when its text changes.";
+/**
+ * The sweep's PATH, declared (T-12 (2), R-128 Decision 2): Ubuntu's default list of system folders, each root's on the
+ * seat, where a job the sweep resumes finds `node`, `herdr`, git and a project's toolchain; Pi starts by its absolute
+ * path (R-127). The installing shell's PATH may put folders of the agents' account first, where a job would find a
+ * program that account can replace (A-025), so the service never takes it.
+ */
+export const SWEEP_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 /** Root's Node, which the alerts' unit runs too (seat/units.ts): a program the agents' account cannot replace
  * (A-025). */
 const NODE = "/usr/bin/node";
@@ -58,11 +66,11 @@ const LINE_LIMIT = 100;
 
 /**
  * The sweep's service and timer (A-024, R-032): a oneshot run of `limen seat sweep` by absolute paths (T-26 (4)), the
- * package's own `bin/limen` under root's Node, with `path`, the installing shell's PATH, and `proxy`, its proxy names,
+ * package's own `bin/limen` under root's Node, with `SWEEP_PATH` and `proxy`, the installing shell's proxy names,
  * which a job the sweep resumes takes through its allow-list (R-056), every minute from boot, stopped after
  * `SWEEP_TIMEOUT_SEC`.
  */
-export function sweepUnits(packageRoot: string, path: string, proxy: ProxyValues): readonly UnitDefinition[] {
+export function sweepUnits(packageRoot: string, proxy: ProxyValues): readonly UnitDefinition[] {
 	const root = unitRoot(packageRoot);
 	return [
 		{
@@ -78,7 +86,7 @@ export function sweepUnits(packageRoot: string, path: string, proxy: ProxyValues
 					directives: [
 						["Type", "oneshot"],
 						["ExecStart", `${NODE} ${root}/bin/limen seat sweep`],
-						["Environment", environmentLine("PATH", path)],
+						["Environment", environmentLine("PATH", SWEEP_PATH)],
 						...proxyDirectives(proxy),
 						["TimeoutStartSec", SWEEP_TIMEOUT_SEC],
 					],
@@ -170,11 +178,10 @@ export function unitNames(names: readonly string[]): string {
 }
 
 /**
- * One `Environment=` value of a service, `name=value` from the shell that ran the install: its PATH (R-034 (g),
- * R-034 Decision 2), where a job the sweep resumes finds `pi` and `node` and its finisher `herdr`, which lie where the
- * agents' login shell finds them and no fixed list knows, and its proxy names (R-056); the user manager's own
- * environment lacks them. Quoted whole, since systemd splits an unquoted value at white space, with each backslash and
- * quote escaped as inside quotes and `%` doubled, since systemd reads specifiers there.
+ * One `Environment=` value of a service, `name=value`: the declared `SWEEP_PATH` (R-128), or a proxy name of the shell
+ * that ran the install (R-056); the user manager's own environment lacks them. Quoted whole, since systemd splits an
+ * unquoted value at white space, with each backslash and quote escaped as inside quotes and `%` doubled, since systemd
+ * reads specifiers there.
  */
 function environmentLine(name: string, value: string): string {
 	return `"${name}=${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("%", "%%")}"`;
@@ -265,15 +272,15 @@ const TIMERS = [
 ] as const;
 
 /**
- * Places the sweep's units of this version, with the installing shell's `path` and `proxy` names, and the usage
- * poll's, with those names, in the user manager's unit folder (`placeUnitFiles`, the four verified together as that
- * manager loads them), reloads the manager and enables both timers at once; the lines that say what it did. An install
- * from the same PATH and proxy names changes no unit, and one from others rewrites the services. The reload runs also
- * when no unit changed: one that failed before left the written units unloaded, and this run finds them unchanged.
+ * Places the sweep's units of this version, with the installing shell's `proxy` names, and the usage poll's, with
+ * those names, in the user manager's unit folder (`placeUnitFiles`, the four verified together as that manager loads
+ * them), reloads the manager and enables both timers at once; the lines that say what it did. An install from the same
+ * proxy names changes no unit, whatever PATH it runs with, and one from others rewrites the services. The reload runs
+ * also when no unit changed: one that failed before left the written units unloaded, and this run finds them unchanged.
  */
-export async function installSweepUnits(packageRoot: string, path: string, proxy: ProxyValues): Promise<string[]> {
+export async function installSweepUnits(packageRoot: string, proxy: ProxyValues): Promise<string[]> {
 	const folder = platform.userUnitFolder();
-	const units = [...sweepUnits(packageRoot, path, proxy), ...usageUnits(packageRoot, proxy)].map((unit) => ({
+	const units = [...sweepUnits(packageRoot, proxy), ...usageUnits(packageRoot, proxy)].map((unit) => ({
 		path: join(folder, unit.file),
 		text: renderUnit(unit),
 	}));

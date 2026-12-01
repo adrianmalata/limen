@@ -127,7 +127,7 @@ The coordinator must pass the board choices explicitly. Package fallbacks apply 
 
 ### Personal model routes and Pi extensions
 
-An owner can describe an approved model route in their active personal coordinator instructions or a session handoff: the request name, exact engine/provider/model/thinking choices, and trusted local extension paths. Keep personal paths outside shared project Git. Limen does not parse aliases, scan installed packages, or choose a route from installation alone; the one package it looks up is the `pi-claude` bridge above, by its fixed name. Resolve conflicts with project policy before launching; do not silently substitute an engine, provider or model.
+An owner can describe an approved model route in their active personal coordinator instructions or a session handoff: the request name, exact engine/provider/model/thinking choices, and trusted local extension paths. Keep personal paths outside shared project Git. A job loads a selected extension only from root's folders: its real path and every folder above it must be owned by root and writable by neither group nor others, so on the seat an extension goes under a folder root makes, never into the agents' home; any other path is refused with `BAD_EXTENSION`, which names the first part that is not root's alone. Limen does not parse aliases, scan installed packages, or choose a route from installation alone; the one package it looks up is the `pi-claude` bridge above, by its fixed name. Resolve conflicts with project policy before launching; do not silently substitute an engine, provider or model.
 
 For a Pi worker, pass each selected path explicitly:
 

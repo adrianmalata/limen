@@ -105,9 +105,10 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * marker of test mode, in which alone the knobs are read (R-087). LIMEN_SETUP, the mark of a spawn's start that owes its
  * setup, replaced LIMEN_SETUP_KEEP when the setup prune went (R-101, Decision 7). LIMEN_LEFTOVER_TABS_MS, the bound of
  * the seat sweep's daily close of leftover Herdr tabs (R-103, Decision 23). LIMEN_PREAMBLE, the file of the role's
- * preamble, went when the role's text moved into the job's context message (R-039). LIMEN_JOB_AGENT_DIR and
- * LIMEN_JOB_AGENT_UID, the tests' job agent folder and its owner in place of root's (R-048). LIMEN_ENGINE_DIR, the
- * tests' install root of the engine, with the job agent folder below it, replaced LIMEN_JOB_AGENT_DIR (R-127).
+ * preamble, went when the role's text moved into the job's context message (R-039). LIMEN_JOB_AGENT_DIR, the tests'
+ * job agent folder (R-048). LIMEN_ENGINE_DIR, the tests' install root of the engine, with the job agent folder below
+ * it, replaced LIMEN_JOB_AGENT_DIR (R-127). LIMEN_ROOT_UID, the uid the tests accept as root's, replaced R-048's knob
+ * of the job agent folder's owner, and LIMEN_ROOT_TOP is the folder where the tests' root-owned check stops (R-128).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -143,7 +144,8 @@ const INVENTORY = {
 		"LIMEN_ALERTS_URL",
 		"LIMEN_LINGER_DIR",
 		"LIMEN_ENGINE_DIR",
-		"LIMEN_JOB_AGENT_UID",
+		"LIMEN_ROOT_UID",
+		"LIMEN_ROOT_TOP",
 		"LIMEN_GITHUB_SETTINGS",
 		"LIMEN_GITHUB_KEY_FILE",
 		"LIMEN_GITHUB_STATE_DIR",

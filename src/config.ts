@@ -113,10 +113,8 @@ export const ENVIRONMENT = {
 		carries:
 			"a folder in place of /opt/limen-engine, root's install of Pi and the bridge with the job agent folder every job runs Pi with",
 	},
-	LIMEN_JOB_AGENT_UID: {
-		kind: "test",
-		carries: "the uid that must own the job agent folder, in place of root's 0",
-	},
+	LIMEN_ROOT_UID: { kind: "test", carries: "the uid accepted as root's, in place of 0" },
+	LIMEN_ROOT_TOP: { kind: "test", carries: "the folder where a root-owned check stops, in place of /" },
 	LIMEN_GITHUB_SETTINGS: {
 		kind: "test",
 		carries: "a file in place of /etc/limen-github/poller.json, which the tests' own account owns in place of root",
@@ -341,7 +339,7 @@ export type ProxyValues = readonly (readonly [ProxyName, string])[];
 
 /**
  * The proxy names `environment` holds, each with its value, in the list's order: what the seat sweep's install writes
- * into its user services from the installing shell, as it writes that shell's PATH (R-034 Decision 2, R-056).
+ * into its user services from the installing shell (R-034 Decision 2, R-056); its PATH is declared instead (R-128).
  */
 export function proxyValues(environment: NodeJS.ProcessEnv): ProxyValues {
 	return PROXY_NAMES.flatMap((name) => {

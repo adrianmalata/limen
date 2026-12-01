@@ -523,7 +523,8 @@ test("GROUP_EXTENSIONS_PARENT: the continuation of a group worker whose extensio
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const extension = join(p.parent, "team.ts");
-	await writeFile(extension, "export default () => {};\n");
+	// The mode is given, so no umask makes the team's extension group-writable, which the check refuses first (R-128).
+	await writeFile(extension, "export default () => {};\n", { mode: 0o644 });
 	git(p.root, "branch", "limen/gone");
 	const env = await finishedWorker(p, { extensions: [] }, { teamExtensions: { "team-1": [extension] } });
 	const before = snapshot(p.root);
@@ -533,6 +534,29 @@ test("GROUP_EXTENSIONS_PARENT: the continuation of a group worker whose extensio
 		[1, "GROUP_EXTENSIONS_PARENT", before],
 		continued.stderr,
 	);
+});
+
+// A-025 (R-128): a record that names an extension in a folder others can write keeps it, and the continuation that
+// would load it refuses, as a refusal of a record (exit 1, T-02), before it writes (T-38 (1)), naming the folder.
+test("BAD_EXTENSION: a continuation whose parent's record names an extension in a folder others can write exits 1 naming the folder and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	const shared = join(p.parent, "shared");
+	await mkdir(shared);
+	chmodSync(shared, 0o777);
+	const unsafe = join(shared, "entry.ts");
+	await writeFile(unsafe, "export default () => {};\n", { mode: 0o644 });
+	await editRecord(jobDir(p, parent), () => ({ extensions: [unsafe] }));
+	const before = snapshot(p.root);
+	const continued = limen(p, ["continue", parent, "say next"]);
+	assert.deepEqual(
+		[continued.status, readOutcome(continued).code, snapshot(p.root)],
+		[1, "BAD_EXTENSION", before],
+		continued.stderr,
+	);
+	assert.ok(continued.stderr.includes(`${shared} is writable by its group or by others (mode 777)`), continued.stderr);
 });
 
 // G1.10, R-044 Decision 6: every job start passes the module check of its role, a continuation as a spawn does.

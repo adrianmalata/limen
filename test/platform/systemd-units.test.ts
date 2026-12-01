@@ -1,7 +1,7 @@
 // src/platform/systemd-units.ts: the seat sweep's user units and the usage poll's as golden texts, the width of their
-// lines, the installing shell's proxy names in both services, the renderer's refusal of a value that would add a line
-// and of a package root ExecStart cannot hold as one word, and the one placement of unit files: what it writes,
-// verifies and puts back.
+// lines, the sweep's declared PATH, the installing shell's proxy names in both services, the renderer's refusal of a
+// value that would add a line and of a package root ExecStart cannot hold as one word, and the one placement of unit
+// files: what it writes, verifies and puts back.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,6 +14,7 @@ import type { ManagerCall } from "../../src/platform/platform.ts";
 import {
 	placeUnitFiles,
 	renderUnit,
+	SWEEP_PATH,
 	SWEEP_SERVICE,
 	SWEEP_TIMER,
 	sweepUnits,
@@ -24,13 +25,14 @@ import {
 	unitNames,
 	usageUnits,
 } from "../../src/platform/systemd-units.ts";
+import { withEnvironment } from "../environment.ts";
 
-/** A PATH of an installing shell, fixed so that the golden texts do not depend on the machine (R-034 (g)). */
-const PATH = "/home/agents/.local/bin:/usr/local/bin:/usr/bin:/bin";
+/** The service's line of the declared PATH: Ubuntu's default list of system folders, each root's on the seat (R-128). */
+const PATH_LINE = 'Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"';
 
-/** The text of the sweep unit `name` for the seat's package root, the installing shell's `path` and proxy names. */
-function rendered(name: string, root = "/opt/limen", path = PATH, proxy: ProxyValues = []): string {
-	const unit = sweepUnits(root, path, proxy).find((each) => each.file === name);
+/** The text of the sweep unit `name` for the seat's package root and the installing shell's proxy names. */
+function rendered(name: string, root = "/opt/limen", proxy: ProxyValues = []): string {
+	const unit = sweepUnits(root, proxy).find((each) => each.file === name);
 	assert.ok(unit, `no unit ${name}`);
 	return renderUnit(unit);
 }
@@ -38,8 +40,8 @@ function rendered(name: string, root = "/opt/limen", path = PATH, proxy: ProxyVa
 const HEADER = "# Written by limen seat sweep --install, which writes it again only when its text changes.";
 
 // A-024, T-26 (4), D-056 (4): `limen` by an absolute path under root's Node, with a bound above the 60 s lock wait;
-// R-034 (g): the installing shell's PATH, where a resumed job's start finds pi, node and herdr.
-test("limen-sweep.service renders as its golden text: a oneshot run of the package's limen seat sweep with the installing PATH, stopped after 300 s", () => {
+// A-025 (R-128): the declared PATH of root's folders, where a resumed job finds its tools, never the account's own.
+test("limen-sweep.service renders as its golden text: a oneshot run of the package's limen seat sweep with the declared PATH, stopped after 300 s", () => {
 	assert.equal(
 		rendered(SWEEP_SERVICE),
 		[
@@ -50,7 +52,7 @@ test("limen-sweep.service renders as its golden text: a oneshot run of the packa
 			"[Service]",
 			"Type=oneshot",
 			"ExecStart=/usr/bin/node /opt/limen/bin/limen seat sweep",
-			`Environment="PATH=${PATH}"`,
+			PATH_LINE,
 			"TimeoutStartSec=300",
 			"",
 		].join("\n"),
@@ -160,24 +162,24 @@ const PROXY: ProxyValues = [
 ];
 
 // D-175, R-034 Decision 2: the rule leaves the agents' account only the proxy on loopback, so a job the sweep resumes
-// and the usage poll's fetch reach the network only through the names the installing shell holds, copied as PATH is.
+// and the usage poll's fetch reach the network only through the names the installing shell holds, copied from it.
 test("the sweep and usage services carry each proxy name of the installing shell on an Environment= line of its own, and none without them", () => {
 	const environment = (text: string) => text.split("\n").filter((line) => line.startsWith("Environment="));
 	const proxyLines = PROXY.map(([name, value]) => `Environment="${name}=${value}"`);
-	const timers = [rendered(SWEEP_TIMER, "/opt/limen", PATH, PROXY), renderedUsage(USAGE_TIMER, "/opt/limen", PROXY)];
+	const timers = [rendered(SWEEP_TIMER, "/opt/limen", PROXY), renderedUsage(USAGE_TIMER, "/opt/limen", PROXY)];
 	assert.deepEqual(
 		{
-			sweep: environment(rendered(SWEEP_SERVICE, "/opt/limen", PATH, PROXY)),
+			sweep: environment(rendered(SWEEP_SERVICE, "/opt/limen", PROXY)),
 			usage: environment(renderedUsage(USAGE_SERVICE, "/opt/limen", PROXY)),
 			timers: timers.flatMap(environment),
 			sweepWithout: environment(rendered(SWEEP_SERVICE)),
 			usageWithout: environment(renderedUsage(USAGE_SERVICE)),
 		},
 		{
-			sweep: [`Environment="PATH=${PATH}"`, ...proxyLines],
+			sweep: [PATH_LINE, ...proxyLines],
 			usage: proxyLines,
 			timers: [],
-			sweepWithout: [`Environment="PATH=${PATH}"`],
+			sweepWithout: [PATH_LINE],
 			usageWithout: [],
 		},
 	);
@@ -198,15 +200,31 @@ test("the service runs the bin/limen of the package root it is given, a trailing
 });
 
 test("a package root with a space, which ExecStart would read as two words, is refused before a unit holds it", () => {
-	assert.throws(() => sweepUnits("/opt/my limen", PATH, []), /one word/);
+	assert.throws(() => sweepUnits("/opt/my limen", []), /one word/);
 });
 
 // systemd splits an unquoted Environment= at white space, reads C escapes inside quotes and specifiers after %.
-test("the service's PATH is quoted with its quotes, backslashes and percent signs escaped, so systemd reads it whole", () => {
+test("a proxy value in the service is quoted with its quotes, backslashes and percent signs escaped, so systemd reads it whole", () => {
 	assert.match(
-		rendered(SWEEP_SERVICE, "/opt/limen", '/opt/my tools/bin:/opt/a"b:/opt/c\\d:/opt/e%f'),
-		/^Environment="PATH=\/opt\/my tools\/bin:\/opt\/a\\"b:\/opt\/c\\\\d:\/opt\/e%%f"$/m,
+		rendered(SWEEP_SERVICE, "/opt/limen", [["NO_PROXY", 'my host,a"b,c\\d,e%f']]),
+		/^Environment="NO_PROXY=my host,a\\"b,c\\\\d,e%%f"$/m,
 	);
+});
+
+// A-025 (R-128): the agents' account sets the PATH of the shell it installs from, so the text reads none of it.
+test("the sweep's service holds the declared PATH whatever PATH the process that renders it holds, also with none", (t) => {
+	withEnvironment(t, { PATH: "/home/agents/.local/bin:/usr/bin" });
+	const fromAccount = rendered(SWEEP_SERVICE);
+	delete process.env.PATH;
+	const fromNone = rendered(SWEEP_SERVICE);
+	const pathLines = (text: string) => text.split("\n").filter((line) => line.includes("PATH="));
+	assert.deepEqual([pathLines(fromAccount), pathLines(fromNone)], [[PATH_LINE], [PATH_LINE]]);
+	assert.equal(fromAccount, fromNone);
+});
+
+// T-12 (2): the platform adapter declares what the seat provides; the PATH line renders this one constant.
+test("the declared PATH is the platform adapter's constant, the line the service renders", () => {
+	assert.equal(PATH_LINE, `Environment="PATH=${SWEEP_PATH}"`);
 });
 
 test("a unit value with a line break is refused, so a value cannot add a directive of its own", () => {

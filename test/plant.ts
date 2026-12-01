@@ -500,10 +500,12 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		// The plant's own processes run in a login session of the account, beside its user manager, whose units the
 		// tests' systemd keeps under `cgroups` (`fakeCgroup`); a job's scope replaces it for the job's processes.
 		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
-		// The engine's install root of the test's account, which the tests cannot give to root, and the owner of its job
-		// agent folder in root's place.
+		// The engine's install root of the test's account, which the tests cannot give to root, and the account that
+		// stands for root, the owner of its job agent folder and of the extensions a test selects (R-128).
 		LIMEN_ENGINE_DIR: engine,
-		LIMEN_JOB_AGENT_UID: String(process.getuid?.() ?? 0),
+		LIMEN_ROOT_UID: String(process.getuid?.() ?? 0),
+		// The folders above the plant are not the test account's, so a root-owned check stops at the plant's own.
+		LIMEN_ROOT_TOP: parent,
 		NODE_NO_WARNINGS: "1",
 		NODE_OPTIONS: `--import=${join(parent, "sink.mjs")}`,
 	};

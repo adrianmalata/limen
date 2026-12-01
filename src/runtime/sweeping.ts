@@ -74,7 +74,6 @@ export async function seatSweep(flags: SweepFlags, out: CommandText, again: stri
 			}
 			if (mode === "install") {
 				requireLinger();
-				installingPath();
 			}
 			return mode;
 		},
@@ -82,7 +81,7 @@ export async function seatSweep(flags: SweepFlags, out: CommandText, again: stri
 			if (mode === "run") {
 				await sweepSeat(out);
 			} else if (mode === "install") {
-				printed(out, await installSweepUnits(PACKAGE_ROOT, installingPath(), proxyValues(process.env)));
+				printed(out, await installSweepUnits(PACKAGE_ROOT, proxyValues(process.env)));
 			} else if (mode === "uninstall") {
 				printed(out, await uninstallSweepUnits());
 			} else {
@@ -133,22 +132,6 @@ function requireLinger(): void {
 			"limen seat sweep --install",
 		);
 	}
-}
-
-/**
- * NO_PATH (R-034 (g)): the sweep's service runs with the PATH of the process that installs it, where a job it resumes
- * after the subscription limit finds `pi`, `node` and `herdr`, so an install with none stops before it writes.
- */
-function installingPath(): string {
-	const path = process.env.PATH ?? "";
-	if (path === "") {
-		throw environmentError(
-			"NO_PATH",
-			"this process has no PATH, and the sweep's service runs with the PATH of its install, where a job it resumes finds pi, node and herdr; run the install from the agents' login shell",
-			"limen seat sweep --install",
-		);
-	}
-	return path;
 }
 
 /** Each line of `lines` on stdout, as the shared wrapper prints a command's text (D-061 (3)). */

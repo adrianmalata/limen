@@ -2798,7 +2798,7 @@ Columns:
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | ready (D-178) |
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | done |
-| R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | ready |
+| R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | done |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | ready (D-179) |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | ready (D-179) |
@@ -3190,6 +3190,12 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   names (`PI` and `BRIDGE` in the install module). `JOB_AGENT_FOLDER`'s message ends "(step 5.3, R-049)" and should
   name `node /opt/limen/seat/engine.ts install`, as `ENGINE_MISSING` does; `docs/jobs.md`'s job agent folder still
   says "the pinned Claude Code" (D-178 (4)).
+- R-049 (R-128 `review.md` → Round 1, notes 1 and 2; R-128 `outcome.md` → Open point 1): `rootOwnedProblem`
+  (`src/platform/root-owned.ts`) lets a missing part throw a raw `ENOENT`, so an extension removed between
+  `normalizeWorkerExtensions`' `realpath` and the check ends exit 5, not `EXTENSION_GONE`; R-049, which runs the same
+  function over its install tree, where a missing part is a real state, makes a missing part a typed answer and gives
+  both callers their class. It also decides whether a selected package folder's contents are walked: today only the
+  path and the folders above it are root's alone.
 - R-050 (R-127 `outcome.md` → Open point 4): the manual `bin/limen-group-fixture.mjs` prints a lead command that starts
   the coordinator's `pi` by name; the coordinator's start by R-050's script replaces it.
 - R-130 (D-178 (2), D-179 (1)): it cuts the project stub (`templates/limen-extension.ts`, the copy `limen init` makes,
@@ -9094,3 +9100,8 @@ stopped claude 2852822 (claude --remote-control Limen rebuild 62 …)` and exite
   exit 0, review round 1 `PASS` with four notes (one to R-049, three no change); the implementer's open points 2–3 to
   R-049 and 4 to R-050 as notes in `## Tickets`. Until R-049's `seat/engine.ts install` runs (step 5.3), `limen init`
   also exits 4 on a host without `/opt/limen-engine` (`outcome.md` → Open point 1).
+- R-128 `done` by day (this commit): implementer `BLOCKED` once (where the root-owned walk stops in test mode), settled
+  by the session under D-183 and D-186 as R-128's Decision 4 (a second test knob `LIMEN_ROOT_TOP`; the function takes
+  its top), then `DONE`; `compare --git` exit 0, gate 1865/1865 (576.3 s: the gate grows toward the 600 s tool limit,
+  D-176, so it stays a background task), `fails-before` exit 0, review round 1 `PASS` with six notes (two to R-049,
+  four no change).

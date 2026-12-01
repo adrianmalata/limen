@@ -592,7 +592,7 @@ async function sweepUnitsCheck(t: TestContext, status: number, said = "") {
 		TMPDIR: temporary,
 	};
 	const run = spawnSync(process.execPath, [SWEEP_UNITS_TOOL], { cwd: dir, env, encoding: "utf8", timeout: BOUND_MS });
-	return { run, seen, home, temporary, path: env.PATH };
+	return { run, seen, home, temporary };
 }
 
 /** The four units of the sweep's install, its pair and the usage poll's (R-059), in the order the check gives them. */
@@ -600,12 +600,12 @@ const INSTALLED = ["limen-sweep.service", "limen-sweep.timer", "limen-usage.serv
 
 // R-059: the install writes the usage poll's units beside the sweep's, so the deployment verifies the four.
 test("R-032: the sweep units' check verifies the sweep's and the usage poll's units rendered for its checkout in a temporary folder, then removes it, and writes no home", async (t) => {
-	const { run, seen, home, temporary, path } = await sweepUnitsCheck(t, 0);
+	const { run, seen, home, temporary } = await sweepUnitsCheck(t, 0);
 	assert.equal(run.status, 0, run.stderr);
 	const args = (await readFile(join(seen, "args"), "utf8")).trim().split(" ");
-	// The check renders the services with its own PATH and proxy names, as an install writes the installing shell's
-	// (R-034 (g), R-056).
-	const units = [...sweepUnits(PACKAGE_ROOT, path, CHECK_PROXY), ...usageUnits(PACKAGE_ROOT, CHECK_PROXY)];
+	// The check renders the services with its own proxy names, as an install writes the installing shell's (R-056), and
+	// with the declared PATH, whatever its own PATH holds, so the check and the install write one text (R-128).
+	const units = [...sweepUnits(PACKAGE_ROOT, CHECK_PROXY), ...usageUnits(PACKAGE_ROOT, CHECK_PROXY)];
 	const expected = units.map((unit) => renderUnit(unit));
 	assert.deepEqual(
 		{

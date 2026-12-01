@@ -745,3 +745,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the install paths themselves: `## Deployment` 5.3, 5.10 and 5.20 check the install path, a job's module resolution on root's Node and the removal of the account's own Pi on the seat)
 - Commit: R-127
 - Rollback: git revert $(git log --format=%H --grep='^R-127:' adrian-rebuild --) (jobs then find `pi` on `PATH` and the bridge in the account's home again, until step 5.20 removes them)
+
+## 2026-12-01 R-128 Selected extensions and the sweep's `PATH` come only from root-owned folders
+- What: `src/platform/root-owned.ts` (new: one check of a root-owned path up to a given top, with the test knobs `LIMEN_ROOT_UID` and `LIMEN_ROOT_TOP`); `src/runtime/worker-extensions.ts` (a selected extension outside root-owned folders refuses with `BAD_EXTENSION`); `src/platform/job-agent-folder.ts` (the same check); `src/platform/systemd-units.ts` (the declared `SWEEP_PATH`), `src/runtime/sweeping.ts` (`NO_PATH` gone), `seat/sweep-units.ts`; `src/config.ts` (`LIMEN_JOB_AGENT_UID` gone); `test/platform/root-owned.test.ts` (new), `test/s1-spawn.test.ts`, `test/group-extensions.test.ts`, `test/cli/continue.test.ts`, `test/s4-steering.test.ts`, `test/platform/systemd-units.test.ts`, `test/cli/sweep.test.ts`, `test/seat/deploy.test.ts`, `test/config.test.ts`, `test/registry.test.ts`, `test/plant.ts`; `docs/commands.md`, `docs/setup.md`, `docs/seat/README.md`, `docs/jobs.md`; `adrian-rebuild/plan.md` (a note on R-049)
+- Why: A-025, T-01, T-12, D-107, D-178
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-128.gate` → exit 0 (1865/1865); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-128.fails` → exit 0; `node --test test/platform/root-owned.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the paths themselves: `## Deployment` 5.6 reinstalls the sweep's units with the declared `PATH` and checks each project's toolchain within it)
+- Commit: R-128
+- Rollback: git revert $(git log --format=%H --grep='^R-128:' adrian-rebuild --) (+ on the seat `limen seat sweep --install` again from the old tag, which writes the installing shell's `PATH` back)

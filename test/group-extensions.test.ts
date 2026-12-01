@@ -1,6 +1,6 @@
 // Group extension selections: one plant per test, the fake engine as `pi` (it records the argv it got), real bin/limen.
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { type GroupRun, readRun } from "../src/job/group-cabinet.ts";
@@ -45,12 +45,14 @@ async function fixture() {
 	git(p.root, "commit", "-q", "-m", "group packet");
 	await mkdir(join(p.root, ".limen/group-leads"), { recursive: true });
 	await writeFile(join(p.root, ".limen/group-leads/extension-lead"), `${process.pid}\n`);
+	// A job loads only extensions that root alone can change, which the plant's own account stands in for up to the
+	// plant's folder (LIMEN_ROOT_UID, LIMEN_ROOT_TOP); each mode is given, so no umask makes a fixture group-writable.
 	const extensions = join(p.parent, "extensions");
-	await mkdir(extensions);
+	await mkdir(extensions, { mode: 0o755 });
 	const common = join(extensions, "common.ts"),
 		privatePath = join(extensions, "private = entry.ts");
 	for (const path of [common, privatePath]) {
-		await writeFile(path, "export default () => {};\n");
+		await writeFile(path, "export default () => {};\n", { mode: 0o644 });
 	}
 	await symlink(common, join(extensions, "alias.ts"));
 	await writeFile(join(p.parent, "herdr"), herdr, { mode: 0o755 });
@@ -201,4 +203,29 @@ test("a repeated start keeps the original selections, even after a path disappea
 	assert.deepEqual([gone.status, readOutcome(gone).code], [1, "EXTENSION_GONE"], gone.stderr);
 	assert.match(gone.stderr, /cannot use extension/);
 	assert.equal((await readRun(f.root, run.id)).members.length, 2);
+});
+
+// A-025 (R-128): a selection in a folder that others can write is code the agents' account could swap, so the start
+// refuses it as an argument it cannot take, before it writes (T-38 (1)), and names that folder.
+test("BAD_EXTENSION: a group start that selects an extension in a folder others can write, for every team or one, exits 2 naming the folder and leaves the snapshot identical", async (context) => {
+	const f = await fixture();
+	context.after(f.cleanup);
+	const shared = join(f.parent, "shared");
+	await mkdir(shared);
+	await chmod(shared, 0o777);
+	const unsafe = join(shared, "entry.ts");
+	await writeFile(unsafe, "export default () => {};\n", { mode: 0o644 });
+	const before = snapshot(f.root);
+	for (const extra of [
+		["--extension", unsafe],
+		["--team-extension", `team-2=${unsafe}`],
+	]) {
+		const result = f.start(...extra);
+		assert.deepEqual(
+			[result.status, readOutcome(result).code, snapshot(f.root)],
+			[2, "BAD_EXTENSION", before],
+			`${extra.join(" ")}: ${result.stderr}`,
+		);
+		assert.ok(result.stderr.includes(`${shared} is writable by its group or by others (mode 777)`), result.stderr);
+	}
 });
