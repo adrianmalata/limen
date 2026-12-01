@@ -294,7 +294,8 @@ i rejestracja), R-130 (wycięcie stuba), R-131 (polecenia tylko dla koordynatora
 należą do koordynatora projektu); nowe znaleziska A-094 (koordynator czyta folder agenta Pi konta) i A-095 (Claude Code
 wczytuje pliki ustawień, które job może zapisać), oba fix; koordynator startuje silnik jak job, środowisko z
 allow-listy, bez rozszerzenia Herdra, karta z nazwą projektu; R-049 przed nocą dostaje `settingSources`; `ticket.md` R-050, R-130, R-131 i R-132 gotowe, kolejka nocy
-R-126, R-127, R-128, R-049, R-129, potem R-050 i R-130–R-132. -->
+R-126, R-127, R-128, R-049, R-129, potem R-050 i R-130–R-132; dalej `ticket.md` R-125, R-053, R-060 i R-051
+(13 ticketów `ready`); przekazanie do `limen-rebuild-61` przy 39 %. -->
 
 
 
@@ -2620,7 +2621,7 @@ Columns:
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179) |
-| R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | planned |
+| R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
@@ -8653,3 +8654,32 @@ stopped claude 2811487 (claude --remote-control Limen rebuild 59 …)` and exite
   `communication` hook, the sweep's report of foreign timers and of engines outside job scopes and a live
   coordinator's scope, the bell's `unattributed-engine` read from a report file, `--install` refused in a job's scope;
   `ready`, after R-050.
+- `ticket.md` of R-051 (this commit), from A-008, A-078, A-034, T-16, E-16 and R-051's notes: a header from the record
+  only, `limen show <id> --result` for the content (cut at 8,000 characters with the path), every wake a `limen-wake`
+  custom message, the wake's listings through the resolver; the fallback note closed by R-132's cut; `ready (D-179)`,
+  after R-132.
+
+Handover of 2026-12-01 (D-047, D-167, at 39 % context, after the commit of R-051's `ticket.md`, with the tree clean and
+pushed, no subagent and no night running; five-hour window 17 %, weekly 26 %): `limen-rebuild-60` starts
+`limen-rebuild-61` with `node adrian-rebuild/tools/handover.mjs start 61` and ends its turn. Adrian is at the
+terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only,
+   every decision in D-163's form (`Zalety:`, `Wady:`, the recommendation "po zważeniu zalet i wad", a last line
+   `Pełna odpowiedź:`); the `Stop` entry of D-163 is not yet in `.claude/settings.local.json`.
+2. Stage 5: `ready`: R-049, R-050, R-051, R-053, R-060, R-125, R-126, R-127, R-128, R-129, R-130, R-131, R-132;
+   `planned`: R-052 (M, after R-051; A-009, A-034, A-047), R-054 (L, after R-103 and R-050; its inventory first at
+   effort `high`, D-177; D-179 (3) adds `.claude/**` to the owner files), R-055 (L, its inventory first), R-058 (M,
+   after R-051 and R-057), R-122 (M, after R-055 and R-051). By day: R-052's `ticket.md`, then R-054's and R-055's
+   inventories; search the four sources before each question.
+3. The night by D-173: at the latest at 03:30, with what is `ready`, by protocol step 1 (lowest `ready` ID whose
+   dependencies are `done`): R-126, R-127, R-128, R-049, R-129, then R-050, R-125, R-130, R-131, R-132, R-053, R-051,
+   R-060 as their dependencies end; by D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`, the pushed
+   SHA, a clean tree, a new `claude -p` session listing `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p
+   adrian-rebuild/.night` and `nohup node adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr
+   appended to `adrian-rebuild/.night/launcher.log` as a background task (D-102 (2)); from then on it changes nothing
+   in the repository until the runner's end wakes it (D-102 (1), (3)). Adrian may start it earlier.
+4. The gate takes 426–435 s against the session's 600 s tool limit (D-176); a second cut is Q-131's option 3, a
+   question, not a default.
+5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-62`.
