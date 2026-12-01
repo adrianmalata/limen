@@ -2597,7 +2597,7 @@ Columns:
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | ready |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | ready |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | ready |
-| R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | planned |
+| R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -8524,5 +8524,7 @@ stopped claude 1630065 (claude --remote-control Limen rebuild 58 …)` and exite
   Decision 1 makes R-049 depend on R-128 as well (one root-owned-path check for both), so the row of R-049 names it.
   R-127 and R-128 add `R-049` to no text; R-049's AC-11 then finds every mention of it at its own `HEAD`.
 - The night's queue by protocol step 1 (lowest `ready` ID whose dependencies are `done`): R-126, R-127, R-128, then
-  R-049 (after R-127 and R-128). Not `ready`: R-129 (its `ticket.md` by day: where Limen reads the catalog prices,
-  inside Pi, and how `limen stats` keeps them), R-125 (after R-050, an L ticket with its own inventory).
+  R-049 (after R-127 and R-128), and fifth R-129, `ready` by its `ticket.md` (this commit: the `communication` hook
+  writes the catalog's Anthropic rates to `~/.limen/prices.json` at session start; `limen show` and `limen stats`
+  price each turn from it, `unknown` without rates). Not `ready`: R-125 (after R-050, an L ticket with its own
+  inventory, the next by day).
