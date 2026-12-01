@@ -14,6 +14,7 @@ import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
 import { type Checked, cleanedUp, type Operation, type StateView, stepFailure, validated } from "../operation.ts";
 import { type CommandText, environmentError, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
+import { BRIDGE, CLAUDE_CODE, engineInstall, installedVersion, PI } from "../platform/engine-install.ts";
 import { type ProcessEnd, platform, type ScopedProcess } from "../platform/platform.ts";
 import {
 	addBranchWorktree,
@@ -34,7 +35,7 @@ import {
 import { readOptional } from "../project/inherit.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
 import { contextMessage } from "../runtime/context-message.ts";
-import { type EngineProfile, engineCommand, preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
+import { type EngineProfile, preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
 import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/reap.ts";
 import { jobAudience, requireJobModules } from "../runtime/roles.ts";
@@ -664,14 +665,14 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 }
 /** Starts the created job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */
 async function launchSpawnedJob(plan: SpawnPlan, job: SpawnedJob): Promise<void> {
-	await startDetachedJob(plan, job, recordVersions(job.jobDir, plan.profile));
+	await startDetachedJob(plan, job, recordVersions(job.jobDir));
 }
 /**
  * Records the versions of the engine and the tools while the job starts or runs; a job that ended before the probes
  * answered keeps none, since nothing writes after a terminal state.
  */
-export async function recordVersions(jobDir: string, profile: EngineProfile): Promise<void> {
-	const versions = await capturedVersions(profile);
+export async function recordVersions(jobDir: string): Promise<void> {
+	const versions = await capturedVersions();
 	await transition(jobDir, { from: ["starting", "running"], set: { versions } });
 }
 async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Promise<void>): Promise<void> {
@@ -923,14 +924,27 @@ function probeVersion(command: readonly [string, ...string[]]): Promise<string> 
 			.once("close", (code) => done(code === 0 ? (output.trim().split("\n")[0] ?? "") : ""));
 	});
 }
-/** The versions of the engine, which runs as a job runs it (`engineCommand`, R-127), and of Herdr and Hunk when found. */
-export async function capturedVersions(profile: EngineProfile): Promise<string> {
+/**
+ * The versions of Pi, the bridge and Claude Code in root's install, read from their package.json files, so no process
+ * starts for them and a job names the Claude Code it ran, which has no declared version (D-178 (4));
+ * "unavailable" for a package whose file is missing or unreadable. Then those of Herdr and Hunk when found.
+ */
+export async function capturedVersions(): Promise<string> {
+	const install = engineInstall();
+	const packages: ReadonlyArray<readonly [string, string]> = [
+		[PI.package, install.pi],
+		[BRIDGE.package, install.bridge],
+		[CLAUDE_CODE.package, install.claudeCode],
+	];
+	const engine = packages.map(([name, folder]) => {
+		const version = installedVersion(folder);
+		return `${name} ${typeof version === "string" ? version : "unavailable"}\n`;
+	});
 	const herdr = herdrBinary();
 	const hunk = hunkBinary();
-	const version = (await probeVersion(engineCommand(profile))) || "unavailable";
 	const herdrVersion = herdr && (await probeVersion([herdr]));
 	const hunkVersion = hunk && (await probeVersion([hunk]));
-	return `${profile.id} ${version}\n${herdrVersion ? `herdr ${herdrVersion}\n` : ""}${hunkVersion ? `hunk ${hunkVersion}\n` : ""}`;
+	return `${engine.join("")}${herdrVersion ? `herdr ${herdrVersion}\n` : ""}${hunkVersion ? `hunk ${hunkVersion}\n` : ""}`;
 }
 function workspaceTask(task: string, root: string, repo: string): string {
 	let rewritten = task;

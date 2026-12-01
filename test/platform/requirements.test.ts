@@ -5,10 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { finalLine, LimenError } from "../../src/outcome.ts";
-import { ENGINE_SETUP, engineInstallAt } from "../../src/platform/engine-install.ts";
+import { BRIDGE, ENGINE_SETUP, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import { NODE_MAJOR, nodeFailure, REQUIREMENTS } from "../../src/platform/requirements.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi } from "../plant.ts";
+import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi, installedAs } from "../plant.ts";
 
 // bin/limen checks Node before it can load src/, so it holds its own copy of the number; package.json holds a third.
 test("bin/limen and package.json require the Node major that the adapter declares", async () => {
@@ -118,5 +118,63 @@ test("MISSING_TOOL: the pi probe passes with Pi's CLI file in root's install, an
 		],
 		[undefined, ["environment", "MISSING_TOOL"], true, true],
 		missing?.message ?? "the probe found no failure",
+	);
+});
+
+/** The probe of the declared tool `tool`. */
+function probeOf(tool: string): () => LimenError | undefined {
+	const probe = REQUIREMENTS.find((requirement) => requirement.tool === tool)?.probe;
+	assert.ok(probe, `the requirements declare ${tool}`);
+	return probe;
+}
+
+// T-32 (3): limen init and the coordinator's start refuse another version of Pi or the bridge with exit 4, naming both.
+test("ENGINE_VERSION: the pi and bridge probes refuse another version of Pi or the bridge in root's install, naming both versions and the seat step's command", async (t) => {
+	const made = await folder(t);
+	const [oldPi, oldBridge] = [await engineInstallRoot(made, "old-pi"), await engineInstallRoot(made, "old-bridge")];
+	await installedAs(engineInstallAt(oldPi).pi, "1.4.0");
+	await installedAs(engineInstallAt(oldBridge).bridge, "5.0.2");
+	withEnvironment(t, { LIMEN_ENGINE_DIR: oldPi });
+	const [pi, bridgeOfOldPi] = [probeOf("pi")(), probeOf("bridge")()];
+	process.env.LIMEN_ENGINE_DIR = oldBridge;
+	const [piOfOldBridge, bridge] = [probeOf("pi")(), probeOf("bridge")()];
+	const named = (failure: LimenError | undefined, found: string, supported: string) =>
+		[failure?.class, failure?.code, failure?.message.includes(found), failure?.message.includes(supported)].concat(
+			failure?.message.includes(ENGINE_SETUP),
+		);
+	assert.deepEqual(
+		[named(pi, "1.4.0", PI.version), bridgeOfOldPi, piOfOldBridge, named(bridge, "5.0.2", BRIDGE.version)],
+		[
+			["environment", "ENGINE_VERSION", true, true, true],
+			undefined,
+			undefined,
+			["environment", "ENGINE_VERSION", true, true, true],
+		],
+		`${pi?.message}\n${bridge?.message}`,
+	);
+});
+
+// T-01: a part of root's install that is missing gets its own refusal, which names the seat step.
+test("MISSING_TOOL: the pi and bridge probes refuse a package of root's install whose package.json is missing, naming the file and the seat step's command", async (t) => {
+	const made = await folder(t);
+	const root = await engineInstallRoot(made, "engine");
+	const install = engineInstallAt(root);
+	await rm(join(install.pi, "package.json"));
+	await rm(join(install.bridge, "package.json"));
+	withEnvironment(t, { LIMEN_ENGINE_DIR: root });
+	const named = (failure: LimenError | undefined, file: string) => [
+		failure?.code,
+		failure?.message.includes(file),
+		failure?.message.includes(ENGINE_SETUP),
+	];
+	assert.deepEqual(
+		[
+			named(probeOf("pi")(), join(install.pi, "package.json")),
+			named(probeOf("bridge")(), join(install.bridge, "package.json")),
+		],
+		[
+			["MISSING_TOOL", true, true],
+			["MISSING_TOOL", true, true],
+		],
 	);
 });

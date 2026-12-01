@@ -196,7 +196,7 @@ test("each exception names the ticket that ends it and whether it crosses into a
 	assert.deepEqual(ends, {
 		LIMEN_WORKER_MODEL: "R-062, crosses",
 		LIMEN_COORDINATOR: "R-050",
-		LIMEN_PACKAGE: "R-049, crosses",
+		LIMEN_PACKAGE: "R-130, crosses",
 	});
 	const places = new Map<string, RegExp>([
 		["LIMEN_PREPARE_MS", /^prepare in \.agents\/limen\/limits\.json$/],

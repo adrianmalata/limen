@@ -21,9 +21,8 @@ import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { isIsoTime } from "../src/boundary.ts";
-import { hasCode } from "../src/system-error.ts";
+import { hasCode, missingPath } from "../src/system-error.ts";
 import { failed, type Ran, type Runner, why } from "./program.ts";
-import { absent } from "./registries.ts";
 import { counted, modeOf, reason, SeatFailure, shapeOf } from "./tool-outcome.ts";
 import { WATCH_CREDENTIAL } from "./units.ts";
 
@@ -269,7 +268,7 @@ async function statOf(path: string): Promise<Stats | undefined> {
 	try {
 		return await lstat(path);
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw new WatchFailure(`cannot read ${path}: ${reason(error)}`);
@@ -654,7 +653,7 @@ async function stateText(path: string): Promise<string | undefined> {
 	try {
 		return await readFile(path, "utf8");
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw new WatchFailure(`cannot read ${path}: ${reason(error)}`);
@@ -838,7 +837,7 @@ async function installStat(path: string, again: string): Promise<Stats | undefin
 	try {
 		return await lstat(path);
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${again}`);

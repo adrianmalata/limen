@@ -1,22 +1,31 @@
-// src/platform/engine-install.ts: the paths of root's install of the engine, at the constant and under the test knob.
+// src/platform/engine-install.ts: the packages of root's install of the engine, the paths below it at the constant and
+// under the test knob, and the version an installed package's package.json names.
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { engineInstall } from "../../src/platform/engine-install.ts";
-import { BRIDGE, PI } from "../../src/platform/requirements.ts";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type TestContext, test } from "node:test";
+import { LimenError } from "../../src/outcome.ts";
+import { BRIDGE, engineInstall, installedVersion, PI } from "../../src/platform/engine-install.ts";
 import { withEnvironment } from "../environment.ts";
 
-/** The paths below the install root `root`, as R-127's ticket names them. */
+/**
+ * The paths below the install root `root`, written out with the package names, so a renamed package shows as a moved
+ * path here (T-25 (1)).
+ */
 function pathsBelow(root: string) {
 	return {
 		root,
+		pi: `${root}/node_modules/@earendil-works/pi-coding-agent`,
 		piCli: `${root}/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js`,
 		bridge: `${root}/node_modules/@vanillagreen/pi-claude-bridge`,
+		claudeCode: `${root}/node_modules/@anthropic-ai/claude-code`,
 		agentFolder: `${root}/pi-agent`,
 	};
 }
 
 // T-03: a test knob is read only in test mode, so a spawner's environment that holds one changes nothing on the seat.
-test("the install is /opt/limen-engine with Pi's CLI file, the bridge's folder and the job agent folder below it, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
+test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job agent folder below it, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
 	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_ENGINE_DIR: "/elsewhere" });
 	assert.deepEqual(engineInstall(), pathsBelow("/opt/limen-engine"));
 });
@@ -26,12 +35,50 @@ test("in test mode LIMEN_ENGINE_DIR names the folder in place of /opt/limen-engi
 	assert.deepEqual(engineInstall(), pathsBelow("/fixture/engine"));
 });
 
-// npm installs a package into the folder of its name below node_modules, so a renamed package is a moved path.
-test("Pi's CLI file and the bridge's folder lie in the folders of the packages that the system requirements declare", (t) => {
-	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
-	const { piCli, bridge } = engineInstall();
+// T-32 (3), D-178 (3): the seat tool checks each tarball against the hash npm's registry gave for the declared version.
+test("Pi and the bridge are declared with their supported versions and the integrity of those versions' tarballs", () => {
 	assert.deepEqual(
-		[piCli.startsWith(`/fixture/engine/node_modules/${PI.package}/`), bridge],
-		[true, `/fixture/engine/node_modules/${BRIDGE.package}`],
+		[PI.version, PI.integrity.startsWith("sha512-"), BRIDGE.version, BRIDGE.integrity.startsWith("sha512-")],
+		["1.5.1", true, "5.0.3", true],
+	);
+});
+
+/** A folder in the OS temporary folder, removed after the test. */
+async function folder(t: TestContext): Promise<string> {
+	const made = await mkdtemp(join(tmpdir(), "limen-engine-install-"));
+	t.after(() => rm(made, { recursive: true, force: true }));
+	return made;
+}
+
+/** A package folder `name` below `parent` whose package.json holds `text`. */
+async function packageWith(parent: string, name: string, text: string): Promise<string> {
+	const made = join(parent, name);
+	await mkdir(made);
+	await writeFile(join(made, "package.json"), text);
+	await chmod(join(made, "package.json"), 0o644);
+	return made;
+}
+
+// D-178 (4): a version is read from the installed package.json, so no process starts for it.
+test("an installed package's version is the version field of its package.json, and a missing package.json or package folder is no version", async (t) => {
+	const made = await folder(t);
+	const pi = await packageWith(made, "pi", `${JSON.stringify({ name: PI.package, version: "1.4.0" })}\n`);
+	const bare = join(made, "bare");
+	await mkdir(bare);
+	assert.deepEqual(
+		[installedVersion(pi), installedVersion(bare), installedVersion(join(made, "gone"))],
+		["1.4.0", undefined, undefined],
+	);
+});
+
+test("BAD_DATA: a package.json that is no JSON object with a version string is a typed error naming the file and the field", async (t) => {
+	const made = await folder(t);
+	const broken = await packageWith(made, "broken", `${JSON.stringify({ name: PI.package, version: 151 })}\n`);
+	const read = installedVersion(broken);
+	assert.ok(read instanceof LimenError, String(read));
+	assert.deepEqual(
+		[read.class, read.code, read.message.startsWith(`${join(broken, "package.json")}: version: expected a string`)],
+		["environment", "BAD_DATA", true],
+		read.message,
 	);
 });

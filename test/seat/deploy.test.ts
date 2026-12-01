@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -20,6 +20,10 @@ import { fakeCgroup, fakeSystemd, git, writeRecord } from "../plant.ts";
 // reach the fixtures.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+// A-025: the deployment refuses a release folder that is not root's alone. The test's account stands for root
+// (LIMEN_ROOT_UID) up to each fixture's own folder (LIMEN_ROOT_TOP, which `fixture` sets), knobs read in test mode.
+process.env.LIMEN_TEST_MODE = "1";
+process.env.LIMEN_ROOT_UID = String(process.getuid?.() ?? 0);
 
 const SCRIPT = fileURLToPath(new URL("../../seat/deploy.ts", import.meta.url));
 const NOW = Date.parse("2026-11-19T06:30:00Z");
@@ -69,6 +73,9 @@ async function fixture(t: TestContext): Promise<Fixture> {
 	git(dir, "clone", "-q", "--bare", work, origin);
 	git(dir, "clone", "-q", "--branch", "adrian-rebuild", origin, repo);
 	git(repo, "checkout", "-q", "--detach", older);
+	// The release folder is root's alone up to the fixture's folder, whatever the umask made of the clone's mode.
+	await chmod(repo, 0o755);
+	process.env.LIMEN_ROOT_TOP = dir;
 	const newer = commit(work, "newer.txt", "newer\n");
 	git(work, "push", "-q", origin, "adrian-rebuild");
 	const [home, project, tools] = [join(dir, "agents"), join(dir, "project"), join(dir, "tools")];
@@ -203,6 +210,24 @@ test("a file in the place of .limen/jobs/ refuses the deployment with exit 4 bef
 	const run = await deployTo(f, f.newer);
 	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [4, f.older, "", f.older], run.stderr);
 	assert.ok(run.stderr.includes(`cannot read ${jobs}: ENOTDIR`), run.stderr);
+});
+
+// A-025: every coordinator and job runs the release's code, so a release folder that another account
+// can change is refused before the fetch and the checkout, and the deployment repairs nothing: the owner is root's step.
+test("a release folder that its group can write refuses the deployment with exit 4 before the fetch, naming it, and HEAD and the tags stay", async (t) => {
+	const f = await fixture(t);
+	await chmod(f.repo, 0o775);
+	const run = await deployTo(f, f.newer);
+	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [4, f.older, "", f.older], run.stderr);
+	assert.ok(run.stderr.includes(`${f.repo} is writable by its group or by others (mode 775)`), run.stderr);
+});
+
+test("a folder above the release folder that others can write refuses the deployment with exit 4 before the fetch, naming that folder", async (t) => {
+	const f = await fixture(t);
+	await chmod(f.dir, 0o707);
+	const run = await deployTo(f, f.newer);
+	assert.deepEqual([run.code, head(f), tags(f), fetched(f)], [4, f.older, "", f.older], run.stderr);
+	assert.ok(run.stderr.includes(`${f.dir} is writable by its group or by others (mode 707)`), run.stderr);
 });
 
 test("a commit of another branch of origin is refused, naming the branch, and HEAD and the tags stay", async (t) => {

@@ -6,18 +6,21 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { chmod, chown, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, before, type TestContext, test } from "node:test";
 import { ENVIRONMENT } from "../src/config.ts";
-import { engineInstallAt } from "../src/platform/engine-install.ts";
+import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
 import { readOutcome } from "./final-line.ts";
 import {
 	agentFolder,
 	BRIDGED,
+	CLAUDE_CODE_VERSION,
+	claudeCodeIn,
 	editRecord,
 	engineInstallRoot,
 	engineViews,
 	folderWithPi,
 	git,
+	installedAs,
 	jobDir,
 	jobFile,
 	jobRecord,
@@ -324,6 +327,173 @@ test("JOB_AGENT_FOLDER: spawn exits 4 naming a job agent folder that is missing,
 		const run = limen(p, ["spawn", ...routed([]), "say never"], { env });
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
 		assert.ok(run.stderr.includes(`job agent folder ${folder} ${cause}`), `${cause}: ${run.stderr}`);
+	}
+});
+
+/**
+ * A new install root `name` below `parent` whose job agent folder holds the bridge's settings `settings`, in place of
+ * those root's seat tool writes, and the test knob that names that root.
+ */
+async function installWithSettings(
+	parent: string,
+	name: string,
+	settings: (root: string) => unknown,
+): Promise<Record<string, string>> {
+	const root = await engineInstallRoot(parent, name, ["agent"]);
+	await agentFolder(engineInstallAt(root).agentFolder, 0o755, 0o644, `${JSON.stringify(settings(root))}\n`);
+	return { LIMEN_ENGINE_DIR: root };
+}
+
+/**
+ * A new folder `name` below the plant for the install roots of one test, removed after it.
+ */
+async function bridgedFolders(context: TestContext, name: string): Promise<string> {
+	const folders = join(p.parent, name);
+	await mkdir(folders);
+	context.after(() => rm(folders, { recursive: true, force: true }));
+	return folders;
+}
+
+/** Spawns on a bridged route once per case, each with the install root `env` names, and checks the refusal. */
+function refusesBridged(cases: ReadonlyArray<readonly [Record<string, string>, string]>): void {
+	const clean = snapshot(p.root);
+	for (const [env, cause] of cases) {
+		const folder = engineInstallAt(env.LIMEN_ENGINE_DIR ?? "").agentFolder;
+		const run = limen(p, ["spawn", ...routed([...BRIDGED]), "say never"], { env });
+		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
+		assert.ok(
+			run.stderr.includes(`job agent folder ${folder} `) && run.stderr.includes(cause),
+			`${cause}: ${run.stderr}`,
+		);
+	}
+}
+
+// A-025: a folder above the job agent folder that another account can write lets it swap the folder.
+test("JOB_AGENT_FOLDER: a spawn exits 4 naming a folder above the job agent folder that its group can write, and leaves the snapshot identical", async (context) => {
+	const open = await engineInstallRoot(await bridgedFolders(context, "open-above-agent-folder"), "open");
+	await chmod(open, 0o775);
+	refusesBridged([
+		[{ LIMEN_ENGINE_DIR: open }, `is not root's alone: ${open} is writable by its group or by others (mode 775)`],
+	]);
+});
+
+// D-017: the bridge runs the Claude Code that the file names, which must be there and be root's alone.
+test("JOB_AGENT_FOLDER: a bridged spawn exits 4 naming a Claude Code executable that claude-bridge.json names when it is missing or another account's, and leaves the snapshot identical", async (context) => {
+	const folders = await bridgedFolders(context, "claude-code-executables");
+	const uid = process.getuid?.() ?? 0;
+	const noClaude = await engineInstallRoot(folders, "no-claude");
+	await rm(claudeCodeIn(noClaude));
+	const foreignRoot = await engineInstallRoot(folders, "foreign-claude");
+	const foreign = await foreignFile(claudeCodeIn(foreignRoot));
+	const foreignReal = realpathSync(claudeCodeIn(foreignRoot));
+	const root = uid === 0 ? "root" : `uid ${uid}`;
+	const executable = (install: string) => `names Claude Code's executable ${claudeCodeIn(install)}`;
+	refusesBridged([
+		[{ LIMEN_ENGINE_DIR: noClaude }, `${executable(noClaude)}, and ${claudeCodeIn(noClaude)} is missing`],
+		[
+			{ LIMEN_ENGINE_DIR: foreignRoot },
+			`${executable(foreignRoot)}, which is not root's alone: ${foreignReal} is owned by uid ${foreign}, not by ${root}`,
+		],
+	]);
+});
+
+// A-095, D-179 (3): Claude Code under the bridge loads the agents' account's ~/.claude settings, which any job can
+// write, unless the bridge's settings file limits its sources to the project.
+test('JOB_AGENT_FOLDER: a bridged spawn exits 4 naming a claude-bridge.json whose provider.settingSources is not ["project"], and leaves the snapshot identical', async (context) => {
+	const folders = await bridgedFolders(context, "setting-sources");
+	const sources = (found: string) => `whose provider.settingSources is ${found} where ["project"] must be`;
+	refusesBridged([
+		[
+			await installWithSettings(folders, "no-sources", (install) => ({
+				provider: { pathToClaudeCodeExecutable: claudeCodeIn(install) },
+			})),
+			sources("not set"),
+		],
+		[
+			await installWithSettings(folders, "user-sources", (install) => ({
+				provider: { pathToClaudeCodeExecutable: claudeCodeIn(install), settingSources: ["user", "project"] },
+			})),
+			sources('["user","project"]'),
+		],
+	]);
+});
+
+// T-32 (3): spawn refuses any other version of Pi or the bridge than the system requirements declare, naming both.
+test("ENGINE_VERSION: spawn exits 4 when root's install holds another version of Pi, or of the bridge on a bridged route, naming both versions, and leaves the snapshot identical", async (context) => {
+	const folders = join(p.parent, "old-engines");
+	await mkdir(folders);
+	context.after(() => rm(folders, { recursive: true, force: true }));
+	const [oldPi, oldBridge] = [
+		await engineInstallRoot(folders, "old-pi"),
+		await engineInstallRoot(folders, "old-bridge"),
+	];
+	await installedAs(engineInstallAt(oldPi).pi, "1.4.0");
+	await installedAs(engineInstallAt(oldBridge).bridge, "5.0.2");
+	const cases: ReadonlyArray<readonly [string, readonly string[], string, string]> = [
+		[oldPi, [], "1.4.0", PI.version],
+		[oldBridge, BRIDGED, "5.0.2", BRIDGE.version],
+	];
+	const clean = snapshot(p.root);
+	for (const [root, route, found, supported] of cases) {
+		const run = limen(p, ["spawn", ...routed([...route]), "say never"], { env: { LIMEN_ENGINE_DIR: root } });
+		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "ENGINE_VERSION", clean], run.stderr);
+		assert.ok(run.stderr.includes(`is ${found}`) && run.stderr.includes(supported), run.stderr);
+	}
+});
+
+// D-178 (4): a job names the Pi, the bridge and the Claude Code it ran, from their package.json files.
+test("a spawned job's record holds the versions of Pi, the bridge and Claude Code that root's install holds, read from their package.json files", () => {
+	const id = spawnJob(p, "say versions");
+	assert.equal(waitJob(p, id), "done");
+	assert.equal(
+		jobRecord(p, id)?.versions,
+		`${PI.package} ${PI.version}\n${BRIDGE.package} ${BRIDGE.version}\n${CLAUDE_CODE.package} ${CLAUDE_CODE_VERSION}\n`,
+	);
+});
+
+/**
+ * Makes `path` a file another account owns, and returns that account's uid: only root can give away a file it makes;
+ * any other account links the file to one that root owns, which the check follows.
+ */
+async function foreignFile(path: string): Promise<number> {
+	await rm(path, { force: true });
+	if (process.getuid?.() === 0) {
+		await writeFile(path, "#!/bin/sh\n");
+		await chown(path, NOBODY, NOBODY);
+	} else {
+		await symlink("/etc/passwd", path);
+	}
+	return statSync(path).uid;
+}
+
+// A-025: root copies an extension folder by hand, and a copy that keeps owners leaves files the
+// agents' account can rewrite in place below a folder only root writes.
+test("BAD_EXTENSION: a spawn that selects a folder exits 2 naming a file below it that its group can write, or a link below it to a file another account owns, and leaves the snapshot identical", async (context) => {
+	const uid = process.getuid?.() ?? 0;
+	const selected = join(p.parent, "selected-folders");
+	await mkdir(selected);
+	await chmod(selected, 0o755);
+	context.after(() => rm(selected, { recursive: true, force: true }));
+	const [grouped, linked] = [join(selected, "grouped"), join(selected, "linked")];
+	for (const folder of [grouped, linked, join(grouped, "src")]) {
+		await mkdir(folder);
+		await chmod(folder, 0o755);
+	}
+	const shared = join(grouped, "src", "index.ts");
+	await writeFile(shared, "export default () => {};\n");
+	await chmod(shared, 0o664);
+	const foreign = await foreignFile(join(linked, "index.ts"));
+	const foreignReal = realpathSync(join(linked, "index.ts"));
+	const root = uid === 0 ? "root" : `uid ${uid}`;
+	const cases: ReadonlyArray<readonly [string, string]> = [
+		[grouped, `${shared} is writable by its group or by others (mode 664)`],
+		[linked, `${foreignReal} is owned by uid ${foreign}, not by ${root}`],
+	];
+	const clean = snapshot(p.root);
+	for (const [folder, cause] of cases) {
+		const run = limen(p, ["spawn", ...routed(["--extension", folder]), "say never"]);
+		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [2, "BAD_EXTENSION", clean], run.stderr);
+		assert.ok(run.stderr.includes(cause), `${cause}: ${run.stderr}`);
 	}
 });
 

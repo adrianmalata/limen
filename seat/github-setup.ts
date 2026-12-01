@@ -32,10 +32,10 @@ import {
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
-import { hasCode } from "../src/system-error.ts";
+import { hasCode, missingPath } from "../src/system-error.ts";
 import { accountEntry, foundAccount, foundGroup } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
-import { absent, type ReadLine, readRegistry, registryOf } from "./registries.ts";
+import { type ReadLine, readRegistry, registryOf } from "./registries.ts";
 import { counted, printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 import { accountName, GITHUB_SERVICE, GITHUB_TIMER, githubUnitFiles } from "./units.ts";
 
@@ -259,7 +259,7 @@ async function rootOnly(input: GithubSetupInput, path: string): Promise<string |
 	try {
 		info = await lstat(path);
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return "is missing";
 		}
 		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, AGAIN);
@@ -424,7 +424,7 @@ async function requireNoLinks(input: GithubSetupInput, pins: readonly Pin[], aga
 		try {
 			info = await lstat(path);
 		} catch (error) {
-			if (absent(error)) {
+			if (missingPath(error)) {
 				continue;
 			}
 			throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `${AGAIN}: ${again}`);

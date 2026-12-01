@@ -1,11 +1,18 @@
 // src/platform/root-owned.ts: a path is root's alone when it and every folder above it up to the walk's top are owned
-// by root and writable by neither group nor others; under the test knobs the test's uid stands for root's.
+// by root and writable by neither group nor others, and a folder with what it holds when every entry below it is too;
+// a missing part is an answer of its own; under the test knobs the test's uid stands for root's.
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { statSync } from "node:fs";
+import { chmod, chown, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { rootOwnedProblem, rootOwnedTop } from "../../src/platform/root-owned.ts";
+import {
+	type RootOwnedProblem,
+	rootOwnedProblem,
+	rootOwnedTop,
+	rootOwnedTreeProblem,
+} from "../../src/platform/root-owned.ts";
 import { withEnvironment } from "../environment.ts";
 
 const uid = process.getuid?.() ?? 0;
@@ -36,6 +43,15 @@ async function fileIn(parent: string, name: string, mode = 0o644): Promise<strin
 	return file;
 }
 
+/** The answer for the part `part`, which another account can change for the reason `reason`. */
+const writable = (part: string, reason: string): RootOwnedProblem => ({
+	kind: "writable",
+	part,
+	text: `${part} ${reason}`,
+});
+/** The answer for the missing part `part`. */
+const missing = (part: string): RootOwnedProblem => ({ kind: "missing", part, text: `${part} is missing` });
+
 // A-025: code a job loads comes only from folders the agents' account cannot change; the test's account is root here.
 test("A-025: a file and every folder above it up to the top, owned by LIMEN_ROOT_UID's uid and writable by no one else, are root's alone", async (t) => {
 	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
@@ -48,7 +64,7 @@ test("a file another uid owns than LIMEN_ROOT_UID's is the part named, with its 
 	withEnvironment(t, { LIMEN_ROOT_UID: String(uid + 1) });
 	const top = await testFolder(t);
 	const file = await fileIn(await folderIn(top, "extensions"), "entry.ts");
-	assert.equal(rootOwnedProblem(file, top), `${file} is owned by uid ${uid}, not by uid ${uid + 1}`);
+	assert.deepEqual(rootOwnedProblem(file, top), writable(file, `is owned by uid ${uid}, not by uid ${uid + 1}`));
 });
 
 test("a file its group or others can write is the part named, with its mode", async (t) => {
@@ -59,8 +75,8 @@ test("a file its group or others can write is the part named, with its mode", as
 	assert.deepEqual(
 		[rootOwnedProblem(group, top), rootOwnedProblem(others, top)],
 		[
-			`${group} is writable by its group or by others (mode 664)`,
-			`${others} is writable by its group or by others (mode 646)`,
+			writable(group, "is writable by its group or by others (mode 664)"),
+			writable(others, "is writable by its group or by others (mode 646)"),
 		],
 	);
 });
@@ -77,8 +93,8 @@ test("a folder above the file that its group or others can write is the part nam
 	assert.deepEqual(
 		[first, rootOwnedProblem(below, top)],
 		[
-			`${shared} is writable by its group or by others (mode 775)`,
-			`${top} is writable by its group or by others (mode 707)`,
+			writable(shared, "is writable by its group or by others (mode 775)"),
+			writable(top, "is writable by its group or by others (mode 707)"),
 		],
 	);
 });
@@ -92,7 +108,7 @@ test("a link is resolved first: a link in a folder others write to a safe file p
 	await symlink(swappable, join(safe, "to-swappable.ts"));
 	assert.deepEqual(
 		[rootOwnedProblem(join(open, "to-kept.ts"), top), rootOwnedProblem(join(safe, "to-swappable.ts"), top)],
-		[undefined, `${open} is writable by its group or by others (mode 777)`],
+		[undefined, writable(open, "is writable by its group or by others (mode 777)")],
 	);
 });
 
@@ -104,7 +120,7 @@ test("a path outside the top is walked past it: the folders above the path are c
 	await chmod(top, 0o757);
 	assert.deepEqual(
 		[rootOwnedProblem(file, join(top, "inner")), rootOwnedProblem(file, elsewhere)],
-		[undefined, `${top} is writable by its group or by others (mode 757)`],
+		[undefined, writable(top, "is writable by its group or by others (mode 757)")],
 	);
 });
 
@@ -115,7 +131,7 @@ test("outside test mode the walk stops at / and only root's uid 0 is root's, wha
 	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_ROOT_UID: String(uid), LIMEN_ROOT_TOP: top });
 	assert.deepEqual(
 		[rootOwnedTop(), rootOwnedProblem(file, top)],
-		["/", uid === 0 ? undefined : `${file} is owned by uid ${uid}, not by root`],
+		["/", uid === 0 ? undefined : writable(file, `is owned by uid ${uid}, not by root`)],
 	);
 });
 
@@ -124,4 +140,110 @@ test("in test mode LIMEN_ROOT_TOP names the top in place of /, and without it th
 	const given = rootOwnedTop();
 	delete process.env.LIMEN_ROOT_TOP;
 	assert.deepEqual([given, rootOwnedTop()], ["/fixture/top", "/"]);
+});
+
+// T-01: a missing part is a real state on the seat (a removed extension, an install not made yet, one half
+// swapped), so it is an answer of its own, which each caller turns into its own refusal, never an error of exit 5.
+test("a missing path is the part named as missing, apart from a part another account can write", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const gone = join(await folderIn(top, "extensions"), "gone.ts");
+	assert.deepEqual(rootOwnedProblem(gone, top), missing(gone));
+});
+
+test("a missing folder above the path is the part named as missing: the first part of the path that is not there", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const gone = join(top, "install");
+	assert.deepEqual(rootOwnedProblem(join(gone, "pi-agent", "claude-bridge.json"), top), missing(gone));
+});
+
+test("a link that names a missing file is the part named as missing", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const link = join(await folderIn(top, "extensions"), "dangling.ts");
+	await symlink(join(top, "nowhere.ts"), link);
+	assert.deepEqual(rootOwnedProblem(link, top), missing(link));
+});
+
+/** The uid that `foreignFile` gives its file when the test runs as root: nobody's. */
+const NOBODY = 65_534;
+
+/**
+ * A file that another account than the test's owns: one in the folder `top` given to nobody when the test runs as
+ * root, else root's own /etc/passwd. Its path and its owner.
+ */
+async function foreignFile(top: string): Promise<{ readonly path: string; readonly owner: number }> {
+	if (uid !== 0) {
+		return { path: "/etc/passwd", owner: statSync("/etc/passwd").uid };
+	}
+	const path = await fileIn(top, "foreign.ts");
+	await chown(path, NOBODY, NOBODY);
+	return { path, owner: NOBODY };
+}
+
+// A-025: root copies an extension folder by hand, and a copy that keeps owners leaves files the agents'
+// account can rewrite in place below a folder that only root writes.
+test("A-025: a folder whose every entry below it is root's alone, a link to a file inside it included, is root's alone with what it holds", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const folder = await folderIn(top, "extension");
+	const entry = await fileIn(await folderIn(folder, "src"), "index.ts");
+	await symlink(entry, join(folder, "main.ts"));
+	assert.equal(rootOwnedTreeProblem(folder, top), undefined);
+});
+
+test("a file below the folder that its group can write is the entry named, though the folder and every folder above it are root's alone", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const folder = await folderIn(top, "extension");
+	const shared = await fileIn(await folderIn(folder, "src"), "index.ts", 0o664);
+	assert.deepEqual(
+		[rootOwnedProblem(folder, top), rootOwnedTreeProblem(folder, top)],
+		[undefined, writable(shared, "is writable by its group or by others (mode 664)")],
+	);
+});
+
+test("a folder below the folder that others can write is the entry named", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const folder = await folderIn(top, "extension");
+	const open = await folderIn(folder, "lib", 0o757);
+	await fileIn(open, "index.ts");
+	assert.deepEqual(
+		rootOwnedTreeProblem(folder, top),
+		writable(open, "is writable by its group or by others (mode 757)"),
+	);
+});
+
+test("a link below the folder is checked at its target: a link to a file another account owns names that file", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const folder = await folderIn(top, "extension");
+	const foreign = await foreignFile(top);
+	await symlink(foreign.path, join(folder, "index.ts"));
+	const root = uid === 0 ? "root" : `uid ${uid}`;
+	assert.deepEqual(
+		rootOwnedTreeProblem(folder, top),
+		writable(foreign.path, `is owned by uid ${foreign.owner}, not by ${root}`),
+	);
+});
+
+test("a link below the folder to another folder is walked as the folder itself is, and a link back to the folder is walked once", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const [folder, target] = [await folderIn(top, "extension"), await folderIn(top, "target")];
+	const shared = await fileIn(target, "index.ts", 0o646);
+	await symlink(folder, join(folder, "self"));
+	await symlink(target, join(folder, "lib"));
+	assert.deepEqual(
+		rootOwnedTreeProblem(folder, top),
+		writable(shared, "is writable by its group or by others (mode 646)"),
+	);
+});
+
+test("a folder that is missing is the part named as missing by the walk of its tree", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	assert.deepEqual(rootOwnedTreeProblem(join(top, "gone"), top), missing(join(top, "gone")));
 });

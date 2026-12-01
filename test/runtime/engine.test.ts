@@ -1,7 +1,7 @@
 // src/runtime/engine.ts: the program and the words a job's engine argv gives Pi, its tool list and skills from the role
 // table (A-081, E-5, E-6), and the engine's checks before a job exists, against root's install (R-127).
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -20,7 +20,7 @@ const BRIDGED = { provider: "pi-claude", model: "claude-opus-5-5" };
 
 /** A folder in the OS temporary folder, removed after the test. */
 async function folder(t: TestContext): Promise<string> {
-	const made = await mkdtemp(join(tmpdir(), "limen-engine-"));
+	const made = await realpath(await mkdtemp(join(tmpdir(), "limen-engine-")));
 	t.after(() => rm(made, { recursive: true, force: true }));
 	return made;
 }
@@ -82,6 +82,36 @@ test("BRIDGE_MISSING: the engine's check refuses a pi-claude route when the brid
 		[refusal.class, refusal.code, refusal.message.includes(bridge), refusal.message.includes(ENGINE_SETUP)],
 		["environment", "BRIDGE_MISSING", true, true],
 		refusal.message,
+	);
+});
+
+// A-025: a folder of Pi's or the bridge's that another account can write lets it change the code that every
+// job runs; spawn's check covers the install root and the entry points, the seat tool the rest (D-178 (3)).
+test("ENGINE_UNSAFE: the engine's check refuses when a folder of Pi's CLI file, or on a pi-claude route the bridge's folder, is writable by its group, naming it and the seat step's command", async (t) => {
+	const made = await folder(t);
+	const [piOpen, bridgeOpen] = [await engineInstallRoot(made, "pi-open"), await engineInstallRoot(made, "bridge-open")];
+	const dist = join(engineInstallAt(piOpen).pi, "dist");
+	await chmod(dist, 0o775);
+	await chmod(engineInstallAt(bridgeOpen).bridge, 0o775);
+	withEnvironment(t, {
+		LIMEN_ENGINE_DIR: piOpen,
+		LIMEN_ROOT_UID: String(process.getuid?.() ?? 0),
+		LIMEN_ROOT_TOP: made,
+	});
+	const pi = refusalOf(() => preflightEngine(ENGINES.pi));
+	process.env.LIMEN_ENGINE_DIR = bridgeOpen;
+	const plain = (() => preflightEngine(ENGINES.pi))();
+	const bridge = refusalOf(() => preflightEngine(ENGINES.pi, BRIDGED.model, BRIDGED.provider));
+	const named = (refusal: LimenError, part: string) => [
+		refusal.class,
+		refusal.code,
+		refusal.message.includes(`${part} is writable by its group or by others (mode 775)`),
+		refusal.message.includes(ENGINE_SETUP),
+	];
+	assert.deepEqual(
+		[named(pi, dist), plain, named(bridge, engineInstallAt(bridgeOpen).bridge)],
+		[["environment", "ENGINE_UNSAFE", true, true], undefined, ["environment", "ENGINE_UNSAFE", true, true]],
+		`${pi.message}\n${bridge.message}`,
 	);
 });
 

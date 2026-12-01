@@ -1,7 +1,8 @@
 // The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init`, an environment built
 // from an allow-list in test mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI
-// file is the scripted fake engine (test/fake-engine.mjs), with a bridge folder and a job agent folder of the test's
-// account (`engineInstallRoot`), and no `pi` on PATH, the tests' systemd-run, systemctl and systemd-analyze
+// file runs the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the
+// versions the engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`),
+// and no `pi` on PATH, the tests' systemd-run, systemctl and systemd-analyze
 // (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a fetch sink that records every request a Limen process makes, a
 // seat with its start queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner
 // (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no
@@ -9,16 +10,16 @@
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, watch } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { TERMINAL_STATES } from "../src/job/job.ts";
 import { emptyRecord, type Identity, type JobRecord, readRecordSync, serialized } from "../src/job/record.ts";
-import { engineInstallAt } from "../src/platform/engine-install.ts";
+import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
 import { platform } from "../src/platform/platform.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
@@ -389,19 +390,43 @@ export async function switchModules(root: string, modules: readonly Module[]): P
 	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify({ modules: switches })}\n`);
 }
 
+/** The version of Claude Code in a plant's install root: no test runs Claude Code, so it is a fixture's own. */
+export const CLAUDE_CODE_VERSION = "2.0.0-test";
+
+/** Claude Code's executable in the install root `root`: the `claude` entry of the `bin` of its package.json. */
+export function claudeCodeIn(root: string): string {
+	return join(engineInstallAt(root).claudeCode, "cli.js");
+}
+
 /**
- * The job agent folder `folder` as the seat script makes root's (D-166): a folder that only its owner writes, holding
- * the bridge's settings file, which only its owner writes too, as a spawn requires (src/platform/job-agent-folder.ts).
+ * The bridge's settings file that root's seat tool writes into the job agent folder of the install root `root`, in the
+ * shape bridge 5.0.3 reads (`bridge@5.0.3/src/config.ts#L307-L316`): Claude Code's executable, and the project as the
+ * one source of Claude Code's settings (D-179 (3)). The fixture writes it out itself, so a change of Limen's writer
+ * that the bridge would not read fails a test.
+ */
+function rootBridgeSettings(root: string): string {
+	return `${JSON.stringify({ provider: { pathToClaudeCodeExecutable: claudeCodeIn(root), settingSources: ["project"] } })}\n`;
+}
+
+/**
+ * The job agent folder `folder` as the seat tool makes root's (D-166): a folder that only its owner writes, holding
+ * the bridge's settings file `text`, which only its owner writes too, as a spawn requires
+ * (src/platform/job-agent-folder.ts); by default the file names the Claude Code of the install root the folder is in.
  * `mode` and `settings`, the settings file's mode or null for no file, make an unsafe one for a refusal's test; the
  * owner is always the test's account.
  */
-export async function agentFolder(folder: string, mode = 0o755, settings: number | null = 0o644): Promise<string> {
+export async function agentFolder(
+	folder: string,
+	mode = 0o755,
+	settings: number | null = 0o644,
+	text = rootBridgeSettings(dirname(folder)),
+): Promise<string> {
 	await mkdir(folder);
 	// The modes of mkdir and writeFile pass through the process's umask, so each mode is set after them.
 	await chmod(folder, mode);
 	if (settings !== null) {
 		const file = join(folder, "claude-bridge.json");
-		await writeFile(file, "{}\n");
+		await writeFile(file, text);
 		await chmod(file, settings);
 	}
 	return folder;
@@ -414,11 +439,29 @@ export const BRIDGED = ["--provider", "pi-claude", "--model", "claude-opus-5-5"]
 export type EnginePart = "cli" | "bridge" | "agent";
 
 /**
+ * The package folder `folder`, made with each missing folder above it, holding `manifest` as its package.json. Each
+ * folder and the file get a mode that no umask can make writable by group or others, as root's install has them.
+ */
+async function installedPackage(folder: string, manifest: Readonly<Record<string, unknown>>): Promise<void> {
+	await mkdir(folder, { recursive: true, mode: 0o755 });
+	await writeFile(join(folder, "package.json"), `${JSON.stringify(manifest)}\n`, { mode: 0o644 });
+}
+
+/** Rewrites the package.json of the installed package `folder` to name `version`, as an install of another would. */
+export async function installedAs(folder: string, version: string): Promise<void> {
+	const file = join(folder, "package.json");
+	const manifest: Record<string, unknown> = JSON.parse(await readFile(file, "utf8"));
+	await writeFile(file, `${JSON.stringify({ ...manifest, version })}\n`);
+}
+
+/**
  * An install root of the engine, `name` below `parent`, laid out as root's /opt/limen-engine
- * (src/platform/engine-install.ts), with every part but those in `without`: Pi's CLI file, a link to the fake engine,
- * which a job's wrapper runs with its own Node; the bridge's folder, a package whose one extension adds nothing, since
- * the fake engine serves every route itself; and a safe job agent folder (`agentFolder`). Its path is the test knob
- * LIMEN_ENGINE_DIR's value.
+ * (src/platform/engine-install.ts), with every part but those in `without`: Pi's package at its declared version,
+ * whose CLI file is a file of the root's that runs the fake engine, which a job's wrapper runs with its own Node, since
+ * a link would lead the root-owned check out of the root (A-025); the bridge's package at its declared version,
+ * whose one extension adds nothing, since the fake engine serves every route itself; Claude Code's package, whose
+ * executable no test runs; and a safe job agent folder (`agentFolder`). Its path is the test knob LIMEN_ENGINE_DIR's
+ * value.
  */
 export async function engineInstallRoot(
 	parent: string,
@@ -427,17 +470,22 @@ export async function engineInstallRoot(
 ): Promise<string> {
 	const root = join(parent, name);
 	const install = engineInstallAt(root);
-	await mkdir(root);
+	await mkdir(root, { mode: 0o755 });
 	if (!without.includes("cli")) {
-		await mkdir(dirname(install.piCli), { recursive: true });
-		await symlink(FAKE_ENGINE, install.piCli);
+		const bin = { pi: "dist/bundle/cli.js" };
+		await installedPackage(install.pi, { name: PI.package, version: PI.version, type: "module", bin });
+		await mkdir(dirname(install.piCli), { recursive: true, mode: 0o755 });
+		const run = `#!/usr/bin/env node\nimport ${JSON.stringify(pathToFileURL(FAKE_ENGINE).href)};\n`;
+		await writeFile(install.piCli, run, { mode: 0o755 });
 	}
 	if (!without.includes("bridge")) {
-		await mkdir(install.bridge, { recursive: true });
-		const manifest = { name: "@vanillagreen/pi-claude-bridge", type: "module", pi: { extensions: ["./index.js"] } };
-		await writeFile(join(install.bridge, "package.json"), `${JSON.stringify(manifest)}\n`);
-		await writeFile(join(install.bridge, "index.js"), "export default function bridge() {}\n");
+		const pi = { extensions: ["./index.js"] };
+		await installedPackage(install.bridge, { name: BRIDGE.package, version: BRIDGE.version, type: "module", pi });
+		await writeFile(join(install.bridge, "index.js"), "export default function bridge() {}\n", { mode: 0o644 });
 	}
+	const bin = { claude: "cli.js" };
+	await installedPackage(install.claudeCode, { name: CLAUDE_CODE.package, version: CLAUDE_CODE_VERSION, bin });
+	await writeFile(claudeCodeIn(root), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 	if (!without.includes("agent")) {
 		await agentFolder(install.agentFolder);
 	}

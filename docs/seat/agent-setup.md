@@ -107,7 +107,7 @@ PEM_SOURCE=/root/limen-app.pem       # root-only file; never in a worker home
 ## 4 · Tools and logins
 
 - root$ one root-owned Limen release, for the worker now and the poller later. Never `npm link` a worker clone. `git clone $LIMEN_REPO /opt/limen && git -C /opt/limen checkout --detach $LIMEN_REV && chown -R root:root /opt/limen && chmod -R go-w /opt/limen && ln -sfnT /opt/limen/bin/limen /usr/local/bin/limen`
-- root$ stage and install root-owned Node 24.21.0 and Herdr 0.9.3. The `case` picks the file and checksum for this CPU. Each checksum is checked before the file runs.
+- root$ stage and install root-owned Node 24.21.0 with the npm of the same release, and Herdr 0.9.3. The `case` picks the file and checksum for this CPU. Each checksum is checked before the file runs. Root installs the engine with that npm below.
 ```sh
 case $(uname -m) in
   x86_64)  node_arch=x64 herdr_arch=x86_64
@@ -122,6 +122,9 @@ install -d -o root -g root -m 0700 /root/install
 curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-$node_arch.tar.xz -o /root/install/node.tar.xz
 echo "$node_sha  /root/install/node.tar.xz" | sha256sum -c -
 tar -xJf /root/install/node.tar.xz -C /root/install --strip-components=2 node-v24.21.0-linux-$node_arch/bin/node
+tar -xJf /root/install/node.tar.xz -C /usr/local/lib --strip-components=2 --no-same-owner node-v24.21.0-linux-$node_arch/lib/node_modules/npm
+chown -R root:root /usr/local/lib/node_modules/npm && chmod -R go-w /usr/local/lib/node_modules/npm
+ln -sfnT ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
 curl -fsSL https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-$herdr_arch -o /root/install/herdr
 echo "$herdr_sha  /root/install/herdr" | sha256sum -c -
 chown root:root /root/install/node /root/install/herdr
@@ -131,7 +134,9 @@ install -o root -g root -m 0755 /root/install/node /usr/local/bin/node
 install -o root -g root -m 0755 /root/install/herdr /usr/local/bin/herdr
 ```
 - Checksum sources: Node [SHASUMS256.txt](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt); Herdr, the `sha256:` digest of each asset on the [Herdr v0.9.3](https://github.com/herdrdev/herdr/releases/tag/v0.9.3) release page. **STOP** if a `sha256sum -c` line does not end in `OK`.
-- **Check:** worker$ `pi --version` prints `1.5.1`. **STOP** if not.
+- **Check:** root$ `command -v npm` is `/usr/local/bin/npm` and `npm --version` exits 0. **STOP** if not.
+- root$ `node /opt/limen/seat/engine-setup.ts install`. It runs the npm above. It installs Pi 1.5.1, the bridge 5.0.3 and the latest Claude Code into `/opt/limen-engine` with npm's `--ignore-scripts`, checks the integrity of Pi and the bridge, makes the job agent folder `/opt/limen-engine/pi-agent`, and makes the whole tree root's and writable by no one else ([Engine](README.md#engine)). Before it, read `/home/$WORKER/.claude/settings.json` and `/home/$WORKER/.claude/CLAUDE.md`: jobs stop loading them.
+- **Check:** the tool exits 0 and its line `installed …` names `@earendil-works/pi-coding-agent 1.5.1` and `@vanillagreen/pi-claude-bridge 5.0.3`; root$ `stat -c '%U %a %n' /opt/limen-engine /opt/limen-engine/pi-agent /opt/limen-engine/pi-agent/claude-bridge.json` prints `root 755`, `root 755` and `root 644`. **STOP** if not.
 - **HUMAN · laptop** (not from another server): `ssh -t $SEAT_HOST`. In that seat shell, run `gh auth login --hostname github.com --git-protocol https --web`, then `gh auth setup-git`, then `pi` and log in to the model provider.
 - **Why HTTPS:** Git over SSH on the seat needs a seat key. A key with a passphrase blocks every batch `git` call, and a key without one is a new secret on the seat. HTTPS with the `gh` credential helper needs neither.
 - **Who uses the login:** the account's `gh` login and the git helper that `gh auth setup-git` installs serve the coordinator, such as the fetch of `limen github review`. A job does not see them: its environment gives git an empty `credential.helper`, an empty `GIT_ASKPASS` and `GIT_TERMINAL_PROMPT=0`, and gh a configuration folder that does not exist ([A job's environment](../jobs.md#a-jobs-environment)); a login gh keeps in a system keyring instead of its files would still be found. `gh auth status` here names where the token is stored, and `gh api user --silent` fails in a job when no login reaches it. The files stay readable by a job's process, which runs as the same account.
@@ -269,3 +274,5 @@ node /opt/limen/seat/github-setup.ts install --worker $WORKER --app-id $APP_ID -
 1. root$ `node /opt/limen/seat/deploy.ts <full sha>`; with the doorbell, root$ `systemctl disable --now limen-github.timer` first, and the phase 12 command after it, which writes the settings file and both units of the new release and leaves the timer off. A seat that the earlier shell script set up gets its `poller.json` from that phase 12 run, which removes `/etc/limen-github/poller.env` and names it. The deployment script refuses while any job of a project registered on the seat runs, checks that the commit is on `origin/adrian-rebuild` and that the checkout is clean before it checks the commit out detached, and returns `/opt/limen` to the previous commit when anything fails after that. When the alerts are installed, the new release writes their units again for the account in `User=` of `limen-alerts.service`, verifies and reloads them; a failed verification also returns `/opt/limen` to the previous commit, and a failure after the units step, such as the tag's, has the previous release write its own units again once the checkout is back.
 2. **HUMAN:** restart the coordinator in its pane, so that it loads the new release. Then run the phase 4 Check; **STOP** on any mismatch. With the doorbell, then run phases 13 and 14.
 3. New pinned versions: take the hash for both CPU types from the vendor source that phase 4 or phase 6 names. Never compute a hash yourself.
+4. A newer Claude Code: root$ `node /opt/limen/seat/engine-setup.ts install`, when no job runs. It keeps Pi and the bridge as its lockfile holds them, takes the latest Claude Code, and keeps the tree before it at `/opt/limen-engine.previous`, which root renames back to `/opt/limen-engine` to return to it ([Engine](README.md#engine)).
+5. Once, after the first install, when the coordinator and a job have run from root's tree: remove the agents' account's own Pi, bridge and Claude Code, which worker$ `command -v pi claude` and `ls ~/.pi/agent/npm/node_modules` name ([Engine](README.md#engine), step 5.20).

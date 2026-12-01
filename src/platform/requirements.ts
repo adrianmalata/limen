@@ -1,8 +1,11 @@
 // The system requirements of Limen, declared in the platform adapter (T-12 (2), A-083), each with a probe whose
 // failure names the tool or the feature. `limen init` and `limen workspace init` run the check first, and the
 // coordinator start script of R-050 runs the same function. A failure is an environment error (exit code 4, T-02).
-// The versions of Pi, the bridge and Herdr are data: R-049 refuses another version of Pi and the bridge (T-32 (3)).
-// Pi is the CLI file of root's install, never a `pi` on PATH (R-127); the other tools are found on PATH.
+// Pi and the bridge are declared with their versions in the module of the engine's install
+// (src/platform/engine-install.ts, T-25 (1)), and this module checks them: another version than the declared
+// one refuses with ENGINE_VERSION, naming both (T-32 (3)), here and in the engine's check before a job exists
+// (`preflightEngine`, src/runtime/engine.ts). Pi is the CLI file of root's install, never a `pi` on PATH (R-127); the
+// other tools are found on PATH, and Herdr's version is data.
 // Every job runs in its own systemd user scope (A-029), so a host where no user scope starts is refused here, before
 // a spawn would fail on it; the seat sweep's install verifies its units with systemd-analyze (R-032).
 import { spawnSync } from "node:child_process";
@@ -10,17 +13,13 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { herdrBinary } from "../integrations/herdr.ts";
-import { LimenError } from "../outcome.ts";
+import { environmentError, LimenError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
-import { ENGINE_SETUP, engineInstall } from "./engine-install.ts";
+import { BRIDGE, ENGINE_SETUP, engineInstall, installedVersion, PI } from "./engine-install.ts";
 import { platform } from "./platform.ts";
 
 /** The oldest Node major Limen runs on; `bin/limen` checks the same number before it can load this module. */
 export const NODE_MAJOR = 24;
-/** The engine Limen supports. */
-export const PI = { package: "@earendil-works/pi-coding-agent", version: "1.5.1" } as const;
-/** The engine's provider for Claude models, in the version Limen supports. */
-export const BRIDGE = { package: "@vanillagreen/pi-claude-bridge", version: "5.0.3" } as const;
 /** The terminal multiplexer of the seat; Limen uses it only inside a Herdr pane. */
 export const HERDR = { version: "0.9.3" } as const;
 /**
@@ -65,18 +64,65 @@ function present(tool: string, use: string): Requirement["probe"] {
 	return () => (platform.programOnPath(tool) === undefined ? missingTool(`${tool} is not on PATH; ${use}`) : undefined);
 }
 
+/** A package of the engine whose version Limen supports: Pi or the bridge (src/platform/engine-install.ts). */
+export type Supported = typeof PI | typeof BRIDGE;
+
+/** The code of a caller's own refusal of a package whose package.json is missing (T-01). */
+export type MissingCode = "MISSING_TOOL" | "ENGINE_MISSING" | "BRIDGE_MISSING";
+
 /**
- * Pi counts only as its CLI file in root's install, which every job runs (src/platform/engine-install.ts); a `pi` on
- * PATH is not the program a job runs, so it does not meet the requirement (A-025, R-127).
+ * Why the installed package of `supported` in the folder `folder` does not meet the requirement: its package.json names
+ * another version than the supported one, ENGINE_VERSION (exit code 4), naming both versions and the seat step (T-32
+ * (3)); its package.json or a folder above it is missing, `missingPackage` with the caller's own code `missing` (T-01);
+ * or the file is no package.json with a version, BAD_DATA. Undefined for the supported version.
+ */
+export function versionFailure(supported: Supported, folder: string, missing: MissingCode): LimenError | undefined {
+	const version = installedVersion(folder);
+	const file = join(folder, "package.json");
+	if (version === undefined) {
+		return missingPackage(supported, file, missing);
+	}
+	if (version instanceof LimenError) {
+		return version;
+	}
+	if (version === supported.version) {
+		return undefined;
+	}
+	return environmentError(
+		"ENGINE_VERSION",
+		`${supported.package} in root's install is ${version} (${file}), and Limen supports ${supported.version} only. Root installs ${supported.version} with ${ENGINE_SETUP}.`,
+	);
+}
+
+/**
+ * The environment failure `code` (exit code 4) of the package of `supported` whose package.json `file` is missing,
+ * the one for the requirements' check and the engine's check before a job exists, naming the file and the seat step.
+ */
+function missingPackage(supported: Supported, file: string, code: MissingCode): LimenError {
+	return environmentError(
+		code,
+		`${file} is missing, so root's install holds no ${supported.package} ${supported.version}. Root installs it with ${ENGINE_SETUP}.`,
+	);
+}
+
+/**
+ * Pi counts only as its CLI file in root's install, which every job runs (src/platform/engine-install.ts), at the
+ * version its package.json names; a `pi` on PATH is not the program a job runs, so it does not meet the requirement
+ * (A-025, R-127).
  */
 function piFailure(): LimenError | undefined {
-	const cli = engineInstall().piCli;
-	if (existsSync(cli)) {
-		return;
+	const { pi, piCli } = engineInstall();
+	if (!existsSync(piCli)) {
+		return missingTool(
+			`Pi's CLI file ${piCli} is missing; every job runs on Pi ${PI.version} (${PI.package}) from root's install. Root installs it with ${ENGINE_SETUP}.`,
+		);
 	}
-	return missingTool(
-		`Pi's CLI file ${cli} is missing; every job runs on Pi ${PI.version} (${PI.package}) from root's install. Root installs it with ${ENGINE_SETUP}.`,
-	);
+	return versionFailure(PI, pi, "MISSING_TOOL");
+}
+
+/** The bridge counts only as its package in root's install, at the version its package.json names. */
+function bridgeFailure(): LimenError | undefined {
+	return versionFailure(BRIDGE, engineInstall().bridge, "MISSING_TOOL");
 }
 
 /**
@@ -148,6 +194,7 @@ export const REQUIREMENTS: readonly Requirement[] = [
 		),
 	},
 	{ tool: "pi", probe: piFailure },
+	{ tool: "bridge", probe: bridgeFailure },
 	{ tool: "herdr", probe: herdrFailure },
 ];
 

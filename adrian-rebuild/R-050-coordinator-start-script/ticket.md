@@ -58,7 +58,7 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
   stem it did not set and leaves a stem that is only Herdr's number (`hook/wake.ts:359-387`).
 - R-127 declares `/opt/limen-engine`, Pi's CLI file, the bridge's folder and the job agent folder in
   `src/platform/engine-install.ts`; R-128 declares the sweep's `PATH` and one root-owned-path check; R-049's
-  `seat/engine.ts install` makes the job agent folder and its `claude-bridge.json`, and `checkRequirements` refuses
+  `seat/engine-setup.ts install` makes the job agent folder and its `claude-bridge.json`, and `checkRequirements` refuses
   another Pi or bridge version (their `ticket.md` files).
 
 ## Change
@@ -84,7 +84,7 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
    hook of `hookSet`'s coordinator list, every one of them, by absolute path from the package the tool belongs to
    (Decision 3), then the bridge's folder; `--session-dir <Limen home>/coordinator-sessions/<id>`; the route flags.
    The coordinator agent folder is `coordinator-agent` beside the job agent folder, declared in
-   `src/platform/engine-install.ts`; `seat/engine.ts install` makes it as it makes the jobs' (`claude-bridge.json` with
+   `src/platform/engine-install.ts`; `seat/engine-setup.ts install` makes it as it makes the jobs' (`claude-bridge.json` with
    Claude Code's executable and `provider.settingSources` = `[]`, so its Claude Code loads no project file (A-096,
    D-181 (4)), an empty `auth.json`).
 5. The environment (D-179 (4)): a coordinator allow-list beside `JOB_PASSES` in `src/config.ts` (home, user, login
@@ -107,7 +107,7 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
 9. Tests: `test/seat/coordinator.test.ts` (new): through the injected runner, the argv and the environment exactly (no
    other `LIMEN_*` name and no test knob), a refused start for each class of item 7, a live registration refused with
    its PID, a registration of another boot and one of a dead PID taken over, the registration's fields, the tab rename
-   only in a Herdr pane; `test/seat/engine.test.ts`: the coordinator agent folder and its two files, its
+   only in a Herdr pane; `test/seat/engine-setup.test.ts`: the coordinator agent folder and its two files, its
    `settingSources` empty and the jobs' `["project"]`; `test/runtime/queue-diagnosis.test.ts`: the `coordinator`
    class; `test/runtime/context-message.test.ts`: the coordinator's `AGENTS.md` part when isolated and its
    `CLAUDE.md` part, none for a job; `test/config.test.ts`: the allow-list and the new `until`;
@@ -124,7 +124,7 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
 ## Acceptance
 
 - AC-1: `node --test test/seat/coordinator.test.ts` → exit 0.
-- AC-2: `node --test test/seat/engine.test.ts` → exit 0.
+- AC-2: `node --test test/seat/engine-setup.test.ts` → exit 0.
 - AC-3: `node --test test/runtime/queue-diagnosis.test.ts` → exit 0.
 - AC-4: `node --test test/runtime/context-message.test.ts` → exit 0.
 - AC-5: `node --test test/config.test.ts` → exit 0.
@@ -141,7 +141,7 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
 ## Migration
 
 No record or project file changes; the registration and the session folder are new files. On the seat, step 5.3's
-`seat/engine.ts install` makes the coordinator agent folder, root writes `/etc/limen/coordinator-route.json`, and step
+`seat/engine-setup.ts install` makes the coordinator agent folder, root writes `/etc/limen/coordinator-route.json`, and step
 5.4 starts each project's coordinator with the tool in its Herdr pane in place of the exported variable; the old
 `.limen/coordinators` stays a leftover. The takeover of a registration from another boot is tested on a fixture
 (Change 9).

@@ -1,36 +1,118 @@
 // The job agent folder: Pi's agent directory in every job (`PI_CODING_AGENT_DIR`, src/config.ts), from which the
-// bridge, run isolated, takes the Claude Code executable's path, `claude-bridge.json`, and nothing else (E-15, D-166).
-// Root's seat script makes it (step 5.3, R-049) in root's install of Pi and the bridge (D-017, D-178 (3)). Its place
-// comes from the one module of that install (src/platform/engine-install.ts), never from a file or a variable the
-// agents' account can set, since either would let a job point the bridge at another program (R-048 Decision 1); the
-// tests give their own install root through a test knob, read only in test mode (T-03). The folder and its settings
-// file must be root's alone, by the one root-owned check (src/platform/root-owned.ts, R-128), whose walk stops at the
-// folder: the folders above it are R-049's install tree. Spawn, continue and group start check it and its settings file
-// before they write anything, through `preflightEngine` (src/runtime/engine.ts), and refuse with exit code 4 naming it,
-// as a missing system requirement (T-32 (3)), instead of falling back to `~/.pi/agent`, which the agents' account
-// writes (R-048 Decision 2). This module is not one of the adapter's primitives (src/platform/platform.ts), so it may
-// import the error module, as src/platform/requirements.ts does.
-import { statSync } from "node:fs";
-import { join } from "node:path";
-import { environmentError } from "../outcome.ts";
-import { engineInstall } from "./engine-install.ts";
-import { rootOwnedProblem } from "./root-owned.ts";
+// bridge, run isolated, takes its settings file, `claude-bridge.json`, and nothing else (E-15, D-166): the path of
+// Claude Code's executable, root's Claude Code (D-017, D-178 (4)), and the sources of Claude Code's own settings, the
+// project's alone, so Claude Code reads no `~/.claude/settings*.json` of the agents' account, which any job can write
+// (A-095, D-179 (3)). Root's seat tool (`ENGINE_SETUP`, seat/engine-setup.ts) makes it in root's install of the engine
+// (D-178 (3)), and writes the settings file with `bridgeSettings`, the one shape both use. Its place comes from the one
+// module of that install (src/platform/engine-install.ts), never from a file or a variable the agents' account can set,
+// since either would let a job point the bridge at another program (R-048 Decision 1); the tests give their own install
+// root through a test knob, read only in test mode (T-03). The folder, its settings file and every folder above them
+// must be root's alone, by the one root-owned check (src/platform/root-owned.ts), up to `/`; on a bridged route the
+// executable the file names must be there and root's alone too, and its setting sources exactly the project's.
+// Spawn, continue and group start check it before they write anything, through `preflightEngine`
+// (src/runtime/engine.ts), and refuse with exit code 4 naming it, as a missing system requirement (T-32 (3)), instead
+// of falling back to `~/.pi/agent`, which the agents' account writes (R-048 Decision 2). This module is not one of the
+// adapter's primitives (src/platform/platform.ts), so it may import the error module, as src/platform/requirements.ts
+// does.
+import { readFileSync, statSync } from "node:fs";
+import { isAbsolute, join } from "node:path";
+import { arrayOf, at, object, optional, parseJson, string } from "../boundary.ts";
+import { environmentError, LimenError } from "../outcome.ts";
+import { missingPath } from "../system-error.ts";
+import { ENGINE_SETUP, engineInstall } from "./engine-install.ts";
+import { type RootOwnedProblem, rootOwnedProblem, rootOwnedTop } from "./root-owned.ts";
 
-/** The bridge's settings file in Pi's agent directory, which holds the pinned Claude Code path (D-017, D-166). */
-const BRIDGE_SETTINGS = "claude-bridge.json";
+/** The bridge's settings file in Pi's agent directory, which names Claude Code's executable (D-017, D-166). */
+export const BRIDGE_SETTINGS = "claude-bridge.json";
+/** Pi's store of logins in its agent directory, which Pi writes when it is missing (D-166). */
+export const AUTH_STORE = "auth.json";
+/**
+ * The sources of settings that Claude Code under the bridge loads in a job: the project's alone, so neither the
+ * agents' account's `~/.claude/settings*.json` nor a local file counts (A-095, D-179 (3)). Bridge 5.0.3 takes an
+ * explicit `provider.settingSources` of its user-scope `claude-bridge.json` verbatim
+ * (`bridge@5.0.3/src/connectors.ts`).
+ */
+const SETTING_SOURCES = ["project"] as const;
+
+/**
+ * The text of the bridge's settings file that names `executable` as Claude Code's and the project as the one source of
+ * its settings, in the nested shape bridge 5.0.3 reads (`bridge@5.0.3/src/config.ts#L307-L316`), where `provider`'s
+ * keys win over the flat ones.
+ */
+export function bridgeSettings(executable: string): string {
+	const provider = { pathToClaudeCodeExecutable: executable, settingSources: SETTING_SOURCES };
+	return `${JSON.stringify({ provider }, null, "\t")}\n`;
+}
 
 /** The job agent folder of the engine's install in use: `/opt/limen-engine/pi-agent` on the seat. */
 export function jobAgentFolder(): string {
 	return engineInstall().agentFolder;
 }
 
+/** What a bridged job reads of the bridge's settings file: Claude Code's executable and its setting sources. */
+type Settings = { readonly executable: string | undefined; readonly sources: readonly string[] | undefined };
+
+/** The settings file's two fields; any other key is the bridge's own, which the check leaves to root. */
+function settingsFields(value: unknown, field: string): Settings {
+	const provider = optional(object())(object()(value, field).get("provider"), at(field, "provider"));
+	const inside = at(field, "provider");
+	return {
+		executable: optional(string)(provider?.get("pathToClaudeCodeExecutable"), at(inside, "pathToClaudeCodeExecutable")),
+		sources: optional(arrayOf(string))(provider?.get("settingSources"), at(inside, "settingSources")),
+	};
+}
+
+/** The end of a sentence about a path a file names: the path's part that is missing, or the one not root's alone. */
+function notAlone(problem: RootOwnedProblem): string {
+	return problem.kind === "missing" ? `and ${problem.text}` : `which is not root's alone: ${problem.text}`;
+}
+
+/**
+ * Why the settings file `settings` cannot serve a bridged job, as the end of a sentence that names the folder: it is
+ * gone or is no JSON the check reads, its setting sources are not exactly the project's, or the executable it names
+ * is no absolute path, is missing or is not root's alone up to `/`. Undefined when it serves.
+ */
+function bridgedProblem(settings: string, top: string): string | undefined {
+	let text: string;
+	try {
+		text = readFileSync(settings, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return `holds no ${BRIDGE_SETTINGS}`;
+		}
+		throw error;
+	}
+	const read = parseJson(settings, text, settingsFields);
+	if (read instanceof LimenError) {
+		return `holds ${BRIDGE_SETTINGS} that the bridge's settings cannot be read from: ${read.message}`;
+	}
+	const sources = read.sources;
+	if (
+		sources?.length !== SETTING_SOURCES.length ||
+		sources.some((source, index) => source !== SETTING_SOURCES[index])
+	) {
+		const found = sources === undefined ? "not set" : JSON.stringify(sources);
+		return `holds ${BRIDGE_SETTINGS}, whose provider.settingSources is ${found} where ${JSON.stringify(SETTING_SOURCES)} must be, so Claude Code would load the settings files of the agents' account`;
+	}
+	// The bridge trims the path it takes (`bridge@5.0.3/src/claude-executable.ts`), so the check reads the same one.
+	const executable = read.executable?.trim();
+	if (executable === undefined || !isAbsolute(executable)) {
+		return `holds ${BRIDGE_SETTINGS}, whose provider.pathToClaudeCodeExecutable is ${JSON.stringify(read.executable ?? null)}, not the absolute path of root's Claude Code`;
+	}
+	const problem = rootOwnedProblem(executable, top);
+	return problem === undefined
+		? undefined
+		: `holds ${BRIDGE_SETTINGS}, which names Claude Code's executable ${executable}, ${notAlone(problem)}`;
+}
+
 /**
  * Why the folder `folder` cannot be a job's agent folder, as the end of a sentence that names it; undefined when it
- * can. Its settings file is read through a link, as the bridge reads it, so the root-owned check resolves the link and
- * names the first part of the target that is not root's alone. A missing path is the one expected absence; any other
- * error of a read propagates (T-01).
+ * can. The folder, its settings file and every folder above them up to `/` must be root's alone; the settings file is
+ * read through a link, as the bridge reads it, so the root-owned check resolves the link and names the first part of
+ * the target that is not root's alone. On a bridged route the file's contents count too (`bridgedProblem`). A missing
+ * part is the one expected absence; any other error of a read propagates (T-01).
  */
-function folderProblem(folder: string): string | undefined {
+function folderProblem(folder: string, bridged: boolean): string | undefined {
 	const stats = statSync(folder, { throwIfNoEntry: false });
 	if (stats === undefined) {
 		return "is missing";
@@ -38,34 +120,41 @@ function folderProblem(folder: string): string | undefined {
 	if (!stats.isDirectory()) {
 		return "is no folder";
 	}
-	const folderWriter = rootOwnedProblem(folder, folder);
+	const top = rootOwnedTop();
+	const folderWriter = rootOwnedProblem(folder, top);
 	if (folderWriter !== undefined) {
-		return `is not root's alone: ${folderWriter}`;
+		return folderWriter.kind === "missing"
+			? `is missing: ${folderWriter.text}`
+			: `is not root's alone: ${folderWriter.text}`;
 	}
 	const settings = join(folder, BRIDGE_SETTINGS);
 	if (statSync(settings, { throwIfNoEntry: false })?.isFile() !== true) {
 		return `holds no ${BRIDGE_SETTINGS}`;
 	}
-	const settingsWriter = rootOwnedProblem(settings, folder);
-	return settingsWriter === undefined
-		? undefined
-		: `holds ${BRIDGE_SETTINGS}, which is not root's alone: ${settingsWriter}`;
+	const settingsWriter = rootOwnedProblem(settings, top);
+	if (settingsWriter !== undefined) {
+		return settingsWriter.kind === "missing"
+			? `holds no ${BRIDGE_SETTINGS}: ${settingsWriter.text}`
+			: `holds ${BRIDGE_SETTINGS}, which is not root's alone: ${settingsWriter.text}`;
+	}
+	return bridged ? bridgedProblem(settings, top) : undefined;
 }
 
 /**
  * Refuses with JOB_AGENT_FOLDER, an environment failure (exit code 4), while the job agent folder is missing, is no
- * folder, is not root's, is writable by its group or by others, or holds no `claude-bridge.json`, and while that file
- * is not root's or is writable by its group or by others (R-048 Decision 4); the message names the folder, and the
- * first part that is not root's alone when that is the cause, and the seat step that makes them. It reads only, so a
- * spawn or a continuation it refuses has written nothing.
+ * folder, or is not root's alone with every folder above it, or holds no `claude-bridge.json` that is root's alone,
+ * and on a bridged route (`bridged`) while that file's setting sources are not exactly the project's or the Claude Code
+ * executable it names is missing or is not root's alone (R-048 Decision 4, A-095); the message names the
+ * folder, what it found, and the seat step that makes them. It reads only, so a spawn or a continuation it refuses has
+ * written nothing.
  */
-export function checkJobAgentFolder(): void {
+export function checkJobAgentFolder(bridged: boolean): void {
 	const folder = jobAgentFolder();
-	const problem = folderProblem(folder);
+	const problem = folderProblem(folder, bridged);
 	if (problem !== undefined) {
 		throw environmentError(
 			"JOB_AGENT_FOLDER",
-			`the job agent folder ${folder} ${problem}; every job runs Pi with it as its agent folder, from which the bridge takes the Claude Code path. Root's seat script makes it and its ${BRIDGE_SETTINGS}, both owned by root and writable by no one else (step 5.3, R-049)`,
+			`the job agent folder ${folder} ${problem}; every job runs Pi with it as its agent folder, from which the bridge takes Claude Code's path and the sources of its settings. Root makes it, its ${BRIDGE_SETTINGS} and Claude Code, each owned by root and writable by no one else, with every folder above them, with ${ENGINE_SETUP}.`,
 		);
 	}
 }

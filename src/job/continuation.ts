@@ -410,17 +410,16 @@ async function startContinued(plan: ContinuePlan, { id, jobDir, group }: Continu
 		group,
 		timeoutMs: plan.options.timeoutMs,
 	};
-	await launchContinuation(continuation, plan.profile, plan.membership?.run, plan.out);
+	await launchContinuation(continuation, plan.membership?.run, plan.out);
 	return id;
 }
 /** Starts the created job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */
 async function launchContinuation(
 	continuation: Omit<Continuation, "versions">,
-	profile: EngineProfile,
 	run: GroupRun | undefined,
 	out: CommandText,
 ): Promise<void> {
-	const versions = recordVersions(continuation.jobDir, profile);
+	const versions = recordVersions(continuation.jobDir);
 	await startDetachedContinuation({ ...continuation, versions }, run, out);
 }
 /** A group worker continues only from its team's coordinator or the lead; a team's own job only through the round driver. */

@@ -320,7 +320,11 @@ pytanie trafia do Adriana tylko, gdy odpowiedź zależy od tego, co wie lub ceni
 (próba); D-187: hook decyzji wymaga linii `Only Adrian:` / `Zależy od Ciebie:`; wpis `Stop` dodany przez Adriana.
 R-126 zrobiony w dzień (instalacja dzwonka w TypeScript, dwie rundy recenzji). `limen-rebuild-63`: commit `Tools:`
 D-187, potem w dzień R-127, R-128, R-054, R-129 i R-136 (`done`); D-188: przebieg unieważniony tylko za brak ścieżki
-źródłowej w `## Change` przyjęty jak w D-089; przekazanie do `limen-rebuild-64` przy 37 %. -->
+źródłowej w `## Change` przyjęty jak w D-089; przekazanie do `limen-rebuild-64` przy 37 %.
+`limen-rebuild-64`: R-049 zrobiony w dzień (narzędzie roota `seat/engine-setup.ts install`, odmowa innej wersji Pi i
+bridge'a, drzewo silnika i folder agenta sprawdzane jako własność roota; dwie rundy recenzji); D-189: nazwa narzędzia
+bez wyjątku od reguły unikalnych nazw; D-190: nieśledzony plik bieżącego ticketu usuwany przez `git add` i `git rm
+-f`; noc do 8:30 z kolejką od R-050. -->
 
 
 
@@ -2331,6 +2335,22 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   answer, and a void is not among the consents D-186 keeps separate. Revisit when: Adrian says a void must reach him.
   Check: `node adrian-rebuild/tools/review-guard.mjs compare --git node_modules/.rebuild-review/R-136.git
   adrian-rebuild/R-136-one-word-for-publication/ticket.md`.
+- 2026-12-01 D-189 (settled by the session under D-183, D-186, `limen-rebuild-64`; R-049's `BLOCKED`): the engine's
+  seat tool of D-178 (3) is `seat/engine-setup.ts install`, its test `test/seat/engine-setup.test.ts`, because
+  `seat/engine.ts` and `test/seat/engine.test.ts` repeat the basenames of `src/runtime/engine.ts` and
+  `test/runtime/engine.test.ts`, which `test/structure.test.ts` refuses (`CONTRIBUTING.md:15`, AU-216). The sources
+  predict it: R-032's and R-059's colliding names were renamed, and root's other setup tool is `seat/github-setup.ts
+  install`. R-049's and R-050's `ticket.md` and step 5.3 follow; the records written before it keep the old name.
+  Rejected: (a) an exception in the basename test for seat tools, which weakens a guard for a name; (c) renaming
+  `src/runtime/engine.ts`, outside the ticket. Check: `node --test test/structure.test.ts`.
+- 2026-12-01 D-190 (Adrian: "zgodnie z rekomendacją", option 1; R-049): an untracked file in the repository that a
+  session or its subagent created in the current ticket, and that the ticket no longer needs, is removed by the main
+  session with `git add <path>` and then `git rm -f <path>`, so the deletion goes through git as `## Commands` wants
+  and the content stays in git's object store until `gc`; first used for R-049's two copies from before D-189
+  (`seat/engine.ts`, `test/seat/engine.test.ts`). The session's narrow reading of the scope, which Adrian did not
+  name: any other untracked file (one Adrian, another ticket or a tool wrote) still goes to him. Rejected: (2) Adrian
+  types the `rm` himself (D-060). Revisit when: Adrian wants the scope wider or the `rm` deny to hold for git too.
+  Check: none (protocol; `review-guard.mjs compare --git` still sees the index).
 
 ### Gate 2 §2, copied
 
@@ -2787,7 +2807,7 @@ Columns:
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
-| R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
+| R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | done |
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179, D-181) |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
@@ -3208,6 +3228,15 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   path and the folders above it are root's alone.
 - R-050 (R-127 `outcome.md` → Open point 4): the manual `bin/limen-group-fixture.mjs` prints a lead command that starts
   the coordinator's `pi` by name; the coordinator's start by R-050's script replaces it.
+- R-050 (R-049 `review.md` → Round 2, notes 2–4; R-049 `outcome.md` → Open points 3 and 5): R-050 extends
+  `seat/engine-setup.ts install` with the coordinator agent folder, so it also (a) refuses at staging a Claude Code
+  `package.json` without a valid `version` as bad data (today it installs, and jobs record `unavailable`); (b) makes a
+  read error of Claude Code's `package.json` other than a missing file a typed failure before `capturedVersions` runs
+  async, so it cannot surface as an unhandled rejection; (c) splits the test of `test/runtime/engine.test.ts` that holds a
+  non-bridged route ignoring an open bridge folder, and the first-install test of `test/seat/engine-setup.test.ts`
+  (its npm words, the manifest, the swap and the printed versions), into one mechanism each (T-29 (3)). A ticket that changes `PI` or
+  `BRIDGE` meets the kept `package.json` and lockfile, which `npm ci` installs at the old version and the integrity
+  check then refuses; that ticket decides how the tool takes the new version.
 - R-055 (R-054 `review.md` → Round 2, notes 1 and 2): land's checks (owner files, the ticket check, the test-line
   cap) read `limen/<id>` by name and `git merge` reads it again, so a process still writing in a done job's worktree
   could move the branch between them; R-055, which records the merged `sha` and `from` in land's marker, resolves the
@@ -3728,9 +3757,10 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.2** Where a project has the ruleset of 3.11 (none of `synchronizer` and `ledger`, D-110), extend it: push only
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
-- **5.3** Root-owned installs by the seat tool `seat/engine.ts install` (D-178 (3)): Pi 1.5.1, bridge 5.0.3 and the
-  latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`, with Pi's install path confirmed, and
-  the coordinator start script (item 3; R-049, R-050). Before the install, read the agents' account's
+- **5.3** Root-owned installs by the seat tool `seat/engine-setup.ts install` (D-178 (3), D-189): Pi 1.5.1, bridge
+  5.0.3 and the latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`, with Pi's install path confirmed, and
+  the coordinator start script (item 3; R-049, R-050). Root's `PATH` has npm from the same Node release (R-049 F7,
+  `docs/seat/agent-setup.md` phase 4). Before the install, read the agents' account's
   `~/.claude/settings.json` and `~/.claude/CLAUDE.md` (what they set stops applying); after it, a job and the
   coordinator keep the Max login and the project's `CLAUDE.md`, and a test hook in `~/.claude/settings.json` does not
   run (D-179 (3)).
@@ -9164,3 +9194,30 @@ adrian-rebuild/tools/handover.mjs start 64` and ends its turn. Adrian is at the 
    (6)); R-136 `outcome.md` → Open point 1 (`recovery.ts`'s comment).
 5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-65`.
+
+`limen-rebuild-64` (2026-12-01, from about 22:40, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-63` and `handover:
+stopped claude 3080707 (claude --remote-control Limen rebuild 63 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`9d8601b`, the tree clean.
+- R-049 `active`: its `ticket.md` gained R-049's notes from R-127 and R-128 as Changes 8–10 and Decisions 8–10, settled
+  by the session under D-183 and D-186 (the package names declared once in the install module; a missing part a typed
+  answer; a selected extension folder's contents walked at each spawn, since root copies extensions by hand), with
+  AC-13–AC-16.
+- The implementer's one `BLOCKED` (the names `seat/engine.ts` and `test/seat/engine.test.ts` repeat basenames, which
+  `test/structure.test.ts` refuses) settled by the session as D-189: `seat/engine-setup.ts install`, as root's
+  `seat/github-setup.ts install`; R-049's and R-050's `ticket.md` and step 5.3 follow. Its two untracked first-draft
+  files could not be moved or removed (`rm` denied); Adrian ("zgodnie z rekomendacją") → D-190: the main session
+  removes such a file of the current ticket with `git add` and `git rm -f`.
+- R-049 `done` by day (this commit): gate 1962/1962 (394.6 s), `fails-before` exit 0; review round 1 `FAIL` (blocking:
+  on a fresh seat the tool refused without a registered project while `limen init` refused without root's Pi), fixes
+  F1–F8 (`ticket.md` → Decision 12: a first install skips the running-job check, a second check before the swap, one
+  run at a time under the lock module, one test per mechanism, one missing-path rule in `src/system-error.ts`, the swap
+  puts the installed tree back, root's npm in `docs/seat/agent-setup.md` phase 4, `package.json` and lockfile as a pair
+  with `--save-exact`); gate 1971/1971 (410.9 s), `fails-before` exit 0; round 2 `PASS` with five notes (one fixed in
+  `docs/seat/README.md`, three to R-050's notes, one no change). Step 5.3 names root's npm.
+- Adrian (about 23:50): the night until 08:30 as soon as it can start. The main session starts it after this commit by
+  D-024's preflight; its queue by protocol step 1 begins with R-050, on which every other `ready` stage-5 ticket
+  depends, so R-050 `blocked` ends the night with `no-ticket`.
+- Next: the night (above); in the morning, the night's questions and the remaining `ready` tickets by protocol step 1:
+  R-050, then R-125, R-130, R-131, R-132, R-060, R-055, R-053, R-051, R-052, R-058, R-133, R-134, R-135, R-137, R-122 as
+  their dependencies end. For gate 5.5: R-049 `outcome.md` → Open points 3, 5 and 6.

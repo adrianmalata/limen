@@ -5,8 +5,10 @@ import { exception } from "../config.ts";
 import type { JobRecord } from "../job/record.ts";
 import { refuseRemovedEngine } from "../old-names.ts";
 import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
-import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
+import { BRIDGE, ENGINE_SETUP, type EngineInstall, engineInstall, PI } from "../platform/engine-install.ts";
 import { checkJobAgentFolder } from "../platform/job-agent-folder.ts";
+import { versionFailure } from "../platform/requirements.ts";
+import { rootOwnedProblem, rootOwnedTop } from "../platform/root-owned.ts";
 
 export type EngineId = "pi";
 export type EngineProfile = {
@@ -83,10 +85,12 @@ export function defaultModel(): string {
 }
 /**
  * Before a job exists: root's install holds the bridge's folder for a bridged route and the engine's CLI file, each
- * an environment failure naming its path and the seat step that installs it when missing, and the job agent folder
- * that every job runs Pi with is safe (src/platform/job-agent-folder.ts, R-048). Nothing is looked up where the agents'
- * account can put another program (A-025, R-127). No `pi auth check` runs (R-015): a job whose engine cannot sign in
- * fails on its own record.
+ * an environment failure naming its path and the seat step that installs it when missing; the job agent folder that
+ * every job runs Pi with is safe (src/platform/job-agent-folder.ts, R-048), with what it names on a bridged route; the
+ * install root, Pi's CLI file and on a bridged route the bridge's folder are root's alone up to `/` (`engineWriter`);
+ * and Pi, and on a bridged route the bridge, are the versions that Limen supports (T-32 (3)). Nothing is looked up
+ * where the agents' account can put another program (A-025, R-127). No `pi auth check` runs (R-015): a job whose
+ * engine cannot sign in fails on its own record.
  */
 export function preflightEngine(profile: EngineProfile, model?: string, provider?: string): void {
 	const route = engineRoute(provider, model);
@@ -101,7 +105,46 @@ export function preflightEngine(profile: EngineProfile, model?: string, provider
 	if (!existsSync(cli)) {
 		throw environmentError("ENGINE_MISSING", `Pi's CLI file ${cli} is missing. Root installs it with ${ENGINE_SETUP}.`);
 	}
-	checkJobAgentFolder();
+	checkJobAgentFolder(route.bridged);
+	const install = engineInstall();
+	const failure =
+		engineWriter(install, route.bridged) ??
+		versionFailure(PI, install.pi, "ENGINE_MISSING") ??
+		(route.bridged ? versionFailure(BRIDGE, install.bridge, "BRIDGE_MISSING") : undefined);
+	if (failure !== undefined) {
+		throw failure;
+	}
+}
+
+/**
+ * The failure of the first of the install root, Pi's CLI file and on a bridged route the bridge's folder that is not
+ * root's alone with every folder above it up to `/`: ENGINE_UNSAFE, naming its part, or for a part that went missing
+ * ENGINE_MISSING or BRIDGE_MISSING (T-01); each names the seat step. The check covers these entry points,
+ * not every file below them: the seat tool, the tree's only writer, sets and checks the whole tree (D-178 (3)).
+ */
+function engineWriter(install: EngineInstall, bridged: boolean): LimenError | undefined {
+	const parts: ReadonlyArray<{ name: string; path: string; missing: "ENGINE_MISSING" | "BRIDGE_MISSING" }> = [
+		{ name: "the engine's install folder", path: install.root, missing: "ENGINE_MISSING" },
+		{ name: "Pi's CLI file", path: install.piCli, missing: "ENGINE_MISSING" },
+		...(bridged ? [{ name: "the bridge's folder", path: install.bridge, missing: "BRIDGE_MISSING" as const }] : []),
+	];
+	const top = rootOwnedTop();
+	for (const { name, path, missing } of parts) {
+		const problem = rootOwnedProblem(path, top);
+		if (problem?.kind === "missing") {
+			return environmentError(
+				missing,
+				`${name} ${path} is missing: ${problem.text}. Root installs it with ${ENGINE_SETUP}.`,
+			);
+		}
+		if (problem !== undefined) {
+			return environmentError(
+				"ENGINE_UNSAFE",
+				`${name} ${path} is not root's alone: ${problem.text}, so an account other than root could change the code every job runs. Root installs the engine, owned by root and writable by no one else, with ${ENGINE_SETUP}.`,
+			);
+		}
+	}
+	return undefined;
 }
 
 /** The engine's whole argv for a job: `engineCommand`, then the words that tell Pi how to run it. */
@@ -162,14 +205,14 @@ export function argvFor(profile: EngineProfile, slots: EngineArgv): readonly [st
 	return [node, cli, ...args];
 }
 
-const BRIDGE = "pi-claude";
+const BRIDGE_PROVIDER = "pi-claude";
 
 // Pi reaches Claude Code through a bridge extension that serves `pi-claude/…` ids, and takes the provider as given.
 export function engineRoute(
 	provider: string | undefined,
 	model: string | undefined,
 ): { readonly provider: string | undefined; readonly model: string | undefined; readonly bridged: boolean } {
-	return { provider, model, bridged: provider === BRIDGE || !!model?.startsWith(`${BRIDGE}/`) };
+	return { provider, model, bridged: provider === BRIDGE_PROVIDER || !!model?.startsWith(`${BRIDGE_PROVIDER}/`) };
 }
 
 /**

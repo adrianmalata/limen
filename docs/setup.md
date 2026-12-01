@@ -9,9 +9,9 @@ Install Limen, define the project, and ask an agent to do the work.
 - **Operating system:** Linux. Limen supports no other operating system.
 - **Tools:** Node.js 24 or later; Git with `git worktree list --porcelain -z` (Git 2.36 or later); `tar`; `ps`.
 - **systemd:** a running systemd user instance for the account, so that `systemd-run --user --scope true` exits 0: every job runs in its own user scope. On a server, root keeps the instance running with lingering (`loginctl enable-linger <account>`).
-- **Engine:** Pi 1.5.1, with the bridge `@vanillagreen/pi-claude-bridge` 5.0.3 for Claude models, both installed by root in `/opt/limen-engine` (see [Package fallbacks](#package-fallbacks)). A `pi` on `PATH` does not count: no job runs it.
+- **Engine:** Pi 1.5.1, with the bridge `@vanillagreen/pi-claude-bridge` 5.0.3 for Claude models and Claude Code, all three installed by root in `/opt/limen-engine` (see [Package fallbacks](#package-fallbacks)). Claude Code has no declared version: root's install takes its latest each time root runs it. A `pi` on `PATH` does not count: no job runs it.
 - **Herdr:** 0.9.3, needed only when you run Limen inside a Herdr pane.
-- **Check:** `limen init` and `limen workspace init` check these tools first. When one is missing, Git lacks the feature, or no user scope starts, the command exits with code 4 and names it. Limen records the versions on each job, but it does not yet refuse another version of Pi or the bridge.
+- **Check:** `limen init` and `limen workspace init` check these tools first. When one is missing, Git lacks the feature, or no user scope starts, the command exits with code 4 and names it. When root's install holds another version of Pi or the bridge than these, the command exits with code 4, `ENGINE_VERSION`, naming both versions; `spawn`, `continue` and `group start` refuse the same way. Limen never refuses Claude Code for its version. Each job's record keeps the versions of Pi, the bridge and Claude Code it ran with.
 
 ## Install
 
@@ -114,12 +114,13 @@ The coordinator must pass the board choices explicitly. Package fallbacks apply 
 
 **Model.** `limen spawn` requires `--model` and has no fallback. Only `limen continue` without `--model` falls back, until routes come from an owner file: first to `LIMEN_WORKER_MODEL`, then to the built-in `openai-codex/gpt-6-astra:high`.
 
-**The engine's install.** Root installs Pi and the bridge by npm into its folder `/opt/limen-engine` with the seat step `node /opt/limen/seat/engine.ts install`, which also makes the job agent folder there ([The job agent folder](jobs.md#a-jobs-environment)). A job runs only these paths, never a `pi` on `PATH` or a package in the account's home, which a job could replace:
+**The engine's install.** Root installs Pi, the bridge and Claude Code by npm into its folder `/opt/limen-engine` with the seat step `node /opt/limen/seat/engine-setup.ts install`, which also makes the job agent folder there ([The job agent folder](jobs.md#a-jobs-environment)); the seat's own steps are in [Seat bring-up](seat/README.md#engine). A job runs only these paths, never a `pi` on `PATH` or a package in the account's home, which a job could replace:
 - Pi's CLI file: `/opt/limen-engine/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js`;
 - the bridge's folder: `/opt/limen-engine/node_modules/@vanillagreen/pi-claude-bridge`;
+- Claude Code: the `claude` entry of the `bin` of `/opt/limen-engine/node_modules/@anthropic-ai/claude-code/package.json`, which the job agent folder's `claude-bridge.json` names;
 - the job agent folder: `/opt/limen-engine/pi-agent`.
 
-`limen init` checks Pi's CLI file there. `spawn`, `continue` and `group start` refuse with exit code 4 before any job exists when Pi's CLI file is missing (`ENGINE_MISSING`) or, on a `pi-claude` route, the bridge's folder is (`BRIDGE_MISSING`); the message names the path and the seat step.
+`limen init` checks Pi's CLI file there, and the versions that the package.json files of Pi and the bridge name. `spawn`, `continue` and `group start` refuse with exit code 4 before any job exists when Pi's CLI file or its package.json is missing (`ENGINE_MISSING`) or, on a `pi-claude` route, the bridge's folder or its package.json is (`BRIDGE_MISSING`); when the install's folder, Pi's CLI file or, on a `pi-claude` route, the bridge's folder, with every folder above it up to `/`, is not owned by root or is writable by its group or by others (`ENGINE_UNSAFE`); and when Pi or, on a `pi-claude` route, the bridge is another version than Limen supports (`ENGINE_VERSION`). The message names the path, or both versions, and the seat step.
 
 **The `pi-claude` bridge.** A `pi-claude` model runs on the Claude Code bridge, which Limen names with `--extension`, because jobs otherwise start with `--no-extensions`. Pi loads the bridge's folder of root's install, by its package.json, and takes `--provider pi-claude --model claude-opus-5-5` or `--model pi-claude/claude-opus-5-5` as given. Spawn and continue run no `pi auth check`; `LIMEN_PREFLIGHT` is no longer read.
 
@@ -127,7 +128,7 @@ The coordinator must pass the board choices explicitly. Package fallbacks apply 
 
 ### Personal model routes and Pi extensions
 
-An owner can describe an approved model route in their active personal coordinator instructions or a session handoff: the request name, exact engine/provider/model/thinking choices, and trusted local extension paths. Keep personal paths outside shared project Git. A job loads a selected extension only from root's folders: its real path and every folder above it must be owned by root and writable by neither group nor others, so on the seat an extension goes under a folder root makes, never into the agents' home; any other path is refused with `BAD_EXTENSION`, which names the first part that is not root's alone. Limen does not parse aliases, scan installed packages, or choose a route from installation alone; the one package it looks up is the `pi-claude` bridge above, by its fixed name. Resolve conflicts with project policy before launching; do not silently substitute an engine, provider or model.
+An owner can describe an approved model route in their active personal coordinator instructions or a session handoff: the request name, exact engine/provider/model/thinking choices, and trusted local extension paths. Keep personal paths outside shared project Git. A job loads a selected extension only from root's folders: its real path and every folder above it, and for a package directory every entry below it, must be owned by root and writable by neither group nor others, so on the seat an extension goes under a folder root makes, never into the agents' home, and a copy into it gives every file to root (`cp -a` and `rsync -a` keep the agents' account as owner); any other path is refused with `BAD_EXTENSION`, which names the first part or entry that is not root's alone. Limen does not parse aliases, scan installed packages, or choose a route from installation alone; the one package it looks up is the `pi-claude` bridge above, by its fixed name. Resolve conflicts with project policy before launching; do not silently substitute an engine, provider or model.
 
 For a Pi worker, pass each selected path explicitly:
 

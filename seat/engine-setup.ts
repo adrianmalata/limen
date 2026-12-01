@@ -1,0 +1,469 @@
+/**
+ * Root's install of the engine (D-017, D-178 (3), A-025): Pi and the bridge at the versions Limen supports and the
+ * latest Claude Code (D-178 (4)), installed by npm into a staging tree beside the install root, never with a package's
+ * install scripts, which would run as root. The first install keeps npm's lockfile in the tree, and each next run
+ * installs from it with `npm ci`, then takes the latest Claude Code, so nothing else moves (D-178 (3)). The tool checks
+ * the lockfile's integrity of Pi and the bridge against the hashes declared with their versions
+ * (src/platform/engine-install.ts), makes the job agent folder with the bridge's settings and Pi's empty store of
+ * logins (src/platform/job-agent-folder.ts, D-166, D-179 (3)), sets the whole tree to root's, writable by no one else,
+ * and checks it with the root-owned check (src/platform/root-owned.ts); then it swaps the tree in by rename and keeps
+ * the one tree before it beside it. A failure before the swap removes the staging tree and leaves the installed tree as
+ * it was. It refuses unless root runs it, and while a job runs (seat/running-jobs.ts), since a job loads Pi's files as
+ * it runs (D-008 (1)).
+ *
+ *   node /opt/limen/seat/engine-setup.ts install   root: deployment step 5.3, then for a newer Claude Code
+ */
+import { chmodSync, existsSync, lchownSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { mkdir, readFile, rm } from "node:fs/promises";
+import { isAbsolute, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
+import { atomicRename, atomicWrite } from "../src/atomic-write.ts";
+import { at, object, optional, parseJson, string, type Validator } from "../src/boundary.ts";
+import { lockPath, readHolder, withLock } from "../src/lock.ts";
+import { LimenError } from "../src/outcome.ts";
+import {
+	BRIDGE,
+	CLAUDE_CODE,
+	ENGINE_SETUP,
+	engineInstall,
+	engineInstallAt,
+	installedVersion,
+	PI,
+} from "../src/platform/engine-install.ts";
+import { AUTH_STORE, BRIDGE_SETTINGS, bridgeSettings } from "../src/platform/job-agent-folder.ts";
+import { rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
+import { missingPath } from "../src/system-error.ts";
+import { failed, type Runner, runProgram, why } from "./program.ts";
+import { refuseWhileJobsRun } from "./running-jobs.ts";
+import { printable, reason, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+
+/** npm's lockfile, which the tree keeps from its first install (D-178 (3)). */
+const LOCKFILE = "package-lock.json";
+/** The file of the tree that names its packages, which npm keeps in step with the lockfile. */
+const MANIFEST = "package.json";
+/** npm's word for Claude Code at its latest version, which every run takes (D-178 (4)). */
+const LATEST_CLAUDE_CODE = `${CLAUDE_CODE.package}@latest`;
+/** The bound of one npm run, which downloads the packages. */
+const NPM_TIMEOUT_MS = 15 * 60_000;
+/**
+ * npm's words of every install: the staging tree as its folder, no install script of any package, since npm runs as
+ * root (A-025), and no audit or funding request.
+ */
+const NPM_FLAGS = ["--ignore-scripts", "--no-audit", "--no-fund"] as const;
+/** The permission bits a tree entry keeps: no write by group or others, and no setuid, setgid or sticky bit. */
+const ROOTS_ALONE = 0o755;
+/** The permission bits of the install's lock: root writes it, everyone reads which run holds it. */
+const LOCK_MODE = 0o644;
+/** The permission bits that let everyone read a file. */
+const READ = 0o444;
+/** The permission bits that let everyone list a folder and enter it. */
+const READ_AND_ENTER = 0o555;
+/** Why the install waits for every running job, the end of the running-job check's refusal. */
+const UNDER_A_JOB =
+	"an install now would change the files of Pi, the bridge or Claude Code under a job that loads them";
+
+export type EngineInput = {
+	/** The command-line arguments: `install`, alone. */
+	readonly args: readonly string[];
+	/** The user id this runs as, and the user and group ids that count as root's: 0 on the seat; a test gives its own. */
+	readonly uid: number;
+	readonly rootUid: number;
+	readonly rootGid: number;
+	/** The password file whose home directories hold the project registries (seat/running-jobs.ts). */
+	readonly passwd: string;
+	readonly now: () => number;
+	/** Runs npm, which a test replaces. */
+	readonly run: Runner;
+	/** Renames a tree in one step, `atomicRename` (src/atomic-write.ts); a test makes one rename fail. */
+	readonly move: (from: string, to: string) => Promise<void>;
+	/** The install root: /opt/limen-engine on the seat (src/platform/engine-install.ts). */
+	readonly root: string;
+};
+
+/** The install root, the staging tree beside it that a run builds, and the place of the tree before it. */
+type Trees = { readonly root: string; readonly staging: string; readonly previous: string };
+
+/** The tool's exit code and its text, with every control character escaped; only the entry point sets the code. */
+export async function runEngine(input: EngineInput): Promise<SeatOutcome> {
+	const said: string[] = [];
+	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
+	try {
+		await perform(input, said);
+		return { code: 0, stdout: stdout(), stderr: "" };
+	} catch (error) {
+		if (error instanceof SeatFailure) {
+			const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
+			return { code: error.exitCode, stdout: stdout(), stderr };
+		}
+		return { code: 5, stdout: stdout(), stderr: `internal error: ${printable(inspect(error), "keep")}\n` };
+	}
+}
+
+async function perform(input: EngineInput, said: string[]): Promise<void> {
+	const [command, ...rest] = input.args;
+	if (command !== "install" || rest.length > 0) {
+		const given = input.args.length === 0 ? "nothing" : input.args.join(" ");
+		throw new SeatFailure(2, `usage: ${ENGINE_SETUP} (given: ${given})`, `as root: ${ENGINE_SETUP}`);
+	}
+	if (input.uid !== input.rootUid) {
+		throw new SeatFailure(
+			1,
+			`refused: install writes ${input.root} and runs npm, so it runs only as root`,
+			`as root: ${ENGINE_SETUP}`,
+		);
+	}
+	// One run at a time holds the install, by the one lock module (A-018), beside the install root: a second run would
+	// remove the staging tree the first one builds.
+	const guarded = { file: input.root };
+	const done = await withLock(guarded, () => install(input, said), { mode: "skip", fileMode: LOCK_MODE });
+	if (done === undefined) {
+		const holder = await readHolder(guarded);
+		const run = holder.kind === "free" || holder.pid === undefined ? "another run" : `another run (pid ${holder.pid})`;
+		throw new SeatFailure(
+			4,
+			`${run} of the tool holds ${lockPath(guarded)} and builds ${input.root}.new; this run changed nothing`,
+			`wait until that run ends, then run ${ENGINE_SETUP}`,
+		);
+	}
+}
+
+/**
+ * The install, while this run holds the install's lock: the running-job check when a tree is installed, npm's build
+ * of the staging tree, the check again just before the swap, and the swap. Without an installed tree no job runs,
+ * since a spawn refuses without root's install (R-127), and `limen init`, which registers a project, refuses without
+ * root's Pi, so a first install checks no job. Returns once the new tree is in place.
+ */
+async function install(input: EngineInput, said: string[]): Promise<"installed"> {
+	const trees = { root: input.root, staging: `${input.root}.new`, previous: `${input.root}.previous` };
+	const installed = existsSync(trees.root);
+	const check = () =>
+		refuseWhileJobsRun({
+			passwd: input.passwd,
+			now: input.now(),
+			retry: ENGINE_SETUP,
+			why: UNDER_A_JOB,
+			checked: said,
+		});
+	if (installed) {
+		await check();
+	} else {
+		said.push(`no running job is checked: ${trees.root} does not exist, and no job runs without it`);
+	}
+	const probe = input.run(["npm", "--version"]);
+	if (failed(probe)) {
+		throw new SeatFailure(
+			4,
+			`npm cannot run (${why(probe)}); root installs the engine with it`,
+			`install npm, then ${ENGINE_SETUP}`,
+		);
+	}
+	if (existsSync(trees.staging)) {
+		await rm(trees.staging, { recursive: true, force: true });
+		said.push(`removed ${trees.staging}, which a run that did not end left`);
+	}
+	try {
+		await build(input, trees, said);
+		// npm runs for minutes, and a job that started meanwhile must not have its tree swapped under it (D-008 (1)).
+		if (installed) {
+			await check();
+		}
+	} catch (error) {
+		await rm(trees.staging, { recursive: true, force: true });
+		throw error;
+	}
+	const versions = [PI, BRIDGE, CLAUDE_CODE].map(({ package: name }) => {
+		const version = installedVersion(join(trees.staging, "node_modules", name));
+		return `${name} ${typeof version === "string" ? version : "of no version"}`;
+	});
+	const previous = await swap(trees, input.move);
+	said.push(`installed ${versions.slice(0, -1).join(", ")} and ${versions.at(-1)} in ${trees.root}`);
+	said.push(previous ? `previous tree: ${trees.previous}` : "no previous tree: this is the first install");
+	return "installed";
+}
+
+/**
+ * Builds the staging tree: its package.json, npm's install with the lockfile of the installed tree when it has one,
+ * the integrity check, the job agent folder, and the owner and modes of every entry, checked.
+ */
+async function build(input: EngineInput, trees: Trees, said: string[]): Promise<void> {
+	const { root, staging } = trees;
+	await mkdir(staging, { mode: ROOTS_ALONE });
+	const flags = ["--prefix", staging, ...NPM_FLAGS, "--save-exact"];
+	const pair = await installedPair(root);
+	if (pair === undefined) {
+		await atomicWrite(join(staging, MANIFEST), manifest());
+		const packages = [`${PI.package}@${PI.version}`, `${BRIDGE.package}@${BRIDGE.version}`, LATEST_CLAUDE_CODE];
+		npm(input.run, ["install", ...flags, ...packages], root);
+		said.push(`first install: ${root} holds no ${MANIFEST} and ${LOCKFILE}`);
+	} else {
+		await atomicWrite(join(staging, MANIFEST), pair.manifest);
+		await atomicWrite(join(staging, LOCKFILE), pair.lockfile);
+		npm(input.run, ["ci", "--prefix", staging, ...NPM_FLAGS], root);
+		npm(input.run, ["install", ...flags, LATEST_CLAUDE_CODE], root);
+		said.push(`installed from the ${MANIFEST} and ${LOCKFILE} of ${root}, with the latest ${CLAUDE_CODE.package}`);
+	}
+	checkIntegrity(staging, root);
+	await makeAgentFolder(staging, claudeCodeExecutable(staging, root));
+	makeRootsAlone(staging, input.rootUid, input.rootGid);
+	const problem = rootOwnedTreeProblem(staging, rootOwnedTop());
+	if (problem !== undefined) {
+		throw new SeatFailure(
+			4,
+			`the staging tree ${staging} is not root's alone, with every folder above it: ${problem.text}; ${root} stays as it was`,
+			`make the folders above ${staging} root's and writable by no one else, then run ${ENGINE_SETUP}`,
+		);
+	}
+}
+
+/**
+ * The package.json of a first install: Pi and the bridge at their declared versions, and Claude Code's latest, which
+ * npm's `--save-exact` install of the three replaces with the exact version it took, so the file and the lockfile that
+ * a next install takes are a pair npm wrote, which `npm ci` accepts (D-178 (3)).
+ */
+function manifest(): string {
+	const dependencies = { [PI.package]: PI.version, [BRIDGE.package]: BRIDGE.version, [CLAUDE_CODE.package]: "latest" };
+	return `${JSON.stringify({ name: "limen-engine", private: true, dependencies }, null, "\t")}\n`;
+}
+
+/**
+ * The installed tree's package.json and lockfile, which npm wrote as a pair and a next install takes whole; undefined
+ * when the tree holds neither, as before a first install. One without the other ends the install with exit 4, since
+ * `npm ci` needs both.
+ */
+async function installedPair(root: string): Promise<{ manifest: Buffer; lockfile: Buffer } | undefined> {
+	const [manifestFile, lockFile] = [join(root, MANIFEST), join(root, LOCKFILE)];
+	const [manifest, lockfile] = [
+		existsSync(manifestFile) ? await readFile(manifestFile) : undefined,
+		existsSync(lockFile) ? await readFile(lockFile) : undefined,
+	];
+	if (manifest === undefined && lockfile === undefined) {
+		return undefined;
+	}
+	if (manifest === undefined || lockfile === undefined) {
+		const [held, lacked] = manifest === undefined ? [lockFile, manifestFile] : [manifestFile, lockFile];
+		throw new SeatFailure(
+			4,
+			`${root} holds ${held} without ${lacked}, which npm writes as a pair, so npm ci cannot install from it`,
+			`as root, move ${root} aside (mv ${root} ${root}.broken), then run ${ENGINE_SETUP} for a first install`,
+		);
+	}
+	return { manifest, lockfile };
+}
+
+/** Runs npm with `args`; a failure ends the install with exit 4 and what npm said. */
+function npm(run: Runner, args: readonly string[], root: string): void {
+	const result = run(["npm", ...args], { timeoutMs: NPM_TIMEOUT_MS });
+	if (failed(result)) {
+		throw new SeatFailure(
+			4,
+			`npm ${args.join(" ")} failed: ${why(result)}; ${root} stays as it was`,
+			`fix the cause, then run ${ENGINE_SETUP}`,
+		);
+	}
+}
+
+/** A lockfile entry of one package: its version and the integrity of its tarball. */
+type Locked = { readonly version: string; readonly integrity: string | undefined };
+
+/** The lockfile's entry of the package `name`, as npm 7 and later write it: `packages["node_modules/<name>"]`. */
+function lockedEntry(name: string): Validator<Locked | undefined> {
+	return (value, field) => {
+		const packages = object()(object()(value, field).get("packages"), at(field, "packages"));
+		const key = `node_modules/${name}`;
+		const entry = optional(object())(packages.get(key), at(at(field, "packages"), key));
+		if (entry === undefined) {
+			return undefined;
+		}
+		const place = at(at(field, "packages"), key);
+		return {
+			version: string(entry.get("version"), at(place, "version")),
+			integrity: optional(string)(entry.get("integrity"), at(place, "integrity")),
+		};
+	};
+}
+
+/** The entry of `name` in the lockfile `file`, whose text is `text`; a lockfile npm did not write ends the install. */
+function locked(file: string, text: string, name: string): Locked | undefined {
+	const read = parseJson(file, text, lockedEntry(name));
+	if (read instanceof LimenError) {
+		throw new SeatFailure(4, read.message, `remove ${file} for a first install, then run ${ENGINE_SETUP}`);
+	}
+	return read;
+}
+
+/**
+ * Checks the staging tree's lockfile: npm checked each tarball against its entry's integrity, so Pi and the bridge
+ * must stand there at their declared versions with their declared integrity (D-178 (3)); another one ends the install
+ * with exit 4, naming both, and the installed tree `root` stays as it was.
+ */
+function checkIntegrity(staging: string, root: string): void {
+	const file = join(staging, LOCKFILE);
+	const text = readFileSync(file, "utf8");
+	for (const declared of [PI, BRIDGE]) {
+		const entry = locked(file, text, declared.package);
+		if (entry?.version === declared.version && entry.integrity === declared.integrity) {
+			continue;
+		}
+		const found = entry === undefined ? "no entry" : `${entry.version} with integrity ${entry.integrity ?? "none"}`;
+		throw new SeatFailure(
+			4,
+			`the ${LOCKFILE} npm wrote holds ${declared.package} ${found}, and Limen declares ${declared.version} with integrity ${declared.integrity}; ${root} stays as it was`,
+			`check which registry npm used (npm config get registry), then run ${ENGINE_SETUP}`,
+		);
+	}
+}
+
+/** The `claude` entry of a package.json's `bin`. */
+function claudeEntry(value: unknown, field: string): string {
+	const bin = object()(object()(value, field).get("bin"), at(field, "bin"));
+	return string(bin.get("claude"), at(at(field, "bin"), "claude"));
+}
+
+/**
+ * The path Claude Code's executable will have once the staging tree is swapped in at `root`: the `claude` entry of the
+ * `bin` of its installed package.json, inside its package, so the tool follows the package's own layout rather than a
+ * fixed path in it (D-017). A package without that entry or file ends the install with exit 4, naming it, since only
+ * the seat shows whether npm gives a working Claude Code without its install scripts (D-178 (4)).
+ */
+function claudeCodeExecutable(staging: string, root: string): string {
+	const folder = engineInstallAt(staging).claudeCode;
+	const file = join(folder, "package.json");
+	const read = parseJson(file, readText(file, root), claudeEntry);
+	const next = `report it in a ticket; ${root} keeps the Claude Code it has`;
+	if (read instanceof LimenError) {
+		throw new SeatFailure(4, `${read.message}, so the tool cannot name Claude Code's executable`, next);
+	}
+	const inside = relative(folder, join(folder, read));
+	if (inside.startsWith("..") || isAbsolute(inside)) {
+		throw new SeatFailure(4, `${file}: bin.claude names ${read}, outside the package ${folder}`, next);
+	}
+	if (!existsSync(join(folder, inside))) {
+		throw new SeatFailure(4, `Claude Code's executable ${join(folder, inside)}, which ${file} names, is missing`, next);
+	}
+	return join(engineInstallAt(root).claudeCode, inside);
+}
+
+/** The text of the file `file` that npm made; a missing one ends the install with exit 4. */
+function readText(file: string, root: string): string {
+	try {
+		return readFileSync(file, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			throw new SeatFailure(
+				4,
+				`${file} is missing after npm ran; ${root} stays as it was`,
+				`run ${ENGINE_SETUP} again`,
+			);
+		}
+		throw error;
+	}
+}
+
+/**
+ * The job agent folder of the staging tree: the bridge's settings file naming Claude Code's `executable` with the
+ * project as the one source of its settings (D-179 (3)), and Pi's store of logins as the empty object Pi itself
+ * writes when the file is missing, so Pi writes nothing there (D-166).
+ */
+async function makeAgentFolder(staging: string, executable: string): Promise<void> {
+	const folder = engineInstallAt(staging).agentFolder;
+	await mkdir(folder, { mode: ROOTS_ALONE });
+	await atomicWrite(join(folder, BRIDGE_SETTINGS), bridgeSettings(executable));
+	await atomicWrite(join(folder, AUTH_STORE), "{}\n");
+}
+
+/**
+ * Gives `path` and every entry below it the owner `uid` and group `gid` and, but for a link, which has no mode of its
+ * own, the mode bits of `ROOTS_ALONE` it has, plus read for everyone and, for a folder, the right to enter it: no write
+ * by group or others, whatever npm unpacked, and every file readable by the agents' account, which runs the engine,
+ * whatever root's umask.
+ */
+function makeRootsAlone(path: string, uid: number, gid: number): void {
+	const stats = lstatSync(path);
+	lchownSync(path, uid, gid);
+	if (stats.isSymbolicLink()) {
+		return;
+	}
+	chmodSync(path, (stats.mode & ROOTS_ALONE) | (stats.isDirectory() ? READ_AND_ENTER : READ));
+	if (stats.isDirectory()) {
+		for (const name of readdirSync(path)) {
+			makeRootsAlone(join(path, name), uid, gid);
+		}
+	}
+}
+
+/**
+ * Swaps the staging tree in with `move`: the tree before it, when there is one, replaces the one kept before, and the
+ * staging tree takes the install root's name. Returns whether a tree was there before. Between the two renames the
+ * install root is missing, which spawn refuses as a missing part (T-01); when the second rename fails, the tree before
+ * goes back to the install root's name, so the root is never left empty.
+ */
+async function swap(trees: Trees, move: EngineInput["move"]): Promise<boolean> {
+	const { root, staging, previous } = trees;
+	const had = existsSync(root);
+	if (had) {
+		await rm(previous, { recursive: true, force: true });
+		await move(root, previous);
+	}
+	try {
+		await move(staging, root);
+	} catch (error) {
+		throw await swapFailure(trees, had, move, error);
+	}
+	return had;
+}
+
+/**
+ * The failure of a swap whose rename of the staging tree into the install root failed with `error`, after the tree
+ * before, if `had`, went back to the install root's name; it names both trees and what each holds now.
+ */
+async function swapFailure(
+	trees: Trees,
+	had: boolean,
+	move: EngineInput["move"],
+	error: unknown,
+): Promise<SeatFailure> {
+	const { root, staging, previous } = trees;
+	const cause = `the new tree ${staging} could not take the name ${root}: ${reason(error)}`;
+	if (!had) {
+		return new SeatFailure(
+			4,
+			`${cause}; no tree was installed, and the new one stays at ${staging}`,
+			`as root, mv ${staging} ${root}, or run ${ENGINE_SETUP} again`,
+		);
+	}
+	try {
+		await move(previous, root);
+	} catch (back) {
+		return new SeatFailure(
+			4,
+			`${cause}, and the installed tree could not go back from ${previous}: ${reason(back)}; ${root} is missing`,
+			`as root, mv ${previous} ${root}, then run ${ENGINE_SETUP} again`,
+		);
+	}
+	return new SeatFailure(
+		4,
+		`${cause}; ${root} holds the installed tree again, with no previous tree beside it, and the new tree stays at ${staging} until the next run removes it`,
+		`find why the rename failed, then run ${ENGINE_SETUP} again`,
+	);
+}
+
+// As in seat/deploy.ts: the entry point compares the real path of the script Node started, so a start through a
+// symlinked path runs the tool too, and an import by a test runs nothing.
+const started = process.argv[1];
+if (started !== undefined && existsSync(started) && realpathSync(started) === fileURLToPath(import.meta.url)) {
+	const outcome = await runEngine({
+		args: process.argv.slice(2),
+		uid: process.getuid?.() ?? -1,
+		rootUid: 0,
+		rootGid: 0,
+		passwd: "/etc/passwd",
+		now: () => Date.now(),
+		run: runProgram,
+		move: atomicRename,
+		root: engineInstall().root,
+	});
+	process.stdout.write(outcome.stdout);
+	process.stderr.write(outcome.stderr);
+	process.exitCode = outcome.code;
+}

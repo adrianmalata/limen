@@ -25,6 +25,7 @@ import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import {
 	checkWatchFolder,
@@ -35,7 +36,7 @@ import {
 	watchMain,
 } from "./main-watch.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
-import { absent, readRegistry, registryOf, registryPaths } from "./registries.ts";
+import { readRegistry, registryOf, registryPaths } from "./registries.ts";
 import {
 	counted,
 	modeOf,
@@ -459,7 +460,7 @@ async function stateLines(folder: string, name: string): Promise<readonly string
 	try {
 		return (await readFile(path, "utf8")).split("\n").filter(Boolean);
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `check the state folder ${folder}`);
@@ -714,7 +715,7 @@ async function requireTopicFile(input: AlertsInput): Promise<void> {
 	try {
 		info = await lstat(path);
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			throw new SeatFailure(1, `refused: the topic file ${path} is missing`, make);
 		}
 		throw new SeatFailure(4, `cannot read the topic file ${path}: ${reason(error)}`, make);
@@ -808,7 +809,7 @@ async function entryAt(path: string): Promise<Stats | undefined> {
 	try {
 		return await stat(path);
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);

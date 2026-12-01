@@ -144,7 +144,7 @@ export const ENVIRONMENT = {
 	LIMEN_PACKAGE: {
 		kind: "exception",
 		carries: "the package whose hooks and templates a project uses, which a team job's spawns use too",
-		until: "R-049",
+		until: "R-130",
 		crosses: true,
 	},
 	LIMEN_PREPARE_MS: {

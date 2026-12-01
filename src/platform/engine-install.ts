@@ -1,38 +1,78 @@
-// The one module of the engine's install (R-127, D-178 (3)): root installs Pi and the bridge by npm into one root-owned
-// folder, so their packages lie below its `node_modules`, and makes the job agent folder beside them (R-048, D-166).
-// A job runs only this code, found by these absolute paths, never a `pi` on PATH or a bridge in the agents' home,
-// which the agents' account can replace (A-025). The seat tool that installs into these paths takes them from here,
-// and the tests give their own install root through one test knob, read only in test mode (T-03). A path a package of
-// another version moves is a change of this module, checked with that version (R-127 Risk).
+// The one module of the engine's install (R-127, D-178 (3)): root installs Pi, the bridge and Claude Code by npm into
+// one root-owned folder, so their packages lie below its `node_modules`, and makes the job agent folder beside them
+// (R-048, D-166). The packages are declared here once, with the versions and the integrity of Pi and the bridge that
+// Limen supports (T-32 (3)), and every path below the folder is built from their names (T-25 (1)): the system
+// requirements (src/platform/requirements.ts) check what they declare, and the seat tool (seat/engine-setup.ts)
+// installs it. A job runs only this code, found by these absolute paths, never a `pi` on PATH or a bridge in the
+// agents' home, which the agents' account can replace (A-025). The tests give their own install root through one test
+// knob, read only in test mode (T-03). A path a package of another version moves is a change of this module, checked
+// with that version (R-127 Risk).
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { at, type BadData, object, parseJson, string } from "../boundary.ts";
 import { testKnob } from "../config.ts";
+import { missingPath } from "../system-error.ts";
+
+/**
+ * The engine Limen supports, with the integrity npm's registry gives the tarball of that version
+ * (`adrian-rebuild/evidence/engine-sources/pi-1.5.1.md`, from `npm view`).
+ */
+export const PI = {
+	package: "@earendil-works/pi-coding-agent",
+	version: "1.5.1",
+	integrity: "sha512-rdu4pRvpQba2ep83nqHaN8L1pvY1OQ3i/2FucogA/eyRxwoUXMUXdk1Z9JnZFJR+9ck9Gs1ajuSb9m7Hz7ejYw==",
+} as const;
+/**
+ * The engine's provider for Claude models, in the version Limen supports, with the integrity of its tarball
+ * (`adrian-rebuild/evidence/engine-sources/bridge-5.0.3.md`, from `npm view`).
+ */
+export const BRIDGE = {
+	package: "@vanillagreen/pi-claude-bridge",
+	version: "5.0.3",
+	integrity: "sha512-px2GBWKnB84VD4XLIZAsja32Zu4DJ5E/yInfERti0ENFCfmXvhWSAGYuUO2QH82nQd3s/KhsHXsjqV2rRetMWQ==",
+} as const;
+/**
+ * The Claude Code the bridge runs. It has no declared version: the seat tool installs its latest each time root runs
+ * it, and each job's record keeps the version it ran (D-178 (4)).
+ */
+export const CLAUDE_CODE = { package: "@anthropic-ai/claude-code" } as const;
 
 /** The folder of root's install of the engine on the seat. */
 const INSTALL_ROOT = "/opt/limen-engine";
-/** Pi's CLI file, the `pi` binary that Pi 1.5.1's package declares (`bin` of its package.json), below the root. */
-const PI_CLI = "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js";
-/** The bridge's package folder below the root, which Pi loads as an extension by its package.json. */
-const BRIDGE_FOLDER = "node_modules/@vanillagreen/pi-claude-bridge";
+/** Pi's CLI file in its package: the `pi` binary that Pi 1.5.1's package declares (`bin` of its package.json). */
+const PI_CLI = "dist/bundle/cli.js";
 /** The job agent folder below the root: Pi's agent folder in every job (src/platform/job-agent-folder.ts). */
 const AGENT_FOLDER = "pi-agent";
+/** The file of an installed package that names its version. */
+const MANIFEST = "package.json";
 
 /** The command of the seat step that installs the engine into these paths, which a refusal names. */
-export const ENGINE_SETUP = "node /opt/limen/seat/engine.ts install";
+export const ENGINE_SETUP = "node /opt/limen/seat/engine-setup.ts install";
 
-/** The engine's install: its root folder and the paths below it. */
+/** The engine's install: its root folder, the package folders and Pi's CLI file below it, and the job agent folder. */
 export type EngineInstall = {
 	readonly root: string;
+	readonly pi: string;
 	readonly piCli: string;
 	readonly bridge: string;
+	readonly claudeCode: string;
 	readonly agentFolder: string;
 };
 
+/** The folder npm installs the package `name` into, below the install root `root`. */
+function packageFolder(root: string, name: string): string {
+	return join(root, "node_modules", name);
+}
+
 /** The install below the folder `root`, as root's install lays it out. */
 export function engineInstallAt(root: string): EngineInstall {
+	const pi = packageFolder(root, PI.package);
 	return {
 		root,
-		piCli: join(root, PI_CLI),
-		bridge: join(root, BRIDGE_FOLDER),
+		pi,
+		piCli: join(pi, PI_CLI),
+		bridge: packageFolder(root, BRIDGE.package),
+		claudeCode: packageFolder(root, CLAUDE_CODE.package),
 		agentFolder: join(root, AGENT_FOLDER),
 	};
 }
@@ -40,4 +80,29 @@ export function engineInstallAt(root: string): EngineInstall {
 /** The install in use: `INSTALL_ROOT`, or in test mode the test knob LIMEN_ENGINE_DIR's folder. */
 export function engineInstall(): EngineInstall {
 	return engineInstallAt(testKnob("LIMEN_ENGINE_DIR") ?? INSTALL_ROOT);
+}
+
+/** A package.json's version field, which is all a version read needs of it. */
+function versionField(value: unknown, field: string): string {
+	return string(object()(value, field).get("version"), at(field, "version"));
+}
+
+/**
+ * The version that the package.json of the installed package in the folder `folder` names, read from the file, so no
+ * process starts for it (D-178 (4)); undefined when the file or a folder above it is missing, an expected state
+ * of an install not made yet, and the typed error of a file that is no JSON object with a version string (T-27). Any
+ * other read error propagates (T-01).
+ */
+export function installedVersion(folder: string): string | BadData | undefined {
+	const file = join(folder, MANIFEST);
+	let text: string;
+	try {
+		text = readFileSync(file, "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
+	return parseJson(file, text, versionField);
 }

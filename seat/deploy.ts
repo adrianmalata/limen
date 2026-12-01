@@ -1,10 +1,11 @@
 /**
  * Root's deployment of one commit of `adrian-rebuild` to the checkout above this folder, run as
- * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs, the commit is on the
- * branch and the checkout is clean; every failure after the checkout returns the checkout to the previous commit.
- * Its output starts with the registries and projects the running-job check covered (D-045, D-046). When the alerts
- * are installed, the new version writes their units again for the account their service holds (D-085), and a failure
- * after that has the previous version write its own units again once the checkout is back (D-107).
+ * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs (seat/running-jobs.ts),
+ * the release folder and every folder above it are root's alone, the commit is on the branch and the checkout is
+ * clean; every failure after the checkout returns the checkout to the previous commit. Its output starts with the
+ * registries and projects the running-job check covered (D-045, D-046). When the alerts are installed, the new version
+ * writes their units again for the account their service holds (D-085), and a failure after that has the previous
+ * version write its own units again once the checkout is back (D-107).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -12,12 +13,10 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
-import { oldJobLive, oldLabel } from "../src/job/migration.ts";
-import { jobFolderNames, readRecord, unmigratedFolder } from "../src/job/record.ts";
-import { startingJob } from "../src/runtime/liveness.ts";
-import { holdsProcesses } from "../src/runtime/reap.ts";
-import { absent, type ReadLine, readRegistry, registryPaths } from "./registries.ts";
-import { counted, printable, reason, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
+import { missingPath } from "../src/system-error.ts";
+import { refuseWhileJobsRun, unreadable } from "./running-jobs.ts";
+import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, accountName, unitUser } from "./units.ts";
 
 const BRANCH = "adrian-rebuild";
@@ -63,8 +62,6 @@ export type DeployOutcome = SeatOutcome;
 type Checkout = { readonly repo: string; readonly env: NodeJS.ProcessEnv; readonly retry: string };
 /** The commits before and after, the tag, and the lines that say what became of the alerts' units. */
 type Deployed = { readonly sha: string; readonly previous: string; readonly tag: string; readonly alerts: string[] };
-type RunningJob = { readonly root: string; readonly id: string; readonly label: string };
-type Registry = { readonly path: string; readonly lines: readonly ReadLine[] };
 type GitRun = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
 
 /**
@@ -107,18 +104,19 @@ async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 	}
 }
 
+/** Why a deployment waits for every running job (D-008 (1)), the end of the running-job check's refusal. */
+const MIXED = "a deployment now would mix two versions of Limen in one job";
+
 /**
- * The steps in the order of D-008; nothing is checked out until the running jobs, the branch and the checkout pass.
- * `checked` gets the list of what the running-job check covered as soon as the check has run.
+ * The steps in the order of D-008; nothing is checked out until the running jobs, the release folder's owner, the
+ * branch and the checkout pass. `checked` gets the list of what the running-job check covered as soon as the check has
+ * run.
  */
 async function deploy(input: DeployInput, checked: string[]): Promise<Deployed> {
 	const sha = requestedSha(input);
 	const retry = command(input.repo, sha);
-	const found = await registries(input.passwd, retry);
-	const running = await runningByProject(found, input.now(), retry);
-	checked.push(...checkedList(found, running));
-	refuseNoProject(found, retry);
-	refuseRunningJobs([...running.values()].flat(), retry);
+	await refuseWhileJobsRun({ passwd: input.passwd, now: input.now(), retry, why: MIXED, checked });
+	refuseSharedRelease(input.repo, retry);
 	const checkout: Checkout = { repo: input.repo, env: withoutRepositoryLocation(input.env), retry };
 	fetchBranch(checkout);
 	requireOnBranch(checkout, sha);
@@ -131,6 +129,27 @@ async function deploy(input: DeployInput, checked: string[]): Promise<Deployed> 
 			? [`alerts: not installed; to install them, as root: ${alertsInstall(input.repo)}`]
 			: units.map((line) => `alerts: ${line}`);
 	return { sha, previous, tag, alerts };
+}
+
+/**
+ * Refuses (exit 4) before the fetch when the release folder `repo` or a folder above it up to `/` is not root's alone,
+ * by the one root-owned check (src/platform/root-owned.ts): every coordinator and job runs the release's code, so an
+ * account that could change it could change what they run (A-025). The deployment repairs nothing: a
+ * change of owner or mode is root's own step, which the refusal names.
+ */
+function refuseSharedRelease(repo: string, retry: string): void {
+	const problem = rootOwnedProblem(repo, rootOwnedTop());
+	if (problem === undefined) {
+		return;
+	}
+	const { part, text } = problem;
+	throw new SeatFailure(
+		4,
+		`refused: the release folder ${repo} is not root's alone, with every folder above it: ${text}; every coordinator and job runs its code, so only root may change it`,
+		problem.kind === "missing"
+			? `check the release folder ${repo}, then run ${retry}`
+			: `as root, make ${part} root's and writable by no one else (chown root:root ${part} && chmod go-w ${part}), then run ${retry}`,
+	);
 }
 
 /** Root's command that installs the alerts from the checkout `repo` (D-085, `## Deployment` 3.3). */
@@ -177,159 +196,16 @@ function requestedSha({ args, repo }: DeployInput): string {
 	);
 }
 
-/** The running jobs of each project root, each root once in the order of the registries. */
-async function runningByProject(
-	found: readonly Registry[],
-	now: number,
-	retry: string,
-): Promise<ReadonlyMap<string, readonly RunningJob[]>> {
-	const running = new Map<string, readonly RunningJob[]>();
-	for (const { root } of found.flatMap(({ lines }) => lines.filter(({ kind }) => kind === "project"))) {
-		if (!running.has(root)) {
-			running.set(root, await runningJobs(root, now, retry));
-		}
-	}
-	return running;
-}
-
-/**
- * One line per registry and one indented line per registry line. Each path is escaped with its newlines, as the
- * parts of a running-job line are, so a registry cannot forge a line of the list.
- */
-function checkedList(found: readonly Registry[], running: ReadonlyMap<string, readonly RunningJob[]>): string[] {
-	const state = ({ root, kind }: ReadLine) => {
-		switch (kind) {
-			case "project":
-				return counted(running.get(root)?.length ?? 0, "running job");
-			case "not a project":
-				return "not a project (no .limen/)";
-			case "skipped":
-				return "skipped (not an absolute path)";
-		}
-	};
-	return found.flatMap(({ path, lines }) => {
-		const projects = lines.filter(({ kind }) => kind === "project").length;
-		return [
-			`checked registry ${printable(path, "escape")}: ${counted(projects, "project")}`,
-			...lines.map((line) => `  ${printable(line.root, "escape")}: ${state(line)}`),
-		];
-	});
-}
-
-/** Refuses when no registry holds a project: the running-job check would then have covered nothing (§7 D3, D-046). */
-function refuseNoProject(found: readonly Registry[], retry: string): void {
-	if (found.some(({ lines }) => lines.some(({ kind }) => kind === "project"))) {
-		return;
-	}
-	const paths = found.map(({ path }) => printable(path, "escape")).join(", ");
-	throw new SeatFailure(
-		4,
-		`no registered project: no root in ${paths} holds .limen/, so the running jobs cannot be checked`,
-		`check that the agents' account's ~/.limen/projects lists its project roots and that each holds .limen/, then run ${retry}`,
-	);
-}
-
-/** Refuses while a job of any registered project runs: a job that runs across a checkout runs two versions of Limen. */
-function refuseRunningJobs(running: readonly RunningJob[], retry: string): void {
-	if (running.length === 0) {
-		return;
-	}
-	// A newline in a folder name or a label would forge a line of the refusal, so each part stays on its job's line.
-	const lines = running.map(({ root, id, label }) =>
-		[root, id, label]
-			.filter(Boolean)
-			.map((part) => printable(part, "escape"))
-			.join("  "),
-	);
-	const count = running.length === 1 ? "1 job runs" : `${running.length} jobs run`;
-	throw new SeatFailure(
-		1,
-		[`refused: ${count}, and a deployment now would mix two versions of Limen in one job:`, ...lines].join("\n"),
-		`wait until ${running.length === 1 ? "it ends" : "they end"}, then run the same command again: ${retry}`,
-	);
-}
-
-/**
- * The registries of every home directory in the password file, each line with its kind (seat/registries.ts). Root
- * reads every file, so a registry or a registered root it cannot read refuses the deployment.
- */
-async function registries(passwd: string, retry: string): Promise<readonly Registry[]> {
-	const found: Registry[] = [];
-	for (const path of registryPaths(await requiredText(passwd, retry))) {
-		const read = await readRegistry(path);
-		if (read.kind === "closed" || read.kind === "unreadable") {
-			throw unreadable(path, read.error, retry);
-		}
-		if (read.kind === "read") {
-			const lines = read.lines.map((line) => {
-				if (line.kind === "unreadable") {
-					throw unreadable(line.path, line.error, retry);
-				}
-				return line;
-			});
-			found.push({ path, lines });
-		}
-	}
-	if (found.length === 0) {
-		throw new SeatFailure(
-			4,
-			`no project registry under any home directory of ${passwd}; the running jobs cannot be checked`,
-			`check that the agents' account has its home in ${passwd} and a ~/.limen/projects there, then run ${retry}`,
-		);
-	}
-	return found;
-}
-
-/**
- * The jobs of one project that run or start, by their records (src/job/record.ts), a running job whose wrapper died
- * while its scope still holds a process included (R-032 (c)). The job folders come from the record module's listing,
- * as for every other reader (T-25 (1)): a hidden folder is no job, and a project without `.limen/jobs/` has none. A
- * folder an older Limen wrote is read as that Limen read it (src/job/migration.ts), since the migration runs after this
- * deployment (D-057 (1)).
- */
-async function runningJobs(root: string, now: number, retry: string): Promise<readonly RunningJob[]> {
-	const jobs = join(root, ".limen", "jobs");
-	// `limen init` creates `.limen/jobs/`, but a `.limen/` made otherwise may lack it, and then it holds no job. Any other
-	// failure, such as a file in its place, stops the deployment, since the check could not see the jobs (z. 10).
-	const ids = await jobFolderNames(jobs).catch((error: unknown) => {
-		throw unreadable(jobs, error, retry);
-	});
-	const running: RunningJob[] = [];
-	for (const id of ids) {
-		const dir = join(jobs, id);
-		// A folder without a record is an older one, or one whose spawner an older Limen still sets up.
-		const record = unmigratedFolder(dir) ? undefined : await readRecord(dir);
-		if (record === undefined) {
-			if (await oldJobLive(dir, now)) {
-				running.push({ root, id, label: await oldLabel(dir) });
-			}
-			continue;
-		}
-		if ((await holdsProcesses(record, now)) || startingJob(record)) {
-			running.push({ root, id, label: record.label ?? "" });
-		}
-	}
-	return running;
-}
-
 /** The file's text, or undefined when the file or a folder on its path does not exist. */
 async function optionalText(path: string, retry: string): Promise<string | undefined> {
 	try {
 		return await readFile(path, "utf8");
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return undefined;
 		}
 		throw unreadable(path, error, retry);
 	}
-}
-
-function unreadable(path: string, error: unknown, retry: string): SeatFailure {
-	return new SeatFailure(
-		4,
-		`cannot read ${path}: ${reason(error)}`,
-		`make ${path} readable for root, then run ${retry}`,
-	);
 }
 
 function fetchBranch(checkout: Checkout): void {

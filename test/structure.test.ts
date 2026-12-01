@@ -1735,15 +1735,16 @@ test("the code-check scan finds a check by hand and an unlisted type outside its
 /**
  * The modules that take job ids from folder names, besides the record module that lists them (T-25 (1)), with the
  * listings of it each one imports: the folders by name, and the job archive (A-002), which the token draw (T-20 (1)),
- * `limen stats` (gate 2 §2) and the GitHub claim's job lookup (R-099's open point 2) read. The seat's deployment and
- * its alerts read the job folders of every registered project.
+ * `limen stats` (gate 2 §2) and the GitHub claim's job lookup (R-099's open point 2) read. The seat's running-job
+ * check, which the deployment and the engine's install run, and its alerts read the job folders of every registered
+ * project.
  */
 const JOB_FOLDER_READERS: Readonly<Record<string, readonly string[]>> = {
 	"src/job/reference.ts": ["jobFolderNames", "archivedJobs"],
 	"src/job/migration.ts": ["jobFolderNames"],
 	"src/job/statistics.ts": ["jobFolderNames", "archivedJobs"],
 	"src/integrations/github-review.ts": ["archivedJobs"],
-	"seat/deploy.ts": ["jobFolderNames"],
+	"seat/running-jobs.ts": ["jobFolderNames"],
 	"seat/alerts.ts": ["jobFolderNames"],
 };
 /** An import of the record module: from src/job/, from another folder of src/, or from seat/. */

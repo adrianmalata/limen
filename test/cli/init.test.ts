@@ -2,14 +2,16 @@
 // prints no drift, and `limen init --drop-leftovers` removes the leftover files of cut features.
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { engineInstallAt } from "../../src/platform/engine-install.ts";
+import { BRIDGE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	engineInstallRoot,
 	folderWithPi,
+	installedAs,
 	limen,
 	type Plant,
 	pathWithFailingScope,
@@ -87,6 +89,32 @@ test("MISSING_TOOL: limen init refuses with exit code 4 and names Pi's CLI file 
 	const run = await initFresh(p, { LIMEN_ENGINE_DIR: bare, PATH: path });
 	const named = run.text.includes(`Pi's CLI file ${engineInstallAt(bare).piCli} is missing`);
 	assert.deepEqual([run.status, run.code, named, run.wrote], [4, "MISSING_TOOL", true, false], run.text);
+});
+
+// T-32 (3): the system requirements declare the versions of Pi and the bridge, and init refuses any other one.
+test("ENGINE_VERSION: limen init refuses with exit code 4, before it writes, when root's install holds another version of Pi or of the bridge, naming both versions", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const [oldPi, oldBridge] = [
+		await engineInstallRoot(p.parent, "engine-old-pi"),
+		await engineInstallRoot(p.parent, "engine-old-bridge"),
+	];
+	await installedAs(engineInstallAt(oldPi).pi, "1.4.0");
+	await installedAs(engineInstallAt(oldBridge).bridge, "5.0.2");
+	const runs = [await initFresh(p, { LIMEN_ENGINE_DIR: oldPi })];
+	await rm(join(p.parent, "fresh"), { recursive: true, force: true });
+	runs.push(await initFresh(p, { LIMEN_ENGINE_DIR: oldBridge }));
+	const [pi, bridge] = runs.map((run) => [run.status, run.code, run.wrote]);
+	assert.deepEqual(
+		[
+			pi,
+			runs[0]?.text.includes(`is 1.4.0`) && runs[0]?.text.includes(PI.version),
+			bridge,
+			runs[1]?.text.includes(`is 5.0.2`) && runs[1]?.text.includes(BRIDGE.version),
+		],
+		[[4, "ENGINE_VERSION", false], true, [4, "ENGINE_VERSION", false], true],
+		runs.map((run) => run.text).join("\n"),
+	);
 });
 
 // A-029: every job runs in its own systemd user scope, and a host without the account's user instance starts none.

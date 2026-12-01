@@ -6,7 +6,7 @@
  */
 import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import { hasCode } from "../src/system-error.ts";
+import { hasCode, missingPath } from "../src/system-error.ts";
 
 /** A registry line: a root that holds `.limen/`, an absolute path that does not, or a line that is not a path. */
 export type LineKind = "project" | "not a project" | "skipped";
@@ -29,11 +29,6 @@ export type RegistryRead =
 	| { readonly kind: "closed"; readonly error: unknown }
 	| { readonly kind: "unreadable"; readonly error: unknown }
 	| { readonly kind: "read"; readonly lines: readonly RegistryLine[] };
-
-/** Whether `error` says a path does not exist: no such file, or a file where a folder of the path should be. */
-export function absent(error: unknown): boolean {
-	return hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR");
-}
 
 /** The registry an account whose home is `home` keeps, as `limen init` writes it there. */
 export function registryOf(home: string): string {
@@ -60,7 +55,7 @@ export async function readRegistry(path: string): Promise<RegistryRead> {
 	try {
 		text = await readFile(path, "utf8");
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return { kind: "absent" };
 		}
 		if (hasCode(error, "EACCES") && (await closedTo(path))) {
@@ -99,7 +94,7 @@ async function rootLine(root: string): Promise<RegistryLine> {
 	try {
 		return { root, kind: (await stat(limen)).isDirectory() ? "project" : "not a project" };
 	} catch (error) {
-		if (absent(error)) {
+		if (missingPath(error)) {
 			return { root, kind: "not a project" };
 		}
 		return { root, kind: "unreadable", path: limen, error };
