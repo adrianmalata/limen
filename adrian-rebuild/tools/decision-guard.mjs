@@ -1,21 +1,21 @@
-/* PL: Hook Claude Code dla pytań o decyzję (D-083, D-163) na dwa zdarzenia. PreToolUse: push z `Q-NN` albo Write lub
-   Edit pliku `adrian-rebuild/.night/questions.md` przechodzi (exit 0) tylko wtedy, gdy sesja główna od poprzedniego
-   pytania przeczytała albo przeszukała (Read, Grep, Bash grep, sed -n, cat) każde z czterech źródeł:
+/* PL: Hook Claude Code dla pytań o decyzję (D-083, D-163, D-187) na dwa zdarzenia. PreToolUse: push z `Q-NN` albo
+   Write lub Edit pliku `adrian-rebuild/.night/questions.md` przechodzi (exit 0) tylko wtedy, gdy sesja główna od
+   poprzedniego pytania przeczytała albo przeszukała (Read, Grep, Bash grep, sed -n, cat) każde z czterech źródeł:
    gate-2-decisions.md, taste.md, zasady-budowy-harnessu.md i plan.md, a każdy nowy wpis pliku pytań ma formę D-163
    po angielsku (linia z `recommend` i `after weighing the pros and cons`, para `Pros:` i `Cons:` dla każdej z co
-   najmniej dwóch opcji). Stop: gdy ostatnia wiadomość tury ma linię `Pełna odpowiedź:`, każde pytanie przed nią
-   potrzebuje tej formy po polsku (`rekomend`, `po zważeniu zalet i wad`, `Zalety:`, `Wady:`); brak części blokuje
-   koniec tury raz (exit 2), a po jednej poprawce tura kończy się z ostrzeżeniem dla Adriana, tak jak przy braku
-   `last_assistant_message` i przy błędzie wewnętrznym tej gałęzi. Hook dowodzi szukania
-   i formy, nie prawdziwości treści. Stan: działa; test w tools/test-decision-guard.mjs; wpis Stop w
-   `.claude/settings.local.json` dodaje Adrian. */
+   najmniej dwóch opcji) i niepustą linię `Only Adrian:` z D-187. Stop: gdy ostatnia wiadomość tury ma linię
+   `Pełna odpowiedź:`, każde pytanie przed nią potrzebuje tej formy po polsku (`rekomend`, `po zważeniu zalet i wad`,
+   `Zalety:`, `Wady:`, `Zależy od Ciebie:`); brak części blokuje koniec tury raz (exit 2), a po jednej poprawce tura
+   kończy się z ostrzeżeniem dla Adriana, tak jak przy braku `last_assistant_message` i przy błędzie wewnętrznym tej
+   gałęzi. Hook dowodzi szukania i formy, nie prawdziwości treści. Stan: działa; test w tools/test-decision-guard.mjs;
+   wpis Stop w `.claude/settings.local.json` dodał Adrian. */
 // Usage: a hook of `.claude/settings.local.json` (D-016) for two events, the hook input as JSON on stdin:
 //   node adrian-rebuild/tools/decision-guard.mjs
 // PreToolUse (`PushNotification|Write|Edit`): exit 0 runs the tool call; exit 2 blocks it and gives stderr to the
 // session. Claude Code runs the call on any other exit code, so every failure of the guard on a decision question is
-// exit 2 too: the guard fails closed. A new entry of `questions.md` also needs the form of D-163 in English.
+// exit 2 too: the guard fails closed. A new entry of `questions.md` also needs the form of D-163 and D-187 in English.
 // Stop: when the last assistant message holds a decision question (a line that starts `Pełna odpowiedź:`), each
-// question needs the form of D-163 in Polish. Exit 2 blocks the end of the turn and gives stderr to the session; while
+// question needs the form of D-163 and D-187 in Polish. Exit 2 blocks the end of the turn and gives stderr to the session; while
 // `stop_hook_active` is true the hook exits 0 with a `systemMessage` that Adrian sees instead, so a turn ends after one
 // correction and never loops on the hook. What the session cannot fix (no `last_assistant_message`, an error of the
 // guard while it checks the message) also exits 0 with a `systemMessage`; an input that is not JSON exits 2.
@@ -37,6 +37,8 @@ const QUESTION_ID = /\bQ-\d+\b/;
 const ENTRY = /^## (Q-\d+)\b/;
 // D-163's form in the two languages: English in `questions.md`, Polish in a message to Adrian (T-13). `example` and
 // `reason` spell the weighing line and a reasoned `none` out in a block message, so the session can fix the form.
+// `only` is D-187's label: what of Adrian's knowledge or values the answer turns on and why no source settles it
+// (D-186's test); `onlyExample` spells its line out.
 const FORMS = {
 	english: {
 		pros: "Pros:",
@@ -45,6 +47,8 @@ const FORMS = {
 		weighing: "after weighing the pros and cons",
 		example: "Recommended (1), chosen after weighing the pros and cons of both options: …",
 		reason: "none, because …",
+		only: "Only Adrian:",
+		onlyExample: "Only Adrian: how he weighs … against …; no source settles it, because …",
 	},
 	polish: {
 		pros: "Zalety:",
@@ -53,8 +57,14 @@ const FORMS = {
 		weighing: "po zważeniu zalet i wad",
 		example: "**Rekomendacja (1), wybrana po zważeniu zalet i wad obu opcji: …**",
 		reason: "brak, bo …",
+		only: "Zależy od Ciebie:",
+		onlyExample: "**Zależy od Ciebie:** jak ważysz … wobec …; źródła tego nie rozstrzygają, bo …",
 	},
 };
+// What a missing or empty D-187 line must give, and why a bare `none` there is no question at all.
+const ONLY_WHAT = "name what of Adrian's knowledge or values the answer turns on and why no source settles it (D-186)";
+const ONLY_NONE =
+	"a question that turns on nothing only Adrian knows or values is settled by the session, not asked (D-186)";
 // Every decision message ends each question with what counts as a full answer (the rebuild prompt), so a line that
 // starts with it ends a question; quoted in a code fence or after a backtick, it asks nothing.
 const MARKER = "Pełna odpowiedź:";
@@ -368,30 +378,37 @@ function orderMissing(kinds, form) {
 }
 
 /**
- * The parts of D-163's form that a question's text lacks, in the given language: each option's pros and cons label
- * with content, a bare `none` or `brak` with its reason, and one line with the recommendation and the weighing.
- * The rule checks the form only, never whether the pros and cons are true (D-163).
+ * The parts of D-163's and D-187's form that a question's text lacks, in the given language: each option's pros and
+ * cons label with content, a bare `none` or `brak` with its reason, one line with the recommendation and the
+ * weighing, and at least one D-187 line, each with content other than a bare `none` or `brak`. The rule checks the
+ * form only, never whether the pros and cons or the D-187 line are true (D-163, D-187).
  */
 function formMissing(text, form) {
 	const lines = readLines(text);
 	const labels = [];
 	for (const [index, line] of lines.entries()) {
-		const kind = ["pros", "cons"].find((name) => line.text?.startsWith(form[name]));
+		const kind = ["pros", "cons", "only"].find((name) => line.text?.startsWith(form[name]));
 		if (kind !== undefined) {
 			labels.push({ kind, index, number: labels.filter((label) => label.kind === kind).length + 1 });
 		}
 	}
 	const missing = orderMissing(
-		labels.map((label) => label.kind),
+		labels.filter((label) => label.kind !== "only").map((label) => label.kind),
 		form,
 	);
+	if (!labels.some((label) => label.kind === "only")) {
+		missing.push(`no \`${form.only}\` line; ${ONLY_WHAT}`);
+	}
 	for (const { kind, index, number } of labels) {
 		const content = labelContent(lines, index, form[kind]);
 		const name = `\`${form[kind]}\` no. ${number}`;
+		const bare = BARE.test(content.replace(/[\p{P}\s]/gu, ""));
 		if (content === "") {
-			missing.push(`${name} is empty; give its text on the line or in a list item indented below it`);
-		} else if (BARE.test(content.replace(/[\p{P}\s]/gu, ""))) {
-			missing.push(`${name} says only \`${content}\`; give its reason: "${form.reason}"`);
+			const what = kind === "only" ? ONLY_WHAT : "give its text on the line or in a list item indented below it";
+			missing.push(`${name} is empty; ${what}`);
+		} else if (bare) {
+			const why = kind === "only" ? ONLY_NONE : `give its reason: "${form.reason}"`;
+			missing.push(`${name} says only \`${content}\`; ${why}`);
 		}
 	}
 	const weighed = lines.some((line) => {
@@ -404,9 +421,9 @@ function formMissing(text, form) {
 	return missing;
 }
 
-/** What a block message asks for: D-163's form with its labels and weighing line spelled out. */
+/** What a block message asks for: D-163's and D-187's form with its labels and lines spelled out. */
 const formRequest = (form, what) =>
-	`${what}, in this form: a line such as "${form.example}"; for each option a \`${form.pros}\` line, then a \`${form.cons}\` line, each with its text on that line or in list items indented below it; a label with nothing to list gives the reason: "${form.reason}".`;
+	`${what}, in this form: a line such as "${form.example}"; a line such as "${form.onlyExample}"; for each option a \`${form.pros}\` line, then a \`${form.cons}\` line, each with its text on that line or in list items indented below it; a label with nothing to list gives the reason: "${form.reason}".`;
 
 /** The night entries of a text, each from its line `## Q-<n>` to the next line that starts with `## `. */
 function entries(text) {

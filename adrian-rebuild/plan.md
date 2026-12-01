@@ -9071,3 +9071,14 @@ terminal. The next session's acts:
 5. The gate took 414–474 s today against the session's 600 s tool limit (D-176): run it as a background task.
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-64`.
+
+`limen-rebuild-63` (2026-12-01, from about 15:35, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-62` and `handover:
+stopped claude 2852822 (claude --remote-control Limen rebuild 62 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`5ed6e0d`, the tree clean.
+- D-187's `Tools:` commit (this commit): `tools/decision-guard.mjs` requires in each new `questions.md` entry at least
+  one `Only Adrian:` line and in each question of a message at least one `Zależy od Ciebie:` line, each with content
+  on the line or in a deeper list item and not a bare `none` / `brak` (such a question is the session's to settle,
+  D-186); the block message spells the line out. `node --test adrian-rebuild/tools/test-decision-guard.mjs`: 98/98;
+  its 7 new cases failed before the change (Fact 4 as sent now blocks on both questions and passes with the line). No
+  review round: a two-label extension of the guard reviewed in two rounds under D-163.

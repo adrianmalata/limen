@@ -1,11 +1,11 @@
-/* PL: Test hooka decision-guard.mjs (D-083, D-163) uruchamianego tak jak Claude Code: JSON na stdin, kod wyjścia,
-   stderr i stdout. Najpierw przypadki D-083 na fikcyjnych transkryptach: liczy się tylko zakończone, nie-błędne
-   wywołanie sesji głównej po poprzednim pytaniu; Read, Grep i Bash grep, sed -n, cat z argumentem źródła; błąd
-   strażnika przy pytaniu blokuje. Potem forma pytania według D-163: nowy wpis `.night/questions.md` po angielsku
-   (kopia narzędzia w katalogu tymczasowym z własnym plikiem pytań, nigdy prawdziwy plik) i zdarzenie Stop z ostatnią
-   wiadomością tury po polsku (wiadomość z 1.12, para zalet i wad każdej opcji, linia rekomendacji z ważeniem, jedna
-   blokada na turę, a błąd wewnętrzny tej gałęzi, wywołany wstrzykniętym wyjątkiem, kończy się ostrzeżeniem). Stan:
-   działa. */
+/* PL: Test hooka decision-guard.mjs (D-083, D-163, D-187) uruchamianego tak jak Claude Code: JSON na stdin, kod
+   wyjścia, stderr i stdout. Najpierw przypadki D-083 na fikcyjnych transkryptach: liczy się tylko zakończone,
+   nie-błędne wywołanie sesji głównej po poprzednim pytaniu; Read, Grep i Bash grep, sed -n, cat z argumentem źródła;
+   błąd strażnika przy pytaniu blokuje. Potem forma pytania według D-163 i D-187: nowy wpis `.night/questions.md` po
+   angielsku (kopia narzędzia w katalogu tymczasowym z własnym plikiem pytań, nigdy prawdziwy plik) i zdarzenie Stop
+   z ostatnią wiadomością tury po polsku (wiadomość z 1.12, para zalet i wad każdej opcji, linia rekomendacji
+   z ważeniem, niepusta linia `Only Adrian:` albo `Zależy od Ciebie:`, jedna blokada na turę, a błąd wewnętrzny tej
+   gałęzi, wywołany wstrzykniętym wyjątkiem, kończy się ostrzeżeniem). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-decision-guard.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -98,6 +98,8 @@ const OLD_ENTRY = [
 	"",
 ].join("\n");
 const WEIGHING = "Recommended (1), chosen after weighing the pros and cons of both options: root pins the repository.";
+// D-187: what of Adrian's knowledge or values the answer turns on, and why no source settles it (D-186).
+const ONLY = "Only Adrian: whether he accepts one more root step per project; no source weighs it against the risk.";
 const ENGLISH_OPTIONS = [
 	"- **Pros:** the identity never comes from a file that a job can write.",
 	"- **Cons:**",
@@ -106,8 +108,11 @@ const ENGLISH_OPTIONS = [
 	"Pros: no root step.",
 	"Cons: a job can pin its own repository before that read.",
 ];
-/** A night entry for the question `id`, with `lines` after its heading: by default a weighing line and two options. */
-const entry = (id, lines = [WEIGHING, ...ENGLISH_OPTIONS]) =>
+/**
+ * A night entry for the question `id`, with `lines` after its heading: by default a weighing line, the `Only Adrian:`
+ * line and two options.
+ */
+const entry = (id, lines = [WEIGHING, ONLY, ...ENGLISH_OPTIONS]) =>
 	[`## ${id} R-057 Who pins the repository`, ...lines, ""].join("\n");
 
 const ask = (entries) => guard("PushNotification", { message: "Q-36 R-033: which account?" }, entries);
@@ -460,6 +465,32 @@ test("a write of questions.md without a string content blocks", () => {
 	assert.match(stderr, /no string content/);
 });
 
+test("D-187: a new questions.md entry without an Only Adrian: line blocks and the message spells the line out", () => {
+	const { status, stderr } = writeQuestions(repo(OLD_ENTRY), "Edit", entry("Q-124", [WEIGHING, ...ENGLISH_OPTIONS]));
+	assert.equal(status, 2);
+	assert.match(stderr, /Q-124: no `Only Adrian:` line; name what of Adrian's knowledge or values/);
+	assert.match(stderr, /a line such as "Only Adrian: /);
+});
+
+test("D-187: an empty Only Adrian: line blocks", () => {
+	const lines = [WEIGHING, "Only Adrian:", ...ENGLISH_OPTIONS];
+	const { status, stderr } = writeQuestions(repo(), "Write", entry("Q-124", lines));
+	assert.equal(status, 2);
+	assert.match(stderr, /Q-124: `Only Adrian:` no\. 1 is empty/);
+});
+
+test("D-187: Only Adrian: none blocks, since such a question is the session's to settle", () => {
+	const lines = [WEIGHING, "- **Only Adrian:** none.", ...ENGLISH_OPTIONS];
+	const { status, stderr } = writeQuestions(repo(), "Write", entry("Q-124", lines));
+	assert.equal(status, 2);
+	assert.match(stderr, /Q-124: `Only Adrian:` no\. 1 says only `none\.`; .*settled by the session/);
+});
+
+test("D-187: an Only Adrian: label with its text in a deeper list item passes", () => {
+	const lines = [WEIGHING, "- **Only Adrian:**", "  - how he weighs a root step; no source does.", ...ENGLISH_OPTIONS];
+	assert.deepEqual(writeQuestions(repo(), "Write", entry("Q-124", lines)), { status: 0, stderr: "" });
+});
+
 // D-163: the form of a decision question in the session's last message, in Polish, at the Stop event.
 
 /** Runs the hook on a hook input, after the module `preload` when one is given; returns its exit code, stdout, stderr. */
@@ -561,6 +592,7 @@ const FACT_4 = [
 ].join("\n");
 
 const WEIGHED = "**Rekomendacja (1), wybrana po zważeniu zalet i wad obu opcji: a fix ticket.**";
+const ONLY_PL = "- **Zależy od Ciebie:** jak ważysz koszt ticketu wobec rzadkiego przypadku; źródła tego nie ważą.";
 const MARKER = "Pełna odpowiedź: „1” albo „2”.";
 const FIRST = ["- **Zalety:** every deletion rings.", "- **Wady:** one more ticket."];
 const SECOND = [
@@ -568,12 +600,42 @@ const SECOND = [
 	"- **Zalety:** it costs nothing.",
 	"- **Wady:** a deletion is lost.",
 ];
-/** A Polish decision question: its weighing line, the lines of its options, and the marker that ends it. */
-const polish = (options, weighing = WEIGHED) => [weighing, ...options, MARKER].join("\n");
+/**
+ * A Polish decision question: its weighing line, its `Zależy od Ciebie:` line, the lines of its options, and the
+ * marker that ends it.
+ */
+const polish = (options, weighing = WEIGHED, only = [ONLY_PL]) => [weighing, ...only, ...options, MARKER].join("\n");
 const WELL_FORMED = polish([...FIRST, ...SECOND]);
 
-test("D-163: a decision message in the form of Fact 4 passes", () => {
-	assert.deepEqual(stop(FACT_4), SILENT);
+test("D-187: Fact 4 as sent blocks for the Zależy od Ciebie: line of each question, and with that line it passes", () => {
+	const { status, stderr } = stop(FACT_4);
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: no `Zależy od Ciebie:` line.*question 2: no `Zależy od Ciebie:` line/s);
+	assert.doesNotMatch(stderr, /Zalety:` no|Wady:` no|pair|rekomend`/);
+	const withLine = FACT_4.replaceAll(
+		"\n**Rekomendacja (",
+		"\n**Zależy od Ciebie:** jak ważysz koszt ticketu wobec rzadkiego przypadku.\n\n**Rekomendacja (",
+	);
+	assert.equal(withLine.match(/Zależy od Ciebie:/g).length, 2);
+	assert.deepEqual(stop(withLine), SILENT);
+});
+
+test("D-187: an empty Zależy od Ciebie: line blocks", () => {
+	const { status, stderr } = stop(polish([...FIRST, ...SECOND], WEIGHED, ["**Zależy od Ciebie:**"]));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: `Zależy od Ciebie:` no\. 1 is empty/);
+});
+
+test("D-187: Zależy od Ciebie: brak blocks", () => {
+	const { status, stderr } = stop(polish([...FIRST, ...SECOND], WEIGHED, ["- **Zależy od Ciebie:** brak."]));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: `Zależy od Ciebie:` no\. 1 says only `brak\.`/);
+});
+
+test("D-187: the block spells the Zależy od Ciebie: line out", () => {
+	const { stderr } = stop(polish([...FIRST, ...SECOND], WEIGHED, []));
+	assert.match(stderr, /question 1: no `Zależy od Ciebie:` line/);
+	assert.match(stderr, /a line such as "\*\*Zależy od Ciebie:\*\* /);
 });
 
 test("a message without a Pełna odpowiedź: line passes with no output", () => {
