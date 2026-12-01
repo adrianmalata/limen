@@ -8899,8 +8899,9 @@ stopped claude 2825422 (claude --remote-control Limen rebuild 60 …)` and exite
   `## Deployment` 5.1, 5.15 and 5.24, and the project memory note on the question threshold. Q-151–Q-155 marked
   resolved.
 
-Handover of 2026-12-01 (D-047, D-167, at about 44 % context, after the commit of D-182 and D-183, with the tree clean
-and pushed, no subagent and no night running): `limen-rebuild-61` starts `limen-rebuild-62` with `node
+Handover of 2026-12-01 (D-047, D-167, at 39 % context, after the commit of D-182 and D-183 (`5ac86ef`), with the
+tree clean and pushed, no subagent and no night running; five-hour window 32 %, weekly 28 %): R-055's `ticket.md`
+from a 572-line inventory would cross 50 % in the middle of that work, so at this safe point `limen-rebuild-61` starts `limen-rebuild-62` with `node
 adrian-rebuild/tools/handover.mjs start 62` and ends its turn. Adrian is at the terminal. The next session's acts:
 1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
    adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
