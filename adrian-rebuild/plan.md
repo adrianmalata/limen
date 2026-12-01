@@ -8528,3 +8528,38 @@ stopped claude 1630065 (claude --remote-control Limen rebuild 58 …)` and exite
   writes the catalog's Anthropic rates to `~/.limen/prices.json` at session start; `limen show` and `limen stats`
   price each turn from it, `unknown` without rates). Not `ready`: R-125 (after R-050, an L ticket with its own
   inventory, the next by day).
+- R-050's read-only inventory at `42003cd` (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs
+  compare` against a snapshot taken before it named only its file): `evidence/inventories/R-050.md`, 449 lines, 19
+  open points, 8 marked Adrian's by the agent (1 a split: at least ten changes in four subsystems, start and
+  environment, identity, A-033's wake delivery, seat accounting, plus the stub's cut; 3 the laptop, which has no
+  `/opt/limen`; 5 the coordinator's own `~/.pi/agent`, whose account-written files still reach each next coordinator
+  under `--no-extensions`, the possible new finding of R-050's note; 6 trust and install flags at start; 7 the
+  coordinator's environment; 8 its route before R-062; 12 Herdr's `herdr-agent-state.ts`; 19 the Herdr tab's name, T-24).
+  Not yet read by the main session: its readings start the next session.
+
+Handover of 2026-12-01 (D-047, D-167, at 38 % context, after the commit of R-050's inventory, with the tree clean and
+pushed, no subagent and no night running; five-hour window 11 %, weekly 25 %): reading R-050's inventory and putting
+its questions in D-163's form would cross 50 % in the middle of that work, so `limen-rebuild-59` hands over at this
+safe point and starts `limen-rebuild-60` with `node adrian-rebuild/tools/handover.mjs start 60`. Adrian is at the
+terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only,
+   every decision in D-163's form (`Zalety:`, `Wady:`, the recommendation "po zważeniu zalet i wad", a last line
+   `Pełna odpowiedź:`); the `Stop` entry of D-163 is not yet in `.claude/settings.local.json`.
+2. R-050 by protocol step 2: read `evidence/inventories/R-050.md` (facts at `42003cd`), search the four sources for each
+   open point (D-178 (2) settles the stub's cut and `--no-extensions`; T-03 the environment's settings; D-017
+   `DISABLE_UPDATES`), write the questions that none settles into `.night/questions.md` (Q-138 onward) and put them to
+   Adrian in one message with a push; a split is Adrian's (D-174, D-178 precedents), and R-050 stays `planned` until
+   it is decided. Open point 5 may be a new finding for `audit.md` (A-094), recorded by mechanism and place only.
+3. Then the `ticket.md` files of R-050 (or its parts), and of R-125 once R-050's are written (it depends on R-050;
+   D-178 (5), (6) and its notes settle its text).
+4. The night by D-173: at the latest at 03:30, with what is `ready` (R-126, R-127, R-128, R-049, R-129; the queue in
+   "`limen-rebuild-59`" above), by D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`, the pushed SHA,
+   a clean tree, a new `claude -p` session listing `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p
+   adrian-rebuild/.night` and `nohup node adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended
+   to `adrian-rebuild/.night/launcher.log` as a background task (D-102 (2)); from then on it changes nothing in the
+   repository until the runner's end wakes it (D-102 (1), (3)). Adrian may start it earlier.
+5. The gate takes 426–435 s against the session's 600 s tool limit (D-176); a second cut is Q-131's option 3, a
+   question, not a default.
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-61`.
