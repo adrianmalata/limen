@@ -262,8 +262,9 @@ R-057 i R-059 mają 31 otwartych punktów, więc runner nie ruszył ponownie. D-
 usunięcie `main` dzwoni) i D-169 (recenzent na effort high jeszcze przez pięć ticketów, w tym M).
 1.12 w dzień (`limen-rebuild-57`): R-124 zrobiony (stan `ended`; recenzja: runda nieważna z powodu formy, FAIL na
 błędzie AC-5 ticketu, PASS; D-171 i D-172: wystąpienie, którego żaden przebieg po wysyłce poprzedniej linii nie widzi,
-łączy się z nią); D-170: tożsamość repo dzwonka przypina root w kroku konfiguracji. Dalej `ticket.md` R-057, R-048
-i R-059 na kolejkę nocy. -->
+łączy się z nią); D-170: tożsamość repo dzwonka przypina root w kroku konfiguracji; R-057 i R-048 gotowe na noc.
+D-173: przekazanie do `limen-rebuild-58`, która pisze `ticket.md` R-059 i R-056 i sama uruchamia noc do 8:30
+(R-059 po R-057); szkic hooka formy pytania D-163 w `evidence/decision-form/`. -->
 
 
 
@@ -2009,6 +2010,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `docs/seat/README.md` say so, with no code change. Rejected: (2) the waiting runs count toward the new run (a fourth
   and fifth word in `.failures`, beyond Decision 1's one word, with new readers, tests and an implementer round). Check:
   `R-124-watch-ended-state/ticket.md` → AC-5, `## Risk`, `## Decisions`.
+- 2026-12-01 D-173 (Adrian: "zgodnie z rekomendacją", Q-128 option 2, at about 01:45; his question "tylko dwa
+  tickety?" on Q-127, which this replaces): `limen-rebuild-57` hands over at once (37 % context) and
+  `limen-rebuild-58` writes the `ticket.md` of R-059 and R-056, then starts the night runner itself on this consent,
+  until 08:30, by D-024's preflight and D-102 (2), with the queue R-048 → R-056 → R-057 → R-059 (protocol step 1's
+  order; R-056 waits for R-048). A point of R-059 or R-056 that needs Adrian's decision goes to `.night/questions.md`
+  and that ticket stays `planned`; the night starts with what is `ready`, at the latest at 03:30. R-059 depends on
+  R-057, because both change the doorbell's setup script (`docs/seat/github-setup.sh`; R-059 moves it to TypeScript),
+  so R-059 runs only after R-057 is `done`. Rejected: (1) the night at once with R-048 and R-057 only (most of the
+  night unused); (3) R-059 written by `limen-rebuild-57` past the 40 % handover band (D-167). Check: `## Tickets` row
+  R-059; `## State` → "Handover of 2026-12-01 (D-173)".
 
 ### Gate 2 §2, copied
 
@@ -2472,7 +2483,7 @@ Columns:
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004 | R-012, R-048 | M | delegated | night | — | systemd | 5.16 | planned |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | ready |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
-| R-059 | Seat code is typed, linted and tested in `seat/`; one usage poller | 5 | A-047, A-016, A-067 | R-020, R-034 | M | delegated | night | yes | pi, systemd | 5.5, 5.18 | planned |
+| R-059 | Seat code is typed, linted and tested in `seat/`; one usage poller | 5 | A-047, A-016, A-067, D-173 | R-020, R-034, R-057 | M | delegated | night | yes | pi, systemd | 5.5, 5.18 | planned |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
@@ -8102,3 +8113,50 @@ claude 955102 (claude --remote-control Limen rebuild 56 …)` and exited 0; cont
   act 4's two points in `## Decisions` (the folder's path a constant of the platform adapter; spawn exits 4 before R-049
   has made it); AC-9's `git grep` finds 3 lines at `HEAD`, as expected. R-048 and R-057 are `ready`, `night`, M and
   independent of each other.
+- Adrian asked "tylko dwa tickety?" on Q-127 (start the night with R-048 and R-057); Q-128 → D-173 (option 2): a
+  handover now, and `limen-rebuild-58` writes R-059's and R-056's `ticket.md`, then starts the night until 08:30 on
+  this consent. R-059 now depends on R-057 (`## Tickets`). D-163's spec draft is written as
+  `evidence/decision-form/ticket.md` (not yet delegated; its own `## Decisions` give the `Stop` hook's choices: the last
+  assistant message, one block a turn then a `systemMessage`, the marker `Pełna odpowiedź:`, one file).
+
+Handover of 2026-12-01 (D-173, at 38 % context, after the commit of this entry, with the tree clean and pushed and no
+night running): `limen-rebuild-57` starts `limen-rebuild-58` with `node adrian-rebuild/tools/handover.mjs start 58` and
+ends its turn. Adrian is at the terminal (about 01:50) and will sleep. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only,
+   every decision in D-163's form.
+2. R-059's `ticket.md` by protocol step 2 from `evidence/inventories/R-059.md` (read at `6e7f65a`; check its files with
+   `git diff --stat 6e7f65a HEAD`), D-165, A-016 (4), A-047, D-010's note, D-107's note and R-044 OP 9's note. The
+   inventory's §10 holds 15 open points; `limen-rebuild-57`'s readings, to check, not binding: (1) `usage.json` in the
+   seat folder `~/.limen/` (`src/project/seat.ts`, test knob `LIMEN_HOME`), written atomically; (2) the agents'
+   account's Claude login read only, no refresh, an expired or missing token recorded in the file with the last good
+   values kept; R-078's account is R-078's; (3) a fixture built from the fields today's code parses, a real response
+   recorded at step 5.18 as a seat check; the resume uses only a fresh file (an age bound named in the ticket); (4) a
+   `quota` job or owed wake with a `null` reset takes the reset of the limiting window from a fresh `usage.json`, written
+   through the record module, else today's rules (D-097 (5) (b), (h)); (5) the status line a coordinator hook in
+   `hook/` loaded by the project stub through `hookSet`, never from `~/.pi/agent/extensions/` (step 5.18's "from `seat/`"
+   then reads "from the package"), its displayed text exactly today's (A-047: "my Polish status line"), its comments in
+   English (T-13); (6) typed through `src/runtime/pi-api.ts` and the Pi contract test, no Pi package at runtime; where
+   the cost part cannot keep today's value without one, that is Adrian's (taste) → a question, not a guess; (7)
+   `coordinator-handoff.ts` stays for R-052 (A-047: replaced by `handoff(note)`); (8) the setup script's move to
+   TypeScript per D-010's note, after R-057's pin and modes; what replaces `poller.env` and the `until: "R-059"`
+   exceptions of `src/config.ts` is the open design point: if no plan decision settles it, a question; (10) the usage
+   timer installed with the sweep's user units, verified by deploy, `limen status` warning when `usage.json` is stale;
+   a basename other than `usage.ts` (it collides with `src/job/usage.ts`); (11) `api.anthropic.com` is already Claude
+   Code's own host for R-056's list; (12) D-107's units/tag gap: tag before the units step or put back the earlier unit
+   texts, with a test; (13) a documented manual step for the home files, as for `quota-resume.ts`; (14) T-13; (15) two
+   minutes (D-165), the file re-read interval named in the ticket. R-059 may be L in substance; if it does not fit one
+   ticket, a split is Adrian's (D-094 precedent) → a question, and R-059 stays `planned`.
+3. R-056's `ticket.md` (egress allow-list templates for the agents' account; G2, A-004; deps R-012, R-048; step 5.16:
+   the nftables rule and the proxy from templates, the domain list grown only by measurement).
+4. The night by D-173: at the latest at 03:30, with what is `ready` (R-048 and R-057 are), by D-024's preflight (`node
+   --test adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); from then on it changes nothing in the repository until the runner's end wakes it
+   (D-102 (1), (3)).
+5. After the night, by day: Adrian's answers to `.night/questions.md`; D-163's `Tools:` commit from
+   `evidence/decision-form/ticket.md` (delegated, reviewed, then the `Stop` hook's JSON for Adrian); R-049's inventory
+   (L, effort `high`) and `ticket.md`. D-169's measurement: R-124 was ticket 1 of 5 (`R-124…/review.md`).
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-59`.
