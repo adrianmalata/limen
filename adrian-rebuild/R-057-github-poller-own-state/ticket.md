@@ -2,7 +2,9 @@
 (koniec kopii claimów i blokady w `.limen/github/`), trzyma claimy, czytelną kopię bez nonce'a, blokadę i przypiętą
 przez roota tożsamość repo we własnym stanie, nie uruchamia gita w drzewie workera, a PR z forka do recenzji przechodzi
 tylko wtedy, gdy autor ma prawo zapisu. 15 otwartych punktów inwentarza rozstrzyga sesja główna w `## Decisions`.
-Stan: napisany 1.12 przy `4b3f07c`, gotowy dla `rebuild-implementer`. -->
+Stan: napisany 1.12 przy `4b3f07c`, zaimplementowany w nocy; po rundzie 1 recenzji poprawki F1–F5 (Decision 11, z
+dwiema domyślnymi decyzjami nocy do potwierdzenia), po rundzie 2 ostatnie poprawki F6–F10 (Decision 12) i poprawka
+bramki (Decision 13); zamknięty w nocy po rundzie 3 (PASS). -->
 
 # R-057 The GitHub poller keeps its own state and authorises fork pull requests
 
@@ -213,3 +215,62 @@ from the sources named):
    cut; R-058 keeps `show` and the fields.
 10. §11.15 `github poll` moves onto the runner (D-070 (1) left it to R-057); the others change by a line or two and
     stay for R-082. §11.16 The A-063 test is a structure scan; `spawnSync("id")` and `moduleOn` stay (no git).
+
+At `ef02c7b` (2026-12-01, night run, protocol step 2): of the cited files only `src/config.ts` and `docs/remote.md`
+changed since `4b3f07c`, both by R-048: `LIMEN_GITHUB_STATE_DIR` sits eight lines lower in `src/config.ts` than Fact 2
+says (R-048's two test knobs sit above it), and `docs/remote.md` changed only at its line 183; every other place of
+the facts holds.
+
+Review round 1 (2026-12-01, night; `review.md` → Round 1):
+11. Findings to fix, for a fresh `rebuild-implementer`:
+    - F1 (note 1): the new poll mechanism tests (the fork refusal, the deleted fork, the fork handed off, the two pin
+      skips, the readable copy, the folder modes) use a state root of 0700, which both the `HEAD` poller and the new
+      one accept, so each fails at `HEAD` for its own mechanism; one test of its own shows that the new poller accepts
+      a root of 0710 (and the existing refusal test keeps a root its group may read).
+    - F2 (note 2): a test of `GITHUB_PIN`: a pin file that holds no `owner/repo` fails as the code says.
+    - F3 (note 3): `github review` and `github work` refuse, before the claim's handoff gate, a claim whose receipt is
+      the poller's refusal (`refused: …`), naming the claim id and that the poller refused it, with exit 1; a test
+      for each command, leaving the snapshot identical; their registry entries declare the code.
+    - F4 (note 4): `github connect` and `github disconnect` read the poller's per-project state (the pin, the lock) in
+      their validation, before any write; an unreadable state fails as an environment failure (exit 4) that names
+      the folder and says root runs the doorbell's setup step again (0710); a test for each, `disconnect` keeping
+      `binding.json`.
+    - F5 (note 6): the connect success test becomes two: 2750 with no `claims/` (A-062), and the line that the
+      doorbell waits for root's pin (D-170).
+    `outcome.md` follows (Done, Proof, `## Fails before` with the implementer's runs, Deviations, Open points 2 and 3).
+    Night defaults, for Adrian to confirm in the morning (D-054 (2)):
+    - (b) Deviation 6 kept: every comment request on a fork's pull whose author cannot write is refused, `work`
+      included, since the poller cannot tell the coordinator's later choice; this replaces Decision 6's "a `work`
+      request is not checked for forks", whose premise does not hold.
+    - (c) F3's code is `GITHUB_CLAIM_REFUSED` (class 1, beside `GITHUB_CLAIM_MISMATCH`); F4 uses `GITHUB_STATE`
+      (class 4, environment) unless an existing code already names an unreadable poller state, in which case it uses
+      that one and `outcome.md` says which.
+
+Review round 2 (2026-12-01, night; `review.md` → Round 2), the last round of fixes:
+12. Findings to fix, for a fresh `rebuild-implementer`:
+    - F6 (note 1): the comment that says F3's refusal "holds on every path" states its limit instead: it holds for
+      every reader of the default state, and while the registered exception `LIMEN_GITHUB_STATE_DIR` lasts, a process
+      that sets it reads another state (R-126 replaces the six `LIMEN_GITHUB_*` exceptions, D-174).
+    - F7 (note 2): the test "GITHUB_NO_CLAIM: … names the claim and no path" rejects any path in the message (the
+      mirror's as well as the state's), so it fails at `HEAD`.
+    - F8 (note 3): `github status`, `resolve`, `deliver`, `review` and `work` read the poller's state through
+      `fromPollerState`, so an unreadable state fails each with `GITHUB_STATE` (exit 4) before its first write; tests
+      as the registry's rules require, and the registry entries declare the code.
+    - F9 (note 4): the App's refusal reply on a fork's pull says that such a pull is handed on only when its author can
+      write, as the code does under night default (b).
+    - F10 (note 5): the texts this ticket adds (`GITHUB_STATE`, `GITHUB_CLAIM_REFUSED`, the pin's lines) say "the
+      GitHub module", not "doorbell" (T-18); older texts stay.
+    `outcome.md` follows (Done, Proof, `## Fails before` with the implementer's runs, Deviations, Open points).
+13. The main session's gate after F6–F10 (2026-12-01, night; protocol step 4) → exit 1, tests 1713, pass 1712, fail 1,
+    a deterministic failure of the change, not a flaky test (F6's new comment names the prefix of the six exceptions):
+    ```
+    test at test/config.test.ts:67:1
+    ✖ T-03: in src/, hook/, bin/ and seat/ only src/config.ts reads the environment by a Limen name, and every LIMEN_ name is registered
+      + [
+      +   'src/integrations/github-review.ts:154: unregistered LIMEN_GITHUB_'
+      + ]
+      - []
+    ```
+    For a fresh `rebuild-implementer`: F6's comment names the exceptions without a `LIMEN_` token that the T-03 scan
+    reads as a name (for instance "the six registered GitHub exceptions", or the one registered name
+    `LIMEN_GITHUB_STATE_DIR` in full); `node --test test/config.test.ts` joins the runs of its scope.

@@ -7,7 +7,15 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { type Guarded, type LockRecord, lockPath, ownerGone, withLock } from "../src/lock.ts";
+import {
+	type Guarded,
+	type LockRecord,
+	lockPath,
+	ownerGone,
+	readHolder,
+	waitWhileHeld,
+	withLock,
+} from "../src/lock.ts";
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { platform } from "../src/platform/platform.ts";
 import { withEnvironment } from "./environment.ts";
@@ -350,6 +358,60 @@ test("LOCK_TIMEOUT: a wait on an owner file of an older Limen names the file to 
 	const error = await rejection(() => withLock(guarded, async () => "ran"));
 	assert.ok(error instanceof LimenError && error.code === "LOCK_TIMEOUT", String(error));
 	assert.ok(error.message.includes(`remove ${lockPath(guarded)} by hand`), error.message);
+});
+
+// D-164, A-018: github disconnect waits for a poll in flight by reading the poll lock only, since the lock lives in the
+// poller's state, which the coordinator's account can read and not write.
+test("waitWhileHeld returns once the live owner releases the lock", async (t) => {
+	const guarded = registry(t);
+	const other = await holder(t, guarded);
+	const waiting = Promise.withResolvers<void>();
+	const seen: string[] = [];
+	const wait = waitWhileHeld(guarded, {
+		pause: async (step) => {
+			if (step === "busy") {
+				waiting.resolve();
+			}
+		},
+	}).then(() => seen.push(other.holds ? "while the other process holds it" : "after its release"));
+	await Promise.race([waiting.promise, wait]);
+	assert.equal(await other.release(), 0);
+	await wait;
+	assert.deepEqual(seen, ["after its release"]);
+});
+
+test("waitWhileHeld returns at once on a lock whose owner is gone and leaves that lock as it was", async (t) => {
+	const guarded = registry(t);
+	writeRecord(lockPath(guarded), deadRecord());
+	const before = readFileSync(lockPath(guarded), "utf8");
+	await waitWhileHeld(guarded);
+	assert.equal(readFileSync(lockPath(guarded), "utf8"), before);
+});
+
+test("waitWhileHeld on a live owner ends after its bound in a transient LOCK_TIMEOUT and leaves the lock as it was", async (t) => {
+	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "100" });
+	const guarded = registry(t);
+	const other = await holder(t, guarded);
+	const before = readFileSync(lockPath(guarded), "utf8");
+	const error = await rejection(() => waitWhileHeld(guarded));
+	const after = readFileSync(lockPath(guarded), "utf8");
+	assert.equal(await other.release(), 0);
+	assert.ok(error instanceof LimenError, String(error));
+	assert.deepEqual([error.class, error.code, after], ["transient", "LOCK_TIMEOUT", before]);
+});
+
+// The doctor names what holds the poll lock without taking it (A-018, R-057 Decision 5).
+test("readHolder tells a free lock, one a live owner holds and one whose owner is gone, and writes none of them", async (t) => {
+	const [free, live, gone] = [registry(t), registry(t), registry(t)];
+	const other = await holder(t, live);
+	writeRecord(lockPath(gone), deadRecord());
+	const found = [await readHolder(free), await readHolder(live), await readHolder(gone)];
+	assert.equal(await other.release(), 0);
+	assert.deepEqual(found, [{ kind: "free" }, { kind: "live", pid: other.pid }, { kind: "abandoned", pid: GONE_PID }]);
+	assert.deepEqual(
+		[existsSync(lockPath(free)), readFileSync(lockPath(gone), "utf8")],
+		[false, `${JSON.stringify(deadRecord())}\n`],
+	);
 });
 
 // The interleaving of A-087: process A has found the lock dead and pauses there; process B takes the same dead lock

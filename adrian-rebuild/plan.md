@@ -270,7 +270,9 @@ D-173: przekazanie do `limen-rebuild-58`, która pisze `ticket.md` R-059 i R-056
 `seat/egress-proxy.ts` (R-056); R-059 i R-056 gotowe na noc (R-056 po R-059).
 Noc 1.12 (od 2:18): R-048 zrobiony (joby z bridge'em izolowanym, `--offline`, własnym `TMPDIR` i folderem agenta
 roota, sprawdzanym razem z `claude-bridge.json`; recenzja PASS w dwóch rundach z poprawkami F1–F3, drugi ticket
-pomiaru D-169). -->
+pomiaru D-169); R-057 zrobiony (poller GitHuba trzyma claimy, kopię czytelną bez nonce'a i blokadę we własnym
+stanie, tożsamość repo z pinu roota, PR z forka tylko od autora z prawem zapisu; recenzja PASS w trzech rundach
+z poprawkami F1–F10, trzeci ticket pomiaru D-169; dwie domyślne decyzje nocy do potwierdzenia). -->
 
 
 
@@ -2513,7 +2515,7 @@ Columns:
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | ready |
-| R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | ready |
+| R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | ready |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
@@ -2882,6 +2884,15 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   the file's ACL); a parent with a `null` model resumes on `defaultModel()`, where the routes of R-062 decide.
 - R-126 (R-059's before D-174; D-107; R-033 `outcome.md` → Open point 6): after `seat/deploy.ts`'s units step succeeds and the next tag fails,
   the checkout goes back but the new units stay loaded.
+- R-126 (R-057 `review.md` → Round 2, note 1): while the registered exception `LIMEN_GITHUB_STATE_DIR` is read, a
+  process of the agents' account that sets it points `github review` or `github work` at a state of its own, where a
+  forged readable copy carries no refusal receipt, so R-057's `GITHUB_CLAIM_REFUSED` holds only for readers of the
+  default state; R-126, which replaces the six exceptions, makes the coordinator side read only the state root's
+  constant.
+- R-126 (R-057 `review.md` → Round 3, note 1; `outcome.md` → Open point 9): the poller's readable copies and poll lock
+  get 0640 only through the mode given to `open`, so a umask stricter than 0022 in the poller's unit would make them
+  0600 and the coordinator's reads fail with `GITHUB_STATE`; R-126, which writes the doorbell's units in TypeScript,
+  sets `UMask=0027` in the poller's unit or has the poller set those files' modes, with a test.
 - R-049 (D-107; R-034 `outcome.md` → Open point 5 and `ticket.md` → Decision 2): the sweep unit's `PATH` is the
   installing process's own; a declared `PATH` is R-049's (T-12).
 - R-049 (R-048 `review.md` → Round 1, note 2): R-048's check of the job agent folder reads the folder and its
@@ -8243,3 +8254,31 @@ Night run of 2026-12-01 (until 08:30; `night.mjs` run 1 started at 02:18:27, fro
   job agent folder) joins R-049's notes in `## Tickets`; the rest kept with reasons. Round 2 PASS with six notes, no
   change. Reviewer cost: round 1 39 tool calls, 229 s, 103,359 tokens; round 2 35, 167 s, 111,126 (`review.md`). A
   second refused `grep … | awk …` of the main session's (its own slip; nothing of the ticket's).
+- R-048 committed (`ef02c7b`) and pushed; the first `git push -q origin adrian-rebuild` was refused (`-q` is not the
+  listed form), the listed `git push origin adrian-rebuild` then ran.
+- R-057 `active` at `ef02c7b` (protocol step 2): of its cited files only `src/config.ts` and `docs/remote.md` changed
+  since `4b3f07c`, both by R-048 (`LIMEN_GITHUB_STATE_DIR` now eight lines lower in `src/config.ts`; `docs/remote.md`
+  only at line 183), noted in its `ticket.md` → `## Decisions`; AC-11's `git grep` finds 6 lines at `HEAD`, as
+  expected.
+- R-057: `rebuild-implementer` replied `BLOCKED`, though its change was complete and its scope's checks passed: its
+  `check.mjs` exited 1 twice on one error, a reference of the form path:line to `src/config.ts` in the entry above, as
+  the main session first wrote it, which `check.mjs` resolves at `rebuild-base`, where that file does not exist. The
+  error was the main session's own, in its own file, and no decision of Adrian's (no taste, plan, format or
+  irreversible step), so the main session rewrote the reference (the entry above) instead of writing a question;
+  `compare --git` exit 0 before that edit.
+- R-057 `done` (delegated): `compare --git` exit 0 after each of four implementer runs. The main session's gates: exit
+  0, 1701/1701 (371.2 s); after F1–F5 exit 0, 1708/1708 (375.3 s); after F6–F10 exit 1, 1712 of 1713, on F6's comment
+  (the T-03 scan of `test/config.test.ts` read the six exceptions' prefix as an unregistered name: a deterministic
+  failure of the change, `ticket.md` → Decision 13), fixed by a fresh implementer, the step's first failure; then exit
+  0, 1713/1713 (375.8 s). `fails-before.mjs` exit 0 after each (60, 57, then 63 tests fail at `HEAD`; after F1 the main
+  session read the poll tests' failures there, each on its own mechanism). Review at effort `high` (D-169, ticket 3 of
+  5, M): round 1 PASS with six notes → F1–F5 (Decision 11); round 2 PASS with five notes → F6–F10 (Decision 12, the
+  last round of fixes); round 3 PASS with three notes: the poller's umask → R-126's notes and `outcome.md` → Open point
+  9 (D-092), the helper's name → Open point 7, the deviations' order fixed in `outcome.md`. Reviewer cost: 40, 33 and
+  42 tool calls; 365, 218 and 283 s; 184,647, 199,911 and 157,990 tokens (`review.md`). Two night defaults for Adrian
+  to confirm (`ticket.md` → Decision 11): (b) every comment request on a fork's pull whose author cannot write is
+  refused, `work` included, since the poller cannot tell what the coordinator chooses after the handoff (Decision 6's premise did not
+  hold); (c) the codes `GITHUB_CLAIM_REFUSED` and `GITHUB_STATE`. A command of the F1–F5 implementer (an export of
+  `HEAD`'s code to a temporary folder) was refused by the permissions; it reasoned from `git show` instead, which the
+  main session's `fails-before.mjs` run confirmed. The implementers set the gate's private `TMPDIR` for single test runs
+  through `node --test --import='data:…'` (the poll tests refuse a state under `/tmp`).

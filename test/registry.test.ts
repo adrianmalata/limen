@@ -589,7 +589,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"GITHUB_CLAIM_MISMATCH",
 	"GITHUB_DISCONNECTED",
 	"GITHUB_NOT_COORDINATOR",
-	"GITHUB_NO_CLAIM",
 	"GITHUB_ORIGIN",
 	"GITHUB_PRIVILEGED",
 	"GROUP_CLOSED",
@@ -692,13 +691,8 @@ test("T-38: every CODE test of a change command's own or a shared code compares 
  */
 const WITHOUT_SUCCESS_TEST: readonly string[] = [
 	"board",
-	"github connect",
-	"github deliver",
-	"github disconnect",
 	"github doctor",
 	"github ensure",
-	"github poll",
-	"github status",
 	"group advance",
 	"group close",
 	"group publish",

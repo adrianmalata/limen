@@ -217,6 +217,32 @@ test("listLeftovers names a .agents/limen/reminders.md as a leftover of the cut 
 	assert.deepEqual(listLeftovers(root), [{ path: ".agents/limen/reminders.md", feature: "the task note (R-042)" }]);
 });
 
+// A-062, R-057: the poller writes nothing in the project any more, so its claim copies and its poll lock there are read
+// by nothing.
+test("listLeftovers names .limen/github/claims and .limen/github/poll.lock as leftovers of the cut claim mirror", () => {
+	const root = project();
+	write(root, ".limen/github/claims/104.json", "{}\n");
+	write(root, ".limen/github/poll.lock", "999999999\n");
+	write(root, ".limen/github/binding.json", "{}\n");
+	assert.deepEqual(listLeftovers(root), [
+		{ path: ".limen/github/claims", feature: "the claim mirror (R-057)" },
+		{ path: ".limen/github/poll.lock", feature: "the claim mirror (R-057)" },
+	]);
+});
+
+test("dropLeftovers removes the claim mirror's folder and poll lock and keeps the binding and the no-job answers", () => {
+	const root = project();
+	const kept = [".limen/github/binding.json", ".limen/github/outcomes/104.json"];
+	for (const path of [".limen/github/claims/104.json", ".limen/github/poll.lock", ...kept]) {
+		write(root, path, "{}\n");
+	}
+	dropLeftovers(root);
+	assert.deepEqual(
+		[".limen/github/claims", ".limen/github/poll.lock", ...kept].map((path) => existsSync(join(root, path))),
+		[false, false, true, true],
+	);
+});
+
 test("a second dropLeftovers call removes nothing", () => {
 	const root = project();
 	write(root, FILE.path, "{}\n");

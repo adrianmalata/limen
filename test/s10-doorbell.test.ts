@@ -1,8 +1,8 @@
 // S10 · GitHub doorbell. The real poller (`limen github poll`) on one plant, with the GitHub API answered by the fetch
 // sink and fake `sudo`, `id` and `herdr` on PATH. Who may start work, what the App posts, and what a restart posts again.
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
-import { link, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { chmod, link, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { outputText } from "./final-line.ts";
@@ -67,6 +67,9 @@ else ok({});
 // GitHub as the poller sees it. Rows match by substring, first match wins, so the specific rows come first.
 function github(receipts: unknown[] = []) {
 	const base = { sha: SHA.base, ref: "main", repo: { full_name: REPO } };
+	// A pull request of the repository itself, by a writer: no fork rule applies (A-003).
+	const head = { sha: SHA.head, repo: { full_name: REPO } };
+	const alice = { login: "alice" };
 	return [
 		{
 			match: "/issues/comments?",
@@ -81,7 +84,7 @@ function github(receipts: unknown[] = []) {
 			match: `/${REPO}/issues?`,
 			body: [
 				issue(5, "alice", {}), // the authorized issue; GitHub lists by creation, then number
-				issue(7, "trent", {}), // triage author
+				issue(7, "trent", {}), // triage author, whom GitHub reports as read
 				issue(8, "alice", { title: "@limen fix", body: "It crashes." }), // title-only mention
 				issue(9, "alice", { state: "closed" }),
 				issue(10, "alice", { pull_request: {} }), // a pull request body
@@ -93,9 +96,10 @@ function github(receipts: unknown[] = []) {
 		{ match: "/comments", body: { id: 900 } },
 		{ match: "/collaborators/alice/", body: { permission: "write" } },
 		{ match: "/collaborators/mallory/", body: { permission: "read" } },
-		{ match: "/collaborators/trent/", body: { permission: "triage" } },
+		// GitHub reports triage in the legacy field as read, and maintain as write (R-057 Decision 6).
+		{ match: "/collaborators/trent/", body: { permission: "read" } },
 		{ match: "/collaborators/", status: 404, body: {} },
-		{ match: "/pulls/4", body: { number: 4, state: "open", title: "Fix", body: "", base, head: { sha: SHA.head } } },
+		{ match: "/pulls/4", body: { number: 4, state: "open", title: "Fix", body: "", base, user: alice, head } },
 		{ match: "/pulls/", status: 404, body: {} },
 		{ match: "/issues/6", body: issue(6, "alice", { state: "closed" }) },
 		{ match: "/access_tokens", body: { token: "installation-token" } },
@@ -108,11 +112,17 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	const p = await plant({ modules: ["github"] });
 	context.after(p.cleanup);
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
-	await mkdir(join(p.root, ".limen/github/claims"), { recursive: true });
+	await mkdir(join(p.root, ".limen/github"), { recursive: true });
 	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-09-24T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
+	// The poller's state as the seat's setup makes it: its root 0710, and root's pin of the project (D-170).
 	const state = join(p.parent, "poller");
-	await mkdir(state, { mode: 0o700 });
+	await mkdir(state);
+	await chmod(state, 0o710);
+	const hashed = createHash("sha256").update(p.root).digest("hex");
+	await mkdir(join(state, hashed));
+	await chmod(join(state, hashed), 0o750);
+	await writeFile(join(state, hashed, "repo"), `${REPO}\n`, { mode: 0o640 });
 	const key = join(p.parent, "app.pem");
 	await writeFile(
 		key,
@@ -144,10 +154,11 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 
 	await respond(p, github());
 	poll();
-	const [hashed] = await readdir(state);
-	const claims = join(state, hashed as string, "claims");
+	assert.deepEqual(await readdir(state), [hashed]);
+	const claims = join(state, hashed, "claims");
 	assert.deepEqual((await readdir(claims)).sort(), ["104.json", "issue-5.json"]);
-	assert.deepEqual((await readdir(join(p.root, ".limen/github/claims"))).sort(), ["104.json", "issue-5.json"]);
+	assert.deepEqual((await readdir(join(state, hashed, "readable"))).sort(), ["104.json", "issue-5.json"]);
+	assert.deepEqual(await readdir(join(p.root, ".limen/github")), ["binding.json"], "the poller writes nothing there");
 	const asked = new Set(requests(p).flatMap((request) => /\/collaborators\/(\w+)\//.exec(request.url)?.[1] ?? []));
 	assert.deepEqual([...asked].sort(), ["alice", "eve", "mallory", "trent"], "each author reached the permission check");
 	assert.deepEqual(await prompts(), ["coord:p1", "coord:p1"], "one prompt for the PR comment, one for the issue");
@@ -163,7 +174,8 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	assert.equal(jobFile(p, id, "herdr/mode"), "watch", "the log tab of a detached job");
 	assert.equal(waitJob(p, id, { env }), "done");
 
-	// A forged checkout claim with a finished review job: the poller reads only its private claims.
+	// A forged claim in the checkout, where an older poller wrote its copies, with a finished review job: the poller
+	// reads only its private claims.
 	const marker = (await readFile(join(jobDir(p, id), "task.md"), "utf8")).split("\n")[0]?.replace("#104", "#31");
 	const forged = {
 		repo: REPO,
@@ -176,6 +188,7 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 		head: SHA.head,
 		receipt: "prompt accepted",
 	};
+	await mkdir(join(p.root, ".limen/github/claims"));
 	await writeFile(join(p.root, ".limen/github/claims/31.json"), JSON.stringify(forged));
 	const fake = join(p.root, ".limen/jobs/forged");
 	await writeRecord(fake, { state: "done", candidate: SHA.head, base: SHA.base });

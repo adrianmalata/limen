@@ -140,6 +140,7 @@ const GITHUB_CLAIM = [
 	"BAD_CLAIM",
 	"BAD_ROOT",
 	"GITHUB_CLAIM_MISMATCH",
+	"GITHUB_CLAIM_REFUSED",
 	"GITHUB_CONFLICT",
 	"GITHUB_DISCONNECTED",
 	"GITHUB_HANDOFF_GATE",
@@ -747,7 +748,8 @@ const GITHUB: readonly Entry[] = [
 		summary: "bind this project's GitHub origin to this Herdr coordinator",
 		schema: [],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["NOT_A_PROJECT"]),
+		// Root's pin of the project's repository in the poller's state decides what the poller polls (D-170).
+		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_PIN_MISMATCH", "NOT_A_PROJECT"]),
 		example: "limen github connect",
 		handler: githubConnectCommand,
 	},
@@ -811,8 +813,9 @@ const GITHUB: readonly Entry[] = [
 		schema: [],
 		ids: [],
 		// A project's failure ends the pass with its class and code, as the worst of them (src/integrations/github-poller.ts).
-		// The pass skips a project whose github switch is off and names it, so it never throws MODULE_OFF (R-044 Decision 5).
-		refuses: ["GITHUB_BINDING", "GITHUB_CONFLICT", "GITHUB_ORIGIN"],
+		// The pass skips a project whose github switch is off and names it, so it never throws MODULE_OFF (R-044 Decision 5);
+		// it reads root's pin, never the project's origin, so it never throws GITHUB_ORIGIN (A-063).
+		refuses: ["GITHUB_BINDING", "GITHUB_CONFLICT"],
 		eachProject: true,
 		example: "limen github poll",
 		handler: githubPollCommand,
@@ -826,7 +829,7 @@ const GITHUB: readonly Entry[] = [
 		summary: "hand one claim to the live coordinator of its project",
 		schema: [ROOT, CLAIM, NONCE],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_CONFLICT", "NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_CONFLICT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
 		example: "limen github deliver /srv/project 2468 0123456789abcdef0123456789abcdef",
 		handler: githubDeliverCommand,
 	},
@@ -882,7 +885,7 @@ const GITHUB: readonly Entry[] = [
 		summary: "answer one claim without a job; the poller posts the answer",
 		schema: [ROOT, CLAIM, NONCE, { positional: "answer", type: "text", about: "the answer to post" }],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_CONFLICT", "NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_CONFLICT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
 		example: 'limen github resolve /srv/project 2468 0123456789abcdef0123456789abcdef "Already fixed on main"',
 		handler: githubResolveCommand,
 	},

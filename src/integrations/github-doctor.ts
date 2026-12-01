@@ -1,13 +1,27 @@
 import { spawnSync } from "node:child_process";
-import { constants } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { access, lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testKnob } from "../config.ts";
+import { type LockHolder, readHolder } from "../lock.ts";
 import type { CommandText } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
-import { bindingPath, liveCoordinator, originRepository, readBinding } from "./github-review.ts";
+import {
+	bindingPath,
+	githubDir,
+	liveCoordinator,
+	originRepository,
+	pinPath,
+	pollerStateRoot,
+	pollLock,
+	privateFolder,
+	projectState,
+	readableFolder,
+	readBinding,
+	readPin,
+} from "./github-review.ts";
 import { herdrBinary } from "./herdr.ts";
 
 type Seat = {
@@ -27,7 +41,7 @@ type Seat = {
 const seatDefaults = (): Seat => ({
 	release: "/opt/limen",
 	key: "/etc/limen-github/app.pem",
-	state: "/var/lib/limen-github/state",
+	state: pollerStateRoot(),
 	registry: join(testKnob("LIMEN_HOME") || homedir(), ".limen/projects"),
 	timer: "limen-github.timer",
 	poller: "limen-github",
@@ -284,7 +298,8 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 	}
 }
 /** The App key and the poller state are poller-only, and the timer runs. */
-async function checkPollerSecrets({ seat, report, pollerUid, gid }: Doctor): Promise<void> {
+async function checkPollerSecrets(doctor: Doctor): Promise<void> {
+	const { seat, report, pollerUid, gid } = doctor;
 	const key = await info(seat.key);
 	const keyLink = await lstat(seat.key).catch(() => undefined);
 	const keySafe =
@@ -304,16 +319,7 @@ async function checkPollerSecrets({ seat, report, pollerUid, gid }: Doctor): Pro
 		"App PEM poller-only and unreadable by worker",
 		"install the PEM outside worker homes as poller:poller mode 0600 under root-owned /etc/limen-github; verify both identities with test -r",
 	);
-	const state = await info(seat.state);
-	report(
-		!!state?.isDirectory() &&
-			state.uid === pollerUid &&
-			pollerUid > 0 &&
-			(state.mode & 0o077) === 0 &&
-			(await safeParents(seat.state, [0, pollerUid])),
-		"private poller state",
-		"install /var/lib/limen-github/state as poller:poller mode 0700; keep parents non-worker-writable",
-	);
+	await checkPollerState(doctor);
 	report(
 		platform.systemUnitState(seat.timer, "is-enabled") === "enabled" &&
 			platform.systemUnitState(seat.timer, "is-active") === "active",
@@ -321,6 +327,128 @@ async function checkPollerSecrets({ seat, report, pollerUid, gid }: Doctor): Pro
 		"systemctl daemon-reload && systemctl enable --now limen-github.timer; inspect journalctl -u limen-github.service",
 	);
 }
+/** What the checks of the poller's state read: its root, where the report goes, and the poller's and group's ids. */
+type StateDoctor = Pick<Doctor, "report" | "pollerUid" | "gid"> & { readonly seat: Pick<Seat, "state"> };
+
+/**
+ * The root of the poller's state: a folder the poller owns at 0710, as the setup makes it, or 0700, under parents no
+ * worker writes; the limen-github group traverses it to its project's folder and lists no project (R-057 Decision 3).
+ */
+export async function checkPollerState({ seat, report, pollerUid }: Omit<StateDoctor, "gid">): Promise<void> {
+	const state = await info(seat.state);
+	const mode = (state?.mode ?? 0) & 0o777;
+	report(
+		!!state?.isDirectory() &&
+			state.uid === pollerUid &&
+			pollerUid > 0 &&
+			(mode === 0o710 || mode === 0o700) &&
+			(await safeParents(seat.state, [0, pollerUid])),
+		"private poller state",
+		`install ${seat.state} as poller:poller mode 0710 (docs/seat/github-setup.sh does); keep parents non-worker-writable`,
+	);
+}
+
+/** The project's `.limen/github`, which the poller only reads, since it writes nothing in the project (A-062). */
+export async function checkGithubFolder({ report }: Pick<Doctor, "report">, project: string, label: string) {
+	const github = await info(githubDir(project));
+	report(
+		!!github?.isDirectory() && (github.mode & 0o020) === 0,
+		`${label} .limen/github not writable by the limen-github group`,
+		"run limen github connect again in the project's coordinator; it sets .limen/github to 2750",
+	);
+}
+
+/** Root's pin of the project's repository in the poller's state (D-170): present, naming the binding's repository. */
+export async function checkPin(
+	{ seat, report }: Pick<StateDoctor, "report" | "seat">,
+	project: string,
+	label: string,
+): Promise<void> {
+	const state = projectState(project, seat.state);
+	let pin: string | undefined;
+	let unread: string | undefined;
+	try {
+		pin = await readPin(state);
+	} catch (error) {
+		unread = `cannot read ${pinPath(state)}: ${error instanceof Error ? error.message : String(error)}`;
+	}
+	const binding = await readBinding(project);
+	const fix =
+		unread ??
+		(pin === undefined
+			? `as root rerun docs/seat/github-setup.sh with PINS="${project} <owner/repo>"; the poller skips it until then`
+			: `root's pin names ${pin} and the binding ${binding?.repo ?? "nothing"}; connect to the pinned repository, or as root rerun docs/seat/github-setup.sh with PINS naming the right one`);
+	report(
+		pin !== undefined && binding !== undefined && pin.toLowerCase() === binding.repo.toLowerCase(),
+		`${label} root's pin of its repository`,
+		fix,
+	);
+}
+
+/** Whether `entry` is a folder the poller owns at exactly `mode`, in the group `gid` when one is given. */
+function pollerFolder(entry: Stats | undefined, pollerUid: number, mode: number, gid?: number): boolean {
+	return (
+		!!entry?.isDirectory() &&
+		entry.uid === pollerUid &&
+		(entry.mode & 0o777) === mode &&
+		(gid === undefined || entry.gid === gid)
+	);
+}
+
+/**
+ * The project's folder of the poller's state: the poller's, group limen-github, 0750, as the setup and each poll leave
+ * it; its own claims at 0700 and the readable copies at 0750, once a poll made them (D-164).
+ */
+export async function checkProjectState(
+	{ seat, report, pollerUid, gid }: StateDoctor,
+	project: string,
+	label: string,
+): Promise<void> {
+	const state = projectState(project, seat.state);
+	const [folder, claims, readable] = await Promise.all([
+		info(state),
+		info(privateFolder(state)),
+		info(readableFolder(state)),
+	]);
+	report(
+		pollerFolder(folder, pollerUid, 0o750, gid) &&
+			(claims === undefined || pollerFolder(claims, pollerUid, 0o700)) &&
+			(readable === undefined || pollerFolder(readable, pollerUid, 0o750, gid)),
+		`${label} folder of the poller's state`,
+		"as root rerun docs/seat/github-setup.sh with this project in PINS (0750, group limen-github); a poll then sets claims/ to 0700 and readable/ to 0750",
+	);
+}
+
+/** What holds a poll lock, in words. */
+function holderText(holder: LockHolder): string {
+	if (holder.kind === "free") {
+		return "free";
+	}
+	const owner = holder.pid === undefined ? "an owner an older Limen did not name" : `pid ${holder.pid}`;
+	return holder.kind === "live"
+		? `held by a live poller (${owner})`
+		: `abandoned by ${owner}, which the next poll takes over`;
+}
+
+/**
+ * The project's poll lock, read only: free, held by a live poller, or abandoned by one that died, which the next poll
+ * takes over, so each is an OK line that names it (A-018, R-057 Decision 5); a lock it cannot read is a repair.
+ */
+export async function checkPollLock(
+	{ seat, report }: Pick<StateDoctor, "report" | "seat">,
+	project: string,
+	label: string,
+): Promise<void> {
+	let holder: LockHolder;
+	try {
+		holder = await readHolder(pollLock(projectState(project, seat.state)));
+	} catch (error) {
+		report(false, `${label} poll lock`, `cannot read it: ${error instanceof Error ? error.message : String(error)}`);
+		return;
+	}
+	report(true, `${label} poll lock: ${holderText(holder)}`, "");
+}
+
 /** The poller can read the seat's project registry, and this project is in it. Returns the registered projects. */
 async function checkSeatRegistry({ root, seat, report, pollerUid, gid }: Doctor): Promise<string[]> {
 	const registry = await readFile(seat.registry, "utf8").catch(() => undefined);
@@ -355,6 +483,10 @@ async function checkProject(doctor: Doctor, project: string): Promise<void> {
 	if (!(await checkProjectAccess(doctor, project, label))) {
 		return;
 	}
+	await checkGithubFolder(doctor, project, label);
+	await checkPin(doctor, project, label);
+	await checkProjectState(doctor, project, label);
+	await checkPollLock(doctor, project, label);
 	await checkProjectCoordinator(doctor, project, label);
 }
 /** Poller traverse and group access to the project's binding; false when another project has no binding. */

@@ -15,16 +15,18 @@ const FOLDER = `.limen/archive/2026-11/${ID}`;
 
 /**
  * A project whose finished work job of claim 104 retire moved to the job archive with its `result`, the poller's
- * private copy of the claim with `fields`, and every request to GitHub kept in `posts` (the writes) and answered: a
- * listing with no comment, a new comment with its ID.
+ * private copy of the claim with `fields` in its folder of the poller's state, with the claim folders a poll makes
+ * there, and every request to GitHub kept in `posts` (the writes) and answered: a listing with no comment, a new
+ * comment with its ID. `pass` is the project's poll as the poller holds it, with root's pin of `REPO`.
  */
 async function archivedClaimJob(t: TestContext, fields: object) {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-poller-")));
 	t.after(() => rm(parent, { recursive: true, force: true }));
 	const root = join(parent, "project");
 	const state = join(parent, "poller");
-	await mkdir(join(root, ".limen/github/claims"), { recursive: true });
+	await mkdir(join(root, ".limen"), { recursive: true });
 	await mkdir(join(state, "claims"), { recursive: true });
+	await mkdir(join(state, "readable"), { recursive: true });
 	const branch = "limen/github-pr-7-104";
 	const landed = { sha: "1".repeat(40), at: "2026-11-20T12:00:00.000Z" };
 	await writeRecord(join(root, FOLDER), { state: "done", role: "worker", base: "0".repeat(40), branch, landed });
@@ -42,15 +44,15 @@ async function archivedClaimJob(t: TestContext, fields: object) {
 		const answer = method === "GET" ? [] : { id: 900 + posts.length };
 		return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
 	});
-	return { root, state, posts };
+	return { root, pass: { root, state, pin: REPO, token: "token" }, posts };
 }
 
 // R-031, review round 2, G1: before the fix the poller read `result` and `log` from .limen/jobs/<id>/, so its terminal
 // reply said "No result or check evidence recorded." and named `limen show <id>`, which refuses an archived job.
 test("the terminal reply of a claim whose job retire moved to the job archive carries its result and names its folder", async (t) => {
 	const seen = { job: ID, branch: "limen/github-pr-7-104", receipt: "done", startComment: 899 };
-	const { root, state, posts } = await archivedClaimJob(t, seen);
-	await reconcileGithubClaim(root, state, 104, "token");
+	const { pass, posts } = await archivedClaimJob(t, seen);
+	await reconcileGithubClaim(pass, 104);
 	const [terminal] = posts;
 	assert.deepEqual(
 		[
@@ -67,7 +69,7 @@ test("the terminal reply of a claim whose job retire moved to the job archive ca
 // D-097 (4) (h), R-031 open point 7: the poller found the job in .limen/jobs/, a retire moved it before the reads of its
 // `result` and `log`, and the one terminal reply said "No result or check evidence recorded." and named `limen show`.
 test("the terminal reply of a claim whose job retire moved between the poller's lookup and its reads carries its result and names its folder", async (t) => {
-	const { root, state, posts } = await archivedClaimJob(t, {
+	const { root, pass, posts } = await archivedClaimJob(t, {
 		job: ID,
 		branch: "limen/github-pr-7-104",
 		receipt: "done",
@@ -83,7 +85,7 @@ test("the terminal reply of a claim whose job retire moved between the poller's 
 		}
 		return fetch(url, init);
 	});
-	await reconcileGithubClaim(root, state, 104, "token");
+	await reconcileGithubClaim(pass, 104);
 	const terminal = posts.find((post) => post.body.includes("ended with state"));
 	assert.deepEqual(
 		[
@@ -99,8 +101,8 @@ test("the terminal reply of a claim whose job retire moved between the poller's 
 // A job retired before the poller saw it past `starting` gets its start reply from the archive too (R-099's open
 // point 2); `limen show` refuses such a job, so the reply names its folder.
 test("the start reply of a claim whose job the poller first finds in the job archive names its folder, not limen show", async (t) => {
-	const { root, state, posts } = await archivedClaimJob(t, { receipt: "prompt accepted" });
-	await reconcileGithubClaim(root, state, 104, "token");
+	const { pass, posts } = await archivedClaimJob(t, { receipt: "prompt accepted" });
+	await reconcileGithubClaim(pass, 104);
 	const [start] = posts;
 	assert.deepEqual(
 		[

@@ -9,7 +9,8 @@
 // GITHUB_CONFLICT for a record of the claim in another shape, and GITHUB_HANDOFF_GATE for a gate with a `starting`
 // record of the claim, a no-job answer, or a job that the claim's copy names, all read with no lock; a gate with none
 // of them, read again under that lock, was left by a crash between the gate and the record, and the rerun takes it
-// over with no recovery by hand.
+// over with no recovery by hand. A claim is read from its readable copy in the poller's state, which the poller alone
+// writes (D-164); a state this account cannot read fails each command with GITHUB_STATE before its first write.
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, chown, mkdir, readdir, readFile, rm, rmdir } from "node:fs/promises";
@@ -21,16 +22,22 @@ import { exception } from "../config.ts";
 import { JOB_ID } from "../job/id.ts";
 import { jobsLock } from "../job/reference.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "../job/spawning.ts";
-import { withLock } from "../lock.ts";
+import { readHolder, waitWhileHeld, withLock } from "../lock.ts";
 import { type Checked, cleanedUp, runOperation, type StateView, stateChanged } from "../operation.ts";
-import { type CommandText, environmentError, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
+import {
+	type CommandText,
+	environmentError,
+	JOB_STARTED,
+	type Refusal,
+	refused,
+	type Success,
+	usageError,
+} from "../outcome.ts";
 import { repoRoot } from "../project/git.ts";
 import { hasCode } from "../system-error.ts";
-import { withPollLock } from "./github-poller.ts";
 import {
 	bindingPath,
 	claimId,
-	claimPath,
 	GITHUB_ANSWER_MAX,
 	type GithubBinding,
 	type GithubClaim,
@@ -44,7 +51,13 @@ import {
 	markedJob,
 	matchedGithubJob,
 	originRepository,
+	POLLER_REFUSAL,
+	pollLock,
+	projectState,
+	readableClaimPath,
+	readableFolder,
 	readBinding,
+	readPin,
 } from "./github-review.ts";
 import { herdrBinary } from "./herdr.ts";
 
@@ -144,7 +157,7 @@ export async function recordNoJobAnswer(
 	if (!insideCoordinator(binding)) {
 		throw new Error("GitHub resolve must run inside the registered Herdr coordinator");
 	}
-	const claim = JSON.parse(await readFile(claimPath(root, id), "utf8")) as GithubClaim;
+	const claim = await readableClaim(root, id);
 	if (
 		claim.repo.toLowerCase() !== binding.repo.toLowerCase() ||
 		claim.id !== id ||
@@ -197,7 +210,7 @@ export async function handOffClaim(
 	if (!binding || originRepository(root).toLowerCase() !== binding.repo.toLowerCase()) {
 		throw new Error("GitHub registration is disconnected or no longer matches origin");
 	}
-	const claim = claimOf(await readFile(claimPath(root, id), "utf8"));
+	const claim = await readableClaim(root, id);
 	if (claim.repo.toLowerCase() !== binding.repo.toLowerCase() || claim.id !== id) {
 		throw new Error("GitHub claim does not match binding");
 	}
@@ -288,16 +301,22 @@ async function validateClaimJob(
 	if (!binding || originRepository(root).toLowerCase() !== binding.repo.toLowerCase()) {
 		throw refused("GITHUB_DISCONNECTED", "GitHub registration is disconnected or no longer matches origin");
 	}
-	const text = await view.text(claimPath(root, id));
+	const text = await fromPollerState(root, (state) => view.text(readableClaimPath(state, id)));
 	if (text === undefined) {
-		throw refused(
-			"GITHUB_NO_CLAIM",
-			`no claim ${id} in ${claimPath(root, id)}; the poller writes it when it claims a request`,
-		);
+		throw noClaim(id);
 	}
 	const claim = claimOf(text);
 	if (claim.repo.toLowerCase() !== binding.repo.toLowerCase() || claim.id !== id) {
 		throw refused("GITHUB_CLAIM_MISMATCH", "GitHub claim does not match binding");
+	}
+	// The poller hands a claim it refused (A-003) to no coordinator, but the coordinator's account, which its jobs share,
+	// can name it here by hand; the refusal holds there too, within the limit `POLLER_REFUSAL` states (z. 14). The
+	// reason stays out: it holds GitHub's names.
+	if (claim.receipt?.startsWith(POLLER_REFUSAL)) {
+		throw refused(
+			"GITHUB_CLAIM_REFUSED",
+			`the poller refused claim ${claim.id} and handed it to no coordinator, so no job starts for it; the App's comment on GitHub gives the reason`,
+		);
 	}
 	if (!insideCoordinator(binding)) {
 		throw refused("GITHUB_NOT_COORDINATOR", "GitHub job must start inside the registered Herdr coordinator");
@@ -346,8 +365,9 @@ async function validateClaimJob(
  * job that the claim's copy names, which the poller writes there once it sees the job's record, so a job whose record
  * is gone still holds its gate; or the answer of `github resolve`. A gate with none of them is stale, and validate goes
  * on; the spawn's apply reads all three again under the jobs lock (`HandoffGate`).
- * The message names the copy's job only in the form of a job id: a job runs as the coordinator's account, so it can
- * write the copy, and the message reaches the coordinator's model.
+ * The message names the copy's job only in the form of a job id: the poller alone writes the readable copy (D-164), but
+ * it takes the job's id from a job record of the project, which a job of the coordinator's account can write, and the
+ * message reaches the coordinator's model. It names the claim, not where the poller keeps the copy.
  */
 async function refuseHeldGate(view: StateView, root: string, claim: GithubClaim): Promise<void> {
 	if (await claimHasJob(root, claim)) {
@@ -361,13 +381,13 @@ async function refuseHeldGate(view: StateView, root: string, claim: GithubClaim)
 	if (typeof named === "string" && JOB_ID.test(named)) {
 		throw refused(
 			"GITHUB_HANDOFF_GATE",
-			`claim ${claim.id} already had job ${named}, which ${claimPath(root, claim.id)} names and no job record holds any more; a new job needs a new request on GitHub`,
+			`claim ${claim.id} already had job ${named}, which its copy in the poller's state names and no job record holds any more; a new job needs a new request on GitHub`,
 		);
 	}
 	if (named !== undefined) {
 		throw refused(
 			"GITHUB_HANDOFF_GATE",
-			`${claimPath(root, claim.id)} names a job of claim ${claim.id} by a value that is no job id, not printed here, and no job record holds it; a new job needs a new request on GitHub`,
+			`the copy of claim ${claim.id} in the poller's state names a job by a value that is no job id, not printed here, and no job record holds it; a new job needs a new request on GitHub`,
 		);
 	}
 	if (view.exists(answerPath(root, claim))) {
@@ -454,8 +474,15 @@ class HandoffGate {
 	async #removeStale(): Promise<void> {
 		const root = this.#root;
 		const claim = this.#claim;
-		const copy = claimOf(await readFile(claimPath(root, claim.id), "utf8"));
-		if ((await claimHasJob(root, claim)) || copy.job !== undefined || existsSync(answerPath(root, claim))) {
+		// The poller never removes a copy, so one gone since validate is a change too.
+		const copy = await copyText(root, claim.id);
+		const named = copy === undefined ? undefined : claimOf(copy).job;
+		if (
+			copy === undefined ||
+			(await claimHasJob(root, claim)) ||
+			named !== undefined ||
+			existsSync(answerPath(root, claim))
+		) {
 			throw stateChanged(`the handoff gate of claim ${claim.id}`);
 		}
 		const gate = handoffGate(root, claim);
@@ -510,9 +537,43 @@ function answerPath(root: string, claim: GithubClaim): string {
 	return join(githubDir(root), "outcomes", `${claim.id}.json`);
 }
 
-/** The claim in the checkout's status copy `text`, as the poller wrote it. */
+/** The claim in its readable copy's `text`, as the poller wrote it. */
 function claimOf(text: string): GithubClaim {
 	return JSON.parse(text) as GithubClaim;
+}
+
+/**
+ * The text of the poller's readable copy of claim `id` of the project at `root`, in its folder of the poller's state
+ * (D-164), or undefined while the poller wrote none.
+ */
+async function copyText(root: string, id: number | string): Promise<string | undefined> {
+	return fromPollerState(root, async (state) => {
+		try {
+			return await readFile(readableClaimPath(state, id), "utf8");
+		} catch (error) {
+			if (hasCode(error, "ENOENT")) {
+				return undefined;
+			}
+			throw error;
+		}
+	});
+}
+
+/** The refusal of a claim with no readable copy, which names the claim and not where the poller keeps its state. */
+function noClaim(id: number | string): Refusal {
+	return refused(
+		"GITHUB_NO_CLAIM",
+		`no claim ${id} in the poller's state; the poller writes it when it claims a request`,
+	);
+}
+
+/** The readable copy of claim `id` of the project at `root`; GITHUB_NO_CLAIM while the poller wrote none. */
+async function readableClaim(root: string, id: number | string): Promise<GithubClaim> {
+	const text = await copyText(root, id);
+	if (text === undefined) {
+		throw noClaim(id);
+	}
+	return claimOf(text);
 }
 
 /** The claim's handoff gate: a folder whose `mkdir` lets one job or one no-job answer through. */
@@ -570,33 +631,75 @@ Triggering comment: ${claim.command ?? ""}
 Read the registered project's spec/build.md for standing model policy. Decide whether to use a job or respond without one. For review run ${bin} github review ${JSON.stringify(root)} ${claim.id} --engine <board engine> --provider <board provider> --model <board model> --thinking <board reasoning>. For another task run the same command with 'work' instead of 'review' and add --task <your instruction>. Supply all four model flags explicitly. These commands verify the pinned PR for reviews and start a job or fail closed. ${answer}`;
 }
 
-/** `github status`: the binding and the newest local handoff copy, as text for people. */
+/** The names in the folder of readable copies of the project at `root` in the poller's state; none before its first. */
+async function readableNames(root: string): Promise<string[]> {
+	return fromPollerState(root, async (state) => {
+		try {
+			return await readdir(readableFolder(state));
+		} catch (error) {
+			if (hasCode(error, "ENOENT")) {
+				return [];
+			}
+			throw error;
+		}
+	});
+}
+
+/** `github status`: the binding and the newest comment claim's readable copy, as text for people. */
 export async function doorbellStatus(root: string): Promise<string> {
 	const binding = await readBinding(root);
 	if (!binding) {
 		return "GitHub doorbell disconnected";
 	}
-	const claims = await readdir(join(githubDir(root), "claims")).catch(() => []);
-	const latest = claims
+	const latest = (await readableNames(root))
 		.filter((name) => /^\d+\.json$/.test(name))
 		.sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)))[0];
-	const claim = latest
-		? (JSON.parse(await readFile(join(githubDir(root), "claims", latest), "utf8")) as GithubClaim)
-		: undefined;
+	const claim = latest ? await readableClaim(root, latest.slice(0, -5)) : undefined;
 	return `${binding.repo} → Herdr ${binding.coordinator}\n${claim ? `local handoff copy (unverified): ${githubSubject(claim)}, comment ${claim.id}, ${claim.receipt || "pending"}${claim.job ? `, job ${claim.job}` : ""}` : "no local handoffs yet"}`;
 }
 
 /**
- * `github disconnect`: removes the binding, then takes and releases the poll's lock, so a poll in flight ends first. The
- * lock of a poller that died is taken over; a poll that holds it past the lock's 60 s ends this in LOCK_TIMEOUT (A-018).
+ * `read` of the project's folder of the poller's state, as this account; every read of that state in this module goes
+ * through it, so each command fails on it before its first write. A state it cannot enter, as on a seat whose older
+ * setup left the state's root at 0700, fails as the seat's (GITHUB_STATE, exit 4), naming that folder and root's
+ * repair, not as a raw EACCES (T-01; R-057 Decisions 11 and 12).
+ */
+async function fromPollerState<T>(root: string, read: (state: string) => Promise<T>): Promise<T> {
+	const state = projectState(root);
+	try {
+		return await read(state);
+	} catch (error) {
+		if (hasCode(error, "EACCES")) {
+			throw environmentError(
+				"GITHUB_STATE",
+				`this account cannot read ${state}, the project's folder of the poller's state; root runs the GitHub module's setup step again (docs/seat/github-setup.sh), which makes the state's root 0710 and this folder 0750`,
+				"limen github doctor",
+			);
+		}
+		throw error;
+	}
+}
+
+/**
+ * `github disconnect`: reads the project's poll lock, then removes the binding and waits while a live poll holds that
+ * lock, so a poll in flight ends first, reading the lock only: it lives in the poller's state, where this account
+ * writes nothing (D-164). The first read comes before the binding goes, so a state this account cannot read fails with
+ * the project still bound (T-38). An abandoned lock ends the wait, and the next poll takes it over; a poll that holds
+ * it past the lock's 60 s ends this in LOCK_TIMEOUT (A-018).
  */
 export async function disconnectDoorbell(root: string): Promise<string> {
+	await fromPollerState(root, (state) => readHolder(pollLock(state)));
 	await rm(bindingPath(root), { force: true });
-	await withPollLock(root, async () => undefined);
+	await fromPollerState(root, (state) => waitWhileHeld(pollLock(state)));
 	return "GitHub doorbell disconnected; prior claims retained for inspection";
 }
 
-/** `github connect`: binds origin to this Herdr coordinator, readable by the limen-github group. */
+/**
+ * `github connect`: binds origin to this Herdr coordinator, readable by the limen-github group, which may write nothing
+ * in `.limen/github` (A-062). Root's pin of the project's repository decides what the poller polls (D-170), and it is
+ * read before the first write, so a state this account cannot read fails with nothing written: a pin that names
+ * another repository refuses, and with no pin yet the line says that the poller waits for it.
+ */
 export async function connectDoorbell(root: string): Promise<string> {
 	assertUnprivileged();
 	if (process.env.HERDR_ENV !== "1" || exception("LIMEN_COORDINATOR") !== "1" || !process.env.HERDR_PANE_ID) {
@@ -615,10 +718,17 @@ export async function connectDoorbell(root: string): Promise<string> {
 	if (group.status !== 0 || !Number.isSafeInteger(gid) || !process.getgroups?.().includes(gid)) {
 		throw new Error("connect requires membership in the provisioned limen-github group");
 	}
-	await mkdir(join(githubDir(root), "claims"), { recursive: true, mode: 0o770 });
-	for (const path of [join(root, ".limen"), githubDir(root), join(githubDir(root), "claims")]) {
+	const pin = await fromPollerState(root, readPin);
+	if (pin !== undefined && pin.toLowerCase() !== repo.toLowerCase()) {
+		throw refused(
+			"GITHUB_PIN_MISMATCH",
+			`origin names ${repo}, but root's pin for this project names ${pin}; root changes the pin with docs/seat/github-setup.sh (PINS) before this project binds another repository`,
+		);
+	}
+	await mkdir(githubDir(root), { recursive: true, mode: 0o750 });
+	for (const path of [join(root, ".limen"), githubDir(root)]) {
 		await chown(path, process.getuid?.() ?? -1, gid);
-		await chmod(path, path.endsWith("/.limen") ? 0o2750 : 0o2770);
+		await chmod(path, 0o2750);
 	}
 	await atomicWrite(
 		bindingPath(root),
@@ -629,7 +739,11 @@ export async function connectDoorbell(root: string): Promise<string> {
 	);
 	await chown(bindingPath(root), process.getuid?.() ?? -1, gid);
 	await chmod(bindingPath(root), 0o660);
-	return `connected ${repo} → Herdr ${process.env.HERDR_PANE_ID}; isolated seat poller reads this registration`;
+	const poller =
+		pin === undefined
+			? `the seat poller polls it once root pins ${repo} for this project (docs/seat/github-setup.sh, PINS)`
+			: "isolated seat poller reads this registration";
+	return `connected ${repo} → Herdr ${process.env.HERDR_PANE_ID}; ${poller}`;
 }
 
 function git(root: string, args: string[]): string {

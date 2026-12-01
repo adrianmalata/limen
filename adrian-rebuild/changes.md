@@ -5,7 +5,7 @@ R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-0
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048. -->
+R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057. -->
 
 # Changes
 
@@ -705,3 +705,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01 and M-02; on the seat, steps 5.8 and 5.9 and D-166's check that Pi works with the read-only job agent folder, `outcome.md` → Unmeasured)
 - Commit: R-048
 - Rollback: git revert $(git log --format=%H --grep='^R-048:' adrian-rebuild --)
+
+## 2026-12-01 R-057 The GitHub poller keeps its own state and authorises fork pull requests
+- What: `src/integrations/github-review.ts` (the state's paths in one module: root, project folder, private and readable claim, pin, poll lock; `originRepository` without `foreign`; the pin's reader; `POLLER_REFUSAL`); `src/integrations/github-poller.ts` (no mirror and no git in the worker tree; the readable copy 0640 in `readable/`; modes 0750/0700 set each pass, a root of 0700 or 0710; root's pin before any API call; the fork rule; `github poll` on the runner); `src/integrations/github-claims.ts` (readers of the readable copy; `GITHUB_CLAIM_REFUSED`; `GITHUB_STATE` through `fromPollerState`; `connect` 2750 with no `claims/`, `GITHUB_PIN_MISMATCH`; `disconnect` only reads the lock); `src/integrations/github-doctor.ts` (pin, modes and lock lines); `src/lock.ts` (`readHolder`, `waitWhileHeld`); `src/commands/github.ts`; `src/registry.ts`; `src/project/leftovers.ts` (the claim mirror's folder and lock); `docs/remote.md`, `docs/seat/agent-setup.md`, `docs/seat/github-setup.sh` (0710, the `PINS` input); `test/cli/github.test.ts`, `test/integrations/github-poller.test.ts`, `test/integrations/github-claims.test.ts`, `test/integrations/github-doctor.test.ts` (new), `test/lock.test.ts`, `test/project/leftovers.test.ts`, `test/registry.test.ts`, `test/s10-doorbell.test.ts`, `test/structure.test.ts`
+- Why: A-003, A-062, A-063, A-018, D-164, D-170, D-070 (1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-057.gate` → exit 0 (1713/1713); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-057.fails` → exit 0; `node --test test/cli/github.test.ts` → exit 0 (in the gate); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the doorbell itself: `## Deployment` 5.17 runs the setup with `PINS`, then `limen github doctor`'s pin, state and lock lines, `outcome.md` → Unmeasured)
+- Commit: R-057
+- Rollback: git revert $(git log --format=%H --grep='^R-057:' adrian-rebuild --) (+ on the seat, the setup's 0700 for the state root again, which the older poller requires; pin files and readable copies left in the state are ignored)

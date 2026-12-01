@@ -176,7 +176,6 @@ const OUTSIDE_RUNNER = [
 	"github connect",
 	"github deliver",
 	"github disconnect",
-	"github poll",
 	"github resolve",
 	"group advance",
 	"group close",
@@ -582,9 +581,10 @@ test("T-25: every primitive of the write exception list keeps a call in its file
 
 /** The one lock module (T-25 (1), A-018): the only file whose code names a lock file. */
 const LOCK_MODULE = "src/lock.ts";
-/** Lock file names outside the module that stay: the lock a cut feature left, which only the leftover list names. */
+/** Lock file names outside the module that stay: the locks cut features left, which only the leftover list names. */
 const LOCK_NAME_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly text: string }> = [
 	{ path: "src/project/leftovers.ts", text: ".limen/picture/tick.lock" },
+	{ path: "src/project/leftovers.ts", text: ".limen/github/poll.lock" },
 ];
 
 /** Each string or template literal of the code `text` at `path` whose text ends in `.lock`, as `<path>:<line>: <code>`. */
@@ -621,7 +621,7 @@ async function lockNameScan(repo: string): Promise<string[]> {
 
 // A-018, A-087: the copies of the lock policy drifted apart (a bare pid with no stale check, folder locks that a reused
 // pid held for ever, a takeover keyed by an inode). One module names every lock file, so the scan bans the name elsewhere.
-test("T-25: outside src/lock.ts no file of src/, hook/ or seat/ names a lock file, except the leftover of the map jobs", async () => {
+test("T-25: outside src/lock.ts no file of src/, hook/ or seat/ names a lock file, except the leftovers of cut features", async () => {
 	assert.deepEqual(await lockNameScan(root), []);
 });
 
@@ -649,6 +649,53 @@ test("the lock-name scan finds a string and template literals ending in .lock, a
 		`hook/folder.ts:2: \`\${dir}/.lock\``,
 		`seat/file.mjs:1: \`\${file}.lock\``,
 		'src/named.ts:1: "poll.lock"',
+	]);
+});
+
+/** The GitHub poller, which runs as the App's account and holds its key (A-063). */
+const POLLER = "src/integrations/github-poller.ts";
+/** The functions of node:child_process that start a program, whose first argument names it. */
+const STARTS: ReadonlySet<string> = new Set(["spawn", "spawnSync", "execFile", "execFileSync", "exec", "execSync"]);
+
+/** Each place the code `text` at `path` names `originRepository` or starts git, as `<path>:<line>: <code>`. */
+function gitUses(path: string, text: string): string[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const found: string[] = [];
+	const visit = (node: ts.Node): void => {
+		const program = ts.isCallExpression(node) && STARTS.has(calledName(node) ?? "") ? node.arguments[0] : undefined;
+		const plain = program !== undefined && (ts.isStringLiteral(program) || ts.isNoSubstitutionTemplateLiteral(program));
+		const git = plain && /^git(?:\s|$)/.test(program.text);
+		if (git || (ts.isIdentifier(node) && node.text === "originRepository")) {
+			const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+			found.push(`${path}:${line}: ${node.getText(source)}`);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+// A-063: git in a worker's tree runs the programs that tree's config names, as the account that runs it, and the poller
+// holds the App's key; so the poller learns a project's repository from root's pin (D-170) and starts no git.
+test("A-063: the GitHub poller names no originRepository and starts no git", async () => {
+	assert.deepEqual(gitUses(POLLER, await readFile(join(root, POLLER), "utf8")), []);
+});
+
+test("the git-use scan finds originRepository and a start of git, and skips other programs and the words in text", () => {
+	const code = [
+		'import { originRepository } from "./github-review.ts";',
+		"const repo = originRepository(root);",
+		'spawnSync("git", ["remote", "get-url", "origin"]);',
+		'execFileSync("git", ["status"]);',
+		'spawnSync("id", ["-u", user]);',
+		'const said = "originRepository and git";',
+		"// originRepository in a comment",
+	].join("\n");
+	assert.deepEqual(gitUses("src/poller.ts", code), [
+		"src/poller.ts:1: originRepository",
+		"src/poller.ts:2: originRepository",
+		'src/poller.ts:3: spawnSync("git", ["remote", "get-url", "origin"])',
+		'src/poller.ts:4: execFileSync("git", ["status"])',
 	]);
 });
 
@@ -708,8 +755,10 @@ const JOB_FILE_NAMES: ReadonlySet<string> = new Set([
  * no job's file.
  */
 const JOB_NAME_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly name: string; readonly reason: string }> = [
-	{ path: "src/integrations/github-doctor.ts", name: "state", reason: "the GitHub poller's state folder" },
+	{ path: "src/integrations/github-review.ts", name: "state", reason: "the GitHub poller's state folder" },
+	{ path: "src/integrations/github-review.ts", name: "repo", reason: "root's pin of a project in the poller's state" },
 	{ path: "docs/seat/github-setup.sh", name: "state", reason: "the GitHub poller's state folder" },
+	{ path: "docs/seat/github-setup.sh", name: "repo", reason: "root's pin of a project in the poller's state" },
 ];
 /** Whether `JOB_NAME_EXCEPTIONS` keeps the name `name` in the file `path`. */
 const keptJobName = (path: string, name: string) =>
@@ -801,7 +850,7 @@ test("the job-file scan finds a path literal, a template and a join that end in 
 		].join("\n"),
 		"hook/progress.ts": 'const progress = resolve(job, "progress.json");\n',
 		"docs/seat/reader.sh": '#!/bin/sh\nstate=$(cat "$job/state")\nexec node "$here/reader.ts"\n',
-		"src/integrations/github-doctor.ts": 'const state = join(dir, "state");\n',
+		"src/integrations/github-review.ts": 'const state = join(dir, "state");\n',
 		"test/outside.ts": `const state = ${below("state")};\n`,
 	};
 	for (const [path, text] of Object.entries(files)) {
@@ -1607,8 +1656,6 @@ const ERRNO_TYPED: readonly ListedLine[] = [
 		path: "src/integrations/coordinator-wake.ts",
 		text: `resolve({ ok: false, detail: \`herdr not started: \${(error as NodeJS.ErrnoException).code ?? "spawn failed"}\` });`,
 	},
-	{ path: "src/integrations/github-poller.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
-	{ path: "src/integrations/github-poller.ts", text: 'if ((error as NodeJS.ErrnoException).code !== "ENOENT") {' },
 	{ path: "src/integrations/github-review.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
 	{ path: "src/job/group-cabinet.ts", text: 'if ((error as NodeJS.ErrnoException).code !== "ENOENT") {' },
 	{

@@ -6,7 +6,9 @@
 // while it still holds that record, so a lock taken after "found dead" is never moved (D-029). A wait is bounded at
 // 60 s and ends in LOCK_TIMEOUT, class transient (T-02); a caller that holds another lock can ask for one attempt
 // instead. A folder moved under its own lock takes the lock with it, and the lock is released at its new place (R-101).
-// Only this file names a lock file: a scan in test/structure.test.ts bans the name elsewhere.
+// A caller that may not write where a lock lives reads it only: what holds it, or a wait under the same bound while a
+// live owner holds it (D-164). Only this file names a lock file: a scan in test/structure.test.ts bans the name
+// elsewhere.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { type FileHandle, mkdir, open, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -191,6 +193,46 @@ export function ownerGone(owner: LockRecord | number, observed: Observed): boole
 	const running = observed.process;
 	const otherStart = running.kind === "present" && owner.born !== undefined && running.process.born !== owner.born;
 	return otherBoot || otherStart;
+}
+
+/** What holds a lock, as `readHolder` reads it: nothing, a live owner, or one that is gone, with the owner's pid. */
+export type LockHolder =
+	| { readonly kind: "free" }
+	| { readonly kind: "live" | "abandoned"; readonly pid: number | undefined };
+
+/**
+ * What holds the lock of `guarded` now, read without taking it, writing nothing: an abandoned lock is the one the next
+ * `withLock` takes over. The pid is undefined for an older Limen's folder without its owner file.
+ */
+export async function readHolder(guarded: Guarded): Promise<LockHolder> {
+	const owned = await readLock(lockPath(guarded));
+	if (owned === undefined) {
+		return { kind: "free" };
+	}
+	const pid = owned.form === "record" ? owned.record.pid : owned.form === "pid" ? owned.pid : undefined;
+	return { kind: (await abandoned(owned)) ? "abandoned" : "live", pid };
+}
+
+/**
+ * Waits, reading only, until no live owner holds the lock of `guarded`: a free lock and an abandoned one end the
+ * wait at once, and the lock stays as it is. A live owner is waited for at most the module's bound, then
+ * LOCK_TIMEOUT. For a caller that may read the lock's folder and not write there, as `github disconnect` in the
+ * poller's state (D-164).
+ */
+export async function waitWhileHeld(guarded: Guarded, options: Pick<LockOptions, "pause"> = {}): Promise<void> {
+	const path = lockPath(guarded);
+	const bound = waitBound();
+	const deadline = Date.now() + bound;
+	for (let owned = await readLock(path); owned !== undefined; owned = await readLock(path)) {
+		if (await abandoned(owned)) {
+			return;
+		}
+		if (Date.now() >= deadline) {
+			throw timedOut(path, owned, bound);
+		}
+		await options.pause?.("busy", path);
+		await delay(CHECK_MS);
+	}
 }
 
 /** `withLock` on the lock file `path`: a lock of a caller, or a claim of a takeover. */

@@ -2,10 +2,11 @@
 // and fetches both commits with no ref and no FETCH_HEAD, a stale handoff gate is taken over only under the jobs lock,
 // after a read there finds what validate found, and a review's branch that fails after the job record ends that job.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { checkedClaimJob, fetchPinnedReview, startCheckedClaim } from "../../src/integrations/github-claims.ts";
 import { jobFolders, readRecord } from "../../src/job/record.ts";
@@ -63,16 +64,24 @@ const REPO = "acme/widget";
 const QUIET: CommandText = { line: () => {}, diagnostic: () => {} };
 const ROUTE = { engine: "pi", provider: "p", model: "m", thinking: "high" };
 
+/** The root of the poller's state beside the plant `p`'s root. */
+const stateOf = (p: Plant) => join(p.parent, "poller");
+
+/** The poller's readable copy of claim 104 of the plant `p`, in its project's folder of the poller's state (D-164). */
+const copyOf = (p: Plant) =>
+	join(stateOf(p), createHash("sha256").update(p.root).digest("hex"), "readable", "104.json");
+
 /**
- * A plant bound to `REPO` with claim 104, whose coordinator, `coord:p1`, is this test process: the environment of the
- * Herdr pane, and stubs of `id` and `sudo` for an account outside the sudo group. With `pr`, claim 104 is the comment
- * claim of that pull request, whose base and head a local remote serves in GitHub's place (`pullRequestOrigin`).
+ * A plant bound to `REPO` with the poller's readable copy of claim 104, whose coordinator, `coord:p1`, is this test
+ * process: the environment of the Herdr pane, and stubs of `id` and `sudo` for an account outside the sudo group. With
+ * `pr`, claim 104 is the comment claim of that pull request, whose base and head a local remote serves in GitHub's
+ * place (`pullRequestOrigin`).
  */
 async function claimPlant(t: TestContext, pr?: number): Promise<Plant> {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
-	await mkdir(join(p.root, ".limen/github/claims"), { recursive: true });
+	await mkdir(join(p.root, ".limen/github"), { recursive: true });
 	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
 	const origin = pr === undefined ? undefined : await pullRequestOrigin(p, pr);
@@ -80,11 +89,13 @@ async function claimPlant(t: TestContext, pr?: number): Promise<Plant> {
 	const claim = origin
 		? { repo: REPO, id: 104, pr, base: origin.base, baseRef: "main", head: origin.head, actor: "octocat", url }
 		: { repo: REPO, id: 104 };
-	await writeFile(join(p.root, ".limen/github/claims/104.json"), JSON.stringify(claim));
+	await mkdir(dirname(copyOf(p)), { recursive: true });
+	await writeFile(copyOf(p), JSON.stringify(claim));
 	await writeFile(join(p.bin, "id"), "#!/bin/sh\necho staff\n", { mode: 0o755 });
 	await writeFile(join(p.bin, "sudo"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
 	const coordinator = { HERDR_ENV: "1", LIMEN_COORDINATOR: "1", HERDR_PANE_ID: "coord:p1" };
-	withEnvironment(t, { ...p.env, ...(origin ? { PATH: origin.path } : {}), ...coordinator });
+	const seat = { LIMEN_GITHUB_STATE_DIR: stateOf(p) };
+	withEnvironment(t, { ...p.env, ...(origin ? { PATH: origin.path } : {}), ...coordinator, ...seat });
 	return p;
 }
 
@@ -113,14 +124,14 @@ test("STATE_CHANGED: github work whose stale gate gets a job record of the claim
 	assert.deepEqual(snapshot(p.root), changed);
 });
 
-// The apply reads the claim's copy again under the jobs lock, as validate read it: a copy that names a job by then
-// (the poller saw the job's record) makes the gate no stale gate, so the rerun writes nothing (T-38 (2)).
+// The apply reads the claim's readable copy again under the jobs lock, as validate read it: a copy that names a job by
+// then (the poller saw the job's record) makes the gate no stale gate, so the rerun writes nothing (T-38 (2)).
 test("STATE_CHANGED: github work whose stale gate's claim copy names a job between validate and apply exits 3 and takes nothing over", async (t) => {
 	const p = await claimPlant(t);
 	await mkdir(gateOf(p), { recursive: true });
 	const checked = await checkedClaimJob("work", p.root, "104", { model: ROUTE, task: "Fix" }, QUIET, AGAIN(p));
 	const copy = { repo: REPO, id: 104, job: "2026-11-20-pr-104-task-1a2b3c4d", receipt: "done" };
-	await writeFile(join(p.root, ".limen/github/claims/104.json"), JSON.stringify(copy));
+	await writeFile(copyOf(p), JSON.stringify(copy));
 	const changed = snapshot(p.root);
 	await assert.rejects(startCheckedClaim(checked, QUIET), {
 		class: "transient",

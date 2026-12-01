@@ -31,10 +31,14 @@ export async function githubStatusCommand(_values: Parsed, cwd: string): Promise
 export async function githubDoctorCommand(_values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
 	await githubDoctor(repoRoot(cwd), out);
 }
-/** `limen github poll`: one polling pass as the isolated App user. */
-export async function githubPollCommand(_values: Parsed, _cwd: string, out: CommandText): Promise<undefined> {
+/** `limen github poll`: one polling pass as the isolated App user, through the runner of T-38 (D-070). */
+export const githubPollCommand = operationHandler(async function githubPollCommand(
+	_values: Parsed,
+	_cwd: string,
+	out: CommandText,
+): Promise<undefined> {
 	await pollGithub(out);
-}
+});
 /** `limen github ensure [<registered-root>]`: the registered coordinator is live and interactive. */
 export async function githubEnsureCommand(values: Parsed, cwd: string): Promise<Success> {
 	return { next: null, text: await ensureRegisteredCoordinator(values.get("root"), cwd) };

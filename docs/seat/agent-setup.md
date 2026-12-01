@@ -232,14 +232,18 @@ The seat is ready after this phase. **HUMAN:** decide whether this project uses 
 
 ## 12 · Doorbell install and connect
 
-- root$ (a root-owned installer checkout at the same revision, then the installer)
+- root$ (a root-owned installer checkout at the same revision, then the installer). `PINS` is root's pin of the
+  project's repository in the poller's state: the poller polls `PROJECT_DIR` only while its binding names
+  `PROJECT_REPO` (D-170). A seat with more projects that use the GitHub module lists each, one
+  `<project root> <owner/repo>` per line.
 ```sh
 test -d /root/limen-deploy/.git || git clone $LIMEN_REPO /root/limen-deploy
 git -C /root/limen-deploy fetch origin $LIMEN_REV && git -C /root/limen-deploy checkout --detach $LIMEN_REV
 WORKER=$WORKER APP_ID=$APP_ID PEM_SOURCE=$PEM_SOURCE LIMEN_REPO=$LIMEN_REPO LIMEN_REV=$LIMEN_REV \
-  NODE_SOURCE=/root/install/node HERDR_SOURCE=/root/install/herdr /root/limen-deploy/docs/seat/github-setup.sh
+  NODE_SOURCE=/root/install/node HERDR_SOURCE=/root/install/herdr PINS="$PROJECT_DIR $PROJECT_REPO" \
+  /root/limen-deploy/docs/seat/github-setup.sh
 ```
-- **Check:** it exits 0 and prints a line that starts `Setup installed`; root$ `systemctl is-enabled limen-github.timer` prints `disabled` (setup runs `systemctl disable --now limen-github.timer`, so a reboot cannot start polling before phase 13 enables it); worker$ `test ! -r /etc/limen-github/app.pem` exits 0. **STOP** if not, and show the script's message.
+- **Check:** it exits 0 and prints a line that starts `Setup installed`; root$ `cat /var/lib/limen-github/state/$(printf '%s' $PROJECT_DIR | sha256sum | cut -d' ' -f1)/repo` prints `PROJECT_REPO`; root$ `systemctl is-enabled limen-github.timer` prints `disabled` (setup runs `systemctl disable --now limen-github.timer`, so a reboot cannot start polling before phase 13 enables it); worker$ `test ! -r /etc/limen-github/app.pem` exits 0. **STOP** if not, and show the script's message.
 - **Check:** worker$ `cd $PROJECT_DIR && limen status` prints `Running (0):` with `  none` under it. **STOP** if it lists a job: wait until the jobs finish.
 - The installer added `WORKER` to the `limen-github` group. A process that started before that keeps its old groups. This includes the Herdr server and the user manager that linger keeps alive, which also runs the systemd user scope of every job.
 - worker$ `herdr server stop`. This closes every pane; each job runs in its own user scope, outside Herdr, so a job keeps running.

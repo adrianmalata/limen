@@ -87,6 +87,9 @@ export const LEFTOVERS: readonly Leftover[] = [
 	...ROLE_COPIES.map((role) => ({ path: `.agents/limen/${role}.md`, feature: ROLE_TEXTS })),
 	// The project reminders: only the task note's prompts, steers and check read them, and A-044 cut all three.
 	{ path: ".agents/limen/reminders.md", feature: "the task note (R-042)" },
+	// The poller's copies of its claims and its poll lock, which it now keeps in its own state only (A-062, D-164).
+	{ path: ".limen/github/claims", feature: "the claim mirror (R-057)" },
+	{ path: ".limen/github/poll.lock", feature: "the claim mirror (R-057)" },
 ];
 
 /**

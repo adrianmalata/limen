@@ -4,6 +4,9 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
 # Root-only, repeatable seat installation. No PEM bytes are printed or staged in a worker home.
 # Required: WORKER, APP_ID, PEM_SOURCE, LIMEN_REPO, LIMEN_REV, NODE_SOURCE, HERDR_SOURCE.
+# Optional: PINS, one "<project root> <owner/repo>" per line: root's pin of each project's GitHub repository in the
+# poller's state (D-170). The poller polls a project only while its binding names its pinned repository; a rerun
+# without PINS keeps the pins it wrote before.
 [[ $(id -u) == 0 ]] || { echo 'run as root' >&2; exit 1; }
 : "${WORKER:?set the existing coordinator Unix user}"
 : "${APP_ID:?set the numeric GitHub App ID}"
@@ -78,7 +81,8 @@ chmod -R go-w /opt/limen
 [[ $(stat -c %u /opt/limen/bin/limen) == 0 ]] || exit 1
 ln -sfnT /opt/limen/bin/limen /usr/local/bin/limen
 install -d -o root -g limen-github -m 0750 /etc/limen-github
-install -d -o limen-github -g limen-github -m 0700 /var/lib/limen-github/state
+# 0710: the limen-github group traverses to its project's folder of the state and lists no project (D-164).
+install -d -o limen-github -g limen-github -m 0710 /var/lib/limen-github /var/lib/limen-github/state
 if [[ ! -f $PEM_SOURCE || -L $PEM_SOURCE ]] || ! root_path "$PEM_SOURCE"; then
   echo 'PEM source and every parent must be root-owned, not writable by workers' >&2
   exit 1
@@ -98,6 +102,19 @@ while IFS= read -r project; do
     parent=$(dirname "$parent")
   done
 done < "$registry"
+# Root's pins: the project's folder of the poller's state, named by the SHA-256 of its root as the poller names it,
+# 0750 for the group, holds the pin as a root-owned file the group reads and nobody but root writes.
+while read -r project repo; do
+  [[ -z ${project:-} ]] && continue
+  grep -Fxq -- "$project" "$registry" || { echo "PINS names a project that $registry does not list: $project" >&2; exit 1; }
+  [[ ${repo:-} =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || { echo "PINS needs <owner/repo> for $project" >&2; exit 1; }
+  folder="/var/lib/limen-github/state/$(printf '%s' "$project" | sha256sum | cut -d' ' -f1)"
+  install -d -o limen-github -g limen-github -m 0750 "$folder"
+  pin=$(mktemp)
+  printf '%s\n' "$repo" > "$pin"
+  install -o root -g limen-github -m 0640 "$pin" "$folder/repo"
+  rm -f "$pin"
+done <<< "${PINS:-}"
 install -o root -g root -m 0600 /dev/null /etc/limen-github/poller.env
 {
   printf 'LIMEN_GITHUB_APP_ID=%s\n' "$APP_ID"
@@ -117,4 +134,4 @@ install -o root -g root -m 0644 "$(dirname "$0")/limen-github.timer" /etc/system
 systemctl daemon-reload
 runuser -u limen-github -- test -r /etc/limen-github/app.pem
 # Do not start a polling pass here: connect/doctor and binary ownership must be checked first.
-echo 'Setup installed with timer disabled and stopped. Re-login as worker, switch the github module on in the project'"'"'s .agents/limen/limits.json ("modules": {"github": true}), run limen github doctor; repair every finding except the disabled timer, then enable the timer and rerun doctor.'
+echo 'Setup installed with timer disabled and stopped. Re-login as worker, switch the github module on in the project'"'"'s .agents/limen/limits.json ("modules": {"github": true}), run limen github doctor; repair every finding except the disabled timer (a missing pin: rerun this setup with PINS), then enable the timer and rerun doctor.'
