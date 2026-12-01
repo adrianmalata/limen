@@ -315,7 +315,11 @@ projektu), R-135 (`land-owner`) i nowego R-136 (słowo „publish” tylko dla k
 przez sesję pod D-183; Adrian kwestionuje kryterium D-183, propozycja testu przewidywalności czeka na jego odpowiedź; `ticket.md` R-058
 (wskaźnik dzwonka zamiast tekstu GitHuba, `limen github show`, skan sekretów przed komentarzem) i R-122 (nieudany
 przebieg Actions na opublikowanym `main` dzwoni i budzi koordynatora) gotowe; D-185: R-133 dzielony na prompty (R-133)
-i ustawienia (nowy R-137) z kopii opublikowanej, oba `ready`; każdy ticket etapu 5 jest `ready` albo `done`. -->
+i ustawienia (nowy R-137) z kopii opublikowanej, oba `ready`; każdy ticket etapu 5 jest `ready` albo `done`. D-186:
+pytanie trafia do Adriana tylko, gdy odpowiedź zależy od tego, co wie lub ceni tylko on, a źródła tego nie ustalają
+(próba); D-187: hook decyzji wymaga linii `Only Adrian:` / `Zależy od Ciebie:`; wpis `Stop` dodany przez Adriana.
+R-126 zrobiony w dzień (instalacja dzwonka w TypeScript, dwie rundy recenzji). Przekazanie do `limen-rebuild-63`
+przy 40 %. -->
 
 
 
@@ -9039,3 +9043,31 @@ stopped claude 2838788 (claude --remote-control Limen rebuild 61 …)` and exite
   at 03:30; its queue by protocol step 1: R-126, R-127, R-128, R-049, R-054, R-129, then R-050, R-125, R-130, R-131,
   R-132, R-053, R-051, R-052, R-055, R-058, R-060, R-133, R-134, R-135, R-136, R-137, R-122 as their dependencies
   end.
+
+Handover of 2026-12-01 (D-047, D-167, at 40 % context, after the commit of R-126 (`8d3c8c9`), with the tree clean and
+pushed, no subagent and no night running; five-hour window 9 %, weekly 32 %): `limen-rebuild-62` starts
+`limen-rebuild-63` with `node adrian-rebuild/tools/handover.mjs start 63` and ends its turn. Adrian is at the
+terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-186: a question reaches Adrian only when its answer turns on what only he knows or values and no source settles
+   it; every other point the session settles after weighing pros and cons, records as "settled by the session under
+   D-183", and lists in one line each in its next message. The `Stop` hook now runs: a message with a line that starts
+   `Pełna odpowiedź:` needs D-163's Polish form for each question.
+2. First, D-187's `Tools:` commit: `adrian-rebuild/tools/decision-guard.mjs` requires a non-empty `Only Adrian:` line
+   in each new `questions.md` entry and a non-empty `Zależy od Ciebie:` line in each question of a message to Adrian,
+   with cases in `adrian-rebuild/tools/test-decision-guard.mjs` (`node --test adrian-rebuild/tools/test-decision-guard.mjs`)
+   and the guard's Polish summary updated.
+3. Stage 5: every ticket is `ready` or `done`. By protocol step 1 the lowest `ready` IDs whose dependencies are `done`
+   now: R-127, R-128, R-054, R-129, R-136; then R-049, R-050, R-125, R-130, R-131, R-132, R-053, R-051, R-052, R-055,
+   R-058, R-060, R-133, R-134, R-135, R-137, R-122 as their dependencies end. By day as R-126 went (gate and
+   `fails-before` in the background), or in the night.
+4. The night by D-173: at the latest at 03:30, with that queue, by D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); from then on it changes nothing in the repository until the runner's end wakes it
+   (D-102 (1), (3)). Adrian may start it earlier.
+5. The gate took 414–474 s today against the session's 600 s tool limit (D-176): run it as a background task.
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-64`.
