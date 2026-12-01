@@ -281,7 +281,8 @@ spowolnionej maszynie (żaden test nie padł), więc `blocked` z pytaniem Q-131,
 Rano (`limen-rebuild-58`): D-176 (Q-131: bramka ponownie na spokojnej maszynie, 1804/1804; cztery domyślne decyzje
 nocy potwierdzone); R-056 zrobiony (recenzja PASS w dwóch rundach z poprawkami F1–F3: wspólny odczyt konta z passwd,
 NAT64, błąd serwera proxy bez zatrzymania); piąty ticket pomiaru D-169 zamknięty; D-177: recenzent i inwentarze
-zostają na effort high (połowa kosztu przebiegu przy tej samej liczbie rund). -->
+zostają na effort high (połowa kosztu przebiegu przy tej samej liczbie rund); hook formy pytania D-163 w commicie
+Tools (wpis Stop dodaje Adrian); przekazanie do `limen-rebuild-59` przy 40 % kontekstu. -->
 
 
 
@@ -8411,3 +8412,25 @@ Q-131 with its change in the working tree.
   pointers with their folder, an internal error of the `Stop` branch warns instead of blocking); round 2 PASS with five
   notes, one fixed by the main session in `outcome.md` (D-053 (2)). The `Stop` entry for `.claude/settings.local.json`
   goes to Adrian, who adds it (D-163); until then only the `PreToolUse` form check runs.
+- D-163's `Tools:` commit is `04c6ac4`, pushed.
+
+Handover of 2026-12-01 (D-047, D-167, at 40 % context, after the commit `04c6ac4`, with the tree clean and pushed, no
+subagent and no night running; five-hour window 85 %, weekly 23 %): `limen-rebuild-58` starts `limen-rebuild-59` with
+`node adrian-rebuild/tools/handover.mjs start 59` and ends its turn. Adrian is at the terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only,
+   every decision in D-163's form; once Adrian has added the `Stop` entry, each question ends with a line that starts
+   with `Pełna odpowiedź:`, each option has its `Zalety:` and `Wady:` lines, and one line holds the recommendation word
+   with "po zważeniu zalet i wad" (`evidence/decision-form/ticket.md`). The first such message after the entry is
+   `evidence/decision-form/outcome.md` → Open point 2's live check: note whether a block reached the session and whether
+   the `systemMessage` reached Adrian.
+2. Stage 5 has no `ready` ticket; `planned`: R-049, R-050, R-054, R-055 (L), R-051, R-052, R-053, R-058, R-060, R-122,
+   R-125, R-126 (M). By day, for the next night (Adrian, 2026-12-01: the weekly limit leaves room; about four M tickets
+   fill a night until 08:30): R-049's inventory (L, effort `high`, D-177) and `ticket.md`; R-125's `ticket.md` with its
+   question (the status line's cost part, priced today with pi-ai's list at run time while Limen loads no Pi package,
+   D-174); R-126's `ticket.md` with its question (what replaces `poller.env` and the six `LIMEN_GITHUB_*` exceptions,
+   D-174; its notes in `## Tickets`, R-057's umask note among them). Search the four sources before each question.
+3. The gate takes 426–435 s against the session's 600 s tool limit (D-176); a night on a busy machine may cut it again.
+   A second cut is Q-131's option 3 (the gate as a background task), a question for Adrian, not a default.
+4. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-60`.
