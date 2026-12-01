@@ -282,7 +282,13 @@ Rano (`limen-rebuild-58`): D-176 (Q-131: bramka ponownie na spokojnej maszynie, 
 nocy potwierdzone); R-056 zrobiony (recenzja PASS w dwóch rundach z poprawkami F1–F3: wspólny odczyt konta z passwd,
 NAT64, błąd serwera proxy bez zatrzymania); piąty ticket pomiaru D-169 zamknięty; D-177: recenzent i inwentarze
 zostają na effort high (połowa kosztu przebiegu przy tej samej liczbie rund); hook formy pytania D-163 w commicie
-Tools (wpis Stop dodaje Adrian); przekazanie do `limen-rebuild-59` przy 40 % kontekstu. -->
+Tools (wpis Stop dodaje Adrian); przekazanie do `limen-rebuild-59` przy 40 % kontekstu.
+`limen-rebuild-59`: inwentarz R-049 (17 otwartych punktów) i pytania Q-132–Q-137; D-178: R-049 dzielony na R-127
+(ścieżki instalacji roota), R-049 (instalacja przez `seat/engine.ts`, odmowa innej wersji Pi i bridge'a) i R-128
+(rozszerzenia i `PATH` sweepa tylko z folderów roota); stub projektu wycina R-050; Claude Code bez przypiętej wersji
+i bez odmowy (najnowszy przy każdym uruchomieniu narzędzia); status line bez kosztu, za to nowy R-129: Limen zna koszt
+każdego przebiegu z katalogu Pi; drugi wiersz footera ze statusami rozszerzeń. -->
+
 
 
 
@@ -2087,6 +2093,37 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   review passed (nothing deployed yet). Rejected: (2) five more tickets with L ones (R-049, R-050) before a rule; (3)
   back to `xhigh` (twice the cost a run with no measured gain). The implementer stays at `xhigh` ($7.6 a run), not part
   of this decision. Check: `## Agents` → protocol steps 2 and 5.
+- 2026-12-01 D-178 (Adrian, at about 10:20: "Reszta decyzji zgodnie z rekomendacjami", with his own answers to Q-135
+  and Q-136; Q-132–Q-137 from `evidence/inventories/R-049.md` and R-125's questions; amends D-017 and D-174's R-125):
+  (1) Q-132 option 1: R-049 is split into three M tickets of stage 5, each `delegated` and `night`: R-127 "Jobs run Pi
+  and the bridge from root's install paths, not from `PATH`" (the inventory's change 3; it declares the install paths
+  in one module; deps R-048); R-049 "Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or
+  bridge version" (changes 1, 2, 4 and 8; deps R-127); R-128 "Selected extensions and the sweep's `PATH` come only
+  from root-owned folders" (changes 6 and 7; deps R-048); R-050 depends on R-049 and R-127. (2) Q-133 option 1: R-050
+  cuts the project stub: its start script loads the coordinator's hooks from `/opt/limen` by absolute path, `limen
+  init` stops copying the stub, R-050's migration lists each project's `.pi/extensions/limen.ts` as a leftover, and
+  the `LIMEN_PACKAGE` exception ends in R-050; R-049 does not touch the stub, and A-025's part 5 is met by the cut;
+  R-125 depends on R-050 and adds its hook to `hookSet`. (3) Q-134 option 1: one root seat tool, `seat/engine.ts
+  install`, installs into `/opt/limen-engine` by npm, each package's integrity checked against a hash declared in
+  code; the first install keeps npm's lockfile there (root's), and each next run uses `npm ci` from it. (4) Q-135, Adrian:
+  "wersje Claude Code podnoszone są praktycznie codziennie, więc wolałbym nie blokować nic ze względu na podniesioną
+  wersję. Jeśli jakiś mechanizm się zepsuje z powodu podniesionej wersji, to będziemy wtedy reagować i naprawiać":
+  Claude Code has no declared version and no version refusal; it stays root-owned (D-017's boundary is the file's
+  owner) and the seat tool installs its latest version each time root runs it; a breakage after an update is a fix
+  ticket, not a block. D-017's pinned version, its exit 4 for Claude Code and its "after the contracts pass" for
+  Claude Code are withdrawn; Pi and the bridge keep T-32 (3)'s declared versions and refusal. The main session's
+  readings, not decisions: no timer updates Claude Code (root runs the tool when it wants a newer one: step 5.3, then
+  at will); each job's record keeps the Claude Code version it ran, so a breakage can be traced to an update (R-049).
+  (5) Q-136, Adrian: "ja nie muszę widzieć kosztów w statusline, ale chcę, żeby limen znał koszty, żeby było się do
+  czego odnieść przy ewaluacji, optymalizacji": the status line drops "Koszt" (R-125); a new ticket R-129 (stage 5, M,
+  `delegated`, `night`; deps R-098) gives Limen the API-equivalent cost of each job and coordinator run in `limen
+  stats`, priced from Pi's catalog through the extension API (`modelRegistry`: T-32 (1) and D-174, no Pi package and
+  no price table kept by hand, Q-136 option 2's cons); its design is written in its `ticket.md`. (6) Q-137 option 1:
+  the status line keeps today's line first and adds a second line with the extension statuses when any is set.
+  Rejected: Q-132 (2) two tickets, (3) one L ticket; Q-133 (2) a refusal in the stub, (3) a stub pinned to
+  `/opt/limen`; Q-134 (2) a tracked lockfile, (3) Claude Code's native installer; Q-135 (1) 2.1.333 pinned, (2) the
+  seat's version pinned; Q-136 (1) "Koszt" kept on the line, (2) a price table in Limen; Q-137 (2) statuses hidden.
+  Check: `## Tickets` rows R-049, R-050, R-125, R-127, R-128 and R-129; `## System requirements`, the row Claude Code.
 
 ### Gate 2 §2, copied
 
@@ -2253,7 +2290,7 @@ check it, and a missing tool or another version exits with code 4 naming both ve
 | tar, ps and the other tools R-020 finds in use | present | R-020 | the seat |
 | Pi (`@earendil-works/pi-coding-agent`) | 1.5.1 | R-020; another version refused at coordinator start and spawn by R-049 | root, seat script (5.3) |
 | Claude bridge (`@vanillagreen/pi-claude-bridge`) | 5.0.3 | R-020; R-049 | root, seat script (5.3) |
-| Claude Code | the version Adrian pins at installation (5.3), recorded here then; updated only by the seat script after the contracts pass | R-049 (D-017); the bridge gets its path (R-048) | root, in a root directory (5.3); the agents' copy removed (5.20) |
+| Claude Code | no declared version (D-178 (4)): the latest at each run of the seat tool; each job's record keeps the version it ran | R-049 (D-017, D-178): present and root's; the bridge gets its path (R-048) | root, in a root directory by the seat tool (5.3); the agents' copy removed (5.20) |
 | systemd user instance with lingering | scopes and timers work (`systemd-run --user --scope true`); `systemd-analyze` present, which verifies the sweep's units at `--install` (R-032 F9) | R-026, R-032 | root enables lingering (3.1) |
 | Herdr | 0.9.3 on the seat | R-020 (T-12: tools found in use) | the seat |
 | setfacl, systemd-analyze, systemctl (system manager) | present for root: the alerts' install grants ACLs, verifies and enables system units | R-033 (`SEAT_TOOLS` in `seat/alerts.ts`) | the seat (Ubuntu's `acl` and `systemd`) |
@@ -2328,7 +2365,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 24: 7 / 13 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
+| 5 | a0.5.0 | 27: 7 / 17 / 3 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2403,7 +2440,8 @@ Pi's message declared once), R-117 (the reference tests regenerate their files),
 refused send) and R-119 (the prune moves a recorded worktree Git cannot read); from the seat steps of a0.4.0, R-121
 (the coordinator's Bash calls end after 120 s, D-153) and R-122 (a failed check run on the published `main` wakes the
 coordinator, D-154); from R-119's Open point 1, R-123 (the prune of a workspace reads every repository's unregistered
-folders, D-162).
+folders, D-162); from the splits of R-059 and R-049, R-125–R-128 (D-174, D-178); and R-129 (Limen knows each run's
+API-equivalent cost, D-178 (5)).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2540,8 +2578,8 @@ Columns:
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
-| R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
-| R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
+| R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | planned |
+| R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, A-025, §2, D-017, D-178 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | planned |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16 | R-039, R-050 | M | delegated | night | — | pi | 5.12 | planned |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028 | R-050 | M | delegated | night | yes | pi | 5.14 | planned |
@@ -2555,8 +2593,11 @@ Columns:
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
-| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174 | R-059 | M | delegated | night | yes | pi | 5.5, 5.18 | planned |
+| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | planned |
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | planned |
+| R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | planned |
+| R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | planned |
+| R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | planned |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -2929,11 +2970,23 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   get 0640 only through the mode given to `open`, so a umask stricter than 0022 in the poller's unit would make them
   0600 and the coordinator's reads fail with `GITHUB_STATE`; R-126, which writes the doorbell's units in TypeScript,
   sets `UMask=0027` in the poller's unit or has the poller set those files' modes, with a test.
-- R-049 (D-107; R-034 `outcome.md` → Open point 5 and `ticket.md` → Decision 2): the sweep unit's `PATH` is the
-  installing process's own; a declared `PATH` is R-049's (T-12).
+- R-128 (D-107, D-178; R-034 `outcome.md` → Open point 5 and `ticket.md` → Decision 2): the sweep unit's `PATH` is
+  the installing process's own; a declared `PATH` is R-128's (T-12). The declared `PATH` names root-owned folders
+  only, so a project toolchain kept in the agents' home is not on a resumed job's `PATH`; step 5.6 checks that the
+  projects' toolchains resolve to root-owned paths (R-049 inventory open point 10).
 - R-049 (R-048 `review.md` → Round 1, note 2): R-048's check of the job agent folder reads the folder and its
   `claude-bridge.json`, not the folders above it, so a writable `/opt/limen-engine` would let the agents' account swap
   the folder; R-049, which makes that tree, makes its folders root's and writable by no one else and checks them.
+- R-050 (D-178 (2)): it cuts the project stub (`templates/limen-extension.ts`, the copy `limen init` makes, the
+  projects' copies as leftovers) and ends the `LIMEN_PACKAGE` exception, whose `until` R-049 renames to R-050.
+- R-050 (R-049 inventory open point 14): the coordinator's explicit extension list decides on Herdr's
+  `herdr-agent-state.ts`, which `herdr integration install pi` writes into the agents' `~/.pi/agent/extensions/`.
+- R-050 (R-049 inventory open point 15): the coordinator's own Pi agent folder (`~/.pi/agent`: settings,
+  `SYSTEM.md`, `APPEND_SYSTEM.md`, `trust.json`) stays the agents' account's, while jobs got a root folder (D-166);
+  R-050's inventory checks whether a file there that the account writes reaches the prompt of each next coordinator, a
+  possible new finding (A-025's scenario for prompts).
+- R-125 (D-178 (5), (6)): the line has no "Koszt" part; a second line shows the extension statuses (the wake hook's
+  `limen`) when any is set, as Pi's default footer does.
 - R-051 (D-107; R-034 `outcome.md` → Open point 7): an owed completion wake released after the quota resume names a
   resume time already past; the wake's header from records names the resume that ran.
 - R-073 (D-107; R-035 `outcome.md` → Open point 4): `limen seat queue` shows no thresholds and `limen show` no
@@ -3378,21 +3431,22 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.2** Where a project has the ruleset of 3.11 (none of `synchronizer` and `ledger`, D-110), extend it: push only
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
-- **5.3** Root-owned installs by the seat script: Pi 1.5.1, bridge 5.0.3 and Claude Code in a pinned version in a root
-  directory (D-017; note the version in `## System requirements`), with Pi's install path confirmed, and the
-  coordinator start script (item 3; R-049, R-050).
+- **5.3** Root-owned installs by the seat tool `seat/engine.ts install` (D-178 (3)): Pi 1.5.1, bridge 5.0.3 and the
+  latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`, with Pi's install path confirmed, and
+  the coordinator start script (item 3; R-049, R-050).
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`; a second start for
   the same project refuses and names the PID (item 4; R-050).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
   extra Limen checkout in the agents' home (item 6; R-049, R-125).
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
-  R-049). Since 1.0 the agents' `limen` link already points at `/opt/limen/bin/limen` (D-051); what remains is that
-  the link and `node` are root-owned.
+  R-050, R-128). Since 1.0 the agents' `limen` link already points at `/opt/limen/bin/limen` (D-051); what remains is
+  that the link and `node` are root-owned. Each project's toolchain (synchronizer's `npm`, ledger's `java` and `mvn`)
+  resolves to a root-owned path within the sweep unit's declared `PATH` (R-128).
 - **5.7** The agents' account is not in `adm` or `systemd-journal` (item 8).
 - **5.8** A job in isolated mode quotes the first rule of the "Real data" section of `CLAUDE.md`, and the per-query log
   shows the file loaded; a job quotes the project's `AGENTS.md` if one exists (item 12; E-7, E-15, D-005; R-048).
 - **5.9** The per-query log shows the Claude Code binary the launcher pins, and its version (item 12; E-1, E-15; R-048).
-- **5.10** The jiti cache path, Node's compile cache and the `-e` module resolution of a job (item 12; E-4; R-049).
+- **5.10** The jiti cache path, Node's compile cache and the `-e` module resolution of a job (item 12; E-4; R-127).
 - **5.11** Reboot test: Herdr restores the coordinator pane, and the start script registers it again (item 13; R-050).
   A job that ended while no coordinator ran: the restarted coordinator's session holds the context message first and
   the job's wake after it, not the message as a steer (R-039 `outcome.md` → Open point 1; D-156).
@@ -3419,7 +3473,8 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   request per 2 minutes, the endpoint's limit per account (A-047; R-059 the poller, R-125 the status line). After
   `limen seat sweep --install` on the agents' account, `limen seat sweep --status` names `limen-usage.timer` active,
   `~/.limen/usage.json`'s `readAt` advances every 2 minutes, and the field names of one real answer of the endpoint
-  match R-059's fixture (no values are recorded).
+  match R-059's fixture (no values are recorded). After a coordinator turn, `limen stats` shows that turn's
+  API-equivalent cost above zero, so Pi's catalog answered for the model in a bridge session (R-129, D-178 (5)).
 - **5.19** In a coordinator and in a job, `crontab -e` is refused; a timer Adrian creates by hand on the agents' account
   appears in the next sweep report and stays untouched (R-060).
 - **5.20** After the migration: the coordinator and a job run the root-owned Claude Code (5.9), both environments
@@ -8434,3 +8489,31 @@ subagent and no night running; five-hour window 85 %, weekly 23 %): `limen-rebui
    A second cut is Q-131's option 3 (the gate as a background task), a question for Adrian, not a default.
 4. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-60`.
+
+`limen-rebuild-59` (2026-12-01, from about 09:40, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-58` and `handover:
+stopped claude 1630065 (claude --remote-control Limen rebuild 58 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`42b9f97`, the tree clean. Adrian has not yet added the `Stop` entry of D-163 (only the `PreToolUse` guard runs).
+- R-049's read-only inventory at `42b9f97` (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs
+  compare` against a snapshot taken before it named only its file): `evidence/inventories/R-049.md`, 17 open points,
+  eight code changes in seven areas.
+- R-125's and R-126's facts gathered by the main session (both M, D-161 (b)). R-126's open design point (what replaces
+  `poller.env` and the six `LIMEN_GITHUB_*` exceptions) is settled by T-03 with D-052 (3)'s precedent: the App id and
+  the agents' uid go into a root-owned seat file, the fixed paths become code constants with test knobs; no question.
+- Q-132–Q-137 in `.night/questions.md` (D-163's form; the guard refused the first push until the four sources were
+  read again after the entries were written), put to Adrian in one message with a push. Adrian (about 10:20): Q-135
+  and Q-136 in his own words, the rest "zgodnie z rekomendacjami" → D-178: R-049 split into R-127, R-049 and R-128
+  (all M); R-050 cuts the project stub; one root seat tool installs by npm with a lockfile kept on the seat; Claude Code
+  has no declared version and no refusal (the latest at each run of the tool); the status line drops "Koszt" and gets
+  a second line for extension statuses; a new R-129 gives Limen each run's API-equivalent cost from Pi's catalog.
+  Recorded in `## Decisions`, `## System requirements` (the row Claude Code), `## Stages` (stage 5: 27 tickets,
+  7 / 17 / 3; its text names R-125–R-129), `## Tickets` (rows R-049, R-050, R-125, R-127, R-128, R-129; notes for
+  R-050, R-125, R-128) and steps 5.3, 5.6, 5.10 and 5.18.
+- The main session's readings of the inventory's other open points, for the `ticket.md` files: OP 9, a selected
+  extension outside root-owned folders is refused with a code, not dropped (T-01 over A-025's "ignored"); OP 10, the
+  sweep's declared `PATH` holds root-owned folders only (R-128's note); OP 11, Limen and Pi run on root's Node (step
+  5.6); OP 14 and 15 go to R-050's notes (OP 15 a possible new finding for R-050's inventory).
+- Next by day, for tonight's queue (about four M tickets until 08:30): `ticket.md` of R-126, R-127, R-128 and R-049
+  (R-049 after R-127), each `ready` when written; then R-129's and R-125's (R-125 waits for R-050, an L ticket with
+  its own inventory). The entries Q-132–Q-137 are still to be marked resolved (D-178), after a fresh search of the
+  four sources (the guard treats each write of that file as a question).
