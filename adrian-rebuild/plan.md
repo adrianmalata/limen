@@ -303,7 +303,8 @@ Q-145–Q-150; D-181: R-054 dzielony na R-054 (pliki właściciela jako jedna po
 (prompty i ustawienia z kopii publikowanej, po R-055, który zapisuje kopię i dostaje `land --owner`); kopia to drzewo
 robocze opublikowanego `main` w `/var/lib/limen/published/<id>/`, bez kopii odmowa; nowe znalezisko A-096: Claude Code
 koordynatora nie wczytuje plików z checkoutu (`settingSources: []`, `CLAUDE.md` w wiadomości kontekstowej; ticket R-050
-uzupełniony); `spec/build.md` w odmowie od R-066; pliki właściciela obejmują też każdy `CLAUDE.md` i `CLAUDE.local.md`. -->
+uzupełniony); `spec/build.md` w odmowie od R-066; pliki właściciela obejmują też każdy `CLAUDE.md` i `CLAUDE.local.md`;
+`ticket.md` R-054 gotowy (moduł plików właściciela, odmowa `OWNER_FILES` w `land`). -->
 
 
 
@@ -2682,7 +2683,7 @@ Columns:
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
-| R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | planned |
+| R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | ready |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
@@ -3100,7 +3101,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   words from the owner files and the owner channel's publication (T-18).
 - R-055 (D-181 (1), (2)): the owner channel also writes each project's published copy after each publication (a new
   tree beside the old, swapped in with one rename, folders 0755 and files 0644 of its account), and adds `limen land
-  --owner` (§2, A-006 (3)) and T-10's refusal of an owner file too large to publish.
+  --owner` (§2, A-006 (3)) and T-10's refusal of an owner file too large to publish; since it brings the owner
+  channel's "publication", a job record's `publishJob` (`src/job/publication.ts`) takes another word (T-18).
 - R-066 (D-181 (5)): with the keeper's cut, land's owner-file refusal also covers `spec/build.md` (A-011 (b)).
 - R-133 (D-181; `evidence/inventories/R-054.md` → open points 11–14 and 17): the readers that switch to the copy
   (`projectText`, `enabledModules`, the digest and advisory, the reminders, `plantLimits`, `projectRootAt`,
@@ -8810,3 +8812,9 @@ stopped claude 2825422 (claude --remote-control Limen rebuild 60 …)` and exite
   D-177; R-055 now holds the copy's writer and `land --owner`), then R-133's (L). The night by D-173 as above; its
   queue: R-126, R-127, R-128, R-049, R-129, then R-050, R-125, R-130, R-131, R-132, R-053, R-051, R-052, R-060 as
   their dependencies end.
+- D-181 committed (`0eb7191`). `ticket.md` of R-054 (this commit), from the inventory and D-181, `ready` (its one
+  dependency, R-103, is `done`): `src/project/owner-files.ts` with D-181 (6)'s set, land's refusal `OWNER_FILES` in
+  `validate` over `mergePaths`, the leftovers' overlap rule on the named owner paths, R-103's open points 4–6, the
+  lock's "owner file" renamed "holder file" (T-18); its AC-7 and AC-8 greps were run at `HEAD` and find only lines the
+  ticket removes. R-055's note also names the word of a job record's publication (T-18). The night's queue gains
+  R-054 (lowest `ready` ID with its dependencies `done` after R-049).
