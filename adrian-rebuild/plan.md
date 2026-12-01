@@ -2077,7 +2077,7 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   proxy): R-056 accepts every packet through `lo`, and step 5.16 lists the seat's loopback listeners. Check:
   `.night/questions.md` → Q-131; R-056 `ticket.md` → Decision 5.
 - 2026-12-01 D-177 (Adrian: "zgodnie z rekomendacjami", option 1, after D-169's five tickets; ends D-161 (c)'s and
-  D-169's measurement): `rebuild-reviewer` and the inventories run at effort `high` as the rule, revisited when a later
+  D-169's measurement): `rebuild-reviewer` and the inventories run at effort `high` as the rule, revisited when a next
   round, a gate or the seat finds a defect in a part a review passed. D-169's five (R-124 S; R-048, R-057, R-059, R-056
   M) against the baseline of 34 tickets at `xhigh` (`evidence/cost-2026-w48.md`): rounds a ticket 2.6 against 2.5;
   `FAIL` a round 0.08 against 0.12; blocking findings a round 0.15 against 0.13 (both R-124's, errors of its AC-5);
