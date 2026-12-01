@@ -304,7 +304,12 @@ Q-145–Q-150; D-181: R-054 dzielony na R-054 (pliki właściciela jako jedna po
 robocze opublikowanego `main` w `/var/lib/limen/published/<id>/`, bez kopii odmowa; nowe znalezisko A-096: Claude Code
 koordynatora nie wczytuje plików z checkoutu (`settingSources: []`, `CLAUDE.md` w wiadomości kontekstowej; ticket R-050
 uzupełniony); `spec/build.md` w odmowie od R-066; pliki właściciela obejmują też każdy `CLAUDE.md` i `CLAUDE.local.md`;
-`ticket.md` R-054 gotowy (moduł plików właściciela, odmowa `OWNER_FILES` w `land`). -->
+`ticket.md` R-054 gotowy (moduł plików właściciela, odmowa `OWNER_FILES` w `land`); inwentarz R-055 i D-182: R-055
+dzielony na R-055 (publikacja według reguły pokrycia, kopia, alert), R-134 (`hold` i `replay`) i R-135 (`land --owner`
+jako akcja kanału właściciela, merge przez sweep); trailer `Limen-Command:` jako dowód pokrycia; do R-065 commity
+ticketów pokryte tymczasowo; ostatni ręczny push przed 5.1; D-183: do Adriana trafia tylko pytanie zmieniające to, co
+on widzi, płaci, utrzymuje lub robi, gwarancję albo ryzyko, albo to, co etap mu daje; resztę sesja rozstrzyga sama.
+Przekazanie do `limen-rebuild-62`. -->
 
 
 
@@ -2223,6 +2228,42 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   exception; Q-150 (2) §2 as written, (3) `.pi/**` and `AGENTS.override.md`. Check: `## Tickets` rows R-050, R-054,
   R-062, R-068 and R-133, notes on R-055, R-066 and R-133; `audit.md` A-096; `## Deployment` 5.4 and 5.23; R-050
   `ticket.md` → Change 4 and 5, `## Decisions`.
+- 2026-12-01 D-182 (Adrian, at about 13:40: "zgodnie z rekomendacjami", option 1 of each of Q-151–Q-155, from
+  `evidence/inventories/R-055.md`): (1) Q-151: until R-065's `ticket commit`, a commit that changes only ticket folders
+  under `spec/` and `spec/build.md` is covered, by a rule marked until R-065 in code; T-22 (3)'s hook on `main` moves to
+  R-065. (2) Q-152: a Limen command covers its own commit with a trailer `Limen-Command: <command> <argument>`; the
+  coverage rule accepts it only when the commit changes nothing but what that command may change; `replay` keeps the
+  trailer under T-22 (2)'s patch-id check; a forged trailer stays A-006's accepted risk. (3) Q-153: the coordinator
+  prepares an owner-file change on a branch of the agents' repository; Adrian runs the forced command's action
+  `land-owner <project> <sha>`; the owner channel records the decision beside the copy; `seat sweep` merges exactly
+  that commit into the agents' `main` when no job runs, only when it changes owner files alone, and the coverage rule
+  covers that merge by the record; T-10's size refusal runs at the action; `land --owner` is that action, not a
+  `limen` flag. (4) Q-154: Adrian pushes each project's `main` by hand once more right before step 5.1 moves the
+  token, and the owner channel's state starts there. (5) Q-155: R-055 is split in three: R-055 (L) "The owner channel
+  publishes `main` by the coverage rule" (the account's seat tool and units, the coverage rule with (1) and (2), the
+  copy's writer, the `uncovered-commit` alert, T-18's rename of a job record's publication); a new R-134 (M) "`hold`
+  and `replay`" after R-055 and R-051; a new R-135 (M) "`land --owner` through the owner channel" ((3) and T-10)
+  after R-055; R-069 also depends on R-135. Rejected: Q-151 (2) the hook in R-055, (3) a `hold` per ticket; Q-152 (2)
+  a `.limen/` record, (3) recomputing from content; Q-153 (2) a merge in the owner channel's clone, (3) a `limen`
+  flag; Q-154 (2) the unpublished commits published unjudged, (3) those commits judged; Q-155 (2) two tickets, (3)
+  one. Check:
+  `## Tickets` rows R-055, R-069, R-134, R-135 and notes on R-055, R-065, R-134, R-135; `## Deployment` 5.1 and 5.15.
+- 2026-12-01 D-183 (Adrian, with D-182: "żadne z tych pytań nie powinny być przekazane do mnie, bo są bardzo niskiego
+  poziomu operacyjnego i w zasadzie każde pytanie, na które do tej pory odpowiedziałem »zgodnie z rekomendacją« nie
+  powinno być do mnie przekazane … tylko niepotrzebnie przerywają pętlę agentową, bo na przykład pytania Q-135 i Q-136
+  okazały się istotne"): a question reaches Adrian only when its answer changes (a) what he himself sees or uses
+  (his status line, phone alerts, the coordinator's messages and reports, the output he reads), what he pays, or what
+  he must maintain or do regularly (Q-135: a Claude Code version to keep; Q-136: his status line); (b) a decided
+  guarantee or a risk: the session would leave a finding `accepted-risk` or `rejected`, weaken a gate-2 decision's
+  intent, or act irreversibly on the projects' data; or (c) what a stage delivers to him. Everything else (how a
+  decided fix is built, ticket splits and order, file forms and places, internal names and mechanisms, technical
+  constants, one-off deployment steps, a new finding fixed in a decided direction) the session settles itself after
+  the same weighing of pros and cons (D-163's content, without the stop), records as "settled by the session under
+  D-183" in `## Decisions` or the ticket's `## Decisions`, and lists in one line each in its next message to Adrian,
+  who may overturn any. By night the same filter applies: what does not pass it is no `.night/questions.md` entry and
+  does not block a ticket. This replaces "splits are Adrian's" (D-094, D-174, D-178 (1), D-179 (1), D-181 (1)) and
+  the rebuild prompt's "the ticket needs a departure from the plan" for every departure that changes neither (a), (b)
+  nor (c). Check: the next questions; the project memory note on the question threshold.
 
 ### Gate 2 §2, copied
 
@@ -2464,7 +2505,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 31: 7 / 20 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 24 |
+| 5 | a0.5.0 | 33: 7 / 22 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2540,8 +2581,9 @@ refused send) and R-119 (the prune moves a recorded worktree Git cannot read); f
 (the coordinator's Bash calls end after 120 s, D-153) and R-122 (a failed check run on the published `main` wakes the
 coordinator, D-154); from R-119's Open point 1, R-123 (the prune of a workspace reads every repository's unregistered
 folders, D-162); from the splits of R-059 and R-049, R-125–R-128 (D-174, D-178); R-129 (Limen knows each run's
-API-equivalent cost, D-178 (5)); from the split of R-050, R-130–R-132 (D-179); and from the split of R-054, R-133
-(prompts and settings come from the published copy, D-181).
+API-equivalent cost, D-178 (5)); from the split of R-050, R-130–R-132 (D-179); from the split of R-054, R-133
+(prompts and settings come from the published copy, D-181); and from the split of R-055, R-134 (`hold` and `replay`)
+and R-135 (`land --owner` through the owner channel) (D-182).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2684,7 +2726,9 @@ Columns:
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | ready |
-| R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
+| R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | planned |
+| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182 | R-055, R-051 | M | delegated | night | yes | systemd | 5.15 | planned |
+| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | planned |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
@@ -2710,7 +2754,7 @@ Columns:
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15 | R-051, R-133, R-062 | L | pair | day-after | — | — | — | planned |
-| R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-064, R-068 | M | delegated | night | — | — | — | planned |
+| R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-135, R-064, R-068 | M | delegated | night | — | — | — | planned |
 | R-070 | Limen files the review and research reports itself | 7 | A-035, A-046 | R-064, R-065 | M | delegated | night | — | — | — | planned |
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070 | M | delegated | night | — | — | 7.5 | planned |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42 | R-068 | L | delegated | night | — | pi | 7.3 | planned |
@@ -3103,6 +3147,26 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   tree beside the old, swapped in with one rename, folders 0755 and files 0644 of its account), and adds `limen land
   --owner` (§2, A-006 (3)) and T-10's refusal of an owner file too large to publish; since it brings the owner
   channel's "publication", a job record's `publishJob` (`src/job/publication.ts`) takes another word (T-18).
+- R-055 (D-182; `evidence/inventories/R-055.md` → open points 6–10, 12–14, 16–21): the commits a land covers (from
+  `landed.sha` back to the record's `base`, plus `land.closed.sha`; the archive read too, since retire moves records);
+  the owner channel reads the agents' repository and records across accounts with grants like the alerts', its project
+  list from a root-owned seat file; `uncovered-commit` through the alerts' one sender; the copy as a link renamed over a
+  new tree (POSIX `rename` does not replace a non-empty folder), naming its SHA, its path constant in one module R-133
+  reads; the temporary rule of D-182 (1) marked until R-065; the forced command's actions named so R-135 and R-069 add
+  theirs, an unknown action exit 2; `seat/deploy.ts` re-renders its units at each tag (D-085); the `.publishing-`
+  prefix on disk read in both forms until a migration.
+- R-134 (D-182 (5); T-22 (1), (2); the inventory's open points 10, 11, 15): the hold record beside the copy, where the
+  agents' account reads it; the sweep's steps when no job runs (publish up to the parent of the first uncovered
+  commit, the rest onto `limen/held/<sha>`, `git reset --keep`, a wake with R-051's computed header); `limen replay
+  <branch>` on the agents' account, irreversible (T-28 (3)), its coverage by patch-id; `limen status` lists held
+  branches.
+- R-135 (D-182 (3), (5); T-10; the inventory's open points 3 and 13): the forced command's `land-owner <project>
+  <sha>` action, its record beside the copy, the sweep's merge of exactly that commit when it changes owner files
+  alone, its coverage; T-10's size refusal at the action, the limit the context message's 1,000 lines until R-063's
+  registry.
+- R-065 (D-182 (1)): `ticket commit` ends the temporary coverage of hand commits in ticket folders and `spec/build.md`,
+  and brings T-22 (3)'s hook on `main` with a seat check (moved from step 5.15).
+- R-068 (D-183): which questions reach Adrian follows D-183's threshold; `limen ask`'s kinds are measured against it.
 - R-066 (D-181 (5)): with the keeper's cut, land's owner-file refusal also covers `spec/build.md` (A-011 (b)).
 - R-133 (D-181; `evidence/inventories/R-054.md` → open points 11–14 and 17): the readers that switch to the copy
   (`projectText`, `enabledModules`, the digest and advisory, the reminders, `plantLimits`, `projectRootAt`,
@@ -3559,7 +3623,8 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.0** Deploy a0.5.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.5.
 - **5.1** Accounts (item 1), with the names chosen in 3.3: create the owner channel account, which accepts only a
   separate key of Adrian's, kept on his own machines with no agent forwarding, and only with a forced command; move
-  the GitHub write token to it; give the agents' account a read-only token (R-055).
+  the GitHub write token to it; give the agents' account a read-only token (R-055). Right before the token moves,
+  Adrian pushes each project's `main` by hand one last time, and the owner channel's state starts there (D-182 (4)).
 - **5.2** Where a project has the ruleset of 3.11 (none of `synchronizer` and `ledger`, D-110), extend it: push only
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
@@ -3594,8 +3659,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.13** The coordinator calls the handoff tool at a threshold; the new session's first message is a pointer, and
   `limen handoff show` prints the note (R-052).
 - **5.14** A steer reaches a worker with its origin prefix; a steer to a review job refuses (R-053).
-- **5.15** The owner channel's timer publishes `main` after a land; a hand commit on `main` is refused by the hook; in
-  a scratch project, a deliberate uncovered commit brings the `uncovered-commit` alert and `hold` recovers it (R-055).
+- **5.15** The owner channel's timer publishes `main` after a land and after a coordinator's ticket commit (D-182 (1));
+  in a scratch project, a deliberate uncovered commit brings the `uncovered-commit` alert (R-055) and `hold` recovers
+  it (R-134); the hook on `main` comes with R-065 (D-182 (1)).
 - **5.16** Install the nftables rule and the proxy for the agents' account from the templates; the domain list starts
   from the template and grows only by measurement: run one job and one coordinator turn, read the proxy log, add the
   domains Claude Code under the bridge needs (B2c; R-056). Root creates the proxy's system account and runs `node
@@ -3627,7 +3693,10 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   the scratch entry and repository are removed (D-154; R-122).
 - **5.23** Each project's published copy exists before its coordinator starts again; the agents' account reads it and
   cannot write it; a land of a job branch that touches an owner file is refused; a change published through the owner
-  channel reaches the next coordinator turn's context message (D-181; R-054, R-133).
+  channel reaches the next coordinator turn's context message (D-181; R-054, R-055, R-133).
+- **5.24** In a scratch project, Adrian runs the owner channel's `land-owner` action on a branch that changes only an
+  owner file: the next sweep with no job running merges it and the owner channel publishes it; a branch that also
+  changes another file and an owner file too large are refused at the action (D-182 (3); R-135).
 
 ### After stage 6 (a0.6.0)
 
@@ -8818,3 +8887,40 @@ stopped claude 2825422 (claude --remote-control Limen rebuild 60 …)` and exite
   lock's "owner file" renamed "holder file" (T-18); its AC-7 and AC-8 greps were run at `HEAD` and find only lines the
   ticket removes. R-055's note also names the word of a job record's publication (T-18). The night's queue gains
   R-054 (lowest `ready` ID with its dependencies `done` after R-049).
+- R-055's read-only inventory at `c5be4d2` (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs
+  compare` against a snapshot taken before it named only its file): `evidence/inventories/R-055.md`, 572 lines, 21
+  open points, 5 put to Adrian as Q-151–Q-155; Adrian (about 13:40): "zgodnie z rekomendacjami" → D-182 (R-055 split
+  into R-055, R-134, R-135; a temporary coverage of ticket commits until R-065, whose hook it takes; the
+  `Limen-Command:` trailer; `land-owner` as a forced-command action merged by the sweep; a last hand push before 5.1).
+  With it Adrian said that none of these questions, nor any he answered "zgodnie z rekomendacjami", should have
+  reached him, only ones like Q-135 and Q-136 → D-183: the question threshold (a)–(c); everything else the session
+  settles itself and lists in one line each. Recorded in `## Decisions`, `## Stages` (stage 5: 33 tickets, 7 / 22 /
+  4; 25 seat steps), `## Tickets` (rows R-055, R-069, R-134, R-135; notes on R-055, R-065, R-068, R-134, R-135),
+  `## Deployment` 5.1, 5.15 and 5.24, and the project memory note on the question threshold. Q-151–Q-155 marked
+  resolved.
+
+Handover of 2026-12-01 (D-047, D-167, at about 44 % context, after the commit of D-182 and D-183, with the tree clean
+and pushed, no subagent and no night running): `limen-rebuild-61` starts `limen-rebuild-62` with `node
+adrian-rebuild/tools/handover.mjs start 62` and ends its turn. Adrian is at the terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-183 first: a question reaches Adrian only under its (a)–(c); every other point the session settles after weighing
+   pros and cons, records as "settled by the session under D-183", and lists in one line each in its next message,
+   without waiting. A question that passes keeps D-163's form.
+2. Stage 5: `ready`: R-049, R-050, R-051, R-052, R-053, R-054, R-060, R-125, R-126, R-127, R-128, R-129, R-130,
+   R-131, R-132; `planned`: R-055 (L, its inventory done: `evidence/inventories/R-055.md`, D-182), R-058 (M, after
+   R-051 and R-057), R-122 (M, after R-055 and R-051), R-133 (L, after R-055 and R-050; its inventory first at
+   effort `high`, D-177; R-054's inventory covers most of its facts: open points 11–14 and 17), R-134 (M), R-135 (M).
+   By day: the `ticket.md` files of R-055, R-134 and R-135 from R-055's inventory and D-182, then R-058's, R-122's,
+   then R-133's inventory and `ticket.md`.
+3. The night by D-173: at the latest at 03:30, with what is `ready`, by protocol step 1 (lowest `ready` ID whose
+   dependencies are `done`): R-126, R-127, R-128, R-049, R-054, R-129, then R-050, R-125, R-130, R-131, R-132, R-053,
+   R-051, R-052, R-060 as their dependencies end; by D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); from then on it changes nothing in the repository until the runner's end wakes it
+   (D-102 (1), (3)). Adrian may start it earlier. The night applies D-183 as well.
+4. The gate takes 426–435 s against the session's 600 s tool limit (D-176); a second cut is Q-131's option 3.
+5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-63`.
