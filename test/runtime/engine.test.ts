@@ -1,14 +1,89 @@
-// src/runtime/engine.ts: the tool list and the skills a job's engine argv gives Pi, from the role table (A-081, E-5,
-// E-6).
+// src/runtime/engine.ts: the program and the words a job's engine argv gives Pi, its tool list and skills from the role
+// table (A-081, E-5, E-6), and the engine's checks before a job exists, against root's install (R-127).
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import test from "node:test";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { argvFor, ENGINES, engineRoute, runsBridgeIsolated } from "../../src/runtime/engine.ts";
+import { LimenError } from "../../src/outcome.ts";
+import { ENGINE_SETUP, engineInstallAt } from "../../src/platform/engine-install.ts";
+import { argvFor, ENGINES, engineRoute, preflightEngine, runsBridgeIsolated } from "../../src/runtime/engine.ts";
 import { JOB_ROLES } from "../../src/runtime/roles.ts";
+import { withEnvironment } from "../environment.ts";
+import { engineInstallRoot, folderWithPi } from "../plant.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 const SLOTS = { jobDir: "/j", label: "l", extensions: [], taskFile: "/j/task.md" };
+/** The route words of a job on the Claude bridge. */
+const BRIDGED = { provider: "pi-claude", model: "claude-opus-5-5" };
+
+/** A folder in the OS temporary folder, removed after the test. */
+async function folder(t: TestContext): Promise<string> {
+	const made = await mkdtemp(join(tmpdir(), "limen-engine-"));
+	t.after(() => rm(made, { recursive: true, force: true }));
+	return made;
+}
+
+/** A home folder below `parent` that holds a bridge where `pi install` put it, in the account's own Pi folder. */
+async function homeWithBridge(parent: string): Promise<string> {
+	const home = join(parent, "home");
+	await mkdir(join(home, ".pi", "agent", "npm", "node_modules", "pi-claude-bridge"), { recursive: true });
+	return home;
+}
+
+/** What `run` throws, which must be a Limen error. */
+function refusalOf(run: () => void): LimenError {
+	let caught: unknown;
+	assert.throws(run, (error) => {
+		caught = error;
+		return true;
+	});
+	assert.ok(caught instanceof LimenError, String(caught));
+	return caught;
+}
+
+// R-127 Decision 2: Pi's CLI file starts with `#!/usr/bin/env node`, so `pi` by name would run on the first node of the
+// job's PATH; the Node that runs Limen runs it instead, from root's install.
+test("the argv starts with this process's Node and Pi's CLI file in root's install", (t) => {
+	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
+	const argv = argvFor(ENGINES.pi, { ...SLOTS, tools: ["read"], skills: [] });
+	assert.deepEqual(argv.slice(0, 2), [process.execPath, engineInstallAt("/fixture/engine").piCli]);
+});
+
+// A-025: a bridge in the account's home is code the agents' account can replace.
+test("a pi-claude route names the bridge's folder in root's install as its one extension, whatever the account's home holds", async (t) => {
+	const home = await homeWithBridge(await folder(t));
+	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine", HOME: home });
+	const argv = argvFor(ENGINES.pi, { ...SLOTS, ...BRIDGED, tools: ["read"], skills: [] });
+	assert.deepEqual(values(argv, "--extension"), [engineInstallAt("/fixture/engine").bridge]);
+});
+
+test("ENGINE_MISSING: the engine's check refuses when Pi's CLI file is missing from root's install, though a pi is on PATH, and names the file and the seat step's command", async (t) => {
+	const made = await folder(t);
+	const root = await engineInstallRoot(made, "engine", ["cli"]);
+	withEnvironment(t, { LIMEN_ENGINE_DIR: root, PATH: `${await folderWithPi(made, "bin")}:${process.env.PATH ?? ""}` });
+	const refusal = refusalOf(() => preflightEngine(ENGINES.pi));
+	const cli = engineInstallAt(root).piCli;
+	assert.deepEqual(
+		[refusal.class, refusal.code, refusal.message.includes(cli), refusal.message.includes(ENGINE_SETUP)],
+		["environment", "ENGINE_MISSING", true, true],
+		refusal.message,
+	);
+});
+
+test("BRIDGE_MISSING: the engine's check refuses a pi-claude route when the bridge's folder is missing from root's install, though the account's home holds one, and names the folder and the seat step's command", async (t) => {
+	const made = await folder(t);
+	const root = await engineInstallRoot(made, "engine", ["bridge"]);
+	withEnvironment(t, { LIMEN_ENGINE_DIR: root, HOME: await homeWithBridge(made) });
+	const refusal = refusalOf(() => preflightEngine(ENGINES.pi, BRIDGED.model, BRIDGED.provider));
+	const bridge = engineInstallAt(root).bridge;
+	assert.deepEqual(
+		[refusal.class, refusal.code, refusal.message.includes(bridge), refusal.message.includes(ENGINE_SETUP)],
+		["environment", "BRIDGE_MISSING", true, true],
+		refusal.message,
+	);
+});
 
 /** The value of each `flag` in `argv`, in order. */
 function values(argv: readonly string[], flag: string): string[] {

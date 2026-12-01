@@ -106,7 +106,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * setup, replaced LIMEN_SETUP_KEEP when the setup prune went (R-101, Decision 7). LIMEN_LEFTOVER_TABS_MS, the bound of
  * the seat sweep's daily close of leftover Herdr tabs (R-103, Decision 23). LIMEN_PREAMBLE, the file of the role's
  * preamble, went when the role's text moved into the job's context message (R-039). LIMEN_JOB_AGENT_DIR and
- * LIMEN_JOB_AGENT_UID, the tests' job agent folder and its owner in place of root's (R-048).
+ * LIMEN_JOB_AGENT_UID, the tests' job agent folder and its owner in place of root's (R-048). LIMEN_ENGINE_DIR, the
+ * tests' install root of the engine, with the job agent folder below it, replaced LIMEN_JOB_AGENT_DIR (R-127).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -141,7 +142,7 @@ const INVENTORY = {
 		"LIMEN_CGROUP",
 		"LIMEN_ALERTS_URL",
 		"LIMEN_LINGER_DIR",
-		"LIMEN_JOB_AGENT_DIR",
+		"LIMEN_ENGINE_DIR",
 		"LIMEN_JOB_AGENT_UID",
 		"LIMEN_GITHUB_SETTINGS",
 		"LIMEN_GITHUB_KEY_FILE",
@@ -168,6 +169,7 @@ const INVENTORY = {
 		"LIMEN_SEAT_NOTIFY_TIMEOUT_MS",
 		"LIMEN_JOB_LABEL",
 		"LIMEN_ROLE",
+		"LIMEN_JOB_AGENT_DIR",
 	],
 } as const;
 
@@ -203,7 +205,7 @@ test("each exception names the ticket that ends it and whether it crosses into a
 		["LIMEN_PREFLIGHT", /^nothing /],
 		["LIMEN_VIEW", /^the terminal /],
 		["LIMEN_WAKE", /^nothing /],
-		["LIMEN_PI", /^pi on PATH$/],
+		["LIMEN_PI", /^Pi's CLI file in \/opt\/limen-engine$/],
 		["LIMEN_GITHUB_APP_ID", /^appId in \/etc\/limen-github\/poller\.json$/],
 		["LIMEN_GITHUB_WORKER_UID", /^workerUid in \/etc\/limen-github\/poller\.json$/],
 		["LIMEN_GITHUB_PROJECTS_FILE", /^projectsFile in \/etc\/limen-github\/poller\.json$/],
@@ -212,6 +214,7 @@ test("each exception names the ticket that ends it and whether it crosses into a
 		["LIMEN_SEAT_NOTIFY_TIMEOUT_MS", /^a constant .*2 s/],
 		["LIMEN_JOB_LABEL", /^nothing \(Limen never read it\)$/],
 		["LIMEN_ROLE", /^nothing \(Limen never read it\)$/],
+		["LIMEN_JOB_AGENT_DIR", /^LIMEN_ENGINE_DIR, whose pi-agent folder is the job agent folder$/],
 	]);
 	for (const [name, entry] of Object.entries(ENVIRONMENT)) {
 		if (entry.kind === "removed") {

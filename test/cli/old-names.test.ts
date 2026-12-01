@@ -372,7 +372,7 @@ test("/limen highlight on in a coordinator session notifies the removal line and
 	writeFileSync(join(dir, "task.md"), "/limen highlight on\n/limen\n");
 	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE, `@${join(dir, "task.md")}`];
 	const env = { ...p.env, PI_SESSION_ID: "coord" };
-	const session = spawn(join(p.bin, "pi"), args, { cwd: p.root, env, stdio: "ignore" });
+	const session = spawn(p.pi, args, { cwd: p.root, env, stdio: "ignore" });
 	await once(session, "exit");
 	const notices = engineEvents(dir)
 		.filter((event) => event.event === "notify")

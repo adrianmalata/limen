@@ -14,6 +14,7 @@ import { type JobRecord, jobFolders, readRecord } from "../job/record.ts";
 import { type JobReference, resolveJob } from "../job/reference.ts";
 import { runOperation } from "../operation.ts";
 import { environmentError, refused } from "../outcome.ts";
+import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { startOutsideJob } from "../runtime/launcher.ts";
 import { hasCode } from "../system-error.ts";
@@ -547,12 +548,7 @@ export function herdrBinary(): string | undefined {
 	if (override) {
 		return existsSync(override) ? override : undefined;
 	}
-	for (const dir of (process.env.PATH ?? "").split(":")) {
-		const candidate = `${dir}/herdr`;
-		if (dir && existsSync(candidate)) {
-			return candidate;
-		}
-	}
+	return platform.programOnPath("herdr");
 }
 
 /** A created workspace is seeded with one empty tab; `seeded` names it so the first job tab can replace it. */

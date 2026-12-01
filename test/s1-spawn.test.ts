@@ -8,14 +8,16 @@ import { chown, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { ENVIRONMENT } from "../src/config.ts";
+import { engineInstallAt } from "../src/platform/engine-install.ts";
 import { readOutcome } from "./final-line.ts";
 import {
 	agentFolder,
 	BRIDGED,
 	editRecord,
+	engineInstallRoot,
 	engineViews,
+	folderWithPi,
 	git,
-	installBridge,
 	jobDir,
 	jobFile,
 	jobRecord,
@@ -41,21 +43,49 @@ after(() => p.cleanup());
 
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
 
+/**
+ * A home folder below the plant that holds a bridge where `pi install` put it, in the account's own Pi folder, which
+ * no job may load (R-127).
+ */
+async function homeWithBridge(): Promise<string> {
+	const home = join(p.parent, "home-with-bridge");
+	await mkdir(join(home, ".pi", "agent", "npm", "node_modules", "pi-claude-bridge"), { recursive: true });
+	return home;
+}
+
 // The plant has no job yet, so the folder of job worktrees does not exist: a spawn that made it before its ticket
-// check (before R-092) changed the snapshot.
+// check (before R-092) changed the snapshot. R-127: a job runs Pi and the bridge only from root's install, so a working
+// pi on PATH and a bridge in the account's home meet neither check.
 test("each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot identical", async (context) => {
 	const draft = "spec/features/active/F002-draft/ticket.md";
 	await mkdir(join(p.root, "spec/features/active/F002-draft"));
 	context.after(() => rm(join(p.root, "spec/features/active/F002-draft"), { recursive: true }));
 	await writeFile(join(p.root, draft), "# F002 · Not committed yet\n");
+	const [noCli, noBridge] = [
+		await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]),
+		await engineInstallRoot(p.parent, "engine-without-bridge", ["bridge"]),
+	];
+	const withPi = `${await folderWithPi(p.parent, "own-pi")}:${p.env.PATH}`;
 	const clean = snapshot(p.root);
 	const refusals: ReadonlyArray<readonly [readonly string[], string, number, string, Record<string, string>?]> = [
 		[[`Implement F002. Ticket: ${draft}`], draft, 1, "TICKET_NOT_AT_BASE"],
 		[["--role", "coordinator", "work"], "coordinator", 1, "SPAWN_LEAD_ROLE"],
 		[["--engine", "claude", "work"], "--engine", 2, "BAD_ENGINE"],
-		[["--engine", "pi", "work"], "PATH", 4, "ENGINE_MISSING", { PATH: "/usr/bin:/bin" }],
+		[
+			["--engine", "pi", "work"],
+			engineInstallAt(noCli).piCli,
+			4,
+			"ENGINE_MISSING",
+			{ LIMEN_ENGINE_DIR: noCli, PATH: withPi },
+		],
 		[["--engine", "pi", "--extension", "missing.ts", "work"], "missing.ts", 2, "BAD_EXTENSION"],
-		[["--provider", "pi-claude", "--model", "claude-opus-5-5", "work"], "pi install", 4, "BRIDGE_MISSING"],
+		[
+			[...BRIDGED, "work"],
+			engineInstallAt(noBridge).bridge,
+			4,
+			"BRIDGE_MISSING",
+			{ LIMEN_ENGINE_DIR: noBridge, PATH: withPi, HOME: await homeWithBridge() },
+		],
 	];
 	for (const [args, cause, status, code, env] of refusals) {
 		const run = limen(p, ["spawn", ...routed(args)], env ? { env } : {});
@@ -141,7 +171,7 @@ const PLANT_NAMES = [
 	"LIMEN_STALL_TICK_MS",
 	"LIMEN_CGROUP_ROOT",
 	"LIMEN_CGROUP",
-	"LIMEN_JOB_AGENT_DIR",
+	"LIMEN_ENGINE_DIR",
 	"LIMEN_JOB_AGENT_UID",
 ];
 /**
@@ -195,12 +225,12 @@ test("E-4: a spawned job's own temporary folder, tmp in its job folder, exists w
 const NOBODY = 65_534;
 
 /**
- * A job agent folder below `parent` whose claude-bridge.json another uid owns, and that uid. Only root can give away a
- * file it makes; any other account links the file to one that root owns, and the check follows the link, as the bridge
- * reads the file the link names.
+ * Makes the job agent folder `folder` with a claude-bridge.json that another uid owns, and returns that uid. Only root
+ * can give away a file it makes; any other account links the file to one that root owns, and the check follows the
+ * link, as the bridge reads the file the link names.
  */
-async function foreignSettings(parent: string): Promise<{ readonly folder: string; readonly owner: number }> {
-	const folder = await agentFolder(parent, "foreign-settings", 0o755, null);
+async function foreignSettings(folder: string): Promise<number> {
+	await agentFolder(folder, 0o755, null);
 	const settings = join(folder, "claude-bridge.json");
 	if (process.getuid?.() === 0) {
 		await writeFile(settings, "{}\n");
@@ -208,7 +238,21 @@ async function foreignSettings(parent: string): Promise<{ readonly folder: strin
 	} else {
 		await symlink("/etc/passwd", settings);
 	}
-	return { folder, owner: statSync(settings).uid };
+	return statSync(settings).uid;
+}
+
+/**
+ * A new install root `name` below `parent` whose job agent folder `make` makes in place of a safe one, and the test
+ * knob that names that root (src/platform/engine-install.ts).
+ */
+async function installWith(
+	parent: string,
+	name: string,
+	make: (folder: string) => Promise<unknown>,
+): Promise<Record<string, string>> {
+	const root = await engineInstallRoot(parent, name, ["agent"]);
+	await make(engineInstallAt(root).agentFolder);
+	return { LIMEN_ENGINE_DIR: root };
 }
 
 // T-32 (3): a missing system requirement exits 4 naming it; D-166: a job agent folder the agents' account can write
@@ -217,30 +261,36 @@ test("JOB_AGENT_FOLDER: spawn exits 4 naming a job agent folder that is missing,
 	const folders = join(p.parent, "agent-folders");
 	await mkdir(folders);
 	context.after(() => rm(folders, { recursive: true, force: true }));
-	await writeFile(join(folders, "file"), "");
 	const uid = process.getuid?.() ?? 0;
-	const foreign = await foreignSettings(folders);
+	const foreignRoot = await engineInstallRoot(folders, "foreign-settings", ["agent"]);
+	const foreign = await foreignSettings(engineInstallAt(foreignRoot).agentFolder);
 	const settings = "holds claude-bridge.json, which";
 	const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
-		[{ LIMEN_JOB_AGENT_DIR: join(folders, "missing") }, "is missing"],
-		[{ LIMEN_JOB_AGENT_DIR: join(folders, "file") }, "is no folder"],
+		[await installWith(folders, "missing", () => Promise.resolve()), "is missing"],
+		[await installWith(folders, "file", (folder) => writeFile(folder, "")), "is no folder"],
 		[{ LIMEN_JOB_AGENT_UID: String(uid + 1) }, `is owned by uid ${uid}`],
-		[{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "group", 0o775) }, "is writable by its group or by others"],
-		[{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "others", 0o757) }, "is writable by its group or by others"],
-		[{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "bare", 0o755, null) }, "holds no claude-bridge.json"],
 		[
-			{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "settings-group", 0o755, 0o664) },
+			await installWith(folders, "group", (folder) => agentFolder(folder, 0o775)),
+			"is writable by its group or by others",
+		],
+		[
+			await installWith(folders, "others", (folder) => agentFolder(folder, 0o757)),
+			"is writable by its group or by others",
+		],
+		[await installWith(folders, "bare", (folder) => agentFolder(folder, 0o755, null)), "holds no claude-bridge.json"],
+		[
+			await installWith(folders, "settings-group", (folder) => agentFolder(folder, 0o755, 0o664)),
 			`${settings} is writable by its group or by others`,
 		],
 		[
-			{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "settings-others", 0o755, 0o646) },
+			await installWith(folders, "settings-others", (folder) => agentFolder(folder, 0o755, 0o646)),
 			`${settings} is writable by its group or by others`,
 		],
-		[{ LIMEN_JOB_AGENT_DIR: foreign.folder }, `${settings} is owned by uid ${foreign.owner}`],
+		[{ LIMEN_ENGINE_DIR: foreignRoot }, `${settings} is owned by uid ${foreign}`],
 	];
 	const clean = snapshot(p.root);
 	for (const [env, cause] of cases) {
-		const folder = env.LIMEN_JOB_AGENT_DIR ?? p.env.LIMEN_JOB_AGENT_DIR ?? "";
+		const folder = engineInstallAt(env.LIMEN_ENGINE_DIR ?? p.env.LIMEN_ENGINE_DIR ?? "").agentFolder;
 		const run = limen(p, ["spawn", ...routed([]), "say never"], { env });
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
 		assert.ok(run.stderr.includes(`job agent folder ${folder} ${cause}`), `${cause}: ${run.stderr}`);
@@ -252,7 +302,6 @@ test("JOB_AGENT_FOLDER: spawn exits 4 naming a job agent folder that is missing,
 test("D-005: a bridged job's model gets the project's AGENTS.md once, as the last part of its context message, and not from the bridge", async (context) => {
 	const own = await plant();
 	context.after(() => own.cleanup());
-	await installBridge(own);
 	const marker = "project-agents-marker";
 	await writeFile(join(own.root, "AGENTS.md"), `# Project rules\n\n${marker}\n`);
 	git(own.root, "add", "AGENTS.md");

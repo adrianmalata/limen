@@ -2797,7 +2797,7 @@ Columns:
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | ready (D-178) |
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | done |
-| R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | ready |
+| R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | done |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | ready |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | ready (D-179) |
@@ -3184,6 +3184,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-049 (R-048 `review.md` → Round 1, note 2): R-048's check of the job agent folder reads the folder and its
   `claude-bridge.json`, not the folders above it, so a writable `/opt/limen-engine` would let the agents' account swap
   the folder; R-049, which makes that tree, makes its folders root's and writable by no one else and checks them.
+- R-049 (R-127 `review.md` → Round 1, note 1; R-127 `outcome.md` → Open points 2 and 3): the package names stand twice,
+  in `src/platform/engine-install.ts`'s paths and as `PI.package` and `BRIDGE.package` in
+  `src/platform/requirements.ts`, tied by a test; R-049, which declares the versions there, keeps one source of the
+  names (`PI` and `BRIDGE` in the install module). `JOB_AGENT_FOLDER`'s message ends "(step 5.3, R-049)" and should
+  name `node /opt/limen/seat/engine.ts install`, as `ENGINE_MISSING` does; `docs/jobs.md`'s job agent folder still
+  says "the pinned Claude Code" (D-178 (4)).
+- R-050 (R-127 `outcome.md` → Open point 4): the manual `bin/limen-group-fixture.mjs` prints a lead command that starts
+  the coordinator's `pi` by name; the coordinator's start by R-050's script replaces it.
 - R-130 (D-178 (2), D-179 (1)): it cuts the project stub (`templates/limen-extension.ts`, the copy `limen init` makes,
   the projects' copies as leftovers) and ends the `LIMEN_PACKAGE` exception, whose `until` R-049 renames to R-130.
 - R-050 (R-049 inventory open point 14; D-179 (5)): the coordinator's explicit extension list leaves out Herdr's
@@ -9082,3 +9090,7 @@ stopped claude 2852822 (claude --remote-control Limen rebuild 62 …)` and exite
   D-186); the block message spells the line out. `node --test adrian-rebuild/tools/test-decision-guard.mjs`: 98/98;
   its 7 new cases failed before the change (Fact 4 as sent now blocks on both questions and passes with the line). No
   review round: a two-label extension of the guard reviewed in two rounds under D-163.
+- R-127 `done` by day (this commit): implementer, `compare --git` exit 0, gate 1854/1854 (451.1 s), `fails-before`
+  exit 0, review round 1 `PASS` with four notes (one to R-049, three no change); the implementer's open points 2–3 to
+  R-049 and 4 to R-050 as notes in `## Tickets`. Until R-049's `seat/engine.ts install` runs (step 5.3), `limen init`
+  also exits 4 on a host without `/opt/limen-engine` (`outcome.md` → Open point 1).

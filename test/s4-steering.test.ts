@@ -90,11 +90,11 @@ test("a second init removes old hook copies, so a coordinator's model gets each 
 		"--extension",
 		join(p.root, ".pi/extensions", name),
 	]);
-	const child = spawn(
-		join(p.bin, "pi"),
-		["--session-dir", join(coord, "session"), ...loaded, `@${join(coord, "task.md")}`],
-		{ cwd: p.root, env: { ...p.env, LIMEN_PACKAGE: PACKAGE }, stdio: "ignore" },
-	);
+	const child = spawn(p.pi, ["--session-dir", join(coord, "session"), ...loaded, `@${join(coord, "task.md")}`], {
+		cwd: p.root,
+		env: { ...p.env, LIMEN_PACKAGE: PACKAGE },
+		stdio: "ignore",
+	});
 	const { promise, resolve } = Promise.withResolvers<number | null>();
 	child.once("exit", resolve);
 	assert.equal(await promise, 0);

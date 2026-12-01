@@ -688,14 +688,36 @@ async function block() {
 	fifo.destroy();
 }
 
+/**
+ * The files one `--extension` path loads, as Pi resolves a folder, such as the bridge's package folder
+ * (`core/extensions/loader.js:602-630`, `:695-703`): the files its package.json lists under `pi.extensions`, else its
+ * `index.ts` or `index.js`; a file loads itself.
+ */
+function extensionFiles(path) {
+	if (!statSync(path).isDirectory()) {
+		return [path];
+	}
+	const manifest = join(path, "package.json");
+	const listed = existsSync(manifest) ? (JSON.parse(readFileSync(manifest, "utf8")).pi?.extensions ?? []) : [];
+	const declared = listed.map((entry) => resolve(path, entry)).filter((entry) => existsSync(entry));
+	if (declared.length > 0) {
+		return declared;
+	}
+	return ["index.ts", "index.js"]
+		.map((name) => join(path, name))
+		.filter((entry) => existsSync(entry))
+		.slice(0, 1);
+}
 /** Loads every `--extension` in argv order and calls its default export with the fake `api`, as Pi does at a start. */
 async function loadExtensions() {
 	for (const map of [handlers, tools, commands, listeners]) {
 		map.clear();
 	}
 	for (let index = args.indexOf("--extension"); index >= 0; index = args.indexOf("--extension", index + 1)) {
-		loading = args[index + 1];
-		await (await import(loading)).default(api);
+		for (const file of extensionFiles(args[index + 1])) {
+			loading = file;
+			await (await import(loading)).default(api);
+		}
 	}
 	loading = "";
 }

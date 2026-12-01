@@ -8,12 +8,14 @@
 // `limen init`; what the system manager says of a unit, which the GitHub doctor and the alerts' warning of `limen
 // status` read; and the user units of the seat sweep (R-032): whether the account lingers, the folder of its unit
 // files, their verification, the manager's reload, a timer's enable and disable, and what the user manager says of a
-// unit, which the sweep's warning of `limen status` reads. The policies built on them (birth checks, the stall rule,
-// the start gate's thresholds, the lock's owner check, the names of Limen's scopes, when one ends and the grace before
-// its KILL, what the sweep's install writes, src/platform/systemd-units.ts) stay with their callers. Whether a cgroup
-// holds a process is read from the hierarchy alone, so root's deployment gets the answer an agents' process gets. Linux
-// is the one implementation; another operating system is another implementation with its own tests. A member exists
-// only with an implementation: notifications stay Herdr's (src/integrations/herdr.ts).
+// unit, which the sweep's warning of `limen status` reads; and the one lookup of a program on PATH, through which the
+// declared requirements, Herdr and Hunk are found (R-127), while a job's engine is never looked up there
+// (src/platform/engine-install.ts). The policies built on them (birth checks, the stall rule, the start gate's
+// thresholds, the lock's owner check, the names of Limen's scopes, when one ends and the grace before its KILL, what
+// the sweep's install writes, src/platform/systemd-units.ts) stay with their callers. Whether a cgroup holds a process
+// is read from the hierarchy alone, so root's deployment gets the answer an agents' process gets. Linux is the one
+// implementation; another operating system is another implementation with its own tests. A member exists only with an
+// implementation: notifications stay Herdr's (src/integrations/herdr.ts).
 import { linux } from "./linux.ts";
 
 /** A process as the system reports it; `born` is its start time in clock ticks since boot, which a reused pid lacks. */
@@ -190,6 +192,8 @@ export interface Platform {
 	 * says no, so `is-failed` gives `failed` only for a unit that failed.
 	 */
 	systemUnitState(unit: string, query: "is-enabled" | "is-active" | "is-failed"): string | undefined;
+	/** The path of the program `name` in the first folder of this process's PATH that holds it; undefined when none does. */
+	programOnPath(name: string): string | undefined;
 }
 
 /** The implementation in use. */

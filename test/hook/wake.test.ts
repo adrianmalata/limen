@@ -606,7 +606,7 @@ async function waitFor(dir: string, what: string, check: () => boolean): Promise
 }
 
 /**
- * Starts a coordinator session in the folder `dir` of the plant `p`: the fake engine (`p.bin/pi`) with the real hook,
+ * Starts a coordinator session in the folder `dir` of the plant `p`: the fake engine (`p.pi`) with the real hook,
  * then the test extension of source `extension`, as the project stub loads the hook before others
  * (templates/limen-extension.ts), on a task that waits at its `block`, so the session stays idle but for wakes.
  */
@@ -615,7 +615,7 @@ function fakeCoordinator(p: Plant, dir: string, extension: string): void {
 	writeFileSync(join(dir, "task.md"), "block\n");
 	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE_HOOK, "--extension", join(dir, "test.mjs")];
 	const env = { ...p.env, PI_SESSION_ID: COORDINATOR };
-	spawn(join(p.bin, "pi"), [...args, `@${join(dir, "task.md")}`], { cwd: p.root, env, stdio: "ignore" });
+	spawn(p.pi, [...args, `@${join(dir, "task.md")}`], { cwd: p.root, env, stdio: "ignore" });
 }
 
 /** The wakes the fake coordinator in `dir` received for the job `id`, with how each was sent. */
@@ -858,7 +858,7 @@ function sleptOnce(p: Plant, name: string, script: string): { readonly sentence:
 	writeFileSync(join(dir, "task.md"), script);
 	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE_HOOK, `@${join(dir, "task.md")}`];
 	const env = { ...p.env, PI_SESSION_ID: name };
-	const run = spawnSync(join(p.bin, "pi"), args, { cwd: p.root, env, encoding: "utf8", timeout: WAIT_MS });
+	const run = spawnSync(p.pi, args, { cwd: p.root, env, encoding: "utf8", timeout: WAIT_MS });
 	assert.equal(run.status, 0, run.stderr);
 	const record = engineViews(dir)[1]?.messages.at(-1);
 	const entries: Array<{ type?: string; message?: { role?: string; isError?: unknown } }> = readFileSync(

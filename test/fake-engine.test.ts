@@ -513,7 +513,7 @@ test("a wake sent while a coordinator's turn runs enters the same run before the
 	await finished(jobs, early);
 	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE_HOOK, "--extension", join(dir, "hold.mjs")];
 	const options = { cwd: p.root, env: { ...p.env, PI_SESSION_ID: SESSION }, stdio: "ignore" } as const;
-	spawn(join(p.bin, "pi"), [...args, `@${join(dir, "task.md")}`], options);
+	spawn(p.pi, [...args, `@${join(dir, "task.md")}`], options);
 	const wakes = (id: string) =>
 		engineEvents(dir).filter((event) => event.text?.startsWith("Limen job") && event.text.includes(id));
 	// The early job's wake opens a turn, which holds; the late job ends meanwhile, and the hook sends its wake then.

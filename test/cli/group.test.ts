@@ -10,11 +10,12 @@ import { test } from "node:test";
 import { groupWaitCommand, waitCapped } from "../../src/commands/group-wait.ts";
 import { main } from "../../src/main.ts";
 import type { Parsed } from "../../src/parser.ts";
+import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, type Plant, plant, TICKET, writeRecord } from "../plant.ts";
+import { engineInstallRoot, git, limen, type Plant, plant, TICKET, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const MEMBER = "2026-11-19-f001-team-1-worker-1a2b3c4d";
@@ -280,8 +281,9 @@ test("NOT_MIGRATED: group start whose team spawn finds a job folder of an older 
 test("JOB_AGENT_FOLDER: group start with a missing job agent folder exits 4, names the folder and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
-	const missing = join(p.parent, "no-pi-agent");
-	const env = { ...(await registeredLead(p)), LIMEN_JOB_AGENT_DIR: missing };
+	const root = await engineInstallRoot(p.parent, "engine-without-agent-folder", ["agent"]);
+	const missing = engineInstallAt(root).agentFolder;
+	const env = { ...(await registeredLead(p)), LIMEN_ENGINE_DIR: root };
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
 	assert.deepEqual(

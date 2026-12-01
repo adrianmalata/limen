@@ -737,3 +737,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the setup itself: `## Deployment` 5.17 runs it, its ACLs, `visudo` and units on the seat, `outcome.md` → Unmeasured)
 - Commit: R-126
 - Rollback: git revert $(git log --format=%H --grep='^R-126:' adrian-rebuild --) (+ on the seat the old script from the parent tag, if the doorbell was set up by the new one)
+
+## 2026-12-01 R-127 Jobs run Pi and the bridge from root's install paths, not from `PATH`
+- What: `src/platform/engine-install.ts` (new: the install root `/opt/limen-engine`, Pi's CLI file, the bridge's folder and the job agent folder, the test knob `LIMEN_ENGINE_DIR`); `src/runtime/engine.ts` (Pi as `process.execPath` with its CLI file, the refusals check the install paths), `src/runtime/wrapper.ts`, `src/job/spawning.ts` (`capturedVersions`); `src/platform/requirements.ts` (the `pi` requirement at the install path), `src/platform/job-agent-folder.ts`, `src/platform/platform.ts`, `src/platform/linux.ts` (one `PATH` walk, `programOnPath`), `src/integrations/herdr.ts`, `hunk.ts`; `src/config.ts` (`LIMEN_JOB_AGENT_DIR` removed); `test/plant.ts` (a fake install root, no `pi` on `PATH`), `test/fake-engine.mjs`, `test/platform/engine-install.test.ts` and `test/job/spawning.test.ts` (new), 19 changed test files; `docs/setup.md`, `docs/jobs.md`, `docs/commands.md`, `docs/seat/README.md`; `adrian-rebuild/plan.md` (notes on R-049 and R-050)
+- Why: A-025, T-12, D-017, D-178
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-127.gate` → exit 0 (1854/1854); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-127.fails` → exit 0; `node --test test/runtime/engine.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the install paths themselves: `## Deployment` 5.3, 5.10 and 5.20 check the install path, a job's module resolution on root's Node and the removal of the account's own Pi on the seat)
+- Commit: R-127
+- Rollback: git revert $(git log --format=%H --grep='^R-127:' adrian-rebuild --) (jobs then find `pi` on `PATH` and the bridge in the account's home again, until step 5.20 removes them)

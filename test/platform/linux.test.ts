@@ -320,6 +320,23 @@ test("lingers reads whether the account's linger file exists, and runs no progra
 	assert.deepEqual([linux.lingers("agents"), linux.lingers("other")], [true, false]);
 });
 
+// R-127: the declared requirements, Herdr and Hunk share this one lookup. An empty entry of PATH names no folder, so it
+// does not turn `tmp` into the root's /tmp.
+test("programOnPath gives the program in the first folder of PATH that holds it, skips an empty entry, and gives nothing when no folder holds it", (t) => {
+	const folder = mkdtempSync(join(tmpdir(), "limen-path-"));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	const [first, second] = [join(folder, "first"), join(folder, "second")];
+	for (const bin of [first, second]) {
+		mkdirSync(bin);
+		writeFileSync(join(bin, "tool"), "");
+	}
+	withEnvironment(t, { PATH: `:${join(folder, "none")}:${first}:${second}` });
+	assert.deepEqual(
+		[linux.programOnPath("tool"), linux.programOnPath("tmp"), linux.programOnPath("absent")],
+		[join(first, "tool"), undefined, undefined],
+	);
+});
+
 test("the user unit folder is $XDG_CONFIG_HOME/systemd/user, and ~/.config/systemd/user when it is unset or relative", (t) => {
 	withEnvironment(t, { HOME: "/home/agents", XDG_CONFIG_HOME: "/srv/config" });
 	const set = linux.userUnitFolder();

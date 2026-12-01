@@ -260,7 +260,8 @@ export async function runInternalJob(): Promise<void> {
 	const provider = transport("LIMEN_PROVIDER");
 	const model = transport("LIMEN_MODEL");
 	const thinking = transport("LIMEN_THINKING");
-	const args = argvFor(profile, {
+	// The engine's program is the Node that runs this wrapper, its first word Pi's CLI file in root's install (R-127).
+	const [program, ...args] = argvFor(profile, {
 		jobDir,
 		label,
 		tools: launch.tools,
@@ -314,7 +315,7 @@ export async function runInternalJob(): Promise<void> {
 		await endBeforeEngine(" during setup");
 		return;
 	}
-	const child = spawn(profile.binary, args, {
+	const child = spawn(program, args, {
 		cwd: worktree,
 		stdio: ["ignore", "pipe", "pipe"],
 		env: childEnvironment,

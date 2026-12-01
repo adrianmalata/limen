@@ -1,23 +1,9 @@
-// U5: the engine's launch argv and JSON stream. A pi-claude route names Pi's bridge. Lines split across chunks still
-// parse once; only an assistant stop reason of error or aborted marks a failed turn; a tool's start and end carry the
-// call's id.
+// U5: the engine's JSON stream. Lines split across chunks still parse once; only an assistant stop reason of error or
+// aborted marks a failed turn; a tool's start and end carry the call's id. The engine's launch argv, the bridge of a
+// pi-claude route included, is test/runtime/engine.test.ts's.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import test from "node:test";
-import { argvFor, ENGINES } from "../src/runtime/engine.ts";
 import { createStreamParser, toolCallText } from "../src/runtime/stream.ts";
-
-test("a pi-claude route loads Pi's installed bridge package", async (t) => {
-	const home = await realpath(await mkdtemp(`${tmpdir()}/limen-home-`));
-	process.env.HOME = home;
-	t.after(() => rm(home, { recursive: true }));
-	const bridge = `${home}/.pi/agent/npm/node_modules/@fixture/pi-claude-bridge`;
-	await mkdir(bridge, { recursive: true });
-	const slots = { jobDir: "/j", label: "l", extensions: [], taskFile: "/j/task.md", tools: ["read"], skills: [] };
-	const pi = argvFor(ENGINES.pi, { ...slots, provider: "pi-claude", model: "claude-opus-5-5" }).join(" ");
-	assert.ok(pi.includes(`--extension ${bridge} --provider pi-claude --model claude-opus-5-5 `), pi);
-});
 
 const end = (message: object) => JSON.stringify({ type: "message_end", message });
 

@@ -9,7 +9,7 @@ Install Limen, define the project, and ask an agent to do the work.
 - **Operating system:** Linux. Limen supports no other operating system.
 - **Tools:** Node.js 24 or later; Git with `git worktree list --porcelain -z` (Git 2.36 or later); `tar`; `ps`.
 - **systemd:** a running systemd user instance for the account, so that `systemd-run --user --scope true` exits 0: every job runs in its own user scope. On a server, root keeps the instance running with lingering (`loginctl enable-linger <account>`).
-- **Engine:** Pi 1.5.1 (`pi`) on `PATH`, with the bridge `@vanillagreen/pi-claude-bridge` 5.0.3 for Claude models.
+- **Engine:** Pi 1.5.1, with the bridge `@vanillagreen/pi-claude-bridge` 5.0.3 for Claude models, both installed by root in `/opt/limen-engine` (see [Package fallbacks](#package-fallbacks)). A `pi` on `PATH` does not count: no job runs it.
 - **Herdr:** 0.9.3, needed only when you run Limen inside a Herdr pane.
 - **Check:** `limen init` and `limen workspace init` check these tools first. When one is missing, Git lacks the feature, or no user scope starts, the command exits with code 4 and names it. Limen records the versions on each job, but it does not yet refuse another version of Pi or the bridge.
 
@@ -110,11 +110,18 @@ Project choices are in `spec/build.md`. The board records the engine, provider, 
 
 The coordinator must pass the board choices explicitly. Package fallbacks apply when command flags do not select a setting.
 
-**Engine.** Every job runs Pi, the `pi` binary on the seat. `limen spawn` requires `--engine pi`, with `--provider`, `--model` and `--thinking`, and refuses a spawn without one of them, or with another engine, before a job exists. Old job records without an engine stay on Pi. A continuation keeps its parent's engine, and refuses a parent recorded with a removed engine.
+**Engine.** Every job runs Pi from root's install of the engine (below): the Node that runs Limen runs Pi's CLI file, so a job finds neither `pi` nor the `node` that runs it on its `PATH`. `limen spawn` requires `--engine pi`, with `--provider`, `--model` and `--thinking`, and refuses a spawn without one of them, or with another engine, before a job exists. Old job records without an engine stay on Pi. A continuation keeps its parent's engine, and refuses a parent recorded with a removed engine.
 
 **Model.** `limen spawn` requires `--model` and has no fallback. Only `limen continue` without `--model` falls back, until routes come from an owner file: first to `LIMEN_WORKER_MODEL`, then to the built-in `openai-codex/gpt-6-astra:high`.
 
-**The `pi-claude` bridge.** A `pi-claude` model runs on the Claude Code bridge, which Limen names with `--extension`, because jobs otherwise start with `--no-extensions`. Pi loads the `pi-claude-bridge` package that `pi install` put under `~/.pi/agent/npm/node_modules` (scoped or not), and takes `--provider pi-claude --model claude-opus-5-5` or `--model pi-claude/claude-opus-5-5` as given. `spawn`, `continue` and `group start` refuse a missing bridge before any job exists. Spawn and continue run no `pi auth check`; `LIMEN_PREFLIGHT` is no longer read.
+**The engine's install.** Root installs Pi and the bridge by npm into its folder `/opt/limen-engine` with the seat step `node /opt/limen/seat/engine.ts install`, which also makes the job agent folder there ([The job agent folder](jobs.md#a-jobs-environment)). A job runs only these paths, never a `pi` on `PATH` or a package in the account's home, which a job could replace:
+- Pi's CLI file: `/opt/limen-engine/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js`;
+- the bridge's folder: `/opt/limen-engine/node_modules/@vanillagreen/pi-claude-bridge`;
+- the job agent folder: `/opt/limen-engine/pi-agent`.
+
+`limen init` checks Pi's CLI file there. `spawn`, `continue` and `group start` refuse with exit code 4 before any job exists when Pi's CLI file is missing (`ENGINE_MISSING`) or, on a `pi-claude` route, the bridge's folder is (`BRIDGE_MISSING`); the message names the path and the seat step.
+
+**The `pi-claude` bridge.** A `pi-claude` model runs on the Claude Code bridge, which Limen names with `--extension`, because jobs otherwise start with `--no-extensions`. Pi loads the bridge's folder of root's install, by its package.json, and takes `--provider pi-claude --model claude-opus-5-5` or `--model pi-claude/claude-opus-5-5` as given. Spawn and continue run no `pi auth check`; `LIMEN_PREFLIGHT` is no longer read.
 
 **Auth.** Pi keeps its auth store in `~/.pi`; authenticate Pi before the first job. Limen does not change Pi's settings or credentials.
 

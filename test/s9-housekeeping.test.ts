@@ -280,7 +280,7 @@ test("a killed wrapper is reaped at once, its engine dead; the orphan of a job t
 	await mkdir(coordinator);
 	await writeFile(join(coordinator, "task.md"), "block\n");
 	const session = spawn(
-		join(p.bin, "pi"),
+		p.pi,
 		["--extension", WAKE, "--session-dir", join(coordinator, "session"), `@${join(coordinator, "task.md")}`],
 		{ cwd: p.root, env: { ...p.env, ...env }, stdio: "ignore" },
 	);

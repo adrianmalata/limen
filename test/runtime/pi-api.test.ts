@@ -478,7 +478,7 @@ test("a hook's refusal of a malformed Pi event in a coordinator's session lands 
 	await writeFile(join(dir, "task.md"), "malformed message_end\n");
 	const args = ["--session-dir", join(dir, "session"), "--extension", join(HOOK_FOLDER, "wake.ts")];
 	const env = { ...p.env, PI_SESSION_ID: SESSION };
-	const run = spawnSync(join(p.bin, "pi"), [...args, `@${join(dir, "task.md")}`], {
+	const run = spawnSync(p.pi, [...args, `@${join(dir, "task.md")}`], {
 		cwd: p.root,
 		env,
 		encoding: "utf8",

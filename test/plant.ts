@@ -1,10 +1,11 @@
 // The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init`, an environment built
-// from an allow-list in test mode, the scripted fake engine (test/fake-engine.mjs) as `pi`, the tests' systemd-run,
-// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a job agent folder of the test's
-// account in place of root's, a fetch sink that records every request a Limen process makes, a seat with its start
-// queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner (`own`). Scenarios
-// wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event, is read
-// again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
+// from an allow-list in test mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI
+// file is the scripted fake engine (test/fake-engine.mjs), with a bridge folder and a job agent folder of the test's
+// account (`engineInstallRoot`), and no `pi` on PATH, the tests' systemd-run, systemctl and systemd-analyze
+// (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a fetch sink that records every request a Limen process makes, a
+// seat with its start queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner
+// (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no
+// file event, is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, watch } from "node:fs";
@@ -17,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { TERMINAL_STATES } from "../src/job/job.ts";
 import { emptyRecord, type Identity, type JobRecord, readRecordSync, serialized } from "../src/job/record.ts";
+import { engineInstallAt } from "../src/platform/engine-install.ts";
 import { platform } from "../src/platform/platform.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
@@ -90,6 +92,8 @@ export type Plant = {
 	readonly parent: string;
 	readonly root: string;
 	readonly bin: string;
+	/** Pi's CLI file in the plant's install root: the fake engine, which a test also starts as a coordinator's Pi. */
+	readonly pi: string;
 	readonly env: Readonly<Record<string, string>>;
 	cleanup(): Promise<void>;
 };
@@ -386,18 +390,12 @@ export async function switchModules(root: string, modules: readonly Module[]): P
 }
 
 /**
- * A job agent folder below `parent` as the seat script makes root's (D-166): a folder that only its owner writes,
- * holding the bridge's settings file, which only its owner writes too, as a spawn requires
- * (src/platform/job-agent-folder.ts). `mode` and `settings`, the settings file's mode or null for no file, make an
- * unsafe one for a refusal's test; the owner is always the test's account.
+ * The job agent folder `folder` as the seat script makes root's (D-166): a folder that only its owner writes, holding
+ * the bridge's settings file, which only its owner writes too, as a spawn requires (src/platform/job-agent-folder.ts).
+ * `mode` and `settings`, the settings file's mode or null for no file, make an unsafe one for a refusal's test; the
+ * owner is always the test's account.
  */
-export async function agentFolder(
-	parent: string,
-	name: string,
-	mode = 0o755,
-	settings: number | null = 0o644,
-): Promise<string> {
-	const folder = join(parent, name);
+export async function agentFolder(folder: string, mode = 0o755, settings: number | null = 0o644): Promise<string> {
 	await mkdir(folder);
 	// The modes of mkdir and writeFile pass through the process's umask, so each mode is set after them.
 	await chmod(folder, mode);
@@ -409,20 +407,52 @@ export async function agentFolder(
 	return folder;
 }
 
-/** The route flags of a job on the Claude bridge, which a plant with `installBridge` spawns and continues. */
+/** The route flags of a job on the Claude bridge, whose folder every plant's install root holds. */
 export const BRIDGED = ["--provider", "pi-claude", "--model", "claude-opus-5-5"] as const;
 
+/** A part of the engine's install that `engineInstallRoot` makes. */
+export type EnginePart = "cli" | "bridge" | "agent";
+
 /**
- * Puts the tests' bridge where Pi installs its bridge package in the plant's home, so spawn finds it for a `pi-claude`
- * route and the job's engine loads it (`bridgePath`, src/runtime/engine.ts): a link to a module whose extension adds
- * nothing, since the fake engine serves every route itself and imports each `--extension` as a module.
+ * An install root of the engine, `name` below `parent`, laid out as root's /opt/limen-engine
+ * (src/platform/engine-install.ts), with every part but those in `without`: Pi's CLI file, a link to the fake engine,
+ * which a job's wrapper runs with its own Node; the bridge's folder, a package whose one extension adds nothing, since
+ * the fake engine serves every route itself; and a safe job agent folder (`agentFolder`). Its path is the test knob
+ * LIMEN_ENGINE_DIR's value.
  */
-export async function installBridge(plant: Plant): Promise<void> {
-	const module = join(plant.parent, "fake-bridge.mjs");
-	await writeFile(module, "export default function bridge() {}\n");
-	const modules = join(plant.parent, "home", ".pi", "agent", "npm", "node_modules");
-	await mkdir(modules, { recursive: true });
-	await symlink(module, join(modules, "pi-claude-bridge"));
+export async function engineInstallRoot(
+	parent: string,
+	name: string,
+	without: readonly EnginePart[] = [],
+): Promise<string> {
+	const root = join(parent, name);
+	const install = engineInstallAt(root);
+	await mkdir(root);
+	if (!without.includes("cli")) {
+		await mkdir(dirname(install.piCli), { recursive: true });
+		await symlink(FAKE_ENGINE, install.piCli);
+	}
+	if (!without.includes("bridge")) {
+		await mkdir(install.bridge, { recursive: true });
+		const manifest = { name: "@vanillagreen/pi-claude-bridge", type: "module", pi: { extensions: ["./index.js"] } };
+		await writeFile(join(install.bridge, "package.json"), `${JSON.stringify(manifest)}\n`);
+		await writeFile(join(install.bridge, "index.js"), "export default function bridge() {}\n");
+	}
+	if (!without.includes("agent")) {
+		await agentFolder(install.agentFolder);
+	}
+	return root;
+}
+
+/**
+ * A new folder `name` below `parent` that holds a working `pi`, the fake engine, as the agents' own Pi on PATH, which
+ * no job may run (R-127): a refusal's test puts it first on PATH.
+ */
+export async function folderWithPi(parent: string, name: string): Promise<string> {
+	const folder = join(parent, name);
+	await mkdir(folder);
+	await symlink(FAKE_ENGINE, join(folder, "pi"));
+	return folder;
 }
 
 /**
@@ -443,10 +473,9 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	]);
 	// The seat's start gate settles for 1 ms instead of a minute, so the jobs of one test start one after another at once.
 	await writeFile(join(parent, ".limen", "start-gate.json"), '{"settle":"1ms"}\n');
-	await symlink(FAKE_ENGINE, join(bin, "pi"));
 	await writeSystemd(bin);
 	await writeFile(join(parent, "sink.mjs"), sinkSource(parent));
-	const agent = await agentFolder(parent, "pi-agent");
+	const engine = await engineInstallRoot(parent, "engine");
 	const nodeFolder = dirname(process.execPath);
 	const env = {
 		PATH: [bin, nodeFolder, ...(await runnerGit(parent, nodeFolder)), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(
@@ -471,8 +500,9 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		// The plant's own processes run in a login session of the account, beside its user manager, whose units the
 		// tests' systemd keeps under `cgroups` (`fakeCgroup`); a job's scope replaces it for the job's processes.
 		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
-		// The job agent folder of the test's account, which the tests cannot give to root, and that owner in root's place.
-		LIMEN_JOB_AGENT_DIR: agent,
+		// The engine's install root of the test's account, which the tests cannot give to root, and the owner of its job
+		// agent folder in root's place.
+		LIMEN_ENGINE_DIR: engine,
 		LIMEN_JOB_AGENT_UID: String(process.getuid?.() ?? 0),
 		NODE_NO_WARNINGS: "1",
 		NODE_OPTIONS: `--import=${join(parent, "sink.mjs")}`,
@@ -481,6 +511,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		parent,
 		root,
 		bin,
+		pi: engineInstallAt(engine).piCli,
 		env,
 		cleanup: async () => {
 			await stopProcesses(parent);

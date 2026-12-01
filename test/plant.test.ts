@@ -56,7 +56,7 @@ test("A-088: waitJob returns only after the job's state is terminal and its pid 
 	// The record names the tail's process without its start time, as a record whose start time is unknown does.
 	await writeRecord(dir, { state: "done", identity: { pid, born: null, bootId: null } });
 	// `waitJob` reads only the plant's root; the other fields are never used here.
-	const plant = { parent: root, root, bin: root, env: {}, cleanup: async () => {} } satisfies Plant;
+	const plant = { parent: root, root, bin: root, pi: root, env: {}, cleanup: async () => {} } satisfies Plant;
 	const state = waitJob(plant, JOB);
 	assert.deepEqual([state, exited(pid)], ["done", true]);
 });

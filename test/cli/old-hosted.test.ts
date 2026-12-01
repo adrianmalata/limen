@@ -95,7 +95,7 @@ test("an old hosted job's _uncertainty receipt is no completion: its pending com
 	await writeFile(join(coordinator, "task.md"), "block\n");
 	const args = ["--session-dir", join(coordinator, "session"), "--extension", WAKE, `@${join(coordinator, "task.md")}`];
 	const env = { ...p.env, PI_SESSION_ID: "coord" };
-	sessions.push(spawn(join(p.bin, "pi"), args, { cwd: p.root, env, stdio: "ignore" }));
+	sessions.push(spawn(p.pi, args, { cwd: p.root, env, stdio: "ignore" }));
 	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "notify/delivered/coord")));
 	const wakes = engineEvents(coordinator).filter(
 		(event) => event.text?.startsWith("Limen job") && event.text.includes(id),

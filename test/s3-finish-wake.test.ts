@@ -42,7 +42,7 @@ function coordinator(name: string, session: string, script: string, env: Record<
 	writeFileSync(join(dir, "task.md"), script);
 	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE_HOOK, `@${join(dir, "task.md")}`];
 	const options = { cwd: p.root, env: { ...p.env, ...env, PI_SESSION_ID: session }, stdio: "ignore" } as const;
-	sessions.push(spawn(join(p.bin, "pi"), args, options));
+	sessions.push(spawn(p.pi, args, options));
 	return dir;
 }
 /** A detached job running the fake-engine `script`, spawned from the `coord` session unless `env` says otherwise. */

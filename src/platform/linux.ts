@@ -5,11 +5,11 @@
 // the CPU time of its `cpu.stat` alone, and those of every unit of that manager; `systemctl` also says what the system
 // manager knows of a unit; for the seat sweep's user units, the linger file under /var/lib/systemd/linger says whether
 // the account's manager runs with no login, `systemd-analyze --user verify` checks a unit file, and `systemctl --user`
-// reloads the manager, enables or disables a timer and says what it knows of a unit. This is the only code that runs
-// those programs or reads that hierarchy (A-083, test/structure.test.ts). The parsers are exported so that tests read
-// fixture text instead of the machine.
+// reloads the manager, enables or disables a timer and says what it knows of a unit. A program is found on PATH, whose
+// folders a colon separates. This is the only code that runs those programs or reads that hierarchy (A-083,
+// test/structure.test.ts). The parsers are exported so that tests read fixture text instead of the machine.
 import { execFileSync, type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { cpus, homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -480,6 +480,17 @@ function coreTimes(): readonly CoreTimes[] {
 	}));
 }
 
+/** The path of `name` in the first folder of this process's PATH that holds it, an empty entry skipped. */
+function programOnPath(name: string): string | undefined {
+	for (const folder of (process.env.PATH ?? "").split(":")) {
+		const candidate = `${folder}/${name}`;
+		if (folder !== "" && existsSync(candidate)) {
+			return candidate;
+		}
+	}
+	return undefined;
+}
+
 export const linux: Platform = {
 	processInfo,
 	commandName,
@@ -509,4 +520,5 @@ export const linux: Platform = {
 	userUnitState: (unit, query) => unitAnswer(["--user", query, unit]),
 	systemUnitProperty: (unit, property) => unitAnswer(["show", "-P", property, unit]),
 	systemUnitState: (unit, query) => unitAnswer([query, unit]),
+	programOnPath,
 };

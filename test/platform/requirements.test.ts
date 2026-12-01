@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { finalLine, LimenError } from "../../src/outcome.ts";
+import { ENGINE_SETUP, engineInstallAt } from "../../src/platform/engine-install.ts";
 import { NODE_MAJOR, nodeFailure, REQUIREMENTS } from "../../src/platform/requirements.ts";
 import { withEnvironment } from "../environment.ts";
-import { failingSystemdRun, fakeSystemd } from "../plant.ts";
+import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi } from "../plant.ts";
 
 // bin/limen checks Node before it can load src/, so it holds its own copy of the number; package.json holds a third.
 test("bin/limen and package.json require the Node major that the adapter declares", async () => {
@@ -91,5 +92,31 @@ test("MISSING_TOOL: the requirements declare systemd-analyze, and its probe refu
 			missing?.message.startsWith("systemd-analyze is not on PATH"),
 		],
 		[["environment", "MISSING_TOOL"], true],
+	);
+});
+
+// R-127: a job runs Pi's CLI file from root's install, never a pi on PATH, so that file is the requirement.
+test("MISSING_TOOL: the pi probe passes with Pi's CLI file in root's install, and without it refuses naming the file and the seat step's command, though a pi is on PATH", async (t) => {
+	const probe = REQUIREMENTS.find(({ tool }) => tool === "pi")?.probe;
+	assert.ok(probe, "the requirements declare pi");
+	const made = await folder(t);
+	const [installed, bare] = [
+		await engineInstallRoot(made, "installed"),
+		await engineInstallRoot(made, "bare", ["cli"]),
+	];
+	withEnvironment(t, { LIMEN_ENGINE_DIR: installed, PATH: await folderWithPi(made, "bin") });
+	const passed = probe();
+	process.env.LIMEN_ENGINE_DIR = bare;
+	const missing = probe();
+	const cli = engineInstallAt(bare).piCli;
+	assert.deepEqual(
+		[
+			passed,
+			missing instanceof LimenError && [missing.class, missing.code],
+			missing?.message.includes(cli),
+			missing?.message.includes(ENGINE_SETUP),
+		],
+		[undefined, ["environment", "MISSING_TOOL"], true, true],
+		missing?.message ?? "the probe found no failure",
 	);
 });

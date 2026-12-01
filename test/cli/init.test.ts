@@ -5,8 +5,19 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, type Plant, pathWithFailingScope, pathWithOldGit, pathWithout, plant, repository } from "../plant.ts";
+import {
+	engineInstallRoot,
+	folderWithPi,
+	limen,
+	type Plant,
+	pathWithFailingScope,
+	pathWithOldGit,
+	pathWithout,
+	plant,
+	repository,
+} from "../plant.ts";
 
 const template = (name: string) => fileURLToPath(new URL(`../../templates/${name}`, import.meta.url));
 
@@ -23,7 +34,7 @@ async function initFresh(p: Plant, env: Readonly<Record<string, string>> = {}) {
 	};
 }
 
-test("limen init passes its requirements check when every declared tool is on PATH", async (t) => {
+test("limen init passes its requirements check when every declared tool is in its place", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const run = await initFresh(p);
@@ -67,14 +78,15 @@ test("limen init passes its git probe when the environment sets safe.bareReposit
 	assert.deepEqual([run.status, run.code, run.wrote], [0, null, true], run.text);
 });
 
-test("MISSING_TOOL: limen init refuses with exit code 4 and names pi when pi is not on PATH", async (t) => {
+// R-127: every job runs Pi's CLI file from root's install, so a pi on PATH does not meet the requirement.
+test("MISSING_TOOL: limen init refuses with exit code 4 and names Pi's CLI file when root's install lacks it, though a pi is on PATH", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = await initFresh(p, { PATH: await pathWithout(p, "pi") });
-	assert.deepEqual(
-		[run.status, run.code, /^pi is not on PATH/m.test(run.text), run.wrote],
-		[4, "MISSING_TOOL", true, false],
-	);
+	const bare = await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]);
+	const path = `${await folderWithPi(p.parent, "own-pi")}:${p.env.PATH}`;
+	const run = await initFresh(p, { LIMEN_ENGINE_DIR: bare, PATH: path });
+	const named = run.text.includes(`Pi's CLI file ${engineInstallAt(bare).piCli} is missing`);
+	assert.deepEqual([run.status, run.code, named, run.wrote], [4, "MISSING_TOOL", true, false], run.text);
 });
 
 // A-029: every job runs in its own systemd user scope, and a host without the account's user instance starts none.

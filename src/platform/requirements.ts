@@ -2,6 +2,7 @@
 // failure names the tool or the feature. `limen init` and `limen workspace init` run the check first, and the
 // coordinator start script of R-050 runs the same function. A failure is an environment error (exit code 4, T-02).
 // The versions of Pi, the bridge and Herdr are data: R-049 refuses another version of Pi and the bridge (T-32 (3)).
+// Pi is the CLI file of root's install, never a `pi` on PATH (R-127); the other tools are found on PATH.
 // Every job runs in its own systemd user scope (A-029), so a host where no user scope starts is refused here, before
 // a spawn would fail on it; the seat sweep's install verifies its units with systemd-analyze (R-032).
 import { spawnSync } from "node:child_process";
@@ -11,6 +12,7 @@ import { join } from "node:path";
 import { herdrBinary } from "../integrations/herdr.ts";
 import { LimenError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
+import { ENGINE_SETUP, engineInstall } from "./engine-install.ts";
 import { platform } from "./platform.ts";
 
 /** The oldest Node major Limen runs on; `bin/limen` checks the same number before it can load this module. */
@@ -58,14 +60,23 @@ export function nodeFailure(version: string): LimenError | undefined {
 	return new LimenError({ class: "environment", code: "NODE_VERSION", message, next: null });
 }
 
-/** Whether a folder of PATH holds `tool`, the same lookup as the engine's and Herdr's. */
-function onPath(tool: string): boolean {
-	return (process.env.PATH ?? "").split(":").some((folder) => folder !== "" && existsSync(join(folder, tool)));
+/** The probe of a tool that only has to be on PATH, found by the adapter's one lookup, as Herdr and Hunk are. */
+function present(tool: string, use: string): Requirement["probe"] {
+	return () => (platform.programOnPath(tool) === undefined ? missingTool(`${tool} is not on PATH; ${use}`) : undefined);
 }
 
-/** The probe of a tool that only has to be on PATH. */
-function present(tool: string, use: string): Requirement["probe"] {
-	return () => (onPath(tool) ? undefined : missingTool(`${tool} is not on PATH; ${use}`));
+/**
+ * Pi counts only as its CLI file in root's install, which every job runs (src/platform/engine-install.ts); a `pi` on
+ * PATH is not the program a job runs, so it does not meet the requirement (A-025, R-127).
+ */
+function piFailure(): LimenError | undefined {
+	const cli = engineInstall().piCli;
+	if (existsSync(cli)) {
+		return;
+	}
+	return missingTool(
+		`Pi's CLI file ${cli} is missing; every job runs on Pi ${PI.version} (${PI.package}) from root's install. Root installs it with ${ENGINE_SETUP}.`,
+	);
 }
 
 /**
@@ -136,7 +147,7 @@ export const REQUIREMENTS: readonly Requirement[] = [
 			"limen seat sweep --install verifies the sweep's units with it. Install systemd.",
 		),
 	},
-	{ tool: "pi", probe: present("pi", `every job runs on Pi ${PI.version} (${PI.package}). Install it.`) },
+	{ tool: "pi", probe: piFailure },
 	{ tool: "herdr", probe: herdrFailure },
 ];
 

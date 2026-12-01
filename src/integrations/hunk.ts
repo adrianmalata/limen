@@ -8,6 +8,7 @@ import { recordedBranch } from "../job/job.ts";
 import { type JobReference, resolveJob } from "../job/reference.ts";
 import { runOperation } from "../operation.ts";
 import { environmentError } from "../outcome.ts";
+import { platform } from "../platform/platform.ts";
 import { limenRoot, workspaceRepository } from "../project/git.ts";
 import { herdrAvailable, herdrBinary, openDiffTab } from "./herdr.ts";
 
@@ -91,12 +92,7 @@ export function hunkBinary(): string | undefined {
 	if (override) {
 		return existsSync(override) ? override : undefined;
 	}
-	for (const dir of (process.env.PATH ?? "").split(":")) {
-		const candidate = `${dir}/hunk`;
-		if (dir && existsSync(candidate)) {
-			return candidate;
-		}
-	}
+	return platform.programOnPath("hunk");
 }
 
 function shellArg(value: string): string {

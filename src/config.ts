@@ -108,9 +108,10 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "a folder in place of /var/lib/systemd/linger, where systemd marks each account whose manager lingers",
 	},
-	LIMEN_JOB_AGENT_DIR: {
+	LIMEN_ENGINE_DIR: {
 		kind: "test",
-		carries: "a folder in place of /opt/limen-engine/pi-agent, the job agent folder every job runs Pi with",
+		carries:
+			"a folder in place of /opt/limen-engine, root's install of Pi and the bridge with the job agent folder every job runs Pi with",
 	},
 	LIMEN_JOB_AGENT_UID: {
 		kind: "test",
@@ -188,7 +189,7 @@ export const ENVIRONMENT = {
 		carries: "0 to keep the wake hook off in a coordinator session",
 		replacement: "nothing (the wake hook always sets up)",
 	},
-	LIMEN_PI: { kind: "removed", carries: "the engine binary", replacement: "pi on PATH" },
+	LIMEN_PI: { kind: "removed", carries: "the engine binary", replacement: "Pi's CLI file in /opt/limen-engine" },
 	LIMEN_GITHUB_APP_ID: {
 		kind: "removed",
 		carries: "the GitHub App of the poller",
@@ -221,6 +222,11 @@ export const ENVIRONMENT = {
 	},
 	LIMEN_JOB_LABEL: { kind: "removed", carries: "the job's label, given to the engine", replacement: NEVER_READ },
 	LIMEN_ROLE: { kind: "removed", carries: "a job's role", replacement: NEVER_READ },
+	LIMEN_JOB_AGENT_DIR: {
+		kind: "removed",
+		carries: "the tests' job agent folder",
+		replacement: "LIMEN_ENGINE_DIR, whose pi-agent folder is the job agent folder",
+	},
 } as const satisfies Readonly<Record<string, Entry>>;
 
 type Registry = typeof ENVIRONMENT;

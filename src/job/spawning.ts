@@ -34,7 +34,7 @@ import {
 import { readOptional } from "../project/inherit.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
 import { contextMessage } from "../runtime/context-message.ts";
-import { type EngineProfile, preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
+import { type EngineProfile, engineCommand, preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
 import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/reap.ts";
 import { jobAudience, requireJobModules } from "../runtime/roles.ts";
@@ -906,9 +906,11 @@ async function taskFileBytes(path: string): Promise<Buffer> {
 		throw environmentError("TASK_FILE_UNREADABLE", `--task-file ${path} cannot be read: ${reason}`);
 	}
 }
-function probeVersion(command: string): Promise<string> {
+/** The first line `--version` prints after the words `command`, a program and its first arguments; "" when it fails. */
+function probeVersion(command: readonly [string, ...string[]]): Promise<string> {
 	return new Promise((resolve) => {
-		const child = spawn(command, ["--version"], { stdio: ["ignore", "pipe", "ignore"] });
+		const [program, ...words] = command;
+		const child = spawn(program, [...words, "--version"], { stdio: ["ignore", "pipe", "ignore"] });
 		let output = "";
 		const timer = setTimeout(() => child.kill("SIGKILL"), 1_000);
 		const done = (value: string) => {
@@ -921,12 +923,13 @@ function probeVersion(command: string): Promise<string> {
 			.once("close", (code) => done(code === 0 ? (output.trim().split("\n")[0] ?? "") : ""));
 	});
 }
+/** The versions of the engine, which runs as a job runs it (`engineCommand`, R-127), and of Herdr and Hunk when found. */
 export async function capturedVersions(profile: EngineProfile): Promise<string> {
 	const herdr = herdrBinary();
 	const hunk = hunkBinary();
-	const version = (await probeVersion(profile.binary)) || "unavailable";
-	const herdrVersion = herdr && (await probeVersion(herdr));
-	const hunkVersion = hunk && (await probeVersion(hunk));
+	const version = (await probeVersion(engineCommand(profile))) || "unavailable";
+	const herdrVersion = herdr && (await probeVersion([herdr]));
+	const hunkVersion = hunk && (await probeVersion([hunk]));
 	return `${profile.id} ${version}\n${herdrVersion ? `herdr ${herdrVersion}\n` : ""}${hunkVersion ? `hunk ${hunkVersion}\n` : ""}`;
 }
 function workspaceTask(task: string, root: string, repo: string): string {

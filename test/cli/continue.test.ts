@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
+import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import type { Module } from "../../src/project/modules.ts";
 import type { BridgeView } from "../../src/runtime/bridge-view.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
@@ -15,9 +16,9 @@ import { outputText, readOutcome } from "../final-line.ts";
 import {
 	BRIDGED,
 	editRecord,
+	engineInstallRoot,
 	engineViews,
 	git,
-	installBridge,
 	jobDir,
 	jobRecord,
 	jobState,
@@ -272,7 +273,6 @@ test("A-079: a worker's continuation with no file changed since its parent makes
 test("A-037: a bridged worker's continuation on a bridged route holds its parent's AGENTS.md part and gets no notice for it", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await installBridge(p);
 	await writeFile(join(p.root, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
 	git(p.root, "add", "AGENTS.md");
 	git(p.root, "commit", "-q", "-m", "project rules");
@@ -293,9 +293,10 @@ test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and l
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	const missing = join(p.parent, "no-agent-folder");
+	const root = await engineInstallRoot(p.parent, "engine-without-agent-folder", ["agent"]);
+	const missing = engineInstallAt(root).agentFolder;
 	const before = snapshot(p.root);
-	const run = limen(p, ["continue", parent, "say next"], { env: { LIMEN_JOB_AGENT_DIR: missing } });
+	const run = limen(p, ["continue", parent, "say next"], { env: { LIMEN_ENGINE_DIR: root } });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", before], run.stderr);
 	assert.ok(run.stderr.includes(`job agent folder ${missing} is missing`), run.stderr);
 });

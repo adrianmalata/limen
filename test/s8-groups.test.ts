@@ -57,11 +57,11 @@ before(async () => {
 	lead = join(p.parent, "lead");
 	await mkdir(lead);
 	await writeFile(join(lead, "task.md"), "block\n");
-	session = spawn(
-		join(p.bin, "pi"),
-		["--extension", PEER, "--session-dir", join(lead, "session"), `@${join(lead, "task.md")}`],
-		{ cwd: p.root, env: { ...p.env, ...LEAD, LIMEN_COORDINATOR: "1" }, stdio: "ignore" },
-	);
+	session = spawn(p.pi, ["--extension", PEER, "--session-dir", join(lead, "session"), `@${join(lead, "task.md")}`], {
+		cwd: p.root,
+		env: { ...p.env, ...LEAD, LIMEN_COORDINATOR: "1" },
+		stdio: "ignore",
+	});
 	await until(lead, () => existsSync(join(lead, "fake-blocked-1")));
 });
 after(() => p.cleanup());

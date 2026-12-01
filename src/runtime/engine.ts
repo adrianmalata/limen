@@ -1,18 +1,21 @@
-import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { exception } from "../config.ts";
 import type { JobRecord } from "../job/record.ts";
 import { refuseRemovedEngine } from "../old-names.ts";
 import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
+import { ENGINE_SETUP, engineInstall } from "../platform/engine-install.ts";
 import { checkJobAgentFolder } from "../platform/job-agent-folder.ts";
 
 export type EngineId = "pi";
 export type EngineProfile = {
 	readonly id: EngineId;
-	/** The engine's binary, found on PATH; no variable names another one (R-015). */
-	readonly binary: EngineId;
+	/**
+	 * The engine's CLI file in root's install (src/platform/engine-install.ts), read at each use, so a test's install
+	 * root counts; no variable of the job and no folder of its PATH names another one (A-025, R-127).
+	 */
+	readonly cli: () => string;
 	readonly sessionName: boolean;
 	readonly noTitle: boolean;
 };
@@ -34,11 +37,19 @@ const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const ENGINES: { readonly [K in EngineId]: EngineProfile } = {
 	pi: {
 		id: "pi",
-		binary: "pi",
+		cli: () => engineInstall().piCli,
 		sessionName: true,
 		noTitle: false,
 	},
 };
+/**
+ * The words that start the engine `profile`: the Node that runs this process, then the engine's CLI file. Pi's CLI file
+ * starts with `#!/usr/bin/env node`, so run by name it would take the first `node` of the job's PATH; Limen starts its
+ * own CLI the same way (src/runtime/launcher.ts), so Pi runs on the Node that runs Limen (R-127 Decision 2).
+ */
+export function engineCommand(profile: EngineProfile): readonly [string, string] {
+	return [process.execPath, profile.cli()];
+}
 /** The engine a job record names; a removed one refuses with its line (exit code 1, T-18). */
 export function engineProfile(id: string): EngineProfile {
 	if (id === "pi") {
@@ -71,25 +82,30 @@ export function defaultModel(): string {
 	return exception("LIMEN_WORKER_MODEL")?.trim() || "openai-codex/gpt-6-astra:high";
 }
 /**
- * Before a job exists: a bridged route needs its bridge package, the engine binary is on PATH, and the job agent
- * folder that every job runs Pi with is safe (src/platform/job-agent-folder.ts, R-048). No `pi auth check` runs
- * (R-015): a job whose engine cannot sign in fails on its own record.
+ * Before a job exists: root's install holds the bridge's folder for a bridged route and the engine's CLI file, each
+ * an environment failure naming its path and the seat step that installs it when missing, and the job agent folder
+ * that every job runs Pi with is safe (src/platform/job-agent-folder.ts, R-048). Nothing is looked up where the agents'
+ * account can put another program (A-025, R-127). No `pi auth check` runs (R-015): a job whose engine cannot sign in
+ * fails on its own record.
  */
 export function preflightEngine(profile: EngineProfile, model?: string, provider?: string): void {
 	const route = engineRoute(provider, model);
-	if (route.bridged && !bridgePath()) {
+	const bridge = bridgePath();
+	if (route.bridged && !existsSync(bridge)) {
 		throw environmentError(
 			"BRIDGE_MISSING",
-			`--model ${route.model} needs a pi-claude-bridge package (pi install) under ~/.pi/agent/npm, which is missing`,
+			`--model ${route.model} needs the Claude bridge, whose folder ${bridge} is missing. Root installs it with ${ENGINE_SETUP}.`,
 		);
 	}
-	if (!(process.env.PATH ?? "").split(":").some((dir) => dir && existsSync(`${dir}/${profile.binary}`))) {
-		throw environmentError("ENGINE_MISSING", `${profile.binary} is not on PATH; install it`);
+	const cli = profile.cli();
+	if (!existsSync(cli)) {
+		throw environmentError("ENGINE_MISSING", `Pi's CLI file ${cli} is missing. Root installs it with ${ENGINE_SETUP}.`);
 	}
 	checkJobAgentFolder();
 }
 
-export function argvFor(profile: EngineProfile, slots: EngineArgv): string[] {
+/** The engine's whole argv for a job: `engineCommand`, then the words that tell Pi how to run it. */
+export function argvFor(profile: EngineProfile, slots: EngineArgv): readonly [string, ...string[]] {
 	// E-5: with no Pi tool the bridge gives Claude Code its own Bash, Read and Write back, so no role runs without one.
 	if (slots.tools.length === 0) {
 		throw new LimenError({
@@ -142,7 +158,8 @@ export function argvFor(profile: EngineProfile, slots: EngineArgv): string[] {
 	} else {
 		args.push(`@${slots.taskFile}`);
 	}
-	return args;
+	const [node, cli] = engineCommand(profile);
+	return [node, cli, ...args];
 }
 
 const BRIDGE = "pi-claude";
@@ -166,12 +183,8 @@ export function runsBridgeIsolated(route: { readonly bridged: boolean }): boolea
 	return route.bridged;
 }
 
-// `--no-extensions` hides the bridge. Name it explicitly so the model resolves while other user
-// extensions stay off. Pi loads the bridge package it installed, scoped or not.
-function bridgePath(): string | undefined {
-	const modules = join(homedir(), ".pi", "agent", "npm", "node_modules");
-	const scopes = existsSync(modules) ? readdirSync(modules).filter((name) => name.startsWith("@")) : [];
-	const candidates = ["", ...scopes].map((scope) => join(modules, scope, "pi-claude-bridge"));
-	const found = candidates.find((path) => existsSync(path));
-	return found ? realpathSync(found) : undefined;
+// `--no-extensions` hides the bridge. Name it explicitly so the model resolves while other extensions stay off. Pi
+// loads the bridge's package folder by its package.json; root installs that folder (src/platform/engine-install.ts).
+function bridgePath(): string {
+	return engineInstall().bridge;
 }

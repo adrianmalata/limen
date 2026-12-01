@@ -1,20 +1,20 @@
 // The job agent folder: Pi's agent directory in every job (`PI_CODING_AGENT_DIR`, src/config.ts), from which the
 // bridge, run isolated, takes the Claude Code executable's path, `claude-bridge.json`, and nothing else (E-15, D-166).
-// Root's seat script makes it (step 5.3, R-049) beside the root directory where Pi, the bridge and Claude Code are
-// installed (D-017). Its place is a constant of the platform adapter, never a file or a variable the agents' account
-// can set, since either would let a job point the bridge at another program (R-048 Decision 1); the tests give their
-// own folder and its owner through two test knobs, read only in test mode (T-03). Spawn, continue and group start
-// check it and its settings file before they write anything, through `preflightEngine` (src/runtime/engine.ts), and
-// refuse with exit code 4 naming it, as a missing system requirement (T-32 (3)), instead of falling back to
-// `~/.pi/agent`, which the agents' account writes (R-048 Decision 2). This module is not one of the adapter's
-// primitives (src/platform/platform.ts), so it may import the error module, as src/platform/requirements.ts does.
+// Root's seat script makes it (step 5.3, R-049) in root's install of Pi and the bridge (D-017, D-178 (3)). Its place
+// comes from the one module of that install (src/platform/engine-install.ts), never from a file or a variable the
+// agents' account can set, since either would let a job point the bridge at another program (R-048 Decision 1); the
+// tests give their own install root and the folder's owner through two test knobs, read only in test mode (T-03).
+// Spawn, continue and group start check it and its settings file before they write anything, through
+// `preflightEngine` (src/runtime/engine.ts), and refuse with exit code 4 naming it, as a missing system requirement
+// (T-32 (3)), instead of falling back to `~/.pi/agent`, which the agents' account writes (R-048 Decision 2). This
+// module is not one of the adapter's primitives (src/platform/platform.ts), so it may import the error module, as
+// src/platform/requirements.ts does.
 import { type Stats, statSync } from "node:fs";
 import { join } from "node:path";
 import { testKnob } from "../config.ts";
 import { environmentError } from "../outcome.ts";
+import { engineInstall } from "./engine-install.ts";
 
-/** The job agent folder on the seat; R-049 may rename it, in this one place. */
-const JOB_AGENT_FOLDER = "/opt/limen-engine/pi-agent";
 /** The bridge's settings file in Pi's agent directory, which holds the pinned Claude Code path (D-017, D-166). */
 const BRIDGE_SETTINGS = "claude-bridge.json";
 /** The uid that owns the job agent folder and its settings file: root's. */
@@ -25,9 +25,9 @@ const ROOT_UID = 0;
  */
 const SHARED_WRITE = 0o022;
 
-/** The job agent folder: `JOB_AGENT_FOLDER`, or in test mode the test knob LIMEN_JOB_AGENT_DIR's folder. */
+/** The job agent folder of the engine's install in use: `/opt/limen-engine/pi-agent` on the seat. */
 export function jobAgentFolder(): string {
-	return testKnob("LIMEN_JOB_AGENT_DIR") ?? JOB_AGENT_FOLDER;
+	return engineInstall().agentFolder;
 }
 
 /** The uid that must own the job agent folder: root's, or in test mode the test knob LIMEN_JOB_AGENT_UID's. */
