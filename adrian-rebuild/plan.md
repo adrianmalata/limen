@@ -295,7 +295,10 @@ należą do koordynatora projektu); nowe znaleziska A-094 (koordynator czyta fol
 wczytuje pliki ustawień, które job może zapisać), oba fix; koordynator startuje silnik jak job, środowisko z
 allow-listy, bez rozszerzenia Herdra, karta z nazwą projektu; R-049 przed nocą dostaje `settingSources`; `ticket.md` R-050, R-130, R-131 i R-132 gotowe, kolejka nocy
 R-126, R-127, R-128, R-049, R-129, potem R-050 i R-130–R-132; dalej `ticket.md` R-125, R-053, R-060 i R-051
-(13 ticketów `ready`); przekazanie do `limen-rebuild-61` przy 39 %. -->
+(13 ticketów `ready`); przekazanie do `limen-rebuild-61` przy 39 %.
+`limen-rebuild-61`: pytanie Q-144 i D-180: hook przekazania koordynatora otwiera nową sesję własną komendą,
+uruchamianą przez jedną funkcję API Pi, która wysyła ją tylko wtedy, gdy Pi zna dokładnie tę nazwę; `ticket.md` R-052
+gotowy (notatka w archiwum, wskaźnik z SHA-256, przypomnienie przy każdym kolejnym progu); inwentarz R-054. -->
 
 
 
@@ -2165,6 +2168,22 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   bridge; Q-140 (2) accepted risk; Q-141 (2) a deny-list; Q-142 (2) a root copy of Herdr's file; Q-143 (2)
   `coordinator · <project>`. Check: `## Tickets` rows R-050, R-051, R-053, R-130, R-131 and R-132; `audit.md` A-094
   and A-095; `taste.md` T-24; `## Deployment` 5.3 and 5.4; R-049 `ticket.md` → `## Decisions`.
+- 2026-12-01 D-180 (Adrian, at about 11:52: "zgodnie z rekomendacjami", option 1 of Q-144, from A-009 and Pi 1.5.1's
+  source): Pi gives `newSession` only to a command's context
+  (`pi-coding-agent@1.5.1/dist/core/extensions/types.d.ts#L306-L345`), so R-052's
+  handoff hook opens the coordinator's new session through its own command, run by one function of
+  `src/runtime/pi-api.ts` that sends `/<name>` with `expandPromptTemplates: true` only when `pi.getCommands()` lists
+  exactly that name from an extension, else records a refusal and sends nothing (Pi runs a command it finds and sends
+  no prompt, `pi-coding-agent@1.5.1/dist/core/agent-session.js#L1704-L1710`; a name it does not find would go on as a
+  user message). It is the only
+  `sendUserMessage` reachable from a coordinator hook; T-16's Check names it as the scan's one exception, with a test
+  that the session gains no user entry. Rejected: (2) the owner types the command at each handoff (an owner action
+  where today's handoff needs none, the context growing until it comes); (3) the tool ends Pi and the start tool
+  starts it again (a restart loop in R-050's area; the registration, the Herdr pane and the wakes through a restart at
+  each handoff). The main session's readings in R-052's `ticket.md` → `## Decisions` 2–5 (the pointer carries the
+  note's SHA-256 and `show` checks it; "every further threshold" is the limit plus each further 10 points; the
+  reminder asks for the owner's conversation decisions until R-072; AC-7's pathspec) were given with the ticket.
+  Check: R-052 `ticket.md` → Change 3, AC-2; `taste.md` T-16; `## Tickets` note on R-072.
 
 ### Gate 2 §2, copied
 
@@ -2622,7 +2641,7 @@ Columns:
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179) |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
-| R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
+| R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
@@ -3035,6 +3054,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-054 (A-095, D-179 (3)): `.claude/**` joins the owner files, so `land` refuses a job branch touching it.
 - R-082 (R-126 `ticket.md` → Decision 5; T-01): the seat tools fail with their own `SeatFailure` (`seat/tool-outcome.ts`),
   a second error type beside Limen's; R-082 merges it into Limen's error type, as the header comment of `seat/tool-outcome.ts` says.
+- R-072 (D-180; R-052 `ticket.md` → Decision 4): the handoff reminder of `hook/handoff.ts` still asks the coordinator
+  to put the owner's conversation decisions that no file holds into the note; once `limen decide` records them, that
+  item goes from the reminder (A-034: "The handoff note no longer carries decisions").
 - R-125 (D-178 (5), (6)): the line has no "Koszt" part; a second line shows the extension statuses (the wake hook's
   `limen`) when any is set, as Pi's default footer does.
 - R-051 (D-107; R-034 `outcome.md` → Open point 7): an owed completion wake released after the quota resume names a
@@ -3493,7 +3515,7 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   (D-179 (5)); `limen init --drop-leftovers` in each project removes the old stub (R-130); `limen github resolve` works
   in the registered coordinator and refuses outside it (R-131).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
-  extra Limen checkout in the agents' home (item 6; R-049, R-125).
+  extra Limen checkout in the agents' home (item 6; R-049, R-125, R-052: `coordinator-handoff.ts` among them).
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
   R-050, R-128). Since 1.0 the agents' `limen` link already points at `/opt/limen/bin/limen` (D-051); what remains is
   that the link and `node` are root-owned. Each project's toolchain (synchronizer's `npm`, ledger's `java` and `mvn`)
@@ -8683,3 +8705,29 @@ terminal. The next session's acts:
    question, not a default.
 5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-62`.
+
+`limen-rebuild-61` (2026-12-01, from about 11:40, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-60` and `handover:
+stopped claude 2825422 (claude --remote-control Limen rebuild 60 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`1335cc3`, the tree clean. The `Stop` entry of D-163 is not yet in `.claude/settings.local.json`.
+- R-052's facts gathered by the main session (M, D-161 (b)), with Pi 1.5.1's source: `newSession` exists only on a
+  command's context, and a hook runs a command only through `sendUserMessage` with `expandPromptTemplates`, which
+  T-16's Check forbids in coordinator hooks. Q-144 in `.night/questions.md` (D-163's form), put to Adrian with a push;
+  Adrian (about 11:52): "zgodnie z rekomendacjami" → D-180 (one guarded function of `src/runtime/pi-api.ts` runs the
+  hook's own command; T-16's Check names it as its one exception). Q-144 marked resolved.
+- `ticket.md` of R-052 (this commit), `ready (D-180)`, after R-051: `hook/handoff.ts` with the tool `handoff`, the
+  archive in `.limen/handoffs/`, the command `limen-handoff` opening the new session with a `limen-handoff` custom
+  pointer that carries the note's SHA-256, the reminder at the limit and every further 10 points, the limit as
+  `limits.json`'s `handoffPercent` (30 when unset), `limen handoff show` checking the hash, the old trigger files as
+  leftovers, `docs/seat/coordinator-handoff.ts` removed; its AC-7 grep was run at `HEAD` and finds only lines the ticket
+  removes. Recorded with it: D-180 in `## Decisions`, `taste.md` T-16, the row of R-052 (sources, seat steps 5.5 and
+  5.13), a note on R-072 (the reminder drops the owner's decisions once `limen decide` exists) and step 5.5.
+- R-054's read-only inventory at `1335cc3` (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs
+  compare` against a snapshot taken before it named only its file): `evidence/inventories/R-054.md`, 386 lines, 8 open
+  points marked Adrian's by the agent (1 who writes the published copy, R-054 or R-055; 2 the copy's form and place;
+  3 a project with no published copy; 4 Claude Code loading `CLAUDE.md` and `.claude/settings*.json` from the
+  checkout; 5 `.agents/limen/**` against 13 leftover entries; 6 keeper jobs editing `spec/build.md` until R-066; 7 the
+  owner-file list beyond §2 and `.claude/**`; 8 a split of R-054). Not yet read by the main session.
+- Next by day: read R-054's inventory, search the four sources for each open point, put the questions none settles
+  to Adrian (Q-145 onward); then R-054's `ticket.md` (or its parts), then R-055's inventory. The night by D-173 as in
+  the handover entry above, the queue now with R-052 after R-051.

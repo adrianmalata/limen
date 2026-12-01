@@ -11,7 +11,8 @@ odczyt z limitem czasu i wymienia te limity (D-107); 26.11 kontrakt mostu z T-31
 zamiast logu mostu, dopóki formatu logu nie ma w repo (D-119), a T-16 mówi, że wiadomość kontekstowa, skrót tablicy
 i powiadomienia nie dodają tury (D-114 (1), D-120); 1.12 T-04 wymienia dwie nowe sondy 3 s jednostek użytkownika
 (poller zużycia, R-059), według D-107 (3); tego samego dnia T-24: karta Herdra koordynatora nosi nazwę folderu
-projektu (D-179 (6)). -->
+projektu (D-179 (6)); tego samego dnia T-16: jedynym wyjątkiem skanu `sendUserMessage` jest funkcja uruchamiająca
+własną komendę hooka przekazania koordynatora (D-180). -->
 
 # Taste
 
@@ -979,7 +980,9 @@ the author's choice. Taste decisions taken after this interview are added here w
   a test on a fixture session (an owner message, a wake, the context message, the cue) where only the owner message
   counts as one; a test that A-034 refuses a quote from the context message and from a wake; a test that a wake does
   not reset the "Done" window; a scan of the hooks loaded in the coordinator session finds no `sendUserMessage`; the
-  rest as in T-15.
+  rest as in T-15. 2026-12-01 (`plan.md` D-180, Q-144): the scan's one exception is the function of
+  `src/runtime/pi-api.ts` that runs a hook's own command (R-052's handoff), which sends `/<name>` only when Pi lists
+  that exact command, so the session gains no user entry; a test asserts it.
 - Source: interview round 4, AU-123, and Adrian's correction of the same day (the "Done" line content, the owner
   message definition; gate 2 revision 4); departs from the author.
   2026-11-26 (`plan.md` D-114 (1) and D-120, the questions of R-039 and R-110): the delivery options above stay for the
