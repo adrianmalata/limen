@@ -2629,7 +2629,7 @@ Columns:
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
-| R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
+| R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | ready |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
@@ -8649,3 +8649,7 @@ stopped claude 2811487 (claude --remote-control Limen rebuild 59 …)` and exite
 - `ticket.md` of R-053 (this commit), from A-028 and the code at `59e6b2c`: an envelope `{from, text}` on every steer
   entry, the origin prefixed on delivery, an entry without a valid envelope moved to `steer/rejected/` and logged,
   `limen steer` asking R-131's function and refusing a reviewer target; `ready (D-179)`, after R-131.
+- `ticket.md` of R-060 (this commit), from T-42, A-029, A-066 and R-060's notes: the timer guard in the
+  `communication` hook, the sweep's report of foreign timers and of engines outside job scopes and a live
+  coordinator's scope, the bell's `unattributed-engine` read from a report file, `--install` refused in a job's scope;
+  `ready`, after R-050.
