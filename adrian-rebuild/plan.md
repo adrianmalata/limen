@@ -2461,7 +2461,7 @@ Columns:
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | done |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
-| R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | planned |
+| R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | ready |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16 | R-039, R-050 | M | delegated | night | — | pi | 5.12 | planned |
@@ -8097,3 +8097,8 @@ claude 955102 (claude --remote-control Limen rebuild 56 …)` and exited 0; cont
   files only `docs/seat/README.md` changed since `6e7f65a`, not at the lines it cites), D-164 and D-170, with the main
   session's readings of the inventory's other 15 open points in `## Decisions`; AC-11's `git grep` finds 6 lines at
   `HEAD`, as expected; `## Deployment` → 5.17 names root's pin.
+- R-048 `ready` (D-054 (1)): its `ticket.md` is written at `26e5998` from D-005, D-017, D-166, E-3, E-4, E-15, the
+  bridge facts of "`limen-rebuild-56`" and its three notes of `## Tickets`, with the main session's readings of handover
+  act 4's two points in `## Decisions` (the folder's path a constant of the platform adapter; spawn exits 4 before R-049
+  has made it); AC-9's `git grep` finds 3 lines at `HEAD`, as expected. R-048 and R-057 are `ready`, `night`, M and
+  independent of each other.
