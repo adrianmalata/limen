@@ -59,7 +59,7 @@ Facts at `260616b` (from `evidence/inventories/R-049.md` §2, §5, §6, checked 
 2. The engine: Pi starts as `process.execPath` with Pi's CLI file (Decision 2), in the wrapper and in
    `capturedVersions`; `EngineProfile.binary` gives way to that argv; `preflightEngine` refuses `ENGINE_MISSING` when
    Pi's CLI file is missing and `BRIDGE_MISSING` when the bridge's folder is missing on a bridged route, each naming
-   the path and step 5.3 (`node /opt/limen/seat/engine.ts install`, R-049); `bridgePath()` returns the bridge's
+   the path and the seat step's command `node /opt/limen/seat/engine.ts install` (no ticket ID in a message); `bridgePath()` returns the bridge's
    folder; nothing in `src/runtime/engine.ts` reads `homedir()` or the job's `PATH` to find the engine.
 3. The requirement `pi` of `src/platform/requirements.ts` checks Pi's CLI file at the install path, not `PATH`; its
    message names the path and the seat step. The version refusal is R-049's.
