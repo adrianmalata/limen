@@ -264,7 +264,10 @@ usunięcie `main` dzwoni) i D-169 (recenzent na effort high jeszcze przez pięć
 błędzie AC-5 ticketu, PASS; D-171 i D-172: wystąpienie, którego żaden przebieg po wysyłce poprzedniej linii nie widzi,
 łączy się z nią); D-170: tożsamość repo dzwonka przypina root w kroku konfiguracji; R-057 i R-048 gotowe na noc.
 D-173: przekazanie do `limen-rebuild-58`, która pisze `ticket.md` R-059 i R-056 i sama uruchamia noc do 8:30
-(R-059 po R-057); szkic hooka formy pytania D-163 w `evidence/decision-form/`. -->
+(R-059 po R-057); szkic hooka formy pytania D-163 w `evidence/decision-form/`.
+`limen-rebuild-58`: D-174 dzieli R-059 na R-059 (poller zużycia i wznowienie po limicie), R-125 (status line) i R-126
+(setup dzwonka w TypeScript i luka units/tag w deploy); D-175: ruch konta agentów przez własne proxy
+`seat/egress-proxy.ts` (R-056). -->
 
 
 
@@ -2020,6 +2023,32 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   so R-059 runs only after R-057 is `done`. Rejected: (1) the night at once with R-048 and R-057 only (most of the
   night unused); (3) R-059 written by `limen-rebuild-57` past the 40 % handover band (D-167). Check: `## Tickets` row
   R-059; `## State` → "Handover of 2026-12-01 (D-173)".
+- 2026-12-01 D-174 (Adrian: "zgodnie z rekomendacjami", Q-129 option 1, at about 02:03; amends D-173's R-059): R-059's
+  sources ask for five changes in five places (`evidence/inventories/R-059.md`), more than one M ticket holds, so it is
+  split into three stage-5 tickets, each M, `delegated` and `night` (R-125 and R-126 each move their own old files out
+  of the seat by a documented seat step): R-059 "One usage poller: a user timer writes `usage.json` and the quota resume reads it"
+  (A-016 (4), A-047, D-165; deps R-020, R-034; step 5.18's poller half); R-125 "The status line reads `usage.json` and
+  loads only in coordinators" (A-047, A-067; deps R-059; step 5.5 and 5.18's status-line half; its cost part, which
+  prices each answer with pi-ai's price list at run time while Limen loads no Pi package, is a question when its
+  `ticket.md` is written); R-126 "The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when
+  its tag fails" (A-047, D-010, D-052 (1), D-107, R-044 OP 9; deps R-012, R-057; step 5.17; what replaces `poller.env`
+  and the six `LIMEN_GITHUB_*` exceptions is a question when its `ticket.md` is written). R-059 no longer waits for
+  R-057; D-173's reason for that dependency (both change the setup script) moves to R-126. Between R-059 and R-125 the
+  repository holds two pollers of the endpoint; both reach the seat together at a0.5.0. Rejected: (2) two tickets
+  (R-059 = poller, status line and home files, L, waiting for the cost decision); (3) one L ticket (one diff over seat
+  tools, hooks, the resume, the setup and deploy, waiting for R-057 and both decisions). Check: `## Tickets` rows
+  R-059, R-125 and R-126.
+- 2026-12-01 D-175 (Adrian: "zgodnie z rekomendacjami", Q-130 option 1, at about 02:03; R-056, B2c): the agents'
+  account's outbound traffic goes through Limen's own tunnelling proxy, `seat/egress-proxy.ts` (Node, no dependency),
+  run by a typed system unit under its own system user: it accepts only `CONNECT <host>:443` for a host on a typed
+  list of exact names, resolves the name itself, and writes one log line per connection (host, allowed or refused)
+  for step 5.16's measurement; the nftables rule per UID lets the agents' account reach only that proxy on loopback,
+  no resolver. Decision S puts the proxy among the seat tooling under the repository's checks, and only this option
+  proves the allow-list's effect by a test in the repository before the seat (Pi 1.5.1 tunnels through
+  `HTTPS_PROXY` with undici's `EnvHttpProxyAgent`, `proxyTunnel: true`). Rejected: (2) tinyproxy from Ubuntu's archive
+  (only its configuration text testable here, regular-expression filters, its version outside the repository's
+  checks, CVE-2023-49606); (3) Squid (a large program, mostly unused, only its configuration testable here). Check:
+  `R-056-egress-allow-list/ticket.md`.
 
 ### Gate 2 §2, copied
 
@@ -2261,7 +2290,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 20: 5 / 11 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
+| 5 | a0.5.0 | 24: 7 / 13 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2483,11 +2512,13 @@ Columns:
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004 | R-012, R-048 | M | delegated | night | — | systemd | 5.16 | planned |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | ready |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
-| R-059 | Seat code is typed, linted and tested in `seat/`; one usage poller | 5 | A-047, A-016, A-067, D-173 | R-020, R-034, R-057 | M | delegated | night | yes | pi, systemd | 5.5, 5.18 | planned |
+| R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | planned |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
+| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174 | R-059 | M | delegated | night | yes | pi | 5.5, 5.18 | planned |
+| R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | planned |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -2679,7 +2710,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   runs its plan and apply without it, so its re-check does not exclude a concurrent `ticket done`.
 - R-025 (R-018 review round 2, note 5; T-29 (5)): `test/cli/github.test.ts` opens with two header lines, and the
   header of `test/cli/continue.test.ts` does not name its transcript-mode test.
-- R-059: no shell scripts (D-010; R-033 replaces the bell): `docs/seat/github-setup.sh` becomes TypeScript in `seat/`,
+- R-126 (R-059's before D-174): no shell scripts (D-010; R-033 replaces the bell): `docs/seat/github-setup.sh` becomes TypeScript in `seat/`,
   and every unit calls `node /opt/limen/seat/<tool>.ts`.
 - R-031 (D-080; R-099 `outcome.md` → Open point 2): a job whose record leaves `.limen/jobs/` before the poller saw it
   past `starting` leaves a GitHub handoff gate that no rule tells from a crash's, so a rerun of the claim's command
@@ -2846,7 +2877,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-062 (D-107; R-033 `outcome.md` → Open point 5; R-034 `outcome.md` → Open point 4): `limen init` rewrites the
   registry with `atomicWrite`, which drops the alerts' ACL until root installs again (a registry writer that keeps
   the file's ACL); a parent with a `null` model resumes on `defaultModel()`, where the routes of R-062 decide.
-- R-059 (D-107; R-033 `outcome.md` → Open point 6): after `seat/deploy.ts`'s units step succeeds and the next tag fails,
+- R-126 (R-059's before D-174; D-107; R-033 `outcome.md` → Open point 6): after `seat/deploy.ts`'s units step succeeds and the next tag fails,
   the checkout goes back but the new units stay loaded.
 - R-049 (D-107; R-034 `outcome.md` → Open point 5 and `ticket.md` → Decision 2): the sweep unit's `PATH` is the
   installing process's own; a declared `PATH` is R-049's (T-12).
@@ -2940,7 +2971,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `src/project/git.ts` line 43 at a0.4.0), its hooks and context message at the session's cwd (`sessionRoot`,
     `src/runtime/hook-set.ts` line 33 at a0.4.0); they differ for a coordinator started below its repository's top, and the start
     script fixes the coordinator's root.
-  - R-059 (R-044 OP 9): `docs/seat/github-setup.sh` line 92-99 at a0.4.0 grants `limen-github` no traverse on `.agents/` and
+  - R-126 (R-059's before D-174; R-044 OP 9): `docs/seat/github-setup.sh` line 92-99 at a0.4.0 grants `limen-github` no traverse on `.agents/` and
     `.agents/limen/` and no read on `limits.json`; the TypeScript setup in `seat/` grants them (step 4.9 checks the
     read until then).
   - R-081 (R-046 OP 4 and 9, R-106 OP 2, R-114 OP 3 and 5): `CONTRIBUTING.md` line 28 at a0.4.0 ("Behavior incidents should normally
@@ -3300,7 +3331,7 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`; a second start for
   the same project refuses and names the PID (item 4; R-050).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
-  extra Limen checkout in the agents' home (item 6; R-049, R-059).
+  extra Limen checkout in the agents' home (item 6; R-049, R-125).
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
   R-049). Since 1.0 the agents' `limen` link already points at `/opt/limen/bin/limen` (D-051); what remains is that
   the link and `node` are root-owned.
@@ -3323,9 +3354,11 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   from the template and grows only by measurement: run one job and one coordinator turn, read the proxy log, add the
   domains Claude Code under the bridge needs (B2c; R-056).
 - **5.17** The GitHub module, only if it is connected: root's setup step pins each connected project's repo (D-170),
-  and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057).
+  and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057); the setup step is
+  `seat/github-setup.ts`, its units call `node /opt/limen/seat/<tool>.ts`, and it grants the poller the read of each
+  project's `.agents/limen/limits.json` (R-126).
 - **5.18** The status line loads from `seat/` in coordinators only, and the shared usage poller makes at most one
-  request per 2 minutes, the endpoint's limit per account (A-047; R-059).
+  request per 2 minutes, the endpoint's limit per account (A-047; R-059 the poller, R-125 the status line).
 - **5.19** In a coordinator and in a job, `crontab -e` is refused; a timer Adrian creates by hand on the agents' account
   appears in the next sweep report and stays untouched (R-060).
 - **5.20** After the migration: the coordinator and a job run the root-owned Claude Code (5.9), both environments
@@ -8160,3 +8193,14 @@ ends its turn. Adrian is at the terminal (about 01:50) and will sleep. The next 
    (L, effort `high`) and `ticket.md`. D-169's measurement: R-124 was ticket 1 of 5 (`R-124…/review.md`).
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-59`.
+
+`limen-rebuild-58` (2026-12-01, from about 01:37, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-57` and `handover:
+stopped claude 1532021 (claude --remote-control Limen rebuild 57 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`cc81690`, the tree clean.
+- R-059's inventory holds five changes in five places, two of them with a design point that is Adrian's, and R-056
+  needs the proxy program, which no source names: Q-129 and Q-130 in `.night/questions.md` (D-163's form), put to
+  Adrian at once in the conversation. Adrian: "zgodnie z rekomendacjami" → D-174 (R-059 split into R-059, R-125 and
+  R-126; R-059 no longer depends on R-057) and D-175 (Limen's own tunnelling proxy `seat/egress-proxy.ts`); recorded
+  in `## Decisions`, `## Tickets` (rows R-059, R-125, R-126; the three R-059 notes now R-126's), `## Stages` (stage 5:
+  24 tickets, 7 / 13 / 4, the count R-123 and R-124 had not updated) and steps 5.5 and 5.18, by their own commit.
