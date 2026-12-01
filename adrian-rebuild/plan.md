@@ -293,7 +293,8 @@ R-049, R-129; inwentarz R-050 (19 otwartych punktów, 8 dla Adriana); przekazani
 i rejestracja), R-130 (wycięcie stuba), R-131 (polecenia tylko dla koordynatora pytają rejestrację) i R-132 (budzenia
 należą do koordynatora projektu); nowe znaleziska A-094 (koordynator czyta folder agenta Pi konta) i A-095 (Claude Code
 wczytuje pliki ustawień, które job może zapisać), oba fix; koordynator startuje silnik jak job, środowisko z
-allow-listy, bez rozszerzenia Herdra, karta z nazwą projektu; R-049 przed nocą dostaje `settingSources`. -->
+allow-listy, bez rozszerzenia Herdra, karta z nazwą projektu; R-049 przed nocą dostaje `settingSources`; `ticket.md` R-050, R-130, R-131 i R-132 gotowe, kolejka nocy
+R-126, R-127, R-128, R-049, R-129, potem R-050 i R-130–R-132. -->
 
 
 
@@ -2639,7 +2640,7 @@ Columns:
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | ready (D-179) |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | ready (D-179) |
-| R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | planned |
+| R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | ready (D-179) |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -8636,3 +8637,8 @@ stopped claude 2811487 (claude --remote-control Limen rebuild 59 …)` and exite
   R-130). Adrian's question on Q-135 answered from D-178 (4).
 - Next by day: the `ticket.md` files of R-050, R-130, R-131 and R-132 from the inventory, then R-125's; the night by
   D-173 at the latest at 03:30 with R-126, R-127, R-128, R-049 and R-129.
+- D-179 committed (`8521ab5`). `ticket.md` of R-050 (`b2fdac1`), R-130 (`bba2899`), R-131 (`62ee979`; R-050's
+  registration also records the Herdr pane, where the doorbell prompts, as a location, never a permission: R-131
+  Decision 1) and R-132 (this commit), each from the inventory and checked at the commit before it, each `ready
+  (D-179)`. The night's queue by protocol step 1: R-126, R-127, R-128, R-049, R-129, then R-050, R-130, R-131, R-132
+  as their dependencies end. Not `ready`: R-125 (after R-050 and R-059; its `ticket.md` is the next by day).
