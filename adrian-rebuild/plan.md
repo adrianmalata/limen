@@ -313,7 +313,8 @@ Przekazanie do `limen-rebuild-62`. `limen-rebuild-62`: `ticket.md` R-055 (publik
 właściciela, reguła pokrycia z polem `from` markera, kopia przez indeks Gita, alerty), R-134 (`hold`, `replay`, wake
 projektu), R-135 (`land-owner`) i nowego R-136 (słowo „publish” tylko dla kanału właściciela) gotowe; D-184 rozstrzygnięte
 przez sesję pod D-183; Adrian kwestionuje kryterium D-183, propozycja testu przewidywalności czeka na jego odpowiedź; `ticket.md` R-058
-(wskaźnik dzwonka zamiast tekstu GitHuba, `limen github show`, skan sekretów przed komentarzem) gotowy. -->
+(wskaźnik dzwonka zamiast tekstu GitHuba, `limen github show`, skan sekretów przed komentarzem) i R-122 (nieudany
+przebieg Actions na opublikowanym `main` dzwoni i budzi koordynatora) gotowe. -->
 
 
 
@@ -2281,7 +2282,10 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (5) The copy is written with Git's index tools, never `git archive`, which honours `export-ignore` from the
   published tree. (6) R-058 builds A-026's secret scan as one pattern module (none exists; the research queue scanner
   of stage 8 is another thing), scans the coordinator's `github resolve` answer too, and cuts `github show` at 24,000
-  characters, above the claim's bounded fields. Check: `## Tickets` rows R-055, R-058, R-122, R-134, R-135 and R-136
+  characters, above the claim's bounded fields. (7) R-122's sweep step on the agents' account reads the workflow runs
+  of the published SHA through the Actions API with the read-only token (D-154), at most every 5 minutes per project,
+  the repository named by the owner channel's state file from root's entry; the alerts ring `check:failed` from
+  `.limen/checks/`. Check: `## Tickets` rows R-055, R-058, R-122, R-134, R-135 and R-136
   and their notes; `## Stages` (stage 5: 34 tickets, 8 / 21 / 5); the `ticket.md` files' `## Decisions`.
 
 ### Gate 2 §2, copied
@@ -2754,7 +2758,7 @@ Columns:
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | ready (D-184) |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | ready |
-| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | planned |
+| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | ready (D-184) |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | ready (D-178) |
@@ -3715,7 +3719,8 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   `limen` command alone keeps its own timeout (D-153; R-121).
 - **5.22** Before 5.1 takes the write token: synchronizer's Windows workflow runs on every push to `main` (a project
   ticket where it does not yet), and the project's instruction to push a `limen/windows/*` branch before land goes, by
-  the owner channel where it is in an owner file. Then, on a scratch private repository as in 4.10 (D-109), a published
+  the owner channel where it is in an owner file. The agents' read-only token has `Actions: read` (R-122). Then, on a
+  scratch private repository as in 4.10 (D-109), a published
   `main` whose check run fails rings the phone and wakes its coordinator once, and a passing run does neither; then
   the scratch entry and repository are removed (D-154; R-122).
 - **5.23** Each project's published copy exists before its coordinator starts again; the agents' account reads it and
@@ -8974,7 +8979,11 @@ stopped claude 2838788 (claude --remote-control Limen rebuild 61 …)` and exite
   text from authors without write access is dropped, the App's comments carry Limen fields and a private repository's
   fragment only after a new secret scan, the read commands move to `src/commands/github-read.ts`; `ready (D-184)`,
   after R-051 (D-184 (6) records its settled points).
+- `ticket.md` of R-122 (this commit): the sweep on the agents' account reads the workflow runs of the published SHA
+  with the read-only token every 5 minutes, writes a failure to `.limen/checks/<sha>` and leaves R-134's project wake;
+  the alerts ring `check:failed`; the repository from the owner channel's state file; `ready (D-184)` after R-134
+  (D-184 (7)). Step 5.22 names the token's `Actions: read`.
 - Next by day: Adrian's answer on D-183 (a new D-NNN, the memory note on the question threshold); then
-  R-122's `ticket.md`, then R-133's inventory (at effort `high`, D-177) and `ticket.md`. The night by D-173 at the latest
+  R-133's inventory (at effort `high`, D-177) and `ticket.md`. The night by D-173 at the latest
   at 03:30; its queue by protocol step 1: R-126, R-127, R-128, R-049, R-054, R-129, then R-050, R-125, R-130, R-131,
-  R-132, R-053, R-051, R-052, R-055, R-060, R-134, R-135, R-136 as their dependencies end.
+  R-132, R-053, R-051, R-052, R-055, R-058, R-060, R-134, R-135, R-136, R-122 as their dependencies end.
