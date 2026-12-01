@@ -267,7 +267,7 @@ D-173: przekazanie do `limen-rebuild-58`, która pisze `ticket.md` R-059 i R-056
 (R-059 po R-057); szkic hooka formy pytania D-163 w `evidence/decision-form/`.
 `limen-rebuild-58`: D-174 dzieli R-059 na R-059 (poller zużycia i wznowienie po limicie), R-125 (status line) i R-126
 (setup dzwonka w TypeScript i luka units/tag w deploy); D-175: ruch konta agentów przez własne proxy
-`seat/egress-proxy.ts` (R-056). -->
+`seat/egress-proxy.ts` (R-056); R-059 i R-056 gotowe na noc (R-056 po R-059). -->
 
 
 
@@ -2509,10 +2509,10 @@ Columns:
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028 | R-050 | M | delegated | night | yes | pi | 5.14 | planned |
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
-| R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004 | R-012, R-048 | M | delegated | night | — | systemd | 5.16 | planned |
+| R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | ready |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | ready |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
-| R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | planned |
+| R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | ready |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
@@ -3352,13 +3352,19 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   a scratch project, a deliberate uncovered commit brings the `uncovered-commit` alert and `hold` recovers it (R-055).
 - **5.16** Install the nftables rule and the proxy for the agents' account from the templates; the domain list starts
   from the template and grows only by measurement: run one job and one coordinator turn, read the proxy log, add the
-  domains Claude Code under the bridge needs (B2c; R-056).
+  domains Claude Code under the bridge needs (B2c; R-056). Root creates the proxy's system account and runs `node
+  /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`; the agents' profile exports the proxy
+  names for `http://127.0.0.1:3128` and that account runs `limen seat sweep --install` again from a new login shell;
+  the journal of `limen-egress.service` names each refused host, added by a commit (D-175).
 - **5.17** The GitHub module, only if it is connected: root's setup step pins each connected project's repo (D-170),
   and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057); the setup step is
   `seat/github-setup.ts`, its units call `node /opt/limen/seat/<tool>.ts`, and it grants the poller the read of each
   project's `.agents/limen/limits.json` (R-126).
 - **5.18** The status line loads from `seat/` in coordinators only, and the shared usage poller makes at most one
-  request per 2 minutes, the endpoint's limit per account (A-047; R-059 the poller, R-125 the status line).
+  request per 2 minutes, the endpoint's limit per account (A-047; R-059 the poller, R-125 the status line). After
+  `limen seat sweep --install` on the agents' account, `limen seat sweep --status` names `limen-usage.timer` active,
+  `~/.limen/usage.json`'s `readAt` advances every 2 minutes, and the field names of one real answer of the endpoint
+  match R-059's fixture (no values are recorded).
 - **5.19** In a coordinator and in a job, `crontab -e` is refused; a timer Adrian creates by hand on the agents' account
   appears in the next sweep report and stays untouched (R-060).
 - **5.20** After the migration: the coordinator and a job run the root-owned Claude Code (5.9), both environments
@@ -8204,3 +8210,16 @@ stopped claude 1532021 (claude --remote-control Limen rebuild 57 …)` and exite
   R-126; R-059 no longer depends on R-057) and D-175 (Limen's own tunnelling proxy `seat/egress-proxy.ts`); recorded
   in `## Decisions`, `## Tickets` (rows R-059, R-125, R-126; the three R-059 notes now R-126's), `## Stages` (stage 5:
   24 tickets, 7 / 13 / 4, the count R-123 and R-124 had not updated) and steps 5.5 and 5.18, by their own commit.
+- R-059 `ready` (D-054 (1)): its `ticket.md` is written at `cb5fee1` from `evidence/inventories/R-059.md` (none of the
+  files it cites changed since `6e7f65a` but `seat/alerts.ts` and `seat/main-watch.ts`, which it does not cite), D-165
+  and D-174, with the main session's readings of the inventory's open points 1–4, 10, 11 and 15 in `## Decisions`;
+  AC-12's `git grep` finds 18 lines at `HEAD`, as expected. Its credential failures take class 4, as `github poll`'s
+  do (`docs/commands.md:19`).
+- R-056 `ready` (D-054 (1)): its `ticket.md` is written at `cb5fee1` from G2, B2c, S, D-010, D-175 and step 5.16, with
+  the main session's readings in `## Decisions` (the starting host list; the proxy names copied into the user units
+  from the installing shell, as `PATH` is; reject, not drop; no private address of a listed name). It now depends on
+  R-059, so it sees the usage poller's unit (R-059 Decision 5; the row of `## Tickets`), an ordering D-174 and D-175
+  imply. Node 26.13.1's `fetch` follows `HTTPS_PROXY` only with `NODE_USE_ENV_PROXY=1` (checked by the main session).
+  AC-9's `git grep` finds 1 line at `HEAD`, as expected. Steps 5.16 and 5.18 name the seat's commands.
+- The night's queue by protocol step 1 (lowest `ready` ID whose dependencies are `done`): R-048, R-057, R-059, then
+  R-056 (after R-048 and R-059).
