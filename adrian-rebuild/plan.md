@@ -298,7 +298,12 @@ R-126, R-127, R-128, R-049, R-129, potem R-050 i R-130–R-132; dalej `ticket.md
 (13 ticketów `ready`); przekazanie do `limen-rebuild-61` przy 39 %.
 `limen-rebuild-61`: pytanie Q-144 i D-180: hook przekazania koordynatora otwiera nową sesję własną komendą,
 uruchamianą przez jedną funkcję API Pi, która wysyła ją tylko wtedy, gdy Pi zna dokładnie tę nazwę; `ticket.md` R-052
-gotowy (notatka w archiwum, wskaźnik z SHA-256, przypomnienie przy każdym kolejnym progu); inwentarz R-054. -->
+gotowy (notatka w archiwum, wskaźnik z SHA-256, przypomnienie przy każdym kolejnym progu); inwentarz R-054 i pytania
+Q-145–Q-150; D-181: R-054 dzielony na R-054 (pliki właściciela jako jedna polityka, odmowa land) i nowy R-133
+(prompty i ustawienia z kopii publikowanej, po R-055, który zapisuje kopię i dostaje `land --owner`); kopia to drzewo
+robocze opublikowanego `main` w `/var/lib/limen/published/<id>/`, bez kopii odmowa; nowe znalezisko A-096: Claude Code
+koordynatora nie wczytuje plików z checkoutu (`settingSources: []`, `CLAUDE.md` w wiadomości kontekstowej; ticket R-050
+uzupełniony); `spec/build.md` w odmowie od R-066; pliki właściciela obejmują też każdy `CLAUDE.md` i `CLAUDE.local.md`. -->
 
 
 
@@ -2184,6 +2189,39 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   note's SHA-256 and `show` checks it; "every further threshold" is the limit plus each further 10 points; the
   reminder asks for the owner's conversation decisions until R-072; AC-7's pathspec) were given with the ticket.
   Check: R-052 `ticket.md` → Change 3, AC-2; `taste.md` T-16; `## Tickets` note on R-072.
+- 2026-12-01 D-181 (Adrian, at about 12:20: "zgodnie z rekomendacjami", option 1 of each of Q-145–Q-150, from
+  `evidence/inventories/R-054.md`): (1) Q-145: R-054 is split by owner. R-054 (M) "Owner files are one policy; land
+  refuses a job branch touching them": one predicate module for the owner files (T-25 (1)), used by land's refusal in
+  `validate` (T-38), by the leftovers' overlap rule in place of `PROJECT_FILES`, and by R-055's coverage rule;
+  R-103's open points 4–6; after R-103. R-055 also writes the published copy after each publication (A-011 (a)) and
+  adds `limen land --owner` (§2, A-006 (3)) and T-10's refusal of an owner file too large to publish. A new R-133 (L)
+  "Prompts and settings come from the published copy" (A-011 (a), T-03: the context message, the board digest and
+  advisory, the reminders, `limits.json` and the module switches, the test-line cap), after R-055 and R-050; R-062
+  and R-068 depend on R-133 in R-054's place. (2) Q-146: the copy is a working tree of the published `main` at its
+  SHA, one per project, at `/var/lib/limen/published/<id>/` (a code constant with a test knob, T-03; `<id>` as R-050's
+  unit), written only by the owner channel's account, folders 0755 and files 0644, so the agents' account reads and
+  cannot write; the writer builds the new tree beside the old one and swaps it in with one rename. (3) Q-147: with no
+  copy, a command or hook that needs it ends exit 4 naming the folder and the deployment step; deployment makes each
+  project's copy before its coordinator starts again; tests use the knob. A workspace without Git, which has no `main`
+  to publish, gets the same refusal: its own copy is `rejected`.
+  Revisit when: a workspace without Git is used on the seat once, seen as that refusal in `limen status` or a
+  coordinator's start.
+  (4) Q-148: a new finding A-096 (the coordinator's Claude Code loads `CLAUDE.md` and `.claude/settings*.json` from
+  the checkout, which a job can write directly), `fix`: the coordinator's `claude-bridge.json` sets
+  `provider.settingSources` to `[]` and the project's `CLAUDE.md` goes into the coordinator's context message (R-050,
+  its `ticket.md` amended; this amends D-179 (3) for the coordinator), read from the published copy once R-133
+  switches the readers; jobs keep `["project"]`; step 5.4 shows the coordinator following `CLAUDE.md` and a test hook
+  in the checkout's `.claude/settings.json` not running. (5) Q-149: R-054 refuses the owner files; `spec/build.md`
+  joins the refusal in R-066, which cuts the keeper (A-045), since until then a keeper land is the one covered way the
+  board changes. (6) Q-150: the owner files are §2's, `.claude/**`, and every `CLAUDE.md` and `CLAUDE.local.md` at any
+  depth. The main session's reading, given with the questions and not objected to (inventory open point 5): the
+  leftovers' overlap rule takes the named owner files; a registered leftover under `.agents/limen/` stays droppable
+  from the checkout, and its deletion reaches `main` only through the owner channel. Rejected: Q-145 (2) one L ticket
+  with a copy writer and no caller; Q-146 (2) a bare repository, (3) a few files; Q-147 (2) and (3) fallbacks to the
+  checkout; Q-148 (2) the coordinator's cwd in the copy, (3) accepted risk; Q-149 (2) a keeper exception, (3) no
+  exception; Q-150 (2) §2 as written, (3) `.pi/**` and `AGENTS.override.md`. Check: `## Tickets` rows R-050, R-054,
+  R-062, R-068 and R-133, notes on R-055, R-066 and R-133; `audit.md` A-096; `## Deployment` 5.4 and 5.23; R-050
+  `ticket.md` → Change 4 and 5, `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -2425,7 +2463,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 30: 8 / 19 / 3 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
+| 5 | a0.5.0 | 31: 7 / 20 / 4 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 24 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2501,7 +2539,8 @@ refused send) and R-119 (the prune moves a recorded worktree Git cannot read); f
 (the coordinator's Bash calls end after 120 s, D-153) and R-122 (a failed check run on the published `main` wakes the
 coordinator, D-154); from R-119's Open point 1, R-123 (the prune of a workspace reads every repository's unregistered
 folders, D-162); from the splits of R-059 and R-049, R-125–R-128 (D-174, D-178); R-129 (Limen knows each run's
-API-equivalent cost, D-178 (5)); and from the split of R-050, R-130–R-132 (D-179).
+API-equivalent cost, D-178 (5)); from the split of R-050, R-130–R-132 (D-179); and from the split of R-054, R-133
+(prompts and settings come from the published copy, D-181).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2639,11 +2678,11 @@ Columns:
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
-| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179) |
+| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179, D-181) |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
-| R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
+| R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
@@ -2660,15 +2699,16 @@ Columns:
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | ready (D-179) |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | ready (D-179) |
+| R-133 | Prompts and settings come from the published copy | 5 | A-011, A-096, T-03, D-181 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | planned |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | ready (D-179) |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
-| R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
+| R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069 | M | delegated | night | yes | herdr | 7.4 | planned |
-| R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15 | R-051, R-054, R-062 | L | pair | day-after | — | — | — | planned |
+| R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15 | R-051, R-133, R-062 | L | pair | day-after | — | — | — | planned |
 | R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-064, R-068 | M | delegated | night | — | — | — | planned |
 | R-070 | Limen files the review and research reports itself | 7 | A-035, A-046 | R-064, R-065 | M | delegated | night | — | — | — | planned |
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070 | M | delegated | night | — | — | 7.5 | planned |
@@ -3052,6 +3092,24 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   are R-131's; those on owed wakes, their order after the context message (D-156) and the cut of per-session
   subscriptions are R-132's. R-050's registration file is what both read.
 - R-054 (A-095, D-179 (3)): `.claude/**` joins the owner files, so `land` refuses a job branch touching it.
+- R-054 (D-181; `evidence/inventories/R-054.md` → open points 5, 9 and 15): the owner files of D-181 (6) as one
+  predicate module without a dependency (T-12, T-25 (1)); the refusal in land's `validate` over `mergePaths`
+  (`--no-renames`, so a rename out of an owner path counts), with a new code in the registry; `next` null with the
+  owner file named until R-068's `limen ask --kind request` (the `MODULE_OFF` precedent); the leftovers' overlap rule
+  on the named owner files (D-181's reading); "owner file" of the lock and "publish" of a job record keep distinct
+  words from the owner files and the owner channel's publication (T-18).
+- R-055 (D-181 (1), (2)): the owner channel also writes each project's published copy after each publication (a new
+  tree beside the old, swapped in with one rename, folders 0755 and files 0644 of its account), and adds `limen land
+  --owner` (§2, A-006 (3)) and T-10's refusal of an owner file too large to publish.
+- R-066 (D-181 (5)): with the keeper's cut, land's owner-file refusal also covers `spec/build.md` (A-011 (b)).
+- R-133 (D-181; `evidence/inventories/R-054.md` → open points 11–14 and 17): the readers that switch to the copy
+  (`projectText`, `enabledModules`, the digest and advisory, the reminders, `plantLimits`, `projectRootAt`,
+  `sessionRoot`, spawn and continue); `LIMEN_CONTEXT_ROOT` still locates `.limen/jobs`, so the copy has its own path;
+  the GitHub poller's account reads it (step 5.17); the test-line cap reads the copy's vision until R-062's
+  `testLineCap`; the coordinator's own board, vision or styleguide edits reach its digest only after publication; the
+  texts that say "an edit applies to running jobs too" change; a migration report per project of the owner files whose
+  checkout text differs from the copy, before the readers switch; the coordinator's `CLAUDE.md` part of the context
+  message reads the copy (A-096).
 - R-082 (R-126 `ticket.md` → Decision 5; T-01): the seat tools fail with their own `SeatFailure` (`seat/tool-outcome.ts`),
   a second error type beside Limen's; R-082 merges it into Limen's error type, as the header comment of `seat/tool-outcome.ts` says.
 - R-072 (D-180; R-052 `ticket.md` → Decision 4): the handoff reminder of `hook/handoff.ts` still asks the coordinator
@@ -3513,7 +3571,8 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   the same project refuses and names the PID (item 4; R-050). The coordinator keeps working when Pi cannot save to its
   root-owned agent folder (D-179 (2)); note what Herdr shows for the coordinator pane without Herdr's own extension
   (D-179 (5)); `limen init --drop-leftovers` in each project removes the old stub (R-130); `limen github resolve` works
-  in the registered coordinator and refuses outside it (R-131).
+  in the registered coordinator and refuses outside it (R-131). The coordinator follows a rule of the project's
+  `CLAUDE.md`, and a test hook written into the checkout's `.claude/settings.json` does not run (A-096, D-181 (4)).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
   extra Limen checkout in the agents' home (item 6; R-049, R-125, R-052: `coordinator-handoff.ts` among them).
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
@@ -3564,6 +3623,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   the owner channel where it is in an owner file. Then, on a scratch private repository as in 4.10 (D-109), a published
   `main` whose check run fails rings the phone and wakes its coordinator once, and a passing run does neither; then
   the scratch entry and repository are removed (D-154; R-122).
+- **5.23** Each project's published copy exists before its coordinator starts again; the agents' account reads it and
+  cannot write it; a land of a job branch that touches an owner file is refused; a change published through the owner
+  channel reaches the next coordinator turn's context message (D-181; R-054, R-133).
 
 ### After stage 6 (a0.6.0)
 
@@ -8731,3 +8793,20 @@ stopped claude 2825422 (claude --remote-control Limen rebuild 60 …)` and exite
 - Next by day: read R-054's inventory, search the four sources for each open point, put the questions none settles
   to Adrian (Q-145 onward); then R-054's `ticket.md` (or its parts), then R-055's inventory. The night by D-173 as in
   the handover entry above, the queue now with R-052 after R-051.
+- R-054's inventory read; the four sources searched for each open point. Point 5 (13 leftover entries under
+  `.agents/limen/`) settled as the main session's reading, given to Adrian with the questions; points 9–17 technical,
+  for the `ticket.md` files. Q-145–Q-150 in `.night/questions.md` (D-163's form), put to Adrian in one message with
+  a push; Adrian (about 12:20): "zgodnie z rekomendacjami" → D-181: R-054 split into R-054 (M, owner files and land's
+  refusal, after R-103) and a new R-133 (L, the readers switch to the published copy, after R-055 and R-050); R-055
+  also writes the copy and adds `land --owner` and T-10's refusal; the copy is a working tree of the published `main`
+  under `/var/lib/limen/published/<id>/`; no copy refuses (a workspace without Git `rejected` with a revisit signal);
+  A-096 (`fix`: the coordinator's Claude Code loads no project file, `CLAUDE.md` in its context message), which
+  amends R-050's `ticket.md` (Change 4, 5, 9, Decision 8; still `ready` before the night); `spec/build.md` joins the
+  refusal in R-066; the owner files add every `CLAUDE.md` and `CLAUDE.local.md`. Recorded in `## Decisions`, `## Stages`
+  (stage 5: 31 tickets, 7 / 20 / 4, counted from the table; 24 seat steps), `## Tickets` (rows R-050, R-054, R-062,
+  R-068, R-133; notes on R-054, R-055, R-066, R-133), `## Deployment` 5.4 and 5.23, `audit.md` A-096. Q-145–Q-150
+  marked resolved.
+- Next by day: R-054's `ticket.md` (M, from the inventory and D-181), then R-055's inventory (L, at effort `high`,
+  D-177; R-055 now holds the copy's writer and `land --owner`), then R-133's (L). The night by D-173 as above; its
+  queue: R-126, R-127, R-128, R-049, R-129, then R-050, R-125, R-130, R-131, R-132, R-053, R-051, R-052, R-060 as
+  their dependencies end.

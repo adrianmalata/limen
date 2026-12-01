@@ -3,7 +3,9 @@ który sprawdza wymagania, odmawia drugiego żywego koordynatora projektu (podaj
 rejestrację (projekt, PID, czas startu, boot_id), uruchamia Pi w jednostce `limen-coordinator-*` jak job: folder agenta
 roota, bridge izolowany, `--no-extensions` z hookami z instalacji Limena, środowisko z allow-listy, trasa z pliku roota,
 karta Herdra z nazwą projektu. Napisany 1.12 w dzień (`limen-rebuild-60`) z inwentarza `evidence/inventories/R-050.md`;
-odczytania sesji w `## Decisions`. Stan: `ready` (D-179), za R-049 i R-127. -->
+odczytania sesji w `## Decisions`; tego samego dnia D-181 (4): Claude Code koordynatora nie wczytuje plików projektu
+(`settingSources: []`), a `CLAUDE.md` projektu trafia do jego wiadomości kontekstowej. Stan: `ready` (D-179, D-181), za
+R-049 i R-127. -->
 # R-050 Coordinators start only through the root start script
 
 ## Problem
@@ -24,6 +26,9 @@ Sources (each quoted as decided):
 - A-094 and A-095 (`audit.md`, D-179 (2), (3)): the coordinator starts its engine as a job does: its own root-owned
   agent folder with root's `claude-bridge.json` (`provider.settingSources` = `["project"]`), an isolated bridge, the
   project's `AGENTS.md` in its context message, its sessions in the account's Limen home.
+- A-096 (`audit.md`, D-181 (4), which amends D-179 (3) for the coordinator): "the coordinator's `claude-bridge.json`
+  sets `provider.settingSources` to `[]` and the project's `CLAUDE.md` goes into the coordinator's context message
+  (R-050 …), read from the published copy once R-133 switches the readers; jobs keep `["project"]`".
 - D-017: "`DISABLE_UPDATES=1` is set in the environment of the coordinator"; D-179 (4): an allow-list environment in
   code, as A-004 gives jobs, with R-128's declared `PATH` and jiti's and Node's caches off.
 - D-123: "R-050's coordinator start script applies" the role table's coordinator entry (four tools, no skills).
@@ -80,13 +85,15 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
    (Decision 3), then the bridge's folder; `--session-dir <Limen home>/coordinator-sessions/<id>`; the route flags.
    The coordinator agent folder is `coordinator-agent` beside the job agent folder, declared in
    `src/platform/engine-install.ts`; `seat/engine.ts install` makes it as it makes the jobs' (`claude-bridge.json` with
-   Claude Code's executable and `provider.settingSources` = `["project"]`, an empty `auth.json`).
+   Claude Code's executable and `provider.settingSources` = `[]`, so its Claude Code loads no project file (A-096,
+   D-181 (4)), an empty `auth.json`).
 5. The environment (D-179 (4)): a coordinator allow-list beside `JOB_PASSES` in `src/config.ts` (home, user, login
    name, shell, locale names, terminal and colour names, time zone, the Herdr pane's names, the proxy names), plus
    `DISABLE_UPDATES=1`, R-128's declared `PATH`, `PI_CODING_AGENT_DIR` = the coordinator agent folder,
    `CLAUDE_BRIDGE_ISOLATED=1`, `JITI_FS_CACHE=0`, `NODE_DISABLE_COMPILE_CACHE=1`, and `LIMEN_COORDINATOR=1`, whose
    registry entry's `until` becomes R-131 (D-179 (1)); no test knob passes (T-03). The context message gives the
-   project's `AGENTS.md` to a coordinator whose bridge runs isolated, as to a job.
+   project's `AGENTS.md` to a coordinator whose bridge runs isolated, as to a job, and the project's `CLAUDE.md` to the
+   coordinator, read from the root its other parts read (R-133 moves that root to the published copy).
 6. The route until R-062: the root-owned seat file `/etc/limen/coordinator-route.json` (`provider`, `model`,
    `thinking`; T-03, A-030), declared beside `/etc/limen/alerts-topic`; a missing or unreadable file or field refuses
    (exit 4) naming the file and the field.
@@ -100,9 +107,10 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
 9. Tests: `test/seat/coordinator.test.ts` (new): through the injected runner, the argv and the environment exactly (no
    other `LIMEN_*` name and no test knob), a refused start for each class of item 7, a live registration refused with
    its PID, a registration of another boot and one of a dead PID taken over, the registration's fields, the tab rename
-   only in a Herdr pane; `test/seat/engine.test.ts`: the coordinator agent folder and its two files;
-   `test/runtime/queue-diagnosis.test.ts`: the `coordinator` class; `test/runtime/context-message.test.ts`: the
-   coordinator's `AGENTS.md` part when isolated; `test/config.test.ts`: the allow-list and the new `until`;
+   only in a Herdr pane; `test/seat/engine.test.ts`: the coordinator agent folder and its two files, its
+   `settingSources` empty and the jobs' `["project"]`; `test/runtime/queue-diagnosis.test.ts`: the `coordinator`
+   class; `test/runtime/context-message.test.ts`: the coordinator's `AGENTS.md` part when isolated and its
+   `CLAUDE.md` part, none for a job; `test/config.test.ts`: the allow-list and the new `until`;
    `test/runtime/roles.test.ts`: the tool's argv applies `COORDINATOR_SESSION`.
 
 ## Out of scope
@@ -171,3 +179,10 @@ taste, given to Adrian with D-179's questions):
 6. The route file is a root-owned seat file until R-062 (T-03, A-030) (open point 8).
 7. The unit's `<id>` is derived from the project root, so a restart of the same project reuses the name and two
    projects never share one (open point 10).
+
+Added 2026-12-01 by day (`limen-rebuild-61`), before the night:
+8. D-181 (4) (Adrian, Q-148, "zgodnie z rekomendacjami"; A-096): the coordinator agent folder's `claude-bridge.json`
+   sets `provider.settingSources` to `[]`, and the context message gives the coordinator the project's `CLAUDE.md`
+   (Change 4, 5 and 9). A job's message gets no `CLAUDE.md` part, since a job's Claude Code loads it with the `project`
+   source. Step 5.4 shows the coordinator following `CLAUDE.md` and a test hook in the checkout's
+   `.claude/settings.json` not running.

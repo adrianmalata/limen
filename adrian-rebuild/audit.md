@@ -12,8 +12,9 @@ w R-112 po D-133; reprodukcja R-112 pokazała przyczynę: zapis rejestru projekt
 (dzienny prune pada co minutę na niezarejestrowanym folderze, którego `.git` wskazuje nieistniejący gitdir, bo Git
 2.56.1 zgłasza to nowym komunikatem; fix w R-113 po D-139); 1.12 A-094 (koordynator czyta folder agenta Pi konta,
 w którym każdy job może pisać; fix w R-050 po D-179) i A-095 (Claude Code pod bridge'em wczytuje pliki ustawień, które
-job może zapisać albo wylądować; fix w R-049, R-050 i R-054 po D-179); razem fix 84, accepted-risk 1, rejected 9,
-rejected / fix 1; pole Final dojdzie w etapie 6. -->
+job może zapisać albo wylądować; fix w R-049, R-050 i R-054 po D-179); tego samego dnia A-096 (Claude Code
+koordynatora wczytuje pliki projektu z checkoutu, który job może zapisać bezpośrednio; fix w R-050 i R-133 po D-181);
+razem fix 85, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1879,6 +1880,30 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-094, A-025, A-042 (E-7: which sources Claude Code loads), A-011 (owner files); D-005, D-166.
 - Note: Added in rebuild stage 5 (2026-12-01, `plan.md` D-179) from Q-140.
 - Decision: fix — R-049, R-050, R-054 (D-179 (3)).
+
+### A-096 The coordinator's Claude Code loads project files from a checkout that a job can write directly
+- Area: security
+- Severity: medium
+- Location: `src/runtime/engine.ts:250`
+- Evidence: D-179 (3) gives the coordinator's root agent folder `provider.settingSources` = `["project"]`, so Claude
+  Code under the bridge loads `CLAUDE.md` and `.claude/settings*.json` from its working directory
+  (`evidence/engine-sources/bridge-5.0.3.md` §7; E-7), and a settings file can carry hooks that Claude Code runs. The
+  coordinator's working directory is the project checkout, whose working tree any job of the same account can write
+  directly, not only through `land` (A-011's scenario); `land`'s refusal of `.claude/**` (A-095) guards only the
+  branch. A hook run by the coordinator's Claude Code runs in the coordinator's process tree, where the
+  registered-coordinator function (R-131) lets coordinator-only commands pass.
+- Rule: z. 14, z. 15
+- Verdict: non-compliant
+- Direction: the coordinator's `claude-bridge.json` sets `provider.settingSources` to `[]`, so its Claude Code loads no
+  project file; the project's `CLAUDE.md` reaches the coordinator in its context message (R-050), read from the
+  published copy once the readers switch (R-133); jobs keep `["project"]`, their worktree being their own branch.
+- Scenario: A job writes a hook into the checkout's `.claude/settings.json`; the coordinator's Claude Code runs it at
+  its next matching event, inside the coordinator's process tree.
+- Candidates: none (found in rebuild stage 5, R-054's inventory, 2026-12-01)
+- Status: new
+- History: Related: A-095, A-011 (the published copy), A-042 (project context), A-061 (the registered coordinator).
+- Note: Added in rebuild stage 5 (2026-12-01, `plan.md` D-181) from Q-148.
+- Decision: fix — R-050, R-133 (D-181 (4)).
 
 ## Pass 2: hypotheses from the owner's analysis
 
