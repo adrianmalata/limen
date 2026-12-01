@@ -2578,7 +2578,7 @@ Columns:
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
-| R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | planned |
+| R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, A-025, §2, D-017, D-178 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | planned |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16 | R-039, R-050 | M | delegated | night | — | pi | 5.12 | planned |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
@@ -8515,7 +8515,14 @@ stopped claude 1630065 (claude --remote-control Limen rebuild 58 …)` and exite
   extension outside root-owned folders is refused with a code, not dropped (T-01 over A-025's "ignored"); OP 10, the
   sweep's declared `PATH` holds root-owned folders only (R-128's note); OP 11, Limen and Pi run on root's Node (step
   5.6); OP 14 and 15 go to R-050's notes (OP 15 a possible new finding for R-050's inventory).
-- Next by day, for tonight's queue (about four M tickets until 08:30): `ticket.md` of R-126, R-127, R-128 and R-049
-  (R-049 after R-127), each `ready` when written; then R-129's and R-125's (R-125 waits for R-050, an L ticket with
-  its own inventory). The entries Q-132–Q-137 are still to be marked resolved (D-178), after a fresh search of the
-  four sources (the guard treats each write of that file as a question).
+- Q-132–Q-137 marked resolved in `.night/questions.md` (D-178), after a fresh search of the four sources.
+- `ticket.md` of R-126 (`4a81688`), R-127 (`911fbc2`), R-128 (`3ee630b`) and R-049 (this commit), each written from
+  its facts at the commit before it (R-126's and the three of R-049's split from the inventory and the main session's
+  own `git grep` and `sed -n`), each `ready` (D-054 (1)); every grep criterion was run at `HEAD` and finds only lines
+  its ticket removes. The main session's readings are in each `## Decisions`; the ones that touch the plan: R-126
+  Decision 5 moves the merge of `SeatFailure` into Limen's error type to R-082 (a note in `## Tickets`); R-128
+  Decision 1 makes R-049 depend on R-128 as well (one root-owned-path check for both), so the row of R-049 names it.
+  R-127 and R-128 add `R-049` to no text; R-049's AC-11 then finds every mention of it at its own `HEAD`.
+- The night's queue by protocol step 1 (lowest `ready` ID whose dependencies are `done`): R-126, R-127, R-128, then
+  R-049 (after R-127 and R-128). Not `ready`: R-129 (its `ticket.md` by day: where Limen reads the catalog prices,
+  inside Pi, and how `limen stats` keeps them), R-125 (after R-050, an L ticket with its own inventory).
