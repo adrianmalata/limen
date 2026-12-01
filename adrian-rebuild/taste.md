@@ -10,7 +10,8 @@ wypadł `diff`, bo `diff` i `open` otwierają kartę Herdra i ją zapisują (D-0
 odczyt z limitem czasu i wymienia te limity (D-107); 26.11 kontrakt mostu z T-31 (2) czyta plik sesji Claude Code
 zamiast logu mostu, dopóki formatu logu nie ma w repo (D-119), a T-16 mówi, że wiadomość kontekstowa, skrót tablicy
 i powiadomienia nie dodają tury (D-114 (1), D-120); 1.12 T-04 wymienia dwie nowe sondy 3 s jednostek użytkownika
-(poller zużycia, R-059), według D-107 (3). -->
+(poller zużycia, R-059), według D-107 (3); tego samego dnia T-24: karta Herdra koordynatora nosi nazwę folderu
+projektu (D-179 (6)). -->
 
 # Taste
 
@@ -1220,7 +1221,9 @@ the author's choice. Taste decisions taken after this interview are added here w
 - Check: a golden test of the building function (worker, repair r2, review r2, a cut with "…", length ≤ 40); a test
   that spawn with `--label` exits with code 2; a test that `status --ticket` filters by the record field; the
   coordinator manual's tokens measured before and after with the stage 1 script.
-- Source: interview round 6, AU-128; departs from the author.
+- Source: interview round 6, AU-128; departs from the author. 2026-12-01 (`plan.md` D-179 (6), Q-143): the start
+  script names the coordinator's tab with the project's folder name (`synchronizer · 2 running`), with no role word;
+  the wake hook keeps its tail.
 
 ### T-25 Code with a guarantee or a policy has exactly one module
 - Rule: What the code carries decides whether it gets one module, not its length. (1) Code with a guarantee or a

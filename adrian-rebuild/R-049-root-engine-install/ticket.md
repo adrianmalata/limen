@@ -1,6 +1,7 @@
 <!-- PL: Ticket R-049 (po podziale D-178): narzędzie roota `seat/engine.ts install` instaluje Pi 1.5.1, bridge 5.0.3
 i najnowszy Claude Code w `/opt/limen-engine` przez npm (lockfile na seacie, integralność Pi i bridge'a sprawdzana,
-bez skryptów instalacyjnych), robi folder agenta jobów z `claude-bridge.json`; spawn i `limen init` odmawiają innej
+bez skryptów instalacyjnych), robi folder agenta jobów z `claude-bridge.json` (ścieżka Claude Code i źródła ustawień
+tylko `project`, D-179 (3), więc Claude Code nie czyta `~/.claude/settings*.json`); spawn i `limen init` odmawiają innej
 wersji Pi i bridge'a (kod 4), Claude Code bez przypiętej wersji, a rekord joba zapisuje wersje; drzewo instalacji z
 folderami nad nim i checkout `/opt/limen` sprawdzane jako własność roota. Napisany 1.12 w dzień (`limen-rebuild-59`) z
 inwentarza `evidence/inventories/R-049.md`; odczytania sesji w `## Decisions`. Stan: `ready` na noc. -->
@@ -31,7 +32,12 @@ Sources (each quoted as decided):
 - R-049's note (R-048 `review.md` → Round 1, note 2): "a writable `/opt/limen-engine` would let the agents' account swap
   the folder; R-049, which makes that tree, makes its folders root's and writable by no one else and checks them."
 - R-012 `outcome.md` → Open point 3: "the permissions of `/opt/limen` are A-025's (R-049)".
-- D-178 (2): R-050 ends the `LIMEN_PACKAGE` exception; R-049 renames its `until` to R-050 (`## Tickets`, R-050's note).
+- D-178 (2): R-050 ends the `LIMEN_PACKAGE` exception; R-049 renames its `until` to R-050 (`## Tickets`, R-050's
+  note); D-179 (1) moves that end to R-130, so the `until` names R-130.
+- D-179 (3), A-095: root's `claude-bridge.json` in the job agent folder sets `provider.settingSources` to
+  `["project"]`, so Claude Code under the bridge reads no `~/.claude/settings*.json`, which any job can write; bridge
+  5.0.3 takes that key from its user-scope `claude-bridge.json` verbatim (`bridge@5.0.3/src/connectors.ts:82-95`),
+  and with none set it loads the `user` source.
 
 Facts at `3ee630b` (from `evidence/inventories/R-049.md` §2, §5, §10, checked by the main session; R-127 and R-128,
 which run first, change some of these places):
@@ -66,7 +72,7 @@ which run first, change some of these places):
    lockfile's integrity of Pi and the bridge against hashes declared in `src/platform/requirements.ts` beside their
    versions, and refuses (class 4) on a mismatch, leaving the installed tree as it was; (d) makes the job agent folder
    with `claude-bridge.json` naming Claude Code's executable (the absolute path of the `claude` entry of its installed
-   `package.json`'s `bin`) and an empty `auth.json`; (e) sets the whole staging tree to root's, writable by no one else,
+   `package.json`'s `bin`) and `provider.settingSources` = `["project"]` (D-179 (3)), and an empty `auth.json`; (e) sets the whole staging tree to root's, writable by no one else,
    and checks it with R-128's function; (f) swaps it in by rename, keeping the one tree before it beside it; (g) prints
    the three installed versions and the previous tree's place.
 2. Versions: `src/platform/requirements.ts` declares Pi's and the bridge's integrity beside their versions; a check
@@ -77,11 +83,13 @@ which run first, change some of these places):
 3. The record's `versions` holds the installed versions of Pi, the bridge and Claude Code read from their
    `package.json` files (no process started), so a job names the Claude Code it ran; the field stays a string.
 4. The job agent folder check: the folder, its `claude-bridge.json` and every folder above them, by R-128's function;
-   on a bridged route, the executable the file names exists and is root-owned; the install root, Pi's CLI file and the
+   on a bridged route, the executable the file names exists and is root-owned, and the file's
+   `provider.settingSources` is exactly `["project"]`; the install root, Pi's CLI file and the
    bridge's folder are root-owned; each refusal names what it found and `node /opt/limen/seat/engine.ts install`.
 5. `seat/deploy.ts` refuses (class 4) before the checkout when the release folder or a folder above it is not
    root-owned or is writable by group or others, by R-128's function, naming the part.
-6. Texts: `LIMEN_PACKAGE`'s `until` and its test name R-050; `src/platform/requirements.ts:4`, `docs/setup.md:14` and
+6. Texts: `LIMEN_PACKAGE`'s `until` and its test name R-130 (D-179 (1)); `src/platform/requirements.ts:4`,
+   `docs/setup.md:14` and
    every comment or message that names R-049 name the seat tool or the check instead; `docs/seat/README.md` and
    `docs/seat/agent-setup.md` describe the tool (step 5.3), the previous tree, and the removal of the account's own Pi,
    bridge and Claude Code (step 5.20).
@@ -90,13 +98,14 @@ which run first, change some of these places):
    mismatch that leaves the tree as it was, a run while a job runs refused, the agent folder's two files, the modes set
    and checked, the swap keeping one previous tree; `test/platform/requirements.test.ts` and `test/cli/init.test.ts`:
    another Pi or bridge version refuses with exit 4 naming both; `test/s1-spawn.test.ts`: the same at spawn, a
-   writable folder above the agent folder, a missing or foreign Claude Code executable, and the record's `versions`;
+   writable folder above the agent folder, a missing or foreign Claude Code executable, a `claude-bridge.json` without
+   `provider.settingSources` = `["project"]`, and the record's `versions`;
    `test/seat/deploy.test.ts`: a release folder that is not root's refuses before the checkout; `test/config.test.ts`.
 
 ## Out of scope
 
 - Updating Claude Code on a timer (D-178 (4): root runs the tool when it wants a newer one).
-- The coordinator's own start, environment and extensions (R-050); the project stub (R-050).
+- The coordinator's own start, environment and extensions (R-050); the project stub (R-130).
 - Removing the account's own copies, a documented seat step (5.20).
 
 ## Acceptance
@@ -115,7 +124,7 @@ which run first, change some of these places):
 - AC-11: `git grep -n 'R-049' -- src seat test docs` → exit 1.
 - AC-12 (judgment): every file a job runs from the engine is installed by root and checked as root's up to `/`; no
   install script of a package runs as root; another Pi or bridge version refuses at init and spawn; Claude Code is
-  never refused for its version, and its version is in each record.
+  never refused for its version, and its version is in each record; a job's Claude Code loads no user-scope settings.
 
 ## Migration
 
@@ -153,3 +162,9 @@ taste):
    step, named by the refusal (the inventory's open point 13).
 5. Claude Code's executable is the `claude` entry of its installed package's `bin`, so the tool follows the package's
    own layout rather than a fixed path inside it.
+
+Added 2026-12-01 by day (`limen-rebuild-60`), before the night, from Adrian's D-179 (Q-138 and Q-140):
+6. The job agent folder's `claude-bridge.json` sets `provider.settingSources` to `["project"]` (A-095, D-179 (3)), and
+   spawn's check refuses a file that lacks it, as it refuses a missing executable; whether the Max login and the
+   project's `CLAUDE.md` still work with the `user` source off is step 5.3's seat check, not a source fact.
+7. `LIMEN_PACKAGE`'s `until` names R-130, which ends the exception after D-179 (1)'s split of R-050.

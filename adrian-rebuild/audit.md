@@ -10,7 +10,10 @@ w Pi, drugie ginie; decyzja fix w R-111); A-091 (test bramki padł raz w nocy, n
 accepted-risk po D-130); A-092 (test wake usuwa swój katalog przed zatrzymaniem hooka i padł raz w bramce R-043; fix
 w R-112 po D-133; reprodukcja R-112 pokazała przyczynę: zapis rejestru projektów bez `await`, D-136); 28.11 A-093
 (dzienny prune pada co minutę na niezarejestrowanym folderze, którego `.git` wskazuje nieistniejący gitdir, bo Git
-2.56.1 zgłasza to nowym komunikatem; fix w R-113 po D-139); razem fix 82, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+2.56.1 zgłasza to nowym komunikatem; fix w R-113 po D-139); 1.12 A-094 (koordynator czyta folder agenta Pi konta,
+w którym każdy job może pisać; fix w R-050 po D-179) i A-095 (Claude Code pod bridge'em wczytuje pliki ustawień, które
+job może zapisać albo wylądować; fix w R-049, R-050 i R-054 po D-179); razem fix 84, accepted-risk 1, rejected 9,
+rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1825,6 +1828,57 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-001 (prune and unlanded work), A-024 (the seat sweep's daily steps); D-107 (4) (every folder Git does not register goes to the archive).
 - Note: Added in rebuild stage 5 (2026-11-28, `plan.md` D-139) from R-104's night question Q-104. With a Git that prints the older wording the folder reads as no checkout, and R-104 already archives it.
 - Decision: fix — R-113 (D-139).
+
+### A-094 The coordinator reads the agents' account's Pi agent folder, which any job can write
+- Area: security
+- Severity: medium
+- Location: `docs/seat/README.md:39`, `src/runtime/engine.ts:103`
+- Evidence: at `rebuild-base` the coordinator is a Pi session of the agents' account, with that account's agent folder
+  (`~/.pi/agent`: its extensions and the bridge under `npm/`, `docs/seat/README.md:39`, `src/runtime/engine.ts:103`).
+  Pi 1.5.1 always reads that folder, and `--no-extensions` stops none of its `settings.json` (package installs and the
+  programs Pi runs for shell and npm), `models.json` (values that run as shell commands), `trust.json`, skills or
+  context files; the bridge reads its `claude-bridge.json` (which program runs as Claude Code) and falls back to its
+  `AGENTS.md` for Claude Code's system prompt (`evidence/engine-sources/pi-1.5.1.md` §2, `bridge-5.0.3.md` §7;
+  `evidence/inventories/R-050.md` §6). Jobs run as the same account; since D-166 and D-005 they use a root-owned agent
+  folder and an isolated bridge, the coordinator does not.
+- Rule: z. 14, z. 15, z. 30
+- Verdict: non-compliant
+- Direction: the coordinator starts its engine as a job does: its own root-owned agent folder with root's
+  `claude-bridge.json`, an isolated bridge, the project's `AGENTS.md` in its context message, its sessions in the
+  account's Limen home (R-050, D-179 (2)).
+- Scenario: A job writes a file into the account's Pi agent folder; the next coordinator, started with
+  `--no-extensions`, runs what that file names or reads it as instructions.
+- Candidates: none (found in rebuild stage 5, R-050's inventory, 2026-12-01)
+- Status: new
+- History: Related: A-025 (code from root-owned directories; its accepted risk names shell start-up files only),
+  A-004 (T1), A-042 (the `AGENTS.md` fallback); D-005, D-166 (the same for jobs).
+- Note: Added in rebuild stage 5 (2026-12-01, `plan.md` D-179) from R-050's inventory open point 5 and Q-139.
+- Decision: fix — R-050 (D-179 (2)).
+
+### A-095 Claude Code under the bridge loads settings files that a job can write or land
+- Area: security
+- Severity: medium
+- Location: `src/runtime/engine.ts:250`
+- Evidence: at `rebuild-base` jobs and the coordinator load the bridge (`src/runtime/engine.ts:250`) with no bridge
+  setting for Claude Code's setting sources; bridge 5.0.3 then runs Claude Code with the sources `user` and `project`,
+  or all sources when its prompt append is on (`bridge@5.0.3/src/connectors.ts:86-95`). A Claude Code settings file
+  can carry hooks that Claude Code runs, an `env` map and an `apiKeyHelper` (`evidence/engine-sources/bridge-5.0.3.md`
+  §7, mechanisms 3 and 4; E-7). The `user` source is the agents' account's `~/.claude/settings*.json`, which any job
+  can write; the `project` source of the coordinator is the checkout, where a job's branch lands, and `.claude/` is
+  not an owner file (gate 2 §2). The bridge takes an explicit `provider.settingSources` from its user-scope
+  `claude-bridge.json` verbatim (`bridge@5.0.3/src/connectors.ts:82-85`).
+- Rule: z. 14, z. 15
+- Verdict: non-compliant
+- Direction: root's `claude-bridge.json` in the jobs' and the coordinator's root agent folders sets
+  `provider.settingSources` to `["project"]` (R-049, R-050); `.claude/**` joins the owner files, so `land` refuses a
+  job branch touching it (R-054); seat checks at step 5.3 (D-179 (3)).
+- Scenario: A job writes a hook into the account's `~/.claude/settings.json`; every later job and coordinator runs it
+  at its next matching event.
+- Candidates: none (found in rebuild stage 5, the bridge's source read for R-050, 2026-12-01)
+- Status: new
+- History: Related: A-094, A-025, A-042 (E-7: which sources Claude Code loads), A-011 (owner files); D-005, D-166.
+- Note: Added in rebuild stage 5 (2026-12-01, `plan.md` D-179) from Q-140.
+- Decision: fix — R-049, R-050, R-054 (D-179 (3)).
 
 ## Pass 2: hypotheses from the owner's analysis
 

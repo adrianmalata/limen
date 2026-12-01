@@ -288,8 +288,12 @@ Tools (wpis Stop dodaje Adrian); przekazanie do `limen-rebuild-59` przy 40 % kon
 (rozszerzenia i `PATH` sweepa tylko z folderów roota); stub projektu wycina R-050; Claude Code bez przypiętej wersji
 i bez odmowy (najnowszy przy każdym uruchomieniu narzędzia); status line bez kosztu, za to nowy R-129: Limen zna koszt
 każdego przebiegu z katalogu Pi; drugi wiersz footera ze statusami rozszerzeń. Gotowe na noc: R-126, R-127, R-128,
-R-049, R-129; inwentarz R-050 (19 otwartych punktów, 8 dla Adriana); przekazanie do `limen-rebuild-60` przy 38 %. -->
-
+R-049, R-129; inwentarz R-050 (19 otwartych punktów, 8 dla Adriana); przekazanie do `limen-rebuild-60` przy 38 %.
+`limen-rebuild-60`: pytania Q-138–Q-143 z inwentarza R-050; D-179: R-050 podzielony na R-050 (skrypt startowy
+i rejestracja), R-130 (wycięcie stuba), R-131 (polecenia tylko dla koordynatora pytają rejestrację) i R-132 (budzenia
+należą do koordynatora projektu); nowe znaleziska A-094 (koordynator czyta folder agenta Pi konta) i A-095 (Claude Code
+wczytuje pliki ustawień, które job może zapisać), oba fix; koordynator startuje silnik jak job, środowisko z
+allow-listy, bez rozszerzenia Herdra, karta z nazwą projektu; R-049 przed nocą dostaje `settingSources`. -->
 
 
 
@@ -2125,6 +2129,40 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `/opt/limen`; Q-134 (2) a tracked lockfile, (3) Claude Code's native installer; Q-135 (1) 2.1.333 pinned, (2) the
   seat's version pinned; Q-136 (1) "Koszt" kept on the line, (2) a price table in Limen; Q-137 (2) statuses hidden.
   Check: `## Tickets` rows R-049, R-050, R-125, R-127, R-128 and R-129; `## System requirements`, the row Claude Code.
+- 2026-12-01 D-179 (Adrian, at about 11:20: "zgodnie z rekomendacjami", option 1 of each of Q-138–Q-143, from
+  `evidence/inventories/R-050.md`; amends D-178 (2)): (1) Q-138: R-050 is split into four stage-5 tickets, each
+  `delegated` and `night`: R-050 (L) "Coordinators start only through the root start script" (the seat start tool,
+  the registration file with A-033's fields, the coordinator's unit and its queue class, the fixed root, the Herdr
+  tab, the docs; until R-131 it still sets `LIMEN_COORDINATOR=1` for the GitHub commands); R-130 (M) "Coordinator
+  hooks come only from the Limen install; the project stub is cut" (D-178 (2)'s stub cut and the end of
+  `LIMEN_PACKAGE`; deps R-050); R-131 (M) "Coordinator-only commands ask the registration, not the environment" (§2's
+  function, its consumers, the end of `LIMEN_COORDINATOR`, the refusal writer's link check; deps R-050); R-132 (L)
+  "Wakes belong to the project's coordinator" (A-033's wake part and its cut, the no-coordinator owed list and bell;
+  deps R-050). R-053 depends on R-131 and R-051 on R-132 instead of R-050. (2) Q-139: a new finding A-094 (the
+  coordinator reads the agents' account's Pi agent folder, which any job can write), `fix` in R-050: the coordinator
+  starts its engine as a job does: its own root-owned agent folder, made by the seat tool beside the jobs' one (D-166),
+  with root's `claude-bridge.json`; an isolated bridge (D-005), the project's `AGENTS.md` in its context message
+  (A-042's fallback); its sessions in the account's Limen home by `--session-dir`; step 5.4 checks that an interactive
+  Pi keeps working when it cannot save to that folder. (3) Q-140: a new finding A-095 (Claude Code under the bridge
+  loads `~/.claude/settings*.json`, which any job can write, and the checkout's `.claude/settings*.json`, which a job
+  can land), `fix`: root's `claude-bridge.json` in both root folders sets `provider.settingSources` to `["project"]`
+  (R-049 for the jobs' folder, its `ticket.md` amended before the night; R-050 for the coordinator's); `.claude/**`
+  joins the owner files, so `land` refuses a job branch touching it (R-054); step 5.3 reads the account's
+  `~/.claude/settings.json` and `~/.claude/CLAUDE.md` before the install and shows after it that the Max login and the
+  project's `CLAUDE.md` work and a test hook in `~/.claude/settings.json` does not run. (4) Q-141: the start script
+  gives the coordinator an allow-list environment in code, as A-004 gives jobs (the session's names, the Herdr pane's
+  names, the proxy names), plus `DISABLE_UPDATES=1` (D-017), R-128's declared `PATH` and jiti's and Node's caches off
+  (the main session's readings of A-025 and E-4). (5) Q-142: the coordinator does not load Herdr's
+  `herdr-agent-state.ts`; step 5.4 notes what Herdr shows for the coordinator pane without it, and a ticket adds a
+  root copy only if something is missed. (6) Q-143: the start script names the coordinator's Herdr tab with the
+  project's folder name (T-24); the wake hook keeps its tail. The main session's readings, given in the same message
+  and not objected to: the hooks' paths come from the start script's own place (`/opt/limen` on the seat, D-178 (2));
+  `--offline`, `--no-approve`, `--tools` and `--no-skills` follow A-025, E-3 and D-123; until R-062 the coordinator's
+  route comes from a root-owned seat file, never from flags or the environment (T-03, A-030), and a missing file
+  refuses naming it. Rejected: Q-138 (2) three tickets, (3) one L ticket; Q-139 (2) accepted risk, (3) a non-isolated
+  bridge; Q-140 (2) accepted risk; Q-141 (2) a deny-list; Q-142 (2) a root copy of Herdr's file; Q-143 (2)
+  `coordinator · <project>`. Check: `## Tickets` rows R-050, R-051, R-053, R-130, R-131 and R-132; `audit.md` A-094
+  and A-095; `taste.md` T-24; `## Deployment` 5.3 and 5.4; R-049 `ticket.md` → `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -2366,7 +2404,7 @@ questions; their number cannot be known in advance.
 | 2 | a0.2.0 | 12: 0 / 10 / 2 | 0 | 3: gate 5.2; id collisions in the record migration report (2.1); the `LIMEN_*` variables to remove (2.4) | 5, plus B.3 |
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
-| 5 | a0.5.0 | 27: 7 / 17 / 3 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
+| 5 | a0.5.0 | 30: 8 / 19 / 3 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 23 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
@@ -2441,8 +2479,8 @@ Pi's message declared once), R-117 (the reference tests regenerate their files),
 refused send) and R-119 (the prune moves a recorded worktree Git cannot read); from the seat steps of a0.4.0, R-121
 (the coordinator's Bash calls end after 120 s, D-153) and R-122 (a failed check run on the published `main` wakes the
 coordinator, D-154); from R-119's Open point 1, R-123 (the prune of a workspace reads every repository's unregistered
-folders, D-162); from the splits of R-059 and R-049, R-125–R-128 (D-174, D-178); and R-129 (Limen knows each run's
-API-equivalent cost, D-178 (5)).
+folders, D-162); from the splits of R-059 and R-049, R-125–R-128 (D-174, D-178); R-129 (Limen knows each run's
+API-equivalent cost, D-178 (5)); and from the split of R-050, R-130–R-132 (D-179).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -2580,10 +2618,10 @@ Columns:
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
-| R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, A-025, §2, D-017, D-178 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | planned |
-| R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16 | R-039, R-050 | M | delegated | night | — | pi | 5.12 | planned |
+| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | planned |
+| R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | planned |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
-| R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028 | R-050 | M | delegated | night | yes | pi | 5.14 | planned |
+| R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | planned |
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
@@ -2599,6 +2637,9 @@ Columns:
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | ready |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | ready |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
+| R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | planned |
+| R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | planned |
+| R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | planned |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -2978,14 +3019,18 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-049 (R-048 `review.md` → Round 1, note 2): R-048's check of the job agent folder reads the folder and its
   `claude-bridge.json`, not the folders above it, so a writable `/opt/limen-engine` would let the agents' account swap
   the folder; R-049, which makes that tree, makes its folders root's and writable by no one else and checks them.
-- R-050 (D-178 (2)): it cuts the project stub (`templates/limen-extension.ts`, the copy `limen init` makes, the
-  projects' copies as leftovers) and ends the `LIMEN_PACKAGE` exception, whose `until` R-049 renames to R-050.
-- R-050 (R-049 inventory open point 14): the coordinator's explicit extension list decides on Herdr's
+- R-130 (D-178 (2), D-179 (1)): it cuts the project stub (`templates/limen-extension.ts`, the copy `limen init` makes,
+  the projects' copies as leftovers) and ends the `LIMEN_PACKAGE` exception, whose `until` R-049 renames to R-130.
+- R-050 (R-049 inventory open point 14; D-179 (5)): the coordinator's explicit extension list leaves out Herdr's
   `herdr-agent-state.ts`, which `herdr integration install pi` writes into the agents' `~/.pi/agent/extensions/`.
-- R-050 (R-049 inventory open point 15): the coordinator's own Pi agent folder (`~/.pi/agent`: settings,
-  `SYSTEM.md`, `APPEND_SYSTEM.md`, `trust.json`) stays the agents' account's, while jobs got a root folder (D-166);
-  R-050's inventory checks whether a file there that the account writes reaches the prompt of each next coordinator, a
-  possible new finding (A-025's scenario for prompts).
+- R-050 (R-049 inventory open point 15; A-094, D-179 (2)): the coordinator gets its own root-owned Pi agent folder
+  beside the jobs' one (D-166), an isolated bridge and the project's `AGENTS.md` in its context message; root's
+  `claude-bridge.json` there sets `provider.settingSources` to `["project"]` (A-095, D-179 (3)); its environment is an
+  allow-list in code (D-179 (4)).
+- R-131, R-132 (D-179 (1)): the R-050 notes below on the refusal writer's link check and on coordinator-only commands
+  are R-131's; those on owed wakes, their order after the context message (D-156) and the cut of per-session
+  subscriptions are R-132's. R-050's registration file is what both read.
+- R-054 (A-095, D-179 (3)): `.claude/**` joins the owner files, so `land` refuses a job branch touching it.
 - R-082 (R-126 `ticket.md` → Decision 5; T-01): the seat tools fail with their own `SeatFailure` (`seat/tool-outcome.ts`),
   a second error type beside Limen's; R-082 merges it into Limen's error type, as the header comment of `seat/tool-outcome.ts` says.
 - R-125 (D-178 (5), (6)): the line has no "Koszt" part; a second line shows the extension statuses (the wake hook's
@@ -3436,9 +3481,15 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
 - **5.3** Root-owned installs by the seat tool `seat/engine.ts install` (D-178 (3)): Pi 1.5.1, bridge 5.0.3 and the
   latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`, with Pi's install path confirmed, and
-  the coordinator start script (item 3; R-049, R-050).
+  the coordinator start script (item 3; R-049, R-050). Before the install, read the agents' account's
+  `~/.claude/settings.json` and `~/.claude/CLAUDE.md` (what they set stops applying); after it, a job and the
+  coordinator keep the Max login and the project's `CLAUDE.md`, and a test hook in `~/.claude/settings.json` does not
+  run (D-179 (3)).
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`; a second start for
-  the same project refuses and names the PID (item 4; R-050).
+  the same project refuses and names the PID (item 4; R-050). The coordinator keeps working when Pi cannot save to its
+  root-owned agent folder (D-179 (2)); note what Herdr shows for the coordinator pane without Herdr's own extension
+  (D-179 (5)); `limen init --drop-leftovers` in each project removes the old stub (R-130); `limen github resolve` works
+  in the registered coordinator and refuses outside it (R-131).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
   extra Limen checkout in the agents' home (item 6; R-049, R-125).
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
@@ -3452,7 +3503,7 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 - **5.10** The jiti cache path, Node's compile cache and the `-e` module resolution of a job (item 12; E-4; R-127).
 - **5.11** Reboot test: Herdr restores the coordinator pane, and the start script registers it again (item 13; R-050).
   A job that ended while no coordinator ran: the restarted coordinator's session holds the context message first and
-  the job's wake after it, not the message as a steer (R-039 `outcome.md` → Open point 1; D-156).
+  the job's wake after it, not the message as a steer (R-039 `outcome.md` → Open point 1; D-156; R-132).
 - **5.12** An idle coordinator wakes when a job ends, a busy one gets the wake after its current turn, and its session
   shows the wake as a custom entry, not as a user message (E-16; R-051).
 - **5.13** The coordinator calls the handoff tool at a threshold; the new session's first message is a pointer, and
@@ -8564,3 +8615,24 @@ terminal. The next session's acts:
    question, not a default.
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-61`.
+
+`limen-rebuild-60` (2026-12-01, from about 10:53, Adrian at the terminal): the takeover push was skipped as redundant,
+the terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-59` and `handover:
+stopped claude 2811487 (claude --remote-control Limen rebuild 59 …)` and exited 0; `HEAD` = `origin/adrian-rebuild` =
+`34dffd1`, the tree clean. The `Stop` entry of D-163 is not yet in `.claude/settings.local.json`.
+- R-050's inventory read; the four sources searched for each open point. Settled by the sources, as the main
+  session's readings (given to Adrian, not objected to): OP 3 (the hooks' paths come from the start script's own
+  place), OP 6 (`--offline`, `--no-approve`, `--tools`, `--no-skills`: A-025, E-3, D-123), OP 8 (until R-062 the
+  coordinator's route comes from a root-owned seat file: T-03, A-030); OP 2, 4, 9–11 and 13–18 are technical, for
+  the `ticket.md` files. The bridge's source (`connectors.ts`) showed Claude Code's setting sources default to `user`
+  and `project`, a path wider than R-050 (Q-140).
+- Q-138–Q-143 in `.night/questions.md` (D-163's form), put to Adrian in one message with a push; Adrian (about
+  11:20): "zgodnie z rekomendacjami" → D-179: R-050 split into R-050, R-130, R-131, R-132 (R-053 now depends on
+  R-131, R-051 on R-132); new findings A-094 and A-095 in `audit.md`, both `fix`; the coordinator starts its engine as
+  a job does, with an allow-list environment, without Herdr's extension, its tab named after the project. Recorded in
+  `## Decisions`, `## Stages` (stage 5: 30 tickets, 8 / 19 / 3), `## Tickets` (rows and notes), `## Deployment` 5.3,
+  5.4 and 5.11, `taste.md` T-24, and R-049's `ticket.md` (Change 1 (d), 4, 6 and 7, AC-12, Decisions 6 and 7: the job
+  agent folder's `claude-bridge.json` sets `provider.settingSources` to `["project"]`; `LIMEN_PACKAGE`'s `until` names
+  R-130). Adrian's question on Q-135 answered from D-178 (4).
+- Next by day: the `ticket.md` files of R-050, R-130, R-131 and R-132 from the inventory, then R-125's; the night by
+  D-173 at the latest at 03:30 with R-126, R-127, R-128, R-049 and R-129.
