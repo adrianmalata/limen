@@ -2618,7 +2618,7 @@ Columns:
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | ready |
-| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | planned |
+| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179) |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | planned |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | planned |

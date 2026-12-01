@@ -1,0 +1,172 @@
+<!-- PL: Ticket R-050 (po podziale D-179): koordynator startuje tylko przez skrypt roota `seat/coordinator.ts start`,
+który sprawdza wymagania, odmawia drugiego żywego koordynatora projektu (podaje PID), przejmuje martwego, zapisuje
+rejestrację (projekt, PID, czas startu, boot_id), uruchamia Pi w jednostce `limen-coordinator-*` jak job: folder agenta
+roota, bridge izolowany, `--no-extensions` z hookami z instalacji Limena, środowisko z allow-listy, trasa z pliku roota,
+karta Herdra z nazwą projektu. Napisany 1.12 w dzień (`limen-rebuild-60`) z inwentarza `evidence/inventories/R-050.md`;
+odczytania sesji w `## Decisions`. Stan: `ready` (D-179), za R-049 i R-127. -->
+# R-050 Coordinators start only through the root start script
+
+## Problem
+
+A coordinator today is whatever Pi session Adrian opens in a Herdr pane with `export LIMEN_COORDINATOR=1`: nothing
+checks the machine, nothing stops a second coordinator for the same project, nothing records which process is the
+coordinator, and the session loads its code, configuration and part of its prompt from folders any job can write
+(A-025, A-094, A-095).
+
+Sources (each quoted as decided):
+- A-033 Decision: "Identity 'coordinator of project X' in a file written by the root-owned start script (project, PID,
+  start time, `boot_id`) … A second coordinator for a project with a live registered one: the start script refuses
+  and names the PID; a dead PID = automatic takeover."
+- A-029 Decision: "Coordinators start only through the root-owned start script (A-025), which records PID and start
+  time."
+- A-025 Decision: "coordinator and jobs start with `--no-extensions` and an explicit extension list from the Limen
+  checkout; … a root-owned coordinator start script, called by full path, starts coordinators."
+- A-094 and A-095 (`audit.md`, D-179 (2), (3)): the coordinator starts its engine as a job does: its own root-owned
+  agent folder with root's `claude-bridge.json` (`provider.settingSources` = `["project"]`), an isolated bridge, the
+  project's `AGENTS.md` in its context message, its sessions in the account's Limen home.
+- D-017: "`DISABLE_UPDATES=1` is set in the environment of the coordinator"; D-179 (4): an allow-list environment in
+  code, as A-004 gives jobs, with R-128's declared `PATH` and jiti's and Node's caches off.
+- D-123: "R-050's coordinator start script applies" the role table's coordinator entry (four tools, no skills).
+- T-12 (2): requirements "checked at `limen init` and at coordinator start (a refusal with exit code 4 that names the
+  missing tool)"; T-03: "Test knobs are read only in test mode; T1 and the coordinator start script do not pass them."
+- T-24 and D-179 (6): "The root-owned start script names the coordinator's Herdr tab", with the project's folder name.
+- D-179 (1): R-050 holds the start tool, the registration file, the coordinator's unit and queue class, the fixed root,
+  the Herdr tab and the docs; until R-131 it still sets `LIMEN_COORDINATOR=1`; R-130, R-131 and R-132 hold the rest.
+
+Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code lines have not changed since `42003cd`):
+- The seat starts a coordinator with `export LIMEN_COORDINATOR=1 && pi $MODEL_FLAGS` in a Herdr pane
+  (`docs/seat/agent-setup.md:195-196`); `checkRequirements` runs only in `limen init` and `limen workspace init`
+  (`src/project/setup.ts:19`, `:60`), and `src/platform/requirements.ts:2-3` names R-050's start script as its next
+  caller.
+- `COORDINATOR_SESSION` (`src/runtime/roles.ts:56-65`) holds read, bash, edit, write and no skill, applied by no code.
+- Jobs pass `--mode json --offline --no-extensions --session-dir`, `--tools`, `--no-skills` and one `--extension` per
+  hook and the bridge (`src/runtime/engine.ts:92-145`); `hookSet` lists the coordinator's hooks `wake`,
+  `communication`, `group-peer` (`src/runtime/hook-set.ts:20-25`), each of which gates itself (`:37-47`).
+- Jobs get an allow-list environment (`src/config.ts:354-390`) with `DISABLE_UPDATES=1`, the root job agent folder as
+  `PI_CODING_AGENT_DIR` and `CLAUDE_BRIDGE_ISOLATED=1` on a bridged route (`:407-447`); the context message gives the
+  project's `AGENTS.md` only to a job whose bridge runs isolated (`src/runtime/context-message.ts:139-151`).
+- The lock module's owner record (pid, `born`, `bootId`) and its "gone" rule (`src/lock.ts:1-4`, `:42-56`);
+  `platform.processInfo` and `bootId()` (`src/platform/platform.ts:19-24`, `:128-129`).
+- `queueDiagnosis` classes each unit as `job <id>` or `unattributed` "until the coordinator gets a unit of its own"
+  (`src/runtime/queue-diagnosis.ts:1-5`); `userUnits` walks `user@<uid>.service` only (`src/platform/linux.ts:409-458`).
+- `.limen/coordinators` is a LEFTOVERS entry (`src/project/leftovers.ts:82-83`); the wake hook appends a tail to a tab
+  stem it did not set and leaves a stem that is only Herdr's number (`hook/wake.ts:359-387`).
+- R-127 declares `/opt/limen-engine`, Pi's CLI file, the bridge's folder and the job agent folder in
+  `src/platform/engine-install.ts`; R-128 declares the sweep's `PATH` and one root-owned-path check; R-049's
+  `seat/engine.ts install` makes the job agent folder and its `claude-bridge.json`, and `checkRequirements` refuses
+  another Pi or bridge version (their `ticket.md` files).
+
+## Change
+
+1. `seat/coordinator.ts` (new), run as the agents' account by absolute path, `node /opt/limen/seat/coordinator.ts
+   start <project folder>` (D-010), through the injected runner of `seat/program.ts`. In order: (a) `checkRequirements`
+   (with R-049's version refusal); (b) the project root: the folder's real path, which must hold `.agents/limen`, else
+   a refusal naming it; (c) the coordinator agent folder (item 4) and every folder above it root-owned, by R-128's
+   check; (d) the route file (item 6); (e) the registration (item 2); (f) in a Herdr pane, the tab named with the
+   project root's folder name (D-179 (6)); (g) Pi started in the coordinator's unit (item 3) with stdio inherited, the
+   tool exiting with Pi's exit code and leaving the registration to be found dead.
+2. The registration, `<project root>/.limen/coordinator.json`: project root, PID (the start tool's own process, the
+   parent of the unit), `born`, `bootId`, started at; written atomically under the lock module; a registration whose
+   owner is live by the lock module's rule refuses the start (exit 1, `COORDINATOR_LIVE`, naming the PID and its
+   start time); a gone one is replaced. One read function returns the live registration or `undefined`, for R-131
+   and R-132.
+3. The unit: Pi runs under `systemd-run --user --scope --unit limen-coordinator-<id>`, `<id>` the first 12 hex digits
+   of the SHA-256 of the project root; `queueDiagnosis` gains the class `coordinator` for such a unit, so a coordinator
+   is ranked and named, not `unattributed`.
+4. The engine, as a job's (A-094): Pi as `process.execPath` with R-127's CLI file; `--offline --no-extensions
+   --no-approve`, `--tools read,bash,edit,write --no-skills` from `COORDINATOR_SESSION` (D-123); one `--extension` per
+   hook of `hookSet`'s coordinator list, every one of them, by absolute path from the package the tool belongs to
+   (Decision 3), then the bridge's folder; `--session-dir <Limen home>/coordinator-sessions/<id>`; the route flags.
+   The coordinator agent folder is `coordinator-agent` beside the job agent folder, declared in
+   `src/platform/engine-install.ts`; `seat/engine.ts install` makes it as it makes the jobs' (`claude-bridge.json` with
+   Claude Code's executable and `provider.settingSources` = `["project"]`, an empty `auth.json`).
+5. The environment (D-179 (4)): a coordinator allow-list beside `JOB_PASSES` in `src/config.ts` (home, user, login
+   name, shell, locale names, terminal and colour names, time zone, the Herdr pane's names, the proxy names), plus
+   `DISABLE_UPDATES=1`, R-128's declared `PATH`, `PI_CODING_AGENT_DIR` = the coordinator agent folder,
+   `CLAUDE_BRIDGE_ISOLATED=1`, `JITI_FS_CACHE=0`, `NODE_DISABLE_COMPILE_CACHE=1`, and `LIMEN_COORDINATOR=1`, whose
+   registry entry's `until` becomes R-131 (D-179 (1)); no test knob passes (T-03). The context message gives the
+   project's `AGENTS.md` to a coordinator whose bridge runs isolated, as to a job.
+6. The route until R-062: the root-owned seat file `/etc/limen/coordinator-route.json` (`provider`, `model`,
+   `thinking`; T-03, A-030), declared beside `/etc/limen/alerts-topic`; a missing or unreadable file or field refuses
+   (exit 4) naming the file and the field.
+7. Exit classes (T-02): requirements, a folder that is not root's and the route file → 4, each naming what it found
+   and the seat step's command; a live coordinator → 1; a wrong argument → 2.
+8. Texts: `templates/manual.md`'s "Coordinator session" passage (marked `removed by R-050 (A-033)`) and its Herdr tab
+   passage (marked `removed by R-050 (T-24)`) go, T-09's budget test kept; the "Watched jobs" marker names R-132 in
+   place of R-050; `docs/setup.md`, `docs/seat/agent-setup.md` (phases 7, 12 and Upgrade) and `docs/seat/README.md`
+   start a coordinator with the tool; every comment or message that names R-050 names the start tool, or the ticket
+   that now holds the part (`seat/alerts.ts:120` names R-132; `src/config.ts:265` names no ticket).
+9. Tests: `test/seat/coordinator.test.ts` (new): through the injected runner, the argv and the environment exactly (no
+   other `LIMEN_*` name and no test knob), a refused start for each class of item 7, a live registration refused with
+   its PID, a registration of another boot and one of a dead PID taken over, the registration's fields, the tab rename
+   only in a Herdr pane; `test/seat/engine.test.ts`: the coordinator agent folder and its two files;
+   `test/runtime/queue-diagnosis.test.ts`: the `coordinator` class; `test/runtime/context-message.test.ts`: the
+   coordinator's `AGENTS.md` part when isolated; `test/config.test.ts`: the allow-list and the new `until`;
+   `test/runtime/roles.test.ts`: the tool's argv applies `COORDINATOR_SESSION`.
+
+## Out of scope
+
+- The stub cut and the end of `LIMEN_PACKAGE` (R-130); the registered-coordinator function, its consumers, the end of
+  `LIMEN_COORDINATOR` and the refusal writer's link check (R-131); A-033's wake part, its cut and the no-coordinator
+  owed list and bell (R-132) (D-179 (1)).
+- The sweep's report of engines outside the registered coordinator (R-060); the route in `routes.json` (R-062).
+- Herdr's `herdr-agent-state.ts`, which the coordinator does not load (D-179 (5)).
+
+## Acceptance
+
+- AC-1: `node --test test/seat/coordinator.test.ts` → exit 0.
+- AC-2: `node --test test/seat/engine.test.ts` → exit 0.
+- AC-3: `node --test test/runtime/queue-diagnosis.test.ts` → exit 0.
+- AC-4: `node --test test/runtime/context-message.test.ts` → exit 0.
+- AC-5: `node --test test/config.test.ts` → exit 0.
+- AC-6: `node --test test/runtime/roles.test.ts` → exit 0.
+- AC-7: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-050.fails` → exit 0, its run in
+  `outcome.md` → `## Fails before`.
+- AC-8: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-050.gate` → exit 0.
+- AC-9: `npx biome check --error-on-warnings .` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0.
+- AC-10: `git grep -n 'R-050' -- src seat test docs templates hook bin` → exit 1.
+- AC-11 (judgment): the coordinator's engine reads no file the agents' account can write as code, configuration or
+  instructions (its agent folder, its extensions, its bridge's settings, its `PATH`); a second live start for one
+  project is refused with the PID; the environment Pi gets is the allow-list and the set names only.
+
+## Migration
+
+No record or project file changes; the registration and the session folder are new files. On the seat, step 5.3's
+`seat/engine.ts install` makes the coordinator agent folder, root writes `/etc/limen/coordinator-route.json`, and step
+5.4 starts each project's coordinator with the tool in its Herdr pane in place of the exported variable; the old
+`.limen/coordinators` stays a leftover. The takeover of a registration from another boot is tested on a fixture
+(Change 9).
+
+## Risk
+
+- Pi 1.5.1 in interactive mode with a read-only agent folder: a save from inside the session fails; step 5.4 shows
+  whether the session keeps working (D-179 (2)).
+- Whether Herdr's restore after a reboot runs the start command again is not in the repository; step 5.11 shows it,
+  and a dead registration is replaced at the next start.
+- jiti's disk cache off makes each start transpile the hooks again (a few seconds, E-4).
+
+## Rollback
+
+`git revert $(git log --format=%H --grep='^R-050:' adrian-rebuild --)`; on the seat a coordinator started by hand with
+`LIMEN_COORDINATOR=1` works as before, since R-131 has not removed that path; the coordinator agent folder and the
+route file stay unused.
+
+## Decisions
+
+Settled when the ticket was written (2026-12-01, by day, `limen-rebuild-60`; the main session's readings, none of them
+taste, given to Adrian with D-179's questions):
+1. The tool is a seat file, not a `limen` subcommand: it runs by absolute path from the root-owned release (D-010, S),
+   so no `limen` on the account's `PATH` decides what starts (the inventory's open point 2).
+2. The registered PID is the start tool's own process: every process of the coordinator's session descends from it,
+   which is what §2's function asks (R-131); the file sits in the project's `.limen/`, under G2's accepted risk for
+   Limen's own files, and the lock module's rule makes a registration of another boot or a dead PID gone (open points
+   9 and 13).
+3. Every coordinator hook is passed and gates itself, as today (R-044 Decision 7), so a module switch still takes
+   effect at `/reload`, which keeps the argv (E-11; `docs/setup.md:78`) (open point 4).
+4. The hooks' paths are derived from the tool's own place, as `src/runtime/wrapper.ts:55` does: `/opt/limen` on the
+   seat (D-178 (2)), the clone in tests and on a laptop (open point 3).
+5. `--no-approve` keeps the project's `.pi/` untrusted, which a job's branch can land; `--offline` stops package
+   installs (A-025, E-3) (open point 6).
+6. The route file is a root-owned seat file until R-062 (T-03, A-030) (open point 8).
+7. The unit's `<id>` is derived from the project root, so a restart of the same project reuses the name and two
+   projects never share one (open point 10).
