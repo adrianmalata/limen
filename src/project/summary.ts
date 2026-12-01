@@ -1,8 +1,9 @@
 // The summary of this project (`limen status`): what runs, what landed, what waits for a decision, in the last 7 days,
 // every finished job whose unlanded work blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
-// (A-002), each job the seat sweep cannot end (R-032), whether the seat's alerts and its sweep run (A-066, A-024), a
-// Limen hook's refusal in a coordinator's process (T-32 (4)), and with `--all` every record and one row for each job
-// (D-038). It is a read (T-04): a dead job is shown as dead and left to the sweep, which finalizes it.
+// (A-002), each job the seat sweep cannot end (R-032), whether the seat's alerts, its sweep and its usage poll run
+// (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and with `--all` every record
+// and one row for each job (D-038). It is a read (T-04): a dead job is shown as dead and left to the sweep, which
+// finalizes it.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -18,7 +19,7 @@ import { escalatedStuck, type JobRecord, jobFolders, readRecord } from "../job/r
 import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
 import type { ShownJob } from "../job/view.ts";
 import { platform } from "../platform/platform.ts";
-import { SWEEP_SERVICE, SWEEP_TIMER } from "../platform/systemd-units.ts";
+import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository, workspaceRoot } from "./git.ts";
 import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
@@ -134,6 +135,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...(scan.stuck.length ? [`Jobs the sweep cannot end (${scan.stuck.length}):`, ...scan.stuck] : []),
 		...alertsLines(),
 		...sweepLines(),
+		...usagePollLines(),
 		...(await refusalLines(root)),
 		...leftoverLines(root),
 		...environmentLines(),
@@ -219,21 +221,43 @@ function alertsLines(): string[] {
  * timer is active and the service has not failed.
  */
 export function sweepLines(): string[] {
-	const problems = [
-		...(platform.userUnitState(SWEEP_TIMER, "is-active") === "active"
-			? []
-			: [
-					`  ${SWEEP_TIMER} is not active; on the agents' account, install the sweep:`,
-					"    limen seat sweep --install",
-				]),
-		...(platform.userUnitState(SWEEP_SERVICE, "is-failed") === "failed"
-			? [`  ${SWEEP_SERVICE} failed; read why:`, `    journalctl --user -u ${SWEEP_SERVICE}`]
-			: []),
-	];
+	const problems = userTimerProblems(SWEEP_TIMER, SWEEP_SERVICE);
 	const count = problems.length / 2;
 	return count === 0
 		? []
 		: [`Sweep not working (${count}); no dead job is finalized until each is fixed:`, ...problems];
+}
+
+/**
+ * What keeps the usage poll from writing the seat's usage reading (A-016 (4), R-059), which the sweep's install starts
+ * too: its timer is not active, or its last run failed, in `sweepLines`'s form, with a header of 99 characters, within
+ * T-10's 100 (R-059 Decision 6). These are the lines of `limen seat sweep --status` too. Empty when the timer is active
+ * and the service has not failed.
+ */
+export function usagePollLines(): string[] {
+	const problems = userTimerProblems(USAGE_TIMER, USAGE_SERVICE);
+	const count = problems.length / 2;
+	return count === 0
+		? []
+		: [
+				`Usage not read (${count}); a job stopped with no reset time waits for the hourly rule until each is fixed:`,
+				...problems,
+			];
+}
+
+/**
+ * The problems of a user timer of the agents' account that the sweep's install writes, two lines each: `timer` is not
+ * active, with the install, or `service` failed, with its journal.
+ */
+function userTimerProblems(timer: string, service: string): string[] {
+	return [
+		...(platform.userUnitState(timer, "is-active") === "active"
+			? []
+			: [`  ${timer} is not active; on the agents' account, install the sweep:`, "    limen seat sweep --install"]),
+		...(platform.userUnitState(service, "is-failed") === "failed"
+			? [`  ${service} failed; read why:`, `    journalctl --user -u ${service}`]
+			: []),
+	];
 }
 
 /**

@@ -1,7 +1,10 @@
 <!-- PL: Ticket R-059 (po podziale D-174): jeden poller endpointu zużycia subskrypcji. Timer użytkownika konta agentów
 co 2 minuty uruchamia `seat/usage-poll.ts`, który zapisuje odpowiedź do `~/.limen/usage.json` atomowo; krok wznowienia
 po limicie i zwolnienie zaległej pobudki biorą z tego pliku reset, gdy tekst błędu go nie podał (A-016 (4), D-165).
-Status line (R-125) i setup dzwonka (R-126) są poza zakresem. Stan: gotowy do nocy. -->
+Status line (R-125) i setup dzwonka (R-126) są poza zakresem. Stan: w nocy 1.12 aktywny przy `c21d4db`; po `BLOCKED`
+implementera dwie domyślne decyzje nocy (Decision 6: nagłówek ≤ 100 znaków wg T-10; Decision 7: odczyt sprzed
+zatrzymania joba nie wznawia go) dla świeżego implementera; po recenzji poprawki F1–F5 (Decisions 8 i 9); zamknięty
+w nocy po rundzie 3 (PASS). -->
 # R-059 One usage poller: a user timer writes `usage.json` and the quota resume reads it
 
 ## Problem
@@ -183,3 +186,45 @@ inventory's open points that D-174 left to R-059, none of them taste):
 5. Egress: the request goes to `api.anthropic.com`, already on B2c's list ("Claude and Anthropic"); R-056 gives the
    agents' account's network users the proxy (D-175), so R-056 now depends on R-059 and sees this unit (open point 11;
    `## Tickets` row R-056).
+
+At `c21d4db` (2026-12-01, night run, protocol step 2): of the cited files `src/config.ts`, `test/config.test.ts`,
+`test/structure.test.ts`, `docs/commands.md` and `docs/jobs.md` changed since `cb5fee1`, by R-048 and R-057, without
+changing what the facts say: the six `until: "R-059"` are now `src/config.ts:132-155` (were `:124-149`), the expected
+values `test/config.test.ts:198-203` (were `:195-200`), D-097 (h)'s sentence `docs/jobs.md:176` (was `:177`);
+`docs/commands.md:196` and the unique-basename test (`test/structure.test.ts:19-31`) stay where they were. R-057 made
+`docs/seat/github-setup.sh` and the poller's state its own; this ticket still only renames the `until` (Change 6).
+
+Night run of 2026-12-01: the first `rebuild-implementer` replied `BLOCKED` with its change otherwise complete (scope
+checks exit 0): Change 5's header is 112 characters, against T-10's "Every generated view (… `limen status`) has lines
+of at most 100 characters". Night defaults, for Adrian to confirm in the morning (D-054 (2) (b): a technical choice
+inside `## Change` of a `delegated` ticket, whose bound T-10 settles; the ticket's texts were the main session's
+readings, not Adrian's):
+6. The header is `Usage not read (N); a job stopped with no reset time waits for the hourly rule until each is fixed:`
+   (99 characters while N < 10; the implementer's option (a), the smallest change: "no reset time" and the usage
+   context already name the kind of stop). Its two tests (`test/cli/status.test.ts`, `test/cli/sweep.test.ts`)
+   assert it; a test checks that every line `usageLines` gives is at most 100 characters for N < 10.
+7. The implementer's Open point 3 (a reading taken before the job stopped can resume it early): `usageReset` takes
+   the time of the stop as well, and a reading whose `readAt` is before it gives null: for a `quota` job its record's
+   `finishedAt`, for an owed wake its `since`. A reading before the stop cannot say when the limit that stopped the job
+   ends, and its "none at 100 → `readAt`" branch would resume a job whose limit was reached after it; the next reading,
+   at most 2 minutes later, serves instead. A test for each (a fresh reading older than the stop is not used, for a job
+   and for an owed wake), each failing first. If the record holds no such time in some case, the implementer stops with
+   `BLOCKED`.
+
+Review round 1 (2026-12-01, night; `review.md` → Round 1), findings to fix, for a fresh `rebuild-implementer`:
+8. F1 (note 1): the warning's function of `src/project/summary.ts` gets a name no other file uses (for instance
+   `usagePollLines`), since `src/parser.ts` exports a `usageLines` of its own (T-18, T-25); Change 5's name was an
+   error of the ticket. F2 (note 2): `docs/jobs.md`'s sentence "Nothing else in Limen calls the endpoint" names the
+   status line's own poll until R-125, as `docs/seat/README.md` does. F3 (note 4): the sweep's resume step reads
+   `usage.json` only when a `quota` job or an owed wake whose record holds no reset is there, so an unreadable file
+   adds its line only to a run that needed the reading; a test that a run with no such job reads no file and prints no
+   line, failing first. `outcome.md` follows (Done, Proof, `## Fails before`, Deviations, Open points: T-04's dated
+   line now names the two new probes, written by the main session under D-107 (3)).
+
+Review round 2 (2026-12-01, night; `review.md` → Round 2), the last round of fixes, for a fresh `rebuild-implementer`:
+9. F4 (note 1): the comments of `seat/usage-poll.ts` (its header, "nothing else calls the endpoint"),
+   `src/platform/systemd-units.ts` (around "the endpoint's one caller on the account") and
+   `src/project/provider-usage.ts` (its header, "one request per 2 minutes") name the status line's own poll until
+   R-125, as `docs/jobs.md` does since F2. F5 (note 2): the test helper `usageFile(seat, reading)` of
+   `test/runtime/resuming.test.ts`, which writes a reading, gets a name no other file uses, since
+   `src/project/provider-usage.ts` exports `usageFile(folder)`, the path (T-18, T-25). `outcome.md` follows.

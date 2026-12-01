@@ -3,7 +3,8 @@
 // candidate whatever its older record's open checks, the finished jobs whose unlanded work makes a worker spawn refuse
 // (A-001) and the branches of abandoned work (A-002), warns when
 // the alerts do not run (A-066), names a hook's refusal in a coordinator's process (T-32 (4)), shows a dead job without
-// ending it (T-04), and names the jobs the seat sweep cannot end and a sweep that does not run (R-032).
+// ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032) and a usage poll
+// that does not run (R-059).
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -648,4 +649,78 @@ test("limen status prints no sweep warning when the timer is active and the serv
 	const run = limen(p, ["status"], { env: { PATH: pathWithSweep(p, "active", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(block(run.stdout, "Sweep not working"), []);
+});
+
+/**
+ * The plant's PATH with a systemctl first that says `timer` for `--user is-active limen-usage.timer` and `service` for
+ * `--user is-failed limen-usage.service`, with systemd's exit codes, and passes every other call to the plant's own.
+ */
+function pathWithUsage(p: Plant, timer: "active" | "inactive", service: "failed" | "inactive"): string {
+	const folder = join(p.parent, `usage-${timer}-${service}`);
+	mkdirSync(folder);
+	const script = [
+		"#!/bin/sh",
+		'case "$*" in',
+		`"--user is-active limen-usage.timer") echo ${timer}; [ ${timer} = active ] && exit 0; exit 3 ;;`,
+		`"--user is-failed limen-usage.service") echo ${service}; [ ${service} = failed ] && exit 0; exit 1 ;;`,
+		"esac",
+		`exec ${join(p.bin, "systemctl")} "$@"`,
+	];
+	writeFileSync(join(folder, "systemctl"), `${script.join("\n")}\n`, { mode: 0o755 });
+	return `${folder}:${p.env.PATH}`;
+}
+
+/** The header of the usage poll's warning in `limen status` with `count` problems (R-059 Change 5, Decision 6). */
+const usageHeader = (count: number) =>
+	`Usage not read (${count}); a job stopped with no reset time waits for the hourly rule until each is fixed:`;
+
+// A-016 (4), R-059: without the usage poll a job stopped with no reset time keeps today's rule, so status says why.
+test("R-059: limen status warns that limen-usage.timer is not active and names the install on the agents' account", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "inactive", "inactive") } });
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(block(run.stdout, "Usage not read"), [
+		usageHeader(1),
+		"  limen-usage.timer is not active; on the agents' account, install the sweep:",
+		"    limen seat sweep --install",
+	]);
+});
+
+test("R-059: limen status warns that limen-usage.service failed and names where to read why", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "active", "failed") } });
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(block(run.stdout, "Usage not read"), [
+		usageHeader(1),
+		"  limen-usage.service failed; read why:",
+		"    journalctl --user -u limen-usage.service",
+	]);
+});
+
+test("R-059: limen status counts both problems of the usage poll, a timer not active and a failed service", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "inactive", "failed") } });
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(block(run.stdout, "Usage not read")[0], usageHeader(2));
+});
+
+// R-059 Decision 6: N is at most 2, so both problems show every line `usagePollLines` can give.
+test("T-10: every line of the usage warning in limen status is at most 100 characters", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "inactive", "failed") } });
+	assert.equal(run.status, 0, run.stderr);
+	const lines = block(run.stdout, "Usage not read");
+	assert.deepEqual([lines.length, lines.filter((line) => line.length > 100)], [5, []]);
+});
+
+test("limen status prints no usage warning when the usage timer is active and its service has not failed", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "active", "inactive") } });
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(block(run.stdout, "Usage not read"), []);
 });

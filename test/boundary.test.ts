@@ -25,6 +25,7 @@ import {
 	refusedValue,
 	string,
 	type Validator,
+	zonedTime,
 } from "../src/boundary.ts";
 import { LimenError } from "../src/outcome.ts";
 import { PLANT_LIMITS, plantLimits } from "../src/project/limits.ts";
@@ -231,6 +232,31 @@ test("isoTime gives an ISO time and refuses a time out of range, another form or
 	);
 	for (const value of ["2026-11-23", Date.parse("2026-11-23T00:00:00.000Z"), null]) {
 		assert.equal(refusal(value, isoTime).expected, "an ISO time", String(value));
+	}
+});
+
+// R-059: the usage endpoint answers its resets with microseconds and an offset; Limen's files hold the ISO time.
+test("zonedTime gives the ISO time of the same instant for a time with an offset or Z and any fraction of a second", () => {
+	assert.deepEqual(
+		[
+			"2026-12-01T15:00:00.457231+00:00",
+			"2026-12-01T16:30:00+01:30",
+			"2026-12-01T09:59:59.9-05:00",
+			"2026-12-01T15:00:00Z",
+		].map((value) => checkValue(FILE, value, zonedTime)),
+		["2026-12-01T15:00:00.457Z", "2026-12-01T15:00:00.000Z", "2026-12-01T14:59:59.900Z", "2026-12-01T15:00:00.000Z"],
+	);
+});
+
+test("zonedTime refuses a time with no zone, a day or an offset that does not exist, and a value that is not a string", () => {
+	for (const value of [
+		"2026-12-01T15:00:00",
+		"2026-02-30T15:00:00Z",
+		"2026-12-01T24:00:00Z",
+		"2026-12-01T15:00:00+24:00",
+		Date.parse("2026-12-01T15:00:00.000Z"),
+	]) {
+		assert.equal(refusal(value, zonedTime).expected, "a time with a zone, as RFC 3339 writes it", String(value));
 	}
 });
 

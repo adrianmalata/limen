@@ -195,12 +195,12 @@ test("each exception names the ticket that ends it and whether it crosses into a
 	assert.deepEqual(ends, {
 		LIMEN_WORKER_MODEL: "R-062, crosses",
 		LIMEN_COORDINATOR: "R-050",
-		LIMEN_GITHUB_APP_ID: "R-059",
-		LIMEN_GITHUB_KEY_FILE: "R-059",
-		LIMEN_GITHUB_LIMEN_BIN: "R-059",
-		LIMEN_GITHUB_PROJECTS_FILE: "R-059",
-		LIMEN_GITHUB_STATE_DIR: "R-059",
-		LIMEN_GITHUB_WORKER_UID: "R-059",
+		LIMEN_GITHUB_APP_ID: "R-126",
+		LIMEN_GITHUB_KEY_FILE: "R-126",
+		LIMEN_GITHUB_LIMEN_BIN: "R-126",
+		LIMEN_GITHUB_PROJECTS_FILE: "R-126",
+		LIMEN_GITHUB_STATE_DIR: "R-126",
+		LIMEN_GITHUB_WORKER_UID: "R-126",
 		LIMEN_PACKAGE: "R-049, crosses",
 	});
 	const places = new Map<string, RegExp>([

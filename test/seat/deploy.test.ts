@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { runDeploy, VERIFICATIONS, type Verification } from "../../seat/deploy.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
-import { renderUnit, sweepUnits } from "../../src/platform/systemd-units.ts";
+import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
 import { fakeCgroup, fakeSystemd, git, writeRecord } from "../plant.ts";
@@ -503,28 +503,32 @@ async function sweepUnitsCheck(t: TestContext, status: number, said = "") {
 	return { run, seen, home, temporary, path: env.PATH };
 }
 
-test("R-032: the sweep units' check verifies both units rendered for its checkout in a temporary folder, then removes it, and writes no home", async (t) => {
+/** The four units of the sweep's install, its pair and the usage poll's (R-059), in the order the check gives them. */
+const INSTALLED = ["limen-sweep.service", "limen-sweep.timer", "limen-usage.service", "limen-usage.timer"];
+
+// R-059: the install writes the usage poll's units beside the sweep's, so the deployment verifies the four.
+test("R-032: the sweep units' check verifies the sweep's and the usage poll's units rendered for its checkout in a temporary folder, then removes it, and writes no home", async (t) => {
 	const { run, seen, home, temporary, path } = await sweepUnitsCheck(t, 0);
 	assert.equal(run.status, 0, run.stderr);
 	const args = (await readFile(join(seen, "args"), "utf8")).trim().split(" ");
 	// The check renders the service with its own PATH, as an install writes the installing shell's (R-034 (g)).
-	const expected = sweepUnits(PACKAGE_ROOT, path).map((unit) => renderUnit(unit));
+	const expected = [...sweepUnits(PACKAGE_ROOT, path), ...usageUnits(PACKAGE_ROOT)].map((unit) => renderUnit(unit));
 	assert.deepEqual(
 		{
 			verb: args[0],
 			files: args.slice(1).map((path) => path.slice(path.lastIndexOf("/") + 1)),
 			inTemporary: args.slice(1).every((path) => path.startsWith(`${temporary}/`)),
-			texts: await Promise.all(
-				["limen-sweep.service", "limen-sweep.timer"].map((name) => readFile(join(seen, name), "utf8")),
-			),
+			texts: await Promise.all(INSTALLED.map((name) => readFile(join(seen, name), "utf8"))),
 			left: [await readdir(temporary), await readdir(home)],
+			said: run.stdout,
 		},
 		{
 			verb: "verify",
-			files: ["limen-sweep.service", "limen-sweep.timer"],
+			files: INSTALLED,
 			inTemporary: true,
 			texts: expected,
 			left: [[], []],
+			said: `verified limen-sweep.service, limen-sweep.timer, limen-usage.service and limen-usage.timer of ${PACKAGE_ROOT}\n`,
 		},
 	);
 });
@@ -532,8 +536,11 @@ test("R-032: the sweep units' check verifies both units rendered for its checkou
 test("R-032: a sweep units' check that systemd-analyze fails exits 4 with what it said, and leaves no folder behind", async (t) => {
 	const { run, temporary } = await sweepUnitsCheck(t, 1, "limen-sweep.service: Unknown key name 'Foo'");
 	assert.deepEqual([run.status, await readdir(temporary)], [4, []], run.stdout);
-	assert.match(
+	assert.ok(
+		run.stderr.startsWith(
+			"systemd-analyze verify failed for limen-sweep.service, limen-sweep.timer, limen-usage.service and limen-usage.timer (exit 1):\n",
+		),
 		run.stderr,
-		/^systemd-analyze verify failed for limen-sweep.service and limen-sweep.timer \(exit 1\):\n.*Unknown key name 'Foo'$/m,
 	);
+	assert.match(run.stderr, /Unknown key name 'Foo'$/m);
 });

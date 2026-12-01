@@ -200,7 +200,7 @@ The watch of `main`, on every seat whose project's `main` no ruleset protects ([
 ## 8 · Sweep timer
 
 - worker$ `limen seat sweep --install`, from the worker's login shell (`limen seat sweep` ends dead jobs every minute and, once a day, prunes finished job worktrees and retires landed and abandoned jobs to the job archive; the user timer runs it as `WORKER`, with no root). Without lingering it exits 4 and names root's `loginctl enable-linger $WORKER`; run that as root, then the install again.
-- **Check:** worker$ `limen seat sweep --status` prints `limen-sweep.timer is active`. **STOP** if not.
+- **Check:** worker$ `limen seat sweep --status` prints `limen-sweep.timer is active` and `limen-usage.timer is active` (the same install writes the usage poll). **STOP** if not.
 
 ## 9 · Preview
 

@@ -3,15 +3,19 @@
 // a timer per reset would be one more timer that no one installs (T-42). A step needs no command of its own: a resume
 // at once is `limen continue`, which this step calls through the same function, so one check under the jobs lock
 // guards every path that continues a job (T-25). A resume that another path won is a line, since nothing is lost; any
-// other failure is that job's, so it stops no other job, as in the sweep's other steps.
+// other failure is that job's, so it stops no other job, as in the sweep's other steps. A job or an owed wake whose
+// provider's text named no reset takes the reset of the seat's usage reading at most 10 minutes old and taken after it
+// stopped (A-016 (4), R-059), read once in a run that has such a job or wake; a missing, unreadable, older or earlier
+// reading leaves today's rule, and an unreadable one is a line.
 import { basename, join } from "node:path";
 import { type ContinueRequest, startContinue } from "../job/continuation.ts";
 import { jobFeatures } from "../job/job.ts";
 import { owedWakeDue, QUOTA_RESUMES, type QuotaResume, quotaResume } from "../job/quota.ts";
-import { type JobRecord, writeOwedWake } from "../job/record.ts";
+import { type JobRecord, type OwedWake, writeOwedWake } from "../job/record.ts";
 import { type JobReader, newestOnWorktree } from "../job/unlanded.ts";
 import { STATE_CHANGED } from "../operation.ts";
 import { type CommandText, failureOf, LimenError, type Success } from "../outcome.ts";
+import { readUsage, type UsageReading, usageReset } from "../project/provider-usage.ts";
 import { eachRecord, type JobFailure } from "./reap.ts";
 
 /** The command that checks a resume again, the `next` of its STATE_CHANGED. */
@@ -42,23 +46,59 @@ export async function resumeAfterQuota(
 			jobs.push({ jobDir, record });
 		}
 	});
-	const due = await dueResumes(root, jobs);
+	const reading = jobs.some(({ record }) => needsReading(record)) ? await usageReading(out) : undefined;
+	const due = await dueResumes(root, jobs, reading);
 	for (const { job, resume } of due) {
 		await resumeJob(root, job, resume, out, start, failed);
 	}
 	for (const job of jobs) {
-		await releaseOwedWake(job, out, failed);
+		await releaseOwedWake(job, reading, out, failed);
 	}
 	return failed;
 }
 
 /**
+ * Whether the step needs the usage reading for `record` (R-059 Decision 8): a job it resumes whose record holds no
+ * reset, or an owed wake whose turn's text named none. A run with neither reads no file, so a file that does not read
+ * is a line only of a run it would have served (T-01), not of every minute's run in the journal.
+ */
+function needsReading(record: JobRecord): boolean {
+	const { owedWake } = record;
+	const wake = owedWake !== undefined && record.migrated === undefined && owedWake.resetAt === null;
+	return wake || quotaResume(record)?.resetAt === null;
+}
+
+/**
+ * The seat's usage reading, or undefined when there is none; a reading that does not read is a line of the run and
+ * undefined, so the step goes on by today's rule (R-059 Change 4).
+ */
+async function usageReading(out: CommandText): Promise<UsageReading | undefined> {
+	const reading = await readUsage();
+	if (reading instanceof LimenError) {
+		out.line(`the usage reading was not used: ${reading.message}`);
+		return undefined;
+	}
+	return reading;
+}
+
+/**
+ * The reset that `reading` gives now (`usageReset`) to a job or an owed wake that stopped at `stoppedAt`: a job's
+ * `finishedAt`, a wake's `since` (R-059 Decision 7); null with no reading. The move to a terminal state writes
+ * `finishedAt`, so every job the step resumes has one; a null one gives null: no reading follows an unknown stop.
+ */
+function readingReset(reading: UsageReading | undefined, stoppedAt: string | null): string | null {
+	return reading === undefined || stoppedAt === null ? null : usageReset(reading, Date.now(), stoppedAt);
+}
+
+/**
  * The resumes due now (D-097 (5) (a), (c)): a job Limen resumes by its fields, with a known reset 5 minutes past, that
  * is the newest record on its worktree, read from the records the step read, so a record that does not read stops none.
+ * `reading` is the seat's usage reading, which gives a reset to a job whose record holds none.
  */
 async function dueResumes(
 	root: string,
 	jobs: readonly Job[],
+	reading: UsageReading | undefined,
 ): Promise<readonly { readonly job: Job; readonly resume: QuotaResume }[]> {
 	const byId = new Map(jobs.map((job) => [job.record.id, job.record]));
 	const reader: JobReader = {
@@ -67,7 +107,7 @@ async function dueResumes(
 	};
 	const holder = await newestOnWorktree(root, reader);
 	return jobs.flatMap((job) => {
-		const resume = quotaResume(job.record);
+		const resume = quotaResume(job.record, readingReset(reading, job.record.finishedAt));
 		const { worktree, id } = job.record;
 		const ready = resume !== undefined && resume.at !== null && Date.now() >= Date.parse(resume.at);
 		return resume && ready && worktree && holder(worktree) === id ? [{ job, resume }] : [];
@@ -133,31 +173,44 @@ function resumeRequest(record: JobRecord, resume: QuotaResume): ContinueRequest 
 }
 
 /**
- * The task of a resume, built by code from the record's id, its reset time, the attempt and the tickets its label and
- * id name (D-097 (5) (f), T-07): plain English for the agent (T-13), with no word of the provider's text (A-068).
+ * The task of a resume, built by code from the record's id, the reset it waited for, the attempt and the tickets its
+ * label and id name (D-097 (5) (f), T-07): plain English for the agent (T-13), with no word of the provider's text
+ * (A-068). A reset of the usage reading is the latest time by which the limit was over, so the task says "by" and
+ * names that reading (R-059 Change 4).
  */
 function resumeTask(record: JobRecord, resume: QuotaResume): string {
 	const tickets = [...jobFeatures(record.label ?? "", record.id, "", [])].sort();
 	const named = tickets.length === 0 ? "" : ` (${tickets.length === 1 ? "ticket" : "tickets"} ${tickets.join(", ")})`;
+	const reset = resume.fromUsage
+		? `The limit reset by ${resume.resetAt}, as the usage reading showed.`
+		: `The limit reset at ${resume.resetAt ?? "an unknown time"}.`;
 	return [
 		`Limen resumed job ${record.id} after the subscription limit stopped it: resume ${resume.attempt} of ${QUOTA_RESUMES}${named}.`,
-		`The limit reset at ${record.failure?.resetAt ?? "an unknown time"}. This job continues in the same session and worktree.`,
+		`${reset} This job continues in the same session and worktree.`,
 		"Continue the task from the point where the last turn stopped; do not redo work that the worktree already holds.",
 	].join("\n");
 }
 
 /**
  * Releases the owed wake of a job once it is due (D-097 (5) (h)), checked again under the job's lock, since the hook
- * may owe it anew; the coordinator's hook then delivers the wake as any other. A migrated record holds none.
+ * may owe it anew, with a new `since` that the usage reading must follow too; the coordinator's hook then delivers the
+ * wake as any other. A migrated record holds none. `reading` is the seat's usage reading, which gives a reset to a wake
+ * whose turn's text named none; a wake owed anew with no reset in a run that read none waits for the next run's.
  */
-async function releaseOwedWake({ jobDir, record }: Job, out: CommandText, failed: JobFailure[]): Promise<void> {
+async function releaseOwedWake(
+	{ jobDir, record }: Job,
+	reading: UsageReading | undefined,
+	out: CommandText,
+	failed: JobFailure[],
+): Promise<void> {
 	const { owedWake } = record;
-	if (owedWake === undefined || record.migrated !== undefined || Date.now() < owedWakeDue(owedWake)) {
+	const due = (owed: OwedWake) => owedWakeDue(owed, readingReset(reading, owed.since));
+	if (owedWake === undefined || record.migrated !== undefined || Date.now() < due(owedWake)) {
 		return;
 	}
 	try {
 		const after = await writeOwedWake(jobDir, (owed) =>
-			owed !== undefined && Date.now() >= owedWakeDue(owed) ? undefined : owed,
+			owed !== undefined && Date.now() >= due(owed) ? undefined : owed,
 		);
 		if (after !== undefined && after.owedWake === undefined) {
 			out.line(`released the owed wake of ${record.id}`);

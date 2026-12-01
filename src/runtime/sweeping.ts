@@ -1,16 +1,16 @@
 // `limen seat sweep` (A-024, T-04, R-032): the one minute run of the seat over every registered project, and the
-// install, removal and status of the user timer that runs it. Only this run and the explicit change commands finalize
-// a job: the read commands and the coordinator's hook never reap. A run, through the runner of src/operation.ts
-// (T-38), does for each project in parallel: the reap of every dead running job (src/runtime/reap.ts), the end of each
-// finished job's scope that the user manager still lists, the resume of each job the subscription limit stopped and
-// the release of the wakes the limit kept from a coordinator (src/runtime/resuming.ts), the removal of the refusal
-// files of coordinator processes that are gone, and one Herdr ring for an end nobody heard of; after these, once a day
-// per project, the daily steps: prune (src/runtime/pruning.ts), retire (src/runtime/retiring.ts) and the close of
-// leftover Herdr tabs, so the sweep is the one caller of prune and retire besides land and abandon (D-097 (4),
-// T-26 (2)); then, once, the removal of the start queue's dead entries. A job record that does not read and a step
-// that fails are named with their reasons once every other job, step and project is done (z. 10), and the run ends
-// with the worst class among them (T-02). It refuses to run inside a job's scope, since it would signal the scope it
-// runs in.
+// install, removal and status of the user timer that runs it, with the usage poll's timer (R-059). Only this run and
+// the explicit change commands finalize a job: the read commands and the coordinator's hook never reap. A run, through
+// the runner of src/operation.ts (T-38), does for each project in parallel: the reap of every dead running job
+// (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, the resume of each
+// job the subscription limit stopped and the release of the wakes the limit kept from a coordinator
+// (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, and one Herdr
+// ring for an end nobody heard of; after these, once a day per project, the daily steps: prune
+// (src/runtime/pruning.ts), retire (src/runtime/retiring.ts) and the close of leftover Herdr tabs, so the sweep is the
+// one caller of prune and retire besides land and abandon (D-097 (4), T-26 (2)); then, once, the removal of the start
+// queue's dead entries. A job record that does not read and a step that fails are named with their reasons once every
+// other job, step and project is done (z. 10), and the run ends with the worst class among them (T-02). It refuses to
+// run inside a job's scope, since it would signal the scope it runs in.
 import * as fs from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -32,9 +32,9 @@ import {
 	usageError,
 } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
-import { installSweepUnits, SWEEP_TIMER, uninstallSweepUnits } from "../platform/systemd-units.ts";
+import { installSweepUnits, SWEEP_TIMER, USAGE_TIMER, uninstallSweepUnits } from "../platform/systemd-units.ts";
 import { updateRegisteredProjects } from "../project/seat.ts";
-import { sweepLines } from "../project/summary.ts";
+import { sweepLines, usagePollLines } from "../project/summary.ts";
 import { hasCode } from "../system-error.ts";
 import { jobOfScope } from "./launcher.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
@@ -85,8 +85,11 @@ export async function seatSweep(flags: SweepFlags, out: CommandText, again: stri
 			} else if (mode === "uninstall") {
 				printed(out, await uninstallSweepUnits());
 			} else {
-				const problems = sweepLines();
-				printed(out, problems.length === 0 ? [`${SWEEP_TIMER} is active`] : problems);
+				const [sweep, usage] = [sweepLines(), usagePollLines()];
+				printed(out, [
+					...(sweep.length === 0 ? [`${SWEEP_TIMER} is active`] : sweep),
+					...(usage.length === 0 ? [`${USAGE_TIMER} is active`] : usage),
+				]);
 			}
 		},
 	});

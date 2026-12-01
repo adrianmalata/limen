@@ -272,7 +272,10 @@ Noc 1.12 (od 2:18): R-048 zrobiony (joby z bridge'em izolowanym, `--offline`, w�
 roota, sprawdzanym razem z `claude-bridge.json`; recenzja PASS w dwóch rundach z poprawkami F1–F3, drugi ticket
 pomiaru D-169); R-057 zrobiony (poller GitHuba trzyma claimy, kopię czytelną bez nonce'a i blokadę we własnym
 stanie, tożsamość repo z pinu roota, PR z forka tylko od autora z prawem zapisu; recenzja PASS w trzech rundach
-z poprawkami F1–F10, trzeci ticket pomiaru D-169; dwie domyślne decyzje nocy do potwierdzenia). -->
+z poprawkami F1–F10, trzeci ticket pomiaru D-169; dwie domyślne decyzje nocy do potwierdzenia); R-059 zrobiony
+(timer użytkownika co 2 minuty zapisuje `usage.json`, wznowienie po limicie bierze z niego reset, gdy tekst błędu go
+nie podał; recenzja PASS w trzech rundach z poprawkami F1–F5, czwarty ticket pomiaru D-169; dwie domyślne decyzje
+nocy: nagłówek ≤ 100 znaków i odczyt sprzed zatrzymania nieużywany; T-04 wymienia dwie nowe sondy). -->
 
 
 
@@ -2517,7 +2520,7 @@ Columns:
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | ready |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
-| R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | ready |
+| R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
@@ -2876,6 +2879,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `import`, so a use of the global `process` (such as `process.getBuiltinModule`) or an `import(…)` inside an
   expression would pass it; R-060, which extends the module with T-42's timers, makes the test check what its name
   says (T-29).
+- R-060 (R-059 `review.md` → Round 1, note 6): the agents' account has a second Limen timer, `limen-usage.timer`
+  (R-059), beside `limen-sweep.timer`; R-060's report of foreign timers counts both as Limen's (`USAGE_TIMER` of
+  `src/platform/systemd-units.ts`).
 - R-060 (D-107; R-032 `outcome.md` → Open points 5 and 6): `limen seat sweep --install` inside a job's scope is not
   refused, though the run refuses `SWEEP_IN_JOB` (agents create no timers, T-42); `--uninstall` reads `is-active` as
   unknown both for `inactive` and a failed probe, so a timer file removed by hand stops every rerun.
@@ -8282,3 +8288,24 @@ Night run of 2026-12-01 (until 08:30; `night.mjs` run 1 started at 02:18:27, fro
   `HEAD`'s code to a temporary folder) was refused by the permissions; it reasoned from `git show` instead, which the
   main session's `fails-before.mjs` run confirmed. The implementers set the gate's private `TMPDIR` for single test runs
   through `node --test --import='data:…'` (the poll tests refuse a state under `/tmp`).
+- R-057 committed (`c21d4db`) and pushed.
+- R-059 `active` at `c21d4db` (protocol step 2): of its cited files five changed since `cb5fee1`, by R-048 and R-057,
+  moving lines without changing what the facts say (noted in its `ticket.md` → `## Decisions`); AC-12's `git grep`
+  finds 18 lines at `HEAD`, as expected.
+- R-059 `done` (delegated): the first `rebuild-implementer` replied `BLOCKED`, its change otherwise complete: Change 5's
+  header was 112 characters against T-10's 100 for `limen status`. Two night defaults for Adrian to confirm (`ticket.md`
+  → Decisions 6 and 7; D-054 (2) (b), a technical choice inside a `delegated` ticket's Change whose bound T-10
+  settles): (6) the header `Usage not read (N); a job stopped with no reset time waits for the hourly rule until each
+  is fixed:` (99 characters); (7) a usage reading taken before the job stopped (its `finishedAt`, or an owed wake's
+  `since`) is not used, from the implementer's open point that such a reading could resume a job early. A fresh
+  implementer made both. `compare --git` exit 0 after each of four implementer runs. The main session's gates exit 0:
+  1769/1769 (377.7 s), after F1–F3 1770/1770 (382.6 s), after F4–F5 1770/1770 (383.1 s); `fails-before.mjs` exit 0
+  each time (15 tests fail at `HEAD`). Review at effort `high` (D-169, ticket 4 of 5, M): round 1 PASS with six notes →
+  F1–F3 (Decision 8: `usagePollLines`, the status line's own poll named in `docs/jobs.md`, `usage.json` read only when
+  needed); note 3 (four 3 s probes of user units in `limen status`, where T-04 named two) settled by D-107 (3): the main
+  session added T-04's dated line; note 6 joins R-060's notes. Round 2 PASS with three notes → F4–F5 (Decision 9:
+  three comments, a test helper's name), the last round of fixes. Round 3: the first reply was rejected by
+  `review-verdict.mjs` (`PASS` with AC-11 `unknown` and a blocking finding on the reviewer's own missing Biome and
+  `check.mjs` runs); the main session ran both on the same tree (exit 0) and the review again: PASS with four notes, no
+  change (two recorded as `outcome.md` → Open points 5 and 6). Reviewer cost: 41, 38, 28 and 48 tool calls; 296, 240,
+  173 and 275 s; 147,025, 135,082, 134,312 and 182,385 tokens (`review.md`).

@@ -1,12 +1,13 @@
 // Systemd units as typed data, the one renderer of the text systemd reads (D-010), and the install of the seat sweep's
-// user units on the agents' account (A-024, R-032). A unit is its header line and a list of sections, each a list of
-// directives; a value that would start a line of its own is refused. The placement of unit files is one policy here
-// (T-25 (1)): read every file, write atomically only what differs, verify, and put the old files back on a failure, so
-// a second placement changes nothing that is in place. The seat's alerts (seat/units.ts, seat/alerts.ts) render and
-// place their system units through it; the sweep's install places its user units in the folder the user manager
-// reads, then reloads the manager and enables the timer. The sweep's service carries the PATH of the shell that ran
-// the install, where a job the sweep resumes after the subscription limit finds its tools (R-034 (g)). The calls to
-// systemd are the platform adapter's.
+// user units on the agents' account (A-024, R-032) with the usage poll's (R-059). A unit is its header line and a list
+// of sections, each a list of directives; a value that would start a line of its own is refused. The placement of unit
+// files is one policy here (T-25 (1)): read every file, write atomically only what differs, verify, and put the old
+// files back on a failure, so a second placement changes nothing that is in place. The seat's alerts (seat/units.ts,
+// seat/alerts.ts) render and place their system units through it; the sweep's install places its user units and the
+// usage poll's in the folder the user manager reads, then reloads the manager and enables both timers, so the install
+// the seat already runs also starts the one poller of the usage endpoint (D-165). The sweep's service carries the PATH
+// of the shell that ran the install, where a job the sweep resumes after the subscription limit finds its tools
+// (R-034 (g)). The calls to systemd are the platform adapter's.
 import { existsSync } from "node:fs";
 import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -30,7 +31,12 @@ export type UnitDefinition = {
 
 export const SWEEP_SERVICE = "limen-sweep.service";
 export const SWEEP_TIMER = "limen-sweep.timer";
-/** The first line of each sweep unit: who writes it, and that a second write of the same text changes nothing. */
+export const USAGE_SERVICE = "limen-usage.service";
+export const USAGE_TIMER = "limen-usage.timer";
+/**
+ * The first line of each unit the sweep's install writes, the usage poll's too: who writes it, and that a second write
+ * of the same text changes nothing.
+ */
 const SWEEP_HEADER = "# Written by limen seat sweep --install, which writes it again only when its text changes.";
 /** Root's Node, which the alerts' unit runs too (seat/units.ts): a program the agents' account cannot replace
  * (A-025). */
@@ -40,6 +46,8 @@ const NODE = "/usr/bin/node";
  * confirmation of a dead job and the 11 s and 10 s bounds of each of several jobs it cannot end, one after another.
  */
 const SWEEP_TIMEOUT_SEC = "300";
+/** The longest run of the usage poll: its one request has 10 s, and the write of one small file follows it. */
+const USAGE_TIMEOUT_SEC = "60";
 const KEY = /^[A-Z][A-Za-z]*$/;
 /** A package root that `ExecStart` holds as one word: an absolute path with no space, quote or backslash. */
 const ONE_WORD_PATH = /^\/[^\s"'\\]*$/;
@@ -52,10 +60,7 @@ const LINE_LIMIT = 100;
  * stopped after `SWEEP_TIMEOUT_SEC`.
  */
 export function sweepUnits(packageRoot: string, path: string): readonly UnitDefinition[] {
-	const root = packageRoot.replace(/\/+$/, "");
-	if (!ONE_WORD_PATH.test(root)) {
-		throw new Error(`the package root ${JSON.stringify(packageRoot)} is no absolute path ExecStart holds as one word`);
-	}
+	const root = unitRoot(packageRoot);
 	return [
 		{
 			file: SWEEP_SERVICE,
@@ -94,6 +99,68 @@ export function sweepUnits(packageRoot: string, path: string): readonly UnitDefi
 			],
 		},
 	];
+}
+
+/**
+ * The usage poll's service and timer (D-165, A-047): a oneshot run of the package's `seat/usage-poll.ts run` under
+ * root's Node, every 2 minutes from boot, the usage endpoint's budget of one request per 2 minutes per account. Besides
+ * the timer only the seat's Polish status line calls the endpoint, with a poll of its own until R-125 moves it onto
+ * `usage.json`; the timer and that move reach the seat together (D-174), so the seat never runs both polls. The poll
+ * needs no tool from PATH, so its service sets none.
+ */
+export function usageUnits(packageRoot: string): readonly UnitDefinition[] {
+	const root = unitRoot(packageRoot);
+	return [
+		{
+			file: USAGE_SERVICE,
+			header: SWEEP_HEADER,
+			sections: [
+				{
+					name: "Unit",
+					directives: [["Description", "Limen usage poll: write the subscription's usage reading to usage.json"]],
+				},
+				{
+					name: "Service",
+					directives: [
+						["Type", "oneshot"],
+						["ExecStart", `${NODE} ${root}/seat/usage-poll.ts run`],
+						["TimeoutStartSec", USAGE_TIMEOUT_SEC],
+					],
+				},
+			],
+		},
+		{
+			file: USAGE_TIMER,
+			header: SWEEP_HEADER,
+			sections: [
+				{ name: "Unit", directives: [["Description", "Run the Limen usage poll every 2 minutes"]] },
+				{
+					name: "Timer",
+					directives: [
+						["OnBootSec", "1min"],
+						["OnUnitActiveSec", "2min"],
+						["AccuracySec", "1s"],
+						["Unit", USAGE_SERVICE],
+					],
+				},
+				{ name: "Install", directives: [["WantedBy", "timers.target"]] },
+			],
+		},
+	];
+}
+
+/** `packageRoot` without a trailing slash; refused unless it is an absolute path that `ExecStart` holds as one word. */
+function unitRoot(packageRoot: string): string {
+	const root = packageRoot.replace(/\/+$/, "");
+	if (!ONE_WORD_PATH.test(root)) {
+		throw new Error(`the package root ${JSON.stringify(packageRoot)} is no absolute path ExecStart holds as one word`);
+	}
+	return root;
+}
+
+/** The unit files `names` in one phrase: `a`, `a and b`, `a, b and c`. */
+export function unitNames(names: readonly string[]): string {
+	return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names.join("");
 }
 
 /**
@@ -163,7 +230,7 @@ export async function placeUnitFiles(
 		const verified = verifier.verify(files.map((file) => file.path));
 		if (verified.kind === "failed") {
 			const back = await putBack(changed);
-			const names = files.map((file) => basename(file.path)).join(" and ");
+			const names = unitNames(files.map((file) => basename(file.path)));
 			throw environmentError(
 				"UNITS_INVALID",
 				`${verifier.name} failed for ${names}: ${verified.detail}; ${back}`,
@@ -178,16 +245,24 @@ export async function placeUnitFiles(
 const INSTALL_AGAIN = "limen seat sweep --install";
 const UNINSTALL_AGAIN = "limen seat sweep --uninstall";
 
+/** The unit files the sweep's install writes and its removal removes, in that order: both pairs (R-059). */
+const INSTALLED = [SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER] as const;
+/** The timers the install enables and the removal disables, each with what it runs, for the install's lines. */
+const TIMERS = [
+	{ timer: SWEEP_TIMER, runs: "the sweep runs every minute" },
+	{ timer: USAGE_TIMER, runs: "the usage endpoint is read every 2 minutes" },
+] as const;
+
 /**
- * Places the sweep's units of this version, with the installing shell's `path`, in the user manager's unit folder
- * (`placeUnitFiles`, verified as that manager loads them), reloads the manager and enables the timer at once; the
- * lines that say what it did. An install from the same PATH changes no unit, and one from another rewrites the service.
- * The reload runs also when no unit changed: one that failed before left the written units unloaded, and this run
- * finds them unchanged.
+ * Places the sweep's units of this version, with the installing shell's `path`, and the usage poll's in the user
+ * manager's unit folder (`placeUnitFiles`, the four verified together as that manager loads them), reloads the manager
+ * and enables both timers at once; the lines that say what it did. An install from the same PATH changes no unit, and
+ * one from another rewrites the sweep's service. The reload runs also when no unit changed: one that failed before left
+ * the written units unloaded, and this run finds them unchanged.
  */
 export async function installSweepUnits(packageRoot: string, path: string): Promise<string[]> {
 	const folder = platform.userUnitFolder();
-	const units = sweepUnits(packageRoot, path).map((unit) => ({
+	const units = [...sweepUnits(packageRoot, path), ...usageUnits(packageRoot)].map((unit) => ({
 		path: join(folder, unit.file),
 		text: renderUnit(unit),
 	}));
@@ -195,28 +270,33 @@ export async function installSweepUnits(packageRoot: string, path: string): Prom
 	const verifier = { name: "systemd-analyze --user verify", verify: platform.verifyUserUnits };
 	const written = await placeUnitFiles(units, verifier, INSTALL_AGAIN);
 	managerStep(platform.reloadUserManager(), "reloading the user manager", INSTALL_AGAIN);
-	managerStep(platform.enableUserTimer(SWEEP_TIMER), `enabling ${SWEEP_TIMER}`, INSTALL_AGAIN);
+	for (const { timer } of TIMERS) {
+		managerStep(platform.enableUserTimer(timer), `enabling ${timer}`, INSTALL_AGAIN);
+	}
 	const state = written.length === 0 ? `unchanged in ${folder}` : `written in ${folder} and verified`;
 	return [
-		`${SWEEP_SERVICE} and ${SWEEP_TIMER} ${state}; reloaded`,
-		`${SWEEP_TIMER} enabled: the sweep runs every minute`,
+		`${unitNames(INSTALLED)} ${state}; reloaded`,
+		...TIMERS.map(({ timer, runs }) => `${timer} enabled: ${runs}`),
 	];
 }
 
 /**
- * Disables the timer at once, removes both sweep units and reloads the user manager; the lines that say what it did.
+ * Disables both timers at once, removes the four units and reloads the user manager; the lines that say what it did.
  * Every step runs again on a rerun, so a run after one that stopped half-way finishes it (T-38 (3), review round 2,
- * note 11): with the files gone the disable and the reload still run. A disable that fails once the timer's file is
- * gone and the timer is not active had nothing left to do, as systemd refuses to disable a unit with no file; while
- * the file is there or the timer runs, its failure ends the removal.
+ * note 11): with the files gone the disables and the reload still run. A disable that fails once its timer's file is
+ * gone and the timer is not active had nothing left to do, as systemd refuses to disable a unit with no file, so a
+ * seat installed before the usage units came is removed too; while the file is there or the timer runs, its failure
+ * ends the removal.
  */
 export async function uninstallSweepUnits(): Promise<string[]> {
 	const folder = platform.userUnitFolder();
-	const present = [SWEEP_SERVICE, SWEEP_TIMER].filter((file) => existsSync(join(folder, file)));
-	const disabled = platform.disableUserTimer(SWEEP_TIMER);
-	const disableLeft = present.includes(SWEEP_TIMER) || platform.userUnitState(SWEEP_TIMER, "is-active") === "active";
-	if (disableLeft) {
-		managerStep(disabled, `disabling ${SWEEP_TIMER}`, UNINSTALL_AGAIN);
+	const present = INSTALLED.filter((file) => existsSync(join(folder, file)));
+	for (const { timer } of TIMERS) {
+		const disabled = platform.disableUserTimer(timer);
+		const disableLeft = present.includes(timer) || platform.userUnitState(timer, "is-active") === "active";
+		if (disableLeft) {
+			managerStep(disabled, `disabling ${timer}`, UNINSTALL_AGAIN);
+		}
 	}
 	for (const file of present) {
 		await rm(join(folder, file), { force: true });
@@ -224,9 +304,9 @@ export async function uninstallSweepUnits(): Promise<string[]> {
 	managerStep(platform.reloadUserManager(), "reloading the user manager", UNINSTALL_AGAIN);
 	const removed =
 		present.length === 0
-			? `neither ${SWEEP_SERVICE} nor ${SWEEP_TIMER} was in ${folder}`
-			: `removed ${present.join(" and ")} from ${folder}`;
-	return [`${removed}; ${SWEEP_TIMER} is not active; reloaded`];
+			? `none of ${unitNames(INSTALLED)} was in ${folder}`
+			: `removed ${unitNames(present)} from ${folder}`;
+	return [`${removed}; ${unitNames(TIMERS.map(({ timer }) => timer))} are not active; reloaded`];
 }
 
 /** The text of a unit file, or undefined when there is none; any other failure to read it ends the placement (T-01). */

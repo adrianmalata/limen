@@ -1,8 +1,8 @@
 /**
  * How a seat tool ends (T-02): its failure type, with the exit class and the next command, the read of a file it
  * cannot do without, and its text: counts in words, what a file that must be root's is, and every line made safe for
- * root's terminal and the journal. `seat/deploy.ts`, `seat/alerts.ts` and `seat/main-watch.ts` share it, so their
- * failures and their text follow one rule (T-25); seat code gets Limen's own error type with R-059.
+ * root's terminal and the journal. `seat/deploy.ts`, `seat/alerts.ts`, `seat/main-watch.ts` and `seat/usage-poll.ts`
+ * share it, so their failures and their text follow one rule (T-25); seat code gets Limen's own error type with R-126.
  */
 import type { Stats } from "node:fs";
 import { readFile } from "node:fs/promises";

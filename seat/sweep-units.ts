@@ -1,10 +1,10 @@
 /**
- * The deployment's check of the seat sweep's user units (D-010, R-032 (g)): `seat/deploy.ts` runs it as a process from
- * the new checkout, so it renders the units with that checkout's code, for that checkout's `bin/limen` and with its
- * own PATH in place of the installing shell's (R-034 (g)), into a new folder of the OS temporary folder, and runs
- * `systemd-analyze verify` on them. It writes nothing in any home: the agents' account installs the units itself
- * (`limen seat sweep --install`, plan step 3.1), so a unit change of a later tag is that tag's seat step (R-032
- * Decision 5).
+ * The deployment's check of the user units that `limen seat sweep --install` writes, the sweep's and the usage poll's
+ * (D-010, R-032 (g), R-059): `seat/deploy.ts` runs it as a process from the new checkout, so it renders the units with
+ * that checkout's code, for that checkout's `bin/limen` and `seat/usage-poll.ts` and with its own PATH in place of the
+ * installing shell's (R-034 (g)), into a new folder of the OS temporary folder, and runs `systemd-analyze verify` on
+ * the four. It writes nothing in any home: the agents' account installs the units itself (`limen seat sweep
+ * --install`, plan step 3.1), so a unit change of a later tag is that tag's seat step (R-032 Decision 5).
  *
  *   node seat/sweep-units.ts      from the checkout, as root, at each deployment
  */
@@ -15,10 +15,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
-import { renderUnit, sweepUnits } from "../src/platform/systemd-units.ts";
+import { renderUnit, sweepUnits, unitNames, usageUnits } from "../src/platform/systemd-units.ts";
 import { printable, reason, type SeatOutcome } from "./tool-outcome.ts";
 
-/** How long `systemd-analyze verify` may take: it loads both units and every unit they name. */
+/** How long `systemd-analyze verify` may take: it loads the four units and every unit they name. */
 const VERIFY_TIMEOUT_MS = 30_000;
 
 /** What the check needs: the checkout whose units it renders, the PATH the service gets, and the temporary folder. */
@@ -28,7 +28,7 @@ export type SweepUnitsInput = { readonly checkout: string; readonly path: string
 export async function verifySweepUnits(input: SweepUnitsInput): Promise<SeatOutcome> {
 	const folder = await mkdtemp(join(input.temporary, "limen-sweep-units-"));
 	try {
-		const units = sweepUnits(input.checkout, input.path).map((unit) => ({
+		const units = [...sweepUnits(input.checkout, input.path), ...usageUnits(input.checkout)].map((unit) => ({
 			path: join(folder, unit.file),
 			text: renderUnit(unit),
 		}));
@@ -39,7 +39,7 @@ export async function verifySweepUnits(input: SweepUnitsInput): Promise<SeatOutc
 			encoding: "utf8",
 			timeout: VERIFY_TIMEOUT_MS,
 		});
-		const names = units.map((unit) => unit.path.slice(folder.length + 1)).join(" and ");
+		const names = unitNames(units.map((unit) => unit.path.slice(folder.length + 1)));
 		if (result.error === undefined && result.status === 0) {
 			return { code: 0, stdout: `verified ${names} of ${input.checkout}\n`, stderr: "" };
 		}

@@ -1,6 +1,6 @@
-// src/platform/systemd-units.ts: the seat sweep's user units as golden texts, the width of their lines, the renderer's
-// refusal of a value that would add a line and of a package root ExecStart cannot hold as one word, and the one
-// placement of unit files: what it writes, verifies and puts back.
+// src/platform/systemd-units.ts: the seat sweep's user units and the usage poll's as golden texts, the width of their
+// lines, the renderer's refusal of a value that would add a line and of a package root ExecStart cannot hold as one
+// word, and the one placement of unit files: what it writes, verifies and puts back.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -17,6 +17,10 @@ import {
 	sweepUnits,
 	type UnitDefinition,
 	type UnitFile,
+	USAGE_SERVICE,
+	USAGE_TIMER,
+	unitNames,
+	usageUnits,
 } from "../../src/platform/systemd-units.ts";
 
 /** A PATH of an installing shell, fixed so that the golden texts do not depend on the machine (R-034 (g)). */
@@ -77,6 +81,76 @@ test("T-10: every line of both sweep units is at most 100 characters", () => {
 		.flatMap((name) => rendered(name).split("\n"))
 		.filter((line) => [...line].length > 100);
 	assert.deepEqual(wide, []);
+});
+
+/** The text of the usage poll's unit `name` for the package root `root`. */
+function renderedUsage(name: string, root = "/opt/limen"): string {
+	const unit = usageUnits(root).find((each) => each.file === name);
+	assert.ok(unit, `no unit ${name}`);
+	return renderUnit(unit);
+}
+
+// D-165, D-010: the poll's tool by an absolute path under root's Node, with the sweep units' header, as the sweep's
+// install writes both pairs.
+test("limen-usage.service renders as its golden text: a oneshot run of the package's seat/usage-poll.ts, stopped after 60 s", () => {
+	assert.equal(
+		renderedUsage(USAGE_SERVICE),
+		[
+			HEADER,
+			"[Unit]",
+			"Description=Limen usage poll: write the subscription's usage reading to usage.json",
+			"",
+			"[Service]",
+			"Type=oneshot",
+			"ExecStart=/usr/bin/node /opt/limen/seat/usage-poll.ts run",
+			"TimeoutStartSec=60",
+			"",
+		].join("\n"),
+	);
+});
+
+// A-047: the endpoint takes about one request per 2 minutes per account, so the one timer runs every 2 minutes.
+test("limen-usage.timer renders as its golden text: every 2 minutes, from a minute after boot", () => {
+	assert.equal(
+		renderedUsage(USAGE_TIMER),
+		[
+			HEADER,
+			"[Unit]",
+			"Description=Run the Limen usage poll every 2 minutes",
+			"",
+			"[Timer]",
+			"OnBootSec=1min",
+			"OnUnitActiveSec=2min",
+			"AccuracySec=1s",
+			"Unit=limen-usage.service",
+			"",
+			"[Install]",
+			"WantedBy=timers.target",
+			"",
+		].join("\n"),
+	);
+});
+
+test("T-10: every line of both usage units is at most 100 characters", () => {
+	const wide = [USAGE_SERVICE, USAGE_TIMER]
+		.flatMap((name) => renderedUsage(name).split("\n"))
+		.filter((line) => [...line].length > 100);
+	assert.deepEqual(wide, []);
+});
+
+test("the usage service runs the seat/usage-poll.ts of the package root it is given, and refuses a root of two words", () => {
+	assert.match(
+		renderedUsage(USAGE_SERVICE, "/home/agents/limen/"),
+		/^ExecStart=\/usr\/bin\/node \/home\/agents\/limen\/seat\/usage-poll\.ts run$/m,
+	);
+	assert.throws(() => usageUnits("/opt/my limen"), /one word/);
+});
+
+test("unitNames names one, two and four units in one phrase", () => {
+	assert.deepEqual(
+		[unitNames(["a.service"]), unitNames(["a.service", "a.timer"]), unitNames(["a", "b", "c", "d"])],
+		["a.service", "a.service and a.timer", "a, b, c and d"],
+	);
 });
 
 test("the service runs the bin/limen of the package root it is given, a trailing slash left out", () => {

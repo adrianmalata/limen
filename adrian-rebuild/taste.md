@@ -9,7 +9,8 @@ są wartością albo `null`, a `next` zawsze jest poleceniem (D-045, D-046); 23.
 wypadł `diff`, bo `diff` i `open` otwierają kartę Herdra i ją zapisują (D-096); 25.11 T-04 dopuszcza
 odczyt z limitem czasu i wymienia te limity (D-107); 26.11 kontrakt mostu z T-31 (2) czyta plik sesji Claude Code
 zamiast logu mostu, dopóki formatu logu nie ma w repo (D-119), a T-16 mówi, że wiadomość kontekstowa, skrót tablicy
-i powiadomienia nie dodają tury (D-114 (1), D-120). -->
+i powiadomienia nie dodają tury (D-114 (1), D-120); 1.12 T-04 wymienia dwie nowe sondy 3 s jednostek użytkownika
+(poller zużycia, R-059), według D-107 (3). -->
 
 # Taste
 
@@ -708,6 +709,9 @@ the author's choice. Taste decisions taken after this interview are added here w
   reading of an outside system, each bound named here: `limen status`'s Herdr and systemd probes (2–5 s each, among
   them two 3 s probes of user units, R-032) and `limen seat queue`'s 2 s sample of the machine; the read test keeps
   these as its exceptions.
+  2026-12-01 (D-107 (3); R-059 `review.md` → Round 1, note 3): `limen status` and `limen seat sweep --status` take two
+  more 3 s probes of user units, `limen-usage.timer` (`is-active`) and `limen-usage.service` (`is-failed`), so four in
+  all (R-032, R-059).
 
 ### T-05 A product question is a typed exit
 - Rule: The author's sense stays: a product decision stops the worker; an engineering decision the worker makes

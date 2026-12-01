@@ -1097,7 +1097,7 @@ const HALF_YEAR_MS = 183 * DAY_MS;
  * `said` the error came: a reset hour with no date is the first such hour after `said`, the 5-hour window's one
  * reading; a reset with a month and a day is that time, in the year that puts it nearest to `said`. A text with no
  * reset, or whose reset names no zone or a zone the clock does not know, gives null, so no zone is guessed (z. 10) and
- * R-059's usage reading takes over (A-016 (4)).
+ * the usage reading of src/project/provider-usage.ts takes over (A-016 (4)).
  */
 export function limitReset(text: string, said: number): string | null {
 	const found = RESET.exec(text);

@@ -1,8 +1,9 @@
 // src/runtime/resuming.ts: the seat sweep's step after the subscription limit on planted records: which failed jobs it
 // resumes, when, on which route and as which attempt, the line of a group member and of a resume another path won, a
-// failure to start that stops no other job, the task it builds, and the release of owed wakes.
+// failure to start that stops no other job, the task it builds, the release of owed wakes, and the reset a fresh usage
+// reading gives a job and a wake whose text named none.
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -12,6 +13,7 @@ import { referenceWord } from "../../src/job/reference.ts";
 import { stateChanged } from "../../src/operation.ts";
 import { type CommandText, environmentError, refused, type Success } from "../../src/outcome.ts";
 import { resumeAfterQuota } from "../../src/runtime/resuming.ts";
+import { withEnvironment } from "../environment.ts";
 import { repository, writeRecord } from "../plant.ts";
 
 const MINUTE = 60_000;
@@ -22,11 +24,43 @@ const ROUTE = { engine: "pi", model: "claude-opus-5-5", provider: "pi-claude", t
 /** An ISO time `minutes` from now: in the past when negative. */
 const fromNow = (minutes: number) => new Date(Date.now() + minutes * MINUTE).toISOString();
 
-/** A project in a new folder of the OS temporary folder, removed after the test, and its jobs folder. */
-async function project(t: TestContext): Promise<{ readonly root: string; readonly jobs: string }> {
+/**
+ * A project in a new folder of the OS temporary folder, removed after the test, its jobs folder, and the seat folder
+ * that the test makes this process's (`LIMEN_HOME`), where the step reads the usage reading, so no test reads the
+ * machine's own.
+ */
+async function project(
+	t: TestContext,
+): Promise<{ readonly root: string; readonly jobs: string; readonly seat: string }> {
 	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-resuming-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	return { root, jobs: join(root, ".limen", "jobs") };
+	withEnvironment(t, { LIMEN_HOME: join(root, "home") });
+	return { root, jobs: join(root, ".limen", "jobs"), seat: join(root, "home", ".limen") };
+}
+
+/** A window of the usage reading: its utilization in percent and its reset, an ISO time or null. */
+type Window = { readonly utilization: number; readonly resetsAt: string | null };
+
+/**
+ * Writes `text`, or the usage reading taken at `readAt` with the 5-hour window `fiveHour` and the 7-day window
+ * `sevenDay`, as `usage.json` of the seat folder `seat`, in the format of src/project/provider-usage.ts.
+ */
+async function writeUsageReading(
+	seat: string,
+	reading: { readonly readAt: string; readonly fiveHour: Window; readonly sevenDay?: Window } | string,
+): Promise<void> {
+	await mkdir(seat, { recursive: true });
+	const text =
+		typeof reading === "string"
+			? reading
+			: JSON.stringify({
+					version: 1,
+					attemptedAt: reading.readAt,
+					failure: null,
+					readAt: reading.readAt,
+					windows: { fiveHour: reading.fiveHour, sevenDay: reading.sevenDay ?? { utilization: 10, resetsAt: null } },
+				});
+	await writeFile(join(seat, "usage.json"), text);
 }
 
 /** A job that failed on the subscription limit with the reset `resetAt`, on a worktree of its own, with `fields`. */
@@ -103,12 +137,94 @@ test("a due quota job is not resumed when its record is migrated, landed, abando
 	assert.deepEqual(await quietRun(root, jobs), [[], []]);
 });
 
-// D-097 (5) (a), (b): due once now ≥ resetAt + 5 min; with no reset time only R-059's usage reading can resume it.
+// D-097 (5) (a), (b): due once now ≥ resetAt + 5 min; with no reset time only the usage reading of
+// src/project/provider-usage.ts can resume it, and here the seat has none.
 test("a quota job is not resumed before its reset and 5 minutes, nor without a reset time", async (t) => {
 	const { root, jobs } = await project(t);
 	await quotaJob(jobs, "2026-11-24-future-00000001", fromNow(30));
 	await quotaJob(jobs, "2026-11-24-margin-00000002", fromNow(-2));
 	await quotaJob(jobs, "2026-11-24-unknown-00000003", null);
+	assert.deepEqual(await quietRun(root, jobs), [[], []]);
+});
+
+// A-016 (4), D-165: a reading at most 10 minutes old gives the reset the provider's text did not.
+test("a quota job with no reset time is resumed 5 minutes after the reset of a fresh usage reading, and not before", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	const id = "2026-11-24-usage-00000001";
+	await quotaJob(jobs, id, null);
+	await writeUsageReading(seat, { readAt: fromNow(-1), fiveHour: { utilization: 100, resetsAt: fromNow(-2) } });
+	const early = await quietRun(root, jobs);
+	await writeUsageReading(seat, { readAt: fromNow(-1), fiveHour: { utilization: 100, resetsAt: fromNow(-6) } });
+	const due = await quietRun(root, jobs);
+	assert.deepEqual(
+		[early, due[1]],
+		[[[], []], [`resumed ${id} after the subscription limit as 2026-11-24-resume-00000001, resume 1 of 3`]],
+	);
+});
+
+// D-165: "fresh" is at most 10 minutes, five periods of the timer (USAGE_FRESH_MS); an older reading is today's rule.
+test("a quota job with no reset time is not resumed by a usage reading older than 10 minutes", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	await quotaJob(jobs, "2026-11-24-stale-00000001", null);
+	await writeUsageReading(seat, { readAt: fromNow(-11), fiveHour: { utilization: 100, resetsAt: fromNow(-30) } });
+	assert.deepEqual(await quietRun(root, jobs), [[], []]);
+});
+
+// A-016 (1): the record's reset is the provider's text alone, and where it names one the reading is not used.
+test("a quota job whose record holds a reset waits for it, whatever a fresh usage reading says", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	await quotaJob(jobs, "2026-11-24-known-00000001", fromNow(30));
+	await writeUsageReading(seat, { readAt: fromNow(-6), fiveHour: { utilization: 40, resetsAt: fromNow(60) } });
+	assert.deepEqual(await quietRun(root, jobs), [[], []]);
+});
+
+// D-097 (5) (f), T-07: the task names the reset it used, and that the usage reading gave it.
+test("the task of a resume by a usage reading names the reset it used and that the usage reading gave it", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	const id = "2026-11-24-told-00000001";
+	const resetsAt = fromNow(-30);
+	await quotaJob(jobs, id, null);
+	await writeUsageReading(seat, { readAt: fromNow(-1), fiveHour: { utilization: 100, resetsAt } });
+	const { requests, start } = starter(jobs);
+	await resumeAfterQuota(root, output(), start);
+	assert.equal(
+		requests[0]?.instruction.join(" ").split("\n")[1],
+		`The limit reset by ${resetsAt}, as the usage reading showed. This job continues in the same session and worktree.`,
+	);
+});
+
+// T-01: a file that does not read is today's rule, and the run names it.
+test("an unreadable usage reading leaves a quota job with no reset time where it is, and a line names the file", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	await quotaJob(jobs, "2026-11-24-damaged-00000001", null);
+	await writeUsageReading(seat, "{ not json");
+	const [requests, lines] = await quietRun(root, jobs);
+	assert.deepEqual(
+		[requests, lines],
+		[[], [`the usage reading was not used: ${join(seat, "usage.json")}: expected JSON, got "{ not json"`]],
+	);
+});
+
+// T-01: the step reads the usage reading only for a job or an owed wake that lacks a reset, so a file that does not
+// read is a line of a run that needed it, not of every minute's run in the journal.
+test("a run with no quota job or owed wake that lacks a reset reads no usage reading, so an unreadable one prints no line", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	await quotaJob(jobs, "2026-11-24-known-00000001", fromNow(30));
+	await writeRecord(join(jobs, "2026-11-24-owed-00000002"), {
+		state: "done",
+		finishedAt: fromNow(-20),
+		owedWake: { since: fromNow(-20), resetAt: fromNow(30) },
+	});
+	await writeUsageReading(seat, "{ not json");
+	assert.deepEqual(await quietRun(root, jobs), [[], []]);
+});
+
+// A-016 (4): a reading taken before the job stopped cannot say when the limit that stopped it ends; with no full window
+// it would give its own time and resume the job at once.
+test("a quota job with no reset time is not resumed by a fresh usage reading taken before the job stopped", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	await quotaJob(jobs, "2026-11-24-before-00000001", null, { finishedAt: fromNow(-5) });
+	await writeUsageReading(seat, { readAt: fromNow(-8), fiveHour: { utilization: 40, resetsAt: fromNow(200) } });
 	assert.deepEqual(await quietRun(root, jobs), [[], []]);
 });
 
@@ -295,4 +411,38 @@ test("an owed wake is released 5 minutes after its reset, or an hour after it wa
 			["released the owed wake of 2026-11-24-hour-00000003", "released the owed wake of 2026-11-24-reset-00000001"],
 		],
 	);
+});
+
+// A-016 (4), D-097 (5) (h): an owed wake whose turn's text named no reset is due 5 minutes after a fresh reading's.
+test("an owed wake with no reset is released 5 minutes after the reset of a fresh usage reading, before its hour", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	const id = "2026-11-24-owed-00000001";
+	await writeRecord(join(jobs, id), {
+		state: "done",
+		finishedAt: fromNow(-20),
+		owedWake: { since: fromNow(-20), resetAt: null },
+	});
+	await writeUsageReading(seat, {
+		readAt: fromNow(-1),
+		fiveHour: { utilization: 30, resetsAt: fromNow(200) },
+		sevenDay: { utilization: 100, resetsAt: fromNow(-6) },
+	});
+	const out = output();
+	assert.deepEqual(await resumeAfterQuota(root, out, starter(jobs).start), []);
+	assert.deepEqual(
+		[(await readRecord(join(jobs, id)))?.owedWake, out.lines],
+		[undefined, [`released the owed wake of ${id}`]],
+	);
+});
+
+// A-016 (4), D-097 (5) (h): an owed wake stopped at its `since`, not at its job's end, which here precedes the reading.
+test("an owed wake with no reset is not released by a fresh usage reading taken before it was owed", async (t) => {
+	const { root, jobs, seat } = await project(t);
+	const id = "2026-11-24-owed-00000002";
+	const owedWake = { since: fromNow(-5), resetAt: null };
+	await writeRecord(join(jobs, id), { state: "done", finishedAt: fromNow(-20), owedWake });
+	await writeUsageReading(seat, { readAt: fromNow(-8), fiveHour: { utilization: 40, resetsAt: fromNow(200) } });
+	const out = output();
+	assert.deepEqual(await resumeAfterQuota(root, out, starter(jobs).start), []);
+	assert.deepEqual([(await readRecord(join(jobs, id)))?.owedWake, out.lines], [owedWake, []]);
 });

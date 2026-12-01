@@ -56,7 +56,7 @@ test("the ending of a quota job says when Limen resumes it and which resume of 3
 	);
 });
 
-// D-097 (5) (b): without a reset time the resume waits for R-059's usage reading.
+// D-097 (5) (b): without a reset time the resume waits for the usage reading of src/project/provider-usage.ts.
 test("the ending of a quota job with no reset time says that Limen resumes it once the reset time is known", (t) => {
 	const { job, record } = failedJob(t, { failure: { kind: "quota", detail: LIMIT_TEXT, resetAt: null } });
 	assert.equal(

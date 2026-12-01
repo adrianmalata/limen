@@ -2,7 +2,7 @@
 // finished jobs left, counts and escalates a job it cannot end, removes dead start-queue entries, rings for unheard
 // ends and advisories, per advisory source, names each project that fails, and once a day per project, after its minute
 // steps, runs the daily steps, the retire among them; its refusals; the install, removal and status of its user timer
-// against the tests' systemd; and the old name `limen sweep`.
+// and the usage poll's against the tests' systemd; and the old name `limen sweep`.
 import assert from "node:assert/strict";
 import {
 	chmodSync,
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { type Identity, type JobRecord, readRecordSync, type Scope } from "../../src/job/record.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
-import { renderUnit, sweepUnits } from "../../src/platform/systemd-units.ts";
+import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
@@ -907,12 +907,18 @@ const unitFolder = (p: Plant) => join(p.parent, "home", ".config", "systemd", "u
 /** How the tests' user manager answers: its verification's exit code, whether the service failed. */
 type ManagerAnswers = { readonly verify?: number; readonly failed?: boolean };
 
+/** The two timers the install enables, the sweep's and the usage poll's, each with its service. */
+const PAIRS = [
+	["limen-sweep.timer", "limen-sweep.service"],
+	["limen-usage.timer", "limen-usage.service"],
+] as const;
+
 /**
- * The tests' user manager for the sweep's units, first on the plant's PATH: a systemctl that takes `--user
- * daemon-reload`, `enable --now` and `disable --now` of a timer, keeping the enabled timer in a file, answers `--user
- * is-active` of that timer and `--user is-failed` of the service from it, and passes every other call to the plant's
- * own; and a systemd-analyze whose `--user verify` exits `verify`. Both log their words to `calls`. As systemd does,
- * its `disable` fails for a timer with no unit file; its reload fails once after `failNextReload`.
+ * The tests' user manager for the units of the sweep's install, first on the plant's PATH: a systemctl that takes
+ * `--user daemon-reload`, `enable --now` and `disable --now` of each timer of `PAIRS`, keeping each enabled timer in a
+ * file, answers `--user is-active` of that timer and `--user is-failed` of its service from it, and passes every other
+ * call to the plant's own; and a systemd-analyze whose `--user verify` exits `verify`. Both log their words to `calls`.
+ * As systemd does, its `disable` fails for a timer with no unit file; its reload fails once after `failNextReload`.
  */
 function userManager(
 	p: Plant,
@@ -921,17 +927,21 @@ function userManager(
 	const folder = join(p.parent, `user-manager-${verify}-${failed}`);
 	mkdirSync(folder, { recursive: true });
 	const log = join(folder, "calls");
-	const enabled = join(folder, "enabled");
 	const failReload = join(folder, "fail-reload");
-	const timerFile = join(unitFolder(p), "limen-sweep.timer");
+	const timerCases = PAIRS.flatMap(([timer, service]) => {
+		const [enabled, timerFile] = [join(folder, `enabled-${timer}`), join(unitFolder(p), timer)];
+		return [
+			`"--user enable --now ${timer}") echo "systemctl $*" >> ${log}; touch ${enabled}; exit 0 ;;`,
+			`"--user disable --now ${timer}") echo "systemctl $*" >> ${log}; [ -e ${timerFile} ] || { echo "Failed to disable unit: Unit file ${timer} does not exist." >&2; exit 1; }; rm -f ${enabled}; exit 0 ;;`,
+			`"--user is-active ${timer}") [ -e ${enabled} ] && { echo active; exit 0; }; echo inactive; exit 3 ;;`,
+			`"--user is-failed ${service}") ${failed ? "echo failed; exit 0" : "echo inactive; exit 1"} ;;`,
+		];
+	});
 	const systemctl = [
 		"#!/bin/sh",
 		'case "$*" in',
 		`"--user daemon-reload") echo "systemctl $*" >> ${log}; [ -e ${failReload} ] && { rm -f ${failReload}; echo "Failed to reload daemon: Connection timed out" >&2; exit 1; }; exit 0 ;;`,
-		`"--user enable --now limen-sweep.timer") echo "systemctl $*" >> ${log}; touch ${enabled}; exit 0 ;;`,
-		`"--user disable --now limen-sweep.timer") echo "systemctl $*" >> ${log}; [ -e ${timerFile} ] || { echo "Failed to disable unit: Unit file limen-sweep.timer does not exist." >&2; exit 1; }; rm -f ${enabled}; exit 0 ;;`,
-		`"--user is-active limen-sweep.timer") [ -e ${enabled} ] && { echo active; exit 0; }; echo inactive; exit 3 ;;`,
-		`"--user is-failed limen-sweep.service") ${failed ? "echo failed; exit 0" : "echo inactive; exit 1"} ;;`,
+		...timerCases,
 		"esac",
 		`exec ${join(p.bin, "systemctl")} "$@"`,
 	];
@@ -951,36 +961,52 @@ function userManager(
 	return { env: { PATH: `${folder}:${p.env.PATH}`, LIMEN_LINGER_DIR: lingering }, calls, failNextReload };
 }
 
-/** The text of each sweep unit in the plant's user unit folder, undefined for one that is not there. */
+/** The four units the sweep's install writes: the sweep's pair, then the usage poll's (R-059). */
+const UNITS = ["limen-sweep.service", "limen-sweep.timer", "limen-usage.service", "limen-usage.timer"] as const;
+/** The four units in the phrase of the install's and the removal's lines. */
+const NAMED = "limen-sweep.service, limen-sweep.timer, limen-usage.service and limen-usage.timer";
+/** The calls that enable both timers, in the install's order. */
+const ENABLES = ["systemctl --user enable --now limen-sweep.timer", "systemctl --user enable --now limen-usage.timer"];
+/** The calls that disable both timers, in the removal's order. */
+const DISABLES = [
+	"systemctl --user disable --now limen-sweep.timer",
+	"systemctl --user disable --now limen-usage.timer",
+];
+
+/** The text of each unit of the sweep's install in the plant's user unit folder, undefined for one not there. */
 function installed(p: Plant): (string | undefined)[] {
-	return ["limen-sweep.service", "limen-sweep.timer"].map((name) => {
+	return UNITS.map((name) => {
 		const path = join(unitFolder(p), name);
 		return existsSync(path) ? readFileSync(path, "utf8") : undefined;
 	});
 }
 
-// A-024, A-017, D-056 (4): user units, no root; the verification comes before the manager loads them.
-test("--install writes both units, verifies them, reloads the user manager and enables the timer", async (t) => {
+// A-024, A-017, D-056 (4): user units, no root; the verification comes before the manager loads them. R-059: the
+// install the seat already runs writes the usage poll's pair too and enables its timer.
+test("--install writes the sweep's and the usage poll's units, verifies the four, reloads the user manager and enables both timers", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
 	const run = sweep(p, ["--install"], { env: manager.env });
 	assert.equal(run.status, 0, run.stderr);
-	const [service, timer] = [join(unitFolder(p), "limen-sweep.service"), join(unitFolder(p), "limen-sweep.timer")];
+	const paths = UNITS.map((name) => join(unitFolder(p), name));
 	assert.deepEqual(
 		{ installed: installed(p), calls: manager.calls() },
 		{
-			installed: sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "").map((unit) => renderUnit(unit)),
-			calls: [
-				`systemd-analyze --user verify ${service} ${timer}`,
-				"systemctl --user daemon-reload",
-				"systemctl --user enable --now limen-sweep.timer",
-			],
+			installed: [...sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? ""), ...usageUnits(PACKAGE_ROOT)].map((unit) =>
+				renderUnit(unit),
+			),
+			calls: [`systemd-analyze --user verify ${paths.join(" ")}`, "systemctl --user daemon-reload", ...ENABLES],
 		},
 	);
+	assert.deepEqual(outputText(run).trim().split("\n"), [
+		`${NAMED} written in ${unitFolder(p)} and verified; reloaded`,
+		"limen-sweep.timer enabled: the sweep runs every minute",
+		"limen-usage.timer enabled: the usage endpoint is read every 2 minutes",
+	]);
 });
 
 // A-024: the install is idempotent; it reloads and enables again, which a run that failed there left undone.
-test("--install run again writes and verifies nothing, and reloads the user manager and enables the timer as before", async (t) => {
+test("--install run again writes and verifies nothing, and reloads the user manager and enables both timers as before", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
@@ -989,34 +1015,48 @@ test("--install run again writes and verifies nothing, and reloads the user mana
 	assert.equal(again.status, 0, again.stderr);
 	assert.deepEqual(
 		{ units: installed(p), calls: manager.calls().slice(before.calls) },
-		{
-			units: before.units,
-			calls: ["systemctl --user daemon-reload", "systemctl --user enable --now limen-sweep.timer"],
-		},
+		{ units: before.units, calls: ["systemctl --user daemon-reload", ...ENABLES] },
 	);
-	assert.match(outputText(again), /^limen-sweep.service and limen-sweep.timer unchanged in .+; reloaded$/m);
+	assert.ok(outputText(again).includes(`${NAMED} unchanged in ${unitFolder(p)}; reloaded\n`), outputText(again));
+});
+
+// R-059 Migration: a seat installed before the usage units came gets them from the install it runs again.
+test("--install on a seat that holds only the sweep's units adds the usage poll's, keeps the sweep's and enables both timers", async (t) => {
+	const p = await fresh(t);
+	const manager = userManager(p);
+	const sweepOnly = sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "");
+	mkdirSync(unitFolder(p), { recursive: true });
+	for (const unit of sweepOnly) {
+		writeFileSync(join(unitFolder(p), unit.file), renderUnit(unit));
+	}
+	const run = sweep(p, ["--install"], { env: manager.env });
+	assert.deepEqual(
+		[run.status, installed(p), manager.calls().slice(-2)],
+		[0, [...sweepOnly, ...usageUnits(PACKAGE_ROOT)].map((unit) => renderUnit(unit)), ENABLES],
+		run.stderr,
+	);
 });
 
 // R-034 (g), R-034 Decision 2: a resumed job's start needs pi, node and herdr, which lie where the installing shell
-// finds them; an install from another PATH rewrites the service, and the timer stays as it was.
+// finds them; an install from another PATH rewrites the service, and the timer and the usage units stay as they were.
 test("--install writes the PATH it runs with into the service, and an install from another PATH rewrites only the service", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
 	const path = manager.env.PATH ?? "";
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
-	const [service, timer] = installed(p);
+	const [service, ...others] = installed(p);
 	const other = `${join(p.parent, "tools")}:${path}`;
 	const again = sweep(p, ["--install"], { env: { ...manager.env, PATH: other } });
 	assert.equal(again.status, 0, again.stderr);
-	const [rewritten, kept] = installed(p);
+	const [rewritten, ...kept] = installed(p);
 	assert.deepEqual(
 		{
 			first: service?.split("\n").filter((line) => line.startsWith("Environment=")),
 			rewritten: rewritten?.split("\n").filter((line) => line.startsWith("Environment=")),
-			timer: kept === timer,
-			said: /^limen-sweep.service and limen-sweep.timer written in .+ and verified; reloaded$/m.test(outputText(again)),
+			kept: kept.every((text, index) => text === others[index]),
+			said: outputText(again).includes(`${NAMED} written in ${unitFolder(p)} and verified; reloaded\n`),
 		},
-		{ first: [`Environment="PATH=${path}"`], rewritten: [`Environment="PATH=${other}"`], timer: true, said: true },
+		{ first: [`Environment="PATH=${path}"`], rewritten: [`Environment="PATH=${other}"`], kept: true, said: true },
 	);
 });
 
@@ -1027,7 +1067,7 @@ test("NO_PATH: --install from a process with no PATH exits 4, names the install,
 	const run = sweep(p, ["--install"], { env: { ...manager.env, PATH: "" } });
 	assert.deepEqual(
 		[run.status, readOutcome(run), installed(p), manager.calls()],
-		[4, { class: "environment", code: "NO_PATH", next: "limen seat sweep --install" }, [undefined, undefined], []],
+		[4, { class: "environment", code: "NO_PATH", next: "limen seat sweep --install" }, UNITS.map(() => undefined), []],
 		run.stderr,
 	);
 });
@@ -1038,7 +1078,12 @@ test("NO_LINGER: --install on an account that does not linger exits 4, names log
 	const run = sweep(p, ["--install"], { env: { ...manager.env, LIMEN_LINGER_DIR: join(p.parent, "no-linger") } });
 	assert.deepEqual(
 		[run.status, readOutcome(run), installed(p), manager.calls()],
-		[4, { class: "environment", code: "NO_LINGER", next: "limen seat sweep --install" }, [undefined, undefined], []],
+		[
+			4,
+			{ class: "environment", code: "NO_LINGER", next: "limen seat sweep --install" },
+			UNITS.map(() => undefined),
+			[],
+		],
 		run.stderr,
 	);
 	assert.ok(outputText(run).includes(`as root, run loginctl enable-linger ${userInfo().username}`), run.stderr);
@@ -1052,16 +1097,18 @@ test("--install whose verification fails puts the earlier units back, exits 4 na
 	const run = sweep(p, ["--install"], { env: manager.env });
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, installed(p), manager.calls().filter((call) => call.startsWith("systemctl"))],
-		[4, "UNITS_INVALID", ["# an earlier unit\n", undefined], []],
+		[4, "UNITS_INVALID", ["# an earlier unit\n", undefined, undefined, undefined], []],
 		run.stderr,
 	);
-	assert.match(
+	assert.ok(
+		outputText(run).includes(
+			`systemd-analyze --user verify failed for ${NAMED}: bad unit; the units are back as they were`,
+		),
 		outputText(run),
-		/systemd-analyze --user verify failed for limen-sweep.service and limen-sweep.timer: bad unit; the units are back as they were/,
 	);
 });
 
-test("--uninstall disables the timer at once, removes both units and reloads the user manager", async (t) => {
+test("--uninstall disables both timers at once, removes the four units and reloads the user manager", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
@@ -1069,17 +1116,34 @@ test("--uninstall disables the timer at once, removes both units and reloads the
 	const run = sweep(p, ["--uninstall"], { env: manager.env });
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
-		[installed(p), manager.calls().slice(after)],
+		[installed(p), manager.calls().slice(after), outputText(run).trim()],
 		[
-			[undefined, undefined],
-			["systemctl --user disable --now limen-sweep.timer", "systemctl --user daemon-reload"],
+			UNITS.map(() => undefined),
+			[...DISABLES, "systemctl --user daemon-reload"],
+			`removed ${NAMED} from ${unitFolder(p)}; limen-sweep.timer and limen-usage.timer are not active; reloaded`,
 		],
+	);
+});
+
+// R-059: a seat installed before the usage units came holds no usage timer, whose disable then fails as systemd's does.
+test("--uninstall on a seat that holds only the sweep's units removes them, and the failed disable of the absent usage timer stops nothing", async (t) => {
+	const p = await fresh(t);
+	const manager = userManager(p);
+	mkdirSync(unitFolder(p), { recursive: true });
+	for (const unit of sweepUnits(PACKAGE_ROOT, manager.env.PATH ?? "")) {
+		writeFileSync(join(unitFolder(p), unit.file), renderUnit(unit));
+	}
+	const run = sweep(p, ["--uninstall"], { env: manager.env });
+	assert.deepEqual(
+		[run.status, installed(p), manager.calls()],
+		[0, UNITS.map(() => undefined), [...DISABLES, "systemctl --user daemon-reload"]],
+		run.stderr,
 	);
 });
 
 // T-38 (3), review round 2, note 11: a second removal found no file and returned before the reload the first one
 // missed.
-test("--uninstall run again after one whose reload failed disables the timer and reloads the user manager, with no unit left", async (t) => {
+test("--uninstall run again after one whose reload failed disables both timers and reloads the user manager, with no unit left", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
@@ -1090,36 +1154,33 @@ test("--uninstall run again after one whose reload failed disables the timer and
 	const second = sweep(p, ["--uninstall"], { env: manager.env });
 	assert.deepEqual(
 		[first.status, readOutcome(first).code, installed(p), second.status, manager.calls().slice(between)],
-		[
-			4,
-			"USER_MANAGER_FAILED",
-			[undefined, undefined],
-			0,
-			["systemctl --user disable --now limen-sweep.timer", "systemctl --user daemon-reload"],
-		],
+		[4, "USER_MANAGER_FAILED", UNITS.map(() => undefined), 0, [...DISABLES, "systemctl --user daemon-reload"]],
 		`${first.stderr}${second.stderr}`,
 	);
 	assert.equal(manager.calls().slice(after, between).at(-1), "systemctl --user daemon-reload");
 });
 
-// R-032 (f): --status prints what `limen status` prints of the sweep.
-test("--status says limen-sweep.timer is active once the timer runs, and before that names the install, as limen status does", async (t) => {
+// R-032 (f), R-059: --status prints what `limen status` prints of the sweep and of the usage poll.
+test("--status says both timers are active once they run, and before that names the install for each, as limen status does", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
 	const before = sweep(p, ["--status"], { env: manager.env });
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
 	const active = sweep(p, ["--status"], { env: manager.env });
 	assert.deepEqual(
-		[before.status, outputText(before).trim().split("\n"), active.status, outputText(active).trim()],
+		[before.status, outputText(before).trim().split("\n"), active.status, outputText(active).trim().split("\n")],
 		[
 			0,
 			[
 				"Sweep not working (1); no dead job is finalized until each is fixed:",
 				"  limen-sweep.timer is not active; on the agents' account, install the sweep:",
 				"    limen seat sweep --install",
+				"Usage not read (1); a job stopped with no reset time waits for the hourly rule until each is fixed:",
+				"  limen-usage.timer is not active; on the agents' account, install the sweep:",
+				"    limen seat sweep --install",
 			],
 			0,
-			"limen-sweep.timer is active",
+			["limen-sweep.timer is active", "limen-usage.timer is active"],
 		],
 	);
 });

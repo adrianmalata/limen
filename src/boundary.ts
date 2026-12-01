@@ -250,6 +250,25 @@ export function isoTime(value: unknown, field: string): string {
 	return typeof value === "string" && isIsoTime(value) ? value : mismatch(field, "an ISO time", value);
 }
 
+/** A time as RFC 3339 writes it: a date, a time of day, any fraction of a second, and `Z` or a zone offset. */
+const ZONED_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})(?:\.(\d+))?(?:Z|([+-])(\d{2}):(\d{2}))$/;
+
+/**
+ * A time that an HTTP API answers in the form of RFC 3339, such as `2026-12-01T15:00:00.123456+00:00`, given back as
+ * the ISO time of the same instant (`isIsoTime`), the form Limen's own files hold, cut to the millisecond. Its day and
+ * time of day must exist, and its offset be at most 23:59; the usage endpoint answers so (seat/usage-poll.ts).
+ */
+export function zonedTime(value: unknown, field: string): string {
+	const found = typeof value === "string" ? ZONED_TIME.exec(value) : null;
+	const [, day, time, fraction = "", sign = "+", hours = "00", minutes = "00"] = found ?? [];
+	const utc = `${day}T${time}.000Z`;
+	if (found === null || !isIsoTime(utc) || Number(hours) > 23 || Number(minutes) > 59) {
+		return mismatch(field, "a time with a zone, as RFC 3339 writes it", value);
+	}
+	const offset = (sign === "-" ? -1 : 1) * (Number(hours) * 60 + Number(minutes)) * 60_000;
+	return new Date(Date.parse(utc) + Number(fraction.slice(0, 3).padEnd(3, "0")) - offset).toISOString();
+}
+
 type Bounds = { readonly integer?: true; readonly min?: number; readonly max?: number };
 
 /** A finite number, or with `integer` a safe integer, within `min` and `max` where they are given. */

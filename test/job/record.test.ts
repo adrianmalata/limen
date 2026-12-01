@@ -223,7 +223,8 @@ test("limitReset reads a reset with a month, a day and minutes as that time in t
 	);
 });
 
-// A-016 (4), z. 10: a reset whose zone the text does not name is not read, so R-059's usage reading takes over.
+// A-016 (4), z. 10: a reset whose zone the text does not name is not read, so the usage reading of
+// src/project/provider-usage.ts takes over.
 test("limitReset gives null for a reset with no zone, a zone no clock knows, and a text with no reset", () => {
 	const said = Date.parse("2026-11-24T14:10:00.000Z");
 	const texts = [

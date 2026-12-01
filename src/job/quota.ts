@@ -13,24 +13,36 @@ const NO_RESET_MS = 60 * 60_000;
 /** How long past its due time a resume may wait before the alerts ring for its job (D-100), A-033's grace. */
 const OVERDUE_MS = 15 * 60_000;
 
-/** A resume Limen makes of a job: the ISO time it is due, null while the reset time is unknown, and its number. */
-export type QuotaResume = { readonly at: string | null; readonly attempt: number };
+/**
+ * A resume Limen makes of a job: the ISO time it is due, null while the reset time is unknown, its number, the reset
+ * it waits for, and whether that reset came from the usage reading (src/project/provider-usage.ts) rather than from the
+ * provider's text that the record holds.
+ */
+export type QuotaResume = {
+	readonly at: string | null;
+	readonly attempt: number;
+	readonly resetAt: string | null;
+	readonly fromUsage: boolean;
+};
 
 /**
  * The resume Limen makes of the job of `record` by the record's fields alone (D-097 (5) (c)): a `failed` job of kind
  * `quota` that the migration did not write (D-057 (4)), with no `landed` or `abandoned` marker, below the cap of
  * resumes; undefined for any other. A group member gets one too, which the sweep skips with a line of its own, since
  * `continue` refuses it outside its team; whether a newer record holds the job's worktree is the sweep's to read.
+ * `usage` is the reset that a fresh usage reading taken after the job stopped gives (`usageReset`), used only where the
+ * record's own reset is null (A-016 (1), (4)); the wake's text and the alerts give none.
  */
-export function quotaResume(record: JobRecord): QuotaResume | undefined {
+export function quotaResume(record: JobRecord, usage: string | null = null): QuotaResume | undefined {
 	const { failure } = record;
 	const attempt = (record.quotaAttempt ?? 0) + 1;
 	const marked = record.migrated !== undefined || record.landed !== undefined || record.abandoned !== undefined;
 	if (record.state !== "failed" || failure?.kind !== "quota" || marked || attempt > QUOTA_RESUMES) {
 		return undefined;
 	}
-	const at = failure.resetAt === null ? null : new Date(Date.parse(failure.resetAt) + AFTER_RESET_MS).toISOString();
-	return { at, attempt };
+	const resetAt = failure.resetAt ?? usage;
+	const at = resetAt === null ? null : new Date(Date.parse(resetAt) + AFTER_RESET_MS).toISOString();
+	return { at, attempt, resetAt, fromUsage: failure.resetAt === null && usage !== null };
 }
 
 /**
@@ -61,8 +73,10 @@ export function quotaRings(record: JobRecord, newest: string | undefined, now = 
 
 /**
  * The epoch time from which the sweep releases the owed wake `owed` (D-097 (5) (h)): 5 minutes after the reset its
- * turn's text named, or one hour after it was owed when the text named none (A-016 (4)).
+ * turn's text named; when the text named none, 5 minutes after `usage`, the reset that a fresh usage reading taken
+ * after it was owed gives, else one hour after it was owed (A-016 (4)).
  */
-export function owedWakeDue(owed: OwedWake): number {
-	return owed.resetAt === null ? Date.parse(owed.since) + NO_RESET_MS : Date.parse(owed.resetAt) + AFTER_RESET_MS;
+export function owedWakeDue(owed: OwedWake, usage: string | null = null): number {
+	const resetAt = owed.resetAt ?? usage;
+	return resetAt === null ? Date.parse(owed.since) + NO_RESET_MS : Date.parse(resetAt) + AFTER_RESET_MS;
 }
