@@ -2594,7 +2594,7 @@ Columns:
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | planned |
-| R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | planned |
+| R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | ready |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | planned |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | planned |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | planned |
@@ -2985,6 +2985,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `SYSTEM.md`, `APPEND_SYSTEM.md`, `trust.json`) stays the agents' account's, while jobs got a root folder (D-166);
   R-050's inventory checks whether a file there that the account writes reaches the prompt of each next coordinator, a
   possible new finding (A-025's scenario for prompts).
+- R-082 (R-126 `ticket.md` → Decision 5; T-01): the seat tools fail with their own `SeatFailure` (`seat/tool-outcome.ts`),
+  a second error type beside Limen's; R-082 merges it into Limen's error type, as the header comment of `seat/tool-outcome.ts` says.
 - R-125 (D-178 (5), (6)): the line has no "Koszt" part; a second line shows the extension statuses (the wake hook's
   `limen`) when any is set, as Pi's default footer does.
 - R-051 (D-107; R-034 `outcome.md` → Open point 7): an owed completion wake released after the quota resume names a
