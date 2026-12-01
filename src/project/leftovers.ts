@@ -12,20 +12,10 @@ import { packageRoot } from "./inherit.ts";
 export type Leftover = { readonly path: string; readonly feature: string; readonly marker?: string };
 
 /**
- * The project's own context and owner files (A-042), which no entry may equal, hold or lie under, so a drop never
- * takes one. R-054 replaces this list with the owner files.
- */
-export const PROJECT_FILES = [
-	"AGENTS.md",
-	"CLAUDE.md",
-	"spec/vision.md",
-	".agents/limen/styleguide.md",
-	".agents/limen/limits.json",
-] as const;
-
-/**
  * The project file that is a leftover only while it is byte-identical to the package file it copies: an `AGENTS.md`
- * that copies the coordinator manual. A changed one is the project's own context and stays (A-042).
+ * that copies the coordinator manual. A changed one is the project's own context and stays (A-042). `AGENTS.md` is an
+ * owner file, so the drop of a copy, as of a leftover under `.agents/limen/`, reaches `main` only through the owner
+ * channel (D-181).
  */
 const IDENTICAL_COPIES = [["AGENTS.md", "templates/manual.md"]] as const;
 
@@ -47,11 +37,13 @@ const ROLE_TEXTS = "role texts from the package (R-040)";
 /**
  * The registry: every path a cut feature leaves behind, with the feature in plain words and the ticket that cut it,
  * e.g. the feature `finish webhooks (R-002)`. Each cut ticket appends its own entries. An entry never equals, lies
- * under or holds another entry or a path of `PROJECT_FILES` (checked in `test/project/leftovers.test.ts`). First, an
- * entry that holds a project file would silently delete a project context or owner file the drop must keep. Second, an
- * overlap lists one file twice, and the drop fails on its second removal. An entry lies outside Git's own data, except
- * a hook directly in `.git/hooks/` that Limen wrote; such an entry carries the line Limen wrote into it as its marker,
- * so the project's own hook of that name stays.
+ * under or holds another entry or a named owner path (`NAMED_OWNER_PATHS`, src/project/owner-files.ts; checked in
+ * `test/project/leftovers.test.ts`). First, an entry that holds one would silently delete an owner file the drop must
+ * keep. Second, an overlap lists one file twice, and the drop fails on its second removal. A registered leftover under
+ * `.agents/limen/` is an owner file too, which the rule keeps droppable by naming the owner files instead of their
+ * folder (D-181): the drop takes it from the checkout, and its deletion reaches `main` only through the owner channel.
+ * An entry lies outside Git's own data, except a hook directly in `.git/hooks/` that Limen wrote; such an entry carries
+ * the line Limen wrote into it as its marker, so the project's own hook of that name stays.
  */
 export const LEFTOVERS: readonly Leftover[] = [
 	// The webhook targets and their bearer tokens (A-027).

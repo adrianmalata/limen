@@ -575,6 +575,35 @@ test("a land of a record the migration marked with its land's closing commit rec
 	);
 });
 
+// R-103 open point 6: once Git no longer held the merged commit (a target rewritten and pruned), the test of a closing
+// commit failed on it, so a land run again ended exit 4 each time while HEAD's history held a closing commit of the job.
+test("a land run again on a record whose merged commit Git no longer holds closes its ticket and cleans up", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = ticketJob(p);
+	git(p.root, "commit", "-q", "--allow-empty", "-m", `Close F001: landed by ${id}`);
+	const rewritten = git(p.root, "rev-parse", "HEAD");
+	const gone = "0123456789abcdef0123456789abcdef01234567";
+	await writeRecord(jobDir(p, id), {
+		...jobRecord(p, id),
+		landed: { sha: gone, at: new Date().toISOString() },
+		land: {},
+	});
+	const again = limen(p, ["land", id]);
+	assert.deepEqual(
+		[
+			again.status,
+			git(p.root, "log", "-1", "--format=%s"),
+			git(p.root, "rev-parse", "HEAD~1"),
+			jobRecord(p, id)?.land?.closed?.sha,
+			jobRecord(p, id)?.land?.cleaned !== undefined,
+			existsSync(join(p.root, TICKET)),
+		],
+		[0, `Close F001: landed by ${id}`, rewritten, git(p.root, "rev-parse", "HEAD"), true, false],
+		again.stderr,
+	);
+});
+
 // D-096 (3) (i), T-18 (1): before R-103 land closed no Herdr tab of the job, so its log and diff tabs stayed open.
 test("land closes the job's recorded log and diff tabs in its cleaned step and names each", async (t) => {
 	const p = await plant();

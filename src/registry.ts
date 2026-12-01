@@ -449,10 +449,10 @@ const JOBS: readonly Entry[] = [
 			{ flag: "keep-open", about: "keep the ticket active, because more slices remain" },
 		],
 		ids: [],
-		// A group member is refused before its job is resolved; the merge's checks, the close's refusals among them,
-		// refuse before the merge while the record holds no `merged` step, and the terminal question's no after them. A
-		// step that fails after the merge keeps its class and names the land itself, which goes on from the first step
-		// not recorded (R-103); a refusal of the close there is STATE_CHANGED.
+		// A group member is refused before its job is resolved; the merge's checks, the close's refusals and a branch
+		// that changes an owner file (R-054) among them, refuse before the merge while the record holds no `merged` step,
+		// and the terminal question's no after them. A step that fails after the merge keeps its class and names the land
+		// itself, which goes on from the first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
 		refuses: refusals(JOB_WORD, [
 			"BAD_REPO",
 			"JOB_NOT_DONE",
@@ -463,6 +463,7 @@ const JOBS: readonly Entry[] = [
 			"NOTHING_TO_LAND",
 			"NOT_A_PROJECT",
 			"ON_JOB_BRANCH",
+			"OWNER_FILES",
 			"PICTURE_NOT_A_FOLDER",
 			"TARGET_NOT_CHECKED_OUT",
 			"TARGET_STAGED",

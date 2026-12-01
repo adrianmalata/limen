@@ -2782,7 +2782,7 @@ Columns:
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
-| R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | ready |
+| R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | ready (D-182, D-184) |
 | R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | ready (D-182, D-184) |
 | R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
@@ -3198,6 +3198,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   path and the folders above it are root's alone.
 - R-050 (R-127 `outcome.md` → Open point 4): the manual `bin/limen-group-fixture.mjs` prints a lead command that starts
   the coordinator's `pi` by name; the coordinator's start by R-050's script replaces it.
+- R-055 (R-054 `review.md` → Round 2, notes 1 and 2): land's checks (owner files, the ticket check, the test-line
+  cap) read `limen/<id>` by name and `git merge` reads it again, so a process still writing in a done job's worktree
+  could move the branch between them; R-055, which records the merged `sha` and `from` in land's marker, resolves the
+  branch once under the land lock and checks and merges that SHA. Its per-commit coverage rule already keeps a commit
+  that changes an owner file unpublished, also one a criss-cross history hides from `git diff HEAD...<branch>`.
 - R-130 (D-178 (2), D-179 (1)): it cuts the project stub (`templates/limen-extension.ts`, the copy `limen init` makes,
   the projects' copies as leftovers) and ends the `LIMEN_PACKAGE` exception, whose `until` R-049 renames to R-130.
 - R-050 (R-049 inventory open point 14; D-179 (5)): the coordinator's explicit extension list leaves out Herdr's
@@ -9105,3 +9110,9 @@ stopped claude 2852822 (claude --remote-control Limen rebuild 62 …)` and exite
   its top), then `DONE`; `compare --git` exit 0, gate 1865/1865 (576.3 s: the gate grows toward the 600 s tool limit,
   D-176, so it stays a background task), `fails-before` exit 0, review round 1 `PASS` with six notes (two to R-049,
   four no change).
+- R-054 `done` by day (this commit): implementer `DONE`, then resumed with Decision 4 (settled by the session under
+  D-183 and D-186: `.agents` and `spec` as owner paths when they are the whole path, so a link there cannot redirect
+  the owner files); gate 1877/1877; review round 1 `FAIL` (blocking: the refusal printed the job's paths unescaped,
+  z. 16), fixed as F1 (`shownField`); gate 1878/1878 (400.0 s), `fails-before` exit 0, round 2 `PASS` with four notes
+  (land's branch read by name twice → a note on R-055; a root `.mcp.json` outside D-181 (6) → `outcome.md` Open point
+  5, for gate 5.5).

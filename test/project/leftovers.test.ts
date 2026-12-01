@@ -14,7 +14,8 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 import { after, test } from "node:test";
 import { packageRoot } from "../../src/project/inherit.ts";
-import { dropLeftovers, LEFTOVERS, type Leftover, listLeftovers, PROJECT_FILES } from "../../src/project/leftovers.ts";
+import { dropLeftovers, LEFTOVERS, type Leftover, listLeftovers } from "../../src/project/leftovers.ts";
+import { NAMED_OWNER_PATHS } from "../../src/project/owner-files.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -263,11 +264,11 @@ test("every LEFTOVERS entry has a normalised relative path inside the project, o
 	}
 });
 
-test("LEFTOVERS entries overlap neither each other nor a project context or owner file", () => {
+test("LEFTOVERS entries overlap neither each other nor a named owner path", () => {
 	assert.deepEqual(
 		overlaps(
 			LEFTOVERS.map((entry) => entry.path),
-			PROJECT_FILES,
+			NAMED_OWNER_PATHS,
 		),
 		[],
 	);
@@ -320,23 +321,34 @@ test("the registry path rule accepts a path under .git/ only as .git/hooks/<name
 	);
 });
 
-test("the overlap rule flags an equal path, a path under another entry or a project file, and a path that holds one", () => {
+// D-181: a registered leftover under .agents/limen/ stays droppable, so the rule keeps the named owner paths, not the
+// whole folder.
+test("the overlap rule flags an equal path, a path under another entry or a named owner path, and a path that holds one", () => {
 	const bad: Array<readonly string[]> = [
 		["cut", "cut"],
 		["cut", "cut/inner.json"],
 		["cut/inner.json", "cut"],
 		["AGENTS.md"],
 		["AGENTS.md/inner"],
+		["CLAUDE.md"],
 		[".agents"],
 		[".agents/limen"],
+		[".agents/limen/routes.json"],
+		[".claude"],
+		[".claude/settings.json"],
 	];
 	assert.deepEqual(
-		bad.filter((registry) => overlaps(registry, PROJECT_FILES).length === 0),
+		bad.filter((registry) => overlaps(registry, NAMED_OWNER_PATHS).length === 0),
 		[],
 	);
-	const good: Array<readonly string[]> = [["cut", "cut-other"], ["AGENTS.md.old"], [".agents/limen/cut.json"]];
+	const good: Array<readonly string[]> = [
+		["cut", "cut-other"],
+		["AGENTS.md.old"],
+		[".agents/limen/cut.json"],
+		[".claude-old"],
+	];
 	assert.deepEqual(
-		good.filter((registry) => overlaps(registry, PROJECT_FILES).length > 0),
+		good.filter((registry) => overlaps(registry, NAMED_OWNER_PATHS).length > 0),
 		[],
 	);
 });

@@ -306,8 +306,9 @@ test("a claim on a dead lock whose taker died is taken over too, so the takeover
 	assert.equal(await withLock(guarded, async () => "ran"), "ran");
 });
 
-// The forms an older Limen wrote (R-019's Migration, D-056 (3)): a folder with an owner file, a file with a pid.
-test("a lock folder of an older Limen whose owner file names a live pid is kept", async (t) => {
+// The forms an older Limen wrote (R-019's Migration, D-056 (3)): a folder with a holder file (named `owner`), a file
+// with a pid.
+test("a lock folder of an older Limen whose holder file names a live pid is kept", async (t) => {
 	const guarded = { folder: folder(t) };
 	mkdirSync(lockPath(guarded));
 	writeFileSync(join(lockPath(guarded), "owner"), `${process.pid}\n`);
@@ -315,7 +316,7 @@ test("a lock folder of an older Limen whose owner file names a live pid is kept"
 	assert.equal(readFileSync(join(lockPath(guarded), "owner"), "utf8"), `${process.pid}\n`);
 });
 
-test("a lock folder of an older Limen whose owner file names a gone pid is taken over and removed", async (t) => {
+test("a lock folder of an older Limen whose holder file names a gone pid is taken over and removed", async (t) => {
 	const guarded = { folder: folder(t) };
 	mkdirSync(lockPath(guarded));
 	writeFileSync(join(lockPath(guarded), "owner"), `${GONE_PID}\n`);
@@ -336,14 +337,14 @@ test("a lock file of an older Limen that holds a gone pid is taken over", async 
 	assert.equal(await withLock(guarded, async () => "ran", { mode: "skip" }), "ran");
 });
 
-test("a lock folder of an older Limen without an owner file is kept while it is fresh", async (t) => {
+test("a lock folder of an older Limen without a holder file is kept while it is fresh", async (t) => {
 	const guarded = { folder: folder(t) };
 	mkdirSync(lockPath(guarded));
 	assert.equal(await withLock(guarded, async () => "ran", { mode: "skip" }), undefined);
 	assert.equal(existsSync(lockPath(guarded)), true);
 });
 
-test("a lock folder of an older Limen without an owner file is taken over once it is more than 5 s old", async (t) => {
+test("a lock folder of an older Limen without a holder file is taken over once it is more than 5 s old", async (t) => {
 	const guarded = { folder: folder(t) };
 	mkdirSync(lockPath(guarded));
 	const old = new Date(Date.now() - 6_000);
@@ -351,7 +352,7 @@ test("a lock folder of an older Limen without an owner file is taken over once i
 	assert.equal(await withLock(guarded, async () => "ran", { mode: "skip" }), "ran");
 });
 
-test("LOCK_TIMEOUT: a wait on an owner file of an older Limen names the file to remove by hand", async (t) => {
+test("LOCK_TIMEOUT: a wait on a holder file of an older Limen names the file to remove by hand", async (t) => {
 	withEnvironment(t, { LIMEN_LOCK_WAIT_MS: "50" });
 	const guarded = registry(t);
 	writeFileSync(lockPath(guarded), `${process.pid}\n`);

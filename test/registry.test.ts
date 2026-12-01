@@ -663,7 +663,7 @@ const WITHOUT_SNAPSHOT: readonly string[] = [
 	"test/job/reference.test.ts: JOB_OTHER_TEAM: a group member controls only its own team's jobs and gets the read command in next",
 	"test/job/reference.test.ts: JOB_TOKEN_SHARED: a token two ids share names neither job, and each still resolves by its full id",
 	"test/lock.test.ts: LOCK_TIMEOUT: a wait on a live owner ends after its bound as a transient error that names the lock and its owner",
-	"test/lock.test.ts: LOCK_TIMEOUT: a wait on an owner file of an older Limen names the file to remove by hand",
+	"test/lock.test.ts: LOCK_TIMEOUT: a wait on a holder file of an older Limen names the file to remove by hand",
 	"test/operation.test.ts: REFUSED_AFTER_VALIDATE: a refusal that apply throws is an internal error, never exit code 1",
 	"test/operation.test.ts: STATE_CHANGED: a held fact another process changed after validate ends the apply with exit code 3, before it writes",
 	"test/operation.test.ts: STATE_CHANGED: a held fact that refuses when it is read again ends the apply before it writes",

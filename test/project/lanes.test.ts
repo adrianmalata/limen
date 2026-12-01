@@ -1,13 +1,15 @@
 // src/project/lanes.ts: the closing commit of a ticket close, built in a temporary index from the commit validate
-// read, through the project's hooks, with the branch moved by compare-and-swap before the checkout follows (R-037).
+// read, through the project's hooks, with the branch moved by compare-and-swap before the checkout follows (R-037);
+// and the reading of a job's land closing commit in the history of HEAD (R-103).
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { runOperation, type StateView } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { closeOperation, type TicketClose, writeBoard } from "../../src/project/lanes.ts";
-import { git, installHook, plant, TICKET } from "../plant.ts";
+import { closeOperation, landClosingCommitOf, type TicketClose, writeBoard } from "../../src/project/lanes.ts";
+import { git, installHook, plant, repository, TICKET } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 // The close runs git in this process: neither the user's nor the system's configuration may name hooks or identities.
@@ -195,4 +197,26 @@ test("the close operation joins its caller's reads to the plan and returns them 
 	};
 	const closed = await runOperation(closeOperation({ ...requestF001(p.root), added }));
 	assert.deepEqual([seen, closed.added, closed.moved], [[["F001"]], { jobs: ["a finished job of F001"] }, [DONE]]);
+});
+
+// R-103 open point 5: land's test of a closing commit, one `git merge-base` each, ran for the closing commit of every
+// land in the history of HEAD before the result was keyed by job.
+test("landClosingCommitOf tests only the job's own closing commits and returns the oldest that its test takes", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "limen-lanes-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await repository(root);
+	const commit = (subject: string): string => {
+		git(root, "commit", "-q", "--allow-empty", "-m", subject);
+		return git(root, "rev-parse", "HEAD");
+	};
+	const first = commit("Close F001: landed by job-a");
+	commit("Close F002: landed by job-b");
+	const second = commit("Close F003: landed by job-a");
+	commit("Close F004: landed by job-c");
+	const tested: string[] = [];
+	const found = landClosingCommitOf(root, "job-a", (closing) => {
+		tested.push(closing.sha);
+		return true;
+	});
+	assert.deepEqual([tested, found?.sha], [[second, first], first]);
 });

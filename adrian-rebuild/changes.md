@@ -753,3 +753,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the paths themselves: `## Deployment` 5.6 reinstalls the sweep's units with the declared `PATH` and checks each project's toolchain within it)
 - Commit: R-128
 - Rollback: git revert $(git log --format=%H --grep='^R-128:' adrian-rebuild --) (+ on the seat `limen seat sweep --install` again from the old tag, which writes the installing shell's `PATH` back)
+
+## 2026-12-01 R-054 Owner files are one policy; land refuses a job branch touching them
+- What: `src/project/owner-files.ts` (new: `isOwnerPath` and `NAMED_OWNER_PATHS`, the one policy of the owner files, with the folders on the way to them); `src/job/landing.ts` (`OWNER_FILES`: land refuses a branch that changes an owner file, naming at most 20 escaped paths, also under the land lock), `src/project/lanes.ts` (`landClosingCommitOf`), `src/project/git.ts` (`holdsCommit`), `src/project/leftovers.ts` (`PROJECT_FILES` gone), `src/registry.ts`, `src/lock.ts` ("holder file"); `test/project/owner-files.test.ts` (new), `test/cli/land-refusals.test.ts`, `test/cli/land.test.ts`, `test/project/lanes.test.ts`, `test/project/leftovers.test.ts`, `test/lock.test.ts`, `test/registry.test.ts`; `docs/commands.md`, `docs/setup.md`; `adrian-rebuild/plan.md` (a note on R-055)
+- Why: A-011, A-095, §2, D-181
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-054.gate` → exit 0 (1878/1878); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-054.fails` → exit 0; `node --test test/project/owner-files.test.ts test/cli/land-refusals.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-08; no metric covers the refusal itself: `## Deployment` 5.23 shows a land of a job branch touching an owner file refused on the seat)
+- Commit: R-054
+- Rollback: git revert $(git log --format=%H --grep='^R-054:' adrian-rebuild --)

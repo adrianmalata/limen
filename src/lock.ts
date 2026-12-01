@@ -25,13 +25,13 @@ const WAIT_MS = 60_000;
 /** How often a waiting call reads the lock again. */
 const CHECK_MS = 25;
 /**
- * The age past which a lock folder of an older Limen without its owner file counts as abandoned: that Limen made the
- * folder first and wrote the owner file after it, so a fresh folder may still get its owner.
+ * The age past which a lock folder of an older Limen without its holder file counts as abandoned: that Limen made the
+ * folder first and wrote the holder file after it, so a fresh folder may still get its owner.
  */
 const UNOWNED_MS = 5_000;
 /** Reads of the lock in one attempt: a lock can go between two reads, or be taken over in one, before it is taken. */
 const ROUNDS = 3;
-/** The largest pid kill(2) takes; a larger number in an owner file is damaged data. */
+/** The largest pid kill(2) takes; a larger number in a holder file is damaged data. */
 const MAX_PID = 2_147_483_647;
 /**
  * A start time in clock ticks: at most 20 digits, the width of the largest 64-bit count, so a lock file cannot put text
@@ -88,7 +88,7 @@ type Held = { readonly path: string; readonly token: string };
 
 /**
  * What a lock's path holds: a record of this module, a pid of an older Limen (in a file, or in the `owner` file of a
- * folder), or neither (an older Limen's folder without its owner file, or an empty file). `identity` tells this exact
+ * folder), or neither (an older Limen's folder without its holder file, or an empty file). `identity` tells this exact
  * lock from any later one at the same path.
  */
 type Owned =
@@ -202,7 +202,7 @@ export type LockHolder =
 
 /**
  * What holds the lock of `guarded` now, read without taking it, writing nothing: an abandoned lock is the one the next
- * `withLock` takes over. The pid is undefined for an older Limen's folder without its owner file.
+ * `withLock` takes over. The pid is undefined for an older Limen's folder without its holder file.
  */
 export async function readHolder(guarded: Guarded): Promise<LockHolder> {
 	const owned = await readLock(lockPath(guarded));
@@ -409,7 +409,7 @@ async function abandoned(owned: Owned): Promise<boolean> {
 
 /**
  * What the lock `path` holds now, or undefined when nothing is there. The file is read through one handle, so its
- * status and its text belong to the same file; a folder is an older Limen's lock, whose owner file is read inside it.
+ * status and its text belong to the same file; a folder is an older Limen's lock, whose holder file is read inside it.
  */
 async function readLock(path: string): Promise<Owned | undefined> {
 	let handle: FileHandle;
@@ -445,7 +445,10 @@ async function readLock(path: string): Promise<Owned | undefined> {
 	}
 }
 
-/** The text of an older Limen's owner file in the lock folder: "" while it is missing, undefined once the folder went. */
+/**
+ * The text of an older Limen's holder file, `owner`, in the lock folder: "" while it is missing, undefined once the
+ * folder went.
+ */
 async function ownerText(folder: string): Promise<string | undefined> {
 	try {
 		return await readFile(join(folder, "owner"), "utf8");

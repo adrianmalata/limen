@@ -126,3 +126,18 @@ taste):
    bounded message (z. 6).
 3. The lock's word changes, not the owner files', because §2 fixes "owner files" and the lock's record is an older
    Limen's form read only in a migration path.
+4. Settled by the session under D-183 (D-186's test: technical, priority 1; 2026-12-01, by day, `limen-rebuild-63`), on
+   the implementer's open point 1: every folder on the way to a root owner path or an owner folder is an owner path
+   when it is the whole path, so `.agents` and `spec` are, as the implementer's Deviation 1 makes `.agents/limen` and
+   `.claude` themselves owner paths. A diff path equal to a folder's name is a file, a link or a submodule at that
+   name, so the rule refuses only a branch that puts another tree under `.agents/limen/` or `spec/vision.md` (a link
+   `.agents` or `spec` in a project that has removed those files), never a change of `spec/` itself. The predicate
+   derives these names from its lists, not a third list, and `test/project/owner-files.test.ts` checks `.agents` and
+   `spec` as owner paths and `spec/other.md` and `.agentsx` as not. Rejected: leaving the gap to the open points,
+   since a job could then redirect the owner files it may not change (z. 16).
+5. Review round 1 (2026-12-01, `review.md` → Round 1, finding 1, blocking): fix F1. The `OWNER_FILES` refusal names
+   each path through `shownField` (`src/boundary.ts`), as every other message that names a path a job chose does
+   (`src/job/read-only.ts`, `src/runtime/pruning.ts`), so a path holding a newline or another control character cannot
+   add a line to what the coordinator reads (z. 16). A test in `test/cli/land-refusals.test.ts` lands a branch that
+   adds an owner file whose path holds a newline and checks the refusal's text keeps it on one line, escaped; it fails
+   before the fix.

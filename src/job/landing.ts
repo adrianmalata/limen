@@ -1,13 +1,15 @@
 // The land of a done job (A-021, T-26 (2)): an operation of the runner (T-38) whose apply takes three steps, each
-// recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch after the ticket
-// check, the test-line cap and the refusals of its ticket close, with the `landed` marker (A-002); `closed`, the close
-// of the job's active tickets that `limen ticket done` makes, under the same lock (R-037); and `cleaned`, the delete of
-// the branch it merged with its worktree, and the close of the job's Herdr tabs. A land run again goes on from the first
-// step its record does not hold and never merges twice. The module also writes the `landed` marker that `limen ticket
-// done` writes on the finished jobs of the tickets it closed. Its text goes to `out`.
+// recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch after the refusal
+// of owner files (R-054), the ticket check, the test-line cap and the refusals of its ticket close, with the `landed`
+// marker (A-002); `closed`, the close of the job's active tickets that `limen ticket done` makes, under the same lock
+// (R-037); and `cleaned`, the delete of the branch it merged with its worktree, and the close of the job's Herdr tabs.
+// A land run again goes on from the first step its record does not hold and never merges twice. The module also writes
+// the `landed` marker that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to
+// `out`.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { shownField } from "../boundary.ts";
 import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
@@ -24,6 +26,7 @@ import {
 	gitText,
 	headCommit,
 	headHistory,
+	holdsCommit,
 	isAncestor,
 	isGitRepository,
 	limenRoot,
@@ -39,13 +42,14 @@ import {
 	closeOperation,
 	closingCodes,
 	isClosingSubject,
-	landClosingCommits,
+	landClosingCommitOf,
 	landReason,
 	planTicketClose,
 	stayedLine,
 	type TicketClose,
 	type TicketsClosed,
 } from "../project/lanes.ts";
+import { isOwnerPath } from "../project/owner-files.ts";
 import { landTicketCheck } from "../project/ticket-check.ts";
 import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
@@ -206,8 +210,9 @@ type LandingJob = Pick<LandPlan, "id" | "jobDir" | "label" | "root" | "repositor
 /**
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file the
- * merge changes, the strict ticket check, the test-line cap, and, unless `--keep-open`, the close's own refusals. A
- * refusal that a run again mends once the checkout is changed names the land's own call as `next`.
+ * merge changes, no owner file the merge changes, the strict ticket check, the test-line cap, and, unless
+ * `--keep-open`, the close's own refusals. A refusal that a run again mends once the checkout is changed names the
+ * land's own call as `next`.
  */
 async function mergeChecks(
 	view: StateView,
@@ -225,6 +230,7 @@ async function mergeChecks(
 	await view.hold(`the staged files of ${repository} and the uncommitted files the merge changes`, () =>
 		checkCheckoutBeside(repository, target, { id, branch, base }, request.again),
 	);
+	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch));
 	const dirty = dirtyPaths(repository).paths;
 	if (dirty.length) {
 		out.line(
@@ -263,12 +269,13 @@ async function mergeStep(plan: LandPlan, out: CommandText): Promise<Landed> {
 
 /**
  * Step `closed`: the job's closing commit in the history of the project's HEAD after its merge (`landsOwnClose`, the
- * migration's rule, T-25) is recorded as it is, after the checkout is brought to it when a stop past the branch's move left it
- * behind (D-096 (3) (f)); a record an older close marked counts its own `landed` commit when that is a closing commit
- * (D-096 (3) (g)). Otherwise R-037's close of the job's active tickets runs, and its commit is recorded, or none when
- * nothing closed or `--keep-open` keeps them. A refusal of the close's own validate here is a state that changed since
- * the land's checks (STATE_CHANGED, exit 3); any other failure keeps its class, and says whether the closing commit is
- * on the branch, which a run again records (R-037, review round 1, note 6).
+ * reading of closing commits the migration shares, narrowed to a commit after the merge, T-25) is recorded as it is,
+ * after the checkout is brought to it when a stop past the branch's move left it behind (D-096 (3) (f)); a record an
+ * older close marked counts its own `landed` commit when that is a closing commit (D-096 (3) (g)). Otherwise R-037's
+ * close of the job's active tickets runs, and its commit is recorded, or none when nothing closed or `--keep-open`
+ * keeps them. A refusal of the close's own validate here is a state that changed since the land's checks
+ * (STATE_CHANGED, exit 3); any other failure keeps its class, and says whether the closing commit is on the branch,
+ * which a run again records (R-037, review round 1, note 6).
  */
 async function closeStep(plan: LandPlan, merged: Landed, again: string, out: CommandText): Promise<void> {
 	const { id, root, jobDir } = plan;
@@ -325,16 +332,19 @@ type Closing = { readonly sha: string; readonly subject: string };
  * The closing commit the land of the job made in the history of the project's HEAD, `Close <codes>: landed by <id>`:
  * one that is a strict descendant of the merged commit `merged`, since land commits its close after its merge, while
  * every commit of the job is the merged commit or one of its ancestors, so a job's own commit with that subject is no
- * close (z. 15, T-01; R-103, review round 2, G1). Undefined when there is none, also in a root that is no Git
- * repository.
+ * close (z. 15, T-01; R-103, review round 2, G1); the test runs for the job's own closing commits only. Undefined when
+ * there is none, also in a root that is no Git repository, and when Git no longer holds the merged commit, as after a
+ * rewrite of the target and a prune: no commit then shows that it comes after the merge, so the close runs again and
+ * closes or refuses as it would, where the test would fail on the missing commit at every run again (R-103, open
+ * point 6).
  */
 function landsOwnClose(plan: LandPlan, merged: Landed): string | undefined {
-	if (!isGitRepository(plan.root)) {
+	if (!(isGitRepository(plan.root) && holdsCommit(plan.root, merged.sha))) {
 		return undefined;
 	}
 	const after = (commit: { readonly sha: string }) =>
 		commit.sha !== merged.sha && isAncestor(plan.root, merged.sha, commit.sha);
-	return landClosingCommits(plan.root, after).get(plan.id)?.sha;
+	return landClosingCommitOf(plan.root, plan.id, after)?.sha;
 }
 
 /**
@@ -592,6 +602,30 @@ function checkCheckoutBeside(
 		);
 	}
 	return undefined;
+}
+/** How many owner files a refusal names before it counts the rest, so its message stays bounded (R-054, z. 6). */
+const NAMED_OWNER_FILES = 20;
+
+/**
+ * Refuses the merge of `branch` while it changes an owner file (gate 2 §2, A-011 (b), A-095): any path of the merge
+ * (`mergePaths`, without renames, so a rename lists the owner file it takes away), relative to the job's repository,
+ * whatever else the branch changes. Owner files change only through the owner channel, so no command of the
+ * coordinator mends the refusal and `next` is null, as `MODULE_OFF`'s (D-122 (1)), until R-068's request. The job
+ * chose the paths, so each is named escaped (`shownField`): one with a newline cannot add a line to what the
+ * coordinator reads (z. 16; R-054, Decision 5).
+ */
+function checkOwnerFiles(repository: string, branch: string): undefined {
+	const owned = [...mergePaths(repository, branch)].filter(isOwnerPath);
+	if (owned.length === 0) {
+		return undefined;
+	}
+	const rest = owned.length - NAMED_OWNER_FILES;
+	const shown = owned.slice(0, NAMED_OWNER_FILES).map(shownField).join(", ");
+	const named = `${shown}${rest > 0 ? ` and ${rest} more` : ""}`;
+	throw refused(
+		"OWNER_FILES",
+		`land refused: ${branch} changes ${owned.length} owner file${owned.length === 1 ? "" : "s"}, which change only through the owner channel: ${named}; the branch lands once it changes none of them`,
+	);
 }
 /** The strict ticket check and the test/ line cap; either one refuses the land, with its own call as `next`. */
 async function checkLandGates(

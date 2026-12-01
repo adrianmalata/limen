@@ -1,10 +1,11 @@
 // `limen land`'s refusals before its merge, each a code of its own that leaves the project's snapshot as it was
-// (T-38 (1), (4), R-103); a merge git stops, which is git's failure; and the lands that pass by fast-forward and by
-// merge beside another session's uncommitted file.
+// (T-38 (1), (4), R-103); a merge git stops, which is git's failure; and the lands that pass by fast-forward, by
+// merge beside another session's uncommitted file, and of a branch that changes files that are no owner files.
 import assert from "node:assert/strict";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	git,
@@ -62,6 +63,33 @@ async function handJob(p: Plant, id: string, fields: Parameters<typeof writeReco
 }
 
 const HAND = "2026-11-25-hand-1a2b3c4d";
+
+/**
+ * A done job's record written by hand, as `handJob` writes it, whose branch `limen/<id>` holds one commit on the
+ * plant's main: `change` runs in a worktree of the branch, which is removed after the commit, so the checkout, the
+ * worktree list and the job's record are all a snapshot holds of it.
+ */
+async function branchJob(p: Plant, id: string, change: (worktree: string) => Promise<void>): Promise<string> {
+	const branch = `limen/${id}`;
+	const worktree = join(p.parent, `branch-${id}`);
+	git(p.root, "worktree", "add", "-q", "-b", branch, worktree, "HEAD");
+	await change(worktree);
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-q", "-m", `the work of ${id}`);
+	git(p.root, "worktree", "remove", "--force", worktree);
+	return handJob(p, id, { branch });
+}
+
+/** Writes `files` into the worktree `worktree`, each with the folders it lies in. */
+async function writeFiles(worktree: string, files: Readonly<Record<string, string>>): Promise<void> {
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(dirname(join(worktree, path)), { recursive: true });
+		await writeFile(join(worktree, path), text);
+	}
+}
+
+/** The outcome of a land that the owner-file rule refuses (R-054, Decision 1): exit 1 with no command in `next`. */
+const OWNER_FILES = { class: "refused", code: "OWNER_FILES", next: null } as const;
 
 // A-012: a member of a group lands nothing; the lead owns the land (before R-103 an untyped refusal).
 test("LAND_IN_GROUP: land from a group member exits 1 before it resolves the job and leaves the snapshot identical", async (t) => {
@@ -203,6 +231,112 @@ test("TEST_LINE_CAP: land of a branch that adds test lines past the cap exits 1,
 	assert.deepEqual(
 		[run.status, readOutcome(run), after, /\b9\b[^\n]*\b5\b[^\n]*\b1\b/.test(outputText(run))],
 		[1, { class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` }, before, true],
+		run.stderr,
+	);
+});
+
+// A-011 (b), A-095, z. 16: before R-054 land merged a branch that raised the project's limits, rewrote the rules every
+// later role reads or planted a Claude Code hook for later jobs.
+test("OWNER_FILES: land of a branch that changes CLAUDE.md, limits.json, .claude/settings.json or a nested CLAUDE.local.md beside other work exits 1, names that file and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const changes = [
+		["CLAUDE.md", "# rules a job wrote\n"],
+		[".agents/limen/limits.json", '{ "toolCalls": 100000 }\n'],
+		[".claude/settings.json", '{ "hooks": {} }\n'],
+		["src/CLAUDE.local.md", "# local rules a job wrote\n"],
+	] as const;
+	const seen: unknown[] = [];
+	for (const [index, [path, text]] of changes.entries()) {
+		const id = await branchJob(p, `2026-11-25-owner-0a0b0c0${index}`, (worktree) =>
+			writeFiles(worktree, { [path]: text, "src/work.ts": "export const work = 1;\n" }),
+		);
+		const { run, before, after } = refusedLand(p, [id]);
+		const words = outputText(run);
+		seen.push([
+			path,
+			run.status,
+			readOutcome(run),
+			isDeepStrictEqual(after, before),
+			words.includes(`: ${path};`),
+			words.includes("src/work.ts"),
+		]);
+	}
+	assert.deepEqual(
+		seen,
+		changes.map(([path]) => [path, 1, OWNER_FILES, true, true, false]),
+	);
+});
+
+// `mergePaths` reads the merge with --no-renames, so a rename lists the owner file it takes away.
+test("OWNER_FILES: land of a branch that renames spec/vision.md away exits 1, names spec/vision.md and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = await branchJob(p, "2026-11-25-owner-0a0b0c10", async (worktree) => {
+		git(worktree, "mv", "spec/vision.md", "spec/vision-old.md");
+	});
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, outputText(run).includes(": spec/vision.md;")],
+		[1, OWNER_FILES, before, true],
+		run.stderr,
+	);
+});
+
+// R-054, Decision 2 (z. 6): a branch that rewrote .agents/limen/ gives a bounded message.
+test("OWNER_FILES: the refusal of a branch that changes 25 owner files names the first 20 and counts the other 5", async (t) => {
+	const p = await fresh(t);
+	const files = Object.fromEntries(
+		Array.from({ length: 25 }, (_, n) => [`.agents/limen/cut-${String(n).padStart(2, "0")}.json`, "{}\n"]),
+	);
+	const id = await branchJob(p, "2026-11-25-owner-0a0b0c20", (worktree) => writeFiles(worktree, files));
+	const { run, before, after } = refusedLand(p, [id]);
+	const text = outputText(run);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			after,
+			text.includes("changes 25 owner files"),
+			text.includes(".agents/limen/cut-19.json and 5 more;"),
+			text.includes("cut-20"),
+		],
+		[1, OWNER_FILES, before, true, true, false],
+		run.stderr,
+	);
+});
+
+// R-054 review round 1, F1 (z. 16): the refusal joined the paths the job chose as they were, so a path that holds a
+// newline added a line of the job's own to what the coordinator reads.
+test("OWNER_FILES: the refusal names an owner path that holds a newline escaped, on the refusal's own line", async (t) => {
+	const p = await fresh(t);
+	const id = await branchJob(p, "2026-11-25-owner-0a0b0c40", (worktree) =>
+		writeFiles(worktree, { ".agents/limen/x\ninjected line.json": "{}\n" }),
+	);
+	const { run, before, after } = refusedLand(p, [id]);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			after,
+			lines.some((line) => line.startsWith("land refused:") && line.includes(".agents/limen/x\\ninjected line.json;")),
+			lines.some((line) => line.startsWith("injected line")),
+		],
+		[1, OWNER_FILES, before, true, false],
+		run.stderr,
+	);
+});
+
+// D-181 (5), gate 2 §2: the board joins the refusal only in R-066, and docs/ is no owner file.
+test("land of a branch that changes only spec/build.md and docs/, which are no owner files, merges it", async (t) => {
+	const p = await fresh(t);
+	const board = `${await readFile(join(p.root, "spec/build.md"), "utf8")}\nA line the job added.\n`;
+	const id = await branchJob(p, "2026-11-25-board-0a0b0c30", (worktree) =>
+		writeFiles(worktree, { "spec/build.md": board, "docs/guide.md": "# Guide\n" }),
+	);
+	const run = limen(p, ["land", id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, git(p.root, "show", "HEAD:docs/guide.md"), jobRecord(p, id)?.landed?.sha],
+		[0, null, "# Guide", git(p.root, "rev-parse", "HEAD")],
 		run.stderr,
 	);
 });

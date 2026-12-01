@@ -515,6 +515,18 @@ export function namesUnsavedCommit(nested: string, repository: string): boolean 
 	const answers = checked.stdout.split("\n").filter(Boolean);
 	return checked.status !== 0 || answers.length !== oids.length || answers.some((line) => line.endsWith(" missing"));
 }
+/**
+ * Whether the repository at `cwd` holds `sha` as a commit: no for one it lacks, as after a rewrite and a prune, and for
+ * another kind of object (`rev-parse` exits 1). Any other failure of git throws, so a repository git cannot read never
+ * reads as one that lacks the commit (T-01).
+ */
+export function holdsCommit(cwd: string, sha: string): boolean {
+	const result = git(cwd, ["rev-parse", "--verify", "--quiet", `${sha}^{commit}`]);
+	if (result.status === 0 || result.status === 1) {
+		return result.status === 0;
+	}
+	throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git rev-parse failed");
+}
 /** Whether the commit `ancestor` is `commit` itself or one of its ancestors (`git merge-base --is-ancestor`). */
 export function isAncestor(cwd: string, ancestor: string, commit: string): boolean {
 	const result = git(cwd, ["merge-base", "--is-ancestor", ancestor, commit]);

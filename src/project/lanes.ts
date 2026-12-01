@@ -169,26 +169,50 @@ export function closingCodes(subject: string): string {
 export type HistoryCommit = { readonly sha: string; readonly time: number };
 
 /**
- * The closing commit of each job whose land made one in the history of HEAD of the checkout at `root`
- * (`landedJobOf`): the oldest, the first close, for a job two name, among the commits `counts` takes (every one when
- * it is not given). None in a root that is no Git repository, where a close commits nothing. The one reading of the
- * migration's markers and of a land that goes on after its close (R-103, T-25).
+ * The closing commit of each job whose land made one in the history of HEAD of the checkout at `root`: the oldest, the
+ * first close, for a job two name. The migration's `landed` markers come from it (R-103, T-25).
  */
-export function landClosingCommits(
-	root: string,
-	counts: (commit: HistoryCommit) => boolean = () => true,
-): ReadonlyMap<string, HistoryCommit> {
+export function landClosingCommits(root: string): ReadonlyMap<string, HistoryCommit> {
 	const closing = new Map<string, HistoryCommit>();
-	if (!isGitRepository(root)) {
-		return closing;
-	}
-	for (const commit of headHistory(root)) {
-		const id = landedJobOf(commit.subject);
-		if (id !== undefined && counts(commit)) {
-			closing.set(id, { sha: commit.sha, time: commit.time });
-		}
+	for (const { id, commit } of landClosings(root)) {
+		closing.set(id, commit);
 	}
 	return closing;
+}
+
+/**
+ * The closing commit of the land of the job `job` in the history of HEAD of the checkout at `root`: the oldest of its
+ * own that `counts` takes, read by a land that goes on after its close (R-103, T-25). `counts` sees only that job's
+ * closing commits, so a test that costs a Git call runs once per close of the job, not once per land in the history
+ * (R-103, open point 5).
+ */
+export function landClosingCommitOf(
+	root: string,
+	job: string,
+	counts: (commit: HistoryCommit) => boolean,
+): HistoryCommit | undefined {
+	let found: HistoryCommit | undefined;
+	for (const { id, commit } of landClosings(root)) {
+		if (id === job && counts(commit)) {
+			found = commit;
+		}
+	}
+	return found;
+}
+
+/**
+ * Each closing commit of a land in the history of HEAD of the checkout at `root`, newest first, with the job its
+ * subject names (`landedJobOf`): the one reading of both functions above. None in a root that is no Git repository,
+ * where a close commits nothing.
+ */
+function landClosings(root: string): ReadonlyArray<{ readonly id: string; readonly commit: HistoryCommit }> {
+	if (!isGitRepository(root)) {
+		return [];
+	}
+	return headHistory(root).flatMap(({ sha, time, subject }) => {
+		const id = landedJobOf(subject);
+		return id === undefined ? [] : [{ id, commit: { sha, time } }];
+	});
 }
 
 /**
