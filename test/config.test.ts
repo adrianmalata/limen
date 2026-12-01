@@ -105,7 +105,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * marker of test mode, in which alone the knobs are read (R-087). LIMEN_SETUP, the mark of a spawn's start that owes its
  * setup, replaced LIMEN_SETUP_KEEP when the setup prune went (R-101, Decision 7). LIMEN_LEFTOVER_TABS_MS, the bound of
  * the seat sweep's daily close of leftover Herdr tabs (R-103, Decision 23). LIMEN_PREAMBLE, the file of the role's
- * preamble, went when the role's text moved into the job's context message (R-039).
+ * preamble, went when the role's text moved into the job's context message (R-039). LIMEN_JOB_AGENT_DIR and
+ * LIMEN_JOB_AGENT_UID, the tests' job agent folder and its owner in place of root's (R-048).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -140,6 +141,8 @@ const INVENTORY = {
 		"LIMEN_CGROUP",
 		"LIMEN_ALERTS_URL",
 		"LIMEN_LINGER_DIR",
+		"LIMEN_JOB_AGENT_DIR",
+		"LIMEN_JOB_AGENT_UID",
 		"LIMEN_TEST_MODE",
 	],
 	exception: [
@@ -334,8 +337,9 @@ test("ignoredSettings lists a removed name, an unknown LIMEN_ name and an except
 
 /**
  * A spawner's environment, a coordinator's shell (R-087 (e)): the names the list passes (the account, the locale, the
- * user bus, the Herdr pane), a token-shaped dummy, an agent socket, a git configuration and a Pi session of its own,
- * the exceptions, a knob and the tests' names, and a transport and a removed name of its own. Every value is a dummy.
+ * user bus, the Herdr pane), a token-shaped dummy, an agent socket, a git configuration, a temporary folder and a Pi
+ * session and agent folder of its own, the exceptions, a knob and the tests' names, and a transport and a removed name
+ * of its own. Every value is a dummy.
  */
 const SPAWNER: Readonly<Record<string, string>> = {
 	HOME: "/home/agents",
@@ -357,6 +361,7 @@ const SPAWNER: Readonly<Record<string, string>> = {
 	GIT_CONFIG_KEY_0: "credential.helper",
 	GIT_CONFIG_VALUE_0: "!gh auth git-credential",
 	PI_SESSION_ID: "coordinator",
+	PI_CODING_AGENT_DIR: "/home/agents/.pi/agent",
 	LIMEN_COORDINATOR: "1",
 	LIMEN_GITHUB_KEY_FILE: "/keys/app.pem",
 	LIMEN_PACKAGE: "/opt/limen",
@@ -368,7 +373,7 @@ const SPAWNER: Readonly<Record<string, string>> = {
 	LIMEN_PREPARE: "pnpm install",
 };
 /** The spawner's names that the list passes in and out of test mode. */
-const ALWAYS = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_TIME", "TZ", "TMPDIR"] as const;
+const ALWAYS = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_TIME", "TZ"] as const;
 const USER_BUS = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
 const CROSSING = ["LIMEN_PACKAGE", "LIMEN_WORKER_MODEL"] as const;
 /** The spawner's names that the list passes only in test mode: a knob, and the tests' Node and git names. */
@@ -381,7 +386,11 @@ const PASSED = {
 	LIMEN_JOB_ID: "job-a",
 	LIMEN_CONTEXT_ROOT: "/project",
 } as const;
-/** What Limen sets in every job's environment (R-087 (a)), for the job folder `jobDir`. */
+/** The job agent folder these tests give a job, which the platform adapter names (src/platform/job-agent-folder.ts). */
+const AGENT_FOLDER = "/engine/pi-agent";
+/** What a job on a route that does not run the bridge isolated gets from its engine's side (R-048). */
+const UNISOLATED = { agentFolder: AGENT_FOLDER, bridgeIsolated: false } as const;
+/** What Limen sets in every job's environment (R-087 (a), R-048), for the job folder `jobDir`. */
 const limenSets = (jobDir: string) => ({
 	DISABLE_UPDATES: "1",
 	GIT_CONFIG_COUNT: "1",
@@ -390,6 +399,8 @@ const limenSets = (jobDir: string) => ({
 	GIT_TERMINAL_PROMPT: "0",
 	GIT_ASKPASS: "",
 	GH_CONFIG_DIR: `${jobDir}/gh-config`,
+	TMPDIR: `${jobDir}/tmp`,
+	PI_CODING_AGENT_DIR: AGENT_FOLDER,
 });
 /** The spawner's values of `names`. */
 const spawners = (names: readonly string[]): Record<string, string> =>
@@ -397,7 +408,7 @@ const spawners = (names: readonly string[]): Record<string, string> =>
 
 // A-004 (T1): a job's environment is built from the allow-list alone, never from a copy of the spawner's.
 test("A-004: outside test mode a job's wrapper gets only the list's names of its spawner, Limen's values and what the spawn passes, and the rest is named as dropped", () => {
-	assert.deepEqual(wrapperEnvironment(PASSED, SPAWNER), {
+	assert.deepEqual(wrapperEnvironment(PASSED, UNISOLATED, SPAWNER), {
 		environment: {
 			...spawners([...ALWAYS, ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID", ...CROSSING]),
 			...limenSets("/jobs/a"),
@@ -420,7 +431,7 @@ test("A-004: outside test mode a job's wrapper gets only the list's names of its
 });
 
 test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the marker and the tests' Node and git names too", () => {
-	assert.deepEqual(wrapperEnvironment(PASSED, { ...SPAWNER, LIMEN_TEST_MODE: "1" }), {
+	assert.deepEqual(wrapperEnvironment(PASSED, UNISOLATED, { ...SPAWNER, LIMEN_TEST_MODE: "1" }), {
 		environment: {
 			...spawners([...ALWAYS, ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID", ...CROSSING, ...TESTS_ONLY]),
 			LIMEN_TEST_MODE: "1",
@@ -443,7 +454,10 @@ test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the mark
 test("A-004: a job's engine gets the wrapper's names without the wrapper's transport and Herdr names, in and out of test mode", () => {
 	const engine = (spawner: Readonly<Record<string, string>>) =>
 		Object.keys(
-			engineEnvironment(wrapperEnvironment(PASSED, spawner).environment, { LIMEN_JOB: "1", LIMEN_JOB_ID: "job-a" }),
+			engineEnvironment(wrapperEnvironment(PASSED, UNISOLATED, spawner).environment, {
+				LIMEN_JOB: "1",
+				LIMEN_JOB_ID: "job-a",
+			}),
 		).sort();
 	const names = [
 		...ALWAYS,
@@ -462,22 +476,47 @@ test("A-004: a job's engine gets the wrapper's names without the wrapper's trans
 
 // R-087 (a), Decision 11: a job's own spawn goes through the list again.
 test("A-004: the list applied to an engine's environment, a nested spawn, keeps the account, the user bus and the crossing exceptions and drops the parent's transport", () => {
-	const parent = engineEnvironment(wrapperEnvironment(PASSED, SPAWNER).environment, {
+	const parent = engineEnvironment(wrapperEnvironment(PASSED, UNISOLATED, SPAWNER).environment, {
 		LIMEN_JOB: "1",
 		LIMEN_JOB_ID: "job-a",
 	});
 	const nested = { LIMEN_JOB_DIR: "/jobs/b", LIMEN_JOB_ID: "job-b", LIMEN_CONTEXT_ROOT: "/project" } as const;
-	assert.deepEqual(wrapperEnvironment(nested, parent), {
+	assert.deepEqual(wrapperEnvironment(nested, UNISOLATED, parent), {
 		environment: { ...spawners([...ALWAYS, ...USER_BUS, ...CROSSING]), ...limenSets("/jobs/b"), ...nested },
 		dropped: ["LIMEN_JOB"],
 	});
 });
 
 test("A-004: a spawner with no name of its own gives a job Limen's values and what the spawn passes, and drops nothing", () => {
-	assert.deepEqual(wrapperEnvironment({ LIMEN_JOB_DIR: "/jobs/c" }, {}), {
+	assert.deepEqual(wrapperEnvironment({ LIMEN_JOB_DIR: "/jobs/c" }, UNISOLATED, {}), {
 		environment: { ...limenSets("/jobs/c"), LIMEN_JOB_DIR: "/jobs/c" },
 		dropped: [],
 	});
+});
+
+// E-4: jiti's transpile cache of the `-e` extensions sits in the OS temporary folder, which every process of the
+// account shares; D-166: in isolated mode the bridge takes the Claude Code path only from Pi's agent directory.
+test("E-4: a job's environment holds its own folder's tmp as TMPDIR and the job agent folder as PI_CODING_AGENT_DIR, never its spawner's", () => {
+	const { environment } = wrapperEnvironment(PASSED, UNISOLATED, SPAWNER);
+	assert.deepEqual(
+		[
+			environment.TMPDIR,
+			environment.PI_CODING_AGENT_DIR,
+			Object.keys(environment).filter((name) => name.startsWith("PI_")),
+		],
+		["/jobs/a/tmp", AGENT_FOLDER, ["PI_CODING_AGENT_DIR"]],
+	);
+});
+
+// E-15: the switch reaches the bridge through the job's environment; the same value decides whether the job's context
+// message carries the project's AGENTS.md (src/runtime/roles.ts), so the file never reaches the model twice or not at
+// all.
+test("D-005: a job's environment holds CLAUDE_BRIDGE_ISOLATED=1 exactly when its route runs the bridge isolated, whatever its spawner holds", () => {
+	const spawner = { ...SPAWNER, CLAUDE_BRIDGE_ISOLATED: "1" };
+	const isolated = (bridgeIsolated: boolean) =>
+		wrapperEnvironment(PASSED, { agentFolder: AGENT_FOLDER, bridgeIsolated }, spawner).environment
+			.CLAUDE_BRIDGE_ISOLATED;
+	assert.deepEqual([isolated(true), isolated(false)], ["1", undefined]);
 });
 
 test("engineEnvironment drops every wrapper transport name and every Herdr name of its base, and keeps the rest", () => {

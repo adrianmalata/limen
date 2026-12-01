@@ -3,9 +3,11 @@
    opcjonalnie z plikami prawdziwego projektu, kopiowanymi tylko do odczytu) i bierze listę ról z szablonów refa (bez
    podręcznika, także `templates/manual.md` od R-040, i bez rejestrów z `templates/registers/`). Dla refa
    z `src/runtime/context-message.ts` (od R-039) mierzy wiadomość kontekstową każdej roli z tego modułu, z preambułą
-   z `resolvePreamble` refa (od R-110 w `src/runtime/roles.ts`, wcześniej w `src/job/spawning.ts`) i bez izolacji
-   bridge'a, jak pliki wzorcowe testu, oraz cue z pierwszego handlera `before_agent_start` hooka `communication` (od
-   R-110 po nim idą powiadomienie o zmianach i skrót tablicy, których M-01 nie liczy); dla starszego refa, jak dotąd,
+   z `resolvePreamble` refa (od R-110 w `src/runtime/roles.ts`, wcześniej w `src/job/spawning.ts`) i z izolacją
+   bridge'a, jaką `runsBridgeIsolated` refa daje trasie jobów seata (`pi-claude`; od R-048 włączoną, więc z `--project`
+   wiadomość ma `AGENTS.md` projektu; ref bez tej funkcji: bez izolacji), oraz cue z pierwszego handlera
+   `before_agent_start` hooka `communication` (od R-110 po nim idą powiadomienie o zmianach i skrót tablicy, których
+   M-01 nie liczy); dla starszego refa, jak dotąd,
    prompt systemowy, cue i dodatki raz na sesję z hooków z atrapą API silnika; teksty notatki zadania (sprawdzenie
    przed `finish`, dopisek do steera) tylko dla refa z `src/job/task-note.ts`, czyli sprzed R-042. Fikstura działa
    w trybie testowym (`LIMEN_TEST_MODE=1`). Stan: działa; test w tools/test-context-size.mjs. */
@@ -25,6 +27,11 @@ const NOT_ROLES = new Set(["agents", "manual", "capability", "communication", "s
 const CONTEXT_MODULE = "src/runtime/context-message.ts";
 // The modules that export `resolvePreamble`, the newest first: from R-110 on the role table's, before it spawn's.
 const PREAMBLE_MODULES = ["src/runtime/roles.ts", "src/job/spawning.ts"];
+// The module that decides a route's bridge isolation (`engineRoute`, and `runsBridgeIsolated` from R-040 on).
+const ENGINE_MODULE = "src/runtime/engine.ts";
+// The route of the seat's jobs, all on the Claude bridge (R-048 Decision 3), whose isolation a job's message is
+// built with.
+const JOB_ROUTE = { provider: "pi-claude", model: "claude-opus-5-5" };
 // The task note's module, up to R-042, which cut it; a later ref has none.
 const NOTE_MODULE = "src/job/task-note.ts";
 const JOB_ID = "2026-01-01-size-probe-00000000";
@@ -200,17 +207,35 @@ async function preambleResolver(pkg) {
 }
 
 /**
+ * Whether the ref runs the bridge of `JOB_ROUTE` isolated, by its own `runsBridgeIsolated`, as its spawn builds a job's
+ * message (`jobAudience`): from R-048 on it does, so a project's AGENTS.md is a part of every job's message; a ref
+ * without the function (before R-040) builds no such part.
+ */
+async function jobRouteIsolated(pkg) {
+	if (!existsSync(join(pkg, ENGINE_MODULE))) {
+		return false;
+	}
+	const { engineRoute, runsBridgeIsolated } = await import(pathToFileURL(join(pkg, ENGINE_MODULE)).href);
+	if (typeof engineRoute !== "function" || typeof runsBridgeIsolated !== "function") {
+		return false;
+	}
+	return runsBridgeIsolated(engineRoute(JOB_ROUTE.provider, JOB_ROUTE.model));
+}
+
+/**
  * The context message of the coordinator and of each role, from the ref's own module, each job role's preamble chosen
- * as its spawn chooses it (`resolvePreamble`). A job's bridge runs isolated in none of them, as in the reference files
- * of test/runtime/context-message.test.ts; a ref before R-040 has no such field and ignores it.
+ * as its spawn chooses it (`resolvePreamble`) and its bridge's isolation as the seat's job route gives it
+ * (`jobRouteIsolated`); the fixture without `--project` has no AGENTS.md, so each message stays its reference file of
+ * test/runtime/context-message.test.ts. A ref before R-040 has no such field and ignores it.
  */
 async function contextMessages(pkg, root, roles) {
 	const { contextMessage } = await import(pathToFileURL(join(pkg, CONTEXT_MODULE)).href);
 	const resolvePreamble = await preambleResolver(pkg);
+	const bridgeIsolated = await jobRouteIsolated(pkg);
 	const messages = { coordinator: contextMessage(root, { session: "coordinator" }) };
 	for (const role of roles) {
 		const preamble = resolvePreamble(root, role);
-		messages[`job ${role}`] = contextMessage(root, { session: "job", role, preamble, bridgeIsolated: false });
+		messages[`job ${role}`] = contextMessage(root, { session: "job", role, preamble, bridgeIsolated });
 	}
 	return messages;
 }

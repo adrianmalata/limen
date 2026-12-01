@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { argvFor, ENGINES } from "../../src/runtime/engine.ts";
+import { argvFor, ENGINES, engineRoute, runsBridgeIsolated } from "../../src/runtime/engine.ts";
 import { JOB_ROLES } from "../../src/runtime/roles.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -38,4 +38,29 @@ test("a skill entry gives --skill with its absolute path below the package root"
 // E-5: with zero Pi tools the bridge gives Claude Code its own Bash, Read and Write back.
 test("E-5: an empty tool list throws before any argv is built", () => {
 	assert.throws(() => argvFor(ENGINES.pi, { ...SLOTS, tools: [], skills: [] }), /no tool/);
+});
+
+// E-3: --approve trusts the worktree's .pi/ files, which can install packages and name the Claude Code executable, and
+// Pi has no --auto-approve; E-4: --no-extensions does not stop the installs of a settings file's packages, --offline
+// does.
+test("E-3: a job's argv holds --offline and neither --approve nor --auto-approve", () => {
+	const argv = argvFor(ENGINES.pi, { ...SLOTS, tools: ["read", "finish"], skills: [] });
+	assert.deepEqual(
+		["--offline", "--approve", "--auto-approve"].map((flag) => argv.includes(flag)),
+		[true, false, false],
+	);
+});
+
+// E-15: an isolated bridge forwards no AGENTS* file and takes the Claude Code path only from Pi's agent directory.
+test("D-005: a route runs the bridge isolated exactly when it is bridged, by its provider or by its model id", () => {
+	const routes = [
+		engineRoute("pi-claude", "claude-opus-5-5"),
+		engineRoute(undefined, "pi-claude/claude-opus-5-5"),
+		engineRoute("openai-codex", "gpt-6-astra"),
+		engineRoute("p", "m"),
+	];
+	assert.deepEqual(
+		routes.map((route) => runsBridgeIsolated(route)),
+		[true, true, false, false],
+	);
 });

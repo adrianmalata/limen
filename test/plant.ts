@@ -1,14 +1,14 @@
 // The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init`, an environment built
 // from an allow-list in test mode, the scripted fake engine (test/fake-engine.mjs) as `pi`, the tests' systemd-run,
-// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a fetch sink that records every
-// request a Limen process makes, a seat with its start queue for the queue's tests (`queueSeat`), and this process's
-// identity as a job's live owner (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
-// process's exit, which raises no file event, is read again on a short interval (`waitJob`, and cleanup's listing of
-// the plant's processes).
+// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a job agent folder of the test's
+// account in place of root's, a fetch sink that records every request a Limen process makes, a seat with its start
+// queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner (`own`). Scenarios
+// wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event, is read
+// again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readFileSync, watch } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { TestContext } from "node:test";
@@ -386,6 +386,46 @@ export async function switchModules(root: string, modules: readonly Module[]): P
 }
 
 /**
+ * A job agent folder below `parent` as the seat script makes root's (D-166): a folder that only its owner writes,
+ * holding the bridge's settings file, which only its owner writes too, as a spawn requires
+ * (src/platform/job-agent-folder.ts). `mode` and `settings`, the settings file's mode or null for no file, make an
+ * unsafe one for a refusal's test; the owner is always the test's account.
+ */
+export async function agentFolder(
+	parent: string,
+	name: string,
+	mode = 0o755,
+	settings: number | null = 0o644,
+): Promise<string> {
+	const folder = join(parent, name);
+	await mkdir(folder);
+	// The modes of mkdir and writeFile pass through the process's umask, so each mode is set after them.
+	await chmod(folder, mode);
+	if (settings !== null) {
+		const file = join(folder, "claude-bridge.json");
+		await writeFile(file, "{}\n");
+		await chmod(file, settings);
+	}
+	return folder;
+}
+
+/** The route flags of a job on the Claude bridge, which a plant with `installBridge` spawns and continues. */
+export const BRIDGED = ["--provider", "pi-claude", "--model", "claude-opus-5-5"] as const;
+
+/**
+ * Puts the tests' bridge where Pi installs its bridge package in the plant's home, so spawn finds it for a `pi-claude`
+ * route and the job's engine loads it (`bridgePath`, src/runtime/engine.ts): a link to a module whose extension adds
+ * nothing, since the fake engine serves every route itself and imports each `--extension` as a module.
+ */
+export async function installBridge(plant: Plant): Promise<void> {
+	const module = join(plant.parent, "fake-bridge.mjs");
+	await writeFile(module, "export default function bridge() {}\n");
+	const modules = join(plant.parent, "home", ".pi", "agent", "npm", "node_modules");
+	await mkdir(modules, { recursive: true });
+	await symlink(module, join(modules, "pi-claude-bridge"));
+}
+
+/**
  * A fresh plant. `root` is the real path: macOS tmpdir is a /var symlink and Git reports /private/var. Every module is
  * off, as `limen init` leaves a project; a test that runs a module's command or role switches it on with `modules`,
  * in the limits file of the plant's first commit.
@@ -406,6 +446,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	await symlink(FAKE_ENGINE, join(bin, "pi"));
 	await writeSystemd(bin);
 	await writeFile(join(parent, "sink.mjs"), sinkSource(parent));
+	const agent = await agentFolder(parent, "pi-agent");
 	const nodeFolder = dirname(process.execPath);
 	const env = {
 		PATH: [bin, nodeFolder, ...(await runnerGit(parent, nodeFolder)), "/usr/bin", "/bin", "/usr/sbin", "/sbin"].join(
@@ -430,6 +471,9 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		// The plant's own processes run in a login session of the account, beside its user manager, whose units the
 		// tests' systemd keeps under `cgroups` (`fakeCgroup`); a job's scope replaces it for the job's processes.
 		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
+		// The job agent folder of the test's account, which the tests cannot give to root, and that owner in root's place.
+		LIMEN_JOB_AGENT_DIR: agent,
+		LIMEN_JOB_AGENT_UID: String(process.getuid?.() ?? 0),
 		NODE_NO_WARNINGS: "1",
 		NODE_OPTIONS: `--import=${join(parent, "sink.mjs")}`,
 	};

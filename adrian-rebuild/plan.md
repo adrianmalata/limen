@@ -267,7 +267,10 @@ D-173: przekazanie do `limen-rebuild-58`, która pisze `ticket.md` R-059 i R-056
 (R-059 po R-057); szkic hooka formy pytania D-163 w `evidence/decision-form/`.
 `limen-rebuild-58`: D-174 dzieli R-059 na R-059 (poller zużycia i wznowienie po limicie), R-125 (status line) i R-126
 (setup dzwonka w TypeScript i luka units/tag w deploy); D-175: ruch konta agentów przez własne proxy
-`seat/egress-proxy.ts` (R-056); R-059 i R-056 gotowe na noc (R-056 po R-059). -->
+`seat/egress-proxy.ts` (R-056); R-059 i R-056 gotowe na noc (R-056 po R-059).
+Noc 1.12 (od 2:18): R-048 zrobiony (joby z bridge'em izolowanym, `--offline`, własnym `TMPDIR` i folderem agenta
+roota, sprawdzanym razem z `claude-bridge.json`; recenzja PASS w dwóch rundach z poprawkami F1–F3, drugi ticket
+pomiaru D-169). -->
 
 
 
@@ -2501,7 +2504,7 @@ Columns:
 | R-118 | The `main` watcher keeps a refused `deleted` or `unwatched` send until it is sent | 5 | A-006, D-110, D-146 | — | S | delegated | night | — | — | — | done |
 | R-119 | The daily prune moves a recorded worktree whose status Git cannot read | 5 | A-093, D-139, D-146 | — | S | delegated | night | — | — | — | done |
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
-| R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | ready |
+| R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Agents run only root-owned code; Pi, bridge and Claude Code versions are declared | 5 | A-025, T-32, T-36, D-017 | R-017, R-020, R-048 | L | delegated | night | yes | pi | 5.3, 5.5, 5.6, 5.10, 5.20 | planned |
 | R-050 | The registered coordinator and its start script | 5 | A-033, A-061, A-029, §2, D-017 | R-026, R-033, R-034, R-049 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.11, 5.20 | planned |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16 | R-039, R-050 | M | delegated | night | — | pi | 5.12 | planned |
@@ -2881,6 +2884,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   the checkout goes back but the new units stay loaded.
 - R-049 (D-107; R-034 `outcome.md` → Open point 5 and `ticket.md` → Decision 2): the sweep unit's `PATH` is the
   installing process's own; a declared `PATH` is R-049's (T-12).
+- R-049 (R-048 `review.md` → Round 1, note 2): R-048's check of the job agent folder reads the folder and its
+  `claude-bridge.json`, not the folders above it, so a writable `/opt/limen-engine` would let the agents' account swap
+  the folder; R-049, which makes that tree, makes its folders root's and writable by no one else and checks them.
 - R-051 (D-107; R-034 `outcome.md` → Open point 7): an owed completion wake released after the quota resume names a
   resume time already past; the wake's header from records names the resume that ran.
 - R-073 (D-107; R-035 `outcome.md` → Open point 4): `limen seat queue` shows no thresholds and `limen show` no
@@ -8223,3 +8229,17 @@ stopped claude 1532021 (claude --remote-control Limen rebuild 57 …)` and exite
   AC-9's `git grep` finds 1 line at `HEAD`, as expected. Steps 5.16 and 5.18 name the seat's commands.
 - The night's queue by protocol step 1 (lowest `ready` ID whose dependencies are `done`): R-048, R-057, R-059, then
   R-056 (after R-048 and R-059).
+
+Night run of 2026-12-01 (until 08:30; `night.mjs` run 1 started at 02:18:27, from `6f1dd7d`, the tree clean):
+- A permission refusal, no ticket's: the main session's read-only `grep … | awk …` over this file was refused (`awk`
+  is not on `## Commands`); it read the lines with the Read tool instead, writing nothing.
+- R-048 `active` at `6f1dd7d` (protocol step 2): `git diff --stat 26e5998 HEAD` over its cited files is empty, so its
+  facts' places hold; AC-9's `git grep` finds 3 lines at `HEAD`, as expected.
+- R-048 `done` (delegated): no `BLOCKED`; `compare --git` exit 0 after each implementer run; the main session's gates
+  exit 0, 1670/1670 (368.6 s) and, after F1–F3, 1671/1671 (370.5 s), `fails-before.mjs` exit 0 after each (16, then 17
+  tests fail at `HEAD`). Review at effort `high` (D-169, ticket 2 of 5, the first M): round 1 PASS with seven notes:
+  notes 1, 3 and 6 → F1–F3 (`ticket.md` → Decision 4: `claude-bridge.json`'s own owner and mode, a `group start`
+  refusal test, two comment lines over 120 columns), made by a fresh implementer (D-026); note 2 (the folders above the
+  job agent folder) joins R-049's notes in `## Tickets`; the rest kept with reasons. Round 2 PASS with six notes, no
+  change. Reviewer cost: round 1 39 tool calls, 229 s, 103,359 tokens; round 2 35, 167 s, 111,126 (`review.md`). A
+  second refused `grep … | awk …` of the main session's (its own slip; nothing of the ticket's).

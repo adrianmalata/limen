@@ -13,9 +13,11 @@ import type { BridgeView } from "../../src/runtime/bridge-view.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	BRIDGED,
 	editRecord,
 	engineViews,
 	git,
+	installBridge,
 	jobDir,
 	jobRecord,
 	jobState,
@@ -262,6 +264,40 @@ for (const { name, reference, modules, parent } of CONTINUED) {
 test("A-079: a worker's continuation with no file changed since its parent makes its first model call with no notice", async (t) => {
 	const view = await continuedView(t, [], spawned([]), () => Promise.resolve());
 	assert.deepEqual([recordText(view, -1).replace(CUE, ""), heldCount(view, "<limen-notice>")], [NEXT, 0]);
+});
+
+// R-110 Decision 21: the hook builds the parts for the child's route and compares them with the parent's frozen
+// message, so a child whose isolation differed would be told of an AGENTS.md that did not change. Every bridged route
+// runs the bridge isolated, so a bridged parent and its bridged continuation build the same parts.
+test("A-037: a bridged worker's continuation on a bridged route holds its parent's AGENTS.md part and gets no notice for it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await installBridge(p);
+	await writeFile(join(p.root, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
+	git(p.root, "add", "AGENTS.md");
+	git(p.root, "commit", "-q", "-m", "project rules");
+	const parent = spawnJob(p, "say first", [...BRIDGED]);
+	assert.equal(waitJob(p, parent), "done");
+	const child = startedJob(limen(p, ["continue", parent, NEXT, ...BRIDGED]));
+	assert.equal(waitJob(p, child), "done");
+	const view = engineViews(jobDir(p, child))[0];
+	assert.deepEqual(
+		[heldCount(view, "## Project context (AGENTS.md)"), recordText(view, -1).replace(CUE, "")],
+		[1, NEXT],
+	);
+});
+
+// T-32 (3): a missing system requirement exits 4 naming it, before the continuation writes anything (T-38).
+test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	const missing = join(p.parent, "no-agent-folder");
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"], { env: { LIMEN_JOB_AGENT_DIR: missing } });
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", before], run.stderr);
+	assert.ok(run.stderr.includes(`job agent folder ${missing} is missing`), run.stderr);
 });
 
 // A-081, R-045 Decision 14: a continuation, a quota resume included, carries its parent's start state, so a write in

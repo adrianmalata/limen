@@ -6,14 +6,13 @@ import { exception } from "../config.ts";
 import type { JobRecord } from "../job/record.ts";
 import { refuseRemovedEngine } from "../old-names.ts";
 import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
+import { checkJobAgentFolder } from "../platform/job-agent-folder.ts";
 
 export type EngineId = "pi";
 export type EngineProfile = {
 	readonly id: EngineId;
 	/** The engine's binary, found on PATH; no variable names another one (R-015). */
 	readonly binary: EngineId;
-	readonly projectTrust: boolean;
-	readonly toolYolo: boolean;
 	readonly sessionName: boolean;
 	readonly noTitle: boolean;
 };
@@ -36,8 +35,6 @@ export const ENGINES: { readonly [K in EngineId]: EngineProfile } = {
 	pi: {
 		id: "pi",
 		binary: "pi",
-		projectTrust: true,
-		toolYolo: false,
 		sessionName: true,
 		noTitle: false,
 	},
@@ -74,8 +71,9 @@ export function defaultModel(): string {
 	return exception("LIMEN_WORKER_MODEL")?.trim() || "openai-codex/gpt-6-astra:high";
 }
 /**
- * Before a job exists: a bridged route needs its bridge package, and the engine binary is on PATH. No `pi auth
- * check` runs (R-015): a job whose engine cannot sign in fails on its own record.
+ * Before a job exists: a bridged route needs its bridge package, the engine binary is on PATH, and the job agent
+ * folder that every job runs Pi with is safe (src/platform/job-agent-folder.ts, R-048). No `pi auth check` runs
+ * (R-015): a job whose engine cannot sign in fails on its own record.
  */
 export function preflightEngine(profile: EngineProfile, model?: string, provider?: string): void {
 	const route = engineRoute(provider, model);
@@ -88,6 +86,7 @@ export function preflightEngine(profile: EngineProfile, model?: string, provider
 	if (!(process.env.PATH ?? "").split(":").some((dir) => dir && existsSync(`${dir}/${profile.binary}`))) {
 		throw environmentError("ENGINE_MISSING", `${profile.binary} is not on PATH; install it`);
 	}
+	checkJobAgentFolder();
 }
 
 export function argvFor(profile: EngineProfile, slots: EngineArgv): string[] {
@@ -100,14 +99,10 @@ export function argvFor(profile: EngineProfile, slots: EngineArgv): string[] {
 			next: null,
 		});
 	}
-	const args: string[] = ["--mode", "json"];
-	if (profile.projectTrust) {
-		args.push("--approve");
-	}
-	if (profile.toolYolo) {
-		args.push("--auto-approve");
-	}
-	args.push("--no-extensions", "--session-dir", `${slots.jobDir}/session`);
+	// E-3: no project trust, so Pi and the bridge read none of the worktree's `.pi/` files, which can install packages
+	// and name the Claude Code executable. E-4: `--no-extensions` keeps the project's extensions out but not the
+	// installs of a settings file's packages, which `--offline` stops.
+	const args: string[] = ["--mode", "json", "--offline", "--no-extensions", "--session-dir", `${slots.jobDir}/session`];
 	// A-081, E-6: `--tools` replaces Pi's defaults and a settings file's `defaultTools` and filters the tools a hook
 	// or an extension registers; `--no-skills` loads only the `--skill` paths, the role's own.
 	args.push("--tools", slots.tools.join(","), "--no-skills");
@@ -161,18 +156,14 @@ export function engineRoute(
 }
 
 /**
- * Whether jobs run the bridge isolated (`CLAUDE_BRIDGE_ISOLATED=1`), in which it forwards no `AGENTS*` file (D-005,
- * E-15). Off until R-048 turns isolation on and builds that variable from `runsBridgeIsolated`, so the one value decides
- * both and the project's `AGENTS.md` never reaches a model twice.
- */
-export const BRIDGE_ISOLATED = false;
-
-/**
- * Whether a job on `route` runs the bridge isolated, so that its context message carries the project's `AGENTS.md`,
- * which the bridge then forwards no more (A-042).
+ * Whether a job on `route` runs the bridge isolated (`CLAUDE_BRIDGE_ISOLATED=1`): every bridged route does (D-005,
+ * E-15), so the bridge forwards no `AGENTS*` file, reads no project `.pi/` settings and takes the Claude Code path only
+ * from the job agent folder. The one value decides both that variable in the job's environment
+ * (src/runtime/launcher.ts) and the project's `AGENTS.md` part of the job's context message (src/runtime/roles.ts), so
+ * the file reaches the model once (A-042).
  */
 export function runsBridgeIsolated(route: { readonly bridged: boolean }): boolean {
-	return route.bridged && BRIDGE_ISOLATED;
+	return route.bridged;
 }
 
 // `--no-extensions` hides the bridge. Name it explicitly so the model resolves while other user

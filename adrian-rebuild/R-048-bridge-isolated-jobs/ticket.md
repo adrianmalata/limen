@@ -2,7 +2,7 @@
 (`CLAUDE_BRIDGE_ISOLATED=1`, a `AGENTS.md` projektu trafia do wiadomości kontekstu), bez `--approve`, z `--offline`,
 z prywatnym `TMPDIR` w folderze joba i z katalogiem agenta Pi należącym do roota (`PI_CODING_AGENT_DIR`), z którego
 bridge bierze ścieżkę Claude Code. Brak takiego katalogu daje przy spawnie kod 4. Stan: napisany 1.12 przy `26e5998`,
-gotowy dla `rebuild-implementer`. -->
+zaimplementowany w nocy; po rundzie 1 recenzji poprawki F1–F3 (Decision 4) dla świeżego implementera. -->
 
 # R-048 Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path
 
@@ -150,3 +150,14 @@ Settled when the ticket was written (2026-12-01, by day; the main session's read
    (T-32 (3), D-017's version refusal), instead of falling back to `~/.pi/agent`, which the agents' account writes.
 3. R-110 Decision 21: no recorded isolation, since every bridged route is isolated after this ticket and the seat has
    only bridged routes (Max only); the deployment boundary is the ticket's `## Risk`.
+
+Review round 1 (2026-12-01, night; `review.md` → Round 1), findings to fix, for a fresh `rebuild-implementer`:
+4. F1 (note 1): `checkJobAgentFolder` also refuses with `JOB_AGENT_FOLDER` when `claude-bridge.json` is not owned by
+   the folder's required owner (root, or the test knob's uid) or is writable by its group or by others, naming the
+   file and the problem, because AC-10's "no writable bridge configuration" covers the file, not only its folder.
+   `test/plant.ts`'s `agentFolder` sets the settings file's mode itself (0644), so the umask does not decide it, and
+   the spawn refusal test gains the file's two cases (a file writable by its group or others; a file not the required
+   owner's, where the test can make one). F2 (note 3): a test in `test/cli/group.test.ts`: group start with a missing
+   job agent folder exits 4 with `JOB_AGENT_FOLDER`, names the folder and leaves the snapshot identical, as its other
+   exit-4 tests do. F3 (note 6): `test/plant.ts:5` and `adrian-rebuild/tools/role-context.mjs:32` are rewrapped to at
+   most 120 columns. `outcome.md` follows (Done, Proof, Open point 2, the deviations).

@@ -6,12 +6,15 @@
 // end starts runs in a scope of its own, so the end of the job's scope does not end it (src/job/finalize.ts).
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { chmod, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { type WrapperValues, wrapperEnvironment } from "../config.ts";
+import { jobTemporaryFolder, type WrapperValues, wrapperEnvironment } from "../config.ts";
 import { JOB_ID } from "../job/id.ts";
 import { appendLimenLog } from "../job/record.ts";
 import { LimenError, type Outcome, type Output, readOutcome } from "../outcome.ts";
+import { jobAgentFolder } from "../platform/job-agent-folder.ts";
 import { platform, type ScopedProcess } from "../platform/platform.ts";
+import { engineRoute, runsBridgeIsolated } from "./engine.ts";
 
 /** This package's entry point, which runs under this node. */
 const CLI = fileURLToPath(new URL("../../bin/limen", import.meta.url));
@@ -117,13 +120,22 @@ export async function startLimen(
 /**
  * Starts a job's wrapper, the CLI's internal run, with what the spawner passes, in the job's own user scope
  * (`jobScope`), in the environment the allow-list builds (T1 of A-004, `wrapperEnvironment`), and it prints no final
- * line, so nobody reads its output. Before the start the job's log names the spawner's names the list dropped, never a
- * value, so a project tool that fails for a dropped name shows its cause (R-087 (d)). A scope that cannot start is
- * SCOPE_FAILED, an environment failure with what the system said: the job never runs outside its scope (A-029), and the
- * host's user instance is the likely cause, which `limen init` checks.
+ * line, so nobody reads its output. That environment holds the job agent folder and, when the route the spawner passes
+ * runs the bridge isolated, the bridge's switch, decided by the same `runsBridgeIsolated` as the job's context message
+ * (D-005); the wrapper reads the same route to load the bridge. Before the start the job's own temporary folder is made
+ * 0700, so no other account opens it, and the job's log names the spawner's names the list dropped, never a value, so a
+ * project tool that fails for a dropped name shows its cause (R-087 (d)). A scope that cannot start is SCOPE_FAILED, an
+ * environment failure with what the system said: the job never runs outside its scope (A-029), and the host's user
+ * instance is the likely cause, which `limen init` checks.
  */
 export async function launchWrapper(id: string, environment: Readonly<WrapperValues>): Promise<ScopedProcess> {
-	const { environment: env, dropped } = wrapperEnvironment({ ...environment, LIMEN_INTERNAL_RUN: "1" });
+	const route = engineRoute(environment.LIMEN_PROVIDER || undefined, environment.LIMEN_MODEL || undefined);
+	const engine = { agentFolder: jobAgentFolder(), bridgeIsolated: runsBridgeIsolated(route) };
+	const { environment: env, dropped } = wrapperEnvironment({ ...environment, LIMEN_INTERNAL_RUN: "1" }, engine);
+	// E-4: Pi's transpile cache of the extensions goes to the temporary folder; mkdir's mode passes through the umask.
+	const temporary = jobTemporaryFolder(environment.LIMEN_JOB_DIR);
+	await mkdir(temporary, { recursive: true, mode: 0o700 });
+	await chmod(temporary, 0o700);
 	if (dropped.length > 0) {
 		const names = `${dropped.length} ${dropped.length === 1 ? "name" : "names"}`;
 		await appendLimenLog(

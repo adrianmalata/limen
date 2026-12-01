@@ -275,6 +275,27 @@ test("NOT_MIGRATED: group start whose team spawn finds a job folder of an older 
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "NOT_MIGRATED", before], run.stderr);
 });
 
+// R-048 Decision 2: the start's validate checks each team's engine, the job agent folder included (`preflightEngine`,
+// src/runtime/engine.ts), so a seat whose root has not made that folder yet gets no run and no team job.
+test("JOB_AGENT_FOLDER: group start with a missing job agent folder exits 4, names the folder and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const missing = join(p.parent, "no-pi-agent");
+	const env = { ...(await registeredLead(p)), LIMEN_JOB_AGENT_DIR: missing };
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes(`the job agent folder ${missing} is missing`),
+			snapshot(p.root),
+		],
+		[4, "JOB_AGENT_FOLDER", true, before],
+		run.stderr,
+	);
+});
+
 // T-38 (3): the team jobs after run.json are steps that run.json records (each team's member); before R-092 the same
 // start run again returned the open run and started no team (`group-control.ts:212-213`).
 test("limen group start: run again on a run that has a team with no job, it starts that team and leaves the started one alone", async (t) => {

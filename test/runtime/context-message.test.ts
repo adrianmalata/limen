@@ -56,7 +56,7 @@ async function initProject(t: TestContext): Promise<string> {
 
 /**
  * The audience of `role` in `root`: the owner's coordinator for none, else the job with its resolved preamble, whose
- * bridge runs isolated only with `bridgeIsolated`, as no job's does until R-048.
+ * bridge runs isolated only with `bridgeIsolated`, as a job's on a bridged route does (D-005).
  */
 function audience(root: string, role: string | undefined, bridgeIsolated = false): ContextAudience {
 	return role === undefined
@@ -339,7 +339,7 @@ test("A-042: a project's .agents/limen/worker.md changes no role's message, the 
 });
 
 // A-042, D-005: AGENTS.md is project context beside Limen's text, and the bridge forwards it while it runs unisolated.
-test("A-042: a project's AGENTS.md changes no role's message while no job's bridge runs isolated", async (t) => {
+test("A-042: a project's AGENTS.md changes neither the coordinator's message nor that of a job whose bridge does not run isolated", async (t) => {
 	const root = await initProject(t);
 	const plain = everyMessage(root);
 	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");

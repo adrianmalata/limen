@@ -5,7 +5,7 @@ R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-0
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123. -->
+R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048. -->
 
 # Changes
 
@@ -697,3 +697,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; on the seat, a refused `main:deleted` line, `main` back, `main` deleted again rings twice, `outcome.md` → Unmeasured)
 - Commit: R-124
 - Rollback: git revert $(git log --format=%H --grep='^R-124:' adrian-rebuild --); remove by hand any `main/<project>.deleted` or `.failures` written with `ended`, which the older reader refuses
+
+## 2026-12-01 R-048 Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path
+- What: `src/runtime/engine.ts` (no `projectTrust`, `toolYolo`, `BRIDGE_ISOLATED`; argv `--offline` with no `--approve`; `runsBridgeIsolated` is `route.bridged`; `preflightEngine` checks the job agent folder); `src/platform/job-agent-folder.ts` (new: the constant `/opt/limen-engine/pi-agent`, `checkJobAgentFolder`, exit 4 `JOB_AGENT_FOLDER` for an unsafe folder or `claude-bridge.json`); `src/config.ts` (`TMPDIR=<jobDir>/tmp`, `PI_CODING_AGENT_DIR`, `CLAUDE_BRIDGE_ISOLATED` in `JOB_SETS`; two test knobs); `src/runtime/launcher.ts` (the job's route decides isolation; `tmp/` made 0700); `adrian-rebuild/tools/role-context.mjs`; `docs/jobs.md`, `docs/remote.md`, `docs/setup.md`, `docs/commands.md`, `SECURITY.md`; `test/plant.ts`, `test/runtime/engine.test.ts`, `test/config.test.ts`, `test/s1-spawn.test.ts`, `test/cli/continue.test.ts`, `test/cli/group.test.ts`, `test/runtime/context-message.test.ts`
+- Why: A-025, E-3, E-4, E-15, D-005, D-017, D-166
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-048.gate` → exit 0 (1671/1671); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-048.fails` → exit 0; `node --test test/s1-spawn.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01 and M-02; on the seat, steps 5.8 and 5.9 and D-166's check that Pi works with the read-only job agent folder, `outcome.md` → Unmeasured)
+- Commit: R-048
+- Rollback: git revert $(git log --format=%H --grep='^R-048:' adrian-rebuild --)

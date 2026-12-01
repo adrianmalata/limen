@@ -3,15 +3,19 @@
 // Pi session, token or git credential helper; reading a running job leaves its index alone; a workspace job works in
 // one child repository; each refusal leaves the shared snapshot identical (T-38 (4)).
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { chown, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { ENVIRONMENT } from "../src/config.ts";
 import { readOutcome } from "./final-line.ts";
 import {
+	agentFolder,
+	BRIDGED,
 	editRecord,
+	engineViews,
 	git,
+	installBridge,
 	jobDir,
 	jobFile,
 	jobRecord,
@@ -124,7 +128,6 @@ test("limen spawn: a detached job runs in its own worktree from the base with th
 const PLANT_NAMES = [
 	"PATH",
 	"HOME",
-	"TMPDIR",
 	"GIT_CONFIG_GLOBAL",
 	"GIT_CONFIG_NOSYSTEM",
 	"NODE_NO_WARNINGS",
@@ -138,8 +141,13 @@ const PLANT_NAMES = [
 	"LIMEN_STALL_TICK_MS",
 	"LIMEN_CGROUP_ROOT",
 	"LIMEN_CGROUP",
+	"LIMEN_JOB_AGENT_DIR",
+	"LIMEN_JOB_AGENT_UID",
 ];
-/** What Limen sets in every job's environment, and the transport names a job's engine gets (R-087 (a)). */
+/**
+ * What Limen sets in the environment of a job whose route does not run the bridge isolated, and the transport names a
+ * job's engine gets (R-087 (a), R-048).
+ */
 const LIMEN_NAMES = [
 	"DISABLE_UPDATES",
 	"GIT_CONFIG_COUNT",
@@ -148,6 +156,8 @@ const LIMEN_NAMES = [
 	"GIT_TERMINAL_PROMPT",
 	"GIT_ASKPASS",
 	"GH_CONFIG_DIR",
+	"TMPDIR",
+	"PI_CODING_AGENT_DIR",
 	"LIMEN_JOB",
 	"LIMEN_JOB_ID",
 	"LIMEN_CONTEXT_ROOT",
@@ -170,6 +180,90 @@ test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR star
 			[...PLANT_NAMES, ...LIMEN_NAMES, "PWD"].sort(),
 			["environment: dropped 2 names of the spawner: DEMO_API_TOKEN, LIMEN_COORDINATOR"],
 		],
+	);
+});
+
+// E-4: jiti's transpile cache of the `-e` extensions sits in the temporary folder; a shared one lets a job change the
+// code another process of the account loads.
+test("E-4: a spawned job's own temporary folder, tmp in its job folder, exists with mode 0700, which only the account opens", () => {
+	const id = spawnJob(p, "say temporary");
+	assert.equal(waitJob(p, id), "done");
+	assert.equal(statSync(join(jobDir(p, id), "tmp")).mode & 0o777, 0o700);
+});
+
+/** The uid that `foreignSettings` gives the settings file when the test runs as root: nobody's. */
+const NOBODY = 65_534;
+
+/**
+ * A job agent folder below `parent` whose claude-bridge.json another uid owns, and that uid. Only root can give away a
+ * file it makes; any other account links the file to one that root owns, and the check follows the link, as the bridge
+ * reads the file the link names.
+ */
+async function foreignSettings(parent: string): Promise<{ readonly folder: string; readonly owner: number }> {
+	const folder = await agentFolder(parent, "foreign-settings", 0o755, null);
+	const settings = join(folder, "claude-bridge.json");
+	if (process.getuid?.() === 0) {
+		await writeFile(settings, "{}\n");
+		await chown(settings, NOBODY, NOBODY);
+	} else {
+		await symlink("/etc/passwd", settings);
+	}
+	return { folder, owner: statSync(settings).uid };
+}
+
+// T-32 (3): a missing system requirement exits 4 naming it; D-166: a job agent folder the agents' account can write
+// would let a job point the bridge at another program, and so would a settings file it can write (R-048 Decision 4).
+test("JOB_AGENT_FOLDER: spawn exits 4 naming a job agent folder that is missing, no folder, not root's, writable by its group or others, or without claude-bridge.json, or whose claude-bridge.json is not root's or is writable by its group or others, and leaves the snapshot identical", async (context) => {
+	const folders = join(p.parent, "agent-folders");
+	await mkdir(folders);
+	context.after(() => rm(folders, { recursive: true, force: true }));
+	await writeFile(join(folders, "file"), "");
+	const uid = process.getuid?.() ?? 0;
+	const foreign = await foreignSettings(folders);
+	const settings = "holds claude-bridge.json, which";
+	const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
+		[{ LIMEN_JOB_AGENT_DIR: join(folders, "missing") }, "is missing"],
+		[{ LIMEN_JOB_AGENT_DIR: join(folders, "file") }, "is no folder"],
+		[{ LIMEN_JOB_AGENT_UID: String(uid + 1) }, `is owned by uid ${uid}`],
+		[{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "group", 0o775) }, "is writable by its group or by others"],
+		[{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "others", 0o757) }, "is writable by its group or by others"],
+		[{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "bare", 0o755, null) }, "holds no claude-bridge.json"],
+		[
+			{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "settings-group", 0o755, 0o664) },
+			`${settings} is writable by its group or by others`,
+		],
+		[
+			{ LIMEN_JOB_AGENT_DIR: await agentFolder(folders, "settings-others", 0o755, 0o646) },
+			`${settings} is writable by its group or by others`,
+		],
+		[{ LIMEN_JOB_AGENT_DIR: foreign.folder }, `${settings} is owned by uid ${foreign.owner}`],
+	];
+	const clean = snapshot(p.root);
+	for (const [env, cause] of cases) {
+		const folder = env.LIMEN_JOB_AGENT_DIR ?? p.env.LIMEN_JOB_AGENT_DIR ?? "";
+		const run = limen(p, ["spawn", ...routed([]), "say never"], { env });
+		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
+		assert.ok(run.stderr.includes(`job agent folder ${folder} ${cause}`), `${cause}: ${run.stderr}`);
+	}
+});
+
+// E-15: an isolated bridge forwards no AGENTS* file, so the job's context message carries the project's; the one value
+// of `runsBridgeIsolated` decides both, so the model gets the file once (D-005).
+test("D-005: a bridged job's model gets the project's AGENTS.md once, as the last part of its context message, and not from the bridge", async (context) => {
+	const own = await plant();
+	context.after(() => own.cleanup());
+	await installBridge(own);
+	const marker = "project-agents-marker";
+	await writeFile(join(own.root, "AGENTS.md"), `# Project rules\n\n${marker}\n`);
+	git(own.root, "add", "AGENTS.md");
+	git(own.root, "commit", "-q", "-m", "project rules");
+	const id = spawnJob(own, "say isolated", [...BRIDGED]);
+	assert.equal(waitJob(own, id), "done");
+	const [view] = engineViews(jobDir(own, id));
+	const first = view?.messages[0]?.text.join("\n") ?? "";
+	assert.deepEqual(
+		[JSON.stringify(view).split(marker).length - 1, first.includes("## Project context (AGENTS.md)\n# Project rules")],
+		[1, true],
 	);
 });
 

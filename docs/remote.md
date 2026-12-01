@@ -180,4 +180,4 @@ Accepted claims and cursors live under `/var/lib/limen-github/state/<sha256-of-a
 
 ## Related
 
-- [SECURITY.md](../SECURITY.md) — a job runs as you (`pi --approve`), wherever the seat is.
+- [SECURITY.md](../SECURITY.md) — a job runs as you (`pi --offline`, with no project trust), wherever the seat is.

@@ -105,6 +105,14 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "a folder in place of /var/lib/systemd/linger, where systemd marks each account whose manager lingers",
 	},
+	LIMEN_JOB_AGENT_DIR: {
+		kind: "test",
+		carries: "a folder in place of /opt/limen-engine/pi-agent, the job agent folder every job runs Pi with",
+	},
+	LIMEN_JOB_AGENT_UID: {
+		kind: "test",
+		carries: "the uid that must own the job agent folder, in place of root's 0",
+	},
 	LIMEN_TEST_MODE: {
 		kind: "test",
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
@@ -307,7 +315,8 @@ type Passed = {
  * T1 of A-004 (R-087): the allow-list of what a job's processes see of their spawner's environment, the one filter of
  * it, since the bridge forwards Pi's whole environment to Claude Code (E-4). A key ending in `*` stands for every name
  * with that prefix. Every other name of the spawner stays out: a token, `SSH_*`, `GIT_*`, `PI_*`, `SHELL`, `TERM`, and
- * of Limen's own names the spawner's transport values, `LIMEN_COORDINATOR` (A-061) and the poller's names.
+ * of Limen's own names the spawner's transport values, `LIMEN_COORDINATOR` (A-061) and the poller's names. A job's
+ * `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048).
  */
 export const JOB_PASSES = {
 	HOME: {
@@ -320,7 +329,6 @@ export const JOB_PASSES = {
 	LANG: { reaches: "job", carries: "the locale of the tools' text" },
 	"LC_*": { reaches: "job", carries: "the locale of one category of the tools' text" },
 	TZ: { reaches: "job", carries: "the time zone of the tools' times" },
-	TMPDIR: { reaches: "job", carries: "the temporary folder, the spawner's until R-048 gives a job one of its own" },
 	XDG_RUNTIME_DIR: {
 		reaches: "job",
 		carries: "the account's runtime folder, where a job's own spawns and its finisher find the user manager (R-026)",
@@ -347,10 +355,21 @@ export const JOB_PASSES = {
 	GIT_CONFIG_NOSYSTEM: { reaches: "job", only: "test", carries: "1, so the tests' git reads no system configuration" },
 } as const satisfies Readonly<Record<string, Passed>>;
 
-/** A name Limen sets in every job's environment, with its value for the job folder `jobDir`. */
-type LimenValue = { readonly value: (jobDir: string) => string; readonly carries: string };
+/**
+ * What a job's own values depend on beyond its folder, from its engine's side (R-048): the job agent folder, which the
+ * platform adapter names (src/platform/job-agent-folder.ts), and whether the job's route runs the bridge isolated
+ * (`runsBridgeIsolated`, src/runtime/engine.ts), the value that also decides the AGENTS.md part of its context message.
+ */
+export type JobEngine = { readonly agentFolder: string; readonly bridgeIsolated: boolean };
+/** A job as its values see it: its folder and its engine's side. */
+type JobFacts = JobEngine & { readonly jobDir: string };
+/** A name Limen sets in a job's environment, with its value for the job `job`; undefined leaves the name out. */
+type LimenValue = { readonly value: (job: JobFacts) => string | undefined; readonly carries: string };
 
-/** T1 of A-004 (R-087): what Limen sets in every job's environment, over any value the spawner holds. */
+/**
+ * T1 of A-004 (R-087): what Limen sets in a job's environment, over any value the spawner holds; a name whose value is
+ * undefined for the job is left out of it, whatever the spawner holds.
+ */
 export const JOB_SETS = {
 	DISABLE_UPDATES: {
 		value: () => "1",
@@ -373,11 +392,33 @@ export const JOB_SETS = {
 		carries: "empty, so git runs no askpass program that a configuration file or SSH_ASKPASS names",
 	},
 	GH_CONFIG_DIR: {
-		value: (jobDir) => join(jobDir, "gh-config"),
+		value: (job) => join(job.jobDir, "gh-config"),
 		carries:
 			"a folder of the job's folder that Limen does not create, which hides gh's configuration files, so gh finds no login in them; gh would still find a login it keeps in a system keyring through the user bus (R-026)",
 	},
+	TMPDIR: {
+		value: (job) => jobTemporaryFolder(job.jobDir),
+		carries:
+			"the job's own temporary folder, which the launcher makes 0700 before the wrapper starts, so Pi's transpile cache of the extensions and every temporary file of the job stay out of the folder the account's processes share (E-4)",
+	},
+	PI_CODING_AGENT_DIR: {
+		value: (job) => job.agentFolder,
+		carries:
+			"the job agent folder, root's, from which the isolated bridge takes the Claude Code path; Pi's agent folder of the account, which a job can write, stays unused (D-166)",
+	},
+	CLAUDE_BRIDGE_ISOLATED: {
+		value: (job) => (job.bridgeIsolated ? "1" : undefined),
+		carries:
+			"1 when the job's route runs the bridge isolated, so the bridge forwards no AGENTS* file and reads no project .pi/ settings (E-15, D-005)",
+	},
 } as const satisfies Readonly<Record<string, LimenValue>>;
+
+/**
+ * The temporary folder of the job folder `jobDir`, which goes with the folder when it is archived or pruned (R-048).
+ */
+export function jobTemporaryFolder(jobDir: string): string {
+	return join(jobDir, "tmp");
+}
 
 const PASSES: ReadonlyMap<string, Passed> = new Map(Object.entries(JOB_PASSES));
 
@@ -413,12 +454,14 @@ export type JobEnvironment = { readonly environment: NodeJS.ProcessEnv; readonly
 /**
  * The environment of a new job wrapper, built from the allow-list alone, never from a copy of the spawner's (T1 of
  * A-004, R-087): the names of `spawner` that `JOB_PASSES` lists and the exceptions that cross into a job, in the
- * spawner's test mode the test knobs too, then Limen's own `JOB_SETS` and the transport values the spawner passes.
- * Every process of the job's scope descends from the wrapper, so the list applies to all of them; a job's own spawn
- * goes through it again. `dropped` names each name of `spawner` that the environment does not hold, never a value.
+ * spawner's test mode the test knobs too, then Limen's own `JOB_SETS` for the job's folder and its engine's side
+ * `engine`, and the transport values the spawner passes. Every process of the job's scope descends from the wrapper, so
+ * the list applies to all of them; a job's own spawn goes through it again. `dropped` names each name of `spawner` that
+ * the environment does not hold, never a value.
  */
 export function wrapperEnvironment(
 	values: Readonly<WrapperValues>,
+	engine: JobEngine,
 	spawner: NodeJS.ProcessEnv = process.env,
 ): JobEnvironment {
 	const test = testMode(spawner);
@@ -428,8 +471,14 @@ export function wrapperEnvironment(
 			environment[name] = value;
 		}
 	}
+	const job = { ...engine, jobDir: values.LIMEN_JOB_DIR };
 	for (const [name, own] of Object.entries(JOB_SETS)) {
-		environment[name] = own.value(values.LIMEN_JOB_DIR);
+		const value = own.value(job);
+		if (value === undefined) {
+			delete environment[name];
+		} else {
+			environment[name] = value;
+		}
 	}
 	Object.assign(environment, transportValues(values));
 	const dropped = Object.keys(spawner)
