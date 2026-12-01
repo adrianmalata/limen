@@ -8403,3 +8403,11 @@ Q-131 with its change in the working tree.
   reviewer and the inventories); `## Agents` → protocol steps 2 and 5 name it. Next by day: D-163's `Tools:` commit
   from `evidence/decision-form/ticket.md`, then R-049's inventory (L, effort `high`) and `ticket.md`; R-125's and
   R-126's `ticket.md` each with its question (the status line's cost part; what replaces `poller.env`).
+- D-163's `Tools:` commit: `evidence/decision-form/ticket.md` delegated to `rebuild-implementer` (facts at `e818ddf`:
+  the tool, its test and Claude Code 2.1.333 unchanged since `64888ff`); `DONE`; `compare --git` exit 0 after each run;
+  the main session's runs: the test file exit 0 (90/90, then 91/91 after F1–F3), against a copy of `HEAD`'s tool exit 1
+  (27, then 28 new tests fail, 63 old pass), `check.mjs` and Biome exit 0. Review at effort `high` (D-177): round 1
+  PASS with four notes → F1–F3 (`ticket.md` → Decision 7: the D-083 test blocked by the search alone, the ticket
+  pointers with their folder, an internal error of the `Stop` branch warns instead of blocking); round 2 PASS with five
+  notes, one fixed by the main session in `outcome.md` (D-053 (2)). The `Stop` entry for `.claude/settings.local.json`
+  goes to Adrian, who adds it (D-163); until then only the `PreToolUse` form check runs.

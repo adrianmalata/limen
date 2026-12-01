@@ -1,23 +1,29 @@
-/* PL: Test hooka decision-guard.mjs (D-083) na fikcyjnych transkryptach, uruchamianego tak jak Claude Code: JSON na
-   stdin, kod wyjścia i stderr. Pięć przypadków z D-083, potem po jednym teście na mechanizm: liczy się tylko
-   zakończone, nie-błędne wywołanie sesji głównej po poprzednim zadanym pytaniu; Read, Grep i Bash grep, sed -n, cat
-   z argumentem źródła; błąd strażnika przy pytaniu blokuje. Stan: działa. */
+/* PL: Test hooka decision-guard.mjs (D-083, D-163) uruchamianego tak jak Claude Code: JSON na stdin, kod wyjścia,
+   stderr i stdout. Najpierw przypadki D-083 na fikcyjnych transkryptach: liczy się tylko zakończone, nie-błędne
+   wywołanie sesji głównej po poprzednim pytaniu; Read, Grep i Bash grep, sed -n, cat z argumentem źródła; błąd
+   strażnika przy pytaniu blokuje. Potem forma pytania według D-163: nowy wpis `.night/questions.md` po angielsku
+   (kopia narzędzia w katalogu tymczasowym z własnym plikiem pytań, nigdy prawdziwy plik) i zdarzenie Stop z ostatnią
+   wiadomością tury po polsku (wiadomość z 1.12, para zalet i wad każdej opcji, linia rekomendacji z ważeniem, jedna
+   blokada na turę, a błąd wewnętrzny tej gałęzi, wywołany wstrzykniętym wyjątkiem, kończy się ostrzeżeniem). Stan:
+   działa. */
 // Usage: node --test adrian-rebuild/tools/test-decision-guard.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const TOOL = join(ROOT, "adrian-rebuild/tools/decision-guard.mjs");
+const TOOL_PATH = "adrian-rebuild/tools/decision-guard.mjs";
+const TOOL = join(ROOT, TOOL_PATH);
 const GATE = "adrian-rebuild/input/gate-2-decisions.md";
 const TASTE = "adrian-rebuild/taste.md";
 const RUBRIC = "adrian-rebuild/input/zasady-budowy-harnessu.md";
 const PLAN = "adrian-rebuild/plan.md";
-const QUESTIONS = join(ROOT, "adrian-rebuild/.night/questions.md");
+const QUESTIONS_PATH = "adrian-rebuild/.night/questions.md";
+const QUESTIONS = join(ROOT, QUESTIONS_PATH);
 const work = mkdtempSync(join(tmpdir(), "decision-guard-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
@@ -45,17 +51,64 @@ const push = (message, options) => call("PushNotification", { message }, options
 const SOURCES = [GATE, TASTE, RUBRIC, PLAN];
 const searchAll = () => SOURCES.flatMap((path) => read(path));
 
-/** Runs the hook on a tool call with the given transcript entries; returns its exit code and stderr. */
-function guard(toolName, toolInput, entries, { transcript } = {}) {
+/** Runs the hook in `root` on a tool call with the given transcript entries; returns its exit code and stderr. */
+function guard(toolName, toolInput, entries, { transcript, root = ROOT } = {}) {
 	ids += 1;
 	const path = transcript ?? join(work, `transcript-${ids}.jsonl`);
 	if (transcript === undefined) {
 		writeFileSync(path, `${jsonl(entries.flat())}\n`);
 	}
 	const input = { hook_event_name: "PreToolUse", tool_name: toolName, tool_input: toolInput, transcript_path: path };
-	const run = spawnSync(process.execPath, [TOOL], { input: JSON.stringify(input), encoding: "utf8" });
+	const run = spawnSync(process.execPath, [join(root, TOOL_PATH)], { input: JSON.stringify(input), encoding: "utf8" });
 	return { status: run.status, stderr: run.stderr };
 }
+
+/**
+ * A copy of the tool in a new temporary root, with `questions` as that root's `questions.md` when it is given, so that
+ * no test reads the real `questions.md` and each test sets the entries on disk.
+ */
+function repo(questions) {
+	const root = mkdtempSync(join(work, "root-"));
+	mkdirSync(join(root, dirname(TOOL_PATH)), { recursive: true });
+	copyFileSync(TOOL, join(root, TOOL_PATH));
+	mkdirSync(join(root, dirname(QUESTIONS_PATH)), { recursive: true });
+	if (questions !== undefined) {
+		writeFileSync(join(root, QUESTIONS_PATH), questions);
+	}
+	return root;
+}
+
+/** Reads of the four sources in `root`, so that a write of its `questions.md` passes the search check. */
+const searchIn = (root) => SOURCES.flatMap((path) => call("Read", { file_path: join(root, path) }));
+
+/** Runs the hook in `root` on a Write (`content`) or an Edit (`new_string`) of its `questions.md` with `text`. */
+function writeQuestions(root, toolName, text, entries = searchIn(root)) {
+	const path = join(root, QUESTIONS_PATH);
+	const input = toolName === "Write" ? { file_path: path, content: text } : { file_path: path, new_string: text };
+	return guard(toolName, input, entries, { root });
+}
+
+// A night entry as written before D-163 (`evidence/decision-form/ticket.md` → Problem, Fact 5): numbered options with
+// an inline `Recommended:`.
+const OLD_ENTRY = [
+	"## Q-122 R-118 Does the watcher's open point get a fix ticket",
+	"Options:",
+	"1. A fix ticket, S, night. Recommended: every deletion of main rings.",
+	"2. Accept the risk.",
+	"",
+].join("\n");
+const WEIGHING = "Recommended (1), chosen after weighing the pros and cons of both options: root pins the repository.";
+const ENGLISH_OPTIONS = [
+	"- **Pros:** the identity never comes from a file that a job can write.",
+	"- **Cons:**",
+	"  - Each project with the module on needs one root step.",
+	"Alternative (2): the poller pins the repository on its first read.",
+	"Pros: no root step.",
+	"Cons: a job can pin its own repository before that read.",
+];
+/** A night entry for the question `id`, with `lines` after its heading: by default a weighing line and two options. */
+const entry = (id, lines = [WEIGHING, ...ENGLISH_OPTIONS]) =>
+	[`## ${id} R-057 Who pins the repository`, ...lines, ""].join("\n");
 
 const ask = (entries) => guard("PushNotification", { message: "Q-36 R-033: which account?" }, entries);
 /** A question after Reads of the three other sources and one Bash command, so the command alone decides `source`. */
@@ -81,11 +134,12 @@ test("D-083: a push without a question id passes", () => {
 });
 
 test("D-083: a write of questions.md without a search is blocked", () => {
-	assert.equal(guard("Write", { file_path: QUESTIONS, content: "## Q-36 R-033 Alerts\n" }, []).status, 2);
+	// The entry is well-formed (D-163), so the missing search is the only reason to block it.
+	assert.equal(writeQuestions(repo(), "Write", entry("Q-36"), []).status, 2);
 });
 
 test("an edit of questions.md without a search is blocked", () => {
-	assert.equal(guard("Edit", { file_path: QUESTIONS, old_string: "a", new_string: "b" }, []).status, 2);
+	assert.equal(writeQuestions(repo(), "Edit", "b", []).status, 2);
 });
 
 test("an edit of another file passes without reading the transcript", () => {
@@ -342,4 +396,308 @@ test("the block message does not name the transcript's path", () => {
 	const path = join(work, "none");
 	const { stderr } = guard("PushNotification", { message: "Q-36" }, [], { transcript: path });
 	assert.equal(stderr.includes(path), false);
+});
+
+// D-163: the form of a new night entry, in English.
+
+test("D-163: a new questions.md entry in the English form passes, and with Polish labels it blocks", () => {
+	const root = repo(OLD_ENTRY);
+	assert.deepEqual(writeQuestions(root, "Edit", entry("Q-124")), { status: 0, stderr: "" });
+	const polishLabels = entry("Q-124").replaceAll("Pros:", "Zalety:").replaceAll("Cons:", "Wady:");
+	assert.equal(writeQuestions(root, "Edit", polishLabels).status, 2);
+});
+
+test("D-163: a new questions.md entry without Pros: and Cons: lines blocks", () => {
+	const text = `${OLD_ENTRY}${entry("Q-124", [WEIGHING, "Alternative (2): the poller pins the repository."])}`;
+	const { status, stderr } = writeQuestions(repo(OLD_ENTRY), "Write", text);
+	assert.equal(status, 2);
+	assert.match(stderr, /Q-124: 0 pairs of `Pros:` and `Cons:` lines/);
+	assert.doesNotMatch(stderr, /not searched|Q-122/);
+});
+
+test("an edit of an entry whose id is on disk is not checked for form", () => {
+	const root = repo(OLD_ENTRY);
+	const edited = `${OLD_ENTRY}Answer: 1.\n`;
+	assert.equal(writeQuestions(root, "Edit", edited).status, 0);
+	assert.equal(writeQuestions(root, "Edit", edited.replace("Q-122", "Q-125")).status, 2);
+});
+
+test("missing sources and a missing form are named in one message", () => {
+	const { status, stderr } = writeQuestions(repo(OLD_ENTRY), "Edit", entry("Q-124", [WEIGHING]), []);
+	assert.equal(status, 2);
+	assert.match(stderr, /not searched: .*taste\.md.*Q-124: 0 pairs/s);
+	assert.equal(stderr.match(/decision-guard:/g).length, 1);
+});
+
+test("with no questions.md on disk every entry is new", () => {
+	const { status, stderr } = writeQuestions(repo(), "Write", OLD_ENTRY);
+	assert.equal(status, 2);
+	assert.match(stderr, /Q-122: /);
+});
+
+test("a questions.md that cannot be read blocks", () => {
+	const root = repo();
+	mkdirSync(join(root, QUESTIONS_PATH));
+	const { status, stderr } = writeQuestions(root, "Write", entry("Q-124"));
+	assert.equal(status, 2);
+	assert.match(stderr, /cannot read adrian-rebuild\/\.night\/questions\.md: EISDIR/);
+});
+
+test("an entry ends at the next line that starts with `## `", () => {
+	const { status, stderr } = writeQuestions(
+		repo(),
+		"Write",
+		entry("Q-124", [WEIGHING, "## Notes", ...ENGLISH_OPTIONS]),
+	);
+	assert.equal(status, 2);
+	assert.match(stderr, /Q-124: 0 pairs/);
+});
+
+test("a write of questions.md without a string content blocks", () => {
+	const root = repo();
+	const { status, stderr } = guard("Write", { file_path: join(root, QUESTIONS_PATH) }, searchIn(root), { root });
+	assert.equal(status, 2);
+	assert.match(stderr, /no string content/);
+});
+
+// D-163: the form of a decision question in the session's last message, in Polish, at the Stop event.
+
+/** Runs the hook on a hook input, after the module `preload` when one is given; returns its exit code, stdout, stderr. */
+function hook(input, { preload } = {}) {
+	const args = preload === undefined ? [TOOL] : ["--require", preload, TOOL];
+	const run = spawnSync(process.execPath, args, { input: JSON.stringify(input), encoding: "utf8" });
+	return { status: run.status, stdout: run.stdout, stderr: run.stderr };
+}
+
+/**
+ * Runs the hook on a Stop input whose last assistant message is `message`. Its transcript path names no file, so every
+ * Stop test also shows that the Stop branch does not read the transcript.
+ */
+const stop = (message, { active = false } = {}) =>
+	hook({
+		hook_event_name: "Stop",
+		stop_hook_active: active,
+		transcript_path: join(work, "none"),
+		last_assistant_message: message,
+	});
+const SILENT = { status: 0, stdout: "", stderr: "" };
+
+// `evidence/decision-form/ticket.md` → Problem, Fact 4: the session's message of 2026-12-01 with Q-122 and Q-123, quoted
+// as data. It has a table, bold labels, `Wady:` with its text in nested list items, three options in Q-123 and a
+// paragraph after the last question.
+const FACT_4 = [
+	"Noc skończyła się o 00:32 z `no-ticket`, czyli zrobiła wszystko, co było gotowe. W gate'ach nic nie padło, niczego nie odrzuciły uprawnienia, a `compare --git` za każdym razem dał exit 0.",
+	"- **R-118** (`65c2521`): obserwator `main` trzyma odrzuconą wysyłkę, dopóki jej nie wyśle.",
+	"- **R-121** (`a7a2e73`): Bash koordynatora kończy się po 120 s.",
+	"- **R-123** (`2be9f04`): prune workspace czyta niezarejestrowane foldery wszystkich repozytoriów.",
+	"",
+	"Zostawiła dwa pytania. Oba przedstawiam w nowym formacie; źródła przeszukałem przed zadaniem pytania.",
+	"",
+	"## Q-122: czy R-118 Open point 1 dostaje ticket naprawczy R-124?",
+	"",
+	"**Fakty**",
+	"- Po R-118 może zdarzyć się taka sekwencja:",
+	"  - Ntfy odrzuca wysyłkę alertu o usunięciu `main`.",
+	"  - W następnym przebiegu `main` wraca, a alert idzie z opóźnieniem.",
+	"  - Zanim minie kolejny przebieg, `main` znika drugi raz. Watcher podnosi wtedy stan pierwszego usunięcia, który jest już wysłany, więc drugie usunięcie nie dzwoni.",
+	"- Przed R-118 ta sama sekwencja gubiła pierwszy alert i wysyłała drugi.",
+	"- Wymaga to odmowy ntfy i dwóch usunięć `main` w ciągu około dwóch przebiegów watchera.",
+	"",
+	"**Rekomendacja (1), wybrana po zważeniu zalet i wad obu opcji: tak, ticket S, `delegated`, `night`.** Stan usunięcia, którego alert nie był jeszcze wysłany, kończy się, gdy przebieg znowu widzi `main`, więc kolejne usunięcie liczy się osobno.",
+	"- **Dlaczego:**",
+	"  - D-110 (1) wymaga, żeby każde usunięcie `main` dotarło na telefon.",
+	"  - Gate 2 nazywa dzwonek jedyną ścieżką eskalacji (A-066).",
+	"  - Na `main` może pisać tylko kanał właściciela, więc jego usunięcie to sygnał bezpieczeństwa (priorytet 1).",
+	"  - Tak samo potraktowaliśmy otwarty punkt R-119 (D-162).",
+	"- **Konsekwencje:** zmienia się format plików stanu `.deleted` i `.failures` (trzecie słowo albo osobny plik), więc ticket musi czytać też starą formę i mieć na to test.",
+	"- **Zalety:** każde usunięcie dzwoni; zmiana dotyczy jednego modułu (`seat/main-watch.ts`).",
+	"- **Wady:**",
+	"  - To koszt kolejnego ticketu za przypadek rzadki, wymagający odmowy ntfy i dwóch usunięć w ciągu kilku minut.",
+	"  - W tym przypadku pierwszy alert i tak dociera, z opóźnieniem. Wiedziałbyś już, że `main` zniknął, więc drugi alert dodaje niewiele informacji.",
+	"",
+	"**Alternatywa (2): ryzyko zaakceptowane, wracamy do tematu, gdy na seacie przepadnie usunięcie `main`.**",
+	"- **Zalety:** nie kosztuje nic i format się nie zmienia.",
+	"- **Wady:** w tym oknie drugie usunięcie przechodzi cicho, wbrew literze D-110 (1), na jedynej ścieżce eskalacji.",
+	"",
+	"Pełna odpowiedź: „1” albo „2”.",
+	"",
+	"## Q-123: jaki effort recenzenta po pomiarze D-161 (c)?",
+	"",
+	"**Fakty z pięciu ticketów na `high`** (R-119, R-117, R-118, R-121, R-123) wobec 34 ticketów na `xhigh`:",
+	"",
+	"| Na `high` | Na `xhigh` | Miara |",
+	"|---|---|---|",
+	"| 1,6 | 2,5 | rund na ticket |",
+	"| 0,13 | 0,13 | znalezisk blokujących na rundę |",
+	"| 2,1 | 3,9 | uwag na rundę |",
+	"| 0,13 | 0,12 | werdyktów FAIL na rundę |",
+	"",
+	"- Jedyne znalezisko blokujące na `high` było moim brakiem przy R-117, a nie defektem zmiany.",
+	"- Kosztu w $ na `high` noc nie policzyła.",
+	"- Żaden późniejszy etap nie znalazł defektu w części, którą recenzja przepuściła.",
+	"- Wszystkie pięć ticketów miało rozmiar S, a baza miesza S, M i L.",
+	"",
+	"**Rekomendacja (2), wybrana po zważeniu zalet i wad trzech opcji: `high` na pięć kolejnych ticketów, w tym M z etapu 5, potem to samo porównanie, już z kosztem w $ liczonym w dzień.**",
+	"- **Dlaczego:**",
+	"  - Mniej rund i uwag może wynikać z rozmiaru ticketów, a nie z effortu.",
+	"  - Z. 40 mówi, że porównanie wymaga tych samych warunków, a pięć ticketów S nie jest porównywalne z mieszaną bazą.",
+	"- **Konsekwencje:** w każdym `review.md` dalej zapisuję rundy, znaleziska, czas i tokeny recenzenta; reguła zapadnie za pięć ticketów.",
+	"- **Zalety:** będzie dowód na większych zmianach, zanim powstanie reguła; pomiar nic nie dokłada, bo `high` jest tańszy.",
+	"- **Wady:**",
+	"  - Decyzja się opóźnia. Kolejne tickety etapu 5 to M i L, więc pięć ticketów może zająć kilka dni.",
+	"  - Księgowanie w `review.md` kosztuje mój czas i kontekst.",
+	"",
+	"**Alternatywa (1): `high` zostaje regułą.**",
+	"- **Zalety:** najprościej i najtaniej, bez dalszego księgowania.",
+	"- **Wady:** dowód pochodzi tylko z ticketów S; nie wiemy, czy na M i L recenzja czegoś nie przepuści.",
+	"",
+	"**Alternatywa (3): powrót do `xhigh`.**",
+	"- **Zalety:** to sprawdzone ustawienie bazy.",
+	"- **Wady:** droższy przebieg (dokładnej różnicy w $ jeszcze nie policzyłem), a pięć ticketów nie pokazało spadku jakości na `high`.",
+	"",
+	"Pełna odpowiedź: „2”, „1” albo „3”.",
+	"",
+	"Jeśli śpisz, odpowiesz rano. W tym czasie, bez Twoich decyzji, mogę zrobić commit `Tools:` z hookiem formy pytania (D-163).",
+].join("\n");
+
+const WEIGHED = "**Rekomendacja (1), wybrana po zważeniu zalet i wad obu opcji: a fix ticket.**";
+const MARKER = "Pełna odpowiedź: „1” albo „2”.";
+const FIRST = ["- **Zalety:** every deletion rings.", "- **Wady:** one more ticket."];
+const SECOND = [
+	"**Alternatywa (2): accept the risk.**",
+	"- **Zalety:** it costs nothing.",
+	"- **Wady:** a deletion is lost.",
+];
+/** A Polish decision question: its weighing line, the lines of its options, and the marker that ends it. */
+const polish = (options, weighing = WEIGHED) => [weighing, ...options, MARKER].join("\n");
+const WELL_FORMED = polish([...FIRST, ...SECOND]);
+
+test("D-163: a decision message in the form of Fact 4 passes", () => {
+	assert.deepEqual(stop(FACT_4), SILENT);
+});
+
+test("a message without a Pełna odpowiedź: line passes with no output", () => {
+	assert.deepEqual(stop(["R-118 is done.", FIRST[0]].join("\n")), SILENT);
+});
+
+test("a marker inside a fenced code block is no question", () => {
+	assert.deepEqual(stop([FIRST[0], "```", MARKER, "```"].join("\n")), SILENT);
+});
+
+test("a marker after a closed code fence ends a question", () => {
+	const { status, stderr } = stop(["```", MARKER, "```", polish(FIRST)].join("\n"));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: 1 pair/);
+});
+
+test("a marker after a backtick is no question", () => {
+	assert.deepEqual(stop([FIRST[0], `\`${MARKER}\` ends each question.`].join("\n")), SILENT);
+});
+
+test("an option without its Wady: line blocks", () => {
+	const { status, stderr } = stop(polish([...FIRST, ...SECOND.slice(0, 2)]));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: `Zalety:` no\. 2 has no `Wady:` after it/);
+});
+
+test("a Wady: line before its Zalety: line blocks", () => {
+	const { status, stderr } = stop(polish([...FIRST, SECOND[0], SECOND[2], SECOND[1]]));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: `Wady:` no\. 2 has no `Zalety:` before it/);
+});
+
+test("a question with one pair of Zalety: and Wady: lines blocks", () => {
+	const { status, stderr } = stop(polish(FIRST));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: 1 pair of `Zalety:` and `Wady:` lines/);
+});
+
+test("a question without a weighing line blocks", () => {
+	const { status, stderr } = stop(polish([...FIRST, ...SECOND], "**Rekomendacja (1): a fix ticket.**"));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: no line holds both `rekomend` and `po zważeniu zalet i wad`/);
+});
+
+test("the weighing phrase on a line without the recommendation word does not count", () => {
+	const weighing = "**Rekomendacja (1): a fix ticket.**\nWybrana po zważeniu zalet i wad obu opcji.";
+	assert.match(stop(polish([...FIRST, ...SECOND], weighing)).stderr, /question 1: no line holds both/);
+});
+
+test("Wady: brak with no reason blocks", () => {
+	const { status, stderr } = stop(polish([...FIRST, ...SECOND.slice(0, 2), "- **Wady:** brak."]));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: `Wady:` no\. 2 says only `brak\.`/);
+});
+
+test("Wady: brak with its reason passes", () => {
+	assert.deepEqual(
+		stop(polish([...FIRST, ...SECOND.slice(0, 2), "- **Wady:** brak, bo nic się nie zmienia."])),
+		SILENT,
+	);
+});
+
+test("an empty label line followed by a deeper list item passes", () => {
+	assert.deepEqual(stop(polish([FIRST[0], "- **Wady:**", "", "  - one more ticket.", ...SECOND])), SILENT);
+});
+
+test("an empty label line followed by a plain line blocks", () => {
+	const { status, stderr } = stop(polish([FIRST[0], "- **Wady:**", "one more ticket.", ...SECOND]));
+	assert.equal(status, 2);
+	assert.match(stderr, /question 1: `Wady:` no\. 1 is empty/);
+});
+
+test("a malformed second question blocks and is named", () => {
+	const { status, stderr } = stop(`${WELL_FORMED}\n\n${polish(FIRST)}`);
+	assert.equal(status, 2);
+	assert.match(stderr, /question 2: /);
+	assert.doesNotMatch(stderr, /question 1: /);
+});
+
+test("the block asks for the whole question again with the labels and the weighing phrase spelled out", () => {
+	const { stderr } = stop(polish(FIRST));
+	assert.match(
+		stderr,
+		/again, whole, in one message, in this form: .*Rekomendacja \(1\), wybrana po zważeniu zalet i wad/,
+	);
+	assert.match(stderr, /a `Zalety:` line, then a `Wady:` line/);
+});
+
+test("after a block a question that still lacks parts passes with a systemMessage", () => {
+	const { status, stdout, stderr } = stop(polish(FIRST), { active: true });
+	assert.equal(status, 0);
+	assert.equal(stderr, "");
+	assert.match(JSON.parse(stdout).systemMessage, /^decision-guard: .*the turn ends.*question 1: 1 pair/s);
+});
+
+test("after a block a corrected question passes with no output", () => {
+	assert.deepEqual(stop(WELL_FORMED, { active: true }), SILENT);
+});
+
+test("a Stop input without last_assistant_message passes with a systemMessage", () => {
+	const { status, stdout } = hook({ hook_event_name: "Stop", stop_hook_active: false });
+	assert.equal(status, 0);
+	assert.match(JSON.parse(stdout).systemMessage, /^decision-guard: .*not checked.*no last_assistant_message/);
+});
+
+// The Stop branch does string work only, so no message makes it throw; the test injects the fault instead: a preload
+// makes `String.prototype.split` throw on a text that holds `FAULT`, which only the message does.
+const FAULT = "injected-fault-7f3a";
+
+test("an error while the Stop branch checks a message passes with a systemMessage naming it", () => {
+	const preload = join(work, "fault.cjs");
+	writeFileSync(
+		preload,
+		`const split = String.prototype.split;
+String.prototype.split = function (...args) {
+	if (String(this).includes(${JSON.stringify(FAULT)})) {
+		throw new Error(${JSON.stringify(`${FAULT} thrown`)});
+	}
+	return split.apply(this, args);
+};
+`,
+	);
+	const input = { hook_event_name: "Stop", stop_hook_active: false, last_assistant_message: `${FAULT}\n${MARKER}` };
+	const { status, stdout } = hook(input, { preload });
+	assert.equal(status, 0);
+	assert.match(JSON.parse(stdout).systemMessage, new RegExp(`^decision-guard: .*not checked.*${FAULT} thrown`));
 });

@@ -2,7 +2,7 @@
 i rebuild-reviewer (narzędzie przebudowy bez numeru R-NNN, jak decision-guard i same-task-first-land). Hook sprawdza
 formę pytania o decyzję: nowy wpis `.night/questions.md` (PreToolUse, po angielsku) i ostatnią wiadomość tury
 z linią `Pełna odpowiedź:` (nowe zdarzenie Stop, po polsku): linia rekomendacji z ważeniem oraz para zalet i wad
-każdej opcji. Stan: szkic z 1.12 (`limen-rebuild-57`), jeszcze nie przekazany implementerowi. -->
+każdej opcji. Stan: zrobiony 1.12 rano (`limen-rebuild-58`), recenzja PASS w dwóch rundach. -->
 
 # The decision guard checks the form of a decision question (D-163)
 
@@ -152,3 +152,14 @@ Settled when the spec was written (2026-12-01, by day; the main session's choice
    of decision questions (T-25 (1)) and one command for both hook entries.
 6. What the model cannot fix (no `last_assistant_message`) passes with a warning rather than blocking, since a block
    would only spend turns; an input that is not JSON still exits 2 as today, as the event is then unknown.
+
+At `e818ddf` (2026-12-01, by day, `limen-rebuild-58`, before the delegation): `git diff --stat 64888ff HEAD --
+adrian-rebuild/tools/decision-guard.mjs adrian-rebuild/tools/test-decision-guard.mjs` is empty and `claude --version`
+is still `2.1.333 (Claude Code)`, so Facts 1–3 hold.
+7. Review round 1 (`review.md` → Round 1), findings to fix, for the same `rebuild-implementer`, resumed:
+   - F1 (note 1): the fixture of "D-083: a write of questions.md without a search is blocked" holds a well-formed entry,
+     so only the missing search blocks it.
+   - F2 (note 2): the three comments that point at "`ticket.md` → Decisions N" name `evidence/decision-form/ticket.md`.
+   - F3 (note 3): an error thrown while the `Stop` branch checks a message exits 0 with a `systemMessage` naming the
+     error (Decision 6: what the model cannot fix passes with a warning), so it cannot block a turn up to Claude Code's
+     cap; an input that is not JSON still exits 2; a test that fails before the change.

@@ -1,12 +1,24 @@
-/* PL: Hook PreToolUse Claude Code (D-083). Pytanie o decyzję to push z identyfikatorem `Q-NN` albo Write lub Edit
-   pliku `adrian-rebuild/.night/questions.md`; hook przepuszcza je (exit 0) tylko wtedy, gdy sesja główna od poprzedniego
-   zadanego pytania przeczytała (Read) albo przeszukała (Grep, Bash grep, sed -n, cat z jego ścieżką) każde z czterech
-   źródeł: gate-2-decisions.md, taste.md, zasady-budowy-harnessu.md i plan.md. Inaczej exit 2 i lista brakujących
-   źródeł. Dowodzi szukania, nie jego użycia. Stan: działa; test w tools/test-decision-guard.mjs. */
-// Usage: a PreToolUse hook of `.claude/settings.local.json` (D-016), the hook input as JSON on stdin:
+/* PL: Hook Claude Code dla pytań o decyzję (D-083, D-163) na dwa zdarzenia. PreToolUse: push z `Q-NN` albo Write lub
+   Edit pliku `adrian-rebuild/.night/questions.md` przechodzi (exit 0) tylko wtedy, gdy sesja główna od poprzedniego
+   pytania przeczytała albo przeszukała (Read, Grep, Bash grep, sed -n, cat) każde z czterech źródeł:
+   gate-2-decisions.md, taste.md, zasady-budowy-harnessu.md i plan.md, a każdy nowy wpis pliku pytań ma formę D-163
+   po angielsku (linia z `recommend` i `after weighing the pros and cons`, para `Pros:` i `Cons:` dla każdej z co
+   najmniej dwóch opcji). Stop: gdy ostatnia wiadomość tury ma linię `Pełna odpowiedź:`, każde pytanie przed nią
+   potrzebuje tej formy po polsku (`rekomend`, `po zważeniu zalet i wad`, `Zalety:`, `Wady:`); brak części blokuje
+   koniec tury raz (exit 2), a po jednej poprawce tura kończy się z ostrzeżeniem dla Adriana, tak jak przy braku
+   `last_assistant_message` i przy błędzie wewnętrznym tej gałęzi. Hook dowodzi szukania
+   i formy, nie prawdziwości treści. Stan: działa; test w tools/test-decision-guard.mjs; wpis Stop w
+   `.claude/settings.local.json` dodaje Adrian. */
+// Usage: a hook of `.claude/settings.local.json` (D-016) for two events, the hook input as JSON on stdin:
 //   node adrian-rebuild/tools/decision-guard.mjs
-// Exit 0 runs the tool call; exit 2 blocks it and gives stderr to the session. Claude Code runs the call on any other
-// exit code, so every failure of the guard on a decision question is exit 2 too: the guard fails closed.
+// PreToolUse (`PushNotification|Write|Edit`): exit 0 runs the tool call; exit 2 blocks it and gives stderr to the
+// session. Claude Code runs the call on any other exit code, so every failure of the guard on a decision question is
+// exit 2 too: the guard fails closed. A new entry of `questions.md` also needs the form of D-163 in English.
+// Stop: when the last assistant message holds a decision question (a line that starts `Pełna odpowiedź:`), each
+// question needs the form of D-163 in Polish. Exit 2 blocks the end of the turn and gives stderr to the session; while
+// `stop_hook_active` is true the hook exits 0 with a `systemMessage` that Adrian sees instead, so a turn ends after one
+// correction and never loops on the hook. What the session cannot fix (no `last_assistant_message`, an error of the
+// guard while it checks the message) also exits 0 with a `systemMessage`; an input that is not JSON exits 2.
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +33,39 @@ const SOURCES = [
 ];
 const QUESTIONS = "adrian-rebuild/.night/questions.md";
 const QUESTION_ID = /\bQ-\d+\b/;
+// A night entry starts at its heading `## Q-<n>` (the rebuild prompt, night mode) and runs to the next `## ` line.
+const ENTRY = /^## (Q-\d+)\b/;
+// D-163's form in the two languages: English in `questions.md`, Polish in a message to Adrian (T-13). `example` and
+// `reason` spell the weighing line and a reasoned `none` out in a block message, so the session can fix the form.
+const FORMS = {
+	english: {
+		pros: "Pros:",
+		cons: "Cons:",
+		recommend: "recommend",
+		weighing: "after weighing the pros and cons",
+		example: "Recommended (1), chosen after weighing the pros and cons of both options: …",
+		reason: "none, because …",
+	},
+	polish: {
+		pros: "Zalety:",
+		cons: "Wady:",
+		recommend: "rekomend",
+		weighing: "po zważeniu zalet i wad",
+		example: "**Rekomendacja (1), wybrana po zważeniu zalet i wad obu opcji: …**",
+		reason: "brak, bo …",
+	},
+};
+// Every decision message ends each question with what counts as a full answer (the rebuild prompt), so a line that
+// starts with it ends a question; quoted in a code fence or after a backtick, it asks nothing.
+const MARKER = "Pełna odpowiedź:";
+// What may stand before a label: leading spaces, one list marker and emphasis.
+const LEAD = /^([ \t]*)(?:(?:[-*+]|\d+\.)[ \t]+)?(?:\*\*|__)?/;
+const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d+\.)[ \t]+(\S.*)$/;
+const FENCE_OPEN = /^[ \t]*(`{3,}|~{3,})/;
+const FENCE_CLOSE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+const EMPHASIS = /\*\*|__/g;
+// A label whose whole content is one of these words, punctuation aside, lacks the reason D-163 asks for.
+const BARE = /^(none|brak)$/i;
 // Outside quotes these characters start a new simple command (lists, pipes, subshells, lines), so a search after
 // one of them is read with its own program name.
 const SEPARATORS = new Set([";", "|", "&", "(", ")", "\n"]);
@@ -256,21 +301,209 @@ function missingSources(text) {
 	return SOURCES.filter((source) => !since.some((call) => searches(call, source)));
 }
 
-/** The exit code for one hook input; a reason to block goes to stderr. */
-function decide(raw) {
-	let input;
-	try {
-		input = JSON.parse(raw);
-	} catch (error) {
-		if (error instanceof SyntaxError) {
-			return block("cannot read the hook input: it is not JSON");
+/**
+ * A text's lines as the form rule reads them: a fence line or a line inside a fenced code block is quoting and has no
+ * `text`; any other line has its `indent` and its `text` after leading spaces, one list marker and emphasis.
+ */
+function readLines(text) {
+	let fence;
+	return text.split(/\r?\n/).map((raw) => {
+		if (fence !== undefined) {
+			const close = FENCE_CLOSE.exec(raw)?.[1];
+			fence = close?.[0] === fence[0] && close.length >= fence.length ? undefined : fence;
+			return { raw };
 		}
-		throw error;
+		fence = FENCE_OPEN.exec(raw)?.[1];
+		if (fence !== undefined) {
+			return { raw };
+		}
+		const lead = LEAD.exec(raw);
+		return { raw, indent: lead[1].length, text: raw.slice(lead[0].length) };
+	});
+}
+
+/**
+ * A label's content: the rest of its line with emphasis removed or, when that is empty, a list item on the next
+ * non-blank line indented deeper than the label's line; "" when there is neither.
+ */
+function labelContent(lines, index, label) {
+	const rest = lines[index].text.slice(label.length).replace(EMPHASIS, "").trim();
+	if (rest !== "") {
+		return rest;
 	}
-	// Without these fields every call would look like no question, so a changed input format would turn the guard off.
-	if (typeof input?.tool_name !== "string" || typeof input.tool_input !== "object" || input.tool_input === null) {
-		return block("cannot read the hook input: no tool_name and tool_input; the hook input format changed");
+	const next = lines.slice(index + 1).find((line) => line.raw.trim() !== "");
+	const item = next?.text === undefined ? null : LIST_ITEM.exec(next.raw);
+	return item !== null && item[1].length > lines[index].indent ? item[2].replace(EMPHASIS, "").trim() : "";
+}
+
+/** What the order of the labels lacks: pros and cons alternate, pros first, in at least two pairs (two options). */
+function orderMissing(kinds, form) {
+	const missing = [];
+	const count = { pros: 0, cons: 0 };
+	let open = false;
+	let pairs = 0;
+	for (const kind of kinds) {
+		count[kind] += 1;
+		if (kind === "pros") {
+			if (open) {
+				missing.push(`\`${form.pros}\` no. ${count.pros - 1} has no \`${form.cons}\` after it`);
+			}
+			open = true;
+		} else if (open) {
+			pairs += 1;
+			open = false;
+		} else {
+			missing.push(`\`${form.cons}\` no. ${count.cons} has no \`${form.pros}\` before it`);
+		}
 	}
+	if (open) {
+		missing.push(`\`${form.pros}\` no. ${count.pros} has no \`${form.cons}\` after it`);
+	}
+	if (pairs < 2) {
+		missing.push(
+			`${pairs} pair${pairs === 1 ? "" : "s"} of \`${form.pros}\` and \`${form.cons}\` lines; a decision has at least two options, each with both`,
+		);
+	}
+	return missing;
+}
+
+/**
+ * The parts of D-163's form that a question's text lacks, in the given language: each option's pros and cons label
+ * with content, a bare `none` or `brak` with its reason, and one line with the recommendation and the weighing.
+ * The rule checks the form only, never whether the pros and cons are true (D-163).
+ */
+function formMissing(text, form) {
+	const lines = readLines(text);
+	const labels = [];
+	for (const [index, line] of lines.entries()) {
+		const kind = ["pros", "cons"].find((name) => line.text?.startsWith(form[name]));
+		if (kind !== undefined) {
+			labels.push({ kind, index, number: labels.filter((label) => label.kind === kind).length + 1 });
+		}
+	}
+	const missing = orderMissing(
+		labels.map((label) => label.kind),
+		form,
+	);
+	for (const { kind, index, number } of labels) {
+		const content = labelContent(lines, index, form[kind]);
+		const name = `\`${form[kind]}\` no. ${number}`;
+		if (content === "") {
+			missing.push(`${name} is empty; give its text on the line or in a list item indented below it`);
+		} else if (BARE.test(content.replace(/[\p{P}\s]/gu, ""))) {
+			missing.push(`${name} says only \`${content}\`; give its reason: "${form.reason}"`);
+		}
+	}
+	const weighed = lines.some((line) => {
+		const lower = line.text === undefined ? "" : line.raw.toLowerCase();
+		return lower.includes(form.recommend) && lower.includes(form.weighing);
+	});
+	if (!weighed) {
+		missing.push(`no line holds both \`${form.recommend}\` and \`${form.weighing}\``);
+	}
+	return missing;
+}
+
+/** What a block message asks for: D-163's form with its labels and weighing line spelled out. */
+const formRequest = (form, what) =>
+	`${what}, in this form: a line such as "${form.example}"; for each option a \`${form.pros}\` line, then a \`${form.cons}\` line, each with its text on that line or in list items indented below it; a label with nothing to list gives the reason: "${form.reason}".`;
+
+/** The night entries of a text, each from its line `## Q-<n>` to the next line that starts with `## `. */
+function entries(text) {
+	const found = [];
+	let current;
+	for (const line of text.split(/\r?\n/)) {
+		if (line.startsWith("## ")) {
+			const id = ENTRY.exec(line)?.[1];
+			current = id === undefined ? undefined : { id, lines: [] };
+			if (current !== undefined) {
+				found.push(current);
+			}
+		}
+		current?.lines.push(line);
+	}
+	return found.map(({ id, lines }) => ({ id, text: lines.join("\n") }));
+}
+
+/**
+ * Why a Write or Edit of `questions.md` fails D-163's form, or "" when it does not: each entry of the written text
+ * whose id no entry on disk has is new and needs the English form. A file on disk that cannot be read for another
+ * reason than its absence fails, as an unreadable transcript does.
+ */
+function entryReason(name, toolInput) {
+	const field = name === "Write" ? "content" : "new_string";
+	const text = toolInput[field];
+	// Without the written text every entry would look absent, so a changed input format would turn the check off.
+	if (typeof text !== "string") {
+		return `cannot read the written text: the ${name} has no string ${field}`;
+	}
+	let disk;
+	try {
+		disk = readFileSync(resolve(ROOT, QUESTIONS), "utf8");
+	} catch (error) {
+		if (error.code !== "ENOENT") {
+			return `cannot read ${QUESTIONS}: ${error.code ?? error.name}`;
+		}
+		disk = "";
+	}
+	const asked = new Set(entries(disk).map((entry) => entry.id));
+	const missing = entries(text)
+		.filter((entry) => !asked.has(entry.id))
+		.flatMap((entry) => formMissing(entry.text, FORMS.english).map((part) => `- ${entry.id}: ${part}`));
+	if (missing.length === 0) {
+		return "";
+	}
+	const request = formRequest(FORMS.english, "Write each entry named here");
+	return `a new entry of ${QUESTIONS} lacks parts of the form of D-163:\n${missing.join("\n")}\n${request}`;
+}
+
+/** The decision questions of a message: each runs from after the previous marker line to its own marker line. */
+function messageQuestions(message) {
+	const found = [];
+	let start = 0;
+	for (const [index, line] of readLines(message).entries()) {
+		if (line.text?.startsWith(MARKER)) {
+			found.push({ start, end: index + 1 });
+			start = index + 1;
+		}
+	}
+	const lines = message.split(/\r?\n/);
+	return found.map(({ start: from, end }) => lines.slice(from, end).join("\n"));
+}
+
+/**
+ * The exit code for a Stop input. It reads only `last_assistant_message`, never the transcript: a question to Adrian
+ * ends a turn, and after a block the corrected question is the new last message
+ * (`evidence/decision-form/ticket.md` → Decisions 1).
+ */
+function decideStop(input) {
+	if (typeof input.last_assistant_message !== "string") {
+		// The session cannot fix a missing field, so a block would only spend turns
+		// (`evidence/decision-form/ticket.md` → Decisions 6).
+		return warn("the form of a decision question was not checked: the Stop input has no last_assistant_message");
+	}
+	const missing = messageQuestions(input.last_assistant_message).flatMap((text, index) =>
+		formMissing(text, FORMS.polish).map((part) => `- question ${index + 1}: ${part}`),
+	);
+	if (missing.length === 0) {
+		return 0;
+	}
+	// One block a turn: Claude Code sets `stop_hook_active` while the turn goes on after a Stop hook blocked, so the
+	// second malformed message is the hard limit and reaches Adrian as a warning
+	// (z. 1; `evidence/decision-form/ticket.md` → Decisions 2).
+	if (input.stop_hook_active === true) {
+		return warn(
+			`a decision question still lacks parts of the form of D-163 after one correction, so the turn ends:\n${missing.join("\n")}`,
+		);
+	}
+	const request = formRequest(FORMS.polish, "Write each question named here again, whole, in one message");
+	return block(
+		`a decision question in your last message lacks parts of the form of D-163:\n${missing.join("\n")}\n${request}`,
+	);
+}
+
+/** The exit code for a PreToolUse input: a decision question needs the searches and, for a new entry, the form. */
+function decideTool(input) {
 	if (!isQuestion(input.tool_name, input.tool_input)) {
 		return 0;
 	}
@@ -281,13 +514,45 @@ function decide(raw) {
 		// The code only: the message holds the path, a home path the session could copy into a tracked file.
 		return block(`cannot read the transcript (transcript_path): ${error.code ?? error.name}`);
 	}
+	const reasons = [];
 	const missing = missingSources(text);
-	if (missing.length === 0) {
-		return 0;
+	if (missing.length > 0) {
+		reasons.push(
+			`a decision question needs a search of each source since the previous question (D-083); not searched: ${missing.join(", ")}. A search is a Read of the file, a Grep with the file as its path, or a Bash grep, sed -n or cat with the file as an argument.`,
+		);
 	}
-	return block(
-		`a decision question needs a search of each source since the previous question (D-083); not searched: ${missing.join(", ")}. A search is a Read of the file, a Grep with the file as its path, or a Bash grep, sed -n or cat with the file as an argument.`,
-	);
+	const form = input.tool_name === "PushNotification" ? "" : entryReason(input.tool_name, input.tool_input);
+	if (form !== "") {
+		reasons.push(form);
+	}
+	return reasons.length === 0 ? 0 : block(reasons.join("\n"));
+}
+
+/** The exit code for one hook input; a reason to block goes to stderr, a warning to Adrian to stdout. */
+function decide(raw) {
+	let input;
+	try {
+		input = JSON.parse(raw);
+	} catch (error) {
+		if (error instanceof SyntaxError) {
+			return block("cannot read the hook input: it is not JSON");
+		}
+		throw error;
+	}
+	if (input?.hook_event_name === "Stop") {
+		try {
+			return decideStop(input);
+		} catch (error) {
+			// The session cannot fix the guard's own error, so a block would only spend turns up to Claude Code's cap;
+			// Adrian sees the error instead (`evidence/decision-form/ticket.md` → Decisions 6 and 7).
+			return warn(`the form of a decision question was not checked: internal error: ${errorText(error)}`);
+		}
+	}
+	// Without these fields every call would look like no question, so a changed input format would turn the guard off.
+	if (typeof input?.tool_name !== "string" || typeof input.tool_input !== "object" || input.tool_input === null) {
+		return block("cannot read the hook input: no tool_name and tool_input; the hook input format changed");
+	}
+	return decideTool(input);
 }
 
 function block(reason) {
@@ -295,8 +560,16 @@ function block(reason) {
 	return 2;
 }
 
+/** Passes and shows Adrian the message: Claude Code reads a hook's JSON stdout on exit 0 only. */
+function warn(message) {
+	process.stdout.write(`${JSON.stringify({ systemMessage: `decision-guard: ${message}` })}\n`);
+	return 0;
+}
+
+const errorText = (error) => (error instanceof Error ? error.message : String(error));
+
 try {
 	process.exitCode = decide(readFileSync(0, "utf8"));
 } catch (error) {
-	process.exitCode = block(`internal error: ${error instanceof Error ? error.message : String(error)}`);
+	process.exitCode = block(`internal error: ${errorText(error)}`);
 }
