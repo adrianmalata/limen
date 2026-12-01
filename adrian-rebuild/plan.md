@@ -312,7 +312,8 @@ on widzi, płaci, utrzymuje lub robi, gwarancję albo ryzyko, albo to, co etap m
 Przekazanie do `limen-rebuild-62`. `limen-rebuild-62`: `ticket.md` R-055 (publikacja `main` przez kanał
 właściciela, reguła pokrycia z polem `from` markera, kopia przez indeks Gita, alerty), R-134 (`hold`, `replay`, wake
 projektu), R-135 (`land-owner`) i nowego R-136 (słowo „publish” tylko dla kanału właściciela) gotowe; D-184 rozstrzygnięte
-przez sesję pod D-183; Adrian kwestionuje kryterium D-183, propozycja testu przewidywalności czeka na jego odpowiedź. -->
+przez sesję pod D-183; Adrian kwestionuje kryterium D-183, propozycja testu przewidywalności czeka na jego odpowiedź; `ticket.md` R-058
+(wskaźnik dzwonka zamiast tekstu GitHuba, `limen github show`, skan sekretów przed komentarzem) gotowy. -->
 
 
 
@@ -2278,8 +2279,10 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   belongs to a project, not a job, delivered as R-051's `limen-wake`), so it is L, and R-122 depends on R-134 to
   reuse it; `replay` moves `main`, so it is coordinator-only through R-131's function and R-134 depends on R-131.
   (5) The copy is written with Git's index tools, never `git archive`, which honours `export-ignore` from the
-  published tree. Check: `## Tickets` rows R-055, R-122, R-134, R-135 and R-136 and their notes; `## Stages`
-  (stage 5: 34 tickets, 8 / 21 / 5); the `ticket.md` files' `## Decisions`.
+  published tree. (6) R-058 builds A-026's secret scan as one pattern module (none exists; the research queue scanner
+  of stage 8 is another thing), scans the coordinator's `github resolve` answer too, and cuts `github show` at 24,000
+  characters, above the claim's bounded fields. Check: `## Tickets` rows R-055, R-058, R-122, R-134, R-135 and R-136
+  and their notes; `## Stages` (stage 5: 34 tickets, 8 / 21 / 5); the `ticket.md` files' `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -2748,7 +2751,7 @@ Columns:
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | ready |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
-| R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026 | R-051, R-057 | M | delegated | night | — | — | — | planned |
+| R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | ready (D-184) |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | ready |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | planned |
@@ -8966,7 +8969,12 @@ stopped claude 2838788 (claude --remote-control Limen rebuild 61 …)` and exite
   answered: a question reaches him only when its answer turns on what only he knows or values and no source settles,
   so the session cannot predict it (his answers differed from the recommendation only at Q-135 and Q-136); option 1
   replaces D-183's (a)–(c) with this test, option 2 keeps (a)–(c) as hints. Until he answers, D-183 holds.
-- Next by day: Adrian's answer on D-183 (a new D-NNN, the memory note on the question threshold); then R-058's and
+- `ticket.md` of R-058 (this commit), from facts the main session gathered at `f96689d` (D-161 (b)): the doorbell
+  types only a pointer, `limen github show <claim>` prints the claim's text wrapped and cut at 24,000 characters,
+  text from authors without write access is dropped, the App's comments carry Limen fields and a private repository's
+  fragment only after a new secret scan, the read commands move to `src/commands/github-read.ts`; `ready (D-184)`,
+  after R-051 (D-184 (6) records its settled points).
+- Next by day: Adrian's answer on D-183 (a new D-NNN, the memory note on the question threshold); then
   R-122's `ticket.md`, then R-133's inventory (at effort `high`, D-177) and `ticket.md`. The night by D-173 at the latest
   at 03:30; its queue by protocol step 1: R-126, R-127, R-128, R-049, R-054, R-129, then R-050, R-125, R-130, R-131,
   R-132, R-053, R-051, R-052, R-055, R-060, R-134, R-135, R-136 as their dependencies end.
