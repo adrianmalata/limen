@@ -13,6 +13,8 @@
  * and each old tip a forced update leaves stays under a kept ref, so the copy loses no history it held (D-117 (4)).
  * The state of a deletion or of a run of failures stays in the alerts' state folder until their record of what was
  * sent holds its line, so a line ntfy refused is not lost when `main` comes back or the remote is reached (D-146 (4)).
+ * A state that such a run ended while its line was unsent is marked `ended`, so the next deletion or run of failures
+ * starts its own occurrence once that line is sent, and rings with a line of its own (D-168).
  */
 import type { Stats } from "node:fs";
 import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
@@ -74,6 +76,8 @@ const KNOWN_HOSTS = "known_hosts";
 const PROJECT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** A commit id of a SHA-1 or a SHA-256 repository. */
 const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** The last word of a state's file once a run that saw `main` or reached the remote ended it, its line unsent (D-168). */
+const ENDED = "ended";
 const HELD = "refs/watch/main";
 const KEPT = "refs/watch/forced/";
 const REMOTE_MAIN = "refs/heads/main";
@@ -316,12 +320,23 @@ type Reach =
 	| { readonly kind: "tip"; readonly tip: string }
 	| { readonly kind: "gone" }
 	| { readonly kind: "unreachable"; readonly why: string };
-/** The runs in a row that could not reach a remote, and the time the first of them ran. */
-type Streak = { readonly runs: number; readonly since: string };
+/**
+ * The runs in a row that could not reach a remote, the time the first of them ran, and whether a run that reached the
+ * remote ended them while their line was unsent (D-168).
+ */
+type Streak = { readonly runs: number; readonly since: string; readonly ended: boolean };
 /** An old tip the copy keeps after a forced update, and the time its kept ref names. */
 type Kept = { readonly at: string; readonly tip: string };
-/** A deletion of `main` whose state stays: its start, and the tip held at it, none in a file an older release wrote. */
-type Deletion = { readonly since: string; readonly tip: string | undefined };
+/**
+ * A deletion of `main` whose state stays: its start; the tip held at it, none in a file an older release wrote; and
+ * whether a run that saw `main` again ended it while its line was unsent (D-168).
+ */
+type Deletion = { readonly since: string; readonly tip: string | undefined; readonly ended: boolean };
+/**
+ * The event that the state of a deletion or of a run of failures raises (D-146 (4)), and the state's text once a run
+ * that sees `main` or reaches the remote ends it while that event is unsent (D-168).
+ */
+type Raised = { readonly event: MainEvent; readonly endedText: string };
 
 /**
  * One run's watch of `entry`: its copy, made on the first run; the remote's `main`; the change of the held tip; and the
@@ -329,7 +344,9 @@ type Deletion = { readonly since: string; readonly tip: string | undefined };
  * once (R-106 Decision 8 (3), 9). Each kept ref raises `forced` in every run. The state of a deletion raises `deleted`
  * with its tip, and the count of 15 failed runs or more `unwatched`, in every run until that record holds the event: a
  * run that sees `main` again, or reaches the remote, removes the state only then, so a send that failed goes out on a
- * later run (D-146 (4)). Until then, `main` gone again or a remote out of reach again counts as the same occurrence.
+ * later run (D-146 (4)). Until then that run writes the state back with the word `ended` (D-168): a run with `main` gone
+ * again, or the remote out of reach again, raises the ended state's event while it is unsent, and once it is sent
+ * starts a new deletion or count of its own, so a later occurrence never reuses a key that was sent.
  */
 async function watchProject(entry: Entry, input: WatchInput, folder: string, watch: Watch): Promise<void> {
 	const copy = copyOf(entry, input, folder);
@@ -344,17 +361,14 @@ async function watchProject(entry: Entry, input: WatchInput, folder: string, wat
 	const { deleted, rang } = stateEvents(entry.project, held, deletion, streak);
 	const current: MainEvent[] = [];
 	if (remote.kind === "unreachable") {
-		const failures = await countFailure(copy, streak, input.now);
-		const rings = failures.runs >= UNWATCHED_AFTER;
-		const since = rings ? `; unwatched since ${failures.since}` : "";
-		say(`the remote cannot be reached, ${counted(failures.runs, "run")} in a row (${remote.why})${since}`);
-		current.push(...(rings ? [event("unwatched", failures.since)] : []), ...deleted);
+		const failures = await failedRun(copy, streak, rang, input, remote.why, say);
+		current.push(...(failures.runs >= UNWATCHED_AFTER ? [event("unwatched", failures.since)] : []), ...events(deleted));
 	} else {
 		current.push(...(await endState(copy.failures, streak, rang, input.sent, say)));
 		if (remote.kind === "gone") {
 			say(held === undefined ? "the remote has no main, and no tip is held yet" : `gone; ${short(held)} stays held`);
-			if (deletion !== undefined) {
-				current.push(...deleted);
+			if (deletion !== undefined && !over(deletion, deleted, input.sent)) {
+				current.push(...events(deleted));
 			} else if (held !== undefined) {
 				current.push(event("deleted", await startDeletion(copy, held, input.now), held));
 			}
@@ -369,46 +383,100 @@ async function watchProject(entry: Entry, input: WatchInput, folder: string, wat
 }
 
 /**
- * The events of the states of `project` this run read, which a run that sees `main` again or reaches the remote ends
- * (D-146 (4)): the deletion's `deleted`, with the tip held at it, or the held tip for a state an older release wrote,
- * which holds its start alone; and the `unwatched` of a count of 15 failed runs or more, since a lower count rang none.
+ * The event of each state of `project` this run read, which a run that sees `main` again or reaches the remote ends
+ * (D-146 (4)), and the state's text once ended (D-168): the deletion's `deleted`, with the tip held at it, or the held
+ * tip for a state an older release wrote, which holds its start alone and gains that tip once ended; and the
+ * `unwatched` of a count of 15 failed runs or more, since a lower count rang none.
  */
 function stateEvents(
 	project: string,
 	held: string | undefined,
 	deletion: Deletion | undefined,
 	streak: Streak | undefined,
-): { readonly deleted: readonly MainEvent[]; readonly rang: readonly MainEvent[] } {
+): { readonly deleted: Raised | undefined; readonly rang: Raised | undefined } {
 	const tip = deletion?.tip ?? held;
 	return {
-		deleted: deletion === undefined || tip === undefined ? [] : [{ project, kind: "deleted", at: deletion.since, tip }],
+		deleted:
+			deletion === undefined || tip === undefined
+				? undefined
+				: {
+						event: { project, kind: "deleted", at: deletion.since, tip },
+						endedText: stateLine(deletion.since, tip, ENDED),
+					},
 		rang:
 			streak === undefined || streak.runs < UNWATCHED_AFTER
-				? []
-				: [{ project, kind: "unwatched", at: streak.since, tip: undefined }],
+				? undefined
+				: {
+						event: { project, kind: "unwatched", at: streak.since, tip: undefined },
+						endedText: stateLine(String(streak.runs), streak.since, ENDED),
+					},
 	};
 }
 
+/** The event of `raised` as a list, empty when the state raises none. */
+const events = (raised: Raised | undefined): MainEvent[] => (raised === undefined ? [] : [raised.event]);
+
 /**
- * The end of a deletion or of a run of failures, whose state at `path` this run read as `state` and whose event it
- * raises, `raised` (at most one): once the alerts' record of what was sent holds the event, or with none, the state is
- * removed; until then it stays and raises its event again, so a line ntfy refused is not lost (D-146 (4)).
+ * Whether the occurrence whose state this run read as `state`, raising `raised`, is over (D-168): a run that saw `main`
+ * or reached the remote ended it, and the alerts' record of what was sent holds its event, or it raises none. A run
+ * with `main` gone, or the remote out of reach, then starts a new occurrence instead of raising a key that was sent.
+ */
+function over(
+	state: { readonly ended: boolean } | undefined,
+	raised: Raised | undefined,
+	sent: (event: MainEvent) => boolean,
+): boolean {
+	return state?.ended === true && (raised === undefined || sent(raised.event));
+}
+
+/**
+ * The end of a deletion or of a run of failures, in a run that sees `main` or reaches the remote: its state at `path`,
+ * which this run read as `state`, raising `raised`, is removed once the alerts' record of what was sent holds the
+ * event, or with none. Until then it stays and raises its event again, so a line ntfy refused is not lost (D-146 (4));
+ * and it is written back with the word `ended`, so the next deletion or run of failures starts its own occurrence once
+ * the line is sent (D-168).
  */
 async function endState(
 	path: string,
-	state: unknown,
-	raised: readonly MainEvent[],
+	state: { readonly ended: boolean } | undefined,
+	raised: Raised | undefined,
 	sent: (event: MainEvent) => boolean,
 	say: (line: string) => void,
 ): Promise<readonly MainEvent[]> {
-	const unsent = raised.filter((event) => !sent(event));
-	if (unsent.length === 0) {
+	if (raised === undefined || sent(raised.event)) {
 		await removeState(path, state);
+		return [];
 	}
-	for (const event of unsent) {
-		say(`main:${event.kind} since ${event.at} stays until its line is sent`);
+	if (state?.ended === false) {
+		await writeState(path, raised.endedText);
 	}
-	return unsent;
+	say(`main:${raised.event.kind} since ${raised.event.at} stays until its line is sent`);
+	return [raised.event];
+}
+
+/**
+ * A run that cannot reach the remote (D-117 (2)): one more failed run in a row, or the first of a new run of failures
+ * when there is no count or its occurrence is over (D-168). A count that a run ended while its line is unsent counts no
+ * run and stays, so it raises its event again, and the new run of failures starts at the first such run after its line
+ * is sent. Returns the count of this run.
+ */
+async function failedRun(
+	copy: Copy,
+	streak: Streak | undefined,
+	rang: Raised | undefined,
+	input: WatchInput,
+	why: string,
+	say: (line: string) => void,
+): Promise<Streak> {
+	const anew = over(streak, rang, input.sent);
+	if (streak?.ended === true && !anew) {
+		say(`the remote cannot be reached (${why}); main:unwatched since ${streak.since} stays until its line is sent`);
+		return streak;
+	}
+	const failures = await countFailure(copy, anew ? undefined : streak, input.now);
+	const since = failures.runs >= UNWATCHED_AFTER ? `; unwatched since ${failures.since}` : "";
+	say(`the remote cannot be reached, ${counted(failures.runs, "run")} in a row (${why})${since}`);
+	return failures;
 }
 
 /** The copy of `entry` in `folder`, reached with the entry's key alone. */
@@ -614,53 +682,75 @@ async function removeState(path: string, held: unknown): Promise<void> {
 	}
 }
 
-/** The count of failed runs at `path`, `<runs> <ISO time of the first>`; undefined when there is none. */
+/** The text of a state file of the copy: its words on one line. */
+const stateLine = (...words: readonly string[]) => `${words.join(" ")}\n`;
+
+/**
+ * The count of failed runs at `path`, `<runs> <ISO time of the first>`, and the word `ended` once a run that reached
+ * the remote ended it while its line was unsent (D-168); a count without that word, as an older release wrote it, is
+ * not ended. Undefined when there is none.
+ */
 async function readStreak(path: string): Promise<Streak | undefined> {
 	const text = await stateText(path);
 	if (text === undefined) {
 		return undefined;
 	}
-	const [runs, since, ...rest] = text.trim().split(" ");
+	const [runs, since, mark, ...rest] = text.trim().split(" ");
 	const count = Number(runs);
-	if (rest.length > 0 || !Number.isSafeInteger(count) || count < 1 || since === undefined || !isIsoTime(since)) {
+	if (
+		rest.length > 0 ||
+		(mark !== undefined && mark !== ENDED) ||
+		!Number.isSafeInteger(count) ||
+		count < 1 ||
+		since === undefined ||
+		!isIsoTime(since)
+	) {
 		throw new WatchFailure(`${path} holds no count of failed runs; remove it, and the count starts again`);
 	}
-	return { runs: count, since };
+	return { runs: count, since, ended: mark === ENDED };
 }
 
 /** One more failed run in a row, the first of a new run of failures when there is no count. */
 async function countFailure(copy: Copy, streak: Streak | undefined, now: Date): Promise<Streak> {
-	const next = { runs: (streak?.runs ?? 0) + 1, since: streak?.since ?? now.toISOString() };
-	await writeState(copy.failures, `${next.runs} ${next.since}\n`);
+	const next = { runs: (streak?.runs ?? 0) + 1, since: streak?.since ?? now.toISOString(), ended: false };
+	await writeState(copy.failures, stateLine(String(next.runs), next.since));
 	return next;
 }
 
 /**
  * The deletion of the remote's `main` at `path`, `<ISO time of its start> <tip held at it>`, whose start keys its
- * `deleted` event (R-106 Decision 9) and whose tip its line names (D-146 (4)); a file an older release wrote holds the
- * start alone. Undefined when there is none: no run saw `main` gone, or a run saw it again once its line was sent.
+ * `deleted` event (R-106 Decision 9) and whose tip its line names (D-146 (4)), and the word `ended` once a run that saw
+ * `main` again ended it while its line was unsent (D-168); a file an older release wrote holds the start alone, or the
+ * start and the tip, and is not ended. Undefined when there is none: no run saw `main` gone, or a run saw it again once
+ * its line was sent.
  */
 async function readDeletion(path: string): Promise<Deletion | undefined> {
 	const text = await stateText(path);
 	if (text === undefined) {
 		return undefined;
 	}
-	const [since = "", tip, ...rest] = text.trim().split(" ");
-	if (rest.length > 0 || !isIsoTime(since) || (tip !== undefined && !OID.test(tip))) {
+	const [since = "", tip, mark, ...rest] = text.trim().split(" ");
+	if (
+		rest.length > 0 ||
+		(mark !== undefined && mark !== ENDED) ||
+		!isIsoTime(since) ||
+		(tip !== undefined && !OID.test(tip))
+	) {
 		throw new WatchFailure(
 			`${path} holds no start and tip of a deletion; remove it, and a deletion still seen rings again`,
 		);
 	}
-	return { since, tip };
+	return { since, tip, ended: mark === ENDED };
 }
 
 /**
- * A deletion of `main` first seen in this run: its start, and the tip held at it, which the line names though the held
- * tip follows a `main` made again before the line was sent (D-146 (4), R-118 Decision 2).
+ * A deletion of `main` first seen in this run, or seen again once the line of an ended one was sent (D-168): its start,
+ * and the tip held at it, which the line names though the held tip follows a `main` made again before the line was
+ * sent (D-146 (4), R-118 Decision 2).
  */
 async function startDeletion(copy: Copy, tip: string, now: Date): Promise<string> {
 	const since = now.toISOString();
-	await writeState(copy.deleted, `${since} ${tip}\n`);
+	await writeState(copy.deleted, stateLine(since, tip));
 	return since;
 }
 

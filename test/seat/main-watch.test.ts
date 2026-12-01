@@ -1,7 +1,7 @@
 // seat/main-watch.ts through the alerts' run: a local bare repository as the remote, real git, a recording runner, a
 // local ntfy server, and a clock that moves one minute per run (each "minute" is one direct call, T-31).
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -462,6 +462,187 @@ test("D-146: a main:unwatched line ntfy refused goes out at the next run though 
 			reported: [`${PROJECT}/main/${start}/unwatched`],
 			count: "gone",
 		},
+	);
+});
+
+/** Points the project's watch entry at a remote that no run can reach. */
+const cutOff = (f: Fixture) => writeFile(entryFiles(f.credentials, PROJECT).address, unreachableAddress(f));
+/** Points the project's watch entry at its remote again. */
+const reconnect = (f: Fixture) => writeFile(entryFiles(f.credentials, PROJECT).address, `${f.remote}\n`);
+
+/** `runs` runs in a row that cannot reach the remote, each of which must exit 0. */
+async function failedRuns(f: Fixture, runs: number): Promise<void> {
+	await cutOff(f);
+	for (let each = 1; each <= runs; each += 1) {
+		await runOk(f);
+	}
+}
+
+/** Adds `key` to the alerts' record of what was sent, as a run whose line ntfy took adds it. */
+const recordSent = (f: Fixture, key: string) => appendFile(join(f.state, "reported"), `${key}\n`);
+
+// D-168: a run that sees main while the deletion's line is unsent ends its state, so the next deletion is its own.
+test("D-168: main deleted again after a refused main:deleted line went out late sends a second main:deleted under its own start", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	const tip = firstMain(f);
+	await runOk(f);
+	deleteMain(f.remote);
+	server.answer = 503;
+	const refused = await run(f);
+	const first = lastRun(f);
+	setMain(f.remote, tip);
+	server.answer = 200;
+	await runOk(f);
+	deleteMain(f.remote);
+	await runOk(f);
+	const second = lastRun(f);
+	await runOk(f);
+	assert.deepEqual(
+		{ refused: refused.code, posts: bodies(server), reported: await mainKeys(f) },
+		{
+			refused: 3,
+			posts: Array(3).fill(`${PROJECT} main:deleted ${short(tip)}`),
+			reported: [`${PROJECT}/main/${first}/deleted`, `${PROJECT}/main/${second}/deleted`],
+		},
+	);
+});
+
+// D-168: a run that reaches the remote while the count's line is unsent ends it, so the next run of failures is its own.
+test("D-168: a run of failures after a refused main:unwatched line went out late sends a second main:unwatched under its own first run", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	firstMain(f);
+	await runOk(f);
+	await failedRuns(f, 1);
+	const first = lastRun(f);
+	await failedRuns(f, 13);
+	server.answer = 503;
+	const refused = await run(f);
+	await reconnect(f);
+	server.answer = 200;
+	await runOk(f);
+	await failedRuns(f, 1);
+	const second = lastRun(f);
+	await failedRuns(f, 14);
+	assert.deepEqual(
+		{ refused: refused.code, posts: bodies(server), reported: await mainKeys(f) },
+		{
+			refused: 3,
+			posts: Array(3).fill(`${PROJECT} main:unwatched`),
+			reported: [`${PROJECT}/main/${first}/unwatched`, `${PROJECT}/main/${second}/unwatched`],
+		},
+	);
+});
+
+// D-168: an ended state raises its own line until it is sent; the next deletion starts at the first run after that.
+test("D-168: a deletion whose main:deleted line is still unsent when main goes again raises that line until it is sent, and only then starts a deletion of its own", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	const tip = firstMain(f);
+	await runOk(f);
+	deleteMain(f.remote);
+	server.answer = 503;
+	const refused = [(await run(f)).code];
+	const first = lastRun(f);
+	setMain(f.remote, tip);
+	refused.push((await run(f)).code);
+	deleteMain(f.remote);
+	refused.push((await run(f)).code);
+	server.answer = 200;
+	await runOk(f);
+	const sent = await mainKeys(f);
+	await runOk(f);
+	const second = lastRun(f);
+	await runOk(f);
+	assert.deepEqual(
+		{ refused, sent, posts: bodies(server), reported: await mainKeys(f) },
+		{
+			refused: [3, 3, 3],
+			sent: [`${PROJECT}/main/${first}/deleted`],
+			posts: Array(5).fill(`${PROJECT} main:deleted ${short(tip)}`),
+			reported: [`${PROJECT}/main/${first}/deleted`, `${PROJECT}/main/${second}/deleted`],
+		},
+	);
+});
+
+// D-168: an ended count raises its own line until it is sent; the next count starts at the first failed run after that.
+test("D-168: a count whose main:unwatched line is still unsent when the remote is out of reach again raises that line until it is sent, and only then starts a count of its own", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	firstMain(f);
+	await runOk(f);
+	await failedRuns(f, 1);
+	const first = lastRun(f);
+	await failedRuns(f, 13);
+	server.answer = 503;
+	const refused = [(await run(f)).code];
+	await reconnect(f);
+	refused.push((await run(f)).code);
+	await cutOff(f);
+	refused.push((await run(f)).code);
+	server.answer = 200;
+	await failedRuns(f, 1);
+	const sent = await mainKeys(f);
+	await failedRuns(f, 1);
+	const second = lastRun(f);
+	await failedRuns(f, 14);
+	assert.deepEqual(
+		{ refused, sent, posts: bodies(server), reported: await mainKeys(f) },
+		{
+			refused: [3, 3, 3],
+			sent: [`${PROJECT}/main/${first}/unwatched`],
+			posts: Array(5).fill(`${PROJECT} main:unwatched`),
+			reported: [`${PROJECT}/main/${first}/unwatched`, `${PROJECT}/main/${second}/unwatched`],
+		},
+	);
+});
+
+// D-168, its migration: a deletion's state an older release wrote has no third word, so its deletion goes on.
+test("D-168: a .deleted in either older form, the start alone or the start and the tip, reads as not ended, so main still gone starts no new deletion", async (t) => {
+	for (const form of ["start", "start and tip"] as const) {
+		const [f, server] = [await fixture(t), await ntfy(t)];
+		const tip = firstMain(f);
+		await runOk(f);
+		deleteMain(f.remote);
+		const start = lastRun(f);
+		const text = form === "start" ? `${start}\n` : `${start} ${tip}\n`;
+		await writeFile(stateFile(f, "deleted"), text);
+		await recordSent(f, `${PROJECT}/main/${start}/deleted`);
+		await runOk(f);
+		assert.deepEqual(
+			{ posts: bodies(server), state: await readFile(stateFile(f, "deleted"), "utf8") },
+			{ posts: [], state: text },
+			form,
+		);
+	}
+});
+
+// D-168, its migration: the third word needs a second, so a state with the start alone gains the tip its line names.
+test("D-168: a .deleted with the start alone, ended by a run that sees main while its line is unsent, is written back with the held tip and ended", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	const tip = firstMain(f);
+	await runOk(f);
+	deleteMain(f.remote);
+	const start = lastRun(f);
+	await writeFile(stateFile(f, "deleted"), `${start}\n`);
+	setMain(f.remote, tip);
+	server.answer = 503;
+	const refused = await run(f);
+	assert.deepEqual(
+		{ refused: refused.code, state: await readFile(stateFile(f, "deleted"), "utf8") },
+		{ refused: 3, state: `${start} ${tip} ended\n` },
+	);
+});
+
+// D-168, its migration: a count an older release wrote has no third word, so its run of failures goes on.
+test("D-168: a .failures in the older form, the runs and the first run's time, reads as not ended, so a failed run counts on", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	firstMain(f);
+	await runOk(f);
+	const since = lastRun(f);
+	await writeFile(stateFile(f, "failures"), `15 ${since}\n`);
+	await recordSent(f, `${PROJECT}/main/${since}/unwatched`);
+	await failedRuns(f, 1);
+	assert.deepEqual(
+		{ posts: bodies(server), state: await readFile(stateFile(f, "failures"), "utf8") },
+		{ posts: [], state: `16 ${since}\n` },
 	);
 });
 

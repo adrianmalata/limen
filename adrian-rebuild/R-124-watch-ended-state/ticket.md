@@ -1,7 +1,9 @@
 <!-- PL: Ticket R-124 (A-006, D-110, D-146 (4), D-168): po R-118 obserwator `main` gubi alert drugiego usunięcia
 `main` (albo drugiej serii nieudanych przebiegów), gdy pierwsze ma linię wysłaną z opóźnieniem, a `main` znika znowu
 przed następnym przebiegiem. Stan, którego linia czeka na wysłanie, dostaje przy powrocie `main` znacznik `ended`, a
-późniejsze usunięcie zaczyna własne wystąpienie. Stan: napisany 1.12 przy `40638dc`, gotowy dla `rebuild-implementer`. -->
+późniejsze usunięcie zaczyna własne wystąpienie. Wystąpienie, które zaczyna się i kończy, zanim ntfy przyjmie tę
+linię, łączy się z nią (D-171), a seria porażek liczy przebiegi dopiero po jej wysłaniu (D-172). Stan:
+zaimplementowany 1.12; AC-5, `## Risk` i Change 1 poprawione po rundzie 1 recenzji. -->
 
 # R-124 A watcher state that a run saw end starts a new occurrence when `main` goes again
 
@@ -44,7 +46,7 @@ Facts at `40638dc` (`seat/main-watch.ts`):
    `.failures`) with an ended state: when its event is sent, the state is removed and a new occurrence starts in this
    run (a deletion with this run's time and the held tip; a count of one failed run since now) and raises its own
    event; when it is still unsent, the ended state raises it again, and the new occurrence starts on the first such
-   run after it is sent (its start is then that run's time; no line is lost). A state without the third word, in
+   run after it is sent (its start is then that run's time; D-172: a run of failures counts only its failed runs after that line was sent). A state without the third word, in
    either older form, reads as not ended. The doc comments of `watchProject`, `endState` and the two readers name the
    new form.
 2. `test/seat/main-watch.test.ts`: (a) the sequence of R-118's Open point 1 for a deletion: a refused `deleted` line,
@@ -66,8 +68,10 @@ Facts at `40638dc` (`seat/main-watch.ts`):
   test/seat/main-watch.test.ts` → exit 0, its run in `outcome.md` → `## Fails before`.
 - AC-3: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-124.gate` → exit 0.
 - AC-4: `npx biome check --error-on-warnings .` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0.
-- AC-5 (judgment): no sequence of refusals, returns and deletions of `main` (or of failures and reaches) leaves a later
-  occurrence without its own line; a state's event is raised until it is sent; the older forms read as not ended.
+- AC-5 (judgment): as amended by D-171 and D-172, every occurrence gets its own line unless it is folded into the line
+  of the ended occurrence before it: a deletion folds when no run after that line was sent sees `main` gone; a run of
+  failures counts only its failed runs after that line was sent, so it folds when fewer than 15 follow; a state's
+  event is raised until it is sent; the older forms read as not ended.
 
 ## Migration
 
@@ -77,7 +81,14 @@ fixture files; no script, since a state ends by itself at the next run that sees
 ## Risk
 
 - When an ended state's line is refused again while `main` is gone again, the new deletion's start is the first run
-  after that line is sent, later than the deletion itself; its line still goes out.
+  after that line is sent, later than the deletion itself; its line goes out when `main` is still gone at that run,
+  and otherwise the deletion folds (next bullet).
+- A deletion (or run of failures) that no run after the ended state's line was sent sees has no line of its own: that
+  line stands for it (D-171, D-172). This covers one that both starts and ends while the line is refused, and a
+  deletion seen gone only up to the run that sends the line; the first line still reaches the phone.
+- A run of failures that starts while the ended count's line is refused counts only its failed runs after that line
+  was sent, so with fewer than 15 of them it has no line of its own (D-172). When that line goes out in a failed run, it
+  reaches the phone while this run of failures is on.
 
 ## Rollback
 
@@ -90,3 +101,14 @@ after a rollback.
 Settled when the ticket was written (2026-12-01, by day; the main session's reading of D-168, not a night default):
 1. One state per file, with a third word `ended`, instead of a line per occurrence or a second file: a new occurrence
    waits until the ended one's line is sent, so the file never has to hold two, and the readers change by one word.
+
+2. 2026-12-01, D-171 (Adrian: "zgodnie z rekomendacją", Q-125 option 1), after review round 1's blocking finding (a
+   reply `review-verdict.mjs` rejected for its form; `review.md`): AC-5 promised more than Decision 1 gives. An
+   occurrence that both starts and ends while the line of the ended state before it is still refused is folded into
+   that line, which then means "`main` gone at least once since the last line that reached the phone"; AC-5 and
+   `## Risk` say so, and `docs/seat/README.md` names it. No code change; the review runs again on this ticket.
+3. 2026-12-01, D-172 (Adrian: "zgodnie z rekomendacją", Q-126 option 1), after the run-again review's blocking finding
+   (a run of failures that starts while the ended count's line is refused and outlasts the send loses its runs before
+   it; `review.md`): a run of failures counts only its failed runs after that line was sent, and a deletion lasts until
+   the send when a run after it sees `main` gone; a shorter occurrence is folded into the line, which reaches the phone
+   while it is on. AC-5, `## Risk`, Change 1 and `docs/seat/README.md` say so; no code change.

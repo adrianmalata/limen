@@ -689,3 +689,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; on the seat, the first daily prune after the deployment of a workspace project with such a folder in a later repository, `outcome.md` → Unmeasured)
 - Commit: R-123
 - Rollback: git revert $(git log --format=%H --grep='^R-123:' adrian-rebuild --)
+
+## 2026-12-01 R-124 A watcher state that a run saw end starts a new occurrence when `main` goes again
+- What: `seat/main-watch.ts` (the third word `ended` of `.deleted` and `.failures`; `Raised`, `over`, `failedRun`; an over state replaced by a new occurrence; readers take the older forms as not ended); `test/seat/main-watch.test.ts` (seven tests: the late-send sequences for a deletion and a count, the wait while unsent for both, the older forms, the start-alone rewrite); `docs/seat/README.md`
+- Why: A-006, D-110, D-146 (4), D-168 (R-118 Open point 1), D-171, D-172
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-124.gate` → exit 0 (1661/1661); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-124.fails test/seat/main-watch.test.ts` → exit 0; `node --test test/seat/main-watch.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10; on the seat, a refused `main:deleted` line, `main` back, `main` deleted again rings twice, `outcome.md` → Unmeasured)
+- Commit: R-124
+- Rollback: git revert $(git log --format=%H --grep='^R-124:' adrian-rebuild --); remove by hand any `main/<project>.deleted` or `.failures` written with `ended`, which the older reader refuses

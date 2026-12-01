@@ -1976,6 +1976,24 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   records them, then the same comparison with the $ a run from the cost script by day, and Adrian decides whether
   `high` stays; D-161 (c)'s five S tickets showed 1.6 rounds a ticket against 2.5 and no defect found after a review, but their
   size differs from the baseline's (z. 40). Check: `## Agents` → protocol steps 2 and 5; each `review.md`.
+- 2026-12-01 D-171 (Adrian: "zgodnie z rekomendacją", Q-125 option 1; R-124 review round 1's blocking finding): with
+  one watcher state per file (R-124 Decision 1), a deletion of `main` (or a run of failures) that both starts and ends
+  while the line of the ended state before it is still refused has no line of its own: that line, once ntfy takes it,
+  stands for it too, so a line means "`main` gone at least once since the last line that reached the phone". Every
+  occurrence that starts after a line was sent, or lasts until it is sent, still rings on its own (D-168). R-124's AC-5
+  and `## Risk` say so, with no code change. Rejected: (2) the state remembers one further occurrence (a fourth word, a
+  count for failures; new state forms and a second review round, and a third occurrence in the same window still
+  folds); (3) a state file that lists occurrences (against Decision 1; a new format with its migration for a case that
+  needs ntfy to refuse through a whole second occurrence). Check: `R-124-watch-ended-state/ticket.md` → AC-5, `## Risk`,
+  `## Decisions`.
+- 2026-12-01 D-172 (Adrian: "zgodnie z rekomendacją", Q-126 option 1; R-124 review round 1's blocking finding, run
+  again): extends D-171. A run of failures counts only its failed runs after the line of the ended count before it was
+  sent, and a deletion lasts until that line is sent when a run after the send sees `main` gone; an occurrence shorter
+  than that is folded into the line, which reaches the phone while it is still on, so every occurrence either sends a
+  line of its own or is on when the line before it arrives. R-124's AC-5, `## Risk`, Change 1 and
+  `docs/seat/README.md` say so, with no code change. Rejected: (2) the waiting runs count toward the new run (a fourth
+  and fifth word in `.failures`, beyond Decision 1's one word, with new readers, tests and an implementer round). Check:
+  `R-124-watch-ended-state/ticket.md` → AC-5, `## Risk`, `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -2443,7 +2461,7 @@ Columns:
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | planned |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2 | R-055, R-051 | M | delegated | night | — | pi, systemd | 5.22 | planned |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
-| R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | ready |
+| R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -8033,3 +8051,28 @@ The next session's acts:
    tree and a new `claude -p` session listing both subagent definitions.
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-58`.
+
+`limen-rebuild-57` (2026-12-01, by day, Adrian at the terminal): the takeover push was skipped as redundant, the
+terminal being active; `close-previous` printed `handover: closed tmux session limen-rebuild-56` and `handover: stopped
+claude 955102 (claude --remote-control Limen rebuild 56 …)` and exited 0; context 8 % at the start; `HEAD` =
+`origin/adrian-rebuild` = `64888ff`, the tree clean.
+- R-124 `active` at `64888ff` (protocol step 2): `git diff --stat 40638dc HEAD -- seat/main-watch.ts
+  test/seat/main-watch.test.ts docs` is empty, so its facts' places hold; it has no grep criterion.
+- Adrian: "zgodnie z rekomendacjami" on Q-124 (R-057: who pins the repo identity) → D-170, option 1 (root pins it in
+  the doorbell's setup step); recorded in `## Decisions` by its own commit after R-124's.
+- R-124: `rebuild-implementer` ended `DONE` (no `BLOCKED`); `compare --git` exit 0; the main session's gate exit 0,
+  1661/1661 (371.3 s), `fails-before.mjs … test/seat/main-watch.test.ts` exit 0 (five new tests fail at `HEAD`).
+  Review round 1 at effort `high` (D-169, ticket 1 of 5): `FAIL` on one blocking finding (AC-5's "no sequence" does not
+  hold for an occurrence that starts and ends while the ended state's line is still refused), but `review-verdict.mjs`
+  rejected the reply (the blocking finding had no evidence field), so the review runs again. Its substance was an error
+  of the ticket: Q-125 → D-171 (Adrian: "zgodnie z rekomendacją", option 1: such an occurrence is folded into that line;
+  AC-5 and `## Risk` amended, `docs/seat/README.md` names it, no code change).
+- R-124 review round 1, run again (effort `high`): a valid `FAIL` (`review-verdict.mjs` consistent) on one blocking
+  finding, again an error of the ticket: a run of failures that starts while the ended count's line is refused and
+  outlasts the send loses its runs before it. Q-126 → D-172 (Adrian: "zgodnie z rekomendacją", option 1: such a run
+  counts only its failed runs after the send; AC-5, `## Risk`, Change 1 and `docs/seat/README.md` amended, no code
+  change). Round 2, the last of protocol step 6, follows.
+- R-124 review round 2 (effort `high`, the last round of fixes): `PASS` with four notes, no blocking finding; two
+  wording notes (`## Risk` bullets 1–2 of the ticket, one sentence of `docs/seat/README.md`) fixed by the main session
+  with no further round (D-053 (2)). D-169's measurement, ticket 1 of 5: 3 rounds (one void for its form), 1 `FAIL`,
+  2 blocking findings, both errors of the ticket's AC-5 (`review.md`). R-124 `done` (delegated).
