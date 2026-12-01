@@ -66,7 +66,8 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
    project root's folder name (D-179 (6)); (g) Pi started in the coordinator's unit (item 3) with stdio inherited, the
    tool exiting with Pi's exit code and leaving the registration to be found dead.
 2. The registration, `<project root>/.limen/coordinator.json`: project root, PID (the start tool's own process, the
-   parent of the unit), `born`, `bootId`, started at; written atomically under the lock module; a registration whose
+   parent of the unit), `born`, `bootId`, started at, and the Herdr pane id when started in a pane (where the GitHub
+   doorbell delivers, never a permission; T-03's transport, R-131); written atomically under the lock module; a registration whose
    owner is live by the lock module's rule refuses the start (exit 1, `COORDINATOR_LIVE`, naming the PID and its
    start time); a gone one is replaced. One read function returns the live registration or `undefined`, for R-131
    and R-132.
