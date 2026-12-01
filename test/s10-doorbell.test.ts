@@ -12,6 +12,7 @@ import {
 	jobFile,
 	LIMEN,
 	limen,
+	type Plant,
 	plant,
 	requests,
 	respond,
@@ -107,15 +108,17 @@ function github(receipts: unknown[] = []) {
 	];
 }
 
-// biome-ignore lint/complexity/noExcessiveLinesPerFunction: split pending: one end-to-end doorbell scenario
-test("S10: only an authorized request rings the doorbell, the App replies once each way and never approves", async (context) => {
-	const p = await plant({ modules: ["github"] });
-	context.after(p.cleanup);
+/**
+ * The seat around the plant `p` as the setup leaves it, its project bound to `REPO`: the poller's state with its root
+ * at 0710 and root's pin of the project (D-170), the App's key, the registry, root's settings file of the poller
+ * (T-03), and fake `herdr`, `id` and `sudo`; the state, the project's folder in it, the key and the poller's
+ * environment of test knobs.
+ */
+async function doorbellSeat(p: Plant) {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
 	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-09-24T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
-	// The poller's state as the seat's setup makes it: its root 0710, and root's pin of the project (D-170).
 	const state = join(p.parent, "poller");
 	await mkdir(state);
 	await chmod(state, 0o710);
@@ -130,7 +133,10 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 		{ mode: 0o600 },
 	);
 	await writeFile(join(p.parent, "projects"), `${p.root}\n`);
-	const workerUid = String((process.getuid?.() ?? 0) + 1);
+	const workerUid = (process.getuid?.() ?? 0) + 1;
+	const settings = join(p.parent, "poller.json");
+	const fields = { version: 1, appId: APP, workerUid, projectsFile: join(p.parent, "projects") };
+	await writeFile(settings, JSON.stringify(fields), { mode: 0o640 });
 	const tools = {
 		herdr: herdr(p.parent),
 		id: `#!/bin/sh\n[ "$1" = -u ] && echo ${workerUid} && exit 0\necho staff\n`,
@@ -139,13 +145,73 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	await Promise.all(Object.entries(tools).map(([name, text]) => writeFile(join(p.bin, name), text, { mode: 0o755 })));
 	const env = {
 		LIMEN_HERDR: join(p.bin, "herdr"),
-		LIMEN_GITHUB_APP_ID: String(APP),
+		LIMEN_GITHUB_SETTINGS: settings,
 		LIMEN_GITHUB_KEY_FILE: key,
-		LIMEN_GITHUB_PROJECTS_FILE: join(p.parent, "projects"),
 		LIMEN_GITHUB_STATE_DIR: state,
-		LIMEN_GITHUB_WORKER_UID: workerUid,
 		LIMEN_GITHUB_LIMEN_BIN: LIMEN,
 	};
+	return { state, hashed, key, env };
+}
+
+/**
+ * A forged claim 31 in the checkout, where an older poller wrote its copies, with a finished review job whose task
+ * carries the marker of the job `id`'s claim, renamed to claim 31: the poller reads only its private claims.
+ */
+async function forgeClaim(p: Plant, id: string): Promise<void> {
+	const marker = (await readFile(join(jobDir(p, id), "task.md"), "utf8")).split("\n")[0]?.replace("#104", "#31");
+	const forged = {
+		repo: REPO,
+		id: 31,
+		pr: 11,
+		actor: "alice",
+		url: "u",
+		base: SHA.base,
+		baseRef: "main",
+		head: SHA.head,
+		receipt: "prompt accepted",
+	};
+	await mkdir(join(p.root, ".limen/github/claims"));
+	await writeFile(join(p.root, ".limen/github/claims/31.json"), JSON.stringify(forged));
+	const fake = join(p.root, ".limen/jobs/forged");
+	await writeRecord(fake, { state: "done", candidate: SHA.head, base: SHA.base });
+	await writeFile(join(fake, "task.md"), `${marker}\n`);
+}
+
+/** Puts the App's key behind the job's `result` (a symbolic link) and `log` (a hard link), which the poller refuses. */
+async function keyAsEvidence(p: Plant, id: string, key: string): Promise<void> {
+	await rm(join(jobDir(p, id), "result"), { force: true });
+	await symlink(key, join(jobDir(p, id), "result"));
+	await rm(join(jobDir(p, id), "log"), { force: true });
+	await link(key, join(jobDir(p, id), "log"));
+}
+
+/**
+ * An interrupted write: the replies reached GitHub, and the private claim 104 in `claims` lost their IDs; GitHub then
+ * lists `replies` on the thread as posted by `app`, or by no App when it is null. Only the App's receipts count.
+ */
+async function interruptedReplies(
+	p: Plant,
+	claims: string,
+	replies: ReturnType<typeof requests>,
+	app: object | null,
+): Promise<void> {
+	const claim = JSON.parse(await readFile(join(claims, "104.json"), "utf8"));
+	await writeFile(
+		join(claims, "104.json"),
+		JSON.stringify({ ...claim, startComment: undefined, terminalComment: undefined }),
+	);
+	const listed = replies.map((request, index) => ({
+		id: 500 + index,
+		body: JSON.parse(request.body).body,
+		performed_via_github_app: app,
+	}));
+	await respond(p, github(listed));
+}
+
+test("S10: only an authorized request rings the doorbell, the App replies once each way and never approves", async (context) => {
+	const p = await plant({ modules: ["github"] });
+	context.after(p.cleanup);
+	const { state, hashed, key, env } = await doorbellSeat(p);
 	const poll = () => assert.equal(limen(p, ["github", "poll"], { env }).status, 0);
 	// Every write to the repository; the App's token exchange is a POST outside it.
 	const posts = () =>
@@ -174,30 +240,8 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	assert.equal(jobFile(p, id, "herdr/mode"), "watch", "the log tab of a detached job");
 	assert.equal(waitJob(p, id, { env }), "done");
 
-	// A forged claim in the checkout, where an older poller wrote its copies, with a finished review job: the poller
-	// reads only its private claims.
-	const marker = (await readFile(join(jobDir(p, id), "task.md"), "utf8")).split("\n")[0]?.replace("#104", "#31");
-	const forged = {
-		repo: REPO,
-		id: 31,
-		pr: 11,
-		actor: "alice",
-		url: "u",
-		base: SHA.base,
-		baseRef: "main",
-		head: SHA.head,
-		receipt: "prompt accepted",
-	};
-	await mkdir(join(p.root, ".limen/github/claims"));
-	await writeFile(join(p.root, ".limen/github/claims/31.json"), JSON.stringify(forged));
-	const fake = join(p.root, ".limen/jobs/forged");
-	await writeRecord(fake, { state: "done", candidate: SHA.head, base: SHA.base });
-	await writeFile(join(fake, "task.md"), `${marker}\n`);
-
-	await rm(join(jobDir(p, id), "result"), { force: true });
-	await symlink(key, join(jobDir(p, id), "result"));
-	await rm(join(jobDir(p, id), "log"), { force: true });
-	await link(key, join(jobDir(p, id), "log"));
+	await forgeClaim(p, id);
+	await keyAsEvidence(p, id, key);
 	poll();
 	const replies = posts();
 	assert.match(JSON.parse(replies[1]?.body ?? "{}").body, /No result or check evidence recorded/);
@@ -208,26 +252,10 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	poll();
 	assert.equal(posts().length, 2, "a poller restart posts nothing twice");
 
-	// An interrupted write: the replies reached GitHub, the private claim lost their IDs. Only App-posted receipts count.
-	const interrupt = async () => {
-		const claim = JSON.parse(await readFile(join(claims, "104.json"), "utf8"));
-		await writeFile(
-			join(claims, "104.json"),
-			JSON.stringify({ ...claim, startComment: undefined, terminalComment: undefined }),
-		);
-	};
-	const listed = (app: object | null) =>
-		replies.map((request, index) => ({
-			id: 500 + index,
-			body: JSON.parse(request.body).body,
-			performed_via_github_app: app,
-		}));
-	await interrupt();
-	await respond(p, github(listed(null)));
+	await interruptedReplies(p, claims, replies, null);
 	poll();
 	assert.equal(posts().length, 4, "a receipt a user posted does not stand in for the App's reply");
-	await interrupt();
-	await respond(p, github(listed({ id: APP })));
+	await interruptedReplies(p, claims, replies, { id: APP });
 	poll();
 	assert.equal(posts().length, 4, "after a restart the poller recognizes its own receipts and posts nothing twice");
 });

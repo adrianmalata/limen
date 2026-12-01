@@ -58,6 +58,23 @@ test("atomicWrite gives a new target the mode it is asked for", async (t) => {
 	assert.equal(statSync(target).mode & 0o777, 0o600);
 });
 
+/** The test's own uid and gid, which the owner option of a write may give a file without root. */
+const OWN = { uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1 };
+
+// Review round 1 of the GitHub setup, finding 1: a path-based chown and chmod after the rename followed a link that
+// another account planted in the folder; with `owner`, the temp gets both on its descriptor before the rename.
+test("atomicWrite with an owner gives the target that owner and its mode whatever the umask", async (t) => {
+	const target = join(folder(t), "repo");
+	const earlier = process.umask(0o077);
+	try {
+		await atomicWrite(target, "acme/widget\n", { mode: 0o640, owner: OWN });
+	} finally {
+		process.umask(earlier);
+	}
+	const info = statSync(target);
+	assert.deepEqual([info.mode & 0o777, info.uid, info.gid], [0o640, OWN.uid, OWN.gid]);
+});
+
 test("an exclusive atomicWrite creates a missing target with its whole content", async (t) => {
 	const dir = folder(t);
 	await atomicWrite(join(dir, "ready"), Buffer.from("1\n"), { exclusive: true });
@@ -158,6 +175,18 @@ test("atomicWriteSync gives a new target the mode it is asked for", (t) => {
 	const target = join(folder(t), "rule.json");
 	atomicWriteSync(target, "{}\n", { mode: 0o600 });
 	assert.equal(statSync(target).mode & 0o777, 0o600);
+});
+
+test("atomicWriteSync with an owner gives the target that owner and its mode whatever the umask", (t) => {
+	const target = join(folder(t), "repo");
+	const earlier = process.umask(0o077);
+	try {
+		atomicWriteSync(target, "acme/widget\n", { mode: 0o640, owner: OWN });
+	} finally {
+		process.umask(earlier);
+	}
+	const info = statSync(target);
+	assert.deepEqual([info.mode & 0o777, info.uid, info.gid], [0o640, OWN.uid, OWN.gid]);
 });
 
 test("an exclusive atomicWriteSync creates a missing target with its whole content", (t) => {

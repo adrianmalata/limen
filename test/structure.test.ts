@@ -755,10 +755,9 @@ const JOB_FILE_NAMES: ReadonlySet<string> = new Set([
  * no job's file.
  */
 const JOB_NAME_EXCEPTIONS: ReadonlyArray<{ readonly path: string; readonly name: string; readonly reason: string }> = [
-	{ path: "src/integrations/github-review.ts", name: "state", reason: "the GitHub poller's state folder" },
+	{ path: "src/integrations/github-settings.ts", name: "state", reason: "the GitHub poller's state folder" },
 	{ path: "src/integrations/github-review.ts", name: "repo", reason: "root's pin of a project in the poller's state" },
-	{ path: "docs/seat/github-setup.sh", name: "state", reason: "the GitHub poller's state folder" },
-	{ path: "docs/seat/github-setup.sh", name: "repo", reason: "root's pin of a project in the poller's state" },
+	{ path: "seat/github-setup.ts", name: "group", reason: "the system's group file, which names the poller's group" },
 ];
 /** Whether `JOB_NAME_EXCEPTIONS` keeps the name `name` in the file `path`. */
 const keptJobName = (path: string, name: string) =>
@@ -850,7 +849,7 @@ test("the job-file scan finds a path literal, a template and a join that end in 
 		].join("\n"),
 		"hook/progress.ts": 'const progress = resolve(job, "progress.json");\n',
 		"docs/seat/reader.sh": '#!/bin/sh\nstate=$(cat "$job/state")\nexec node "$here/reader.ts"\n',
-		"src/integrations/github-review.ts": 'const state = join(dir, "state");\n',
+		"src/integrations/github-settings.ts": 'const state = join(dir, "state");\n',
 		"test/outside.ts": `const state = ${below("state")};\n`,
 	};
 	for (const [path, text] of Object.entries(files)) {

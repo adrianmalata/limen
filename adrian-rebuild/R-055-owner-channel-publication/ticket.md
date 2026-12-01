@@ -121,7 +121,8 @@ Facts at `aadc166` (`evidence/inventories/R-055.md` sections 1–5, 13; checked 
 6. `seat/units.ts`: the owner channel's service (`Type=oneshot`, `User=` the account, `UMask=0022`, `LoadCredential=`
    for the token and the entries folder, `/usr/bin/node /opt/limen/seat/owner-channel.ts run`) and its timer, every
    minute as the alerts', from typed data through `src/platform/systemd-units.ts`, with golden tests. `seat/deploy.ts`
-   writes them again at each tag when the owner channel's service exists, as it does the alerts'.
+   writes them again at each tag when the owner channel's service exists, as it does the alerts', and so the GitHub
+   doorbell's units when its service exists (R-126 review, the implementer's open point 3).
 7. `seat/alerts.ts`: two events in the one list, read from the state files of `/var/lib/limen/published`, which need
    no grant: `<project> uncovered-commit <sha12> <reason>` once per blocked commit, and `<project> publish:failed`
    once per run of 15 failed runs in a row (the main watcher's count), each through the one sender and its record of

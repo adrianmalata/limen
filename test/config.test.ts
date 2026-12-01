@@ -143,19 +143,13 @@ const INVENTORY = {
 		"LIMEN_LINGER_DIR",
 		"LIMEN_JOB_AGENT_DIR",
 		"LIMEN_JOB_AGENT_UID",
+		"LIMEN_GITHUB_SETTINGS",
+		"LIMEN_GITHUB_KEY_FILE",
+		"LIMEN_GITHUB_STATE_DIR",
+		"LIMEN_GITHUB_LIMEN_BIN",
 		"LIMEN_TEST_MODE",
 	],
-	exception: [
-		"LIMEN_WORKER_MODEL",
-		"LIMEN_COORDINATOR",
-		"LIMEN_GITHUB_APP_ID",
-		"LIMEN_GITHUB_KEY_FILE",
-		"LIMEN_GITHUB_LIMEN_BIN",
-		"LIMEN_GITHUB_PROJECTS_FILE",
-		"LIMEN_GITHUB_STATE_DIR",
-		"LIMEN_GITHUB_WORKER_UID",
-		"LIMEN_PACKAGE",
-	],
+	exception: ["LIMEN_WORKER_MODEL", "LIMEN_COORDINATOR", "LIMEN_PACKAGE"],
 	removed: [
 		"LIMEN_PREPARE_MS",
 		"LIMEN_TOOL_STALL_MS",
@@ -166,6 +160,9 @@ const INVENTORY = {
 		"LIMEN_VIEW",
 		"LIMEN_WAKE",
 		"LIMEN_PI",
+		"LIMEN_GITHUB_APP_ID",
+		"LIMEN_GITHUB_WORKER_UID",
+		"LIMEN_GITHUB_PROJECTS_FILE",
 		"LIMEN_HANDSHAKE_MS",
 		"LIMEN_SEAT_RING_MS",
 		"LIMEN_SEAT_NOTIFY_TIMEOUT_MS",
@@ -195,12 +192,6 @@ test("each exception names the ticket that ends it and whether it crosses into a
 	assert.deepEqual(ends, {
 		LIMEN_WORKER_MODEL: "R-062, crosses",
 		LIMEN_COORDINATOR: "R-050",
-		LIMEN_GITHUB_APP_ID: "R-126",
-		LIMEN_GITHUB_KEY_FILE: "R-126",
-		LIMEN_GITHUB_LIMEN_BIN: "R-126",
-		LIMEN_GITHUB_PROJECTS_FILE: "R-126",
-		LIMEN_GITHUB_STATE_DIR: "R-126",
-		LIMEN_GITHUB_WORKER_UID: "R-126",
 		LIMEN_PACKAGE: "R-049, crosses",
 	});
 	const places = new Map<string, RegExp>([
@@ -213,6 +204,9 @@ test("each exception names the ticket that ends it and whether it crosses into a
 		["LIMEN_VIEW", /^the terminal /],
 		["LIMEN_WAKE", /^nothing /],
 		["LIMEN_PI", /^pi on PATH$/],
+		["LIMEN_GITHUB_APP_ID", /^appId in \/etc\/limen-github\/poller\.json$/],
+		["LIMEN_GITHUB_WORKER_UID", /^workerUid in \/etc\/limen-github\/poller\.json$/],
+		["LIMEN_GITHUB_PROJECTS_FILE", /^projectsFile in \/etc\/limen-github\/poller\.json$/],
 		["LIMEN_HANDSHAKE_MS", /^a constant .*10 s/],
 		["LIMEN_SEAT_RING_MS", /^a constant .*5 min/],
 		["LIMEN_SEAT_NOTIFY_TIMEOUT_MS", /^a constant .*2 s/],
@@ -338,8 +332,8 @@ test("ignoredSettings lists a removed name, an unknown LIMEN_ name and an except
 /**
  * A spawner's environment, a coordinator's shell (R-087 (e)): the names the list passes (the account, the locale, the
  * user bus, the Herdr pane), a token-shaped dummy, an agent socket, a git configuration, a temporary folder and a Pi
- * session and agent folder of its own, the exceptions, a knob and the tests' names, and a transport and a removed name
- * of its own. Every value is a dummy.
+ * session and agent folder of its own, the exceptions, two knobs and the tests' names, and a transport and a removed
+ * name of its own. Every value is a dummy.
  */
 const SPAWNER: Readonly<Record<string, string>> = {
 	HOME: "/home/agents",
@@ -376,8 +370,8 @@ const SPAWNER: Readonly<Record<string, string>> = {
 const ALWAYS = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_TIME", "TZ"] as const;
 const USER_BUS = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
 const CROSSING = ["LIMEN_PACKAGE", "LIMEN_WORKER_MODEL"] as const;
-/** The spawner's names that the list passes only in test mode: a knob, and the tests' Node and git names. */
-const TESTS_ONLY = ["LIMEN_END_GATE", "NODE_OPTIONS", "GIT_CONFIG_GLOBAL"] as const;
+/** The spawner's names that the list passes only in test mode: two knobs, and the tests' Node and git names. */
+const TESTS_ONLY = ["LIMEN_END_GATE", "LIMEN_GITHUB_KEY_FILE", "NODE_OPTIONS", "GIT_CONFIG_GLOBAL"] as const;
 /** What a spawn passes to its job's wrapper. */
 const PASSED = {
 	LIMEN_JOB_DIR: "/jobs/a",
@@ -441,7 +435,6 @@ test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the mark
 		dropped: [
 			"DEMO_API_TOKEN",
 			"LIMEN_COORDINATOR",
-			"LIMEN_GITHUB_KEY_FILE",
 			"LIMEN_PREPARE",
 			"LIMEN_TIMEOUT_MS",
 			"PI_SESSION_ID",

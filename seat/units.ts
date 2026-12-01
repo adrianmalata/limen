@@ -1,9 +1,10 @@
 /**
- * The alerts' systemd units as typed data (D-010, D-085): their service and timer, rendered by the one renderer of
- * src/platform/systemd-units.ts, which holds the unit model and the seat sweep's user units too (R-032).
- * `seat/alerts.ts install` writes these units, and `seat/deploy.ts` has the new version's `units` step write them
- * again at each deployment.
+ * The seat's system units as typed data (D-010): the alerts' service and timer (D-085) and the GitHub poller's (A-047),
+ * rendered by the one renderer of src/platform/systemd-units.ts, which holds the unit model and the seat sweep's user
+ * units too (R-032). `seat/alerts.ts install` writes the alerts' units, and `seat/deploy.ts` has the new version's
+ * `units` step write them again at each deployment; `seat/github-setup.ts install` writes the poller's at each run.
  */
+import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
 
 export const ALERTS_SERVICE = "limen-alerts.service";
@@ -91,6 +92,67 @@ export function alertsUnits(account: string): readonly UnitDefinition[] {
 			],
 		},
 	];
+}
+
+export const GITHUB_SERVICE = "limen-github.service";
+export const GITHUB_TIMER = "limen-github.timer";
+/** The first line of each GitHub poller unit; at most 100 characters, as every line Limen generates (T-10). */
+const GITHUB_HEADER = "# Written by /opt/limen/seat/github-setup.ts install, which writes it again at each run.";
+
+/**
+ * The GitHub poller's service and timer (A-047, D-010): a oneshot poll of every registered project by root's Node and the
+ * release's CLI, by absolute paths (A-025), on the poller's own account, with the narrow PATH of its Herdr handoff, a
+ * minute after boot and a minute after each poll ends. The service loads no environment file: the poller's settings
+ * come from root's settings file alone (T-03, src/integrations/github-settings.ts).
+ */
+export function githubUnits(): readonly UnitDefinition[] {
+	return [
+		{
+			file: GITHUB_SERVICE,
+			header: GITHUB_HEADER,
+			sections: [
+				{
+					name: "Unit",
+					directives: [
+						["Description", "Poll GitHub App comments for registered Limen projects"],
+						["After", "network-online.target"],
+						["Wants", "network-online.target"],
+					],
+				},
+				{
+					name: "Service",
+					directives: [
+						["Type", "oneshot"],
+						["User", POLLER],
+						["Environment", "PATH=/usr/bin:/usr/local/bin"],
+						["ExecStart", `/usr/bin/node ${RELEASE_CLI} github poll`],
+					],
+				},
+			],
+		},
+		{
+			file: GITHUB_TIMER,
+			header: GITHUB_HEADER,
+			sections: [
+				{ name: "Unit", directives: [["Description", "Poll GitHub App comments for Limen"]] },
+				{
+					name: "Timer",
+					directives: [
+						["OnBootSec", "1min"],
+						["OnUnitInactiveSec", "1min"],
+						["Persistent", "true"],
+						["Unit", GITHUB_SERVICE],
+					],
+				},
+				{ name: "Install", directives: [["WantedBy", "timers.target"]] },
+			],
+		},
+	];
+}
+
+/** The GitHub poller's units as the files systemd reads: each one's name and its rendered text. */
+export function githubUnitFiles(): readonly { readonly file: string; readonly text: string }[] {
+	return githubUnits().map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
 }
 
 /** The alerts' units for `account` as the files systemd reads: each one's name and its rendered text. */

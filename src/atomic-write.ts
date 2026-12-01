@@ -1,5 +1,16 @@
 import { randomBytes } from "node:crypto";
-import { closeSync, fsyncSync, linkSync, openSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	closeSync,
+	fchmodSync,
+	fchownSync,
+	fsyncSync,
+	linkSync,
+	openSync,
+	renameSync,
+	rmSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { link, mkdir, open, rename, rm, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
@@ -14,6 +25,12 @@ export type WriteOptions = {
 	readonly mode?: number;
 	/** Create the target only when no file has its name: fail with EEXIST, as the `wx` flag does, and change nothing. */
 	readonly exclusive?: boolean;
+	/**
+	 * The owner and group of the new file, set with its mode on the temp's descriptor before the rename, so the file
+	 * appears with them whatever the umask, and no change by path follows, which a link another account planted in the
+	 * folder would carry onto another file (seat/github-setup.ts writes root's pins in a folder the poller owns).
+	 */
+	readonly owner?: { readonly uid: number; readonly gid: number };
 };
 
 /**
@@ -36,7 +53,8 @@ export function temporaryPath(target: string): string {
 }
 
 /**
- * Writes `data` to `path`: a temp beside it opened `wx` with `mode`, written, synced and closed, then renamed onto
+ * Writes `data` to `path`: a temp beside it opened `wx` with `mode`, written, given `owner` and its mode when an owner
+ * is asked for, synced and closed, then renamed onto
  * `path` (with `exclusive`, linked onto it, which fails with EEXIST like `wx`, and the temp removed), then the folder
  * synced. The rename or the link is the commit point: a failure before it removes the temp and leaves `path` as it was;
  * every failure is rethrown with its code.
@@ -47,6 +65,10 @@ export async function atomicWrite(path: string, data: string | Uint8Array, optio
 	try {
 		try {
 			await handle.writeFile(data);
+			if (options.owner !== undefined) {
+				await handle.chown(options.owner.uid, options.owner.gid);
+				await handle.chmod(options.mode ?? 0o666);
+			}
 			await handle.sync();
 		} finally {
 			await handle.close();
@@ -71,6 +93,10 @@ export function atomicWriteSync(path: string, data: string | Uint8Array, options
 	try {
 		try {
 			writeFileSync(descriptor, data);
+			if (options.owner !== undefined) {
+				fchownSync(descriptor, options.owner.uid, options.owner.gid);
+				fchmodSync(descriptor, options.mode ?? 0o666);
+			}
 			fsyncSync(descriptor);
 		} finally {
 			closeSync(descriptor);

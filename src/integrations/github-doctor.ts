@@ -6,15 +6,15 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testKnob } from "../config.ts";
 import { type LockHolder, readHolder } from "../lock.ts";
-import type { CommandText } from "../outcome.ts";
+import { type CommandText, LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
+import { hasCode } from "../system-error.ts";
 import {
 	bindingPath,
 	githubDir,
 	liveCoordinator,
 	originRepository,
 	pinPath,
-	pollerStateRoot,
 	pollLock,
 	privateFolder,
 	projectState,
@@ -22,11 +22,23 @@ import {
 	readBinding,
 	readPin,
 } from "./github-review.ts";
+import {
+	appKeyFile,
+	POLLER,
+	pollerStateRoot,
+	readGithubSettings,
+	SETTINGS_MODE,
+	SETUP,
+	settingsFile,
+	settingsOwner,
+} from "./github-settings.ts";
 import { herdrBinary } from "./herdr.ts";
 
 type Seat = {
 	release: string;
 	key: string;
+	/** Root's settings file of the poller (T-03). */
+	settings: string;
 	state: string;
 	registry: string;
 	timer: string;
@@ -40,11 +52,12 @@ type Seat = {
 };
 const seatDefaults = (): Seat => ({
 	release: "/opt/limen",
-	key: "/etc/limen-github/app.pem",
+	key: appKeyFile(),
+	settings: settingsFile(),
 	state: pollerStateRoot(),
 	registry: join(testKnob("LIMEN_HOME") || homedir(), ".limen/projects"),
 	timer: "limen-github.timer",
-	poller: "limen-github",
+	poller: POLLER,
 	node: "/usr/bin/node",
 	herdr: "/usr/local/bin/herdr",
 	cli: "/usr/local/bin/limen",
@@ -151,8 +164,8 @@ type Doctor = {
 };
 /**
  * `limen github doctor`: the seat's safety checks for the GitHub module, one line each in `out`; any repair needed
- * refuses after the report. This inspects metadata and access only. Never read or print the App key, poller env, or
- * sudo output.
+ * refuses after the report. This inspects metadata and access, and reads root's settings file of the poller only to
+ * check that it parses (T-03). Never read or print the App key or sudo output.
  */
 export async function githubDoctor(root: string, out: CommandText, seat: Seat = seatDefaults()): Promise<void> {
 	let failures = 0;
@@ -165,6 +178,7 @@ export async function githubDoctor(root: string, out: CommandText, seat: Seat = 
 	const doctor: Doctor = { root, seat, report, out, ...checkSeatIdentities(seat, report) };
 	const releaseSafe = await checkRootInstall(doctor);
 	await checkPollerService(doctor, releaseSafe);
+	await checkPollerSettings(doctor, doctor.worker);
 	await checkPollerSecrets(doctor);
 	const projects = await checkSeatRegistry(doctor);
 	const seen = new Set<string>();
@@ -196,7 +210,7 @@ function checkSeatIdentities(seat: Seat, report: Report): { pollerUid: number; g
 		"worker has no sudo and is distinct from poller",
 		"remove worker sudo/admin groups and noninteractive sudo grants as root; log in again",
 	);
-	report(pollerUid > 0, "isolated poller identity", `run docs/seat/github-setup.sh as root to create ${seat.poller}`);
+	report(pollerUid > 0, "isolated poller identity", `as root run ${SETUP} to create ${seat.poller}`);
 	const group = command("getent", ["group", "limen-github"]);
 	const gid = Number(group?.split(":")[2]);
 	report(
@@ -268,9 +282,8 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 		!!service?.isFile() &&
 			service.uid === 0 &&
 			(service.mode & 0o022) === 0 &&
-			!!unit?.includes(`ExecStart=${seat.node} ${seat.release}/bin/limen github poll`) &&
-			unit.includes("User=limen-github") &&
-			unit.includes("Environment=PATH=/usr/bin:/usr/local/bin") &&
+			!!unit &&
+			pollerServiceText(unit, seat) &&
 			platform.systemUnitProperty("limen-github.service", "FragmentPath") === seat.service &&
 			platform.systemUnitProperty("limen-github.service", "DropInPaths") === "" &&
 			platform.systemUnitProperty("limen-github.service", "User") === seat.poller &&
@@ -278,13 +291,13 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 				`${seat.node} ${seat.release}/bin/limen github poll`,
 			),
 		"safe poller service command and PATH",
-		"install docs/seat/limen-github.service as root; use the root-owned interpreter explicitly",
+		`as root run ${SETUP}, which writes limen-github.service from its typed definition with root's interpreter and no EnvironmentFile=`,
 	);
 	const sudoers = seat.sudoers ? await info(seat.sudoers) : undefined;
 	report(
 		!!sudoers?.isFile() && sudoers.uid === 0 && (sudoers.mode & 0o777) === 0o440,
 		"root-owned narrow sudo policy file",
-		"install docs/seat/github-setup.sh sudo policy as root and validate with visudo -cf /etc/sudoers.d/limen-github",
+		`as root run ${SETUP}, which writes the sudo policy and validates it with visudo -cf`,
 	);
 	if (releaseSafe) {
 		const installed = command("git", ["-c", `safe.directory=${seat.release}`, "-C", seat.release, "rev-parse", "HEAD"]);
@@ -297,6 +310,62 @@ async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean
 		);
 	}
 }
+/**
+ * Whether the poller's unit text `text` runs the poll by root's interpreter from the release, on the poller's account,
+ * with the narrow PATH, and loads no environment file: the poller's settings come from root's settings file alone, so
+ * an `EnvironmentFile=` is the unit of the shell script the setup replaced, and the setup writes it again (T-03).
+ */
+export function pollerServiceText(text: string, seat: Pick<Seat, "node" | "release" | "poller">): boolean {
+	return (
+		text.includes(`ExecStart=${seat.node} ${seat.release}/bin/limen github poll`) &&
+		text.includes(`User=${seat.poller}`) &&
+		text.includes("Environment=PATH=/usr/bin:/usr/local/bin") &&
+		!/^\s*EnvironmentFile\s*=/m.test(text)
+	);
+}
+
+/** What the check of root's settings file reads: its path, where the report goes, and the poller's group. */
+type SettingsDoctor = Pick<Doctor, "report" | "gid"> & { readonly seat: Pick<Seat, "settings"> };
+
+/**
+ * Root's settings file of the poller (T-03): root's, in the poller's group, mode 0640, and version 1 of its format,
+ * which the poller then reads. `rootUid` is the owner the poller requires (`settingsOwner`): root's, or in test mode
+ * the tests' own account. The fix names `worker`, the account whose uid the file holds. Only a missing file is an
+ * absence; any other failure to read the file's entry is named (T-01).
+ */
+export async function checkPollerSettings(
+	{ seat, report, gid }: SettingsDoctor,
+	worker: string,
+	rootUid = settingsOwner(),
+): Promise<void> {
+	let entry: Stats | undefined;
+	let unread: string | undefined;
+	try {
+		entry = await lstat(seat.settings);
+	} catch (error) {
+		if (!hasCode(error, "ENOENT")) {
+			unread = `cannot read ${seat.settings}: ${error instanceof Error ? error.message : String(error)}`;
+		}
+	}
+	let unusable: string | undefined;
+	try {
+		await readGithubSettings(seat.settings, rootUid);
+	} catch (error) {
+		if (!(error instanceof LimenError) || error.code !== "GITHUB_SETTINGS") {
+			throw error;
+		}
+		unusable = error.message;
+	}
+	const placed =
+		!!entry?.isFile() && entry.uid === rootUid && entry.gid === gid && (entry.mode & 0o777) === SETTINGS_MODE;
+	const rewrite = `as root run ${SETUP} --worker ${worker} --app-id <App id> --key <key file>, which writes ${seat.settings} root's, group ${POLLER}, mode 0640`;
+	report(
+		placed && unread === undefined && unusable === undefined,
+		"root's poller settings file",
+		unread ?? unusable ?? `${seat.settings} is not root's, in group ${POLLER}, with mode 0640; ${rewrite}`,
+	);
+}
+
 /** The App key and the poller state are poller-only, and the timer runs. */
 async function checkPollerSecrets(doctor: Doctor): Promise<void> {
 	const { seat, report, pollerUid, gid } = doctor;
@@ -344,7 +413,7 @@ export async function checkPollerState({ seat, report, pollerUid }: Omit<StateDo
 			(mode === 0o710 || mode === 0o700) &&
 			(await safeParents(seat.state, [0, pollerUid])),
 		"private poller state",
-		`install ${seat.state} as poller:poller mode 0710 (docs/seat/github-setup.sh does); keep parents non-worker-writable`,
+		`install ${seat.state} as poller:poller mode 0710 (${SETUP} does); keep parents non-worker-writable`,
 	);
 }
 
@@ -376,8 +445,8 @@ export async function checkPin(
 	const fix =
 		unread ??
 		(pin === undefined
-			? `as root rerun docs/seat/github-setup.sh with PINS="${project} <owner/repo>"; the poller skips it until then`
-			: `root's pin names ${pin} and the binding ${binding?.repo ?? "nothing"}; connect to the pinned repository, or as root rerun docs/seat/github-setup.sh with PINS naming the right one`);
+			? `as root run ${SETUP} again with --pin ${project} <owner/repo>; the poller skips it until then`
+			: `root's pin names ${pin} and the binding ${binding?.repo ?? "nothing"}; connect to the pinned repository, or as root run ${SETUP} again with --pin ${project} naming the right one`);
 	report(
 		pin !== undefined && binding !== undefined && pin.toLowerCase() === binding.repo.toLowerCase(),
 		`${label} root's pin of its repository`,
@@ -415,7 +484,7 @@ export async function checkProjectState(
 			(claims === undefined || pollerFolder(claims, pollerUid, 0o700)) &&
 			(readable === undefined || pollerFolder(readable, pollerUid, 0o750, gid)),
 		`${label} folder of the poller's state`,
-		"as root rerun docs/seat/github-setup.sh with this project in PINS (0750, group limen-github); a poll then sets claims/ to 0700 and readable/ to 0750",
+		`as root run ${SETUP} again with --pin ${project} <owner/repo> (0750, group limen-github); a poll then sets claims/ to 0700 and readable/ to 0750`,
 	);
 }
 

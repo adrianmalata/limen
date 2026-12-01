@@ -2,12 +2,12 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { exception } from "../config.ts";
 import { everRan } from "../job/job.ts";
 import { type ArchivedJob, archivedJobs, jobFolders, readJobFile, readRecord } from "../job/record.ts";
 import type { Guarded } from "../lock.ts";
 import { environmentError, type Refusal, refused } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
+import { pollerStateRoot, SETUP } from "./github-settings.ts";
 
 /** The longest no-job answer that `github resolve` writes and the poller posts. */
 export const GITHUB_ANSWER_MAX = 1600;
@@ -22,15 +22,9 @@ export const bindingPath = (root: string) => join(githubDir(root), "binding.json
 export const claimId = (text: string): number | string | undefined =>
 	/^\d+$/.test(text) ? Number(text) : /^issue-\d+$/.test(text) ? text : undefined;
 
-// The paths of the poller's state (T-25 (1)): the poller, the coordinator's commands and the doctor use only these.
-// The poller's account owns it; the limen-github group may read a project's folder and write nothing there (D-164).
-/** The root of the poller's state when no setting names one: the folder the seat's setup makes. */
-const STATE_ROOT = "/var/lib/limen-github/state";
-/**
- * The root of the poller's state: `LIMEN_GITHUB_STATE_DIR` while that exception lasts (D-052 (1)), else the setup's
- * folder, which the coordinator's account reads, since it sets no `LIMEN_*` name (D-052 (2)).
- */
-export const pollerStateRoot = (): string => exception("LIMEN_GITHUB_STATE_DIR") || STATE_ROOT;
+// The paths of the poller's state (T-25 (1)): the poller, the coordinator's commands, the doctor and the setup use only
+// these, below the state's root, a constant of src/integrations/github-settings.ts. The poller's account owns it; the
+// limen-github group may read a project's folder and write nothing there (D-164).
 /** A project's folder of the poller's state: the SHA-256 of its root, as the setup names it too. */
 export const projectState = (root: string, stateRoot = pollerStateRoot()): string =>
 	join(stateRoot, createHash("sha256").update(root).digest("hex"));
@@ -49,8 +43,8 @@ export const pinPath = (state: string): string => join(state, "repo");
 /** The lock of one poll of the project, which `github disconnect` waits for by reading it (A-018, D-164). */
 export const pollLock = (state: string): Guarded => ({ file: join(state, "poll") });
 
-/** An `owner/repo` name as GitHub gives it, and as `binding.json` and root's pin hold it. */
-const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
+/** An `owner/repo` name as GitHub gives it, and as `binding.json` and root's pin hold it; the setup takes a pin in it. */
+export const REPOSITORY = /^[\w.-]+\/[\w.-]+$/;
 
 /**
  * Root's pin of the repository of the project whose folder of the poller's state is `state` (D-170), or undefined
@@ -70,7 +64,7 @@ export async function readPin(state: string): Promise<string | undefined> {
 	if (!REPOSITORY.test(repo)) {
 		throw environmentError(
 			"GITHUB_PIN",
-			`${pinPath(state)} holds no owner/repo; root writes it with docs/seat/github-setup.sh (PINS)`,
+			`${pinPath(state)} holds no owner/repo; root writes it with ${SETUP} --pin <project root> <owner/repo>`,
 			"limen github doctor",
 		);
 	}
@@ -150,8 +144,7 @@ export type GithubClaim = {
 /**
  * The receipt prefix of a claim the poller refused itself, before any handoff (A-003); its reason follows. The poller
  * writes it, and `github review` and `github work` refuse such a claim, so the refusal holds for every reader of the
- * default state (z. 14). While the registered exception LIMEN_GITHUB_STATE_DIR lasts, a process that sets it reads
- * another state, whose copies the poller did not write; R-126 replaces the six registered GitHub exceptions (D-174).
+ * state (z. 14): its root is a constant that no process of the agents' account can move outside test mode.
  */
 export const POLLER_REFUSAL = "refused: ";
 

@@ -232,22 +232,19 @@ The seat is ready after this phase. **HUMAN:** decide whether this project uses 
 
 ## 12 · Doorbell install and connect
 
-- root$ (a root-owned installer checkout at the same revision, then the installer). `PINS` is root's pin of the
-  project's repository in the poller's state: the poller polls `PROJECT_DIR` only while its binding names
-  `PROJECT_REPO` (D-170). A seat with more projects that use the GitHub module lists each, one
-  `<project root> <owner/repo>` per line.
+- root$ (the setup of the root-owned release that phase 4 made; it installs no Node, Herdr or release and refuses
+  until `/usr/bin/node` and `/opt/limen/bin/limen` are root's). `--pin` is root's pin of the project's repository
+  in the poller's state: the poller polls `PROJECT_DIR` only while its binding names `PROJECT_REPO` (D-170). A seat
+  with more projects that use the GitHub module gives one `--pin <project root> <owner/repo>` for each.
 ```sh
-test -d /root/limen-deploy/.git || git clone $LIMEN_REPO /root/limen-deploy
-git -C /root/limen-deploy fetch origin $LIMEN_REV && git -C /root/limen-deploy checkout --detach $LIMEN_REV
-WORKER=$WORKER APP_ID=$APP_ID PEM_SOURCE=$PEM_SOURCE LIMEN_REPO=$LIMEN_REPO LIMEN_REV=$LIMEN_REV \
-  NODE_SOURCE=/root/install/node HERDR_SOURCE=/root/install/herdr PINS="$PROJECT_DIR $PROJECT_REPO" \
-  /root/limen-deploy/docs/seat/github-setup.sh
+node /opt/limen/seat/github-setup.ts install --worker $WORKER --app-id $APP_ID --key $PEM_SOURCE \
+  --pin $PROJECT_DIR $PROJECT_REPO
 ```
-- **Check:** it exits 0 and prints a line that starts `Setup installed`; root$ `cat /var/lib/limen-github/state/$(printf '%s' $PROJECT_DIR | sha256sum | cut -d' ' -f1)/repo` prints `PROJECT_REPO`; root$ `systemctl is-enabled limen-github.timer` prints `disabled` (setup runs `systemctl disable --now limen-github.timer`, so a reboot cannot start polling before phase 13 enables it); worker$ `test ! -r /etc/limen-github/app.pem` exits 0. **STOP** if not, and show the script's message.
+- **Check:** it exits 0 and its last line starts `Setup installed`; root$ `stat -c '%U %G %a' /etc/limen-github/poller.json` prints `root limen-github 640`; root$ `test ! -e /etc/limen-github/poller.env` exits 0; root$ `cat /var/lib/limen-github/state/$(printf '%s' $PROJECT_DIR | sha256sum | cut -d' ' -f1)/repo` prints `PROJECT_REPO`; root$ `systemctl is-enabled limen-github.timer` prints `disabled` (setup runs `systemctl disable --now limen-github.timer`, so a reboot cannot start polling before phase 13 enables it); worker$ `test ! -r /etc/limen-github/app.pem` exits 0. **STOP** if not, and show the setup's message.
 - **Check:** worker$ `cd $PROJECT_DIR && limen status` prints `Running (0):` with `  none` under it. **STOP** if it lists a job: wait until the jobs finish.
-- The installer added `WORKER` to the `limen-github` group. A process that started before that keeps its old groups. This includes the Herdr server and the user manager that linger keeps alive, which also runs the systemd user scope of every job.
+- The setup added `WORKER` to the `limen-github` group. A process that started before that keeps its old groups. This includes the Herdr server and the user manager that linger keeps alive, which also runs the systemd user scope of every job.
 - worker$ `herdr server stop`. This closes every pane; each job runs in its own user scope, outside Herdr, so a job keeps running.
-- **Check:** worker$ `id -nG` (a new SSH login) lists `limen-github`. **STOP** if not: the installer did not add the group.
+- **Check:** worker$ `id -nG` (a new SSH login) lists `limen-github`. **STOP** if not: the setup did not add the group.
 - **HUMAN · laptop:** `herdr --remote $WORKER@$SEAT_HOST`, open a tab, `cd $PROJECT_DIR`, pane$ `export LIMEN_COORDINATOR=1 && pi $MODEL_FLAGS`. Ask the coordinator to run `id -nG`.
 - If the pane's `id -nG` does not list `limen-github`, the Herdr server started from the old user manager. root$ `systemctl restart user@$(id -u $WORKER).service` (this also restarts the worker's user services, such as `moshi-hook`, and ends every job, whose user scope that manager runs; the check above that no job runs comes first). Then the HUMAN attaches again and starts the coordinator again, as in the last step.
 - **HUMAN:** pane$ ask the coordinator to run `id -nG`, then `limen github connect`.
@@ -269,6 +266,6 @@ WORKER=$WORKER APP_ID=$APP_ID PEM_SOURCE=$PEM_SOURCE LIMEN_REPO=$LIMEN_REPO LIME
 
 ## Upgrade
 
-1. With the doorbell: root$ the phase 12 block with the new `LIMEN_REV`. It disables and stops the timer, moves `/opt/limen`, and keeps the CLI and the poller on one release. Without the doorbell: root$ `node /opt/limen/seat/deploy.ts <full sha>`. The script refuses while any job of a project registered on the seat runs, checks that the commit is on `origin/adrian-rebuild` and that the checkout is clean before it checks the commit out detached, and returns `/opt/limen` to the previous commit when anything fails after that. When the alerts are installed, the new release writes their units again for the account in `User=` of `limen-alerts.service`, verifies and reloads them; a failed verification also returns `/opt/limen` to the previous commit.
+1. root$ `node /opt/limen/seat/deploy.ts <full sha>`; with the doorbell, root$ `systemctl disable --now limen-github.timer` first, and the phase 12 command after it, which writes the settings file and both units of the new release and leaves the timer off. A seat that the earlier shell script set up gets its `poller.json` from that phase 12 run, which removes `/etc/limen-github/poller.env` and names it. The deployment script refuses while any job of a project registered on the seat runs, checks that the commit is on `origin/adrian-rebuild` and that the checkout is clean before it checks the commit out detached, and returns `/opt/limen` to the previous commit when anything fails after that. When the alerts are installed, the new release writes their units again for the account in `User=` of `limen-alerts.service`, verifies and reloads them; a failed verification also returns `/opt/limen` to the previous commit, and a failure after the units step, such as the tag's, has the previous release write its own units again once the checkout is back.
 2. **HUMAN:** restart the coordinator in its pane, so that it loads the new release. Then run the phase 4 Check; **STOP** on any mismatch. With the doorbell, then run phases 13 and 14.
 3. New pinned versions: take the hash for both CPU types from the vendor source that phase 4 or phase 6 names. Never compute a hash yourself.

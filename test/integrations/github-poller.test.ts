@@ -1,15 +1,20 @@
 // The poller's reconcile of one claim (src/integrations/github-poller.ts), with GitHub answered in the test's process:
-// the replies for a claim whose job retire moved to the job archive, before or during the reconcile.
+// the replies for a claim whose job retire moved to the job archive, before or during the reconcile; the mode of the
+// claim's readable copy under a strict umask; and a pass whose settings file is missing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { reconcileGithubClaim } from "../../src/integrations/github-poller.ts";
+import { pollGithub, reconcileGithubClaim } from "../../src/integrations/github-poller.ts";
+import type { CommandText } from "../../src/outcome.ts";
+import { withEnvironment } from "../environment.ts";
 import { writeRecord } from "../plant.ts";
 
 const REPO = "acme/widget";
+/** The App of root's settings file whose comments are the poller's own replies. */
+const APP = 7;
 const ID = "2026-11-20-pr-7-task-1a2b3c4d";
 const FOLDER = `.limen/archive/2026-11/${ID}`;
 
@@ -44,7 +49,7 @@ async function archivedClaimJob(t: TestContext, fields: object) {
 		const answer = method === "GET" ? [] : { id: 900 + posts.length };
 		return new Response(JSON.stringify(answer), { status: 200, headers: { "content-type": "application/json" } });
 	});
-	return { root, pass: { root, state, pin: REPO, token: "token" }, posts };
+	return { root, state, pass: { root, state, pin: REPO, token: "token", appId: APP }, posts };
 }
 
 // R-031, review round 2, G1: before the fix the poller read `result` and `log` from .limen/jobs/<id>/, so its terminal
@@ -114,4 +119,36 @@ test("the start reply of a claim whose job the poller first finds in the job arc
 		[2, true, true, false],
 		start?.body,
 	);
+});
+
+// R-057 review round 3, note 1: the copy got 0640 only through the mode given to open, which a stricter umask of the
+// poller's unit narrows to 0600, so the coordinator's account could not read it (GITHUB_STATE).
+test("the poller writes a claim's readable copy at 0640 under a umask of 077", async (t) => {
+	const { state, pass } = await archivedClaimJob(t, { receipt: "prompt accepted" });
+	const earlier = process.umask(0o077);
+	t.after(() => process.umask(earlier));
+	await reconcileGithubClaim(pass, 104);
+	assert.equal((await stat(join(state, "readable", "104.json"))).mode & 0o777, 0o640);
+});
+
+// T-03: the poller's settings come from root's file alone; a pass without it asks nothing of GitHub.
+test("GITHUB_SETTINGS: a poll whose settings file is missing fails with exit class environment, names the file, and asks GitHub nothing", async (t) => {
+	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-poller-settings-")));
+	t.after(() => rm(parent, { recursive: true, force: true }));
+	const missing = join(parent, "poller.json");
+	withEnvironment(t, { LIMEN_GITHUB_SETTINGS: missing, LIMEN_GITHUB_STATE_DIR: parent });
+	const asked: string[] = [];
+	t.mock.method(globalThis, "fetch", async (url: string) => {
+		asked.push(url);
+		return new Response("{}", { status: 500 });
+	});
+	const quiet: CommandText = { line: () => {}, diagnostic: () => {} };
+	await assert.rejects(pollGithub(quiet), (error: Error & { class?: string; code?: string }) => {
+		assert.deepEqual(
+			[error.class, error.code, error.message.includes(`${missing} is missing`)],
+			["environment", "GITHUB_SETTINGS", true],
+		);
+		return true;
+	});
+	assert.deepEqual(asked, []);
 });

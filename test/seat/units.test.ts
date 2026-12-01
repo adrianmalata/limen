@@ -1,8 +1,18 @@
-// seat/units.ts: the alerts' units as golden texts, the refusal of an account that is no system account name, and the
-// User= reader. The renderer itself is src/platform/systemd-units.ts's (test/platform/systemd-units.test.ts).
+// seat/units.ts: the alerts' units and the GitHub poller's as golden texts, the refusal of an account that is no system
+// account name, and the User= reader. The renderer itself is src/platform/systemd-units.ts's
+// (test/platform/systemd-units.test.ts).
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ALERTS_SERVICE, ALERTS_TIMER, alertsUnitFiles, alertsUnits, unitUser } from "../../seat/units.ts";
+import {
+	ALERTS_SERVICE,
+	ALERTS_TIMER,
+	alertsUnitFiles,
+	alertsUnits,
+	GITHUB_SERVICE,
+	GITHUB_TIMER,
+	githubUnitFiles,
+	unitUser,
+} from "../../seat/units.ts";
 
 const ACCOUNT = "alerts-test";
 
@@ -73,6 +83,62 @@ test("T-10: every line of both alerts units is at most 100 characters", () => {
 
 test("an account name that is not a system account name is refused before a unit holds it", () => {
 	assert.throws(() => alertsUnits("Alerts Test"), /account/);
+});
+
+/** The text of the GitHub poller's unit `name`. */
+function github(name: string): string {
+	const unit = githubUnitFiles().find((each) => each.file === name);
+	assert.ok(unit, `no unit ${name}`);
+	return unit.text;
+}
+
+// T-03: the poller's settings come from root's file, so the service loads no environment file.
+test("limen-github.service renders as its golden text: a oneshot poll by root's Node on the poller's account, with no EnvironmentFile=", () => {
+	assert.equal(
+		github(GITHUB_SERVICE),
+		[
+			"# Written by /opt/limen/seat/github-setup.ts install, which writes it again at each run.",
+			"[Unit]",
+			"Description=Poll GitHub App comments for registered Limen projects",
+			"After=network-online.target",
+			"Wants=network-online.target",
+			"",
+			"[Service]",
+			"Type=oneshot",
+			"User=limen-github",
+			"Environment=PATH=/usr/bin:/usr/local/bin",
+			"ExecStart=/usr/bin/node /opt/limen/bin/limen github poll",
+			"",
+		].join("\n"),
+	);
+});
+
+test("limen-github.timer renders as its golden text: a minute after boot and a minute after each poll ends", () => {
+	assert.equal(
+		github(GITHUB_TIMER),
+		[
+			"# Written by /opt/limen/seat/github-setup.ts install, which writes it again at each run.",
+			"[Unit]",
+			"Description=Poll GitHub App comments for Limen",
+			"",
+			"[Timer]",
+			"OnBootSec=1min",
+			"OnUnitInactiveSec=1min",
+			"Persistent=true",
+			"Unit=limen-github.service",
+			"",
+			"[Install]",
+			"WantedBy=timers.target",
+			"",
+		].join("\n"),
+	);
+});
+
+test("T-10: every line of both GitHub poller units is at most 100 characters", () => {
+	const wide = [GITHUB_SERVICE, GITHUB_TIMER]
+		.flatMap((name) => github(name).split("\n"))
+		.filter((line) => [...line].length > 100);
+	assert.deepEqual(wide, []);
 });
 
 test("unitUser reads the account from the last User= of the [Service] section and nothing from another section", () => {

@@ -1,6 +1,7 @@
 // The job of a claim (src/integrations/github-claims.ts): the review fetch checks the PR's base and head on the remote
 // and fetches both commits with no ref and no FETCH_HEAD, a stale handoff gate is taken over only under the jobs lock,
-// after a read there finds what validate found, and a review's branch that fails after the job record ends that job.
+// after a read there finds what validate found, a review's branch that fails after the job record ends that job, and
+// a claim's job starts with no settings file of the poller.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -167,6 +168,16 @@ test("GIT_FAILED: github review whose branch another process makes after the job
 		[4, "GIT_FAILED", ["failed"], true],
 	);
 	assert.match(records[0]?.failure?.detail ?? "", /a branch named 'limen\/github-pr-7-104' already exists/);
+});
+
+// R-057 review round 2, note 1: the coordinator's commands read only the state root, a constant, never the poller's
+// settings file, which is root's for the poller's group; so no setting the agents' account reaches moves them (T-03).
+test("github work starts its job while the poller's settings file is missing, since it reads only the state root", async (t) => {
+	const p = await claimPlant(t);
+	withEnvironment(t, { LIMEN_GITHUB_SETTINGS: join(p.parent, "missing-poller.json") });
+	const checked = await checkedClaimJob("work", p.root, "104", { model: ROUTE, task: "Fix" }, QUIET);
+	const started = await startCheckedClaim(checked, QUIET);
+	assert.match(started.ids?.job ?? "", /-[0-9a-f]{8}$/);
 });
 
 // A failed start's cleanup, under the jobs lock, can take the stale gate away after the rerun's validate read it; the

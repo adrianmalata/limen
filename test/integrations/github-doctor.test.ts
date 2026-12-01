@@ -1,19 +1,25 @@
-// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on the poller's state, root's pin and the
-// project's .limen/github, each called on folders in the OS temporary folder with the test's account as the poller.
+// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on the poller's state, root's pin, root's
+// settings file and the poller's unit, and the project's .limen/github, each called on folders in the OS temporary
+// folder with the test's account as the poller and as root.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { githubUnitFiles } from "../../seat/units.ts";
 import {
 	checkGithubFolder,
 	checkPin,
+	checkPollerSettings,
 	checkPollerState,
 	checkPollLock,
 	checkProjectState,
+	githubDoctor,
+	pollerServiceText,
 } from "../../src/integrations/github-doctor.ts";
 import { withLock } from "../../src/lock.ts";
+import { withEnvironment } from "../environment.ts";
 
 const REPO = "acme/widget";
 const LABEL = "project p";
@@ -137,4 +143,105 @@ test("the poll lock line is OK for a free lock, a live poller's and an abandoned
 		[true, `${LABEL} poll lock: held by a live poller (pid ${process.pid})`],
 		[true, `${LABEL} poll lock: abandoned by pid 999999999, which the next poll takes over`],
 	]);
+});
+
+/** The settings line of a doctor whose limen-github group is the test's group, over the settings file `settings`. */
+async function settingsLines(settings: string): Promise<boolean> {
+	const lines: boolean[] = [];
+	const report = (ok: boolean) => {
+		lines.push(ok);
+	};
+	await checkPollerSettings(
+		{ seat: { settings }, report, gid: process.getgid?.() ?? -1 },
+		"worker",
+		process.getuid?.(),
+	);
+	return lines[0] ?? false;
+}
+
+// T-03: the poller's settings come from root's file alone, so the doctor asks to repair one another account could
+// change or one the poller cannot parse.
+test("the settings line passes root's file at 0640 that parses, and asks to repair a missing, group-writable or malformed one", async (t) => {
+	const { state } = await seat(t);
+	const settings = join(state, "poller.json");
+	const valid = { version: 1, appId: 7, workerUid: 1001, projectsFile: "/home/worker/.limen/projects" };
+	const missing = await settingsLines(settings);
+	await writeFile(settings, JSON.stringify(valid), { mode: 0o640 });
+	await chmod(settings, 0o640);
+	const placed = await settingsLines(settings);
+	await chmod(settings, 0o660);
+	const writable = await settingsLines(settings);
+	await chmod(settings, 0o640);
+	await writeFile(settings, JSON.stringify({ ...valid, appId: "7" }));
+	const malformed = await settingsLines(settings);
+	assert.deepEqual([missing, placed, writable, malformed], [false, true, false, false]);
+});
+
+// T-03: an EnvironmentFile= would give the poller settings from a file other than root's settings file.
+test("the poller's unit as the setup renders it passes the service check, and the same unit with an EnvironmentFile= does not", () => {
+	const service = githubUnitFiles().find(({ file }) => file === "limen-github.service")?.text ?? "";
+	const seatPaths = { node: "/usr/bin/node", release: "/opt/limen", poller: "limen-github" };
+	const old = service.replace("[Service]\n", "[Service]\nEnvironmentFile=/etc/limen-github/poller.env\n");
+	assert.deepEqual([pollerServiceText(service, seatPaths), pollerServiceText(old, seatPaths)], [true, false]);
+});
+
+/** The version-1 settings a test writes, root's for the poller's group. */
+const VALID = { version: 1, appId: 7, workerUid: 1001, projectsFile: "/home/worker/.limen/projects" };
+
+// Review round 1, finding 4: the doctor took any failure of its lstat of the settings file for a missing file (T-01).
+test("the settings line names an error of its read other than a missing file", async (t) => {
+	const { state } = await seat(t);
+	const notFolder = join(state, "not-a-folder");
+	await writeFile(notFolder, "");
+	const settings = join(notFolder, "poller.json");
+	const read = await lstat(settings).then(
+		() => "",
+		(error: Error) => error.message,
+	);
+	const fixes: string[] = [];
+	const report = (ok: boolean, _label: string, fix: string) => {
+		fixes.push(ok ? "" : fix);
+	};
+	await checkPollerSettings(
+		{ seat: { settings }, report, gid: process.getgid?.() ?? -1 },
+		"worker",
+		process.getuid?.(),
+	);
+	assert.match(read, /^ENOTDIR: .*lstat/);
+	assert.ok(fixes[0]?.includes(read), fixes[0]);
+});
+
+// Review round 1, finding 3: the doctor read the settings file's owner as root's even in test mode, where the poller
+// takes the tests' own account in root's place, so every doctor run there asked to repair a file the poller reads.
+test("a full doctor run in test mode passes the settings line for the tests' own settings file, as the poller reads it", async (t) => {
+	const { project, state } = await seat(t);
+	const parent = join(state, "..");
+	const settings = join(state, "poller.json");
+	await writeFile(settings, JSON.stringify(VALID), { mode: 0o640 });
+	await chmod(settings, 0o640);
+	const bin = join(parent, "bin");
+	await mkdir(bin);
+	const tools = {
+		getent: `#!/bin/sh\necho 'limen-github:x:${process.getgid?.() ?? 0}:'\n`,
+		id: "#!/bin/sh\necho staff\n",
+		sudo: "#!/bin/sh\nexit 1\n",
+		systemctl: "#!/bin/sh\nexit 1\n",
+	};
+	for (const [name, script] of Object.entries(tools)) {
+		await writeFile(join(bin, name), script, { mode: 0o755 });
+	}
+	withEnvironment(t, {
+		LIMEN_GITHUB_SETTINGS: settings,
+		LIMEN_GITHUB_STATE_DIR: state,
+		LIMEN_GITHUB_KEY_FILE: join(parent, "app.pem"),
+		LIMEN_HOME: parent,
+		LIMEN_HERDR: "0",
+		PATH: `${bin}:${process.env.PATH ?? ""}`,
+	});
+	const lines: string[] = [];
+	await assert.rejects(
+		githubDoctor(project, { line: (line) => lines.push(line), diagnostic: () => {} }),
+		/need repair/,
+	);
+	assert.ok(lines.includes("OK root's poller settings file"), lines.join("\n"));
 });

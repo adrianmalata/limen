@@ -185,3 +185,17 @@ taste):
    `## Tickets`, and the new tool uses `SeatFailure` as the others do (T-25).
 6. The flags replace the script's environment (`WORKER`, `APP_ID`, `PEM_SOURCE`, `PINS`), as `seat/alerts.ts install
    --account` takes its account; `LIMEN_REPO`, `LIMEN_REV`, `NODE_SOURCE` and `HERDR_SOURCE` go with Decision 2.
+7. Review round 1 (2026-12-01, by day, `limen-rebuild-62`; void by `review-guard` for Adrian's edit of
+   `.claude/settings.local.json`, its findings checked by the main session; `review.md`), the fixes:
+   - F1: every path the setup makes or changes below a folder the poller account owns (its home, the state root, a
+     project's state folder, the pin) is checked with `lstat` in validate: a symlink, or a non-folder where a folder
+     belongs, is refused with exit 1 naming the path, before any change; in apply, folders are made one level at a
+     time and their owner and mode set through a descriptor opened with `O_NOFOLLOW` (`fchown`, `fchmod`), and the pin
+     gets its owner and mode on the temporary file's descriptor before the rename, so no path-based `chown` or `chmod`
+     runs below a poller-owned folder. Tests: the state root, a project's state folder or the pin as a symlink to a
+     folder outside is refused, and the target's owner and mode stay as they were.
+   - F2: the ACL step runs `setfacl -P` (symbolic link arguments skipped), and validate refuses, as `seat/alerts.ts`
+     does, a registry or a granted path whose real path differs from the path; a test with a symlinked registry.
+   - F3: the doctor checks the settings file's owner with the poller's own `settingsOwner()`; a test of a full doctor
+     run in test mode.
+   - F4: the doctor's `lstat` of the settings file treats only `ENOENT` as absent and names any other error (T-01).

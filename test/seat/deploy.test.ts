@@ -455,6 +455,56 @@ test("D-085: a failed alerts units step returns the checkout to the previous com
 	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
 });
 
+/**
+ * A units step that writes, for `account`, the version of the checkout it runs in, `newer` or `older`, into the file
+ * `units` of the fixture's unit folder, as a units step writes that version's units; with `failsOn`, it fails in the
+ * checkout of that version instead.
+ */
+const versionedUnits =
+	(f: Fixture, failsOn?: "older" | "newer") =>
+	(account: string): Verification => ({
+		name: "alerts units",
+		argv: [
+			process.execPath,
+			"-e",
+			`const fs = process.getBuiltinModule("node:fs");
+const version = fs.existsSync("newer.txt") ? "newer" : "older";
+if (version === ${JSON.stringify(failsOn ?? "")}) { console.error("systemd-analyze verify failed in " + version); process.exit(4); }
+fs.writeFileSync(${JSON.stringify(join(f.dir, "units", "units"))}, ${JSON.stringify(account)} + " " + version + "\\n");
+console.log("limen-alerts.service: rewritten for " + version);`,
+		],
+		timeoutMs: BOUND_MS,
+	});
+
+// D-107 (R-033 open point 6): before this, a tag that failed after the units step put the checkout back and left the
+// new version's units loaded. A tag of this name on another commit makes `git tag` fail after the units step.
+test("D-107: a tag that fails after the alerts units step returns the checkout and runs the previous checkout's units step, so its units are in place", async (t) => {
+	const f = await fixture(t);
+	await installAlerts(f, "User=alerts-test");
+	git(f.repo, "tag", TAG, f.side);
+	const run = await deployTo(f, f.newer, [], process.env, versionedUnits(f));
+	assert.deepEqual(
+		[run.code, head(f), git(f.repo, "rev-parse", TAG), await readFile(join(f.dir, "units", "units"), "utf8")],
+		[4, f.older, f.side, "alerts-test older\n"],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes(`git tag ${TAG} ${f.newer} failed`), run.stderr);
+	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
+	assert.ok(run.stderr.includes(`the alerts' units of the previous commit ${f.older} are in place again`), run.stderr);
+});
+
+test("D-107: when the previous checkout's units step fails after a failed tag, the deployment names it as its second error", async (t) => {
+	const f = await fixture(t);
+	await installAlerts(f, "User=alerts-test");
+	git(f.repo, "tag", TAG, f.side);
+	const run = await deployTo(f, f.newer, [], process.env, versionedUnits(f, "older"));
+	assert.deepEqual([run.code, head(f)], [4, f.older], run.stderr);
+	assert.ok(run.stderr.includes(`git tag ${TAG} ${f.newer} failed`), run.stderr);
+	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
+	assert.ok(run.stderr.includes("second error: the alerts units step of the previous commit failed"), run.stderr);
+	assert.ok(run.stderr.includes("systemd-analyze verify failed in older"), run.stderr);
+});
+
 test("D-085: without an installed alerts service the deployment says the alerts are not installed and names the install command", async (t) => {
 	const f = await fixture(t);
 	const run = await deployTo(f, f.newer);

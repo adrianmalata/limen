@@ -3,7 +3,8 @@
  * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs, the commit is on the
  * branch and the checkout is clean; every failure after the checkout returns the checkout to the previous commit.
  * Its output starts with the registries and projects the running-job check covered (D-045, D-046). When the alerts
- * are installed, the new version writes their units again for the account their service holds (D-085).
+ * are installed, the new version writes their units again for the account their service holds (D-085), and a failure
+ * after that has the previous version write its own units again once the checkout is back (D-107).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -377,7 +378,9 @@ function requireClean(checkout: Checkout): void {
  * The checkout, the check of HEAD, the verifications, the alerts' units of the new version for `account` when the
  * alerts are installed, and the tag; any failure returns to `previous` (D-010). The units step runs after every
  * verification, so a commit that fails one leaves the installed units as they were; on a failed `systemd-analyze
- * verify` the step itself puts them back. Its output lines say what became of the units.
+ * verify` the step itself puts them back. A failure after the units step, the tag's, runs the previous checkout's own
+ * units step again once the checkout is back (D-107), so the loaded units are always the checkout's. Its output
+ * lines say what became of the units.
  */
 function switchTo(
 	input: DeployInput,
@@ -387,6 +390,7 @@ function switchTo(
 	account: string | undefined,
 ): { readonly tag: string; readonly units: string[] } {
 	const next = `fix the cause, then run the same command again: ${checkout.retry}`;
+	let placed: Verification | undefined;
 	try {
 		gitText(checkout, ["checkout", "--detach", sha], next);
 		const head = headOf(checkout, next);
@@ -396,27 +400,39 @@ function switchTo(
 		for (const verification of input.verifications) {
 			verify(checkout, verification, next);
 		}
-		const units = account === undefined ? [] : verify(checkout, input.alertsUnits(account), next);
+		const step = account === undefined ? undefined : input.alertsUnits(account);
+		const units = step === undefined ? [] : verify(checkout, step, next);
+		placed = step;
 		// The tag comes last, so a failed deployment leaves no tag on a commit that is not deployed.
 		const tag = tagName(input.now());
 		gitText(checkout, ["tag", tag, sha], next);
 		return { tag, units };
 	} catch (error) {
-		throw returned(checkout, sha, previous, error);
+		throw returned(checkout, { sha, previous, placed }, error);
 	}
 }
 
-/** Puts the checkout back at `previous` after `error`; the error it gives names the commit the checkout holds now. */
-function returned(checkout: Checkout, sha: string, previous: string, error: unknown): Error {
+/** The commit a failed deployment wanted, the one it returns to, and the units step that placed `sha`'s units, if any. */
+type Failed = { readonly sha: string; readonly previous: string; readonly placed: Verification | undefined };
+
+/**
+ * Puts the checkout back at `previous` after `error`, and when `placed` wrote the new version's units, runs that step
+ * again in the previous checkout; the error it gives names the commit the checkout holds now and what became of the
+ * units, the units step's own failure as the deployment's second error.
+ */
+function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: unknown): Error {
 	const { repo } = checkout;
 	const back = git(checkout, ["checkout", "--detach", previous]);
 	const head = git(checkout, ["rev-parse", "HEAD"]);
 	const holds = head.status === 0 ? head.stdout.trim() : `an unknown commit (${detail(head)})`;
 	const restored = back.status === 0 && holds === previous;
 	const why = back.status === 0 ? `HEAD is ${holds}` : detail(back);
-	const state = restored
-		? `the checkout is back at the previous commit ${previous}`
-		: `the return to the previous commit ${previous} failed (${why}); the checkout holds ${holds}, and ${sha} is not deployed`;
+	const state = [
+		restored
+			? `the checkout is back at the previous commit ${previous}`
+			: `the return to the previous commit ${previous} failed (${why}); the checkout holds ${holds}, and ${sha} is not deployed`,
+		...(placed === undefined ? [] : [unitsBack(checkout, placed, { sha, previous, restored })]),
+	].join("\n");
 	if (!(error instanceof SeatFailure)) {
 		return new Error(`unexpected failure after the checkout of ${sha}; ${state}`, { cause: error });
 	}
@@ -424,6 +440,29 @@ function returned(checkout: Checkout, sha: string, previous: string, error: unkn
 		? error.next
 		: `return by hand: git -C ${repo} checkout --detach ${previous}, and check that git -C ${repo} rev-parse HEAD prints it`;
 	return new SeatFailure(4, `${error.message}\n${state}`, next);
+}
+
+/**
+ * The previous checkout's own run of the units step `step`, once the checkout is back at `previous`, as the line that
+ * says what became of the alerts' units. A checkout that did not come back runs nothing, since its code is unknown.
+ */
+function unitsBack(
+	checkout: Checkout,
+	step: Verification,
+	{ sha, previous, restored }: { readonly sha: string; readonly previous: string; readonly restored: boolean },
+): string {
+	if (!restored) {
+		return `the alerts' units of ${sha} stay loaded, since the checkout did not return`;
+	}
+	try {
+		verify(checkout, step, "");
+		return `the alerts' units of the previous commit ${previous} are in place again`;
+	} catch (failure) {
+		if (!(failure instanceof SeatFailure)) {
+			throw failure;
+		}
+		return `second error: the alerts units step of the previous commit failed, so the units it loaded are unknown: ${failure.message}`;
+	}
 }
 
 /** Runs one check in the checkout; its stdout lines on success, and on a failure the tail of what it printed. */

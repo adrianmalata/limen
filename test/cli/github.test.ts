@@ -78,10 +78,22 @@ const pollLockOf = (p: Plant) => ({ file: join(projectFolder(p), "poll") });
 const modeOf = async (path: string) => (await stat(path)).mode & 0o7777;
 
 /**
- * The poller's settings for a plant bound to `REPO`, as the seat's unit gives them, with a stub of `id`, and root's pin
- * of `pinned` for the project, or none when it is null.
+ * Root's settings file of the poller beside the plant `p` (T-03), mode 0640, of version 1 with `fields` over the App
+ * 1, the worker's uid `workerUid` and the registry beside the plant; its path.
  */
-async function poller(p: Plant, pinned: string | null = REPO): Promise<Record<string, string>> {
+async function settingsFile(p: Plant, workerUid: number, fields: object = {}): Promise<string> {
+	const path = join(p.parent, "poller.json");
+	const settings = { version: 1, appId: 1, workerUid, projectsFile: join(p.parent, "projects"), ...fields };
+	await writeFile(path, JSON.stringify(settings), { mode: 0o640 });
+	await chmod(path, 0o640);
+	return path;
+}
+
+/**
+ * The test knobs of the poller for a plant bound to `REPO` (T-03): root's settings file with the App `app`, the key,
+ * and the root of its state; with a stub of `id`, and root's pin of `pinned` for the project, or none when it is null.
+ */
+async function poller(p: Plant, pinned: string | null = REPO, app = 1): Promise<Record<string, string>> {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
 	// The project as an older connect bound it, with the folder an older poller wrote its claim copies to and needed;
 	// this poller leaves it as it is, so a poll test that an older poller fails, fails on its own mechanism (R-057
@@ -97,15 +109,13 @@ async function poller(p: Plant, pinned: string | null = REPO): Promise<Record<st
 	const pem = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" });
 	await writeFile(key, pem, { mode: 0o600 });
 	await writeFile(join(p.parent, "projects"), `${p.root}\n`);
-	const workerUid = String((process.getuid?.() ?? 0) + 1);
+	const workerUid = (process.getuid?.() ?? 0) + 1;
 	const id = `#!/bin/sh\n[ "$1" = -u ] && echo ${workerUid} && exit 0\necho staff\n`;
 	await writeFile(join(p.bin, "id"), id, { mode: 0o755 });
 	return {
-		LIMEN_GITHUB_APP_ID: "1",
+		LIMEN_GITHUB_SETTINGS: await settingsFile(p, workerUid, { appId: app }),
 		LIMEN_GITHUB_KEY_FILE: key,
-		LIMEN_GITHUB_PROJECTS_FILE: join(p.parent, "projects"),
 		LIMEN_GITHUB_STATE_DIR: state,
-		LIMEN_GITHUB_WORKER_UID: workerUid,
 	};
 }
 
@@ -426,23 +436,48 @@ test("GITHUB_CONFIG: github poll exits 4 when GitHub answers HTTP 403 that is no
 	assert.match(outputText(run), /installation returned HTTP 403$/m);
 });
 
-test("GITHUB_CONFIG: github poll without its projects file setting exits 4 and names the setting", async (t) => {
+// T-03: the poller's settings come from root's settings file alone, so a poll without it goes no further.
+test("GITHUB_SETTINGS: github poll without its settings file exits 4, names the file and asks GitHub nothing", async (t) => {
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const run = limen(p, ["github", "poll"]);
-	assert.equal(run.status, 4, run.stderr);
-	assert.deepEqual(readOutcome(run), { class: "environment", code: "GITHUB_CONFIG", next: "limen github doctor" });
-	assert.match(outputText(run), /LIMEN_GITHUB_PROJECTS_FILE/);
+	const env = { ...(await poller(p)), LIMEN_GITHUB_SETTINGS: join(p.parent, "no-poller.json") };
+	const run = limen(p, ["github", "poll"], { env });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${join(p.parent, "no-poller.json")} is missing`),
+			requests(p),
+		],
+		[4, { class: "environment", code: "GITHUB_SETTINGS", next: "limen github doctor" }, true, []],
+		run.stderr,
+	);
 });
 
-test("GITHUB_CONFIG: github poll exits 4 and names the setting when its projects file is missing", async (t) => {
+// T-03: a settings file another account can write could point the poller at another App or registry.
+test("GITHUB_SETTINGS: github poll whose settings file its group may write exits 4, names the file and asks GitHub nothing", async (t) => {
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());
-	const env = { ...(await poller(p)), LIMEN_GITHUB_PROJECTS_FILE: join(p.parent, "no-projects") };
+	const env = await poller(p);
+	await chmod(env.LIMEN_GITHUB_SETTINGS ?? "", 0o660);
+	const run = limen(p, ["github", "poll"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("is writable by its group or by others"), requests(p)],
+		[4, "GITHUB_SETTINGS", true, []],
+		run.stderr,
+	);
+});
+
+test("GITHUB_CONFIG: github poll exits 4 and names the projects file of its settings when that file is missing", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await poller(p);
+	const missing = join(p.parent, "no-projects");
+	await settingsFile(p, (process.getuid?.() ?? 0) + 1, { projectsFile: missing });
 	const run = limen(p, ["github", "poll"], { env });
 	assert.equal(run.status, 4, run.stderr);
 	assert.deepEqual(readOutcome(run), { class: "environment", code: "GITHUB_CONFIG", next: "limen github doctor" });
-	assert.match(outputText(run), /LIMEN_GITHUB_PROJECTS_FILE/);
+	assert.ok(outputText(run).includes(`the projects file ${missing} is not readable`), outputText(run));
 });
 
 const APP = 7;
@@ -453,7 +488,7 @@ const SHA = { base: "a".repeat(40), head: "b".repeat(40) };
  * coordinator, whose Herdr agent `coord:p1` is idle and logs each prompt to prompts.log beside the plant.
  */
 async function doorbell(p: Plant): Promise<Record<string, string>> {
-	const env = await poller(p);
+	const env = await poller(p, REPO, APP);
 	const agent = JSON.stringify({ result: { agent: { pane_id: "coord:p1", agent_status: "idle" } } });
 	const prompts = join(p.parent, "prompts.log");
 	const tools = {
@@ -463,7 +498,7 @@ async function doorbell(p: Plant): Promise<Record<string, string>> {
 	for (const [name, text] of Object.entries(tools)) {
 		await writeFile(join(p.bin, name), text, { mode: 0o755 });
 	}
-	return { ...env, LIMEN_HERDR: join(p.bin, "herdr"), LIMEN_GITHUB_APP_ID: String(APP), LIMEN_GITHUB_LIMEN_BIN: LIMEN };
+	return { ...env, LIMEN_HERDR: join(p.bin, "herdr"), LIMEN_GITHUB_LIMEN_BIN: LIMEN };
 }
 
 /**
@@ -534,6 +569,28 @@ test("limen github poll: writes a claim's readable copy beside its private one, 
 		[typeof outcomeNonce, copy, await modeOf(join(projectFolder(p), "readable", "104.json")), githubFolder(p)],
 		["string", rest, 0o640, before],
 	);
+});
+
+// R-057 review round 3, note 1: the lock got 0640 only through the mode given to open, which a umask stricter than
+// 0022 narrows to 0600, so `github disconnect` on the coordinator's account could not read it; the poller now sets the mode itself.
+test("github poll holds its poll lock at 0640 under a umask of 077", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await poller(p);
+	const [lock, seen] = [join(projectFolder(p), "poll.lock"), join(p.parent, "lock-mode")];
+	const workerUid = (process.getuid?.() ?? 0) + 1;
+	// The poll runs `id` for the bound account while it holds the project's lock, so this `id` reads the lock's mode.
+	const id = `#!/bin/sh\nstat -c %a '${lock}' > '${seen}'\n[ "$1" = -u ] && echo ${workerUid} && exit 0\necho staff\n`;
+	await writeFile(join(p.bin, "id"), id, { mode: 0o755 });
+	await respond(p, QUIET_GITHUB);
+	const earlier = process.umask(0o077);
+	let run: Run;
+	try {
+		run = limen(p, ["github", "poll"], { env });
+	} finally {
+		process.umask(earlier);
+	}
+	assert.deepEqual([run.status, (await readFile(seen, "utf8")).trim()], [0, "640"], run.stderr);
 });
 
 test("github poll gives the project's folder of its state 0750, its readable folder 0750 and its claims folder 0700", async (t) => {

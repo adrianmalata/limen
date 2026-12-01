@@ -5,9 +5,8 @@ import { chmod, mkdir, readdir, readFile, realpath, stat } from "node:fs/promise
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
-import { exception } from "../config.ts";
 import { readJobFile } from "../job/record.ts";
-import { withLock } from "../lock.ts";
+import { lockPath, withLock } from "../lock.ts";
 import { runOperation } from "../operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError } from "../outcome.ts";
 import { moduleOn } from "../project/modules.ts";
@@ -23,7 +22,6 @@ import {
 	HANDOFF_NONCE_BYTES,
 	matchedGithubJob,
 	POLLER_REFUSAL,
-	pollerStateRoot,
 	pollLock,
 	privateClaimPath,
 	privateFolder,
@@ -33,6 +31,14 @@ import {
 	readBinding,
 	readPin,
 } from "./github-review.ts";
+import {
+	appKeyFile,
+	type GithubSettings,
+	limenCli,
+	pollerSettings,
+	pollerStateRoot,
+	SETUP,
+} from "./github-settings.ts";
 
 const API = "https://api.github.com";
 const PAGE = 100;
@@ -71,9 +77,22 @@ type Issue = {
 type Trigger = { id: number | string; pr: number; actor: string; url: string; command?: string };
 /**
  * One project's poll: its root, its folder of the poller's state, root's pin of its repository, which names it in every
- * API path (D-170), and the installation token of that repository.
+ * API path (D-170), the installation token of that repository, and the App whose comments are the poller's own, from
+ * root's settings file (T-03).
  */
-type Pass = { readonly root: string; readonly state: string; readonly pin: string; readonly token: string };
+type Pass = {
+	readonly root: string;
+	readonly state: string;
+	readonly pin: string;
+	readonly token: string;
+	readonly appId: number;
+};
+/**
+ * The mode of the readable copies and of the poll lock: the poller writes them, its group reads them (D-164). The
+ * poller sets it on each file itself after the write, so a umask stricter than 0022, in its unit or in a manual run,
+ * cannot leave the coordinator's account without its read (R-057 review round 3, note 1).
+ */
+const GROUP_READS = 0o640;
 
 function mentionsLimen(body: string): boolean {
 	let fence: string | undefined;
@@ -223,14 +242,14 @@ async function privatePath(path: string, allowed: readonly number[]): Promise<vo
 	}
 }
 
-async function appJwt(): Promise<string> {
-	const id = exception("LIMEN_GITHUB_APP_ID");
-	const path = exception("LIMEN_GITHUB_KEY_FILE");
-	if (!id || !/^\d+$/.test(id) || !path || !isAbsolute(path)) {
-		throw configFailure("poller needs LIMEN_GITHUB_APP_ID and absolute LIMEN_GITHUB_KEY_FILE");
+/** The App's token for the App `appId` of root's settings, signed with its key, the setup's `app.pem` (T-03). */
+async function appJwt(appId: number): Promise<string> {
+	const path = appKeyFile();
+	if (!isAbsolute(path)) {
+		throw configFailure(`the App key ${path} is not an absolute path`);
 	}
 	const key = await stat(path).catch((cause: unknown) => {
-		throw configFailure(`the App key LIMEN_GITHUB_KEY_FILE is not readable: ${reason(cause)}`, cause);
+		throw configFailure(`the App key ${path} is not readable: ${reason(cause)}`, cause);
 	});
 	await privatePath(path, [0, process.getuid?.() ?? -1]);
 	if (key.uid !== process.getuid?.() || !key.isFile() || (key.mode & 0o077) !== 0) {
@@ -238,7 +257,9 @@ async function appJwt(): Promise<string> {
 	}
 	const now = Math.floor(Date.now() / 1000);
 	const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
-	const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: id })).toString("base64url");
+	const payload = Buffer.from(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(appId) })).toString(
+		"base64url",
+	);
 	const signature = createSign("RSA-SHA256")
 		.update(`${header}.${payload}`)
 		.sign(await readFile(path))
@@ -266,7 +287,13 @@ function readableText(claim: GithubClaim): string {
 /** Writes `claim` twice in the poller's state, each whole: its own (0600), then the readable copy (0640, D-164). */
 async function persist(state: string, claim: GithubClaim): Promise<void> {
 	await atomicWrite(privateClaimPath(state, claim.id), `${JSON.stringify(claim)}\n`, { mode: 0o600 });
-	await atomicWrite(readableClaimPath(state, claim.id), readableText(claim), { mode: 0o640 });
+	await writeReadable(readableClaimPath(state, claim.id), readableText(claim));
+}
+
+/** Writes the readable copy `text` at `path`, then gives it 0640 itself, whatever the umask (`GROUP_READS`). */
+async function writeReadable(path: string, text: string): Promise<void> {
+	await atomicWrite(path, text, { mode: GROUP_READS });
+	await chmod(path, GROUP_READS);
 }
 
 /**
@@ -276,19 +303,18 @@ async function persist(state: string, claim: GithubClaim): Promise<void> {
 async function keepReadable(state: string, claim: GithubClaim): Promise<void> {
 	const text = readableText(claim);
 	if ((await stateText(readableClaimPath(state, claim.id))) !== text) {
-		await atomicWrite(readableClaimPath(state, claim.id), text, { mode: 0o640 });
+		await writeReadable(readableClaimPath(state, claim.id), text);
 	}
 }
 
-async function existingReceipt(repo: string, pr: number, marker: string, token: string): Promise<number | undefined> {
+/** The poller's own reply on `claim`'s thread that carries `marker`: a comment of the pass's App with that marker. */
+async function existingReceipt(pass: Pass, claim: GithubClaim, marker: string): Promise<number | undefined> {
 	for (let page = 1; ; page++) {
 		const comments = await api<
 			Array<{ id: number; body: string | null; performed_via_github_app: { id: number } | null }>
-		>(`/repos/${repo}/issues/${pr}/comments?per_page=${PAGE}&page=${page}`, token);
+		>(`/repos/${claim.repo}/issues/${claim.pr}/comments?per_page=${PAGE}&page=${page}`, pass.token);
 		const found = comments.find(
-			(comment) =>
-				comment.performed_via_github_app?.id === Number(exception("LIMEN_GITHUB_APP_ID")) &&
-				comment.body?.includes(marker),
+			(comment) => comment.performed_via_github_app?.id === pass.appId && comment.body?.includes(marker),
 		);
 		if (found) {
 			return found.id;
@@ -310,7 +336,7 @@ async function reply(
 		return;
 	}
 	const marker = `<!-- limen-github ${claim.repo.toLowerCase()} ${claim.id} ${kind} -->`;
-	const prior = await existingReceipt(claim.repo, claim.pr, marker, pass.token);
+	const prior = await existingReceipt(pass, claim, marker);
 	const posted =
 		prior ??
 		(
@@ -746,7 +772,7 @@ async function handoff(pass: Pass, binding: GithubBinding, claim: GithubClaim): 
 	// The CLI runs as the coordinator's account, which reaches its Herdr client; the launcher reads its final line, and
 	// a run with no valid final line counts as failed (T-26 (4)).
 	const as = {
-		cli: exception("LIMEN_GITHUB_LIMEN_BIN") || "/opt/limen/bin/limen",
+		cli: limenCli(),
 		user: binding.user,
 		timeout: 20_000,
 	};
@@ -857,8 +883,11 @@ type Planned =
 	| { readonly root: string; readonly skip?: string }
 	| { readonly root: string; readonly failed: unknown };
 
-/** A pass as validate planned it: the App's token for the pass, and each registered project in the registry's order. */
-type Plan = { readonly jwt: string; readonly projects: readonly Planned[] };
+/**
+ * A pass as validate planned it: the App's token for the pass, root's settings it read, and each registered project in
+ * the registry's order.
+ */
+type Plan = { readonly jwt: string; readonly settings: GithubSettings; readonly projects: readonly Planned[] };
 
 /** One project's failure: what it threw and the failure it stands for. */
 type Failure = { readonly thrown: unknown; readonly failure: LimenError };
@@ -911,7 +940,7 @@ async function planned(root: string, stateRoot: string): Promise<Planned> {
 		const state = projectState(root, stateRoot);
 		const pin = await pinOf(state);
 		if (pin === undefined) {
-			return { root, skip: "skipped: root has pinned no repository for it (docs/seat/github-setup.sh, PINS)" };
+			return { root, skip: `skipped: root has pinned no repository for it (${SETUP} --pin ${root} <owner/repo>)` };
 		}
 		if (!sameRepo(pin, binding.repo)) {
 			return { root, skip: `skipped: its binding names ${binding.repo}, and root's pin names ${pin}` };
@@ -929,7 +958,7 @@ async function planned(root: string, stateRoot: string): Promise<Planned> {
 async function checkedStateRoot(): Promise<string> {
 	const stateRoot = pollerStateRoot();
 	if (!isAbsolute(stateRoot)) {
-		throw configFailure("github poll requires an absolute LIMEN_GITHUB_STATE_DIR");
+		throw configFailure(`the poller state directory ${stateRoot} is not an absolute path`);
 	}
 	const info = await stat(stateRoot).catch((cause: unknown) => {
 		throw configFailure(`the poller state directory ${stateRoot} is not readable: ${reason(cause)}`, cause);
@@ -942,41 +971,41 @@ async function checkedStateRoot(): Promise<string> {
 	return stateRoot;
 }
 
-/** The poller's settings, checked: its registry of projects, its own account apart from the worker's, its code. */
-async function checkedSettings(): Promise<string> {
-	const registry = exception("LIMEN_GITHUB_PROJECTS_FILE");
-	if (!registry || !isAbsolute(registry) || process.getuid?.() === 0) {
-		throw configFailure("github poll requires an isolated non-root poller and absolute LIMEN_GITHUB_PROJECTS_FILE");
+/**
+ * The poller's settings, checked: its own account, not root's, root's settings file (GITHUB_SETTINGS when it cannot be
+ * used, T-03), the worker's account apart from its own, and its code, which the worker's account cannot write.
+ */
+async function checkedSettings(): Promise<GithubSettings> {
+	if (process.getuid?.() === 0) {
+		throw configFailure("github poll runs on the isolated poller account, never as root");
 	}
-	const workerUid = Number(exception("LIMEN_GITHUB_WORKER_UID"));
-	if (!Number.isSafeInteger(workerUid) || workerUid <= 0) {
-		throw configFailure("poller requires LIMEN_GITHUB_WORKER_UID");
-	}
-	if (process.getuid?.() === workerUid) {
+	const settings = await pollerSettings();
+	if (process.getuid?.() === settings.workerUid) {
 		throw configFailure("poller and workers must have different Unix users");
 	}
 	const modulePath = await realpath(fileURLToPath(import.meta.url));
 	const file = await stat(modulePath);
-	if ((file.mode & 0o022) !== 0 || file.uid === workerUid) {
+	if ((file.mode & 0o022) !== 0 || file.uid === settings.workerUid) {
 		throw configFailure("poller code must not be writable by the worker account");
 	}
 	await privatePath(modulePath, [0, process.getuid?.() ?? -1]);
-	return registry;
+	return settings;
 }
 
 /** The validate of a pass (T-38 (1)): settings, the state's root, the App's token and each project; no write. */
 async function checkedPass(): Promise<Plan> {
-	const registry = await checkedSettings();
+	const settings = await checkedSettings();
 	const stateRoot = await checkedStateRoot();
-	const jwt = await appJwt();
+	const jwt = await appJwt(settings.appId);
+	const registry = settings.projectsFile;
 	const listed = await readFile(registry, "utf8").catch((cause: unknown) => {
-		throw configFailure(`the projects file LIMEN_GITHUB_PROJECTS_FILE is not readable: ${reason(cause)}`, cause);
+		throw configFailure(`the projects file ${registry} is not readable: ${reason(cause)}`, cause);
 	});
 	const projects: Planned[] = [];
 	for (const root of new Set(listed.split("\n").filter(Boolean))) {
 		projects.push(await planned(root, stateRoot));
 	}
-	return { jwt, projects };
+	return { jwt, settings, projects };
 }
 
 /**
@@ -1003,7 +1032,16 @@ async function ownState(state: string): Promise<void> {
  * lives in the poller's state at 0640, so `github disconnect` waits for a poll by reading it (D-164).
  */
 function withPollLock<T>(state: string, operation: () => Promise<T>): Promise<T> {
-	return withLock(pollLock(state), operation, { fileMode: 0o640 });
+	const lock = pollLock(state);
+	return withLock(
+		lock,
+		async () => {
+			// The lock module opens the file with this mode, which the umask can narrow; the group's read is set here.
+			await chmod(lockPath(lock), GROUP_READS);
+			return operation();
+		},
+		{ fileMode: GROUP_READS },
+	);
 }
 
 /** Reconciles each claim the poller holds for root's pinned repository, its readable copy brought up to date first. */
@@ -1021,8 +1059,11 @@ async function reconcileHeld(pass: Pass): Promise<void> {
 	}
 }
 
-/** One project's poll under its lock: the claims it holds, then new comments and issues since its cursors. */
-async function pollProject({ root, state, pin, binding }: Project, jwt: string): Promise<void> {
+/**
+ * One project's poll under its lock, with the App's token and root's settings of the pass: the claims it holds, then
+ * new comments and issues since its cursors.
+ */
+async function pollProject({ root, state, pin, binding }: Project, plan: Plan): Promise<void> {
 	if ((await readBinding(root))?.connectedAt !== binding.connectedAt) {
 		return; // disconnect won the race
 	}
@@ -1030,14 +1071,14 @@ async function pollProject({ root, state, pin, binding }: Project, jwt: string):
 	const groups = spawnSync("id", ["-nG", binding.user], { encoding: "utf8" });
 	if (
 		identity.status !== 0 ||
-		Number(identity.stdout.trim()) !== Number(exception("LIMEN_GITHUB_WORKER_UID")) ||
+		Number(identity.stdout.trim()) !== plan.settings.workerUid ||
 		groups.status !== 0 ||
 		/\b(?:sudo|wheel|admin)\b/.test(groups.stdout)
 	) {
 		throw new Error("registered coordinator has unsafe Unix privileges; disconnect until its sudo access is removed");
 	}
-	const token = await installationToken(pin, jwt); // a token scoped to root's pinned repository only (D-170)
-	const pass: Pass = { root, state, pin, token };
+	const token = await installationToken(pin, plan.jwt); // a token scoped to root's pinned repository only (D-170)
+	const pass: Pass = { root, state, pin, token, appId: plan.settings.appId };
 	// Every API path and every new claim names root's pin; the binding gives the coordinator and the connect time.
 	const pinned: GithubBinding = { ...binding, repo: pin };
 	await reconcileHeld(pass);
@@ -1062,7 +1103,7 @@ async function pollProjects(plan: Plan, out: CommandText): Promise<Failure[]> {
 			const { poll } = entry;
 			try {
 				await ownState(poll.state);
-				await withPollLock(poll.state, () => pollProject(poll, plan.jwt));
+				await withPollLock(poll.state, () => pollProject(poll, plan));
 			} catch (error) {
 				failed(entry.root, error);
 			}

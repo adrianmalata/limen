@@ -2300,6 +2300,23 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   A-037 (a change reaches the next turn's notice or digest and the next session's message). Check: `## Tickets` rows
   R-062, R-133 and R-137 and the note on R-133; `## Stages` (stage 5: 35 tickets, 8 / 22 / 5); `## Deployment` 5.0,
   5.1 and 5.23.
+- 2026-12-01 D-186 (Adrian, about 14:25: "spróbujmy opcję 1 kryterium pytań w D-183", after he said D-183's
+  distinction misses the essence): D-183's (a)–(c) are replaced, on trial, by one test: a question reaches Adrian only
+  when its answer depends on what only he knows or values (how he works, what he wants, how he weighs two good but
+  conflicting goals) and none of the four sources settles it, so the session cannot predict his answer with
+  confidence; everything else the session settles as D-183 says (after weighing, recorded, one line each in its next
+  message, his to overturn); the rebuild prompt's consents stay separate (an irreversible change, `reset --hard`,
+  `push --force`, deleting a branch or tag). The evidence: only at Q-135 and Q-136 did his answer differ from the
+  recommendation, while (a)–(c) would still pass questions he called unneeded (Q-152 as a risk). Rejected: (2) the test
+  as the rule with (a)–(c) as hints.
+  Revisit when: Adrian overturns an item the session settled, or says a question that reached him should not have.
+  Check: the project memory note on the question threshold; the next questions.
+- 2026-12-01 D-187 (Adrian: "zgodnie z rekomendacją", option 1): `tools/decision-guard.mjs` requires in each new
+  `questions.md` entry a non-empty line `Only Adrian:` and in each question of a message to Adrian a non-empty line
+  `Zależy od Ciebie:`, naming what of his knowledge or values the answer turns on and why the sources do not settle it
+  (D-186), with its test, in a `Tools:` commit; the guard proves the form, not the truth. Adrian added D-163's `Stop`
+  entry to `.claude/settings.local.json` (about 14:45), so the message check runs from the next session. Rejected: (2)
+  the rule in prose only. Check: `tools/test-decision-guard.mjs`.
 
 ### Gate 2 §2, copied
 
@@ -2775,7 +2792,7 @@ Columns:
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | ready (D-178) |
-| R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | ready |
+| R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | ready |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | ready |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | ready |
@@ -3220,6 +3237,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   message reads the copy (A-096).
 - R-082 (R-126 `ticket.md` → Decision 5; T-01): the seat tools fail with their own `SeatFailure` (`seat/tool-outcome.ts`),
   a second error type beside Limen's; R-082 merges it into Limen's error type, as the header comment of `seat/tool-outcome.ts` says.
+- R-082 (R-126 `review.md` → Round 2, note 4; T-02): a `realpath` or `stat` error in `seat/github-setup.ts`'s validate
+  ends exit 5, not exit 4 naming the path; R-082 wraps it with the merge of the error types.
 - R-072 (D-180; R-052 `ticket.md` → Decision 4): the handoff reminder of `hook/handoff.ts` still asks the coordinator
   to put the owner's conversation decisions that no file holds into the note; once `limen decide` records them, that
   item goes from the reminder (A-034: "The handoff note no longer carries decisions").
@@ -9006,8 +9025,17 @@ stopped claude 2838788 (claude --remote-control Limen rebuild 61 …)` and exite
   open points, all technical. Settled as D-185: R-133 split into R-133 (prompts, L) and a new R-137 (settings, M, after
   R-133 and R-126; R-062 now after R-137); `ticket.md` of both (this commit), `ready (D-185)`; steps 5.0, 5.1 and 5.23
   amended. Every stage-5 ticket is now `ready` or `done`.
-- Next by day: Adrian's answer on D-183 (a new D-NNN, the memory note on the question threshold); then gate 5.5's
-  preparation as the night ends. The night by D-173 at the latest
+- Adrian (about 14:25): "spróbujmy opcję 1" → D-186 (D-183's (a)–(c) replaced, on trial, by one test: a question
+  reaches him only when its answer turns on what only he knows or values and no source settles it); the project memory
+  note on the question threshold rewritten. Then ("zgodnie z rekomendacją") D-187: `decision-guard.mjs` requires an
+  `Only Adrian:` line in a `questions.md` entry and a `Zależy od Ciebie:` line in a message's question; its `Tools:`
+  commit is the next session's first act. Adrian added D-163's `Stop` entry to `.claude/settings.local.json` (about
+  14:45; checked: `PreToolUse` and `Stop` both run `decision-guard.mjs`); it applies from the next session.
+- R-126 `done` by day (this commit): implementer, gate 1836/1836, review round 1 `FAIL` (void: Adrian's edit of
+  `.claude/settings.local.json` during it; one blocking finding, root's `chown`/`chmod` through links the poller can
+  plant, checked and fixed as F1–F4), gate 1845/1845 (413.9 s), round 2 `PASS` with four notes (one fixed in
+  `outcome.md`, one to R-082, two no change). R-055's Change 6 also re-renders the doorbell's units at each tag.
+- Next by day: the `Tools:` commit of D-187; then the next `ready` ticket by protocol step 1, by day or in the night. The night by D-173 at the latest
   at 03:30; its queue by protocol step 1: R-126, R-127, R-128, R-049, R-054, R-129, then R-050, R-125, R-130, R-131,
   R-132, R-053, R-051, R-052, R-055, R-058, R-060, R-133, R-134, R-135, R-136, R-137, R-122 as their dependencies
   end.

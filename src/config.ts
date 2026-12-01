@@ -29,6 +29,8 @@ type Entry = Transport | TestEntry | Exception | Removed;
 export type Kind = Entry["kind"];
 
 const LIMITS_FILE = ".agents/limen/limits.json";
+/** Root's settings file of the GitHub poller (src/integrations/github-settings.ts). */
+const GITHUB_SETTINGS = "/etc/limen-github/poller.json";
 const NEVER_READ = "nothing (Limen never read it)";
 
 /** Every `LIMEN_*` name of Limen's code, with its kind and one line on what it carries. */
@@ -114,6 +116,16 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "the uid that must own the job agent folder, in place of root's 0",
 	},
+	LIMEN_GITHUB_SETTINGS: {
+		kind: "test",
+		carries: "a file in place of /etc/limen-github/poller.json, which the tests' own account owns in place of root",
+	},
+	LIMEN_GITHUB_KEY_FILE: { kind: "test", carries: "a file in place of /etc/limen-github/app.pem" },
+	LIMEN_GITHUB_STATE_DIR: {
+		kind: "test",
+		carries: "a folder in place of /var/lib/limen-github/state, the root of the poller's state",
+	},
+	LIMEN_GITHUB_LIMEN_BIN: { kind: "test", carries: "a file in place of /opt/limen/bin/limen" },
 	LIMEN_TEST_MODE: {
 		kind: "test",
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
@@ -128,32 +140,6 @@ export const ENVIRONMENT = {
 		kind: "exception",
 		carries: "1 in the owner-facing coordinator's session",
 		until: "R-050",
-		crosses: false,
-	},
-	LIMEN_GITHUB_APP_ID: { kind: "exception", carries: "the GitHub App of the poller", until: "R-126", crosses: false },
-	LIMEN_GITHUB_KEY_FILE: {
-		kind: "exception",
-		carries: "the private key file of the GitHub App",
-		until: "R-126",
-		crosses: false,
-	},
-	LIMEN_GITHUB_LIMEN_BIN: {
-		kind: "exception",
-		carries: "the limen binary that the poller and the github commands run",
-		until: "R-126",
-		crosses: false,
-	},
-	LIMEN_GITHUB_PROJECTS_FILE: {
-		kind: "exception",
-		carries: "the poller's registry of projects",
-		until: "R-126",
-		crosses: false,
-	},
-	LIMEN_GITHUB_STATE_DIR: { kind: "exception", carries: "the poller's state folder", until: "R-126", crosses: false },
-	LIMEN_GITHUB_WORKER_UID: {
-		kind: "exception",
-		carries: "the uid of the account that the poller starts jobs as",
-		until: "R-126",
 		crosses: false,
 	},
 	LIMEN_PACKAGE: {
@@ -203,6 +189,21 @@ export const ENVIRONMENT = {
 		replacement: "nothing (the wake hook always sets up)",
 	},
 	LIMEN_PI: { kind: "removed", carries: "the engine binary", replacement: "pi on PATH" },
+	LIMEN_GITHUB_APP_ID: {
+		kind: "removed",
+		carries: "the GitHub App of the poller",
+		replacement: `appId in ${GITHUB_SETTINGS}`,
+	},
+	LIMEN_GITHUB_WORKER_UID: {
+		kind: "removed",
+		carries: "the uid of the account that the poller hands claims to",
+		replacement: `workerUid in ${GITHUB_SETTINGS}`,
+	},
+	LIMEN_GITHUB_PROJECTS_FILE: {
+		kind: "removed",
+		carries: "the poller's registry of projects",
+		replacement: `projectsFile in ${GITHUB_SETTINGS}`,
+	},
 	LIMEN_HANDSHAKE_MS: {
 		kind: "removed",
 		carries: "the wait for a wrapper's handshake",
@@ -347,7 +348,7 @@ export function proxyValues(environment: NodeJS.ProcessEnv): ProxyValues {
  * T1 of A-004 (R-087): the allow-list of what a job's processes see of their spawner's environment, the one filter of
  * it, since the bridge forwards Pi's whole environment to Claude Code (E-4). A key ending in `*` stands for every name
  * with that prefix. Every other name of the spawner stays out: a token, `SSH_*`, `GIT_*`, `PI_*`, `SHELL`, `TERM`, and
- * of Limen's own names the spawner's transport values, `LIMEN_COORDINATOR` (A-061) and the poller's names. A job's
+ * of Limen's own names the spawner's transport values and `LIMEN_COORDINATOR` (A-061). A job's
  * `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048). The proxy names pass, so a job reaches the network through
  * the egress proxy its spawner's profile names (R-056).
  */
