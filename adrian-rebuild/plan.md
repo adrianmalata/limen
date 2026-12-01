@@ -259,7 +259,11 @@ pomiar D-161 (c) zakończony, decyzja o effort recenzenta w Q-123; noc skończon
 Po nocy: D-163 (każda decyzja z zaletami i wadami każdej opcji, sprawdzana hookiem), D-164–D-166 (decyzje do R-057,
 R-059 i R-048), D-167 (przekazanie sesji od 40 % kontekstu, przy 50 % w najbliższym bezpiecznym punkcie); inwentarze
 R-057 i R-059 mają 31 otwartych punktów, więc runner nie ruszył ponownie. D-168 (ticket R-124 gotowy: drugie
-usunięcie `main` dzwoni) i D-169 (recenzent na effort high jeszcze przez pięć ticketów, w tym M). -->
+usunięcie `main` dzwoni) i D-169 (recenzent na effort high jeszcze przez pięć ticketów, w tym M).
+1.12 w dzień (`limen-rebuild-57`): R-124 zrobiony (stan `ended`; recenzja: runda nieważna z powodu formy, FAIL na
+błędzie AC-5 ticketu, PASS; D-171 i D-172: wystąpienie, którego żaden przebieg po wysyłce poprzedniej linii nie widzi,
+łączy się z nią); D-170: tożsamość repo dzwonka przypina root w kroku konfiguracji. Dalej `ticket.md` R-057, R-048
+i R-059 na kolejkę nocy. -->
 
 
 
@@ -1976,6 +1980,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   records them, then the same comparison with the $ a run from the cost script by day, and Adrian decides whether
   `high` stays; D-161 (c)'s five S tickets showed 1.6 rounds a ticket against 2.5 and no defect found after a review, but their
   size differs from the baseline's (z. 40). Check: `## Agents` → protocol steps 2 and 5; each `review.md`.
+- 2026-12-01 D-170 (Adrian: "zgodnie z rekomendacjami", Q-124 option 1; R-057, A-063): A-063's "the repo identity
+  (`owner/repo`) is stored in the poller's private state at `github connect`" cannot hold, because `github connect`
+  runs as the agents' account, which cannot write the poller's state (D-164: group-readable only), and whatever the
+  coordinator can do a job can do too (one account), so neither `connect` nor a sudo rule for that account can pin the
+  identity unforgeably. Instead root pins it in the doorbell's setup step on the seat (today
+  `docs/seat/github-setup.sh`; R-059 moves it to TypeScript): a file in the poller's per-project state; the poller
+  refuses a project with no pin or whose `binding.repo` differs from it, and `limen github doctor` reports both.
+  Rejected: (2) the poller pins `binding.repo` at its first read after `connect` (trust on first use; a job writing
+  `binding.json` before the first poll pins a repo of its choice among those the App is installed on, at every first
+  connect). The doorbell is off by default (G1.10) and no poller runs on the seat, so the pin costs a root step only
+  when Adrian turns the doorbell on for a project. Check: R-057's `ticket.md`; `## Deployment` → 5.17.
 - 2026-12-01 D-171 (Adrian: "zgodnie z rekomendacją", Q-125 option 1; R-124 review round 1's blocking finding): with
   one watcher state per file (R-124 Decision 1), a deletion of `main` (or a run of failures) that both starts and ends
   while the line of the ended state before it is still refused has no line of its own: that line, once ntfy takes it,
@@ -8076,3 +8091,5 @@ claude 955102 (claude --remote-control Limen rebuild 56 …)` and exited 0; cont
   wording notes (`## Risk` bullets 1–2 of the ticket, one sentence of `docs/seat/README.md`) fixed by the main session
   with no further round (D-053 (2)). D-169's measurement, ticket 1 of 5: 3 rounds (one void for its form), 1 `FAIL`,
   2 blocking findings, both errors of the ticket's AC-5 (`review.md`). R-124 `done` (delegated).
+- D-170 recorded in `## Decisions` (its own commit after R-124's `962434e`). Next by day: `ticket.md` of R-057 (with
+  D-170 and the main session's readings of the inventory's other 15 open points), R-048 and R-059, for a night queue.
