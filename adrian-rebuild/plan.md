@@ -2622,7 +2622,7 @@ Columns:
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, T-24, D-017, D-178, D-179 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179) |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | planned |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047 | R-051 | M | delegated | night | yes | pi | 5.13 | planned |
-| R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | planned |
+| R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | The published copy and the owner files | 5 | A-011, §2 | R-103, R-050 | L | delegated | night | yes | — | — | planned |
 | R-055 | The owner channel publishes `main` by the coverage rule; `hold` and `replay` | 5 | A-006, T-22, §7 | R-031, R-054 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15 | planned |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
@@ -8646,3 +8646,6 @@ stopped claude 2811487 (claude --remote-control Limen rebuild 59 …)` and exite
   in `hookSet` that reads `usage.json`, no "Koszt", a second line of extension statuses, no Pi package import;
   `ready (D-178)`, after R-050. Stage 5 holds 10 `ready` tickets, more than one night; `planned`: R-051, R-052,
   R-053, R-054, R-055, R-058, R-060, R-122.
+- `ticket.md` of R-053 (this commit), from A-028 and the code at `59e6b2c`: an envelope `{from, text}` on every steer
+  entry, the origin prefixed on delivery, an entry without a valid envelope moved to `steer/rejected/` and logged,
+  `limen steer` asking R-131's function and refusing a reviewer target; `ready (D-179)`, after R-131.
