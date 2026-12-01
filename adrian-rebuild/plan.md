@@ -280,7 +280,8 @@ zaimplementowany w drzewie roboczym bez commitu, ale bramka dwa razy przerwana l
 spowolnionej maszynie (żaden test nie padł), więc `blocked` z pytaniem Q-131, a noc kończy się powodem failed-twice.
 Rano (`limen-rebuild-58`): D-176 (Q-131: bramka ponownie na spokojnej maszynie, 1804/1804; cztery domyślne decyzje
 nocy potwierdzone); R-056 zrobiony (recenzja PASS w dwóch rundach z poprawkami F1–F3: wspólny odczyt konta z passwd,
-NAT64, błąd serwera proxy bez zatrzymania); piąty ticket pomiaru D-169 zamknięty. -->
+NAT64, błąd serwera proxy bez zatrzymania); piąty ticket pomiaru D-169 zamknięty; D-177: recenzent i inwentarze
+zostają na effort high (połowa kosztu przebiegu przy tej samej liczbie rund). -->
 
 
 
@@ -2075,6 +2076,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (3) D-175's "reach only that proxy on loopback" was the main session's summary of B2c (Q-130 asked only which
   proxy): R-056 accepts every packet through `lo`, and step 5.16 lists the seat's loopback listeners. Check:
   `.night/questions.md` → Q-131; R-056 `ticket.md` → Decision 5.
+- 2026-12-01 D-177 (Adrian: "zgodnie z rekomendacjami", option 1, after D-169's five tickets; ends D-161 (c)'s and
+  D-169's measurement): `rebuild-reviewer` and the inventories run at effort `high` as the rule, revisited when a later
+  round, a gate or the seat finds a defect in a part a review passed. D-169's five (R-124 S; R-048, R-057, R-059, R-056
+  M) against the baseline of 34 tickets at `xhigh` (`evidence/cost-2026-w48.md`): rounds a ticket 2.6 against 2.5;
+  `FAIL` a round 0.08 against 0.12; blocking findings a round 0.15 against 0.13 (both R-124's, errors of its AC-5);
+  notes a round 4.4 against 3.9; requests a reviewer run 25 against 47, $1.4 against $2.8 API-equivalent (that file's
+  `subagents.mjs` over the transcripts from 2026-12-01 00:40: 14 reviewer runs at `high`); no defect known in a part a
+  review passed (nothing deployed yet). Rejected: (2) five more tickets with L ones (R-049, R-050) before a rule; (3)
+  back to `xhigh` (twice the cost a run with no measured gain). The implementer stays at `xhigh` ($7.6 a run), not part
+  of this decision. Check: `## Agents` → protocol steps 2 and 5.
 
 ### Gate 2 §2, copied
 
@@ -3556,8 +3567,8 @@ Protocol per ticket (rebuild stage 5):
    (D-025). A criterion names only commands on the list of `## Commands`; a script that runs only on the seat is
    checked through its tests (D-036). Every file a criterion's test run or `git grep` pathspec names exists, or
    `## Change` names it alone in backticks as one the ticket creates; `check.mjs` checks it (D-105 (2)). The main
-   session delegates a read-only inventory of the ticket's facts only for an L ticket, at effort `high` while D-161 (c) and
-   D-169 measure; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)).
+   session delegates a read-only inventory of the ticket's facts only for an L ticket, at effort `high` (D-177),
+   as the reviewer; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)).
 3. `delegated`: the main session runs `node adrian-rebuild/tools/review-guard.mjs snapshot --git --out
    node_modules/.rebuild-review/R-NNN.git`, starts
    `rebuild-implementer` by its name (not a fork) with the ticket folder's path and the sentence "D-161 (a): run the
@@ -3587,7 +3598,7 @@ Protocol per ticket (rebuild stage 5):
 5. Review: `node adrian-rebuild/tools/review-guard.mjs snapshot --out node_modules/.rebuild-review/R-NNN.before` and
    `node adrian-rebuild/tools/review-guard.mjs diff --out node_modules/.rebuild-review/R-NNN.diff` (an ignored
    directory, like the gate's helper, so the guard does not see the files; `--out` creates it and writes atomically,
-   D-018), then `rebuild-reviewer` with the three paths (at effort `high` while D-161 (c) and D-169 measure), then `node
+   D-018), then `rebuild-reviewer` with the three paths (at effort `high`, D-177), then `node
    adrian-rebuild/tools/review-guard.mjs compare
    node_modules/.rebuild-review/R-NNN.before`. Exit 1 voids the review: for each path the guard names, the main
    session runs `git restore --source=HEAD -- <path>` and `git apply --include=<path>
@@ -8386,3 +8397,9 @@ Q-131 with its change in the working tree.
   1810/1810 (426.5 s), `fails-before.mjs` exit 0 (8 tests fail at `HEAD`). Review round 2 (the last round of fixes):
   PASS with three notes, no change (21 tool calls, 119 s, 113,848 tokens). R-056 `done` (delegated). D-169's
   measurement has its fifth ticket: R-124, R-048, R-057, R-059 and R-056 (each `review.md`).
+- R-056 committed (`caecced`) and pushed.
+- D-169's comparison put to Adrian in D-163's form (`subagents.mjs` of `evidence/cost-2026-w48.md` run over the
+  transcripts from 2026-12-01 00:40); Adrian: "zgodnie z rekomendacjami" → D-177 (`high` stays the rule for the
+  reviewer and the inventories); `## Agents` → protocol steps 2 and 5 name it. Next by day: D-163's `Tools:` commit
+  from `evidence/decision-form/ticket.md`, then R-049's inventory (L, effort `high`) and `ticket.md`; R-125's and
+  R-126's `ticket.md` each with its question (the status line's cost part; what replaces `poller.env`).
