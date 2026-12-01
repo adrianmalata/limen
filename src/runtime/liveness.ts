@@ -60,7 +60,7 @@ export function otherBoot(bootId: string | null): boolean {
 	return bootId !== null && current !== undefined && bootId !== current;
 }
 
-/** A job its spawner is still setting up: published, not yet running, and the publishing process is alive. */
+/** A job its spawner is still setting up: created, not yet running, and the creating process is alive. */
 export function startingJob(record: JobRecord | undefined): boolean {
 	return record?.state === "starting" && record.spawnerPid !== null && platform.processAlive(record.spawnerPid);
 }

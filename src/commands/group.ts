@@ -1,4 +1,4 @@
-import { closeGroup, publishFinding, showGroupStatus, startGroup, stopGroup } from "../job/group-control.ts";
+import { closeGroup, shareFinding, showGroupStatus, startGroup, stopGroup } from "../job/group-control.ts";
 import { advanceGroup } from "../job/group-rounds.ts";
 import { operationHandler } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
@@ -33,9 +33,9 @@ export async function groupAdvanceCommand(values: Parsed, cwd: string, out: Comm
 export async function groupStatusCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
 	await showGroupStatus(values.get("group"), cwd, out);
 }
-/** `limen group publish`: a finding for every other team, or for one with `--team`. */
-export async function groupPublishCommand(values: Parsed, cwd: string): Promise<Success> {
-	const id = await publishFinding(values.get("group"), values.list("finding"), values.get("team"), cwd);
+/** `limen group share`: a finding for every other team, or for one with `--team`. */
+export async function groupShareCommand(values: Parsed, cwd: string): Promise<Success> {
+	const id = await shareFinding(values.get("group"), values.list("finding"), values.get("team"), cwd);
 	return { next: null, text: id };
 }
 /** `limen group stop`: the lead blocks new launches and stops every member job, through the runner of T-38. */

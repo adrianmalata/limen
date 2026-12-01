@@ -117,7 +117,7 @@ async function endJob(
 		}
 	})().catch(() => {});
 	await steps.signalled?.();
-	// Give a signaled wrapper one brief turn to publish its own terminal state; the first finisher wins either way.
+	// Give a signaled wrapper one brief turn to write its own terminal state; the first finisher wins either way.
 	const turn = Date.now() + (queued ? 2_000 : 25);
 	do {
 		await new Promise((resolve) => setTimeout(resolve, 25));

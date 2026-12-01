@@ -4,7 +4,7 @@
 // their bash tool calls, the owner's messages and Limen's custom messages, which start a run (E-16), and every entry
 // that carries a Pi usage, a compaction included (E-13), with the model that priced it, which the session's model
 // changes name too (R-129). A job's tokens are those of the entries written at or after its own start, so that a
-// continuation does not count the parent turns it copied (src/job/publication.ts); which entries count is this
+// continuation does not count the parent turns it copied (src/job/creation.ts); which entries count is this
 // module's policy alone, so it takes the start as the record holds it. Each line goes through
 // the validators of src/boundary.ts (T-27 (2)); a line that does not parse is kept as its typed error, which names the
 // file and the line, and the other lines still count (z. 10). `limen show` and `limen stats` read it, and so does the

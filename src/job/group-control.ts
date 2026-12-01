@@ -1,4 +1,4 @@
-// The operations of a group (T-26 (2)): its start with one job per team, its status, a finding published to the other
+// The operations of a group (T-26 (2)): its start with one job per team, its status, a finding shared with the other
 // teams, and the lead's stop and close. Start and stop are operations of T-38 (src/operation.ts): their validate makes
 // every check before the first write. A start's team jobs come after its run.json, each a recorded step (its member in
 // run.json), so the same start run again starts the teams that have none (T-38 (3)); a stop's steps after its stopped
@@ -31,7 +31,7 @@ import {
 	startGroupAdvance,
 	teamRoute,
 } from "./group-cabinet.ts";
-import { publishEvent, syncLifecycle } from "./group-events.ts";
+import { shareEvent, syncLifecycle } from "./group-events.ts";
 import { roundNames } from "./group-packet.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration, SESSION_ID } from "./job.ts";
@@ -497,10 +497,10 @@ export async function showGroupStatus(given: string | undefined, cwd: string, ou
 	}
 }
 /**
- * `limen group publish`: a finding for every other team, or for the one `team` names; returns the event's id. A member
+ * `limen group share`: a finding for every other team, or for the one `team` names; returns the event's id. A member
  * names no group, so its first word belongs to the finding.
  */
-export async function publishFinding(
+export async function shareFinding(
 	given: string | undefined,
 	words: readonly string[],
 	team: string | undefined,
@@ -508,7 +508,7 @@ export async function publishFinding(
 ): Promise<string> {
 	const { identity, word } = await selectedGroup(given, cwd);
 	const finding = [...(word === undefined ? [] : [word]), ...words].join(" ");
-	return (await publishEvent(identity, finding, "finding", team)).id;
+	return (await shareEvent(identity, finding, "finding", team)).id;
 }
 /** The group the lead names for `command`; a member is refused. */
 async function leadGroup(given: string | undefined, cwd: string, command: string): Promise<GroupIdentity> {
@@ -606,7 +606,7 @@ async function stopMembers(
 }
 /**
  * The launch lock has drained: a reserved slot whose job never started cannot launch later. A slot without a record
- * gets one, stopped, in a folder the transition makes, with no task or log; a published job that never ran stops.
+ * gets one, stopped, in a folder the transition makes, with no task or log; a created job that never ran stops.
  */
 async function stopReservedSlot(run: GroupRun, member: GroupMember): Promise<void> {
 	await transition(`${run.root}/.limen/jobs/${member.id}`, {

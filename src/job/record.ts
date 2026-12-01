@@ -52,7 +52,7 @@ const RECORD_BYTES = 1024 * 1024;
 const PROGRESS_BYTES = 64 * 1024;
 
 export const JOB_STATES = ["starting", "running", "done", "failed", "stopped"] as const;
-/** `starting`: published, its wrapper not yet running; `running`; and the terminal states. */
+/** `starting`: created, its wrapper not yet running; `running`; and the terminal states. */
 export type JobState = (typeof JOB_STATES)[number];
 /**
  * The failure kinds of A-016 (1), then the two of D-095: `launch`, an end where the job's engine did not start, and
@@ -170,7 +170,7 @@ export type Route = {
 	readonly thinking: string | null;
 };
 
-/** The facts publication writes once (D-057 (7.4)); each one null when the job has none. */
+/** The facts a job's creation writes once (D-057 (7.4)); each one null when the job has none. */
 export type Facts = {
 	readonly label: string | null;
 	readonly branch: string | null;
@@ -182,7 +182,7 @@ export type Facts = {
 	readonly group: string | null;
 	readonly team: string | null;
 	readonly parent: string | null;
-	/** Who ran the spawn, as `spawnerLine` (src/job/publication.ts) says it. */
+	/** Who ran the spawn, as `spawnerLine` (src/job/creation.ts) says it. */
 	readonly spawner: string | null;
 	/** The job whose agent ran the spawn. */
 	readonly spawnedBy: string | null;
@@ -191,7 +191,7 @@ export type Facts = {
 	readonly priority: number | null;
 	readonly route: Route;
 	readonly extensions: readonly string[] | null;
-	/** The process that published the job: until the wrapper runs it, a live one means the job is starting. */
+	/** The process that created the job: until the wrapper runs it, a live one means the job is starting. */
 	readonly spawnerPid: number | null;
 	readonly startedAt: string | null;
 };
@@ -499,7 +499,7 @@ export function readRecordSync(jobDir: string): JobRecord | undefined {
 }
 /**
  * The record in `folder`, whose name is not the job's id, as `readRecord` reads one, with its id checked against `id`:
- * the hidden folder a publication writes its record in before one rename makes it the job's (src/job/publication.ts).
+ * the creation folder a job's record is written in before one rename makes it the job's (src/job/creation.ts).
  */
 export async function readRecordOf(folder: string, id: string): Promise<JobRecord | undefined> {
 	return recordFrom(folder, await guardedText(join(folder, RECORD), RECORD_BYTES), id);
@@ -927,10 +927,10 @@ async function writeDeadClaim(jobDir: string): Promise<boolean> {
 }
 
 /**
- * The first record of a job (state `starting`), which publication writes once into its hidden folder `folder`, with
+ * The first record of a job (state `starting`), which its creation writes once into its creation folder `folder`, with
  * `quotaAttempt` when the job is a resume after the subscription limit.
  */
-export async function publishRecord(
+export async function createRecord(
 	folder: string,
 	id: string,
 	facts: Facts & Pick<JobRecord, "quotaAttempt">,

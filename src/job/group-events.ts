@@ -5,7 +5,7 @@ import type { GroupIdentity, GroupRun } from "./group-cabinet.ts";
 import { groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 
-const PUBLICATION_CHARACTERS = 4_000;
+const SHARE_CHARACTERS = 4_000;
 const DELIVERY_ATTEMPTS = 2;
 const CLAIM_STALE_MS = 30_000;
 
@@ -31,14 +31,14 @@ export type GroupReceipt = {
 	uncertain?: boolean;
 };
 export type EventBatch = { token: string; events: GroupEvent[]; omitted: number; text: string };
-export async function publishEvent(
+export async function shareEvent(
 	identity: GroupIdentity,
 	text: string,
 	kind: GroupEvent["kind"] = "finding",
 	target?: string,
 ): Promise<GroupEvent> {
-	if (!text.trim() || text.length > PUBLICATION_CHARACTERS) {
-		throw new Error(`group publication requires 1–${PUBLICATION_CHARACTERS} characters; link larger artifacts`);
+	if (!text.trim() || text.length > SHARE_CHARACTERS) {
+		throw new Error(`group share requires 1–${SHARE_CHARACTERS} characters; link larger artifacts`);
 	}
 	return groupLock(groupPath(identity.run), async () => {
 		const run = await readRun(identity.run.root, identity.run.id);
@@ -46,7 +46,7 @@ export async function publishEvent(
 			throw new Error("group is closed");
 		}
 		if (target && !run.teams.includes(target)) {
-			throw new Error("publication target is not in the roster");
+			throw new Error("the team to share with is not in the roster");
 		}
 		const directory = `${groupPath(run)}/events`;
 		await mkdir(directory, { recursive: true });
@@ -75,7 +75,7 @@ export async function groupEvents(run: GroupRun): Promise<GroupEvent[]> {
 	).sort((left, right) => left.at - right.at || left.id.localeCompare(right.id));
 }
 /** The group's one result, for the lead only. */
-export async function publishResult(run: GroupRun, text: string): Promise<void> {
+export async function shareResult(run: GroupRun, text: string): Promise<void> {
 	await groupLock(groupPath(run), async () => {
 		const event: GroupEvent = {
 			id: `result-${run.id}`,
@@ -158,7 +158,7 @@ async function sweepLifecycle(run: GroupRun): Promise<void> {
 			text: `${member.role} ${member.id}: ${field} ${value || "cleared"}`,
 			target: member.team,
 		};
-		// Persist the occurrence before publishing so an interrupted sweep resumes the same event.
+		// Persist the occurrence before sharing it, so an interrupted sweep resumes the same event.
 		await saveJson(marker, { value, event });
 		await finishLifecycle(run, marker, value, event);
 	}
@@ -259,7 +259,7 @@ export async function acceptBatch(
 	if (!(await lifecycleChanges(current)).length && !(await eligibleEvents(identity, now)).length) {
 		return;
 	}
-	// Delivery and lifecycle publication share one opportunistic hold, never two sweeps per tick.
+	// Delivery and the sharing of lifecycle events take one opportunistic hold, never two sweeps per tick.
 	const accept = async () => {
 		await sweepLifecycle(await readRun(identity.run.root, identity.run.id));
 		const eligible = await eligibleEvents(identity, now);

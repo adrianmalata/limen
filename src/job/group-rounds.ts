@@ -20,7 +20,7 @@ import {
 	saveJson,
 	teamRoute,
 } from "./group-cabinet.ts";
-import { publishResult } from "./group-events.ts";
+import { shareResult } from "./group-events.ts";
 import { roundInstruction, routeName } from "./group-packet.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, readRecord, textFile } from "./record.ts";
@@ -207,7 +207,7 @@ async function finishGroup(run: GroupRun): Promise<void> {
 	});
 	await atomicWrite(`${groupPath(run)}/result.md`, `${text}\n`);
 	if (await leadHookLive(run.root, run.lead)) {
-		await publishResult(run, text);
+		await shareResult(run, text);
 		await atomicWrite(`${groupPath(run)}/result-delivery`, `group event for lead session ${run.lead}\n`);
 		return;
 	}

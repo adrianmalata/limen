@@ -9,12 +9,12 @@ import type { EngineId } from "../runtime/engine.ts";
 import { groupLock } from "./group-cabinet.ts";
 import { SESSION_ID } from "./job.ts";
 import { START_STATE_FILE } from "./read-only.ts";
-import { type Facts, publishRecord, writeProgress } from "./record.ts";
+import { createRecord, type Facts, writeProgress } from "./record.ts";
 
 /**
  * Prune and land remove a worktree only while they hold this lock, deciding from job records they read inside it.
- * Publication holds it too, so no job claims a worktree between that read and the removal, and prune moves a folder
- * a publication left only under it.
+ * A job's creation holds it too, so no job claims a worktree between that read and the removal, and prune moves a
+ * creation folder a crash left only under it.
  */
 export function worktreeLock<T>(jobsRoot: string, operation: () => Promise<T>): Promise<T> {
 	return groupLock(worktreeGuard(jobsRoot).folder, operation, "wait");
@@ -58,8 +58,8 @@ type NewJob = {
 	readonly task: string | Uint8Array;
 	/**
 	 * The Limen context message the job's session opens with (src/runtime/context-message.ts), saved as `context.md` in
-	 * the same rename as the record, so a spawn that never publishes leaves none (T-38) and a continuation can carry it
-	 * byte for byte (A-079).
+	 * the same rename as the record, so a spawn that never creates its job leaves none (T-38) and a continuation can
+	 * carry it byte for byte (A-079).
 	 */
 	readonly context: string | Uint8Array;
 	readonly label: string;
@@ -92,21 +92,28 @@ type NewJob = {
 };
 
 /**
- * The prefix of the hidden folder of `.limen/`, `.publishing-<id>`, that a job is published in; a crash before the
- * rename leaves it, and the seat sweep's daily prune moves it into the job archive once its spawner is gone (R-101).
+ * The prefix of a job's creation folder, the hidden folder of `.limen/`, `.creating-<id>`, that the job is created in;
+ * a crash before the rename leaves it, and the seat sweep's daily prune moves it into the job archive once its spawner
+ * is gone (R-101).
  */
-export const PUBLISHING = ".publishing-";
+const CREATING = ".creating-";
+/**
+ * The prefixes of a creation folder that the daily prune reads: `CREATING`, and `.publishing-`, kept for a folder that
+ * an older version left before "publish" became the word of the owner channel's publication of `main` alone (T-18,
+ * R-136). Nothing writes the older prefix now.
+ */
+export const CREATION_PREFIXES: readonly string[] = [CREATING, ".publishing-"];
 
 /**
- * Publish a complete starting record before creating or restoring its protected worktree: the record (state
- * `starting`, src/job/record.ts), the progress file and the content files, the context message among them, all in a
- * hidden folder that one rename makes the job's.
+ * Creates a job before its protected worktree is made or restored: its complete starting record (state `starting`,
+ * src/job/record.ts), the progress file and the content files, the context message among them, all in a creation
+ * folder that one rename makes the job's.
  */
-export async function publishJob(jobDir: string, job: NewJob): Promise<void> {
+export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 	const jobsRoot = dirname(jobDir);
-	const publishing = `${dirname(jobsRoot)}/${PUBLISHING}${basename(jobDir)}`;
+	const creating = `${dirname(jobsRoot)}/${CREATING}${basename(jobDir)}`;
 	await mkdir(jobsRoot, { recursive: true });
-	await mkdir(publishing);
+	await mkdir(creating);
 	try {
 		const startedAt = new Date().toISOString();
 		const files: Record<string, string | Uint8Array> = {
@@ -120,27 +127,27 @@ export async function publishJob(jobDir: string, job: NewJob): Promise<void> {
 		if (job.startState) {
 			files[START_STATE_FILE] = job.startState;
 		}
-		await mkdir(`${publishing}/notify/subscribers`, { recursive: true });
+		await mkdir(`${creating}/notify/subscribers`, { recursive: true });
 		const attempt = job.quotaAttempt === undefined ? {} : { quotaAttempt: job.quotaAttempt };
-		await publishRecord(publishing, basename(jobDir), { ...startingFacts(job, startedAt), ...attempt });
-		await writeProgress(publishing, { activity: "think", lastTool: "", toolCalls: 0 });
+		await createRecord(creating, basename(jobDir), { ...startingFacts(job, startedAt), ...attempt });
+		await writeProgress(creating, { activity: "think", lastTool: "", toolCalls: 0 });
 		// Sequential writes settle before cleanup on failure; no write can outlive the hidden directory.
 		for (const [name, body] of Object.entries(files)) {
-			await atomicWrite(`${publishing}/${name}`, body, { exclusive: true });
+			await atomicWrite(`${creating}/${name}`, body, { exclusive: true });
 		}
 		if (job.session) {
-			await mkdir(`${publishing}/session`);
+			await mkdir(`${creating}/session`);
 			// A copy keeps the transcript's permission bits; the umask may narrow them, so it is never wider.
 			const { mode } = await stat(job.session.source);
-			await atomicWrite(`${publishing}/session/${job.session.name}`, await readFile(job.session.source), {
+			await atomicWrite(`${creating}/session/${job.session.name}`, await readFile(job.session.source), {
 				exclusive: true,
 				mode: mode & 0o777,
 			});
 		}
-		await atomicWrite(`${publishing}/notify/ready`, "1\n", { exclusive: true });
-		await worktreeLock(jobsRoot, () => atomicRename(publishing, jobDir));
+		await atomicWrite(`${creating}/notify/ready`, "1\n", { exclusive: true });
+		await worktreeLock(jobsRoot, () => atomicRename(creating, jobDir));
 	} catch (error) {
-		await rm(publishing, { recursive: true, force: true });
+		await rm(creating, { recursive: true, force: true });
 		throw error;
 	}
 }

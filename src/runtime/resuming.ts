@@ -146,7 +146,7 @@ async function resumeJob(
 
 /**
  * Whether a resume's refusal says that another continuation of the job won (R-034 Decision 4): one that has not
- * finished (LIVE_CONTINUATION), or one that another process published between the resume's checks and its write.
+ * finished (LIVE_CONTINUATION), or one that another process created between the resume's checks and its write.
  */
 function wonElsewhere(error: unknown): boolean {
 	return error instanceof LimenError && (error.code === "LIVE_CONTINUATION" || error.code === STATE_CHANGED);

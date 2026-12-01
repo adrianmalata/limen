@@ -88,7 +88,7 @@ export function parseJob(input: JobInput): Job {
 	}
 }
 export function derivePulse(input: {
-	/** The job is published and its wrapper has not run it yet. */
+	/** The job is created and its wrapper has not run it yet. */
 	readonly starting: boolean;
 	readonly owner: "alive" | "dead" | "unknown";
 	readonly queued?: boolean;

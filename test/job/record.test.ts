@@ -10,12 +10,12 @@ import test, { type TestContext } from "node:test";
 import {
 	advisorySource,
 	archivedJobs,
+	createRecord,
 	emptyRecord,
 	failureFrom,
 	type JobRecord,
 	jobFolders,
 	limitReset,
-	publishRecord,
 	readRecord,
 	readRecordSync,
 	recordRefusal,
@@ -56,17 +56,17 @@ async function thrown(call: () => unknown): Promise<LimenError> {
 	assert.fail("the call did not throw");
 }
 
-test("publishRecord writes a starting record with its facts and its first transition", async (t) => {
+test("createRecord writes a starting record with its facts and its first transition", async (t) => {
 	const folder = await jobsFolder(t);
-	await publishRecord(folder, "job", { ...emptyRecord("job"), label: "demo" });
+	await createRecord(folder, "job", { ...emptyRecord("job"), label: "demo" });
 	const record = JSON.parse(await readFile(join(folder, "record.json"), "utf8"));
 	assert.deepEqual([record.version, record.state, record.label, record.transitions.length], [1, "starting", "demo", 1]);
 });
 
-test("publishRecord writes once: a second publication into the same folder fails with EEXIST", async (t) => {
+test("createRecord writes once: a second creation into the same folder fails with EEXIST", async (t) => {
 	const folder = await jobsFolder(t);
-	await publishRecord(folder, "job", { ...emptyRecord("job"), label: "demo" });
-	await assert.rejects(publishRecord(folder, "job", emptyRecord("job")), { code: "EEXIST" });
+	await createRecord(folder, "job", { ...emptyRecord("job"), label: "demo" });
+	await assert.rejects(createRecord(folder, "job", emptyRecord("job")), { code: "EEXIST" });
 	assert.equal(JSON.parse(await readFile(join(folder, "record.json"), "utf8")).label, "demo");
 });
 

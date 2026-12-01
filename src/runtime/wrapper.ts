@@ -425,7 +425,7 @@ async function launchable(jobDir: string, worktree: string, record: JobRecord | 
 }
 /**
  * Why the engine cannot start without its context message (A-086): the job's folder holds no `context.md`, as a folder
- * published before R-039 holds none; a session with no standing instructions would end as a false success.
+ * created before R-039 holds none; a session with no standing instructions would end as a false success.
  */
 function contextMissing(jobDir: string): string | undefined {
 	const file = join(jobDir, CONTEXT_FILE);

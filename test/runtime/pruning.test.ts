@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { shownField } from "../../src/boundary.ts";
-import { worktreeGuard } from "../../src/job/publication.ts";
+import { worktreeGuard } from "../../src/job/creation.ts";
 import { unlandedWork } from "../../src/job/unlanded.ts";
 import { withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
@@ -107,57 +107,65 @@ test("prune moves a folder of .limen/jobs/ with no record to the job archive of 
 	);
 });
 
-// D-080 (R-099 open point 8): a crash before publication's rename left `.limen/.publishing-<id>`, which nothing removed.
-test("prune moves a publication's folder past its grace, its spawner gone, to the job archive once and leaves one within its grace", async (t) => {
-	const p = await fresh(t);
-	const [old, young] = ["2026-10-02-left-1a2b3c4d", "2026-11-24-young-5e6f7a8b"];
-	const recent = new Date().toISOString();
-	for (const [id, startedAt] of [
-		[old, "2026-10-02T00:00:00.000Z"],
-		[young, recent],
-	] as const) {
-		await writeRecord(jobDir(p, id), { state: "starting", startedAt, spawnerPid: null });
-		await writeFile(join(jobDir(p, id), "task.md"), `the task of ${id}\n`);
-		await rename(jobDir(p, id), join(p.root, ".limen", `.publishing-${id}`));
-	}
-	const publishing = join(p.root, ".limen", `.publishing-${old}`);
-	const before = tree(publishing);
-	const { removed } = await pruneFinishedWorktrees(p.root);
-	const second = await pruneFinishedWorktrees(p.root);
-	const target = join(archiveOf(p, "2026-10-02"), old);
-	assert.deepEqual(
-		{
-			archived: tree(target),
-			old: existsSync(publishing),
-			young: existsSync(join(p.root, ".limen", `.publishing-${young}`)),
-			lines: removed.map(pruneLine),
-			again: second.removed,
-		},
-		{
-			archived: before,
-			old: false,
-			young: true,
-			lines: [
-				`archived ${publishing} to ${target} (job ${old}): its publication never finished and its spawner is gone`,
-			],
-			again: [],
-		},
-	);
-});
+/**
+ * The prefixes of a creation folder, the hidden folder of `.limen/` a job is created in: this version's, and the one an
+ * older version gave it before "publish" was kept for the owner channel's publication of `main` (R-136), which a crash
+ * of that version may have left.
+ */
+const CREATION_PREFIXES = [".creating-", ".publishing-"] as const;
 
-// R-101 review round 1, F4: a spawn renames its `.limen/.publishing-<id>` into `.limen/jobs/` under the worktree lock,
+// D-080 (R-099 open point 8): a crash before the rename of a job's creation left its creation folder, which nothing
+// removed; R-136 renamed `.publishing-<id>` to `.creating-<id>`, and prune moves both.
+for (const prefix of CREATION_PREFIXES) {
+	test(`prune moves a creation folder ${prefix}<id> past its grace, its spawner gone, to the job archive once and leaves one within its grace`, async (t) => {
+		const p = await fresh(t);
+		const [old, young] = ["2026-10-02-left-1a2b3c4d", "2026-11-24-young-5e6f7a8b"];
+		const recent = new Date().toISOString();
+		for (const [id, startedAt] of [
+			[old, "2026-10-02T00:00:00.000Z"],
+			[young, recent],
+		] as const) {
+			await writeRecord(jobDir(p, id), { state: "starting", startedAt, spawnerPid: null });
+			await writeFile(join(jobDir(p, id), "task.md"), `the task of ${id}\n`);
+			await rename(jobDir(p, id), join(p.root, ".limen", `${prefix}${id}`));
+		}
+		const left = join(p.root, ".limen", `${prefix}${old}`);
+		const before = tree(left);
+		const { removed } = await pruneFinishedWorktrees(p.root);
+		const second = await pruneFinishedWorktrees(p.root);
+		const target = join(archiveOf(p, "2026-10-02"), old);
+		assert.deepEqual(
+			{
+				archived: tree(target),
+				old: existsSync(left),
+				young: existsSync(join(p.root, ".limen", `${prefix}${young}`)),
+				lines: removed.map(pruneLine),
+				again: second.removed,
+			},
+			{
+				archived: before,
+				old: false,
+				young: true,
+				lines: [`archived ${left} to ${target} (job ${old}): its creation never finished and its spawner is gone`],
+				again: [],
+			},
+		);
+	});
+}
+
+// R-101 review round 1, F4: a spawn renames its `.limen/.creating-<id>` into `.limen/jobs/` under the worktree lock,
 // which prune does not hold while it lists those folders, so one can go between the listing and its stat; before the
 // fix that stat's ENOENT failed the daily prune. The rename runs inside the stat of that folder, so it falls there.
-test("prune skips a publication's folder that its spawn renamed into .limen/jobs/ between the listing and its stat", async (t) => {
+test("prune skips a creation folder that its spawn renamed into .limen/jobs/ between the listing and its stat", async (t) => {
 	const p = await fresh(t);
 	const id = "2026-11-24-renamed-1a2b3c4d";
 	await writeRecord(jobDir(p, id), { state: "starting", startedAt: new Date().toISOString(), spawnerPid: process.pid });
-	const publishing = join(p.root, ".limen", `.publishing-${id}`);
-	await rename(jobDir(p, id), publishing);
+	const creating = join(p.root, ".limen", `.creating-${id}`);
+	await rename(jobDir(p, id), creating);
 	const original = fs.statSync;
 	const stat = t.mock.method(fs, "statSync", (path: fs.PathLike, options?: fs.StatSyncOptions) => {
-		if (String(path) === publishing && existsSync(publishing)) {
-			renameSync(publishing, jobDir(p, id));
+		if (String(path) === creating && existsSync(creating)) {
+			renameSync(creating, jobDir(p, id));
 		}
 		return original(path, options);
 	});
@@ -450,22 +458,22 @@ test("prune keeps a record that never started while another process holds its lo
 	);
 });
 
-/** Plants a publication's folder `.limen/.publishing-<id>` below `root` that a spawn left in October 2026; its path. */
-async function leftPublication(root: string, id: string): Promise<string> {
+/** Plants a creation folder `.limen/.creating-<id>` below `root` that a spawn left in October 2026; its path. */
+async function leftCreation(root: string, id: string): Promise<string> {
 	const jobs = join(root, ".limen", "jobs");
 	await writeRecord(join(jobs, id), { state: "starting", startedAt: "2026-10-04T00:00:00.000Z", spawnerPid: null });
-	const publishing = join(root, ".limen", `.publishing-${id}`);
-	await rename(join(jobs, id), publishing);
-	return publishing;
+	const creating = join(root, ".limen", `.creating-${id}`);
+	await rename(join(jobs, id), creating);
+	return creating;
 }
 
-// R-104: the move of a publication's folder took the folder's own lock with a wait, under the jobs lock.
-test("prune keeps a publication's left folder while another process holds its lock, names it as held, and moves it at the next prune", async (t) => {
+// R-104: the move of a creation folder took the folder's own lock with a wait, under the jobs lock.
+test("prune keeps a left creation folder while another process holds its lock, names it as held, and moves it at the next prune", async (t) => {
 	const p = await fresh(t);
 	withEnvironment(t, SHORT_WAIT);
 	const id = "2026-10-04-locked-5e6f7a8b";
-	const publishing = await leftPublication(p.root, id);
-	const whileHeld = await withLock({ folder: publishing }, () => pruneFinishedWorktrees(p.root));
+	const creating = await leftCreation(p.root, id);
+	const whileHeld = await withLock({ folder: creating }, () => pruneFinishedWorktrees(p.root));
 	const next = await pruneFinishedWorktrees(p.root);
 	const target = join(archiveOf(p, "2026-10-04"), id);
 	assert.deepEqual(
@@ -474,17 +482,18 @@ test("prune keeps a publication's left folder while another process holds its lo
 	);
 });
 
-// R-104 Decision 3: the worktree lock, which a publication's move takes under the jobs lock, was taken with a wait too.
-// A project with no Git repository has no worktree pass, which takes that lock with a wait outside the jobs lock.
-test("prune keeps a publication's left folder while another process holds the worktree lock, in a project with no Git repository, and moves it at the next prune", async (t) => {
+// R-104 Decision 3: the worktree lock, which the move of a creation folder takes under the jobs lock, was taken with a
+// wait too. A project with no Git repository has no worktree pass, which takes that lock with a wait outside the jobs
+// lock.
+test("prune keeps a left creation folder while another process holds the worktree lock, in a project with no Git repository, and moves it at the next prune", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "limen-prune-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	withEnvironment(t, SHORT_WAIT);
 	const id = "2026-10-04-waiting-9a8b7c6d";
-	const publishing = await leftPublication(root, id);
+	const creating = await leftCreation(root, id);
 	const lock = worktreeGuard(join(root, ".limen", "jobs"));
 	const whileHeld = await withLock(lock, () => pruneFinishedWorktrees(root));
-	const left = existsSync(publishing);
+	const left = existsSync(creating);
 	const next = await pruneFinishedWorktrees(root);
 	assert.deepEqual(
 		{ held: whileHeld.held, removed: whileHeld.removed, left, moved: next.removed.map((removal) => removal.to) },

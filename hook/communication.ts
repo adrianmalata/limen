@@ -352,7 +352,7 @@ function withRun(customType: string, content: string): PiStartResult {
  * coordinator's session and in a job's: the paths whose part of the message the context holds differs from the
  * part built now, less every path a notice in that context already names, one line each; none when the context holds
  * no message or no path is left. A continuation's context holds its parent's message, so its first run names every
- * file changed since the parent's publication, and the parent's notices, which its copied context holds, not again.
+ * file changed since the parent's creation, and the parent's notices, which its copied context holds, not again.
  */
 function changeNotice(context: Pick<PiContext, "cwd" | "sessionManager">): PiStartResult | undefined {
 	const entries = piContextEntries("before_agent_start", context);
@@ -385,7 +385,7 @@ function noticedPaths(entry: PiContextEntry): string[] {
 
 /**
  * The audience whose message this session holds: the coordinator, or a job, built from its record by the function its
- * publication used (`jobAudience`, src/runtime/roles.ts).
+ * creation used (`jobAudience`, src/runtime/roles.ts).
  */
 function sessionAudience(root: string): ContextAudience {
 	if (transport("LIMEN_JOB") !== "1") {
@@ -436,7 +436,7 @@ function digestText(root: string): string {
 
 /**
  * The message a session without one starts with: the coordinator's, built from the package and the project's files,
- * or a job's, which its publication saved in the job's folder (A-079); the wrapper starts no engine without that file.
+ * or a job's, which its creation saved in the job's folder (A-079); the wrapper starts no engine without that file.
  */
 function startingContext(context: Pick<PiContext, "cwd">): string {
 	const root = sessionRoot(context.cwd);

@@ -13,7 +13,7 @@ const READY_WAIT_MS = 2_000;
 
 /**
  * Sends `text` to the job `query` names, or with `query` undefined to every running job this coordinator watches; says
- * in `out` which job it reached. A group member does not steer: its peers get findings through `group publish`.
+ * in `out` which job it reached. A group member does not steer: its peers get findings through `group share`.
  */
 export async function steerJobs(
 	query: JobArgument | undefined,
@@ -22,7 +22,7 @@ export async function steerJobs(
 	out: CommandText,
 ): Promise<void> {
 	if (transport("LIMEN_GROUP_ID")) {
-		throw new Error("group peer messages are informational; use group publish, not owner steering");
+		throw new Error("group peer messages are informational; use group share, not owner steering");
 	}
 	const running = query === undefined;
 	const message = text.trim();

@@ -12,9 +12,9 @@ import { readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { atomicRename, makeDurableFolder } from "../atomic-write.ts";
 import { shownField } from "../boundary.ts";
+import { CREATION_PREFIXES, worktreeGuard, worktreeLock } from "../job/creation.ts";
 import { retainedGroupJob } from "../job/group-cabinet.ts";
 import { everRan, isTerminal } from "../job/job.ts";
-import { PUBLISHING, worktreeGuard, worktreeLock } from "../job/publication.ts";
 import {
 	archiveMonth,
 	type JobRecord,
@@ -293,18 +293,21 @@ async function branchUses(jobsRoot: string): Promise<Map<string, BranchUse>> {
  * job folders that stay because another process held a lock their move needs, by job id.
  */
 type Archived = { readonly removals: PruneRemoval[]; readonly owners: PruneOwners; readonly held: readonly string[] };
-/** A folder `.limen/.publishing-<id>` a publication made, by the job's id and its time of change. */
-type Publication = { readonly folder: string; readonly id: string; readonly changed: number };
+/**
+ * A job's creation folder, `.limen/.creating-<id>` or the `.publishing-<id>` of an older version (`CREATION_PREFIXES`),
+ * by the job's id and its time of change.
+ */
+type CreationFolder = { readonly folder: string; readonly id: string; readonly changed: number };
 
 /**
  * Moves into the job archive, never deleting (z. 29, D-097 (4) (d)), each record of `.limen/jobs/` that never started
- * and no longer starts, each folder there with no record, and each `.limen/.publishing-<id>` that a publication left,
- * and says why the worktree such a record named goes. The moves run under the jobs lock, the token draw's, as retire's
- * do (A-018), each folder read again there, and a publication's under the worktree lock too, which publication renames
- * it under. Every lock under the jobs lock is taken with one attempt, as retire takes a job's, since a wait there would
- * hold every spawn's token draw: a folder whose lock another process holds stays for the next daily prune (R-104).
- * Names the repositories whose worktrees the prune visits: those of jobs that started, else the root, each only while
- * it is a Git repository, as a workspace with no job is not.
+ * and no longer starts, each folder there with no record, and each creation folder of `.limen/` that a crash left, and
+ * says why the worktree such a record named goes. The moves run under the jobs lock, the token draw's, as retire's do
+ * (A-018), each folder read again there, and a creation folder's under the worktree lock too, which a job's creation
+ * renames it under. Every lock under the jobs lock is taken with one attempt, as retire takes a job's, since a wait
+ * there would hold every spawn's token draw: a folder whose lock another process holds stays for the next daily prune
+ * (R-104). Names the repositories whose worktrees the prune visits: those of jobs that started, else the root, each
+ * only while it is a Git repository, as a workspace with no job is not.
  */
 async function archiveUnstarted(root: string, jobsRoot: string): Promise<Archived & { repositories: Set<string> }> {
 	const repositories = new Set<string>();
@@ -318,11 +321,11 @@ async function archiveUnstarted(root: string, jobsRoot: string): Promise<Archive
 			unstarted.push(jobDir);
 		}
 	}
-	const publications = await leftPublications(root);
+	const creations = await leftCreations(root);
 	const archived: Archived =
-		unstarted.length + publications.length === 0
+		unstarted.length + creations.length === 0
 			? { removals: [], owners: new Map(), held: [] }
-			: await withLock(jobsLock(root), () => moveUnstarted(root, unstarted, publications));
+			: await withLock(jobsLock(root), () => moveUnstarted(root, unstarted, creations));
 	if (repositories.size === 0) {
 		repositories.add(root);
 	}
@@ -331,15 +334,15 @@ async function archiveUnstarted(root: string, jobsRoot: string): Promise<Archive
 }
 /**
  * Under the jobs lock: moves each of `unstarted` that still holds no record or a record that never started and no
- * longer starts, read again under the job's own lock, and each of `publications` still left, each into the month of the
+ * longer starts, read again under the job's own lock, and each of `creations` still left, each into the month of the
  * job archive of its start, else of the move (`unstartedTarget`). Each lock is taken with one attempt: a folder whose
- * own lock another process holds, and every publication while another process holds the worktree lock, stays, named
- * in `held` (R-104 Decision 3).
+ * own lock another process holds, and every creation folder while another process holds the worktree lock, stays,
+ * named in `held` (R-104 Decision 3).
  */
 async function moveUnstarted(
 	root: string,
 	unstarted: readonly string[],
-	publications: readonly Publication[],
+	creations: readonly CreationFolder[],
 ): Promise<Archived> {
 	const removals: PruneRemoval[] = [];
 	const owners: PruneOwners = new Map();
@@ -368,27 +371,27 @@ async function moveUnstarted(
 			removals.push({ path: jobDir, jobDir, reason, to });
 		}
 	}
-	if (publications.length > 0) {
+	if (creations.length > 0) {
 		const lock = worktreeGuard(`${root}/.limen/jobs`);
-		const moved = await withLock(lock, () => movePublications(root, publications), { mode: "skip" });
+		const moved = await withLock(lock, () => moveCreations(root, creations), { mode: "skip" });
 		removals.push(...(moved?.removals ?? []));
-		held.push(...(moved?.held ?? publications.map(({ id }) => id)));
+		held.push(...(moved?.held ?? creations.map(({ id }) => id)));
 	}
 	return { removals, owners, held };
 }
 /**
- * Under the jobs lock and the worktree lock: moves each of `publications` that is still there and still left, its own
+ * Under the jobs lock and the worktree lock: moves each of `creations` that is still there and still left, its own
  * lock taken with one attempt; one whose lock another process holds stays, named in `held`.
  */
-async function movePublications(
+async function moveCreations(
 	root: string,
-	publications: readonly Publication[],
+	creations: readonly CreationFolder[],
 ): Promise<{ readonly removals: PruneRemoval[]; readonly held: string[] }> {
 	const removals: PruneRemoval[] = [];
 	const held: string[] = [];
-	for (const { folder, id, changed } of publications) {
+	for (const { folder, id, changed } of creations) {
 		const record = existsSync(folder) ? await readRecordOf(folder, id) : undefined;
-		if (!(existsSync(folder) && publicationLeft(record, changed))) {
+		if (!(existsSync(folder) && creationLeft(record, changed))) {
 			continue;
 		}
 		const to = await archiveFolder(root, id, record);
@@ -397,7 +400,7 @@ async function movePublications(
 			held.push(id);
 		} else if (moved) {
 			const jobDir = `${root}/.limen/jobs/${id}`;
-			removals.push({ path: folder, jobDir, reason: "its publication never finished and its spawner is gone", to });
+			removals.push({ path: folder, jobDir, reason: "its creation never finished and its spawner is gone", to });
 		}
 	}
 	return { removals, held };
@@ -435,44 +438,46 @@ async function unregisteredTarget(root: string, name: string): Promise<string> {
 	return join(folder, `${name}-${new Date().toISOString().replaceAll(/[:.]/g, "-")}`);
 }
 /**
- * The folders `.limen/.publishing-<id>` of the project at `root` that a publication left (D-080): a crash before its
- * rename leaves one, which no other code removes. One that is gone by its stat is skipped: a spawn renamed it into
- * `.limen/jobs/` since the listing, under the worktree lock, which this read does not hold (R-101 review round 1, F4).
+ * The creation folders of the project at `root` that a crash left (D-080), by either prefix of `CREATION_PREFIXES`, so
+ * also the `.publishing-<id>` an older version left (R-136): a crash before the rename of a job's creation leaves one,
+ * which no other code removes. One that is gone by its stat is skipped: a spawn renamed it into `.limen/jobs/` since
+ * the listing, under the worktree lock, which this read does not hold (R-101 review round 1, F4).
  */
-async function leftPublications(root: string): Promise<Publication[]> {
+async function leftCreations(root: string): Promise<CreationFolder[]> {
 	const limen = `${root}/.limen`;
 	const names = existsSync(limen) ? await readdir(limen, { withFileTypes: true }) : [];
-	const left: Publication[] = [];
+	const left: CreationFolder[] = [];
 	for (const entry of names) {
-		if (!(entry.isDirectory() && entry.name.startsWith(PUBLISHING))) {
+		const prefix = CREATION_PREFIXES.find((start) => entry.name.startsWith(start));
+		if (!(entry.isDirectory() && prefix !== undefined)) {
 			continue;
 		}
 		const folder = `${limen}/${entry.name}`;
-		const id = entry.name.slice(PUBLISHING.length);
+		const id = entry.name.slice(prefix.length);
 		const changed = statSync(folder, { throwIfNoEntry: false })?.mtimeMs;
 		if (changed === undefined) {
 			continue;
 		}
-		if (publicationLeft(await readRecordOf(folder, id), changed)) {
+		if (creationLeft(await readRecordOf(folder, id), changed)) {
 			left.push({ folder, id, changed });
 		}
 	}
 	return left;
 }
 /**
- * Whether a publication's folder is left: its spawner is gone, and its startup grace has passed since the start its
- * record holds, or since the folder changed when it holds no record yet.
+ * Whether a creation folder is left: its spawner is gone, and its startup grace has passed since the start its record
+ * holds, or since the folder changed when it holds no record yet.
  */
-function publicationLeft(record: JobRecord | undefined, changed: number): boolean {
+function creationLeft(record: JobRecord | undefined, changed: number): boolean {
 	const start = Date.parse(record?.startedAt ?? "");
 	return !startingJob(record) && Date.now() - (Number.isFinite(start) ? start : changed) >= STARTUP_GRACE_MS;
 }
 /**
  * Removes the worktrees and leftover folders in the repository's Limen worktree root that no job keeps. It lists them
- * first and reads the job records second, under the worktree lock: a job publishes its record before Git makes its
- * worktree, and a job that reuses a worktree publishes under the same lock. A removal is one rename out of reach there;
- * the slow delete runs after the lock. The read of the unlanded work takes as no checkout the folders Git does not
- * register that this listing finds or that the listing of every repository before the first pass found
+ * first and reads the job records second, under the worktree lock: a job's record is created before Git makes its
+ * worktree, and a job that reuses a worktree is created under the same lock. A removal is one rename out of reach
+ * there; the slow delete runs after the lock. The read of the unlanded work takes as no checkout the folders Git does
+ * not register that this listing finds or that the listing of every repository before the first pass found
  * (`unregistered`, D-162); the pass decides only over this listing's candidates.
  */
 async function pruneRepositoryWorktrees(

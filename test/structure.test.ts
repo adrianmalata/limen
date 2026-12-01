@@ -179,7 +179,7 @@ const OUTSIDE_RUNNER = [
 	"github resolve",
 	"group advance",
 	"group close",
-	"group publish",
+	"group share",
 	"group status",
 	"init",
 	"migrate",
@@ -1135,7 +1135,7 @@ const STATE_TRANSITIONS: ReadonlySet<string> = new Set([
 	"transition",
 	"finalizeJob",
 	"writeMarker",
-	"publishRecord",
+	"createRecord",
 	"reapDeadJobs",
 	"confirmDeadJobs",
 	"writeStuck",
@@ -1281,7 +1281,7 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	["src/integrations/herdr.ts", "the 1 s wait before the one retry of a job tab's close (`closeJobTab`)"],
 	[
 		"src/job/group-cabinet.ts",
-		"`groupLock`, which a group's launch, events and rounds, a job's publication and a queued job's start take",
+		"`groupLock`, which a group's launch, events and rounds, a job's creation and a queued job's start take",
 	],
 	[
 		"src/job/record.ts",
@@ -2144,4 +2144,64 @@ test("R-101: no file of src/ names LIMEN_SETUP_KEEP, the setup prune's knob", as
 		named.map(({ path }) => path),
 		[],
 	);
+});
+
+/**
+ * The owner channel's modules (R-055, R-134, R-135; D-182): the one place where "publish" names its thing, the
+ * publication of `main` (A-006).
+ */
+const OWNER_CHANNEL_MODULES: ReadonlySet<string> = new Set([
+	"seat/owner-channel.ts",
+	"src/project/published-copy.ts",
+	"src/project/coverage.ts",
+]);
+/** The word of that publication in an identifier, in any case, as in `publishTask`, `PUBLISHING` or `Publication`. */
+const PUBLISH_WORD = /publish|publication/i;
+
+/**
+ * Each identifier of the code `text` at `path` that holds the word of the owner channel's publication, outside its
+ * modules, as `<path>:<line>: <name>`. A string and a comment hold no identifier, so the old prefix `.publishing-`,
+ * which prune still reads, and the old form `group publish`, which exits 2, are not found.
+ */
+function publishNames(path: string, text: string): string[] {
+	if (OWNER_CHANNEL_MODULES.has(path)) {
+		return [];
+	}
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+	const found: string[] = [];
+	const visit = (node: ts.Node): void => {
+		if ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) && PUBLISH_WORD.test(node.text)) {
+			const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+			found.push(`${path}:${line + 1}: ${node.text}`);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+// T-18, D-184 (3): "publish" named three things, the owner channel's publication of main, the one rename that puts a
+// job's folder in place and a group's finding told to the other teams; a job's folder is now created (`createJob`,
+// `.creating-<id>`) and a finding shared (`limen group share`).
+test("T-18: outside the owner channel's modules no identifier of src/, seat/ or hook/ holds the word publish or publication", async () => {
+	const found = (await knownSources(["src", "seat", "hook"])).flatMap(({ path, text }) => publishNames(path, text));
+	assert.deepEqual(found, []);
+});
+
+test("the publish scan finds the word in an identifier of any case, and skips the owner channel's modules, a string and a comment", () => {
+	const fixture = [
+		"export async function publishTask(): Promise<void> {}",
+		'export const PUBLISHING = ".publishing-";',
+		"type Publication = { readonly id: string };",
+		"// A job is published; limen group publish exits 2.",
+		'const old = { name: "group publish", next: "limen group share" };',
+		"class Copy { #published = 0; }",
+	].join("\n");
+	assert.deepEqual(publishNames("src/job/a.ts", fixture), [
+		"src/job/a.ts:1: publishTask",
+		"src/job/a.ts:2: PUBLISHING",
+		"src/job/a.ts:3: Publication",
+		"src/job/a.ts:6: #published",
+	]);
+	assert.deepEqual(publishNames("src/project/published-copy.ts", fixture), []);
 });

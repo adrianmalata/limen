@@ -1,7 +1,7 @@
 // The continuation of a finished job in its own session and worktree (T-26 (2)): `limen continue`, the group round
 // driver and the seat sweep's resume after the subscription limit (src/runtime/resuming.ts) start one through
 // `startContinue`. It is an operation of T-38 (src/operation.ts), as a spawn is: its validate makes every check, its
-// apply names and publishes the job under the jobs lock after the re-check, and the restored worktree and the wrapper
+// apply names and creates the job under the jobs lock after the re-check, and the restored worktree and the wrapper
 // follow. Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
@@ -34,6 +34,7 @@ import { launchWrapper } from "../runtime/launcher.ts";
 import { jobAudience, requireJobModules } from "../runtime/roles.ts";
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { createJob } from "./creation.ts";
 import { finalizeJob } from "./finalize.ts";
 import {
 	claimMember,
@@ -50,7 +51,6 @@ import {
 } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
 import { isTerminal, parseDuration } from "./job.ts";
-import { publishJob } from "./publication.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
@@ -111,7 +111,7 @@ export function checkContinue(
 	return validated({
 		validate: (view: StateView) => validateContinue(view, request, cwd, out, round),
 		lock: (plan: ContinuePlan) => jobsLock(plan.root),
-		apply: publishContinue,
+		apply: createContinue,
 		again,
 	});
 }
@@ -201,7 +201,7 @@ type ContinuationRecord = {
 	readonly quotaAttempt: number | undefined;
 	readonly startState: Uint8Array | undefined;
 };
-/** A published continuation, ready to start as a detached wrapper. */
+/** A created continuation, ready to start as a detached wrapper. */
 type Continuation = {
 	readonly id: string;
 	readonly jobDir: string;
@@ -230,12 +230,12 @@ type ContinuePlan = {
 	readonly extensions: readonly string[];
 	readonly label: string;
 	readonly role: string;
-	/** The context message the continuation publishes: its parent's, or one built for a parent that has none. */
+	/** The context message the continuation is created with: its parent's, or one built for a parent that has none. */
 	readonly context: string | Uint8Array;
 	/**
-	 * The start state of a read-only parent, which the continuation publishes byte for byte, so a write in an earlier
-	 * run, a quota resume's included, is still a difference at the last run's end (R-045 Decision 14); none for a
-	 * parent that holds none, whose continuation's wrapper takes its own.
+	 * The start state of a read-only parent, which the continuation is created with byte for byte, so a write in an
+	 * earlier run, a quota resume's included, is still a difference at the last run's end (R-045 Decision 14); none for
+	 * a parent that holds none, whose continuation's wrapper takes its own.
 	 */
 	readonly startState: Uint8Array | undefined;
 	readonly repository: string;
@@ -250,7 +250,7 @@ type WakeRouting = {
 	readonly coordinatorTab: string;
 	readonly coordinatorPane: string | undefined;
 };
-/** What continue's apply published: the job's id and folder, and its place in a group. */
+/** What continue's apply created: the job's id and folder, and its place in a group. */
 type ContinuedRecord = { readonly id: string; readonly jobDir: string; readonly group: ContinuationGroup | undefined };
 /** Every check of a continuation, in the order the author's continue made them; it writes nothing (T-38 (1)). */
 async function validateContinue(
@@ -324,7 +324,7 @@ async function validateContinue(
 }
 /**
  * The context message a continuation carries: its parent's `context.md` byte for byte, beside the transcript it copies,
- * so the continued session holds one message and its hook sends no second one (A-079); a parent folder published
+ * so the continued session holds one message and its hook sends no second one (A-079); a parent folder created
  * before the file existed holds none, so the continuation builds one for its own audience (R-039's migration).
  */
 function carriedContext(parentDir: string, root: string, audience: ContextAudience): string | Uint8Array {
@@ -347,11 +347,11 @@ function wakeRouting(parent: ParentJob, membership: GroupIdentity | undefined): 
 }
 /**
  * The apply of a continuation, under the jobs lock after the re-check (T-38 (2)): the job's id, its member slot in a
- * group, then the published record.
+ * group, then the created record.
  */
-async function publishContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
+async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 	const { root, parent, membership, round } = plan;
-	// The new token stays unique while the jobs lock is held, until publication has made the job's folder (T-20 (1)).
+	// The new token stays unique while the jobs lock is held, until the job's creation has made its folder (T-20 (1)).
 	const id = await newJobId(root, plan.label);
 	const jobDir = `${root}/.limen/jobs/${id}`;
 	const slot = round === undefined ? "worker" : "coordinator";
@@ -360,7 +360,7 @@ async function publishContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		: undefined;
 	const group =
 		membership && member ? { id: membership.run.id, team: member.team, deadline: member.deadline } : undefined;
-	await publishContinuation({
+	await createContinuation({
 		jobDir,
 		parent,
 		repository: plan.repository,
@@ -393,7 +393,7 @@ async function launchContinued(checked: CheckedContinuation): Promise<string> {
 		throw stepFailure(error);
 	}
 }
-/** The restored worktree and the wrapper of a published continuation; returns its job id. */
+/** The restored worktree and the wrapper of a created continuation; returns its job id. */
 async function startContinued(plan: ContinuePlan, { id, jobDir, group }: ContinuedRecord): Promise<string> {
 	await restoreParentWorktree(jobDir, plan.repository, plan.parent.worktree, plan.parent.branch, plan.out);
 	const continuation = {
@@ -413,7 +413,7 @@ async function startContinued(plan: ContinuePlan, { id, jobDir, group }: Continu
 	await launchContinuation(continuation, plan.profile, plan.membership?.run, plan.out);
 	return id;
 }
-/** Starts the published job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */
+/** Starts the created job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */
 async function launchContinuation(
 	continuation: Omit<Continuation, "versions">,
 	profile: EngineProfile,
@@ -508,7 +508,7 @@ async function readParentJob(
  * LIVE_CONTINUATION (D-097 (5) (d), z. 14): one worktree runs one job at a time, so a continuation of any job, a group
  * member's, an ordinary job's or the sweep's resume after the subscription limit, refuses while another record on the
  * parent's worktree has not finished. The answer it holds is the newest record on the worktree: a continuation that another
- * process published between this validate and its apply ends this one in STATE_CHANGED, also once that one has ended,
+ * process created between this validate and its apply ends this one in STATE_CHANGED, also once that one has ended,
  * so two resumes of one parent never both start. A later continuation of the same parent, once the first has ended, is
  * a choice of its caller and starts, unless `onlyNewest` asks for the newest record, as the sweep's resume does: one
  * that another path continued since the sweep read it is refused too, a race the sweep names in a line.
@@ -568,10 +568,10 @@ async function continuationExtensions(
 	return extensions;
 }
 /** Writes the starting record: the parent's session, branch and worktree, and where its finish is reported. */
-async function publishContinuation(record: ContinuationRecord): Promise<void> {
+async function createContinuation(record: ContinuationRecord): Promise<void> {
 	const { jobDir, parent, repository, membership } = record;
 	const { notificationSession, coordinatorTab, coordinatorPane } = record.route;
-	await publishJob(jobDir, {
+	await createJob(jobDir, {
 		task: `${record.task}\n`,
 		context: record.context,
 		label: record.label,
@@ -604,8 +604,8 @@ async function restoreParentWorktree(
 	out: CommandText,
 ): Promise<void> {
 	try {
-		// Publication protects the checkout before restoration. Prune during hidden writes may remove
-		// an old finished checkout; restore it only after the complete starting record is visible.
+		// The job's creation protects the checkout before restoration. Prune during hidden writes may remove an old
+		// finished checkout; restore it only after the complete starting record is visible.
 		if (!existsSync(worktree)) {
 			addBranchWorktree(repository, worktree, branch);
 			out.line(`restored ${worktree} from ${branch}; only committed branch contents were recovered`);

@@ -21,7 +21,7 @@ import {
 import {
 	groupAdvanceCommand,
 	groupCloseCommand,
-	groupPublishCommand,
+	groupShareCommand,
 	groupStartCommand,
 	groupStatusCommand,
 	groupStopCommand,
@@ -961,7 +961,7 @@ const GROUP: readonly Entry[] = [
 		handler: groupStatusCommand,
 	},
 	{
-		name: "group publish",
+		name: "group share",
 		object: "group",
 		kind: "change",
 		visibility: "public",
@@ -973,8 +973,8 @@ const GROUP: readonly Entry[] = [
 		],
 		ids: [],
 		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH),
-		example: 'limen group publish "Finding: stale revisions conflict. Check: npm test"',
-		handler: groupPublishCommand,
+		example: 'limen group share "Finding: stale revisions conflict. Check: npm test"',
+		handler: groupShareCommand,
 	},
 	{
 		name: "group stop",

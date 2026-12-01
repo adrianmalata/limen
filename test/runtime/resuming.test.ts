@@ -88,8 +88,8 @@ function output(): CommandText & { readonly lines: string[]; readonly diagnostic
 }
 
 /**
- * A start in place of `startContinue`: it keeps each request and publishes the continuation's record on the parent's
- * worktree, newer than the parent, as a published continuation stands; `fail` throws instead for the parent it names.
+ * A start in place of `startContinue`: it keeps each request and creates the continuation's record on the parent's
+ * worktree, newer than the parent, as a created continuation stands; `fail` throws instead for the parent it names.
  */
 function starter(jobs: string, fail: Readonly<Record<string, unknown>> = {}) {
 	const requests: ContinueRequest[] = [];
@@ -332,7 +332,7 @@ test("a resume that a live continuation of the job refused is a line of the run 
 	]);
 });
 
-// R-034 Decision 4: another continuation published between the resume's checks and its write is the same race.
+// R-034 Decision 4: another continuation created between the resume's checks and its write is the same race.
 test("a resume whose checks another process overtook before its write is a line of the run and no failure (STATE_CHANGED)", async (t) => {
 	const { root, jobs } = await project(t);
 	const id = "2026-11-24-changed-00000001";
@@ -346,8 +346,8 @@ test("a resume whose checks another process overtook before its write is a line 
 });
 
 // D-097 (5) (d): the step reads the newest record outside the jobs lock; the resume's checks require it again there,
-// so a continuation that another path published and ended in between leaves no second resume.
-test("a continuation of the job published and ended between the step's read and the resume's checks leaves no second resume, and the line names the job", async (t) => {
+// so a continuation that another path created and ended in between leaves no second resume.
+test("a continuation of the job created and ended between the step's read and the resume's checks leaves no second resume, and the line names the job", async (t) => {
 	const { root, jobs } = await project(t);
 	await repository(root);
 	const id = "2026-11-24-raced-00000001";

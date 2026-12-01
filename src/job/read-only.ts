@@ -155,7 +155,7 @@ async function comparedState(jobDir: string, record: Pick<JobRecord, "role" | "w
 	return changed === null ? { kind: "same" } : { kind: "changed", detail: changed };
 }
 
-/** The start state the job folder `parentDir` holds, as the bytes a continuation publishes; undefined for none. */
+/** The start state the job folder `parentDir` holds, the bytes a continuation is created with; undefined for none. */
 export function carriedStartState(parentDir: string): Uint8Array | undefined {
 	const file = join(parentDir, START_STATE_FILE);
 	return existsSync(file) ? readFileSync(file) : undefined;

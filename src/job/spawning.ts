@@ -1,9 +1,9 @@
 // The spawn of a job (T-26 (2)): `limen spawn`, keeper, group start and the GitHub jobs start one through
 // `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38
 // (src/operation.ts): its validate makes every check, builds the job's context message (src/runtime/context-message.ts)
-// and writes nothing, its apply names and publishes the job, its context message with it, under the jobs lock after
+// and writes nothing, its apply names and creates the job, its context message with it, under the jobs lock after
 // reading again what the checks relied on, and only then are the GitHub review's branch and the worktree made and the
-// wrapper started, a failure of which ends the published job `failed`, so its record names what happened (T-38 (3)).
+// wrapper started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)).
 // The text a spawn reports goes to `out`, and the shared wrapper prints it when the command ends (D-061 (3)).
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -41,6 +41,7 @@ import { jobAudience, requireJobModules } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { hasCode } from "../system-error.ts";
+import { createJob } from "./creation.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
 import {
@@ -55,7 +56,6 @@ import {
 import { syncLifecycle } from "./group-events.ts";
 import { memberPacket, routeFlags } from "./group-packet.ts";
 import { parseDuration } from "./job.ts";
-import { publishJob } from "./publication.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { type Takeover, takesOver, unlandedSummary, unlandedWork } from "./unlanded.ts";
@@ -214,7 +214,7 @@ export type SpawnPlan = {
 	readonly place: SpawnPlace;
 	readonly task: string;
 	readonly role: string;
-	/** The job's context message, which apply publishes as `context.md` with the job. */
+	/** The job's context message, which apply saves as `context.md` when it creates the job. */
 	readonly context: string;
 	readonly jobsRoot: string;
 	readonly worktree: WorktreeChoice;
@@ -225,7 +225,7 @@ export type SpawnPlan = {
 	readonly candidate: string | undefined;
 	readonly branchAt: string | undefined;
 };
-/** A job spawn's apply published: its id and folder, the branch its record names, the worktree to make, its slot. */
+/** What a job spawn's apply created: its id and folder, the branch its record names, the worktree to make, its slot. */
 export type SpawnedRecord = {
 	readonly id: string;
 	readonly jobDir: string;
@@ -255,7 +255,7 @@ type SpawnedJob = {
 	/** The mark that the wrapper sets up after its handshake, which only a spawn gives, and its --prepare (R-101). */
 	readonly setup: { readonly LIMEN_SETUP: "1"; readonly LIMEN_SETUP_PREPARE: string };
 };
-/** The operation of one spawn (T-38): validate decides, and apply names and publishes the job under the jobs lock. */
+/** The operation of one spawn (T-38): validate decides, and apply names and creates the job under the jobs lock. */
 function spawnOperation(
 	request: SpawnRequest,
 	cwd: string,
@@ -265,7 +265,7 @@ function spawnOperation(
 	return {
 		validate: (view) => validateSpawn(view, request, cwd, out, team),
 		lock: (plan) => jobsLock(plan.place.root),
-		apply: (plan) => (firstWrite ? firstWrite().then(() => publishSpawn(plan)) : publishSpawn(plan)),
+		apply: (plan) => (firstWrite ? firstWrite().then(() => createSpawn(plan)) : createSpawn(plan)),
 		again,
 	};
 }
@@ -421,14 +421,14 @@ async function checkMemberSlot(view: StateView, group: SpawnGroup | undefined): 
 }
 /**
  * The apply of a spawn, under the jobs lock after the re-check (T-38 (2)): the jobs folder, the job's id, its member
- * slot, the folder of job worktrees, then the published record. It makes no branch, so a crash before the record leaves
+ * slot, the folder of job worktrees, then the created record. It makes no branch, so a crash before the record leaves
  * none that no record names.
  */
-async function publishSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
+async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 	const { options, group, place, jobsRoot } = plan;
 	const { root, repository } = place;
 	await mkdir(jobsRoot, { recursive: true });
-	// The new token stays unique while the jobs lock is held, until publication has made the job's folder (T-20 (1)).
+	// The new token stays unique while the jobs lock is held, until the job's creation has made its folder (T-20 (1)).
 	const id = await newJobId(root, options.label);
 	const member = group
 		? await claimMember(group.run, group.team, group.role, id, undefined, 0, group.replaces)
@@ -439,7 +439,7 @@ async function publishSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 	const worktree = worktreePlan(plan.worktree, `${worktreeRoot}/${id}`, branch, plan.baseCommit);
 	const jobDir = `${jobsRoot}/${id}`;
 	const taskBody = await jobTaskBody(plan, plan.candidate, member);
-	await publishSpawnedJob(plan, {
+	await createSpawnedJob(plan, {
 		jobDir,
 		id,
 		taskBody,
@@ -637,10 +637,10 @@ async function jobTaskBody(
 	}
 	return taskBody;
 }
-async function publishSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<void> {
+async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<void> {
 	const { group, place, notificationSession, coordinatorTab, coordinatorPane } = plan;
 	const { member, candidate } = record;
-	await publishJob(record.jobDir, {
+	await createJob(record.jobDir, {
 		task: record.taskBody,
 		context: plan.context,
 		label: plan.options.label,
@@ -662,7 +662,7 @@ async function publishSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<
 		...(candidate ? { candidate } : {}),
 	});
 }
-/** Starts the published job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */
+/** Starts the created job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */
 async function launchSpawnedJob(plan: SpawnPlan, job: SpawnedJob): Promise<void> {
 	await startDetachedJob(plan, job, recordVersions(job.jobDir, plan.profile));
 }
@@ -798,7 +798,7 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 	if (plan.kind === "detach") {
 		addDetachedWorktree(root, plan.path, plan.ref);
 	}
-	// A prune that decided before this job's record was published may have taken the reused worktree; restore it.
+	// A prune that decided before this job's record was created may have taken the reused worktree; restore it.
 	if (plan.kind === "add-branch" || (plan.kind === "reuse" && !existsSync(plan.path))) {
 		addBranchWorktree(root, plan.path, plan.branch);
 	}

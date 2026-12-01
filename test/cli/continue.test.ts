@@ -99,7 +99,7 @@ function contextEntries(p: Plant, id: string): number {
 }
 
 // A-079: the child carries the message its parent's session holds, not one built again from files that changed since.
-test("A-079: a continuation publishes its parent's context.md byte for byte, also after the project's styleguide changed", async (t) => {
+test("A-079: a continuation is created with its parent's context.md byte for byte, also after the project's styleguide changed", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
@@ -109,9 +109,9 @@ test("A-079: a continuation publishes its parent's context.md byte for byte, als
 	await writeFile(join(p.root, ".agents/limen/styleguide.md"), "# Styleguide\n\nchanged-styleguide-marker\n");
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
 	const saved = (id: string) => readFileSync(join(jobDir(p, id), "context.md"));
-	const published = saved(child);
+	const created = saved(child);
 	await ended(p, child);
-	assert.deepEqual(published, saved(parent));
+	assert.deepEqual(created, saved(parent));
 });
 
 // A second message beside the copied transcript would give the child two, and its parent's cached prefix would be lost
@@ -129,9 +129,9 @@ test("a continued job's session holds the one context message its parent's trans
 /** The reference of the worker's context message for a project as `limen init` leaves it, as the plant's is (A-051). */
 const WORKER_CONTEXT = fileURLToPath(new URL("../runtime/context-message/worker.md", import.meta.url));
 
-// R-039's migration: a job folder published before context.md existed holds none, and its session's transcript no
-// context message, so its continuation gets one built at its publication.
-test("a continuation of a parent folder without context.md publishes one built for its role", async (t) => {
+// R-039's migration: a job folder created before context.md existed holds none, and its session's transcript no
+// context message, so its continuation gets one built at its creation.
+test("a continuation of a parent folder without context.md is created with one built for its role", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
@@ -331,7 +331,7 @@ test("a reviewer's continuation runs with the reviewer's tool list and its paren
 
 // A-044: the task note is cut, so an older parent's note files stay in its folder as content (D-057 (3)) and go no
 // further.
-test("a continuation of a parent folder that holds note.md and note.first.md publishes a child with neither", async (t) => {
+test("a continuation of a parent folder that holds note.md and note.first.md creates a child with neither", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");

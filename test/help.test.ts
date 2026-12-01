@@ -91,7 +91,7 @@ const MODULES_OFF = [
 	MODULES_HEADER,
 	"  limen github connect|disconnect|status|doctor",
 	"                                             [off] answer @limen mentions on GitHub pull requests",
-	"  limen group start|status|publish|stop|close …",
+	"  limen group start|status|share|stop|close …",
 	"                                             [off] several agents on one ticket",
 	"  limen picture build|serve …",
 	"      [off] the architecture map check and the job activity feed",
@@ -103,7 +103,7 @@ const MODULES_GROUP_ON = [
 	MODULES_HEADER,
 	"  limen github connect|disconnect|status|doctor",
 	"                                             [off] answer @limen mentions on GitHub pull requests",
-	"  limen group start|status|publish|stop|close …",
+	"  limen group start|status|share|stop|close …",
 	"                                             [on] several agents on one ticket",
 	"  limen picture build|serve …",
 	"      [off] the architecture map check and the job activity feed",
@@ -251,6 +251,6 @@ test("T-19: limen <group> --help prints the group's title and the lines of its p
 	assert.equal(lines[0], "group: several agents on one ticket");
 	assert.deepEqual(
 		lines.filter((line) => line.startsWith("  limen ")).map((line) => line.split(" ").slice(3, 5).join(" ")),
-		["group start", "group status", "group publish", "group stop", "group close"],
+		["group start", "group status", "group share", "group stop", "group close"],
 	);
 });

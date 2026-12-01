@@ -91,8 +91,8 @@ export function resolvePreamble(_root: string, role: string, source: NameSource 
  * The audience of the context message of a job in the project at `root` (A-086): its role, a worker's when `job` names
  * none, as a record from before roles does; the role's preamble (`resolvePreamble`, whose refusal `source` words); and
  * whether the bridge of the route that `job`'s provider and model give runs isolated (`runsBridgeIsolated`). Spawn
- * and continue publish the message built for it, and the communication hook builds it again from the job's record, so
- * the hook compares the parts publication built (A-037).
+ * and continue save the message built for it with the job they create, and the communication hook builds it again from
+ * the job's record, so the hook compares the parts the job's creation built (A-037).
  */
 export function jobAudience(
 	root: string,

@@ -76,7 +76,8 @@ export async function resolveJob(
 
 /**
  * The lock under which a new job of the project at `root` gets its token and its folder (T-20 (1)). Spawn and continue
- * hold it as the lock of their operation's `apply` (src/operation.ts), so their re-check and their publication share it.
+ * hold it as the lock of their operation's `apply` (src/operation.ts), so the job's creation shares it with their
+ * re-check.
  */
 export function jobsLock(root: string): Guarded {
 	return { file: join(root, ".limen", "jobs") };

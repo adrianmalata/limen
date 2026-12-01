@@ -24,7 +24,7 @@ import {
 	worktreeTree,
 } from "../project/git.ts";
 import { keptLine, removalBlock, removeTrash, removeWorktree, unsavedNested } from "../runtime/pruning.ts";
-import { worktreeGuard } from "./publication.ts";
+import { worktreeGuard } from "./creation.ts";
 import { type Abandoned, writeMarker } from "./record.ts";
 import { type JobReference, resolveJob } from "./reference.ts";
 import { abandonBranch, hasWork, holdsTip, jobStanding, type Standing, type Work } from "./unlanded.ts";

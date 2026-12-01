@@ -769,3 +769,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-07; the cost itself is measured only on the seat: `## Deployment` 5.18 reads the real registry under the bridge and a coordinator turn's cost above 0)
 - Commit: R-129
 - Rollback: git revert $(git log --format=%H --grep='^R-129:' adrian-rebuild --) (the seat's `~/.limen/prices.json` may stay; nothing reads it then)
+
+## 2026-12-01 R-136 One word for publication: a job folder is created, a group finding is shared
+- What: `src/job/creation.ts` (moved from `src/job/publication.ts`: `createJob`, `createRecord`, `createSpawn`, `createContinue`, `createContinuation`, the prefix `.creating-`, with `.publishing-` still read for folders an older version left); `src/runtime/pruning.ts` (both prefixes from one list), `src/commands/group.ts`, `src/job/group-control.ts`, `group-events.ts`, `group-rounds.ts`, `src/job/steer-delivery.ts`, `src/registry.ts`, `src/old-names.ts` (`limen group publish` → `limen group share`, the old form exit 2 `REMOVED`), `src/job/record.ts`, `spawning.ts`, `continuation.ts`, `abandoning.ts`, `src/integrations/github-review.ts` and comments in 12 other modules; `docs/commands.md`, `docs/groups.md`, `docs/jobs.md`, `docs/remote.md`, `docs/setup.md`, `templates/group-member.md`; `test/structure.test.ts` (the T-18 identifier scan), `test/runtime/pruning.test.ts`, `test/s8-groups.test.ts`, `test/cli/old-names.test.ts` and 9 other test files; `adrian-rebuild/plan.md` (D-188)
+- Why: T-18, D-181, D-184
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-136.gate` → exit 0 (1927/1927); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-136.fails` → exit 0; `node --test test/runtime/pruning.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-136
+- Rollback: git revert $(git log --format=%H --grep='^R-136:' adrian-rebuild --) (a `.creating-` folder an interrupted creation left is then no longer pruned by the old prefix list; it stays until removed by hand)

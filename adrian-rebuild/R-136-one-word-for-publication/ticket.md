@@ -30,7 +30,8 @@ Facts at `aadc166` (`evidence/inventories/R-055.md` section 10, checked by the m
 
 1. Job folders: `publishJob` → `createJob`, `PUBLISHING` → `CREATING` (`.creating-`), `publishRecord` →
    `createRecord`, `publishSpawn` → `createSpawn`, `publishContinue` → `createContinue`, `publishContinuation` →
-   `createContinuation`, and the module becomes `src/job/creation.ts`; comments and docs that say a job, record or
+   `createContinuation`, and the module `src/job/publication.ts` becomes `src/job/creation.ts` (a `git mv`, D-188);
+   comments and docs that say a job, record or
    continuation is "published" say "created". The
    daily prune and the GitHub review's check read both prefixes; the old one is marked in code as kept for folders
    an older version left.

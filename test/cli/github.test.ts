@@ -8,7 +8,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { worktreeLock } from "../../src/job/publication.ts";
+import { worktreeLock } from "../../src/job/creation.ts";
 import { withLock } from "../../src/lock.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
@@ -972,7 +972,7 @@ test("LOCK_TIMEOUT: github work whose spawn waits out the jobs lock exits 3 and 
 // A start that fails after the gate and before a job record answers the claim takes the gate away, and the folder of
 // gates it made, so a rerun needs no recovery by hand. The record fails to land in a jobs folder the test makes
 // read-only; the folders a spawn's apply makes before the record (the worktree folder, the prune lock's) exist already.
-test("STEP_FAILED: github work whose job record cannot be published exits 4 and takes the claim's handoff gate away", async (t) => {
+test("STEP_FAILED: github work whose job record cannot be created exits 4 and takes the claim's handoff gate away", async (t) => {
 	const p = await plant({ modules: ["github"] });
 	t.after(async () => {
 		await chmod(join(p.root, ".limen/jobs"), 0o755);
@@ -1001,7 +1001,7 @@ test("limen github work: run again after a start that failed before its job reco
 /** The handoff gate of claim 104, from the plant's root. */
 const GATE = ".limen/github/inflight/104";
 
-/** The job folders of the plant whose task starts with claim 104's marker, as a handoff publishes them. */
+/** The job folders of the plant whose task starts with claim 104's marker, as a handoff creates them. */
 async function jobsOfClaim(p: Plant): Promise<string[]> {
 	const jobs = join(p.root, ".limen/jobs");
 	const marked = await Promise.all(
@@ -1240,18 +1240,18 @@ test("GITHUB_STATE: github work when this account cannot enter the poller's stat
 	assert.deepEqual([...stateFailure(p, run), snapshot(p.root)], [4, "GITHUB_STATE", true, before], run.stderr);
 });
 
-/** Whether a start's publication waits for its last step: its hidden folder holds `notify/ready` (src/job/publication.ts). */
-function publishing(p: Plant): boolean {
+/** Whether a job's creation waits for its last step: its creation folder holds `notify/ready` (src/job/creation.ts). */
+function creating(p: Plant): boolean {
 	const limen = join(p.root, ".limen");
 	return readdirSync(limen).some(
-		(name) => name.startsWith(".publishing-") && existsSync(join(limen, name, "notify/ready")),
+		(name) => name.startsWith(".creating-") && existsSync(join(limen, name, "notify/ready")),
 	);
 }
 
 /**
- * Runs `review` and kills it with SIGKILL while its start waits for the worktree lock, which the test holds: publication
- * takes that lock for its last step, after the claim's handoff gate and before the job record exists, so this is a
- * crash there, which no cleanup follows. Returns whether the start was waiting there, and its run.
+ * Runs `review` and kills it with SIGKILL while its start waits for the worktree lock, which the test holds: a job's
+ * creation takes that lock for its last step, after the claim's handoff gate and before the job record exists, so this
+ * is a crash there, which no cleanup follows. Returns whether the start was waiting there, and its run.
  */
 async function crashedReview(
 	p: Plant,
@@ -1264,7 +1264,7 @@ async function crashedReview(
 		void first.done.then(() => {
 			exited = true;
 		});
-		await until(join(p.root, ".limen"), () => exited || publishing(p));
+		await until(join(p.root, ".limen"), () => exited || creating(p));
 		const waiting = !exited;
 		first.child.kill("SIGKILL");
 		return { waiting, run: await first.done };
@@ -1291,41 +1291,45 @@ test("limen github review: run again after a crash between the claim's handoff g
 });
 
 /**
- * Moves the start of the record in the folder `.limen/.publishing-<id>` that a crashed start left 11 minutes back, past
- * the startup grace after which the daily prune takes such a folder; the record is edited under its job's name, which
- * its id must match, and put back. Returns the folder of the job archive that the prune moves it to.
+ * Moves the start of the record in the creation folder `.limen/.creating-<id>` that a crashed start left 11 minutes
+ * back, past the startup grace after which the daily prune takes such a folder, and names the folder with `prefix`, as
+ * a crash of the version that writes that prefix leaves it; the record is edited under its job's name, which its id
+ * must match. Returns the folder of the job archive that the prune moves it to.
  */
-async function pastGrace(p: Plant, publishing: string): Promise<string> {
-	const id = basename(publishing).slice(".publishing-".length);
+async function pastGrace(p: Plant, creating: string, prefix: string): Promise<string> {
+	const id = basename(creating).slice(".creating-".length);
 	const named = join(p.parent, id);
 	const startedAt = new Date(Date.now() - 11 * 60_000).toISOString();
-	await rename(publishing, named);
+	await rename(creating, named);
 	await editRecord(named, () => ({ startedAt }));
-	await rename(named, publishing);
+	await rename(named, join(p.root, ".limen", `${prefix}${id}`));
 	return join(p.root, ".limen/archive", startedAt.slice(0, 7), id);
 }
 
-// R-101 review round 1, F1: the daily prune moves what that crash left, `.limen/.publishing-<id>` with its `starting`
-// record and a task that starts with the claim's marker, into the job archive. Before the fix the claim's lookup took
-// that folder for the claim's job, and every rerun refused GITHUB_HANDOFF_GATE, where before R-101 prune deleted it.
-test("limen github review: run again after the daily prune archived what a crashed handoff left, it removes the gate, says so and starts the job", async (t) => {
-	const p = await plant({ modules: ["github"] });
-	t.after(() => p.cleanup());
-	const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
-	const review = ["github", "review", p.root, "104", ...MODEL];
-	const crashed = await crashedReview(p, review, env);
-	const [left = ""] = readdirSync(join(p.root, ".limen")).filter((name) => name.startsWith(".publishing-"));
-	assert.ok(crashed.waiting && left !== "", crashed.run.stderr);
-	const archived = await pastGrace(p, join(p.root, ".limen", left));
-	const swept = limen(p, ["seat", "sweep"]);
-	assert.deepEqual([swept.status, existsSync(join(archived, "task.md"))], [0, true], swept.stderr);
-	const rerun = limen(p, review, { env });
-	assert.equal(rerun.status, 0, rerun.stderr);
-	assert.deepEqual(
-		[outputText(rerun).split("\n")[0], await jobsOfClaim(p)],
-		[
-			"removed the handoff gate of claim 104, which a start that ended before its job record left",
-			[readOutcome(rerun).ids?.job],
-		],
-	);
-});
+// R-101 review round 1, F1: the daily prune moves what that crash left, its creation folder with its `starting` record
+// and a task that starts with the claim's marker, into the job archive. Before the fix the claim's lookup took that
+// folder for the claim's job, and every rerun refused GITHUB_HANDOFF_GATE, where before R-101 prune deleted it. R-136
+// renamed `.publishing-<id>` to `.creating-<id>`; the folder an older version's crash left goes the same way.
+for (const prefix of [".creating-", ".publishing-"]) {
+	test(`limen github review: run again after the daily prune archived the ${prefix}<id> a crashed handoff left, it removes the gate, says so and starts the job`, async (t) => {
+		const p = await plant({ modules: ["github"] });
+		t.after(() => p.cleanup());
+		const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
+		const review = ["github", "review", p.root, "104", ...MODEL];
+		const crashed = await crashedReview(p, review, env);
+		const [left = ""] = readdirSync(join(p.root, ".limen")).filter((name) => name.startsWith(".creating-"));
+		assert.ok(crashed.waiting && left !== "", crashed.run.stderr);
+		const archived = await pastGrace(p, join(p.root, ".limen", left), prefix);
+		const swept = limen(p, ["seat", "sweep"]);
+		assert.deepEqual([swept.status, existsSync(join(archived, "task.md"))], [0, true], swept.stderr);
+		const rerun = limen(p, review, { env });
+		assert.equal(rerun.status, 0, rerun.stderr);
+		assert.deepEqual(
+			[outputText(rerun).split("\n")[0], await jobsOfClaim(p)],
+			[
+				"removed the handoff gate of claim 104, which a start that ended before its job record left",
+				[readOutcome(rerun).ids?.job],
+			],
+		);
+	});
+}

@@ -14,7 +14,7 @@ export function worktreeMissing(worktree: string): string | undefined {
 }
 
 /**
- * The setup spawn hands to the job's owner after publication, so spawn returns before it: run `--prepare` in the
+ * The setup spawn hands to the job's owner after its creation, so spawn returns before it: run `--prepare` in the
  * worktree with `environment`, the one the wrapper gives its engine: the command is the project's code, as the
  * engine's tools are, so it gets no Herdr name and no transport name only the wrapper reads (R-087 (c)). `LIMEN_SETUP`
  * marks a start that owes setup; a continue or a recovery does not set it. A setup prunes nothing: the seat sweep's

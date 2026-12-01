@@ -180,7 +180,7 @@ test("D-114 (1): a coordinator's session_start sends one hidden limen-context me
 	]);
 });
 
-// A-079: a job's message is the one its publication saved, not one built again from files that may have changed.
+// A-079: a job's message is the one its creation saved, not one built again from files that may have changed.
 test("a job's session_start sends the context.md of its folder byte for byte", async (t) => {
 	const { project, home, job } = await fixture(t);
 	environment(t, jobSession(project, home));

@@ -4,9 +4,12 @@
 // command or flag and builds the refusal from them (D-044), so this module imports nothing from it.
 import { LimenError } from "./outcome.ts";
 
-/** A word of a removed command's old form: an optional positional, a switch or a flag with a value. */
+/**
+ * A word of a removed command's old form: a positional, one word or, last, the text of the remaining words; a switch;
+ * or a flag with a value.
+ */
 export type OldWord =
-	| { readonly positional: string; readonly type: "word"; readonly optional?: true; readonly about: string }
+	| { readonly positional: string; readonly type: "word" | "text"; readonly optional?: true; readonly about: string }
 	| { readonly flag: string; readonly value?: string; readonly about: string };
 /** The values the shared parser read from the old words, by the names the words declare. */
 export type OldValues = {
@@ -189,6 +192,35 @@ export const OLD_NAMES: readonly OldName[] = [
 		ticket: "R-102",
 		instead: "Limen itself resumes a job the subscription limit stopped, 5 minutes after the reset (limen seat sweep)",
 		next: null,
+	},
+	// T-18, D-184 (3): "publish" names only the owner channel's publication of main, so a group's finding is shared. The
+	// old words are those of `group share`, so they build the same call under the new name; with no finding they do not
+	// parse, and `next` names the new command's help.
+	{
+		name: "group publish",
+		feature: "one word for publication",
+		ticket: "R-136",
+		instead: "limen group share",
+		happened: "was renamed to limen group share",
+		next: {
+			// The old words: `[GROUP-ID] [--team team-N] "finding"`.
+			words: [
+				{ positional: "group", type: "word", optional: true, about: "the group's id, which the lead gives" },
+				{ flag: "team", value: "team", about: "the one team that gets it" },
+				{ positional: "finding", type: "text", about: "the finding" },
+			],
+			of: (values) => {
+				if (values === undefined) {
+					return { name: "group share", flags: ["--help"] };
+				}
+				const [group, team] = [values.get("group"), values.get("team")];
+				return {
+					name: "group share",
+					flags: team === undefined ? [] : ["--team", team],
+					positionals: [...(group === undefined ? [] : [group]), ...values.list("finding")],
+				};
+			},
+		},
 	},
 ];
 

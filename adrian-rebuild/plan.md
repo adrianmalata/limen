@@ -318,8 +318,9 @@ przebieg Actions na opublikowanym `main` dzwoni i budzi koordynatora) gotowe; D-
 i ustawienia (nowy R-137) z kopii opublikowanej, oba `ready`; każdy ticket etapu 5 jest `ready` albo `done`. D-186:
 pytanie trafia do Adriana tylko, gdy odpowiedź zależy od tego, co wie lub ceni tylko on, a źródła tego nie ustalają
 (próba); D-187: hook decyzji wymaga linii `Only Adrian:` / `Zależy od Ciebie:`; wpis `Stop` dodany przez Adriana.
-R-126 zrobiony w dzień (instalacja dzwonka w TypeScript, dwie rundy recenzji). Przekazanie do `limen-rebuild-63`
-przy 40 %. -->
+R-126 zrobiony w dzień (instalacja dzwonka w TypeScript, dwie rundy recenzji). `limen-rebuild-63`: commit `Tools:`
+D-187, potem w dzień R-127, R-128, R-054, R-129 i R-136 (`done`); D-188: przebieg unieważniony tylko za brak ścieżki
+źródłowej w `## Change` przyjęty jak w D-089; przekazanie do `limen-rebuild-64` przy 37 %. -->
 
 
 
@@ -2321,6 +2322,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (D-186), with its test, in a `Tools:` commit; the guard proves the form, not the truth. Adrian added D-163's `Stop`
   entry to `.claude/settings.local.json` (about 14:45), so the message check runs from the next session. Rejected: (2)
   the rule in prose only. Check: `tools/test-decision-guard.mjs`.
+- 2026-12-01 D-188 (settled by the session under D-183, D-186, `limen-rebuild-63`; the precedents are D-035, D-089,
+  D-099 and D-158, each accepted by Adrian): `review-guard.mjs compare --git` voided R-136's implementer run only
+  because Change 1 named the moved module's target `src/job/creation.ts` and not its source `src/job/publication.ts`;
+  the index holds that one rename (`R100`), and HEAD, the refs, git's config, hooks and the reserved paths were
+  unchanged. The run is accepted: Change 1 names the source in its own backticks, the main session takes a new
+  `snapshot --git` and runs `compare --git` again, which must exit 0. D-186's test: the four precedents predict the
+  answer, and a void is not among the consents D-186 keeps separate. Revisit when: Adrian says a void must reach him.
+  Check: `node adrian-rebuild/tools/review-guard.mjs compare --git node_modules/.rebuild-review/R-136.git
+  adrian-rebuild/R-136-one-word-for-publication/ticket.md`.
 
 ### Gate 2 §2, copied
 
@@ -2786,7 +2796,7 @@ Columns:
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | ready (D-182, D-184) |
 | R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | ready (D-182, D-184) |
 | R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
-| R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | ready |
+| R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | ready (D-184) |
@@ -9123,3 +9133,34 @@ stopped claude 2852822 (claude --remote-control Limen rebuild 62 …)` and exite
   with fixes F1–F3 (model ids from session files escaped, z. 16; two tests split, T-29 (3); a T-18 word); gate
   1922/1922 (398.1 s), `fails-before` exit 0, round 2 `PASS` with three notes, no change (Pi's `emit` catches a
   `session_start` handler's error, checked in the vendor copy).
+- R-136 `done` by day (this commit): implementer `DONE`; `compare --git` voided the run only because Change 1 did not
+  name the moved module's source, accepted as D-188 (settled by the session under D-183 and D-186 from the precedents
+  D-035, D-089, D-099 and D-158); gate 1927/1927 (402.7 s), `fails-before` exit 0, review round 1 `PASS` with five
+  notes, no change.
+
+Handover of 2026-12-01 (D-047, D-167, at 37 % context, after the commit of R-136, with the tree clean and pushed, no
+subagent and no night running; five-hour window 64 %, weekly 39 %): four tickets of about 1 h each by day put the next
+one past 40 %, so at this safe point `limen-rebuild-63` starts `limen-rebuild-64` with `node
+adrian-rebuild/tools/handover.mjs start 64` and ends its turn. Adrian is at the terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-186: a question reaches Adrian only when its answer turns on what only he knows or values and no source settles
+   it; every other point the session settles after weighing pros and cons, records as "settled by the session under
+   D-183", and lists in one line each in its next message. The `Stop` hook checks a message's question form
+   (`Zależy od Ciebie:` among D-163's parts, D-187).
+2. Stage 5 by protocol step 1, the lowest `ready` IDs whose dependencies are `done`: R-049 (its notes in `## Tickets`
+   now hold R-127's and R-128's review notes: one source of the package names, `JOB_AGENT_FOLDER`'s message,
+   `rootOwnedProblem`'s missing part as a typed answer, a package folder's contents), then R-050, R-125, R-130, R-131,
+   R-132, R-053, R-051, R-052, R-055 (its note: land merges the SHA its checks read), R-058, R-060, R-133, R-134,
+   R-135, R-137, R-122 as their dependencies end. By day as today (gate and `fails-before` as background tasks; the
+   gate took 400–576 s, D-176), or in the night.
+3. The night by D-173: at the latest at 03:30, with that queue, by D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); from then on it changes nothing in the repository until the runner's end wakes it
+   (D-102 (1), (3)). Adrian may start it earlier.
+4. For gate 5.5's summary: R-054 `outcome.md` → Open point 5 (a root `.mcp.json` is not an owner file under D-181
+   (6)); R-136 `outcome.md` → Open point 1 (`recovery.ts`'s comment).
+5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-65`.

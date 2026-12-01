@@ -1,4 +1,4 @@
-// `limen spawn`: the job it starts, each refusal with the snapshot unchanged, the context message it publishes, and
+// `limen spawn`: the job it starts, each refusal with the snapshot unchanged, the context message it saves, and
 // what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job only with its
 // module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a job's bash
 // sleep is not refused (T-34).
@@ -511,8 +511,8 @@ test("a worker's edit of a planned ticket brings the vision's text inside that e
 	assert.deepEqual({ tool: holding("tool"), user: holding("user") }, { tool: 1, user: 0 });
 });
 
-// A-079: the job's session opens with the message its publication saved, not one built again later.
-test("a spawn publishes the job's context.md, the reference context message of its role for a project as limen init leaves it", async (t) => {
+// A-079: the job's session opens with the message its creation saved, not one built again later.
+test("a spawn creates the job with its context.md, the reference context message of its role for a project as limen init leaves it", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say done");

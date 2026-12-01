@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { readOutcome } from "./final-line.ts";
+import { outputText, readOutcome } from "./final-line.ts";
 import {
 	engineEvents,
 	FINAL,
@@ -174,8 +174,9 @@ test("a member's finish completes while another process holds the cabinet; its l
 	// cabinet.
 	assert.equal(waitJob(p, roster.worker1), "done");
 	await rm(lock, { recursive: true });
-	// `group status` publishes lifecycle only when it gets the cabinet, and live member hooks take it for a moment, so read
-	// until the event is there; one more read must still show exactly one. Each event is one JSON file in the cabinet.
+	// `group status` shares lifecycle events only when it gets the cabinet, and live member hooks take it for a moment,
+	// so read until the event is there; one more read must still show exactly one. Each event is one JSON file in the
+	// cabinet.
 	const doneEvents = () => {
 		const status = limen(p, ["group", "status", group], { env: LEAD });
 		assert.equal(status.status, 0, status.stderr);
@@ -196,13 +197,13 @@ test("a member's finish completes while another process holds the cabinet; its l
 test("each recipient reads a finding once, and the lead hears it as a followUp", async () => {
 	const author = as(roster.coordinator2, "team-2"),
 		reader = as(roster.coordinator1, "team-1");
-	assert.equal(limen(p, ["group", "publish", "s8 first finding"], { env: author }).status, 0);
+	assert.equal(limen(p, ["group", "share", "s8 first finding"], { env: author }).status, 0);
 	let read = "";
 	while (!read.includes("s8 first finding")) {
 		read += limen(p, ["group", "wait"], { env: reader }).stdout;
 	}
 	// A later finding orders the counts: a repeat of the first would have arrived before it.
-	assert.equal(limen(p, ["group", "publish", "s8 later finding"], { env: author }).status, 0);
+	assert.equal(limen(p, ["group", "share", "s8 later finding"], { env: author }).status, 0);
 	const later = limen(p, ["group", "wait"], { env: reader }).stdout;
 	assert.match(later, /s8 later finding/);
 	assert.doesNotMatch(later, /s8 first finding/);
@@ -210,6 +211,25 @@ test("each recipient reads a finding once, and the lead hears it as a followUp",
 	assert.equal(delivered().filter((entry) => entry.text?.includes("s8 first finding")).length, 1);
 	// A group update wakes an idle lead without interrupting a busy one: only followUp does both.
 	assert.deepEqual([...new Set(delivered().map((entry) => entry.event))], ["followUp"]);
+});
+
+// R-136 (T-18): "publish" names only the owner channel's publication of main, so a member whose prompt still says
+// group publish gets the new form with its own words in next, which the reader of the final line parses as main would.
+// A project of its own, where no job runs, so its snapshot holds still.
+test("REMOVED: group publish exits 2, says it was renamed, writes nothing and names group share with the same words in next", async (t) => {
+	const quiet = await plant({ modules: ["group"] });
+	t.after(() => quiet.cleanup());
+	const before = snapshot(quiet.root);
+	const run = limen(quiet, ["group", "publish", "--team", "team-1", "s8 renamed finding"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).split("\n")[0], snapshot(quiet.root)],
+		[
+			2,
+			{ class: "usage", code: "REMOVED", next: "limen group share 's8 renamed finding' --team team-1" },
+			"limen group publish was renamed to limen group share (R-136)",
+			before,
+		],
+	);
 });
 
 test("a second group runs two routes through draft, critique and final, and the lead hears its result once", async () => {

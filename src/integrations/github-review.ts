@@ -162,8 +162,10 @@ export type MarkedJob = ArchivedJob & { readonly archived: boolean };
  * handoff gate both read. The archive holds the job retire moved, also one the poller never saw past `starting`, whose
  * gate would otherwise read as a crash's (R-099's open point 2). A folder of the archive whose record is absent or
  * `starting` never ran, so it never answered the claim: only the seat sweep's daily prune moves such a folder there,
- * the record or `.publishing-<id>` of a start that ended before its wrapper ran, as a crashed handoff leaves it, so it
- * holds no gate (R-101 review round 1, F1). A `starting` record in `.limen/jobs/` is a live handoff, and it counts.
+ * the record or creation folder of a start that ended before its wrapper ran, as a crashed handoff leaves it, so it
+ * holds no gate (R-101 review round 1, F1); the prune reads a creation folder by either prefix, `.creating-<id>` or an
+ * older version's `.publishing-<id>` (R-136), so this scan reads both through the archive. A `starting` record in
+ * `.limen/jobs/` is a live handoff, and it counts.
  */
 export async function markedJob(root: string, claim: GithubClaim): Promise<MarkedJob | undefined> {
 	const jobsRoot = join(root, ".limen/jobs");

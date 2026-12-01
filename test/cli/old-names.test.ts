@@ -437,6 +437,8 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	prune: ["limen seat sweep", "limen seat sweep"],
 	close: ["limen seat sweep", "limen seat sweep"],
 	"group status --json": ["limen group status", "limen group status a1b2c3d4"],
+	// R-136: with no finding the old words do not parse, so next names the new command's help.
+	"group publish": ["limen group share --help", "limen group share a1b2c3d4"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */

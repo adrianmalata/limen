@@ -583,7 +583,7 @@ async function migratedRecord(jobDir: string, id: string, files: ReadonlyMap<Mov
 	return { record, progress, moved, kept: values.kept };
 }
 
-/** The facts publication wrote (D-057 (7.4)), from their files; the provider and the reasoning level had none. */
+/** The facts a job's creation wrote (D-057 (7.4)), from their files; the provider and the reasoning level had none. */
 function factsOf(values: OldValues): Omit<Facts, "spawnerPid" | "startedAt"> & Pick<Facts, "spawnerPid"> {
 	return {
 		label: values.text("label"),

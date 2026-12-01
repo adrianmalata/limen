@@ -694,7 +694,7 @@ const WITHOUT_SUCCESS_TEST: readonly string[] = [
 	"github ensure",
 	"group advance",
 	"group close",
-	"group publish",
+	"group share",
 	"group stop",
 	"picture serve",
 	"seat queue",
