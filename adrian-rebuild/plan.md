@@ -348,7 +348,10 @@ przez sesję: istnienie pliku `start-notice` jako znacznik, bez nowego pola reko
 przy szacowanych 40–50 %.
 `limen-rebuild-66`: R-052 zrobiony w dzień (narzędzie `handoff(note)` hooka koordynatora, archiwum w `.limen/handoffs/`
 bez dowiązań, `limen handoff show` ze sprawdzeniem SHA-256, przypomnienie od `handoffPercent` co 10 punktów, rozszerzenie
-seata usunięte; dwie rundy recenzji, poprawki F1–F2). -->
+seata usunięte; dwie rundy recenzji, poprawki F1–F2). R-053 zrobiony w dzień (koperta wpisu steer z `from`, prefiks
+pochodzenia, odrzucone wpisy w `steer/rejected/`, `limen steer` tylko dla koordynatora i nie do joba recenzji; dwie rundy
+recenzji, poprawki F1–F3). Decyzje Adriana: D-193 (R-138 `limen stats --signals` w etapie 7), D-194 (bez narzędzia
+statystyk procesu przebudowy), D-195 (pętla uczenia po a1.0.0: retro w czystym Pi, najpierw proces rozwoju). -->
 
 
 
@@ -2396,6 +2399,32 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `&&`. Rejected: (2) several commits `R-NNN:` allowed for every ticket, which would hide the next such slip; (3) a
   second commit under another subject with a rollback by SHA, which leaves the `R-130:` commit without the entry and
   a `--grep` that reverts half the ticket. Check: `node --test adrian-rebuild/tools/test-changes-entries.mjs`.
+- 2026-12-02 D-193 (Adrian, about 18:30: "zgodnie z rekomendacją", option 1; asked by `limen-rebuild-66` after his
+  question whether Limen learns from its runs): a new ticket R-138 (M, `delegated`, `night`, stage 7) "`limen stats
+  --signals`: recurring patterns from the records", after R-069 and R-076, whose data it reads: a read-only view,
+  computed by code with no model, of recurring patterns over the records, each with a minimum count of events below
+  which it is not shown: one failure kind at least N times on one route; review rounds above a threshold (R-069);
+  steers per job by origin
+  (R-053's envelope); owner touchpoints by cause (R-076); the trend of the API-equivalent cost per landed ticket
+  (R-129). It is step 1 of a learning loop; steps 2–4 (a model's retro at a milestone's close with typed proposals,
+  the owner's decision through `limen ask` and `limen decide` with a revisit signal (T-17), the code's check of the
+  named metric before and after) are outside the rebuild: Adrian takes them, as a written idea, to his sessions that
+  collect ideas for Limen after a1.0.0 (D-111). Rejected: (2) the whole loop now, as an L in stage 8 or 9, before
+  the signals have shown any use and with a standing cost per retro; (3) no ticket, with a revisit signal, which leaves
+  the patterns to a hand reading of `limen stats`. Corrected the same evening (Adrian's ideas session, point 1): the
+  recommendation also named "one taste rule `T-NN` in the review findings of several tickets", which has no key, since
+  T-08's finding line carries no rule ID and the `T-NN` rules are the rebuild's, not a project's; T-08 and R-064 stay
+  as they are. Check: `## Tickets`, the row R-138; `## Stages`, stage 7.
+- 2026-12-02 D-194 (Adrian, about 18:20: "nie dodawaj, teraz jest za późno na to"): the rebuild adds no tool of its
+  own process statistics (a per-ticket table of time, rounds and tokens from Git, `review.md`, `outcome.md` and the
+  Claude Code transcripts, proposed by `limen-rebuild-66`); the process keeps its records in prose (`ticket.md`,
+  `review.md`, `outcome.md`, `## State`) and the one cost measurement of D-161. Check: none (a statement of scope).
+- 2026-12-02 D-195 (Adrian, about 19:30: "Oba zgodnie z rekomendacją", points 8 and 9 of his ideas session's remarks on
+  the learning loop of D-193): for the loop after a1.0.0, (1) his decision of 2026-11-15/16 stands: the retro runs on
+  a clean Pi without Limen's hooks and role prompts, through a root tool in `seat/` as the same-task runner does,
+  while Limen gives the data, takes the decisions and checks them; (2) how Limen is developed after a1.0.0 (tickets,
+  gate, tag, deployment) is settled on its own, before the loop, as the first decision after a1.0.0. Neither changes
+  the rebuild's plan. Check: none (a statement of scope).
 
 ### Gate 2 §2, copied
 
@@ -2639,7 +2668,7 @@ questions; their number cannot be known in advance.
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
-| 7 | a0.7.0 | 9: 3 / 4 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
+| 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 4 / 1 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
@@ -2728,7 +2757,8 @@ board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Ti
 G3 and G4 complete: bounded review rounds with escalation, reports filed by Limen, the task and the label built by
 code, and land only on code-checked conditions. Then owner decisions with a checked quote, the footer and `limen
 status` from one renderer, the ticket that records an answered question in `docs/`, the migration of `needs-adam`, and
-owner touchpoints in `limen stats`. Tickets R-067 and R-069–R-076.
+owner touchpoints in `limen stats`, and the recurring patterns of the records as signals (D-193). Tickets R-067,
+R-069–R-076 and R-138.
 
 ### Stage 8 — Optional modules (a0.8.0)
 
@@ -2856,7 +2886,7 @@ Columns:
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | done |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | done |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | done |
-| R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
+| R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | done |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
 | R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | ready (D-182, D-184) |
@@ -2896,6 +2926,7 @@ Columns:
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05 | R-065, R-068 | S | delegated | night | — | — | — | planned |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | — | planned |
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05 | R-024, R-068 | S | delegated | night | — | — | — | planned |
+| R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
@@ -9580,3 +9611,30 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-65", 
   For gate 5.5 also: R-052 `outcome.md` → Open points 1 (an ignored `handoffPercent` falls back to 30 with no notice in
   the coordinator's session), 2 (nothing prunes `.limen/handoffs/`), 5 and 6, and `## Unmeasured` (the end-to-end
   handoff on Pi under the bridge, seat step 5.13).
+- R-052 committed (`309642b`) and pushed. Adrian then logged in to his second account at this safe point (no subagent,
+  no gate running, the tree clean and pushed); the session went on.
+- R-053 `active` at `309642b` (protocol step 1; step 2): its cited files changed since `59e6b2c`, moving places without
+  changing what the facts say (R-132 cut `steer --running`); R-131's function is `registeredCoordinator`, whose
+  NOT_COORDINATOR already names the start command. Checked against the tree: the numbering would reuse a rejected
+  entry's number, so it counts `steer/rejected/` too; an invalid entry would stop the sweep, so a rejected one is moved
+  and the sweep goes on; three tests run `limen steer` outside a registered coordinator. AC-6 finds 1 line at `HEAD`,
+  which the ticket removes. Its `ticket.md` → Decisions 3–6, settled by the session under D-183 and D-186.
+- Adrian asked about the schedule (the session's estimate: stage 5's last seven tickets about 14 h of work, gate 5.5
+  around noon of 2026-12-03 if a night runs; stages 6–9 about 65 h, a1.0.0 around 2026-12-07 to 12-09) and said no
+  night is announced yet. On his questions about learning from runs: D-194 (no statistics tool of the rebuild's own
+  process) and D-193 (R-138 in stage 7; the full loop is a written idea for after a1.0.0, which he took to his ideas
+  session).
+- R-053 `done` (delegated): implementer `DONE`; `compare --git` exit 0 after each of two runs; gate 2286/2286 (453.0
+  s), `fails-before` exit 0 (11 of 133 tests in 6 files). Review round 1 `PASS` with four notes → F1–F3 (Decision 7:
+  an unreadable inbox entry is rejected instead of holding the sweep, two comments wrapped, the rejection tests assert
+  the delivered entry, not its prefix), one no change (a missing record at session start); gate 2287/2287 (461.3 s),
+  `fails-before` exit 0 (12 of 134 tests). Round 2 `PASS` with two notes, no change (a failed move to
+  `steer/rejected/` under deliberate interference ends the sweep silently: `outcome.md` → Open point 5, for R-082's
+  notes). Meanwhile, after the R-053 review round 1, D-193 was corrected (the `T-NN` signal has no key) and Adrian
+  decided D-195 (the loop's retro on a clean Pi; Limen's process after a1.0.0 first); his ideas session's second round
+  waits on his answer whether same-task stays for `route` and `prompt` changes only (no change to this plan).
+- Next by day: R-058, R-133, R-134, R-135 by protocol step 1; then R-122 (after R-134) and R-137 (after R-133). R-058's
+  step-2 facts were gathered read-only at `309642b` (the cited files moved places; `src/integrations/secret-scan.ts`,
+  `test/integrations/secret-scan.test.ts` and `src/commands/github-read.ts` are free basenames). For gate 5.5 also:
+  R-053 `outcome.md` → Open points 1, 3, 5 and `## Unmeasured` (whether the model treats the two prefixes apart; seat
+  step 5.14).

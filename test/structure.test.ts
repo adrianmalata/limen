@@ -161,8 +161,8 @@ test("T-01: the catch-all sites in src/ and hook/ stay at most their baseline co
 // measured at R-092, which typed the refusals on the paths of the nine change commands it moved onto the runner of
 // src/operation.ts and git's failures; a change may only lower it. R-102 removed the four of `limen rule`, and R-103
 // typed the eleven of `limen land` and the six on the paths of `limen open` and `limen diff`; R-132 removed the one of
-// `limen watch`.
-const UNTYPED_THROWS = 106 - 4 - 17 - 1;
+// `limen watch`, and R-053 the group member's of `limen steer`.
+const UNTYPED_THROWS = 106 - 4 - 17 - 1 - 1;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most their baseline count, less the typed ones", async () => {
 	const [all] = await occurrences(["src", "hook"], "throw new Error(", "src/outcome.ts");
 	assert.ok(all <= UNTYPED_THROWS, `${all} sites of throw new Error(, at most ${UNTYPED_THROWS}`);

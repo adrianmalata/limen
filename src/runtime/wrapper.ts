@@ -346,13 +346,14 @@ export async function runInternalJob(): Promise<void> {
 	}, stallTickMs());
 	const timeout = setTimeout(() => exhaust({ kind: "timeout", detail: `timeout after ${timeoutMs}ms` }), timeoutMs);
 	// A model cannot see the clock; one steer at 80% lets it leave a commit, a verdict or a report before the timeout.
+	// It is Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028).
 	const steerAt = Math.round(timeoutMs * 0.8);
 	const deadlineSteer = setTimeout(() => {
 		if (exhausted) {
 			return;
 		}
 		const minutes = Math.max(1, Math.round((timeoutMs - steerAt) / 60_000));
-		void enqueueSteer(jobDir, deadlineSteerText(record?.role ?? null, minutes)).catch(failLog);
+		void enqueueSteer(jobDir, "limen-deadline", deadlineSteerText(record?.role ?? null, minutes)).catch(failLog);
 	}, steerAt);
 	const result = await outcome;
 	engineEnded = true;

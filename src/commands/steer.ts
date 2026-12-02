@@ -3,7 +3,7 @@ import { steerJobs } from "../job/steer-delivery.ts";
 import type { CommandText } from "../outcome.ts";
 import type { Parsed } from "../parser.ts";
 
-/** `limen steer`: sends a correction to one running job. */
+/** `limen steer`: the registered coordinator sends a correction to one running job. */
 export async function steerCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
 	await steerJobs(jobArgument(values), values.get("text") ?? "", cwd, out);
 }

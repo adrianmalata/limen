@@ -26,6 +26,7 @@ import {
 	type Plant,
 	pathWithFailingScope,
 	plant,
+	registerThisProcess,
 	release,
 	repository,
 	routed,
@@ -563,12 +564,14 @@ function held(view: BridgeView | undefined, text: string): number {
 
 /**
  * A worker of `p` on `script`, which starts with `block`, steered while it waits, so its session has two runs: the
- * steer's, while the job's task waits, then the task's, once the test releases it.
+ * steer's, while the job's task waits, then the task's, once the test releases it. Only the registered coordinator
+ * steers (gate 2 §2), so this process registers as it once the job runs, and the steer it starts descends from it.
  */
 async function twoRuns(p: Plant, script: string): Promise<string> {
 	const id = spawnJob(p, script);
 	const dir = jobDir(p, id);
 	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await registerThisProcess(p.root);
 	assert.equal(limen(p, ["steer", id, "steered"]).status, 0);
 	await until(dir, () => engineViews(dir).length === 1);
 	await release(dir);

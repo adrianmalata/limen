@@ -858,3 +858,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-03, the coordinator's cache-read tokens per landed ticket, which a handoff at every further threshold bounds; `## Deployment` 5.13 checks the handoff at a threshold)
 - Commit: R-052
 - Rollback: git revert $(git log --format=%H --grep='^R-052:' adrian-rebuild --) (archives written meanwhile stay readable files; on the seat the old extension can be linked again from the previous tag's checkout)
+
+## 2026-12-02 R-053 Steer entries carry an envelope; only the coordinator steers
+- What: `src/job/steer-inbox.ts` (the envelope `{from, text}`, `steerEnvelope` at the boundary, numbering past `rejected`), `src/job/steer-delivery.ts` (`registeredCoordinator` first, `STEER_REVIEWER`, the group refusal removed), `hook/steering.ts` (the origin's prefix, the job's role from its record, an invalid, unreadable or, in a review job, non-deadline entry moved to `steer/rejected/` with a log line, the sweep going on), `src/runtime/wrapper.ts` (the deadline notice as `limen-deadline`), `src/registry.ts`, `src/commands/steer.ts`; `templates/registers/job.md` and the 15 reference context messages; `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`; `test/hook/steering.test.ts`, `test/s4-steering.test.ts`, `test/cli/spawn.test.ts`, `test/structure.test.ts`, `test/job/steer-delivery.test.ts` and `test/job/steer-inbox.test.ts` (new)
+- Why: A-028, D-179
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-053.gate` → exit 0 (2287/2287); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-053.fails` → exit 0; `node --test test/hook/steering.test.ts test/s4-steering.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-05, the same-task runs, which count steers by origin only from this ticket on; `## Deployment` 5.14 checks the delivery through Pi and the bridge)
+- Commit: R-053
+- Rollback: git revert $(git log --format=%H --grep='^R-053:' adrian-rebuild --) (entries written meanwhile are JSON, which the reverted hook would deliver as text, so revert only with no job running)

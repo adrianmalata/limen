@@ -1,0 +1,92 @@
+// src/job/steer-delivery.ts: only the registered coordinator steers, a review job takes no steer, and a steer goes into
+// the job's inbox as one coordinator envelope.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { steerJobs } from "../../src/job/steer-delivery.ts";
+import { type CommandText, LimenError } from "../../src/outcome.ts";
+import { platform } from "../../src/platform/platform.ts";
+import { withEnvironment } from "../environment.ts";
+import { registerThisProcess, repository, writeRecord } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
+
+const ID = "2026-12-02-steer-1a2b3c4d";
+/** The output of a steer that a test does not read. */
+const QUIET: CommandText = { line: () => undefined, diagnostic: () => undefined };
+
+/**
+ * A Git project in the OS temporary folder with one running job of `role`, whose process is a sleeping child in a
+ * process group of its own, as a job's engine is, and whose steering hook has marked its inbox ready; this process
+ * runs in a login session of the account, no job's scope, and in no group. Both go after the test. Gives the root and
+ * the job's folder.
+ */
+async function runningJob(t: TestContext, role: string): Promise<{ readonly root: string; readonly job: string }> {
+	const root = await mkdtemp(join(tmpdir(), "limen-steer-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await repository(root);
+	withEnvironment(t, {
+		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
+		LIMEN_GROUP_ID: "",
+	});
+	const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1 << 30)"], { detached: true, stdio: "ignore" });
+	t.after(() => child.kill("SIGKILL"));
+	const info = await platform.processInfo(child.pid ?? 0);
+	assert.ok(info.kind === "present", "the job's process is present");
+	const identity = { pid: info.process.pid, born: info.process.born, bootId: platform.bootId() ?? null };
+	const job = join(root, ".limen", "jobs", ID);
+	await writeRecord(job, { state: "running", role, identity, startedAt: new Date().toISOString() });
+	await mkdir(join(job, "steer", "inbox"), { recursive: true });
+	await writeFile(join(job, "steer", "ready"), "1\n");
+	return { root, job };
+}
+
+/** The failure `work` ends with, as its class, code and next; a work that succeeds fails the test. */
+async function failureFrom(work: Promise<unknown>): Promise<readonly [string, string, string | null, string]> {
+	const thrown = await work.then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.ok(thrown instanceof LimenError, `a LimenError, got ${String(thrown)}`);
+	return [thrown.class, thrown.code, thrown.next, thrown.message];
+}
+
+// Gate 2 §2, A-028: any process of the account can run `limen steer`, so a steer is the registered coordinator's only
+// by R-131's function; a group member runs in a job's scope, which the same function refuses.
+test("NOT_COORDINATOR: a steer from a process that is no registered coordinator exits 1 before it writes, and leaves the snapshot identical", async (t) => {
+	const { root } = await runningJob(t, "worker");
+	const before = snapshot(root);
+	const [kind, code, next, message] = await failureFrom(steerJobs({ word: ID }, "fix the test first", root, QUIET));
+	assert.deepEqual(
+		[kind, code, next, message.includes("no live registered coordinator"), snapshot(root)],
+		["refused", "NOT_COORDINATOR", null, true, before],
+	);
+});
+
+// A-028: a different focus for a reviewer is a new review with another brief, so the refusal names that way.
+test("STEER_REVIEWER: the registered coordinator's steer of a running review job exits 1, names a new review with another brief, and leaves the snapshot identical", async (t) => {
+	const { root } = await runningJob(t, "reviewer");
+	await registerThisProcess(root);
+	const before = snapshot(root);
+	const [kind, code, next, message] = await failureFrom(steerJobs({ word: ID }, "also check the docs", root, QUIET));
+	assert.deepEqual(
+		[kind, code, next, message.includes("a new review with another brief"), snapshot(root)],
+		["refused", "STEER_REVIEWER", null, true, before],
+	);
+});
+
+// A-028: the hook delivers only an entry with a valid envelope, so `limen steer` writes one with its origin.
+test("the registered coordinator's steer of a running worker writes one coordinator envelope into its inbox and names it", async (t) => {
+	const { root, job } = await runningJob(t, "worker");
+	await registerThisProcess(root);
+	const lines: string[] = [];
+	const out: CommandText = { line: (text) => lines.push(text), diagnostic: () => undefined };
+	await steerJobs({ word: ID }, "  fix the test first\n", root, out);
+	const inbox = join(job, "steer", "inbox");
+	assert.deepEqual(
+		[await readdir(inbox), await readFile(join(inbox, "0001"), "utf8"), lines],
+		[["0001"], '{"from":"coordinator","text":"fix the test first"}\n', [`steered ${ID} · 0001`]],
+	);
+});

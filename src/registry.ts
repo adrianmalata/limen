@@ -401,8 +401,10 @@ const JOBS: readonly Entry[] = [
 			{ removed: "running" },
 		],
 		ids: [],
-		// A group member is refused before its job is resolved, so no team or group context of a member reaches it.
-		refuses: refusals(JOB_WORD, ["NOT_A_PROJECT"]),
+		// Only the registered coordinator steers, asked before the job is resolved: a group member runs in a job's scope, so
+		// it gets NOT_COORDINATOR, or GROUP_CONTEXT from its project's root when its context is incomplete, and no team
+		// context reaches the resolution. A review job takes no steer (A-028).
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, JOB_WORD, ["STEER_REVIEWER"]),
 		example: 'limen steer a1b2c3d4 "Leave docs/ alone; fix src/main.ts first"',
 		handler: steerCommand,
 	},

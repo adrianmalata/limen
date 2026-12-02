@@ -2,7 +2,8 @@
 dostarcza go z prefiksem pochodzenia, a plik bez poprawnej koperty trafia tylko do logu joba; `limen steer` wolno
 wywołać tylko zarejestrowanemu koordynatorowi (funkcja R-131) i odmawia celu, który jest jobem recenzji, a hook
 recenzenta dostarcza tylko powiadomienie o terminie. Napisany 1.12 w dzień (`limen-rebuild-60`) z A-028 i kodu przy
-`59e6b2c`; odczytania sesji w `## Decisions`. Stan: `ready` (D-179), za R-131. -->
+`59e6b2c`; odczytania sesji w `## Decisions`. Stan: `active` od 2.12 (`limen-rebuild-66`), fakty sprawdzone przy
+`309642b`: numeracja liczy też odrzucone, odrzucony wpis nie zatrzymuje doręczania (Decisions 3–6). -->
 # R-053 Steer entries carry an envelope; only the coordinator steers
 
 ## Problem
@@ -91,3 +92,33 @@ taste):
 1. The two prefixes take A-028's own words, "a coordinator steer is a correction; a Limen notice is information", so
    the origin reads the same in the prompt and in the decision.
 2. A rejected entry is moved, not deleted, so the job log's line points at a file that still shows what was refused.
+
+Settled at protocol step 2 (2026-12-02, by day, `limen-rebuild-66`, by the session under D-183 and D-186):
+3. The facts at `309642b`: the cited files changed since `59e6b2c`, moving places without changing what the facts
+   say: `steerJobs` is at `src/job/steer-delivery.ts:17-27`, its group refusal at `:18-20`; `limen steer` takes one
+   job only, since R-132 cut `--running` (`src/commands/steer.ts:6-9`, `{ removed: "running" }` in its registry
+   entry); `deadlineSteerText` is at `src/runtime/wrapper.ts:77-80`, its enqueue at `:355`; the hook's `deliver` at
+   `hook/steering.ts:111-144`, its send at `:134`. R-131's function is `registeredCoordinator(root)`
+   (`src/runtime/coordinator-registration.ts:168-190`): its NOT_COORDINATOR (exit 1) already names the start command
+   (`COORDINATOR_START`, `:46`) and refuses a process in a job's scope, and the registry declares it through
+   `COORDINATOR_ONLY` (`src/registry.ts:144`). `LIMEN_ROLE` is removed (`src/config.ts:223`), so the hook reads its
+   job's role from the job's record. AC-6 finds one line at `HEAD` (`src/job/steer-delivery.ts:19`), which Change 4
+   removes.
+4. The numbering: `enqueueSteer` numbers past `inbox`, `claims` and `delivered` (`src/job/steer-inbox.ts:23-31`), so
+   with `steer/rejected/` a rejected entry of the highest number would see its number reused, and the next rejection
+   of that number would find the file there; the numbering counts `rejected` too.
+5. A rejected entry does not stop delivery: today `deliver` returns false on an empty text, and the sweep stops at the
+   first false (`hook/steering.ts:121-124`, `:51-54`), so one invalid entry would hold every later one; a rejected
+   entry is moved to `steer/rejected/` and the sweep goes on to the next entry.
+6. Tests outside Change 6 that run `limen steer` from a process that is no registered coordinator
+   (`test/cli/spawn.test.ts:572`, `test/s4-steering.test.ts:136` and `:146`) register the test's process as the
+   coordinator, as `test/hook/wake.test.ts:343-356` does, or assert the refusal; `test/job/finalize.test.ts:72-74`
+   writes plain entries, which finalize counts by name only, so it stays. No record field is added (a reverted reader
+   would refuse an unknown field).
+
+Review round 1 (2026-12-02, `review.md` → Round 1; settled by the session under D-183 and D-186):
+7. Fix: F1, an inbox entry that is a regular file but cannot be read is rejected like an invalid envelope (moved to
+   `steer/rejected/`, one log line with the read's error), so it never holds the entries after it (Decision 5), with a
+   test that fails before; F2, the two new comment lines wider than 120 columns are wrapped; F3, the two rejection
+   tests assert that the next entry was delivered, not its exact prefixed text, which the prefix test owns (T-29 (3)).
+   No change: a missing record at the session's start (note 4), since a job's record exists before its session.

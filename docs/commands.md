@@ -220,6 +220,8 @@ limen steer <id|token> "correction"
 limen stop <id|token> [reason]
 ```
 
+Only the project's registered coordinator steers: `limen steer` from any other process, a job's included, exits 1 with `NOT_COORDINATOR`, before it reads the job. A steer goes into the job's inbox as one JSON envelope, `{"from": "coordinator", "text": "…"}`, and the job reads it between tool calls as `Coordinator correction: <text>` ([Steer, stop, and resume](jobs.md#steer-stop-and-resume)). A review job takes no steer: `limen steer` exits 1 with `STEER_REVIEWER`; for another focus, start a new review with another brief.
+
 Every job of a project wakes the project's registered coordinator when it ends, whichever session or shell spawned it ([Wakes](jobs.md#wakes)). `limen watch`, `limen unwatch` and `limen steer --running` went with the per-session subscriptions: each exits 2 and says so.
 
 ### Land and clean up

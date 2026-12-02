@@ -1,13 +1,16 @@
-// S4 · Steering and context injection. A running worker gets each steer once, in order, and an ended one refuses a
-// late steer; the model gets the project's guidance once, in the session's context message and never in the system
-// prompt, also after a second `limen init` over old hook copies, and the package's register, never the project's;
-// `limen continue` resumes the old session with the parent's extensions or a replacement.
+// S4 · Steering and context injection. A running worker gets each coordinator steer once, in order, with its origin
+// first, never an inbox entry without a valid envelope, and an ended one refuses a late steer; the model gets the
+// project's guidance once, in the session's context message and never in the system prompt, also after a second
+// `limen init` over old hook copies, and the package's register, never the project's; `limen continue` resumes the old
+// session with the parent's extensions or a replacement.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { after, before, test } from "node:test";
+import { after, before, type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { registrationFile } from "../src/runtime/coordinator-registration.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import {
 	engineEvents,
@@ -19,11 +22,13 @@ import {
 	limen,
 	type Plant,
 	plant,
+	registerThisProcess,
 	release,
 	spawnJob,
 	startedJob,
 	until,
 	waitJob,
+	within,
 } from "./plant.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
@@ -128,10 +133,22 @@ test("A-086: the system prompt a coordinator's hooks return holds none of the gu
 	);
 });
 
-test("a running worker gets each steer once and in order; an ended one refuses a late steer and writes nothing", async () => {
+/**
+ * Registers this process as the project's coordinator for the test `t`, so the `limen steer` it runs, a child of this
+ * process, is the registered coordinator's (gate 2 §2); the registration goes after the test, so the later tests' jobs
+ * are created as before.
+ */
+async function asCoordinator(t: TestContext): Promise<void> {
+	await registerThisProcess(p.root);
+	t.after(() => rm(registrationFile(p.root), { force: true }));
+}
+
+// A-028: the hook names a steer's origin first, so the worker reads the coordinator's text as its correction.
+test("a running worker gets each coordinator steer once, in order, as a coordinator correction; an ended one refuses a late steer and writes nothing", async (t) => {
 	parent = spawnJob(p, "block", [...FLAGS, "--extension", first, "--priority", "3"]);
 	const dir = jobDir(p, parent);
 	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await asCoordinator(t);
 	for (const [index, text] of ["one", "two"].entries()) {
 		assert.equal(limen(p, ["steer", parent, text]).status, 0);
 		// The hook has taken the file: a delivery (right or wrong) arrived, or the inbox emptied without one.
@@ -139,13 +156,44 @@ test("a running worker gets each steer once and in order; an ended one refuses a
 	}
 	await release(dir);
 	assert.equal(waitJob(p, parent), "done");
-	// The engine has exited, so every delivery it will ever get is recorded; each is its inbox text alone, since the
-	// appendix that asked to log a change in the task note is cut (A-044).
-	assert.deepEqual(steers(dir), ["one", "two"]);
+	// The engine has exited, so every delivery it will ever get is recorded; each is its inbox text after its origin,
+	// since the appendix that asked to log a change in the task note is cut (A-044).
+	assert.deepEqual(steers(dir), ["Coordinator correction: one", "Coordinator correction: two"]);
 	const before = readdirSync(join(dir, "steer"), { recursive: true }).sort();
 	const late = limen(p, ["steer", parent, "late"]);
 	assert.equal(late.status, 1);
 	assert.deepEqual(readdirSync(join(dir, "steer"), { recursive: true }).sort(), before);
+});
+
+// A-028, R-053 → Migration: an entry another process wrote by hand, or plain text an older run left, never reaches the
+// model; it is kept in steer/rejected with a line in the job's log, and the steers after it still arrive. The steer
+// test above owns the delivered text (T-29 (3)).
+test("an inbox entry without a valid envelope never reaches a running worker's model: it moves to steer/rejected with a log line, and the next steer arrives", async (t) => {
+	const id = spawnJob(p, "block");
+	const dir = jobDir(p, id);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await asCoordinator(t);
+	// Written beside the inbox and moved in whole, so the hook never reads it half-written.
+	writeFileSync(join(dir, "steer", "plain"), "check the logs\n");
+	renameSync(join(dir, "steer", "plain"), join(dir, "steer", "inbox", "0001"));
+	// Bounded, so a hook that delivers the entry instead fails the test rather than holding it open.
+	const moved = await within(dir, () => existsSync(join(dir, "steer", "rejected", "0001")), 10_000);
+	assert.equal(moved, true, "the entry is in steer/rejected");
+	assert.equal(limen(p, ["steer", id, "after"]).status, 0);
+	await until(dir, () => steers(dir).length > 0 || readdirSync(join(dir, "steer/inbox")).length === 0);
+	await release(dir);
+	assert.equal(waitJob(p, id), "done");
+	const line = 'steer rejected: steer/inbox/0001: expected JSON, got "check the logs"; moved to steer/rejected/0001';
+	// One steer reached the engine, and the hook delivered entry 0002, the one `limen steer` wrote.
+	assert.deepEqual(
+		{
+			steers: steers(dir).length,
+			delivered: readdirSync(join(dir, "steer", "delivered")),
+			rejected: readFileSync(join(dir, "steer", "rejected", "0001"), "utf8"),
+			logged: jobFile(p, id, "log").includes(`] ${line}\n`),
+		},
+		{ steers: 1, delivered: ["0002"], rejected: "check the logs\n", logged: true },
+	);
 });
 
 // D-134 (3): the board pointer went with the cut of the job's board line; every job role's text forbids board edits.
