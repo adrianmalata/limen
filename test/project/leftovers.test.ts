@@ -263,6 +263,39 @@ test("listLeftovers names the subscriber folder of each job folder as a leftover
 	);
 });
 
+/** A handoff archive, which `limen handoff show` reads and no leftover entry names. */
+const HANDOFF_ARCHIVE = ".limen/handoffs/2026-11-30T10-00-00-000Z.md";
+
+/** The seat handoff extension's note and trigger file, and an archive beside them, in a new project; its root. */
+function handoffProject(): string {
+	const root = project();
+	write(root, ".limen/coordinator-handoff.md", "Done: F012. Next: F013.\n");
+	write(root, ".limen/coordinator-handoff.request", "");
+	write(root, HANDOFF_ARCHIVE, "an archived note\n");
+	return root;
+}
+
+// A-009, R-052: the coordinator hands off through its tool, so the seat extension's note and trigger file are read by
+// nothing, and the archives beside them stay for `limen handoff show`.
+test("listLeftovers names the handoff extension's note and trigger file, and no handoff archive", () => {
+	const feature = "the seat's handoff extension (R-052)";
+	assert.deepEqual(listLeftovers(handoffProject()), [
+		{ path: ".limen/coordinator-handoff.md", feature },
+		{ path: ".limen/coordinator-handoff.request", feature },
+	]);
+});
+
+test("dropLeftovers removes the handoff extension's note and trigger file and keeps the handoff archives", () => {
+	const root = handoffProject();
+	dropLeftovers(root);
+	assert.deepEqual(
+		[".limen/coordinator-handoff.md", ".limen/coordinator-handoff.request", HANDOFF_ARCHIVE].map((path) =>
+			existsSync(join(root, path)),
+		),
+		[false, false, true],
+	);
+});
+
 test("dropLeftovers removes .pi/extensions/limen.ts and keeps the project's other files under .pi/", () => {
 	const root = project();
 	const kept = [".pi/extensions/own.ts", ".pi/settings.json"];

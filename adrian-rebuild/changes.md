@@ -850,3 +850,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-03, A-078's coordinator cache-read tokens per landed ticket; `## Deployment` 5.12 shows the wake as a custom entry)
 - Commit: R-051
 - Rollback: git revert $(git log --format=%H --grep='^R-051:' adrian-rebuild --) (nothing on disk changes format)
+
+## 2026-12-02 R-052 The handoff note goes through a registered tool
+- What: `hook/handoff.ts` (new: the coordinator's `handoff` tool, the reminder at `handoffPercent` and every further 10 points, the command `limen-handoff` that opens the new session with a `limen-handoff` custom pointer), `src/project/handoff-archive.ts` (new: the archive's name form, folder rule, write, read and SHA-256), `src/commands/handoff-show.ts` (new: `limen handoff show`), `src/runtime/pi-api.ts` (the command context, `newSession`, the replaced context, `getCommands`, `runOwnCommand`, the one `sendUserMessage`), `src/runtime/hook-set.ts`, `src/runtime/roles.ts` (`handoff` among the coordinator's tools), `src/project/limits.ts` (`handoffPercent`), `src/project/leftovers.ts`, `src/registry.ts`; `docs/seat/coordinator-handoff.ts` removed, `biome.jsonc`; `docs/commands.md`, `docs/jobs.md`, `docs/seat/README.md`, `docs/setup.md`; 13 files of `test/` and `test/fake-engine.mjs`
+- Why: A-009, A-034, A-047, T-16, D-180
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-052.gate` → exit 0 (2275/2275); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-052.fails` → exit 0; `node --test test/hook/handoff.test.ts test/cli/handoff-show.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-03, the coordinator's cache-read tokens per landed ticket, which a handoff at every further threshold bounds; `## Deployment` 5.13 checks the handoff at a threshold)
+- Commit: R-052
+- Rollback: git revert $(git log --format=%H --grep='^R-052:' adrian-rebuild --) (archives written meanwhile stay readable files; on the seat the old extension can be linked again from the previous tag's checkout)

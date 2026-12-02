@@ -139,7 +139,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent or modules, got "2h"',
 			],
 		},
 	);
@@ -149,6 +149,26 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 		assert.deepEqual(
 			plantLimits(root).ignored.map(({ message }) => message),
 			[`.agents/limen/limits.json: toolCalls: expected an integer of at least 1, got ${value}`],
+		);
+	}
+});
+
+// R-052 Change 2, A-034: the coordinator's handoff limit is a field of the file, read as toolCalls is, so a file
+// written before it keeps its other limits and the caller's 30.
+test("handoffPercent reads as an integer from 1 to 99, a value outside it is ignored with its reason, and none keeps the caller's limit", async (t) => {
+	const [set, older] = await Promise.all([
+		project(t, '{ "handoffPercent": 45 }\n'),
+		project(t, '{ "prepare": "20m", "toolStall": "15m" }\n'),
+	]);
+	assert.deepEqual(
+		[limitCount("handoffPercent", 30, set), limitCount("handoffPercent", 30, older), plantLimits(older).ignored],
+		[45, 30, []],
+	);
+	for (const value of ["0", "100", "2.5", '"40"']) {
+		await writeFile(join(set, PLANT_LIMITS), `{ "handoffPercent": ${value} }\n`);
+		assert.deepEqual(
+			[limitCount("handoffPercent", 30, set), plantLimits(set).ignored.map(({ message }) => message)],
+			[30, [`.agents/limen/limits.json: handoffPercent: expected an integer from 1 to 99, got ${value}`]],
 		);
 	}
 });

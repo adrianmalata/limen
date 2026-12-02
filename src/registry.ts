@@ -27,6 +27,7 @@ import {
 	groupStopCommand,
 } from "./commands/group.ts";
 import { groupWaitCommand } from "./commands/group-wait.ts";
+import { handoffShowCommand } from "./commands/handoff-show.ts";
 import { initCommand, workspaceInitCommand } from "./commands/init.ts";
 import { keeperCommand } from "./commands/keeper.ts";
 import { landCommand } from "./commands/land.ts";
@@ -52,6 +53,7 @@ export type CommandObject =
 	| "owner"
 	| "project"
 	| "ticket"
+	| "handoff"
 	| "seat"
 	| "github"
 	| "group"
@@ -99,6 +101,7 @@ export const GROUPS: readonly Group[] = [
 	},
 	{ object: "project", header: "This project" },
 	{ object: "ticket", header: "Tickets: files under spec/features/" },
+	{ object: "handoff", header: "Handoff: the notes a coordinator session leaves for the next one" },
 	{ object: "seat", header: "Seat: all projects on this machine" },
 	{ object: "github", module: true, summary: "answer @limen mentions on GitHub pull requests" },
 	{ object: "group", module: true, summary: "several agents on one ticket" },
@@ -691,6 +694,31 @@ const TICKETS: readonly Entry[] = [
 	},
 ];
 
+const HANDOFF: readonly Entry[] = [
+	{
+		name: "handoff show",
+		object: "handoff",
+		// A read: it hashes and prints an archive the coordinator's handoff tool wrote, and writes nothing (T-04).
+		kind: "read",
+		visibility: "public",
+		summary: "a previous coordinator session's handoff note; the newest without a name",
+		schema: [
+			{
+				positional: "name",
+				type: "word",
+				optional: true,
+				about: "the archive's file name in .limen/handoffs/, its UTC time; default the newest",
+			},
+			{ flag: "sha256", value: "hex", about: "refuse an archive whose SHA-256 is another, as the pointer gives it" },
+		],
+		ids: [],
+		refuses: refusals(IN_PROJECT, ["BAD_HANDOFF_NAME", "HANDOFF_CHANGED", "NO_HANDOFF"]),
+		example:
+			"limen handoff show 2026-12-02T09-30-00-000Z.md --sha256 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+		handler: handoffShowCommand,
+	},
+];
+
 const SEAT: readonly Entry[] = [
 	{
 		name: "seat queue",
@@ -1084,6 +1112,7 @@ export const REGISTRY: readonly Entry[] = [
 	...JOBS,
 	...PROJECT,
 	...TICKETS,
+	...HANDOFF,
 	...SEAT,
 	...GITHUB,
 	...GROUP,

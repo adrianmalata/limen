@@ -38,7 +38,7 @@ import { jobDir, jobRecord, limen, type Plant, plant, spawnJob, waitJob, writeRe
 import { snapshot } from "./snapshot.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const OBJECTS = ["job", "owner", "project", "ticket", "seat", "github", "group", "picture", "workspace"];
+const OBJECTS = ["job", "owner", "project", "ticket", "handoff", "seat", "github", "group", "picture", "workspace"];
 const TYPES = ["job", "ticket", "text", "path", "branch", "word"];
 // D-039, D-042 and D-096 (1): the commands a subsequent ticket moves or cuts, each with that ticket.
 const MOVED = {
@@ -773,8 +773,9 @@ const DEAD_JOB = "2026-11-24-dead-wrapper-5e6f7a8b";
 
 /**
  * A test project with every module on, so each module's read command runs as it does in a project that uses it, with
- * one job that ran, committed and finished, with its transcript, and one running job whose wrapper is dead, which a
- * reap would end, with the start-queue entry it left, on an account with no sudo; removed after the test.
+ * one job that ran, committed and finished, with its transcript, one running job whose wrapper is dead, which a reap
+ * would end, with the start-queue entry it left, and one archived handoff note, on an account with no sudo; removed
+ * after the test.
  */
 async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
 	const p = await plant({ modules: MODULES });
@@ -821,6 +822,9 @@ async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
 	const message = { role: "assistant", content: [], provider: "p", model: "m", usage };
 	const turn = { type: "message", id: "a", parentId: null, timestamp: startedAt, message };
 	await writeFile(join(sessions, "2026-11-24T00-00-00-000Z_0b1c.jsonl"), `${JSON.stringify(turn)}\n`);
+	// One archived handoff note, which `handoff show` hashes and prints, its newest (R-052).
+	await mkdir(join(p.root, ".limen", "handoffs"), { recursive: true });
+	await writeFile(join(p.root, ".limen", "handoffs", "2026-11-24T00-00-00-000Z.md"), "Next: land F012.\n");
 	const jobs = {
 		token: tokenOf(id) ?? id,
 		branch: record.branch,

@@ -27,8 +27,8 @@ const REPO_CONFIG = fileURLToPath(new URL("../../tsconfig.json", import.meta.url
 const TYPE_ROOTS = fileURLToPath(new URL("../../node_modules/@types", import.meta.url));
 
 /** The contract file. Its diagnostics name the line, so each check is one statement. */
-const CONTRACT = `import type { ExtensionAPI, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import type { PiApi, PiBranchEntry, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiSessionBranch, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
+const CONTRACT = `import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
+import type { PiApi, PiBranchEntry, PiCommandContext, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiNewSession, PiNewSessionResult, PiReplacedContext, PiSessionBranch, PiSessionFile, PiSlashCommand, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
 
 declare const unrelated: unique symbol;
 /** True when T checks nothing: any (also a type whose package did not resolve) or never. */
@@ -85,6 +85,18 @@ type CurrentModel = Exclude<Field<ExtensionContext, "model">, undefined>;
 type Usage = Exclude<ReturnType<Field<ExtensionContext, "getContextUsage">>, undefined>;
 type Manager = Field<ExtensionContext, "sessionManager">;
 type BranchEntry = Element<ReturnType<Field<Manager, "getBranch">>>;
+/**
+ * What the handoff's command reads (R-052): a command's context, the options and the result of its new session, the
+ * new session's context that \`withSession\` gets, which Pi's index does not export, and a slash command of the list.
+ */
+declare const commandContext: ExtensionCommandContext;
+type NewSessionOptions = NonNullable<Args<Field<ExtensionCommandContext, "newSession">>[0]>;
+type NewSessionResult = Awaited<ReturnType<Field<ExtensionCommandContext, "newSession">>>;
+type Replaced = Args<NonNullable<Field<NewSessionOptions, "withSession">>>[0];
+type SlashCommand = Element<ReturnType<Field<ExtensionAPI, "getCommands">>>;
+declare const newSessionResult: NewSessionResult;
+declare const replaced: Replaced;
+declare const slashCommand: SlashCommand;
 
 // Each type the contract compares checks something: Pi's API and context, each event the adapter reads, each field
 // of them that the adapter declares, the fields of a message and of its parts (D-146 (1): the bridge view reads a tool
@@ -116,6 +128,14 @@ export const currentModelFields: None<Unchecked<PiCurrentModel, CurrentModel, "E
 export const usageFields: None<Unchecked<PiContextUsage, Usage, "ContextUsage.">> = "none";
 export const branchFields: None<Unchecked<PiSessionBranch, Manager, "sessionManager.">> = "none";
 export const branchEntryFields: None<Unchecked<PiBranchEntry, BranchEntry, "getBranch().">> = "none";
+// What the handoff's command reads (R-052): the session's file, the command context's wait and new session, the new
+// session's options, result and context, and a slash command's name and source.
+export const sessionFileFields: None<Unchecked<PiSessionFile, Manager, "sessionManager.">> = "none";
+export const commandContextFields: None<Unchecked<PiCommandContext, ExtensionCommandContext, "ExtensionCommandContext.">> = "none";
+export const newSessionFields: None<Unchecked<PiNewSession, NewSessionOptions, "newSession.">> = "none";
+export const newSessionResultFields: None<Unchecked<PiNewSessionResult, NewSessionResult, "newSession().">> = "none";
+export const replacedFields: None<Unchecked<PiReplacedContext, Replaced, "ReplacedSessionContext.">> = "none";
+export const slashCommandFields: None<Unchecked<PiSlashCommand, SlashCommand, "SlashCommandInfo.">> = "none";
 
 // Pi's own values fit the adapter's declarations, and the result a hook returns fits Pi's.
 export const apiFits: PiApi = api;
@@ -127,6 +147,11 @@ export const tuiFits: PiTui = footerArgs[0];
 export const themeFits: PiTheme = footerArgs[1];
 export const footerDataFits: PiFooterData = footerArgs[2];
 export const branchFits: PiSessionBranch = context.sessionManager;
+export const sessionFileFits: PiSessionFile = context.sessionManager;
+export const commandContextFits: PiCommandContext = commandContext;
+export const newSessionResultFits: PiNewSessionResult = newSessionResult;
+export const replacedFits: PiReplacedContext = replaced;
+export const slashCommandFits: PiSlashCommand = slashCommand;
 `;
 
 /**

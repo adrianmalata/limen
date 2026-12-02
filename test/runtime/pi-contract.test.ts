@@ -140,6 +140,14 @@ export interface ExtensionContext {
 	thinkingLevel?: ThinkingLevel;
 	getContextUsage(): ContextUsage | undefined;
 }
+export interface ExtensionCommandContext extends ExtensionContext {
+	waitForIdle(): Promise<void>;
+	newSession(options?: { parentSession?: string; withSession?: (ctx: ReplacedSessionContext) => Promise<void> }): Promise<{ cancelled: boolean }>;
+}
+interface ReplacedSessionContext extends ExtensionCommandContext {
+	sendMessage(message: Pick<CustomMessage, "customType" | "content" | "display" | "details">, options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" }): Promise<void>;
+}
+export interface SlashCommandInfo { name: string; description?: string; source: "extension" | "prompt" | "skill" }
 export type ExtensionHandler<E, R = undefined> = (event: E, ctx: ExtensionContext) => Promise<R | void> | R | void;
 export interface EventBus {
 	emit(channel: string, data: unknown): void;
@@ -168,10 +176,11 @@ export interface ExtensionAPI {
 	registerCommand(name: string, options: {
 		description?: string;
 		getArgumentCompletions?: (prefix: string) => { value: string; label: string }[] | null;
-		handler: (args: string, ctx: ExtensionContext) => Promise<void>;
+		handler: (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 	}): void;
 	sendMessage(message: Pick<CustomMessage, "customType" | "content" | "display" | "details">, options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" }): void;
-	sendUserMessage(content: string | (TextContent | ImageContent)[], options?: { deliverAs?: "steer" | "followUp" }): void;
+	sendUserMessage(content: string | (TextContent | ImageContent)[], options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean }): void;
+	getCommands(): SlashCommandInfo[];
 	events: EventBus;
 }
 `;
@@ -471,6 +480,67 @@ test("the contract fails Pi types whose context lacks getContextUsage, and names
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("ExtensionContext.getContextUsage checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-052, D-180: the handoff's command opens the new session through its context and sends the pointer through the new
+// session's context; the hook's settle runs the command only when Pi lists it.
+test("the contract fails Pi types whose command context lacks newSession, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace(/\tnewSession\(.*\n/, "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionCommandContext.newSession checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose command context lacks waitForIdle, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("\twaitForIdle(): Promise<void>;\n", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionCommandContext.waitForIdle checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose new session's context lacks sendMessage, and names it", async (t) => {
+	const types = await fixture(t, {
+		change: (text) =>
+			text.replace(/(interface ReplacedSessionContext extends ExtensionCommandContext \{\n)\tsendMessage\(.*\n/, "$1"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ReplacedSessionContext.sendMessage checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose API lacks getCommands, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("\tgetCommands(): SlashCommandInfo[];\n", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionAPI.getCommands checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose slash command lacks its source, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace('; source: "extension" | "prompt" | "skill" }', " }"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("SlashCommandInfo.source checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose session manager lacks getSessionFile, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace("; getSessionFile(): string | undefined", "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("sessionManager.getSessionFile checks nothing")),
 		diagnostics.join("\n\n"),
 	);
 });

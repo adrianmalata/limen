@@ -71,6 +71,10 @@ Tickets: files under spec/features/
   limen keeper <ticket> --engine <engine> --provider <provider> --model <model> --thinking <level> …
       a short job fixes the ticket, board and map links after the work
 
+Handoff: the notes a coordinator session leaves for the next one
+  limen handoff show [<name>] [--sha256 <hex>]
+      a previous coordinator session's handoff note; the newest without a name
+
 Seat: all projects on this machine
   limen seat queue                           the start queue and its CPU and memory reading
   limen seat sweep [--install] [--uninstall] [--status]

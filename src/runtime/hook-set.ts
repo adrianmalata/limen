@@ -4,13 +4,21 @@
 // hook that a session may not need gates itself: it asks for its set in its factory and registers nothing outside it,
 // so the start tool's list stays the same whatever the module switches say (R-044 Decision 7). A coordinator gets the
 // group hook, with its lead file and its one-second timer, only with the group module on (G1.10); steering acts only
-// in a job; the owner's Polish status line loads only in a coordinator (A-047). Which hooks load in a session is fixed
-// when its factories run: at its start, at `/reload` and at `/new` (E-11).
+// in a job; the owner's Polish status line and the handoff load only in a coordinator (A-047, R-052). Which hooks load
+// in a session is fixed when its factories run: at its start, at `/reload` and at `/new` (E-11).
 import { transport } from "../config.ts";
 import { moduleOn } from "../project/modules.ts";
 
 /** A hook of the package, by its file `hook/<name>.ts`. */
-export type Hook = "wake" | "communication" | "statusline" | "steering" | "group-peer" | "finish" | "rate-limit";
+export type Hook =
+	| "wake"
+	| "communication"
+	| "statusline"
+	| "handoff"
+	| "steering"
+	| "group-peer"
+	| "finish"
+	| "rate-limit";
 /**
  * A session as its hooks depend on it: the owner-facing coordinator's, with the group module on or off in its project,
  * or a job's, a group's member or not.
@@ -22,7 +30,7 @@ export type HookSession =
 /** The hooks of `session`, in the order Pi loads them. */
 export function hookSet(session: HookSession): readonly Hook[] {
 	if (session.session === "coordinator") {
-		return ["wake", "communication", "statusline", ...(session.group ? (["group-peer"] as const) : [])];
+		return ["wake", "communication", "statusline", "handoff", ...(session.group ? (["group-peer"] as const) : [])];
 	}
 	return ["finish", "steering", "communication", "rate-limit", ...(session.member ? (["group-peer"] as const) : [])];
 }

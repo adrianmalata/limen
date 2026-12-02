@@ -345,7 +345,10 @@ to brak potwierdzenia dostarczenia; alert `no-coordinator` po 15 minutach; dwie 
 R-051 zrobiony w dzień (budzenie to nagłówek z rekordu bez tekstu joba, `limen show <id> --result` z ograniczonym
 odczytem, budzenia jako wiadomości własne Pi `limen-wake`; trzy rundy recenzji, poprawki F1–F8, pytanie F4 rozstrzygnięte
 przez sesję: istnienie pliku `start-notice` jako znacznik, bez nowego pola rekordu); przekazanie do `limen-rebuild-66`
-przy szacowanych 40–50 %. -->
+przy szacowanych 40–50 %.
+`limen-rebuild-66`: R-052 zrobiony w dzień (narzędzie `handoff(note)` hooka koordynatora, archiwum w `.limen/handoffs/`
+bez dowiązań, `limen handoff show` ze sprawdzeniem SHA-256, przypomnienie od `handoffPercent` co 10 punktów, rozszerzenie
+seata usunięte; dwie rundy recenzji, poprawki F1–F2). -->
 
 
 
@@ -2852,7 +2855,7 @@ Columns:
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | done |
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | done |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | done |
-| R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
+| R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | done |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
@@ -9552,3 +9555,28 @@ adrian-rebuild/tools/handover.mjs start 66` and ends its turn. Adrian is at the 
    each sweep, R-082's note) and 6.
 8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-67`.
+
+`limen-rebuild-66` (2026-12-02, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-65", "stopped claude 1581957", exit 0;
+`HEAD` = `origin/adrian-rebuild` = `fa18376`, the tree clean.
+- R-052 `active` at `fa18376` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): of its
+  cited files 12 changed since `1335cc3`, moving places without changing what the facts say, but `hookSet`'s
+  coordinator list, which since R-125 holds `statusline` (`handoff` goes after it); since step 5.4 no coordinator loads
+  the seat's extension (`--no-extensions`), so none has a handoff until this ticket. Checked against the tree: the
+  two test files and a command file named `handoff` would repeat basenames (D-189), so the command is
+  `src/commands/handoff-show.ts` with `test/cli/handoff-show.test.ts`, and the archive is one module
+  `src/project/handoff-archive.ts`; a job can write `.limen/`, so the archive's folder and file are taken only as a
+  folder and a regular file, as the refusal files are. AC-7 finds 5 lines at `HEAD`, each one the ticket removes. Its
+  `ticket.md` → Decisions 6–9, settled by the session under D-183 and D-186.
+- R-052 `done` (delegated): implementer `DONE`; `compare --git` exit 0 after each of two runs; gate 2274/2274 (441.4
+  s), `fails-before` exit 0 (29 of 262 tests in 12 files). Review round 1 `PASS` with three notes → F1–F2 (Decision 10:
+  the cut test checks `.limen/` byte for byte, the leftovers test split into list and drop), one no change (the
+  window between the folder's `lstat` and the write, the refusal files' pattern); gate 2275/2275 (439.4 s),
+  `fails-before` exit 0 (30 of 263 tests). Round 2 `PASS` with two notes, no change (a crash between the exclusive
+  write's link and unlink leaves an archive with two names: `outcome.md` → Open point 6, for `src/atomic-write.ts`).
+  The implementer's deviations accepted (`review.md` → Round 1), among them two slots `pending` and `due`, since Pi runs
+  a command sent during `agent_settled` after the event (E-20).
+- Next by day: R-053, R-058, R-133, R-134, R-135 by protocol step 1; then R-122 (after R-134) and R-137 (after R-133).
+  For gate 5.5 also: R-052 `outcome.md` → Open points 1 (an ignored `handoffPercent` falls back to 30 with no notice in
+  the coordinator's session), 2 (nothing prunes `.limen/handoffs/`), 5 and 6, and `## Unmeasured` (the end-to-end
+  handoff on Pi under the bridge, seat step 5.13).

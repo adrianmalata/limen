@@ -952,6 +952,43 @@ test("T-16: no hook that the coordinator's session loads calls sendUserMessage",
 	assert.deepEqual([hooks.length > 0, calling], [true, []]);
 });
 
+/** Each call of `sendUserMessage` in the code `text`, as `<path>:<line>: <the named function it is in>`. */
+function sendUserMessageCalls(path: string, text: string): string[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const found: string[] = [];
+	const visit = (node: ts.Node): void => {
+		if (ts.isCallExpression(node) && calledName(node) === "sendUserMessage") {
+			const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+			found.push(`${path}:${line}: ${enclosingFunction(node)}`);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+test("the sendUserMessage scan names each call with the function it is in, and skips the name in a type and in a comment", () => {
+	const text = [
+		"type Api = { sendUserMessage(text: string): void };",
+		'// pi.sendUserMessage("/x") in a comment',
+		"export function runs(pi: Api): void {",
+		'\tpi.sendUserMessage("/x");',
+		"}",
+		'const other = (pi: Api) => pi.sendUserMessage("y");',
+	].join("\n");
+	assert.deepEqual(sendUserMessageCalls("src/a.ts", text), ["src/a.ts:4: runs", "src/a.ts:6: other"]);
+});
+
+// T-16, D-180: the scan above has one exception, the adapter's function that runs a hook's own command; it sends
+// `/<name>` only when Pi lists that exact command, which Pi then runs with no prompt, so the session gains no user entry.
+test("T-16: src/runtime/pi-api.ts calls sendUserMessage only once, in runOwnCommand", async () => {
+	const text = await readFile(join(root, PI_ADAPTER), "utf8");
+	assert.deepEqual(
+		sendUserMessageCalls(PI_ADAPTER, text).map((found) => found.split(": ")[1]),
+		["runOwnCommand"],
+	);
+});
+
 /** The scope of Pi's packages, which Limen declares in its adapter and never loads (T-32 (1), D-174). */
 const PI_SCOPE = "@earendil-works/";
 
@@ -979,7 +1016,7 @@ test("the Pi package scan finds a type import, a re-export and an import call of
 });
 
 // T-32 (1), D-174: Limen loads no Pi package; the adapter declares the part of Pi's API it uses, and the status line
-// cuts its lines to the terminal's width itself. docs/seat/ keeps the seat's own extension as it runs there (R-052).
+// cuts its lines to the terminal's width itself. The seat's own handoff extension left docs/seat/ with R-052.
 test("T-32: no file of src/, hook/, seat/ or bin/ imports a package of Pi", async () => {
 	assert.deepEqual(piPackageImports(await knownSources(["src", "hook", "seat", "bin"])), []);
 });

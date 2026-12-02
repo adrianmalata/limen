@@ -182,6 +182,11 @@ export type PiSessionBranch = { getBranch(): readonly PiBranchEntry[] };
 /** The session's model as the status line names it (pi-ai `Model`, `dist/types.d.ts:647-649`). */
 export type PiCurrentModel = { readonly id: string; readonly name: string };
 /**
+ * The session manager as the handoff names the session's file (`core/session-manager.d.ts:254`), none for a session Pi
+ * keeps in memory; apart from `PiSessionManager`, as `PiSessionBranch` is, so the other hooks do not check it.
+ */
+export type PiSessionFile = { getSessionFile(): string | undefined };
+/**
  * How much of the model's window the context uses (`core/extensions/types.d.ts:217-223`): a percent, null while Pi
  * cannot tell, as right after a compaction.
  */
@@ -217,6 +222,37 @@ export type PiContext = {
 	/** How much of the model's window the context uses, which the status line shows; none without a model. */
 	getContextUsage(): PiContextUsage | undefined;
 };
+
+/** Whether a new session opened: a `session_before_switch` handler can cancel it (`core/extensions/types.d.ts:318-325`). */
+export type PiNewSessionResult = { readonly cancelled: boolean };
+/**
+ * What a new session starts with (`core/extensions/types.d.ts:318-325`): the file of the session it continues, and the
+ * work that runs in it once it started, which gets the new session's context unchecked, as a handler gets its own.
+ */
+export type PiNewSession = {
+	readonly parentSession?: string;
+	readonly withSession?: (context: unknown) => Promise<void>;
+};
+/**
+ * The members that only a command's context has (`ExtensionCommandContext`, `core/extensions/types.d.ts:306-345`): a
+ * wait until the session is idle, and a new session, which tears this one down, so that a command reads its own
+ * context no more once one opened (`core/extensions/runner.js:482-491`).
+ */
+export type PiCommandContext = {
+	waitForIdle(): Promise<void>;
+	newSession(options?: PiNewSession): Promise<PiNewSessionResult>;
+};
+/**
+ * The new session's context that `withSession` gets (`ReplacedSessionContext`, `core/extensions/types.d.ts:349-358`),
+ * as a hook sends a custom message into the new session through it.
+ */
+export type PiReplacedContext = { sendMessage(message: PiCustomMessage, options?: PiSendOptions): Promise<void> };
+/**
+ * A slash command of the session as `pi.getCommands()` lists it (`core/slash-commands.d.ts:2-7`): the name Pi runs it
+ * by, which has a suffix when two extensions registered one name (`core/extensions/runner.js:578-589`), and where it
+ * comes from: `extension`, `prompt` or `skill`.
+ */
+export type PiSlashCommand = { readonly name: string; readonly source: string };
 
 /** One completion of a command's argument. */
 export type PiCompletion = { readonly value: string; readonly label: string };
@@ -268,11 +304,18 @@ export interface PiApi {
 	on(event: "agent_end", handler: PiHandler): void;
 	on(event: "agent_settled", handler: PiHandler): void;
 	sendMessage(message: PiCustomMessage, options?: PiSendOptions): void;
-	sendUserMessage(content: string, options?: { readonly deliverAs: "steer" | "followUp" }): void;
+	sendUserMessage(
+		content: string,
+		options?: { readonly deliverAs?: "steer" | "followUp"; readonly expandPromptTemplates?: boolean },
+	): void;
 	registerTool(tool: PiTool): void;
 	registerCommand(name: string, command: PiCommand): void;
+	getCommands(): readonly PiSlashCommand[];
 	readonly events: PiEventBus;
 }
+
+/** The members of Pi's API that `runOwnCommand` calls, so a hook names neither of them itself (T-16's Check). */
+export type PiCommandRunner = Pick<PiApi, "getCommands" | "sendUserMessage">;
 
 /**
  * Where a guarded value comes from: an event, a channel of the event bus, the call of a command or a tool that a hook
@@ -495,6 +538,13 @@ const THEME = shape<PiTheme>({ fg: callable });
 const FOOTER_DATA = shape<PiFooterData>({ getExtensionStatuses: callable });
 const SESSION_BRANCH = shape<PiSessionBranch>({ getBranch: callable });
 const CONTEXT_USAGE = maybe(shape<PiContextUsage>({ percent: numberOrNull }));
+
+/** The checks of what a command that opens a new session reads (R-052). */
+const SESSION_FILE = shape<PiSessionFile>({ getSessionFile: callable });
+const COMMAND_CONTEXT = shape<PiCommandContext>({ waitForIdle: callable, newSession: callable });
+const NEW_SESSION_RESULT = shape<PiNewSessionResult>({ cancelled: flag });
+const REPLACED_CONTEXT = shape<PiReplacedContext>({ sendMessage: callable });
+const SLASH_COMMANDS = listOf(shape<PiSlashCommand>({ name: text, source: text }));
 
 /** A map whose every key and value is a string, as Pi keeps the statuses; a wrong entry is named by its key. */
 const textMap: Check = (value, field) => {
@@ -748,6 +798,106 @@ export function piBranchStart(place: PiPlace, context: Pick<PiContext, "sessionM
 	assertBranchHead(place, branch);
 	const [first] = branch;
 	return first === undefined ? undefined : Date.parse(first.timestamp);
+}
+
+function assertSessionFile(
+	place: PiPlace,
+	manager: PiSessionManager,
+): asserts manager is PiSessionManager & PiSessionFile {
+	refuse(place, SESSION_FILE(manager, "context.sessionManager"));
+}
+
+function assertFileName(place: PiPlace, value: unknown): asserts value is string | undefined {
+	refuse(place, maybe(text)(value, "context.sessionManager.getSessionFile()"));
+}
+
+/**
+ * The file of the session, which `context.sessionManager.getSessionFile()` gives, or undefined for a session Pi keeps
+ * in memory; BAD_DATA names a session manager without `getSessionFile` and a file that is no string.
+ */
+export function piSessionFile(place: PiPlace, context: Pick<PiContext, "sessionManager">): string | undefined {
+	const manager = context.sessionManager;
+	assertSessionFile(place, manager);
+	const file: unknown = manager.getSessionFile();
+	assertFileName(place, file);
+	return file;
+}
+
+function assertCommandContext<T extends object>(place: PiPlace, value: T): asserts value is T & PiCommandContext {
+	refuse(place, COMMAND_CONTEXT(value, "context"));
+}
+
+/**
+ * A command's context itself, when each field of `fields` has its shape and its `waitForIdle` and `newSession` are
+ * functions, as only a command's context has them; otherwise BAD_DATA names the field.
+ */
+export function piCommandContext<const K extends keyof PiContext>(
+	place: PiPlace,
+	value: unknown,
+	fields: readonly K[],
+): Pick<PiContext, K> & PiCommandContext {
+	const context = piContext(place, value, fields);
+	assertCommandContext(place, context);
+	return context;
+}
+
+function assertNewSessionResult(place: PiPlace, value: unknown): asserts value is PiNewSessionResult {
+	refuse(place, NEW_SESSION_RESULT(value, "context.newSession()"));
+}
+
+/**
+ * Opens a new session from a command's `context` with `options`, and whether a handler cancelled it, when Pi's answer
+ * says so as a boolean; otherwise BAD_DATA. Once it opened, `context` belongs to the session it replaced.
+ */
+export async function piNewSession(
+	place: PiPlace,
+	context: PiCommandContext,
+	options: PiNewSession,
+): Promise<PiNewSessionResult> {
+	const result: unknown = await context.newSession(options);
+	assertNewSessionResult(place, result);
+	return result;
+}
+
+function assertReplacedContext(place: PiPlace, value: unknown): asserts value is PiReplacedContext {
+	refuse(place, REPLACED_CONTEXT(value, "context"));
+}
+
+/** The new session's context that `withSession` gets, itself, when its `sendMessage` is a function; else BAD_DATA. */
+export function piReplacedContext(place: PiPlace, value: unknown): PiReplacedContext {
+	assertReplacedContext(place, value);
+	return value;
+}
+
+function assertCommands(place: PiPlace, value: unknown): asserts value is readonly PiSlashCommand[] {
+	refuse(place, SLASH_COMMANDS(value, "pi.getCommands()"));
+}
+
+/** Refuses unless `commands` lists exactly `name` from an extension: not with a suffix, not a template or a skill. */
+function assertOwnCommand(place: PiPlace, commands: readonly PiSlashCommand[], name: string): void {
+	const own = commands.some((command) => command.name === name && command.source === "extension");
+	const listed = commands.map((command) => `${command.name} (${command.source})`);
+	refuse(
+		place,
+		own ? undefined : refusal("pi.getCommands()", `the command ${JSON.stringify(name)} of an extension`, listed),
+	);
+}
+
+/**
+ * Runs the command `name` that the calling hook registered (D-180): Pi gives a new session only to a command's context
+ * (`core/extensions/types.d.ts:306-345`), so a hook that opens one sends `/<name>` with `expandPromptTemplates`, and Pi
+ * runs the command it finds and sends no prompt (`core/agent-session.js:1704-1710`), so the session gains no user
+ * entry. A name Pi does not find would go on to the model as a user message (`:1711-1727`), and two extensions that
+ * register one name both get a suffix, so it sends only when `pi.getCommands()` lists exactly `name` from an extension;
+ * otherwise it sends nothing and throws a refusal with `place` and its field, which a handler registered through
+ * `recorded` writes where `limen status` reads it. Sent while Pi emits `agent_settled`, the command runs after that
+ * event (E-20). It is the one call of `sendUserMessage` that a coordinator hook reaches (T-16's Check).
+ */
+export function runOwnCommand(pi: PiCommandRunner, place: PiPlace, name: string): void {
+	const commands: unknown = pi.getCommands();
+	assertCommands(place, commands);
+	assertOwnCommand(place, commands, name);
+	pi.sendUserMessage(`/${name}`, { expandPromptTemplates: true });
 }
 
 function assertBashInput(value: unknown): asserts value is PiBashInput {

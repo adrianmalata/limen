@@ -46,11 +46,11 @@ test("A-081: exactly the reviewer, the judge and the researcher are read-only, a
 });
 
 // D-123: the coordinator's start tool applies the coordinator's entry; it is no table key, since the table's
-// coordinator is a group's team.
-test("D-123: the coordinator session's entry holds Pi's four default tools, no skill, and is not read-only", () => {
+// coordinator is a group's team. R-052: Pi's allowlist also filters a hook's tools, so the entry names `handoff`.
+test("D-123: the coordinator session's entry holds Pi's four default tools and handoff, no skill, and is not read-only", () => {
 	assert.deepEqual(
 		{ ...COORDINATOR_SESSION, keyed: JOB_ROLES.some((role) => role === COORDINATOR_SESSION) },
-		{ tools: ["read", "bash", "edit", "write"], skills: [], readOnly: false, keyed: false },
+		{ tools: ["read", "bash", "edit", "write", "handoff"], skills: [], readOnly: false, keyed: false },
 	);
 });
 

@@ -43,6 +43,7 @@ const ROLE_COPIES = [
 	"scout",
 ] as const;
 const ROLE_TEXTS = "role texts from the package (R-040)";
+const HANDOFF_EXTENSION = "the seat's handoff extension (R-052)";
 
 /**
  * The registry: every path a cut feature leaves behind, with the feature in plain words and the ticket that cut it,
@@ -99,6 +100,10 @@ export const LEFTOVERS: readonly Leftover[] = [
 	// The Pi sessions a job's wake went to, which each spawn made in its job's folder; every job's wake is the project's
 	// registered coordinator's now (A-033), and the job's other receipts in notify/ stay.
 	{ path: `.limen/jobs/${EACH_FOLDER}/notify/subscribers`, feature: "per-session wake subscriptions (R-132)" },
+	// The note and the trigger file of the seat's handoff extension, which any job could write (A-009); the coordinator
+	// hands off through its `handoff` tool now, and the archives in .limen/handoffs/ stay for `limen handoff show`.
+	{ path: ".limen/coordinator-handoff.md", feature: HANDOFF_EXTENSION },
+	{ path: ".limen/coordinator-handoff.request", feature: HANDOFF_EXTENSION },
 ];
 
 /**

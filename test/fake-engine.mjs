@@ -196,6 +196,9 @@ const context = {
 	// Pi's model registry (`core/model-registry.d.ts:27`), whose catalog the communication hook prices from (R-129).
 	// The fake's turns name the route `fake/fake` or the one of its flags, which no catalog prices, so it holds none.
 	modelRegistry: { getAll: () => [] },
+	// Pi's context usage (`core/extensions/types.d.ts:265`), which the handoff hook reads before each run (R-052). The
+	// fake's model is none of Pi's catalog, so Pi would give none, as it does without a model.
+	getContextUsage: () => undefined,
 };
 
 // Pi's run state (`core/agent-session.js`): a run reserved or active makes the session busy, as `isStreaming` does;

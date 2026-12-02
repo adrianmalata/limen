@@ -13,13 +13,14 @@ import { withEnvironment } from "../environment.ts";
 import { switchModules } from "../plant.ts";
 
 // A-082: a coordinator gets the group hook, with its lead file and its timer, only with the group module on, and
-// steering, which only acts in a job, never. A-047: the status line loads only in a coordinator.
-test("a coordinator's session gets wake, communication and statusline, and group-peer only with the group module on", () => {
+// steering, which only acts in a job, never. A-047: the status line loads only in a coordinator; R-052: so does the
+// handoff, after the status line.
+test("a coordinator's session gets wake, communication, statusline and handoff, and group-peer only with the group module on", () => {
 	assert.deepEqual(
 		[hookSet({ session: "coordinator", group: false }), hookSet({ session: "coordinator", group: true })],
 		[
-			["wake", "communication", "statusline"],
-			["wake", "communication", "statusline", "group-peer"],
+			["wake", "communication", "statusline", "handoff"],
+			["wake", "communication", "statusline", "handoff", "group-peer"],
 		],
 	);
 });
