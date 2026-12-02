@@ -2893,7 +2893,7 @@ Columns:
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | done |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
-| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | ready (D-182, D-184) |
+| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | active |
 | R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
@@ -3866,7 +3866,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   before that push, owner-file edits made directly in a checkout (4.9) are committed, and `limen migrate --dry-run`
   lists none left (R-137). Then root writes the token file `/etc/limen/owner-token` (mode 0600) and, per project, `/etc/limen/owner/<project>.checkout`
   and `<project>.remote`, runs `node /opt/limen/seat/owner-channel.ts install --account <name>`, and gives the account's
-  key the forced command `/usr/bin/node /opt/limen/seat/owner-channel.ts command` (R-055).
+  key the forced command `/usr/bin/node /opt/limen/seat/owner-channel.ts command` with `restrict` (R-055). The account's
+  login shell is `/bin/sh`, since OpenSSH runs a forced command through it and `nologin` refuses every one; the
+  install refuses a `nologin` or `false` shell (R-134 Decision 11).
 - **5.2** Where a project has the ruleset of 3.11 (none of `synchronizer` and `ledger`, D-110), extend it: push only
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
@@ -9763,3 +9765,14 @@ context of `limen-rebuild-67` 38 %.
   remedy must repair what it names (R-133 Decision 12 F5); a test fixture that answers an outside read must give the
   answer the new rule reads (R-058 Decision 11); `fails-before` after the gate, never beside it.
 - While the runner's `.night/lock` is held, `limen-rebuild-67` only reads (D-102 (1)); the runner's end wakes it.
+
+Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean):
+- R-134 `active` at `5cf8bcb` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): its
+  read-only inventory (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs compare` against a
+  snapshot taken before it named only its file): `evidence/inventories/R-134.md`, 22 open points, all technical. Its
+  `ticket.md` rewritten at `5cf8bcb` with Decisions 5–13, settled by the session under D-183 and D-186: the move is
+  `moveHead` and `followCommit` (`git reset --keep`'s keep-or-refuse with a compare-and-swap, so a concurrent land's
+  commit is never dropped); `replay` recreates each covered commit as one non-merge commit with one `replay` trailer;
+  the project wake is a folder under `.limen/project-wakes/` with the job folder's receipts and a header from git; a
+  new defect of R-055 fixed in it (Decision 11: the owner account's `nologin` shell refuses every forced command, so
+  step 2 of the install uses `/bin/sh`, the key gets `restrict`, and `install --account` refuses a `nologin` shell).
