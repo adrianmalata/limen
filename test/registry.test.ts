@@ -3,11 +3,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { START_ENTRY } from "../seat/coordinator.ts";
+import { projectState, readableClaimPath } from "../src/integrations/github-review.ts";
 import { tokenOf } from "../src/job/id.ts";
 import { main } from "../src/main.ts";
 import { OLD_FLAGS } from "../src/old-names.ts";
@@ -753,20 +754,25 @@ type Jobs = {
 	readonly dead: string;
 	readonly sessions: string;
 };
+/** The claim of the readable copy the test project's poller state holds, which `github show` prints. */
+const CLAIM = "104";
 /** The words after its name that each read command takes on the test project; a command not named takes none. */
 const READ_ARGUMENTS: Readonly<Record<string, (jobs: Jobs) => readonly string[]>> = {
 	show: (jobs) => [jobs.dead],
 	stats: (jobs) => ["--sessions", jobs.sessions],
 	"ticket check": (jobs) => [jobs.branch],
 	"github ensure": (jobs) => [jobs.root],
+	"github show": (jobs) => [jobs.root, CLAIM],
 };
 /** The folder of the test project's coordinator sessions, beside its root, which `stats --sessions` reads (D-098 (3)). */
 const SESSIONS = "../coordinator-sessions";
+/** The root of the GitHub poller's state of the test project, beside its root (LIMEN_GITHUB_STATE_DIR). */
+const POLLER_STATE = "../poller";
 /**
- * The seat's folder of a test project, beside its root (LIMEN_HOME, test/plant.ts), and the folder of its coordinator
- * sessions, which the snapshot digests too.
+ * The seat's folder of a test project, beside its root (LIMEN_HOME, test/plant.ts), the folder of its coordinator
+ * sessions and the root of the poller's state, which the snapshot digests too.
  */
-const SEAT = ["../.limen", SESSIONS] as const;
+const SEAT = ["../.limen", SESSIONS, POLLER_STATE] as const;
 /** A running job whose wrapper is gone: a pid no process holds, under this boot, as a wrapper killed alone leaves
  * it. */
 const DEAD_JOB = "2026-11-24-dead-wrapper-5e6f7a8b";
@@ -774,8 +780,8 @@ const DEAD_JOB = "2026-11-24-dead-wrapper-5e6f7a8b";
 /**
  * A test project with every module on, so each module's read command runs as it does in a project that uses it, with
  * one job that ran, committed and finished, with its transcript, one running job whose wrapper is dead, which a reap
- * would end, with the start-queue entry it left, and one archived handoff note, on an account with no sudo; removed
- * after the test.
+ * would end, with the start-queue entry it left, one archived handoff note, and one readable claim copy in the
+ * poller's state beside it, on an account with no sudo; removed after the test.
  */
 async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
 	const p = await plant({ modules: MODULES });
@@ -825,6 +831,11 @@ async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
 	// One archived handoff note, which `handoff show` hashes and prints, its newest (R-052).
 	await mkdir(join(p.root, ".limen", "handoffs"), { recursive: true });
 	await writeFile(join(p.root, ".limen", "handoffs", "2026-11-24T00-00-00-000Z.md"), "Next: land F012.\n");
+	// One readable claim copy in the poller's state, which `github show` prints (R-058).
+	const copy = readableClaimPath(projectState(p.root, join(p.root, POLLER_STATE)), CLAIM);
+	await mkdir(dirname(copy), { recursive: true });
+	const claim = { repo: "acme/widget", id: Number(CLAIM), pr: 7, actor: "alice", url: "u", kind: "issue" };
+	await writeFile(copy, `${JSON.stringify({ ...claim, title: "Fix", body: "It crashes.", discussion: "" })}\n`);
 	const jobs = {
 		token: tokenOf(id) ?? id,
 		branch: record.branch,
@@ -847,7 +858,8 @@ async function readOnly<T>(folders: readonly string[], work: () => T): Promise<T
 
 // D-045 (6.3), T-04: a read run on a project leaves its files, `.limen/` and the seat as they were, and needs no write
 // right there; status and show are reads since R-032, and a dead job is left to the seat sweep. `stats` runs with
-// `--sessions`, so the folder of coordinator sessions it reads stays as it was too (D-098 (3)).
+// `--sessions`, so the folder of coordinator sessions it reads stays as it was too (D-098 (3)), and `github show` reads
+// a claim copy in a read-only state of the poller (R-058 Decision 9).
 test("T-04: every read command of the registry, run on a read-only .limen/ with a dead running job, leaves the project and the seat unchanged", async (t) => {
 	const { p, jobs } = await readProject(t);
 	const reads = REGISTRY.filter((entry) => entry.kind === "read").map((entry) => entry.name);
@@ -862,11 +874,12 @@ test("T-04: every read command of the registry, run on a read-only .limen/ with 
 		"an exception names a read command that the test runs or names as not run, or status or show is no read",
 	);
 	const wrong: string[] = [];
-	await readOnly([join(p.root, ".limen"), join(p.parent, ".limen"), jobs.sessions], () => {
+	const state = join(p.root, POLLER_STATE);
+	await readOnly([join(p.root, ".limen"), join(p.parent, ".limen"), jobs.sessions, state], () => {
 		for (const name of runs) {
 			const before = snapshot(p.root, SEAT);
 			const run = limen(p, [...name.split(" "), ...(READ_ARGUMENTS[name]?.(jobs) ?? [])], {
-				env: { LIMEN_REAP_CONFIRM_MS: "1" },
+				env: { LIMEN_REAP_CONFIRM_MS: "1", LIMEN_GITHUB_STATE_DIR: state },
 			});
 			const code = READ_REFUSALS[name]?.code ?? null;
 			if (run.status !== (code === null ? 0 : 1) || readOutcome(run).code !== code) {

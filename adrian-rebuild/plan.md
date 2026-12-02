@@ -2898,7 +2898,7 @@ Columns:
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
-| R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | ready (D-184) |
+| R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | done |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | done |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | ready (D-184) |
@@ -9695,3 +9695,30 @@ closed, so the skip of `close-previous` above no longer holds. The next session'
    `## Unmeasured` (seat step 5.13); R-053 → 1, 3, 5 and `## Unmeasured` (seat step 5.14).
 8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-68`.
+
+`limen-rebuild-67` (2026-12-02, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-66", "stopped claude 2200750"
+(`limen-rebuild-66`) and "stopped claude 2385926 (claude -r)", an older resumed session in the repository, exit 0;
+`HEAD` = `origin/adrian-rebuild` = `c2dbe44`, the tree clean.
+- R-058 `active` at `c2dbe44` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): the
+  cited files moved places since `f96689d` without changing what the facts say, and the Problem's facts are now
+  `c2dbe44`'s, with the job's task, the two replies of the poller's own text and the texts of Change 8 added. Change 4's
+  module is `src/integrations/github-outbound.ts`, a free basename like the ticket's other new files (D-189); the
+  `resolve` answer is posted in a public repository too, after the scan; `GithubClaim` gains no field; `github show`
+  takes no lock and is not coordinator-only. Its `ticket.md` → Decisions 4–9, settled by the session under D-183 and
+  D-186.
+- R-058 `done` (delegated): implementer `DONE`; Decision 10 after it (the start comment's branch is the claim's own,
+  `githubBranch(claim)`, since `limen/<job id>` is never a GitHub job's branch; `github show <root> <claim-id>`, the
+  root first as in `review`, `work` and `resolve`; the deviations accepted: `ensure` moved too, two more modules
+  `github-copy.ts` and `github-coordinator.ts`); gate 2302/2303, S10's fake GitHub gave no visibility (Decision 11:
+  it answers `private: true`, the assertion unchanged), then 2303/2303 (479.4 s), `fails-before` exit 0 (21 of 229
+  tests in 8 files). Review round 1 `PASS` with five notes → F1–F4 (Decision 12: each terminal-reply test fails for one
+  reason, the stderr line of an unknown visibility tested, block lines compared after every line terminator and
+  without format characters, the golden test split), one no change (bot accounts dropped and counted, fails safe;
+  `outcome.md` → Open point 2); gate 2308/2308 (456.5 s), `fails-before` exit 0 (26 of 234). Round 2 `PASS` with two
+  notes → F5–F6 (Decision 13, the last round of fixes: the stderr test fails for one reason, `github show`'s
+  `GITHUB_STATE` tested); gate 2309/2309 (508.1 s), `fails-before` exit 0 (27 of 235). Round 3 `PASS`, no finding.
+- Next by day: R-133, R-134, R-135 by protocol step 1; then R-122 (after R-134) and R-137 (after R-133). For gate 5.5
+  also: R-058 `outcome.md` → Open points 1 (AC-2 as written needs the gate's private `TMPDIR` for
+  `test/cli/github.test.ts`) and 2, and `## Unmeasured` (M-02 after a doorbell prompt; GitHub's real visibility
+  answer, a check of the module's deployment).

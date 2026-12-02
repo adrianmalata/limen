@@ -1,14 +1,12 @@
+// The commands of the GitHub module that change state; its read commands are in src/commands/github-read.ts (T-04).
 import {
 	connectDoorbell,
 	disconnectDoorbell,
-	doorbellStatus,
-	ensureRegisteredCoordinator,
 	type GithubJobRoute,
 	handOffClaim,
 	recordNoJobAnswer,
 	startClaimJob,
 } from "../integrations/github-claims.ts";
-import { githubDoctor } from "../integrations/github-doctor.ts";
 import { pollGithub } from "../integrations/github-poller.ts";
 import { operationHandler } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
@@ -23,14 +21,6 @@ export async function githubConnectCommand(_values: Parsed, cwd: string): Promis
 export async function githubDisconnectCommand(_values: Parsed, cwd: string): Promise<Success> {
 	return { next: null, text: await disconnectDoorbell(repoRoot(cwd)) };
 }
-/** `limen github status`: the binding and the newest local handoff copy. */
-export async function githubStatusCommand(_values: Parsed, cwd: string): Promise<Success> {
-	return { next: null, text: await doorbellStatus(repoRoot(cwd)) };
-}
-/** `limen github doctor`: the seat's safety checks for the GitHub module. */
-export async function githubDoctorCommand(_values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
-	await githubDoctor(repoRoot(cwd), out);
-}
 /** `limen github poll`: one polling pass as the isolated App user, through the runner of T-38 (D-070). */
 export const githubPollCommand = operationHandler(async function githubPollCommand(
 	_values: Parsed,
@@ -39,10 +29,6 @@ export const githubPollCommand = operationHandler(async function githubPollComma
 ): Promise<undefined> {
 	await pollGithub(out);
 });
-/** `limen github ensure [<registered-root>]`: the registered coordinator is live and interactive. */
-export async function githubEnsureCommand(values: Parsed, cwd: string): Promise<Success> {
-	return { next: null, text: await ensureRegisteredCoordinator(values.get("root"), cwd) };
-}
 /** `limen github deliver`: the poller rings the coordinator with one claim. */
 export function githubDeliverCommand(values: Parsed, _cwd: string, out: CommandText): Promise<Success | undefined> {
 	return handOffClaim(values.get("root") ?? "", values.get("claim") ?? "", values.get("nonce") ?? "", out);

@@ -10,14 +10,17 @@ import {
 	githubConnectCommand,
 	githubDeliverCommand,
 	githubDisconnectCommand,
-	githubDoctorCommand,
-	githubEnsureCommand,
 	githubPollCommand,
 	githubResolveCommand,
 	githubReviewCommand,
-	githubStatusCommand,
 	githubWorkCommand,
 } from "./commands/github.ts";
+import {
+	githubDoctorCommand,
+	githubEnsureCommand,
+	githubShowCommand,
+	githubStatusCommand,
+} from "./commands/github-read.ts";
 import {
 	groupAdvanceCommand,
 	groupCloseCommand,
@@ -142,7 +145,7 @@ const GITHUB_SEAT = ["GITHUB_BINDING", "GITHUB_ORIGIN", "GITHUB_PRIVILEGED"];
  * project, which every coordinator-only command refuses (gate 2 §2, R-131).
  */
 const COORDINATOR_ONLY = ["NOT_COORDINATOR"];
-/** `doorbellCoordinator` (src/integrations/github-claims.ts): no live registered coordinator in a Herdr pane. */
+/** `doorbellCoordinator` (src/integrations/github-coordinator.ts): no live registered coordinator in a Herdr pane. */
 const DOORBELL = ["GITHUB_NO_COORDINATOR"];
 /** The checks of a claim's job before its handoff (`validateClaimJob`, src/integrations/github-claims.ts). */
 const GITHUB_CLAIM = [
@@ -790,6 +793,22 @@ const GITHUB: readonly Entry[] = [
 		refuses: refusals(MODULE_SWITCH, ["GITHUB_BINDING", "NOT_A_PROJECT"]),
 		example: "limen github status",
 		handler: githubStatusCommand,
+	},
+	{
+		name: "github show",
+		object: "github",
+		// A read of the poller's readable copy only, with no lock and no write (T-04); not coordinator-only, since a job of
+		// the same account gets the same text in its task (R-058 Decision 9).
+		kind: "read",
+		visibility: "public",
+		summary: "a claim's request, its text marked as untrusted GitHub data",
+		// The root first, as review, work and resolve take it: a claim is read from the project it names, never the
+		// working directory's (R-058 Decision 10 (b)).
+		schema: [ROOT, CLAIM],
+		ids: [],
+		refuses: refusals(MODULE_SWITCH, ["BAD_CLAIM", "BAD_ROOT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
+		example: "limen github show /srv/project 2468",
+		handler: githubShowCommand,
 	},
 	{
 		name: "github doctor",

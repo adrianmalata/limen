@@ -13,6 +13,7 @@ import { moduleOn } from "../project/modules.ts";
 import { liveRegistration } from "../runtime/coordinator-registration.ts";
 import { runLimen } from "../runtime/launcher.ts";
 import { hasCode } from "../system-error.ts";
+import { answerComment, readVisibility, startComment, terminalComment, type Visibility } from "./github-outbound.ts";
 import {
 	claimId,
 	GITHUB_ANSWER_MAX,
@@ -81,13 +82,24 @@ type Trigger = { id: number | string; pr: number; actor: string; url: string; co
  * API path (D-170), the installation token of that repository, and the App whose comments are the poller's own, from
  * root's settings file (T-03).
  */
-type Pass = {
+type PassFields = {
 	readonly root: string;
 	readonly state: string;
 	readonly pin: string;
 	readonly token: string;
 	readonly appId: number;
 };
+/**
+ * A pass, with what it reads once and keeps in memory, never in a claim (R-058 Decision 8): the repository's visibility
+ * (A-026) and whether each login it asked about can write to the repository (A-007).
+ */
+type Pass = PassFields & { readonly visibility: Visibility; readonly writers: Map<string, boolean> };
+
+/** The pass of `fields`: the repository's visibility read once, from GitHub (A-026), and no login asked about yet. */
+async function projectPass(fields: PassFields): Promise<Pass> {
+	const visibility = await readVisibility(() => api<unknown>(`/repos/${fields.pin}`, fields.token));
+	return { ...fields, visibility, writers: new Map() };
+}
 /**
  * The mode of the readable copies and of the poll lock: the poller writes them, its group reads them (D-164). The
  * poller sets it on each file itself after the write, so a umask stricter than 0022, in its unit or in a manual run,
@@ -280,7 +292,10 @@ async function stateText(path: string): Promise<string | undefined> {
 	}
 }
 
-/** The readable copy of `claim`: the claim without its outcome nonce (D-164); what it shows is R-058's. */
+/**
+ * The readable copy of `claim`: the claim without its outcome nonce (D-164), whose texts `limen github show` prints as
+ * untrusted data (src/integrations/github-copy.ts).
+ */
 function readableText(claim: GithubClaim): string {
 	return `${JSON.stringify({ ...claim, outcomeNonce: undefined })}\n`;
 }
@@ -349,17 +364,15 @@ async function reply(
 	await persist(pass.state, claim);
 }
 
-// The test seam also reads authority from the private store; a copy in the project is never an input.
-export async function reconcileGithubClaim(pass: Pass, id: number | string): Promise<void> {
-	const text = await stateText(privateClaimPath(pass.state, id));
+/**
+ * The test seam of one pass over one held claim: the pass of `fields` (`projectPass`), then the claim's reconcile. It
+ * reads authority from the private store too; a copy in the project is never an input.
+ */
+export async function reconcileGithubClaim(fields: PassFields, id: number | string): Promise<void> {
+	const text = await stateText(privateClaimPath(fields.state, id));
 	if (text !== undefined) {
-		await reconcile(pass, JSON.parse(text) as GithubClaim);
+		await reconcile(await projectPass(fields), JSON.parse(text) as GithubClaim);
 	}
-}
-
-/** The App's reply with the coordinator's no-job answer: whose words it carries, and that it approves nothing. */
-function answerReply(claim: GithubClaim, answer: string): string {
-	return `A seat-recorded answer for ${githubSubject(claim)} without starting a job (shared worker/coordinator account; answer text is not independently authenticated):\n\n${answer}\n\nNo review approval or merge occurred.`;
 }
 
 /**
@@ -377,7 +390,7 @@ function refusalReply(claim: GithubClaim): string {
 async function reconcile(pass: Pass, claim: GithubClaim): Promise<void> {
 	const found = await matchedGithubJob(pass.root, claim);
 	if (claim.receipt === "resolved") {
-		await reply(pass, claim, "terminal", answerReply(claim, claim.answer ?? "No answer recorded."));
+		await reply(pass, claim, "terminal", answerComment(claim, claim.answer ?? "No answer recorded."));
 	} else if (claim.receipt?.startsWith(POLLER_REFUSAL)) {
 		await reply(pass, claim, "terminal", refusalReply(claim));
 	} else if (found) {
@@ -468,11 +481,14 @@ async function takeAnswer(pass: Pass, claim: GithubClaim): Promise<boolean> {
 	claim.answer = outcome.answer.trim();
 	claim.receipt = "resolved";
 	await persist(pass.state, claim);
-	await reply(pass, claim, "terminal", answerReply(claim, claim.answer));
+	await reply(pass, claim, "terminal", answerComment(claim, claim.answer));
 	return true;
 }
 
-/** The claim's job, found: the job in the claim, its start reply, and once it ended its terminal reply. */
+/**
+ * The claim's job, found: the job in the claim, its start reply, and once it ended its terminal reply, each built by
+ * src/integrations/github-outbound.ts for the repository's visibility of the pass (A-026).
+ */
 async function reconcileJob(pass: Pass, claim: GithubClaim, found: FoundJob): Promise<void> {
 	if (!claim.job || claim.receipt !== found.state) {
 		claim.job = found.id;
@@ -480,26 +496,12 @@ async function reconcileJob(pass: Pass, claim: GithubClaim, found: FoundJob): Pr
 		claim.receipt = found.state;
 		await persist(pass.state, claim);
 	}
-	await reply(
-		pass,
-		claim,
-		"start",
-		`Limen started a ${found.review ? "review" : "task"} for ${githubSubject(claim)}${found.review ? ` at pinned head \`${claim.head}\` against base \`${claim.base}\`` : " from the registered repository"}. Job: \`${found.id}\`; branch: \`${found.branch}\`. On its owning seat: ${inspection(found)}. This is not an approval.`,
-	);
+	await reply(pass, claim, "start", startComment(claim, found));
 	if (!found.state || found.state === "running") {
 		return;
 	}
 	const { job, result, log } = await finishedEvidence(pass.root, claim, found);
-	const evidence =
-		result.trim().slice(0, 1600) ||
-		log.trim().split("\n").slice(-10).join("\n").slice(0, 1600) ||
-		"No result or check evidence recorded.";
-	await reply(
-		pass,
-		claim,
-		"terminal",
-		`Limen ${job.review ? "review" : "task"} job \`${job.id}\` ended with state **${job.state}**. This is job termination, not review approval or a merge.\n\nRecorded evidence/result:\n\n\`\`\`text\n${evidence.replaceAll("```", "''' ")}\n\`\`\`\n\nInspect on the owning seat: ${inspection(job)}.`,
-	);
+	await reply(pass, claim, "terminal", terminalComment(claim, job, { result, log }, pass.visibility));
 }
 
 /** The claim's job as `matchedGithubJob` finds it. */
@@ -532,28 +534,28 @@ async function finishedEvidence(
 	return again !== undefined && again.archived !== found.archived ? read(again) : first;
 }
 
-/**
- * Where a person inspects the claim's job on its seat: `limen show`, or for a job in the job archive, which `limen
- * show` refuses, its folder there, so no reply names a command that refuses (T-37; R-031, review round 2, G1).
- */
-function inspection(found: { readonly id: string; readonly archived?: string }): string {
-	return found.archived === undefined
-		? `\`limen show ${found.id}\``
-		: `its folder in the job archive, \`${found.archived}\``;
+/** The test seam of one pass over one comment: the pass of `fields` (`projectPass`), then the comment's `accept`. */
+export async function acceptGithubComment(fields: PassFields, binding: GithubBinding, comment: Comment): Promise<void> {
+	await accept(await projectPass(fields), binding, comment);
 }
 
-export { accept as acceptGithubComment };
-
 /**
- * Whether `login` can write to the pinned repository. GitHub's collaborator permission gives the legacy level, in which
- * maintain reads as write and triage as read, so admin and write are the levels that write (R-057 Decision 6).
+ * Whether `login` can write to the pinned repository, asked of GitHub once per login in a pass and kept with the pass
+ * (R-058 Change 3). GitHub's collaborator permission gives the legacy level, in which maintain reads as write and
+ * triage as read, so admin and write are the levels that write (R-057 Decision 6).
  */
-async function authorized(binding: GithubBinding, login: string, token: string): Promise<boolean> {
+async function authorized(pass: Pass, binding: GithubBinding, login: string): Promise<boolean> {
+	const known = pass.writers.get(login);
+	if (known !== undefined) {
+		return known;
+	}
 	const permission = await found<{ permission: string }>(
 		`/repos/${binding.repo}/collaborators/${encodeURIComponent(login)}/permission`,
-		token,
+		pass.token,
 	);
-	return Boolean(permission && ["admin", "write"].includes(permission.permission));
+	const writes = Boolean(permission && ["admin", "write"].includes(permission.permission));
+	pass.writers.set(login, writes);
+	return writes;
 }
 
 /**
@@ -592,13 +594,13 @@ async function threadOf(binding: GithubBinding, pr: number, token: string): Prom
  * fork, or in a fork that was deleted (fail closed), and the pull's author cannot write to the repository. A review
  * runs the head's code, and only an author who can write vouches for it; the commenter's own right is checked before.
  */
-async function forkRefusal(binding: GithubBinding, pull: Pull, token: string): Promise<string | undefined> {
+async function forkRefusal(pass: Pass, binding: GithubBinding, pull: Pull): Promise<string | undefined> {
 	const head = pull.head.repo?.full_name;
 	if (head !== undefined && sameRepo(head, pull.base.repo.full_name)) {
 		return undefined;
 	}
 	const author = pull.user?.login;
-	if (author !== undefined && (await authorized(binding, author, token))) {
+	if (author !== undefined && (await authorized(pass, binding, author))) {
 		return undefined;
 	}
 	const fork = head === undefined ? "a fork that was deleted" : `the fork ${head}`;
@@ -621,14 +623,14 @@ async function accept(pass: Pass, binding: GithubBinding, comment: Comment): Pro
 	if (!Number.isSafeInteger(pr) || pr < 1) {
 		return;
 	}
-	if (!(await authorized(binding, comment.user.login, pass.token))) {
+	if (!(await authorized(pass, binding, comment.user.login))) {
 		return;
 	}
 	const thread = await threadOf(binding, pr, pass.token);
 	if (thread === undefined) {
 		return;
 	}
-	const refusal = "base" in thread ? await forkRefusal(binding, thread, pass.token) : undefined;
+	const refusal = "base" in thread ? await forkRefusal(pass, binding, thread) : undefined;
 	await request(
 		pass,
 		binding,
@@ -656,7 +658,7 @@ async function acceptIssue(pass: Pass, binding: GithubBinding, issue: Issue): Pr
 	if (!sameRepo(issue.repository_url, `${API}/repos/${binding.repo}`)) {
 		return;
 	}
-	if (!(await authorized(binding, issue.user.login, pass.token))) {
+	if (!(await authorized(pass, binding, issue.user.login))) {
 		return;
 	}
 	await request(
@@ -702,7 +704,10 @@ async function newClaim(
 	const pull = "base" in thread ? thread : undefined;
 	const pr = trigger.pr;
 	const link = `https://github.com/${binding.repo}/${pull ? "pull" : "issues"}/${pr}`;
-	const excerpt = await discussionOf(binding, trigger, pull !== undefined, link, pass.token);
+	const excerpt = await discussionOf(pass, binding, trigger, pull !== undefined, link);
+	// The title and the body are the thread's author's text, kept only when that author can write (A-007).
+	const author = thread.user?.login;
+	const writes = author !== undefined && (await authorized(pass, binding, author));
 	const claim: GithubClaim = {
 		repo: binding.repo,
 		id: trigger.id,
@@ -710,8 +715,8 @@ async function newClaim(
 		actor: trigger.actor,
 		url: trigger.url,
 		...(pull ? { base: pull.base.sha, baseRef: pull.base.ref, head: pull.head.sha } : { kind: "issue" as const }),
-		title: boundedContext(thread.title ?? "", 500, pull ? "PR title" : "Issue title", link),
-		body: boundedContext(thread.body ?? "", 6000, pull ? "PR body" : "Issue body", link),
+		title: writes ? boundedContext(thread.title ?? "", 500, pull ? "PR title" : "Issue title", link) : WITHHELD_TITLE,
+		body: writes ? boundedContext(thread.body ?? "", 6000, pull ? "PR body" : "Issue body", link) : WITHHELD_BODY,
 		discussion: boundedContext(excerpt, 12000, "Discussion", link),
 		outcomeNonce: randomBytes(HANDOFF_NONCE_BYTES).toString("hex"),
 		...(trigger.command === undefined
@@ -728,24 +733,36 @@ async function newClaim(
 	return claim;
 }
 
-/** The thread's discussion from GitHub: its comments, and for a pull its review comments and reviews. */
+/** The fixed lines a claim keeps in place of the title and the body of a thread whose author cannot write (A-007). */
+const WITHHELD_TITLE = "[title withheld: its author cannot write to the repository]";
+const WITHHELD_BODY = "[body withheld: its author cannot write to the repository]";
+
+/** A comment, review comment or review of a thread as GitHub lists it. */
+type DiscussionEntry = { id: number; body: string | null; user: { login: string } | null };
+
+/**
+ * The thread's discussion from GitHub: its comments, and for a pull its review comments and reviews, each kept only
+ * when its author can write to the repository (A-007), so a comment by anyone else, or by a deleted account, never
+ * reaches the coordinator or the job; one line at the end counts the entries left out.
+ */
 async function discussionOf(
+	pass: Pass,
 	binding: GithubBinding,
 	trigger: Trigger,
 	pull: boolean,
 	link: string,
-	token: string,
 ): Promise<string> {
 	const discussion: string[] = [];
+	let withheld = 0;
 	for (const endpoint of [
 		`/repos/${binding.repo}/issues/${trigger.pr}/comments`,
 		...(pull
 			? [`/repos/${binding.repo}/pulls/${trigger.pr}/comments`, `/repos/${binding.repo}/pulls/${trigger.pr}/reviews`]
 			: []),
 	]) {
-		let entries: Array<{ id: number; body: string | null; user: { login: string } | null }>;
+		let entries: DiscussionEntry[];
 		try {
-			entries = await api<typeof entries>(`${endpoint}?per_page=${PAGE}`, token);
+			entries = await api<DiscussionEntry[]>(`${endpoint}?per_page=${PAGE}`, pass.token);
 		} catch (error) {
 			if (!endpoint.includes("/issues/") && /HTTP (403|404)/.test(String(error))) {
 				discussion.push(`[${endpoint.split("/").at(-1)} unavailable via App; see ${link}]`);
@@ -753,25 +770,52 @@ async function discussionOf(
 			}
 			throw error;
 		}
-		let used = 0;
-		for (const entry of entries) {
-			if (endpoint.includes("/issues/") && entry.id === trigger.id) {
-				continue;
-			}
-			const body = entry.body ?? "";
-			const line = `${entry.user?.login ?? "unknown"}: ${body.slice(0, 1200)}${body.length > 1200 ? " [comment excerpt truncated]" : ""}`;
-			if (used + line.length > 3500) {
-				discussion.push(`[Further ${endpoint.split("/").at(-1)} omitted; see ${link}]`);
-				break;
-			}
-			discussion.push(line);
-			used += line.length;
-		}
+		const others = endpoint.includes("/issues/") ? entries.filter((entry) => entry.id !== trigger.id) : entries;
+		const kept = await writersOnly(pass, binding, others, link, endpoint.split("/").at(-1) ?? endpoint);
+		discussion.push(...kept.lines);
+		withheld += kept.withheld;
 		if (entries.length === PAGE) {
 			discussion.push(`[More ${endpoint.split("/").at(-1)} may exist; first ${PAGE} fetched at ${link}]`);
 		}
 	}
+	if (withheld > 0) {
+		discussion.push(
+			`[${withheld} ${withheld === 1 ? "entry" : "entries"} by authors who cannot write to the repository left out]`,
+		);
+	}
 	return discussion.join("\n");
+}
+
+/**
+ * The lines of `entries` of one listing, `kind`, whose authors can write, each cut at 1,200 characters, until they hold
+ * 3,500, and how many entries were left out because their author cannot write or is a deleted account.
+ */
+async function writersOnly(
+	pass: Pass,
+	binding: GithubBinding,
+	entries: readonly DiscussionEntry[],
+	link: string,
+	kind: string,
+): Promise<{ readonly lines: string[]; readonly withheld: number }> {
+	const lines: string[] = [];
+	let withheld = 0;
+	let used = 0;
+	for (const entry of entries) {
+		const login = entry.user?.login;
+		if (login === undefined || !(await authorized(pass, binding, login))) {
+			withheld += 1;
+			continue;
+		}
+		const body = entry.body ?? "";
+		const line = `${login}: ${body.slice(0, 1200)}${body.length > 1200 ? " [comment excerpt truncated]" : ""}`;
+		if (used + line.length > 3500) {
+			lines.push(`[Further ${kind} omitted; see ${link}]`);
+			break;
+		}
+		lines.push(line);
+		used += line.length;
+	}
+	return { lines, withheld };
 }
 
 async function handoff(pass: Pass, binding: GithubBinding, claim: GithubClaim): Promise<void> {
@@ -1070,10 +1114,11 @@ async function reconcileHeld(pass: Pass): Promise<void> {
 }
 
 /**
- * One project's poll under its lock, with the App's token and root's settings of the pass: the claims it holds, then
- * new comments and issues since its cursors.
+ * One project's poll under its lock, with the App's token and root's settings of the pass: the repository's visibility,
+ * whose failed read goes to `out` on the project's line (A-026, T-01), the claims it holds, then new comments and
+ * issues since its cursors.
  */
-async function pollProject({ root, state, pin, binding }: Project, plan: Plan): Promise<void> {
+async function pollProject({ root, state, pin, binding }: Project, plan: Plan, out: CommandText): Promise<void> {
 	if ((await readBinding(root))?.connectedAt !== binding.connectedAt) {
 		return; // disconnect won the race
 	}
@@ -1088,7 +1133,12 @@ async function pollProject({ root, state, pin, binding }: Project, plan: Plan): 
 		throw new Error("registered coordinator has unsafe Unix privileges; disconnect until its sudo access is removed");
 	}
 	const token = await installationToken(pin, plan.jwt); // a token scoped to root's pinned repository only (D-170)
-	const pass: Pass = { root, state, pin, token, appId: plan.settings.appId };
+	const pass = await projectPass({ root, state, pin, token, appId: plan.settings.appId });
+	if (pass.visibility.unread !== undefined) {
+		out.diagnostic(
+			`${root}: the visibility of ${pin} is unknown, so its comments carry Limen's fields only: ${pass.visibility.unread}`,
+		);
+	}
 	// Every API path and every new claim names root's pin; the binding gives the coordinator and the connect time.
 	const pinned: GithubBinding = { ...binding, repo: pin };
 	await reconcileHeld(pass);
@@ -1113,7 +1163,7 @@ async function pollProjects(plan: Plan, out: CommandText): Promise<Failure[]> {
 			const { poll } = entry;
 			try {
 				await ownState(poll.state);
-				await withPollLock(poll.state, () => pollProject(poll, plan));
+				await withPollLock(poll.state, () => pollProject(poll, plan, out));
 			} catch (error) {
 				failed(entry.root, error);
 			}

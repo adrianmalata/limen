@@ -6,7 +6,7 @@ R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-0
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
-R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051. -->
+R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058. -->
 
 # Changes
 
@@ -866,3 +866,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, the same-task runs, which count steers by origin only from this ticket on; `## Deployment` 5.14 checks the delivery through Pi and the bridge)
 - Commit: R-053
 - Rollback: git revert $(git log --format=%H --grep='^R-053:' adrian-rebuild --) (entries written meanwhile are JSON, which the reverted hook would deliver as text, so revert only with no job running)
+
+## 2026-12-02 R-058 GitHub text reaches the coordinator only as a tool result
+- What: `src/integrations/github-claims.ts` (the doorbell's prompt a pointer with Limen's fields and `github show <root> <claim>` first), `src/integrations/github-copy.ts` (new: the readable copy's reads, `github status` naming the job only as a job id, `github show`'s blocks of untrusted GitHub data, a forged block line marked after every line terminator and without format characters, the cut at 24,000), `src/integrations/github-coordinator.ts` (new: the coordinator checks the read and change commands share), `src/integrations/github-outbound.ts` (new: the repository's visibility once per pass, the start comment's branch only when it is `githubBranch(claim)`, the terminal fragment only in a private repository and after the scan, the `resolve` answer scanned), `src/integrations/secret-scan.ts` (new: one pattern list), `src/integrations/github-poller.ts` (the discussion and the thread kept only for authors who can write, one permission question per login, the visibility's failure on stderr), `src/commands/github-read.ts` (new: `status`, `show`, `doctor`, `ensure`), `src/commands/github.ts`, `src/registry.ts`; `templates/modules/github/manual.md`, `docs/commands.md`, `docs/remote.md`; `test/integrations/secret-scan.test.ts` (new), `test/integrations/github-claims.test.ts`, `test/integrations/github-poller.test.ts`, `test/cli/github.test.ts`, `test/s10-doorbell.test.ts`, `test/structure.test.ts`, `test/registry.test.ts`, `test/help.test.ts`
+- Why: A-007, A-026, D-184
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-058.gate` → exit 0 (2309/2309); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-058.fails` → exit 0; `node --test test/integrations/secret-scan.test.ts test/integrations/github-claims.test.ts test/integrations/github-poller.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-02, one raw coordinator request after a doorbell prompt, which shows whether the coordinator runs `github show` first and that no GitHub text enters its user messages; GitHub's real visibility answer is a check of the module's deployment)
+- Commit: R-058
+- Rollback: git revert $(git log --format=%H --grep='^R-058:' adrian-rebuild --) (claims written meanwhile keep their fields, with the text of authors without write access already replaced; nothing else on disk changes)

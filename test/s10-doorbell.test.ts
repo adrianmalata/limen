@@ -106,6 +106,10 @@ function github(receipts: unknown[] = []) {
 		{ match: "/issues/6", body: issue(6, "alice", { state: "closed" }) },
 		{ match: "/access_tokens", body: { token: "installation-token" } },
 		{ match: "/installation", body: { id: 1 } },
+		// The repository itself, whose visibility the poller reads once per poll (A-026): private, so the terminal reply
+		// carries the job's evidence. Last, since its address begins every other path of the repository: a path no row
+		// above matches gets this object, with none of the fields its reader looks for, as it got the sink's `{}`.
+		{ match: `https://api.github.com/repos/${REPO}`, body: { private: true } },
 	];
 }
 

@@ -1352,10 +1352,7 @@ function readReach(reads: readonly ReadCommand[], sources: ReadonlyMap<string, s
  * the modules of the change commands, each with the ticket that ends it (D-116 (2)): a ratchet that may only shrink. An
  * entry covers what the read commands of its file reach, transitions and waits alike, until its ticket splits the file.
  */
-const MIXED_COMMAND_FILES: ReadonlyMap<string, string> = new Map([
-	["src/commands/ticket.ts", "R-065"],
-	["src/commands/github.ts", "R-058"],
-]);
+const MIXED_COMMAND_FILES: ReadonlyMap<string, string> = new Map([["src/commands/ticket.ts", "R-065"]]);
 /**
  * The modules with a wait that a read command outside `MIXED_COMMAND_FILES` reaches (D-116 (1)), each with its reason:
  * a bounded reading of an outside system that T-04 names (D-107 (3)), or a wait that only a change operation of the
@@ -1383,6 +1380,10 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	["src/platform/linux.ts", "the poll until a command it starts in a new user scope runs (`startInScope`)"],
 	["src/project/seat.ts", "the registry's lock of `updateRegisteredProjects`: `limen init`, the wake hook, the sweep"],
 	["src/project/series.ts", "the ticket-number lock under which `limen ticket new` takes its number (A-055)"],
+	[
+		"src/runtime/coordinator-registration.ts",
+		"the registration's lock of `registerCoordinator` and `addCoordinatorSession`: the start tool and the wake hook",
+	],
 ]);
 
 /** A finding of the walk as `<command>: <module> <what>`. */

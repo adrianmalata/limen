@@ -91,7 +91,7 @@ const MODULES_HEADER = "Modules: off by default; the owner switches them on in l
 /** The module lines outside every project, where no file switches a module on (G1.10). */
 const MODULES_OFF = [
 	MODULES_HEADER,
-	"  limen github connect|disconnect|status|doctor",
+	"  limen github connect|disconnect|status|show|doctor …",
 	"                                             [off] answer @limen mentions on GitHub pull requests",
 	"  limen group start|status|share|stop|close …",
 	"                                             [off] several agents on one ticket",
@@ -103,7 +103,7 @@ const MODULES_OFF = [
 /** The module lines in a project whose limits file switches the group module on and no other. */
 const MODULES_GROUP_ON = [
 	MODULES_HEADER,
-	"  limen github connect|disconnect|status|doctor",
+	"  limen github connect|disconnect|status|show|doctor …",
 	"                                             [off] answer @limen mentions on GitHub pull requests",
 	"  limen group start|status|share|stop|close …",
 	"                                             [on] several agents on one ticket",

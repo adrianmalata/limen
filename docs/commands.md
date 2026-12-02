@@ -81,7 +81,7 @@ Seat: all projects on this machine
       end dead jobs, resume quota jobs, prune and retire daily; --install runs it every minute
 
 Modules: off by default; the owner switches them on in limits.json
-  limen github connect|disconnect|status|doctor
+  limen github connect|disconnect|status|show|doctor …
                                              [off] answer @limen mentions on GitHub pull requests
   limen group start|status|share|stop|close …
                                              [off] several agents on one ticket
@@ -288,9 +288,10 @@ Each `--team` is one agent on its own route, for example `--team pi:pi-claude/cl
 
 ### GitHub comments
 
-Start a review or task job for one GitHub request, or give an answer without a job. The claim ID is the triggering comment ID, or `issue-<number>` when an issue body carries the request.
+Read one GitHub request, then start a review or task job for it, or give an answer without a job. The claim ID is the triggering comment ID, or `issue-<number>` when an issue body carries the request. The coordinator's prompt for a claim is a pointer: the repository, the pull request or issue and its number, the claim ID, the requester (who can write to the repository), a pull request's base and head, the thread's link, and these commands. The request's title, body, discussion and comment come only from `github show`, which reads the claim of the project its root names, as the command's result: each in a block that opens and closes with a fixed line naming it untrusted GitHub data, a line of the text that repeats such a line marked `(GitHub text)`, the whole cut at 24,000 characters with the cut and the thread's link named. A claim the poller wrote no copy of refuses with `GITHUB_NO_CLAIM`.
 
 ```text
+limen github show <root> <claim-id>
 limen github review <root> <claim-id> --engine E --provider P --model M --thinking T
 limen github work <root> <claim-id> --engine E --provider P --model M --thinking T --task "instruction"
 limen github resolve <root> <claim-id> <handoff-nonce> "no-job answer"
@@ -334,10 +335,10 @@ limen seat sweep [--install|--uninstall|--status]
 
 ### GitHub
 
-Connect projects to GitHub, diagnose the seat, and run one polling pass. The poller runs `deliver` to hand one claim to the live coordinator.
+Connect projects to GitHub, read a claim's request (`show`, [GitHub comments](#github-comments)), diagnose the seat, and run one polling pass. The poller runs `deliver` to hand one claim's pointer to the live coordinator.
 
 ```text
-limen github connect|disconnect|status|doctor
+limen github connect|disconnect|status|show|doctor
 limen github ensure [registered-root]
 limen github poll
 limen github deliver <root> <claim-id> <handoff-nonce>
