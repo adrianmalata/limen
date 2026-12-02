@@ -21,11 +21,12 @@ function pathsBelow(root: string) {
 		bridge: `${root}/node_modules/@vanillagreen/pi-claude-bridge`,
 		claudeCode: `${root}/node_modules/@anthropic-ai/claude-code`,
 		agentFolder: `${root}/pi-agent`,
+		coordinatorAgentFolder: `${root}/coordinator-agent`,
 	};
 }
 
 // T-03: a test knob is read only in test mode, so a spawner's environment that holds one changes nothing on the seat.
-test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job agent folder below it, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
+test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job's and the coordinator's agent folders below it, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
 	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_ENGINE_DIR: "/elsewhere" });
 	assert.deepEqual(engineInstall(), pathsBelow("/opt/limen-engine"));
 });

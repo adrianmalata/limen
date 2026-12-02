@@ -3,20 +3,6 @@
 
 This project uses tickets under `spec/`, Git and `limen` so that the owner can run several coding jobs through you, the coordinator. You own the tickets and the board, `spec/build.md`, and you decide which jobs start and which work lands, because every job reports to you.
 
-## Coordinator session
-<!-- source: AU-106, removed by R-050 (A-033) -->
-
-The coordinator is an interactive Pi session in Herdr for this project (`LIMEN_COORDINATOR=1`), on the board's engine. It is not a limen job. For a new Herdr coordinator, use `--kind <board engine>` and put the board's coordination provider, model, and reasoning after `--`.
-
-`LIMEN_COORDINATOR=1` on a spawn shell does not change the job's role.
-
-**Herdr.** Prefer a space named for the project (`limen`, or `alice limen`) — not a space named only `workers`. Label the coordinator tab clearly. Worker tabs come from spawn. The owner talks to the coordinator.
-
-| You say | Limen reality |
-|---|---|
-| The owner asks for a coordinator | Start a Pi tab on the board's engine in the project's Herdr space (`LIMEN_COORDINATOR=1`). |
-| The coordinator manages workers | That session runs `limen spawn`. |
-
 ## Seat
 <!-- source: T-18, D-142 -->
 
@@ -78,18 +64,18 @@ Leave worktrees, job folders and leftover tabs to `limen seat sweep`, which remo
 Spawn requires the four route flags; `LIMEN_WORKER_MODEL` names only the model of a `continue` without `--model`. Pass provider, model, and reasoning separately on spawn and continuation; Limen forwards them unchanged. Do not rely on legacy built-in or global model defaults. Use Policy precedence to choose those flags and whether a review job is authorized; environment and runtime defaults do not override an explicit project choice. Different models can make review priors more independent, but model cost and capability remain the owner's judgment.
 
 ## Watched jobs
-<!-- source: AU-106, removed by R-050 (A-033), removed by R-073 (T-15) -->
+<!-- source: AU-106, removed by R-132 (A-033), removed by R-073 (T-15) -->
 
 Spawn automatically routes its job wakes to this conversation: Pi subscribes its session. When the owner asks this conversation to follow or take over another job, run `limen watch <id|token>` for that named job yourself through the Bash tool. Do not take over with `limen watch --running`: it subscribes every job running at that moment, including jobs another coordinator owns. Do not make the owner type routing commands. `limen steer --running "correction"` delivers that text to every live job this conversation watches: the jobs that subscribe this Pi session.
 
 The optional Pi extension keeps a compact static footer for every local live job, marking jobs this conversation does not watch as `unwatched`. `unwatched` means visible, not owned: another coordinator likely spawned it. Do not stop, resume, review, merge, or reassign an unwatched job unless the owner asks this conversation to take it — then `limen watch <id|token>` first. Start notices and completion wakes remain subscription-scoped. A routed wake says the subscribed coordinator is busy: a session started for research or a tool task never spawns, stops, or steers on it, and acts only if the owner asks.
 
 ## Tabs
-<!-- source: AU-128, removed by R-067 (T-24), removed by R-050 (T-24) -->
+<!-- source: AU-128, removed by R-067 (T-24) -->
 
 **`--label` is the tab title. Always pass it.** Say what a person will see change when this lands, in plain words, about forty characters; the feature number goes last, not first. A repair, a resume, or a review names its round so sibling tabs differ. That string is the Herdr tab and the job-ID slug; the id hoists a `FNNN` number, however the words are ordered. Omit `--label` and the first 80 characters of the task become the tab — that is how unreadable rows appear. Good: `inline model setup in chat · F422`, `idle backstop repair 1 · F065`, `stop reason review 1 · F021`. Bad: the whole prompt, or a label that is only `F422`.
 
-**`--role <name>`** loads the package's preamble of that role (`templates/<name>.md`) and opens the space `<project> <name>s`. Default is worker. Those spaces are for jobs. The coordinator tab belongs in the project's limen space, not in `workers`.
+**`--role <name>`** loads the package's preamble of that role (`templates/<name>.md`) and opens the space `<project> <name>s`. Default is worker. Those spaces are for jobs.
 
 Two readers of the state folders, the seat sweep's daily close of leftover Herdr tabs and the tab tail, treat a feature in `done/` or `dropped/` as closed. A job belongs to every feature its label names, so a job labelled `F100 follow-up for F099` keeps its tabs and its place on the line until both are closed.
 

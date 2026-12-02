@@ -1,6 +1,7 @@
 // The system requirements of Limen, declared in the platform adapter (T-12 (2), A-083), each with a probe whose
 // failure names the tool or the feature. `limen init` and `limen workspace init` run the check first, and the
-// coordinator start script of R-050 runs the same function. A failure is an environment error (exit code 4, T-02).
+// coordinator's start tool (seat/coordinator.ts) runs the same function. A failure is an environment error (exit code
+// 4, T-02).
 // Pi and the bridge are declared with their versions in the module of the engine's install
 // (src/platform/engine-install.ts, T-25 (1)), and this module checks them: another version than the declared
 // one refuses with ENGINE_VERSION, naming both (T-32 (3)), here and in the engine's check before a job exists

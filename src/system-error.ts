@@ -13,6 +13,16 @@ export function hasCode(error: unknown, code: string): boolean {
 }
 
 /**
+ * The code of `error` when it is an object whose `code` is a text, such as a system error's `EISDIR`, for a record that
+ * names why a read failed; undefined otherwise.
+ */
+export function codeOf(error: unknown): string | undefined {
+	return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+		? error.code
+		: undefined;
+}
+
+/**
  * Whether `error` says a path is not there: no such file or folder (`ENOENT`), or a file where a folder of the path
  * should be (`ENOTDIR`). The one rule of a missing path (T-25 (2)): the seat's registries, the root-owned check and the
  * read of an installed package's version take it, so an expected absence is one explicit condition (T-01).

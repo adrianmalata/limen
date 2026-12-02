@@ -41,7 +41,7 @@ import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/re
 import { jobAudience, requireJobModules } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
-import { hasCode } from "../system-error.ts";
+import { codeOf, hasCode } from "../system-error.ts";
 import { createJob } from "./creation.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
@@ -926,8 +926,11 @@ function probeVersion(command: readonly [string, ...string[]]): Promise<string> 
 }
 /**
  * The versions of Pi, the bridge and Claude Code in root's install, read from their package.json files, so no process
- * starts for them and a job names the Claude Code it ran, which has no declared version (D-178 (4));
- * "unavailable" for a package whose file is missing or unreadable. Then those of Herdr and Hunk when found.
+ * starts for them and a job names the Claude Code it ran, which has no declared version (D-178 (4)); then those of
+ * Herdr and Hunk when found. The versions are a side channel of the spawn, which starts this before it awaits it, so it
+ * never rejects on a package (T-01): a missing package.json is "unavailable", the expected absence of an install not
+ * made yet, and a file it cannot read or that names no version is "unreadable" with the code of why, which the record
+ * keeps.
  */
 export async function capturedVersions(): Promise<string> {
 	const install = engineInstall();
@@ -936,15 +939,28 @@ export async function capturedVersions(): Promise<string> {
 		[BRIDGE.package, install.bridge],
 		[CLAUDE_CODE.package, install.claudeCode],
 	];
-	const engine = packages.map(([name, folder]) => {
-		const version = installedVersion(folder);
-		return `${name} ${typeof version === "string" ? version : "unavailable"}\n`;
-	});
+	const engine = packages.map(([name, folder]) => `${name} ${versionWord(folder)}\n`);
 	const herdr = herdrBinary();
 	const hunk = hunkBinary();
 	const herdrVersion = herdr && (await probeVersion([herdr]));
 	const hunkVersion = hunk && (await probeVersion([hunk]));
 	return `${engine.join("")}${herdrVersion ? `herdr ${herdrVersion}\n` : ""}${hunkVersion ? `hunk ${hunkVersion}\n` : ""}`;
+}
+/**
+ * The word for the version of the installed package in `folder`: its version, "unavailable" when its package.json is
+ * missing, or "unreadable (<code>)" when the read fails for another reason or the file names no version string.
+ */
+function versionWord(folder: string): string {
+	let version: ReturnType<typeof installedVersion>;
+	try {
+		version = installedVersion(folder);
+	} catch (error) {
+		return `unreadable (${codeOf(error) ?? (error instanceof Error ? error.name : "no error code")})`;
+	}
+	if (version === undefined) {
+		return "unavailable";
+	}
+	return typeof version === "string" ? version : `unreadable (${version.code})`;
 }
 function workspaceTask(task: string, root: string, repo: string): string {
 	let rewritten = task;

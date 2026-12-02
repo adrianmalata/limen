@@ -120,9 +120,10 @@ export function preflightEngine(profile: EngineProfile, model?: string, provider
  * The failure of the first of the install root, Pi's CLI file and on a bridged route the bridge's folder that is not
  * root's alone with every folder above it up to `/`: ENGINE_UNSAFE, naming its part, or for a part that went missing
  * ENGINE_MISSING or BRIDGE_MISSING (T-01); each names the seat step. The check covers these entry points,
- * not every file below them: the seat tool, the tree's only writer, sets and checks the whole tree (D-178 (3)).
+ * not every file below them: the seat tool, the tree's only writer, sets and checks the whole tree (D-178 (3)). Spawn
+ * runs it before a job, and the coordinator's start tool (seat/coordinator.ts) before each start (A-025).
  */
-function engineWriter(install: EngineInstall, bridged: boolean): LimenError | undefined {
+export function engineWriter(install: EngineInstall, bridged: boolean): LimenError | undefined {
 	const parts: ReadonlyArray<{ name: string; path: string; missing: "ENGINE_MISSING" | "BRIDGE_MISSING" }> = [
 		{ name: "the engine's install folder", path: install.root, missing: "ENGINE_MISSING" },
 		{ name: "Pi's CLI file", path: install.piCli, missing: "ENGINE_MISSING" },
@@ -140,7 +141,7 @@ function engineWriter(install: EngineInstall, bridged: boolean): LimenError | un
 		if (problem !== undefined) {
 			return environmentError(
 				"ENGINE_UNSAFE",
-				`${name} ${path} is not root's alone: ${problem.text}, so an account other than root could change the code every job runs. Root installs the engine, owned by root and writable by no one else, with ${ENGINE_SETUP}.`,
+				`${name} ${path} is not root's alone: ${problem.text}, so an account other than root could change the code that every job and the coordinator run. Root installs the engine, owned by root and writable by no one else, with ${ENGINE_SETUP}.`,
 			);
 		}
 	}

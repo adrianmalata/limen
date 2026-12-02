@@ -5,8 +5,9 @@
  * never a permission), `test` (a knob of the tests and of manual checks, read only in test mode, `LIMEN_TEST_MODE=1`),
  * or `exception` (a setting still read until the ticket named by `until` replaces it). A `removed` name is no longer
  * read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015). The
- * module also builds a job's environment from its allow-list, T1 of A-004 (R-087), and names the proxy names of the
- * agents' profile, which pass into a job and into the seat sweep's and usage poll's user units (R-056).
+ * module also builds a job's environment from its allow-list, T1 of A-004 (R-087), and the coordinator's from its own
+ * (D-179 (4)), and names the proxy names of the agents' profile, which pass into a job, into the coordinator and into
+ * the seat sweep's and usage poll's user units (R-056).
  */
 import { join } from "node:path";
 
@@ -138,7 +139,7 @@ export const ENVIRONMENT = {
 	LIMEN_COORDINATOR: {
 		kind: "exception",
 		carries: "1 in the owner-facing coordinator's session",
-		until: "R-050",
+		until: "R-131",
 		crosses: false,
 	},
 	LIMEN_PACKAGE: {
@@ -267,7 +268,8 @@ function testMode(environment: NodeJS.ProcessEnv): boolean {
 /**
  * A knob that the tests and manual checks set, read only in this process's test mode (T-03): outside it every knob is
  * undefined, so on the seat a spawner's environment that holds one changes nothing, and a job's environment carries
- * the knobs only from a spawner in test mode (`wrapperEnvironment`); the coordinator start script passes none (R-050).
+ * the knobs only from a spawner in test mode (`wrapperEnvironment`); the coordinator's environment carries none, even
+ * from a shell in test mode (`coordinatorEnvironment`).
  */
 export function testKnob(name: TestKnob): string | undefined {
 	const value = read(name, "test");
@@ -459,16 +461,115 @@ export function jobTemporaryFolder(jobDir: string): string {
 	return join(jobDir, "tmp");
 }
 
-const PASSES: ReadonlyMap<string, Passed> = new Map(Object.entries(JOB_PASSES));
+/** A name the coordinator's environment takes from the shell that runs its start tool, unchanged. */
+type CoordinatorPassed = { readonly carries: string };
 
-/** The allow-list's entry of `name`: its own, or the one of a prefix `<prefix>*` it starts with. */
-function passedEntry(name: string): Passed | undefined {
-	for (const [key, entry] of PASSES) {
+/**
+ * D-179 (4): the allow-list of what the coordinator's Pi sees of the environment of the shell that runs its start tool
+ * (seat/coordinator.ts), as T1 gives a job one (A-004), since the bridge forwards Pi's whole environment to Claude Code
+ * (E-4). A key ending in `*` stands for every name with that prefix. Every other name of the shell stays out: a token,
+ * `SSH_*`, `GIT_*`, `PI_*`, `NODE_*`, `TMPDIR`, the shell's PATH, and every `LIMEN_*` name, the test knobs and the
+ * exceptions included, even from a shell in test mode (T-03). The proxy names pass, so the coordinator reaches the
+ * network through the egress proxy its shell's profile names (R-056).
+ */
+export const COORDINATOR_PASSES = {
+	HOME: { carries: "the account's home folder, where Pi, the bridge and Claude Code find their logins (E-4)" },
+	USER: { carries: "the account's name" },
+	LOGNAME: { carries: "the account's name, as a login sets it" },
+	SHELL: { carries: "the account's shell, which Pi's bash tool runs commands with" },
+	LANG: { carries: "the locale of the tools' text" },
+	"LC_*": { carries: "the locale of one category of the tools' text" },
+	TERM: { carries: "the terminal the interactive session draws in" },
+	COLORTERM: { carries: "the colours the terminal shows" },
+	TZ: { carries: "the time zone of the tools' times" },
+	XDG_RUNTIME_DIR: {
+		carries:
+			"the account's runtime folder, where the start finds the user manager for the coordinator's scope and the coordinator's spawns find it for theirs (A-029)",
+	},
+	DBUS_SESSION_BUS_ADDRESS: {
+		carries: "the user bus, through which the coordinator's scope and its spawns' scopes start (A-029)",
+	},
+	"HERDR_*": { carries: "the Herdr pane the coordinator runs in, its server, tab and workspace" },
+	...PROXY_PASSES,
+} as const satisfies Readonly<Record<string, CoordinatorPassed>>;
+
+/** What the coordinator's own values depend on beyond the shell: its agent folder and the declared PATH (R-128). */
+export type CoordinatorFacts = { readonly agentFolder: string; readonly path: string };
+/** A name Limen sets in the coordinator's environment, with its value for `facts`. */
+type CoordinatorValue = { readonly value: (facts: CoordinatorFacts) => string; readonly carries: string };
+
+/** D-179 (4): what Limen sets in the coordinator's environment, over any value the shell holds. */
+export const COORDINATOR_SETS = {
+	DISABLE_UPDATES: {
+		value: () => "1",
+		carries: "1, so Claude Code does not update itself (D-017); the boundary is the owner of its binary",
+	},
+	PATH: {
+		value: (facts) => facts.path,
+		carries:
+			"the declared PATH of root's folders (R-128), so the coordinator and every job it spawns find no program the agents' account can replace (A-025)",
+	},
+	PI_CODING_AGENT_DIR: {
+		value: (facts) => facts.agentFolder,
+		carries:
+			"the coordinator agent folder, root's, from which Pi and the isolated bridge read their settings; Pi's agent folder of the account, which a job can write, stays unused (A-094)",
+	},
+	CLAUDE_BRIDGE_ISOLATED: {
+		value: () => "1",
+		carries:
+			"1, so the bridge forwards no AGENTS* file and reads no project .pi/ settings, and the context message carries the project's AGENTS.md (E-15, D-179 (2))",
+	},
+	JITI_FS_CACHE: {
+		value: () => "0",
+		carries:
+			"0, so jiti keeps no transpile cache of the hooks in the temporary folder every process of the account shares (E-4)",
+	},
+	NODE_DISABLE_COMPILE_CACHE: {
+		value: () => "1",
+		carries:
+			"1, so the compile cache Pi turns on keeps no code in the temporary folder every process of the account shares (E-4)",
+	},
+	LIMEN_COORDINATOR: {
+		value: () => "1",
+		carries: "1, the coordinator's marker, which the GitHub commands read until R-131 asks the registration instead",
+	},
+} as const satisfies Readonly<Record<string, CoordinatorValue>>;
+
+const PASSES: ReadonlyMap<string, Passed> = new Map(Object.entries(JOB_PASSES));
+const COORDINATOR_PASSED: ReadonlyMap<string, CoordinatorPassed> = new Map(Object.entries(COORDINATOR_PASSES));
+
+/** The entry of `name` in the allow-list `entries`: its own, or the one of a prefix `<prefix>*` it starts with. */
+function listedEntry<T>(entries: ReadonlyMap<string, T>, name: string): T | undefined {
+	for (const [key, entry] of entries) {
 		if (key === name || (key.endsWith("*") && name.startsWith(key.slice(0, -1)))) {
 			return entry;
 		}
 	}
 	return undefined;
+}
+
+/** The job allow-list's entry of `name`. */
+function passedEntry(name: string): Passed | undefined {
+	return listedEntry(PASSES, name);
+}
+
+/**
+ * The environment of the coordinator's Pi, built from the allow-list alone, never from a copy of `shell`, the
+ * environment of the shell that runs the start tool (D-179 (4)): the names of `shell` that `COORDINATOR_PASSES` lists,
+ * then Limen's `COORDINATOR_SETS` for `facts`. Every process of the coordinator's scope descends from Pi, so the list
+ * applies to all of them; a job the coordinator spawns goes through the job's list.
+ */
+export function coordinatorEnvironment(shell: NodeJS.ProcessEnv, facts: CoordinatorFacts): NodeJS.ProcessEnv {
+	const environment: NodeJS.ProcessEnv = {};
+	for (const [name, value] of Object.entries(shell)) {
+		if (value !== undefined && !ENTRIES.has(name) && listedEntry(COORDINATOR_PASSED, name) !== undefined) {
+			environment[name] = value;
+		}
+	}
+	for (const [name, own] of Object.entries(COORDINATOR_SETS)) {
+		environment[name] = own.value(facts);
+	}
+	return environment;
 }
 
 /**

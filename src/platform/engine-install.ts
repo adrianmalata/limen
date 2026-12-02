@@ -1,12 +1,12 @@
 // The one module of the engine's install (R-127, D-178 (3)): root installs Pi, the bridge and Claude Code by npm into
 // one root-owned folder, so their packages lie below its `node_modules`, and makes the job agent folder beside them
-// (R-048, D-166). The packages are declared here once, with the versions and the integrity of Pi and the bridge that
-// Limen supports (T-32 (3)), and every path below the folder is built from their names (T-25 (1)): the system
-// requirements (src/platform/requirements.ts) check what they declare, and the seat tool (seat/engine-setup.ts)
-// installs it. A job runs only this code, found by these absolute paths, never a `pi` on PATH or a bridge in the
-// agents' home, which the agents' account can replace (A-025). The tests give their own install root through one test
-// knob, read only in test mode (T-03). A path a package of another version moves is a change of this module, checked
-// with that version (R-127 Risk).
+// (R-048, D-166) and the coordinator's agent folder beside that (A-094, D-179 (2)). The packages are declared here
+// once, with the versions and the integrity of Pi and the bridge that Limen supports (T-32 (3)), and every path below
+// the folder is built from their names (T-25 (1)): the system requirements (src/platform/requirements.ts) check what
+// they declare, and the seat tool (seat/engine-setup.ts) installs it. A job and the coordinator run only this code,
+// found by these absolute paths, never a `pi` on PATH or a bridge in the agents' home, which the agents' account can
+// replace (A-025). The tests give their own install root through one test knob, read only in test mode (T-03). A path
+// a package of another version moves is a change of this module, checked with that version (R-127 Risk).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { at, type BadData, object, parseJson, string } from "../boundary.ts";
@@ -43,13 +43,21 @@ const INSTALL_ROOT = "/opt/limen-engine";
 const PI_CLI = "dist/bundle/cli.js";
 /** The job agent folder below the root: Pi's agent folder in every job (src/platform/job-agent-folder.ts). */
 const AGENT_FOLDER = "pi-agent";
+/**
+ * The coordinator agent folder below the root: Pi's agent folder of the owner's coordinator, which its start tool
+ * gives it (seat/coordinator.ts), so the coordinator reads no agent folder that a job can write (A-094).
+ */
+const COORDINATOR_AGENT_FOLDER = "coordinator-agent";
 /** The file of an installed package that names its version. */
 const MANIFEST = "package.json";
 
 /** The command of the seat step that installs the engine into these paths, which a refusal names. */
 export const ENGINE_SETUP = "node /opt/limen/seat/engine-setup.ts install";
 
-/** The engine's install: its root folder, the package folders and Pi's CLI file below it, and the job agent folder. */
+/**
+ * The engine's install: its root folder, the package folders and Pi's CLI file below it, the job agent folder and the
+ * coordinator agent folder.
+ */
 export type EngineInstall = {
 	readonly root: string;
 	readonly pi: string;
@@ -57,6 +65,7 @@ export type EngineInstall = {
 	readonly bridge: string;
 	readonly claudeCode: string;
 	readonly agentFolder: string;
+	readonly coordinatorAgentFolder: string;
 };
 
 /** The folder npm installs the package `name` into, below the install root `root`. */
@@ -74,6 +83,7 @@ export function engineInstallAt(root: string): EngineInstall {
 		bridge: packageFolder(root, BRIDGE.package),
 		claudeCode: packageFolder(root, CLAUDE_CODE.package),
 		agentFolder: join(root, AGENT_FOLDER),
+		coordinatorAgentFolder: join(root, COORDINATOR_AGENT_FOLDER),
 	};
 }
 

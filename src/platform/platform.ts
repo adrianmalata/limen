@@ -1,10 +1,11 @@
 // The operating-system primitives Limen uses, as one interface (A-083): a process's identity and the name of the
 // program it runs, liveness and signals of a process and of a process group, the CPU and memory readings of the start
-// gate, the boot id that a lock's owner record carries (D-056 (1)), and the systemd user scopes every job runs in
-// (A-029): a start in a new scope, a scope's state, a signal to a whole scope, the end of a scope, a process's own
-// cgroup, a scope's readings, the CPU time of one cgroup alone, which a job's wrapper reads at every tick for the
-// stall rule and the peak CPU share (A-059, M-09), the units of the user manager with their memory and CPU time, which
-// the start queue's diagnosis ranks (A-036) and the seat sweep reads for the scopes of finished jobs, and the probe of
+// gate, the boot id that a lock's owner record carries (D-056 (1)), and the systemd user scopes every job and the
+// coordinator run in (A-029): a start in a new scope, the argv of a run in a new scope that its caller waits for, a
+// scope's state, a signal to a whole scope, the end of a scope, a process's own cgroup, a scope's readings, the CPU
+// time of one cgroup alone, which a job's wrapper reads at every tick for the stall rule and the peak CPU share
+// (A-059, M-09), the units of the user manager with their memory and CPU time, which the start queue's diagnosis ranks
+// (A-036) and the seat sweep reads for the scopes of finished jobs, and the probe of
 // `limen init`; what the system manager says of a unit, which the GitHub doctor and the alerts' warning of `limen
 // status` read; and the user units of the seat sweep (R-032): whether the account lingers, the folder of its unit
 // files, their verification, the manager's reload, a timer's enable and disable, and what the user manager says of a
@@ -135,6 +136,12 @@ export interface Platform {
 	 * could not start there.
 	 */
 	startInScope(start: ScopedStart): Promise<ScopedProcess>;
+	/**
+	 * The argv that runs `command` in place in the new systemd user scope `unit`, which is collected once it ends, for a
+	 * caller that runs it itself on its own terminal and waits for it, as the coordinator's start tool does
+	 * (seat/coordinator.ts).
+	 */
+	scopedCommand(unit: string, command: readonly [string, ...string[]]): readonly [string, ...string[]];
 	/**
 	 * Whether a process is left in the user scope `unit`, read without a signal; `cgroup`, when known, lets a scope
 	 * already gone answer with no call.

@@ -1,5 +1,6 @@
 // seat/engine-setup.ts on fixtures: root's install of Pi, the bridge and Claude Code into a staging tree beside the
-// install root, through a fake npm that the injected runner stands for, then the swap that keeps the tree before it.
+// install root, through a fake npm that the injected runner stands for, with the job's and the coordinator's agent
+// folders, then the swap that keeps the tree before it.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -232,34 +233,56 @@ const npmRuns = (npm: Npm) => npm.calls.filter((call) => call[1] !== "--version"
 /** npm's words for the staging tree beside the install root `root`, as every run of the tool gives them. */
 const flagsFor = (root: string) => ["--prefix", `${root}.new`, "--ignore-scripts", "--no-audit", "--no-fund"];
 
-// D-178 (3): root installs the engine by npm, which writes the exact versions into package.json, so the pair a next
-// run takes is npm's own; A-025: no install script of a package runs as root.
-test("a first install runs npm install with --ignore-scripts and --save-exact of Pi and the bridge at their declared versions and Claude Code's latest, then swaps the tree in and prints the three versions", async (t) => {
+// A-025: no install script of a package runs as root; D-178 (3), (4): Pi and the bridge at their declared versions.
+test("a first install runs npm install with --ignore-scripts and --save-exact of Pi and the bridge at their declared versions and Claude Code's latest", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
 	const run = await runEngine(input(f, npm));
 	assert.equal(run.code, 0, run.stderr);
-	const staging = `${f.root}.new`;
 	const packages = [
 		`${PI.package}@${PI.version}`,
 		`${BRIDGE.package}@${BRIDGE.version}`,
 		`${CLAUDE_CODE.package}@latest`,
 	];
 	assert.deepEqual(npmRuns(npm), [["install", ...flagsFor(f.root), "--save-exact", ...packages]]);
+});
+
+// D-178 (3): npm writes the exact versions into package.json, so the pair a next run takes is npm's own.
+test("a first install leaves in the tree's package.json the exact version of each package npm took", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
 	const manifest = JSON.parse(readFileSync(join(f.root, "package.json"), "utf8"));
 	assert.deepEqual(manifest.dependencies, {
 		[PI.package]: PI.version,
 		[BRIDGE.package]: BRIDGE.version,
 		[CLAUDE_CODE.package]: "2.1.0",
 	});
+});
+
+test("a first install swaps the staging tree into the install root and leaves no staging and no previous tree beside it", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
 	assert.deepEqual(
-		[versionIn(f.root, PI.package), versionIn(f.root, BRIDGE.package), versionIn(f.root, CLAUDE_CODE.package)],
-		[PI.version, BRIDGE.version, "2.1.0"],
+		[
+			versionIn(f.root, PI.package),
+			versionIn(f.root, BRIDGE.package),
+			versionIn(f.root, CLAUDE_CODE.package),
+			existsSync(`${f.root}.new`),
+			existsSync(`${f.root}.previous`),
+		],
+		[PI.version, BRIDGE.version, "2.1.0", false, false],
 	);
+});
+
+test("a first install prints the three versions it installed and that no tree was there before", async (t) => {
+	const f = await fixture(t);
+	const run = await runEngine(input(f, npmWith("2.1.0")));
 	const installed = `installed ${PI.package} ${PI.version}, ${BRIDGE.package} ${BRIDGE.version} and ${CLAUDE_CODE.package} 2.1.0 in ${f.root}`;
-	assert.ok(run.stdout.includes(installed), run.stdout);
-	assert.ok(run.stdout.split("\n").includes("no previous tree: this is the first install"), run.stdout);
-	assert.deepEqual([existsSync(staging), existsSync(`${f.root}.previous`)], [false, false]);
+	assert.deepEqual(
+		[run.stdout.includes(installed), run.stdout.split("\n").includes("no previous tree: this is the first install")],
+		[true, true],
+		run.stdout,
+	);
 });
 
 // D-178 (3), (4): a next install holds every dependency by the lockfile and takes only the latest Claude Code, and it
@@ -464,6 +487,70 @@ test("the job agent folder holds claude-bridge.json naming the installed Claude 
 	);
 	withEnvironment(t, { LIMEN_ENGINE_DIR: f.root });
 	assert.doesNotThrow(() => checkJobAgentFolder(true));
+});
+
+// A-094, A-096, D-181 (4): the coordinator's Claude Code loads no project file, while a job's loads the project's.
+test("the coordinator agent folder beside the job agent folder holds claude-bridge.json naming the installed Claude Code's claude entry with no settings source, and an empty auth.json", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
+	const install = engineInstallAt(f.root);
+	const settings = JSON.parse(readFileSync(join(install.coordinatorAgentFolder, "claude-bridge.json"), "utf8"));
+	assert.deepEqual(
+		[
+			install.coordinatorAgentFolder,
+			readdirSync(install.coordinatorAgentFolder).sort(),
+			settings,
+			readFileSync(join(install.coordinatorAgentFolder, "auth.json"), "utf8"),
+		],
+		[
+			join(f.root, "coordinator-agent"),
+			["auth.json", "claude-bridge.json"],
+			{ provider: { pathToClaudeCodeExecutable: join(install.claudeCode, "cli.js"), settingSources: [] } },
+			"{}\n",
+		],
+	);
+});
+
+test("the job agent folder's settings name the project as Claude Code's one settings source and the coordinator agent folder's none", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
+	const install = engineInstallAt(f.root);
+	const sources = (folder: string) =>
+		JSON.parse(readFileSync(join(folder, "claude-bridge.json"), "utf8")).provider.settingSources;
+	assert.deepEqual([sources(install.agentFolder), sources(install.coordinatorAgentFolder)], [["project"], []]);
+});
+
+// R-049 review round 2, note 2 (D-092): a Claude Code without a version would install, and every job would record its
+// version as unavailable.
+test("BAD_DATA: a Claude Code package whose package.json names no version ends the install with exit 4 naming the file, before the swap", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm))).code, 0);
+	const before = treeOf(f.root);
+	const fake = fakeNpm(npm);
+	const run = await runEngine({
+		...input(f, npm),
+		run: (argv, options) => {
+			const ran = fake(argv, options);
+			const prefix = argv[argv.indexOf("--prefix") + 1];
+			if (prefix !== undefined && argv[1] === "install") {
+				const manifest = join(engineInstallAt(prefix).claudeCode, "package.json");
+				writeFileSync(manifest, `${JSON.stringify({ name: CLAUDE_CODE.package, bin: { claude: "cli.js" } })}\n`);
+			}
+			return ran;
+		},
+	});
+	const manifest = join(engineInstallAt(`${f.root}.new`).claudeCode, "package.json");
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.includes(`${manifest}: version: expected a string`),
+			treeOf(f.root),
+			existsSync(`${f.root}.new`),
+		],
+		[4, true, before, false],
+		run.stderr,
+	);
 });
 
 // A-025: what a job runs is root's alone; the tool is the tree's only writer, so it sets and checks every entry.

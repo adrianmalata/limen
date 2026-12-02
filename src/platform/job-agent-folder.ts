@@ -3,7 +3,8 @@
 // Claude Code's executable, root's Claude Code (D-017, D-178 (4)), and the sources of Claude Code's own settings, the
 // project's alone, so Claude Code reads no `~/.claude/settings*.json` of the agents' account, which any job can write
 // (A-095, D-179 (3)). Root's seat tool (`ENGINE_SETUP`, seat/engine-setup.ts) makes it in root's install of the engine
-// (D-178 (3)), and writes the settings file with `bridgeSettings`, the one shape both use. Its place comes from the one
+// (D-178 (3)), and writes the settings file with `bridgeSettings`, the one shape both use; it writes the coordinator's
+// agent folder beside it in that shape too, with no source of settings (A-096, D-181 (4)). Its place comes from the one
 // module of that install (src/platform/engine-install.ts), never from a file or a variable the agents' account can set,
 // since either would let a job point the bridge at another program (R-048 Decision 1); the tests give their own install
 // root through a test knob, read only in test mode (T-03). The folder, its settings file and every folder above them
@@ -32,15 +33,21 @@ export const AUTH_STORE = "auth.json";
  * explicit `provider.settingSources` of its user-scope `claude-bridge.json` verbatim
  * (`bridge@5.0.3/src/connectors.ts`).
  */
-const SETTING_SOURCES = ["project"] as const;
+export const JOB_SETTING_SOURCES = ["project"] as const;
+/**
+ * The sources of settings that the coordinator's Claude Code loads: none, since its working directory is the project's
+ * checkout, which any job can write, so a settings file there could carry a hook that runs in the coordinator's
+ * process tree; the project's `CLAUDE.md` reaches the coordinator in its context message instead (A-096, D-181 (4)).
+ */
+export const COORDINATOR_SETTING_SOURCES = [] as const;
 
 /**
- * The text of the bridge's settings file that names `executable` as Claude Code's and the project as the one source of
- * its settings, in the nested shape bridge 5.0.3 reads (`bridge@5.0.3/src/config.ts#L307-L316`), where `provider`'s
- * keys win over the flat ones.
+ * The text of the bridge's settings file that names `executable` as Claude Code's and `sources` as the sources of its
+ * settings, in the nested shape bridge 5.0.3 reads (`bridge@5.0.3/src/config.ts#L307-L316`), where `provider`'s keys
+ * win over the flat ones: a job's agent folder and the coordinator's take the same shape.
  */
-export function bridgeSettings(executable: string): string {
-	const provider = { pathToClaudeCodeExecutable: executable, settingSources: SETTING_SOURCES };
+export function bridgeSettings(executable: string, sources: readonly string[]): string {
+	const provider = { pathToClaudeCodeExecutable: executable, settingSources: sources };
 	return `${JSON.stringify({ provider }, null, "\t")}\n`;
 }
 
@@ -88,11 +95,11 @@ function bridgedProblem(settings: string, top: string): string | undefined {
 	}
 	const sources = read.sources;
 	if (
-		sources?.length !== SETTING_SOURCES.length ||
-		sources.some((source, index) => source !== SETTING_SOURCES[index])
+		sources?.length !== JOB_SETTING_SOURCES.length ||
+		sources.some((source, index) => source !== JOB_SETTING_SOURCES[index])
 	) {
 		const found = sources === undefined ? "not set" : JSON.stringify(sources);
-		return `holds ${BRIDGE_SETTINGS}, whose provider.settingSources is ${found} where ${JSON.stringify(SETTING_SOURCES)} must be, so Claude Code would load the settings files of the agents' account`;
+		return `holds ${BRIDGE_SETTINGS}, whose provider.settingSources is ${found} where ${JSON.stringify(JOB_SETTING_SOURCES)} must be, so Claude Code would load the settings files of the agents' account`;
 	}
 	// The bridge trims the path it takes (`bridge@5.0.3/src/claude-executable.ts`), so the check reads the same one.
 	const executable = read.executable?.trim();

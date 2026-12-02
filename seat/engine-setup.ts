@@ -4,12 +4,13 @@
  * install scripts, which would run as root. The first install keeps npm's lockfile in the tree, and each next run
  * installs from it with `npm ci`, then takes the latest Claude Code, so nothing else moves (D-178 (3)). The tool checks
  * the lockfile's integrity of Pi and the bridge against the hashes declared with their versions
- * (src/platform/engine-install.ts), makes the job agent folder with the bridge's settings and Pi's empty store of
- * logins (src/platform/job-agent-folder.ts, D-166, D-179 (3)), sets the whole tree to root's, writable by no one else,
- * and checks it with the root-owned check (src/platform/root-owned.ts); then it swaps the tree in by rename and keeps
- * the one tree before it beside it. A failure before the swap removes the staging tree and leaves the installed tree as
- * it was. It refuses unless root runs it, and while a job runs (seat/running-jobs.ts), since a job loads Pi's files as
- * it runs (D-008 (1)).
+ * (src/platform/engine-install.ts) and that Claude Code names its version, makes the job agent folder and the
+ * coordinator agent folder, each with the bridge's settings and Pi's empty store of logins
+ * (src/platform/job-agent-folder.ts, D-166, D-179 (3), D-181 (4)), sets the whole tree to root's, writable by no one
+ * else, and checks it with the root-owned check (src/platform/root-owned.ts); then it swaps the tree in by rename and
+ * keeps the one tree before it beside it. A failure before the swap removes the staging tree and leaves the installed
+ * tree as it was. It refuses unless root runs it, and while a job runs (seat/running-jobs.ts), since a job loads Pi's
+ * files as it runs (D-008 (1)).
  *
  *   node /opt/limen/seat/engine-setup.ts install   root: deployment step 5.3, then for a newer Claude Code
  */
@@ -31,7 +32,13 @@ import {
 	installedVersion,
 	PI,
 } from "../src/platform/engine-install.ts";
-import { AUTH_STORE, BRIDGE_SETTINGS, bridgeSettings } from "../src/platform/job-agent-folder.ts";
+import {
+	AUTH_STORE,
+	BRIDGE_SETTINGS,
+	bridgeSettings,
+	COORDINATOR_SETTING_SOURCES,
+	JOB_SETTING_SOURCES,
+} from "../src/platform/job-agent-folder.ts";
 import { rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
 import { missingPath } from "../src/system-error.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
@@ -204,7 +211,9 @@ async function build(input: EngineInput, trees: Trees, said: string[]): Promise<
 		said.push(`installed from the ${MANIFEST} and ${LOCKFILE} of ${root}, with the latest ${CLAUDE_CODE.package}`);
 	}
 	checkIntegrity(staging, root);
-	await makeAgentFolder(staging, claudeCodeExecutable(staging, root));
+	const executable = claudeCodeExecutable(staging, root);
+	checkClaudeCodeVersion(staging, root);
+	await makeAgentFolders(staging, executable);
 	makeRootsAlone(staging, input.rootUid, input.rootGid);
 	const problem = rootOwnedTreeProblem(staging, rootOwnedTop());
 	if (problem !== undefined) {
@@ -344,6 +353,26 @@ function claudeCodeExecutable(staging: string, root: string): string {
 	return join(engineInstallAt(root).claudeCode, inside);
 }
 
+/**
+ * Checks that Claude Code's installed package.json names its version as a string, which each job's record keeps, since
+ * Claude Code has no declared version (D-178 (4)): another one ends the install with exit 4 as bad data, naming the
+ * file, before the swap, as a missing `claude` entry does, or every job would record its version as unavailable (R-049
+ * review round 2, note 2).
+ */
+function checkClaudeCodeVersion(staging: string, root: string): void {
+	const folder = engineInstallAt(staging).claudeCode;
+	const version = installedVersion(folder);
+	if (typeof version === "string") {
+		return;
+	}
+	const said = version === undefined ? `${join(folder, "package.json")} is missing after npm ran` : version.message;
+	throw new SeatFailure(
+		4,
+		`${said}, so no job could record which Claude Code it ran; ${root} stays as it was`,
+		`report it in a ticket; ${root} keeps the Claude Code it has`,
+	);
+}
+
 /** The text of the file `file` that npm made; a missing one ends the install with exit 4. */
 function readText(file: string, root: string): string {
 	try {
@@ -361,15 +390,21 @@ function readText(file: string, root: string): string {
 }
 
 /**
- * The job agent folder of the staging tree: the bridge's settings file naming Claude Code's `executable` with the
- * project as the one source of its settings (D-179 (3)), and Pi's store of logins as the empty object Pi itself
- * writes when the file is missing, so Pi writes nothing there (D-166).
+ * The two agent folders of the staging tree, each with the bridge's settings file naming Claude Code's `executable`
+ * and Pi's store of logins as the empty object Pi itself writes when the file is missing, so Pi writes nothing there
+ * (D-166): the job agent folder, with the project as the one source of Claude Code's settings (D-179 (3)), and the
+ * coordinator agent folder, with none (A-094, A-096, D-181 (4)).
  */
-async function makeAgentFolder(staging: string, executable: string): Promise<void> {
-	const folder = engineInstallAt(staging).agentFolder;
-	await mkdir(folder, { mode: ROOTS_ALONE });
-	await atomicWrite(join(folder, BRIDGE_SETTINGS), bridgeSettings(executable));
-	await atomicWrite(join(folder, AUTH_STORE), "{}\n");
+async function makeAgentFolders(staging: string, executable: string): Promise<void> {
+	const install = engineInstallAt(staging);
+	for (const [folder, sources] of [
+		[install.agentFolder, JOB_SETTING_SOURCES],
+		[install.coordinatorAgentFolder, COORDINATOR_SETTING_SOURCES],
+	] as const) {
+		await mkdir(folder, { mode: ROOTS_ALONE });
+		await atomicWrite(join(folder, BRIDGE_SETTINGS), bridgeSettings(executable, sources));
+		await atomicWrite(join(folder, AUTH_STORE), "{}\n");
+	}
 }
 
 /**

@@ -17,19 +17,6 @@ Decide engineering questions yourself, because the owner's attention is the scar
 
 This project uses tickets under `spec/`, Git and `limen` so that the owner can run several coding jobs through you, the coordinator. You own the tickets and the board, `spec/build.md`, and you decide which jobs start and which work lands, because every job reports to you.
 
-## Coordinator session
-
-The coordinator is an interactive Pi session in Herdr for this project (`LIMEN_COORDINATOR=1`), on the board's engine. It is not a limen job. For a new Herdr coordinator, use `--kind <board engine>` and put the board's coordination provider, model, and reasoning after `--`.
-
-`LIMEN_COORDINATOR=1` on a spawn shell does not change the job's role.
-
-**Herdr.** Prefer a space named for the project (`limen`, or `alice limen`) — not a space named only `workers`. Label the coordinator tab clearly. Worker tabs come from spawn. The owner talks to the coordinator.
-
-| You say | Limen reality |
-|---|---|
-| The owner asks for a coordinator | Start a Pi tab on the board's engine in the project's Herdr space (`LIMEN_COORDINATOR=1`). |
-| The coordinator manages workers | That session runs `limen spawn`. |
-
 ## Seat
 
 Run `limen spawn` only on the seat, because a job runs on the host that starts it. A laptop only attaches to the seat's Herdr session, with `herdr --remote` or a session attach, so closing the laptop stops no job; `limen/docs/remote.md` describes how to attach.
@@ -94,7 +81,7 @@ The optional Pi extension keeps a compact static footer for every local live job
 
 **`--label` is the tab title. Always pass it.** Say what a person will see change when this lands, in plain words, about forty characters; the feature number goes last, not first. A repair, a resume, or a review names its round so sibling tabs differ. That string is the Herdr tab and the job-ID slug; the id hoists a `FNNN` number, however the words are ordered. Omit `--label` and the first 80 characters of the task become the tab — that is how unreadable rows appear. Good: `inline model setup in chat · F422`, `idle backstop repair 1 · F065`, `stop reason review 1 · F021`. Bad: the whole prompt, or a label that is only `F422`.
 
-**`--role <name>`** loads the package's preamble of that role (`templates/<name>.md`) and opens the space `<project> <name>s`. Default is worker. Those spaces are for jobs. The coordinator tab belongs in the project's limen space, not in `workers`.
+**`--role <name>`** loads the package's preamble of that role (`templates/<name>.md`) and opens the space `<project> <name>s`. Default is worker. Those spaces are for jobs.
 
 Two readers of the state folders, the seat sweep's daily close of leftover Herdr tabs and the tab tail, treat a feature in `done/` or `dropped/` as closed. A job belongs to every feature its label names, so a job labelled `F100 follow-up for F099` keeps its tabs and its place on the line until both are closed.
 

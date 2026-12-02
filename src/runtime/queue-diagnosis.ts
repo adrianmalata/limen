@@ -1,10 +1,13 @@
 // The diagnosis of a long wait in the seat's start queue (A-036): the gate reading, then the three largest units of the
 // agents' user manager by current memory and the three largest by CPU over the reading's window, each named by its unit
-// and its class: `job <id>` for a job's scope, and `unattributed` for any other unit until the coordinator gets a unit
-// of its own (R-050). The start queue writes it into the job's record and into the advisory that wakes its coordinator;
-// the phone gets only the alerts' fixed line (A-066), and `limen status` the rest. A job can name a unit and the
-// folders of its tree, so every text the diagnosis takes from the tree is quoted as data in Limen's sentence (z. 15).
+// and its class: `job <id>` for a job's scope, `coordinator` for the scope a coordinator's start tool runs Pi in
+// (src/runtime/coordinator-session.ts, A-029), and `unattributed` for any other unit. The start queue writes it into
+// the job's record and into the advisory that wakes its coordinator; the phone gets only the alerts' fixed line
+// (A-066), and `limen status` the rest. A job can name a unit and the folders of its tree, so every text the diagnosis
+// takes from the tree is quoted as data in Limen's sentence (z. 15), and a class is only the name's reading, no proof
+// of the unit.
 import { platform, type UnitUsage } from "../platform/platform.ts";
+import { coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
 
 /** How many units each ranking names. */
@@ -87,8 +90,11 @@ function ranked(values: readonly Ranked[], amount: (value: number) => string): s
 		: top.map(({ unit, value }) => `${JSON.stringify(unit)} (${unitClass(unit)}) ${amount(value)}`).join(", ");
 }
 
-/** The class of a unit (A-036): the job whose scope it is, or unattributed. */
+/** The class of a unit (A-036): the job whose scope it is, a coordinator's scope, or unattributed. */
 function unitClass(unit: string): string {
 	const job = jobOfScope(unit);
-	return job === undefined ? "unattributed" : `job ${job}`;
+	if (job !== undefined) {
+		return `job ${job}`;
+	}
+	return coordinatorOfScope(unit) === undefined ? "unattributed" : "coordinator";
 }

@@ -55,8 +55,8 @@ export const JOB_ROLES: readonly JobRole[] = [
 
 /**
  * The owner-facing coordinator's session (D-123): Pi's four default tools and no skill. It is no table key, since the
- * table's `coordinator` is a group's team; R-050's start script applies it, and until then the coordinator, started by
- * hand, keeps Pi's defaults.
+ * table's `coordinator` is a group's team; the coordinator's start tool applies it (`coordinatorArgv`,
+ * src/runtime/coordinator-session.ts).
  */
 export const COORDINATOR_SESSION: SessionTools = {
 	tools: ["read", "bash", "edit", "write"],

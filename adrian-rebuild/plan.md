@@ -324,7 +324,10 @@ D-187, potem w dzień R-127, R-128, R-054, R-129 i R-136 (`done`); D-188: przebi
 `limen-rebuild-64`: R-049 zrobiony w dzień (narzędzie roota `seat/engine-setup.ts install`, odmowa innej wersji Pi i
 bridge'a, drzewo silnika i folder agenta sprawdzane jako własność roota; dwie rundy recenzji); D-189: nazwa narzędzia
 bez wyjątku od reguły unikalnych nazw; D-190: nieśledzony plik bieżącego ticketu usuwany przez `git add` i `git rm
--f`; noc do 8:30 z kolejką od R-050. -->
+-f`; noc do 8:30 z kolejką od R-050.
+Noc 2.12: R-050 zrobiony (narzędzie roota `seat/coordinator.ts start`, rejestracja koordynatora, jednostka
+`limen-coordinator-<id>`, silnik i środowisko jak job; trzy rundy recenzji PASS, poprawki F1–F8); notatka fikstury
+grup przeniesiona do R-130. -->
 
 
 
@@ -2808,7 +2811,7 @@ Columns:
 | R-121 | Every Bash call of the coordinator ends after 120 s; a call of one `limen` command keeps its own timeout | 5 | T-34, D-153 | — | S | delegated | night | — | pi | 5.21 | done |
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | done |
-| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | ready (D-179, D-181) |
+| R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | done |
 | R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
@@ -3226,8 +3229,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   function over its install tree, where a missing part is a real state, makes a missing part a typed answer and gives
   both callers their class. It also decides whether a selected package folder's contents are walked: today only the
   path and the folders above it are root's alone.
-- R-050 (R-127 `outcome.md` → Open point 4): the manual `bin/limen-group-fixture.mjs` prints a lead command that starts
-  the coordinator's `pi` by name; the coordinator's start by R-050's script replaces it.
+- R-130 (R-127 `outcome.md` → Open point 4; moved from R-050 by R-050 `ticket.md` → Decision 12): the manual
+  `bin/limen-group-fixture.mjs` prints a lead command that starts the coordinator's `pi` by name with the project stub
+  R-130 cuts; R-130 rewrites it to load the hooks by absolute path as R-050's start tool does, keeping the fixture's
+  test exports, which the start tool does not pass (T-03).
 - R-050 (R-049 `review.md` → Round 2, notes 2–4; R-049 `outcome.md` → Open points 3 and 5): R-050 extends
   `seat/engine-setup.ts install` with the coordinator agent folder, so it also (a) refuses at staging a Claude Code
   `package.json` without a valid `version` as bad data (today it installs, and jobs record `unavailable`); (b) makes a
@@ -9221,3 +9226,27 @@ stopped claude 3080707 (claude --remote-control Limen rebuild 63 …)` and exite
 - Next: the night (above); in the morning, the night's questions and the remaining `ready` tickets by protocol step 1:
   R-050, then R-125, R-130, R-131, R-132, R-060, R-055, R-053, R-051, R-052, R-058, R-133, R-134, R-135, R-137, R-122 as
   their dependencies end. For gate 5.5: R-049 `outcome.md` → Open points 3, 5 and 6.
+
+Night run of 2026-12-02 (until 08:30; `night.mjs` run 1 started at 23:59:42 on 2026-12-01, from `ae6504b`, the tree
+clean; `.night/status.json` still held the previous night's `failed-twice`):
+- Permission refusals, none worked around: two of the main session's own read-only slips (a `grep … | awk` and a `sed
+  -n` with a command substitution over `taste.md`), each read again with listed commands.
+- R-050 `active` at `ae6504b` (protocol step 2): of its cited files 16 changed since `8521ab5`, by R-127, R-128, R-049,
+  R-054, R-129 and R-136, moving places without changing what the facts say (its `ticket.md` → Decision 9); AC-10's
+  `git grep` finds 14 lines at `HEAD`, each one the ticket changes. Its notes in `## Tickets` checked against
+  `ticket.md`: R-049's review notes 2–4 became Change 10 (AC-12, AC-13), R-044 OP 7 became Decision 10 (a folder that
+  is not its own workspace root or Git top-level refuses, exit 2), the group fixture's lead moved to R-130's notes
+  (Decision 12), and the two-marker "Tabs" passage loses only its coordinator sentence (Decision 13); settled by the
+  session under D-183 and D-186.
+- R-050 `done` (delegated): the implementer `DONE` (no `BLOCKED`; its empty first-name module `src/runtime/coordinator.ts`
+  removed by the main session under D-190); `compare --git` exit 0 after each of four implementer runs. The main
+  session's gates: exit 1, 2018 of 2019 (429.7 s), on the change's own deterministic T-28 (1) failure
+  (`COORDINATOR_LIVE` undeclared; Decision 14, the step's first failure), fixed by a fresh implementer; then exit 0,
+  2019/2019 (407.4 s), after F1–F5 2026/2026 (403.9 s), after F6–F8 2028/2028 (409.7 s); `fails-before.mjs` exit 0
+  after each (17 tests fail at `HEAD`). Review at effort `high`: round 1 PASS with five notes → F1–F5 (Decision 15:
+  spawn's engine check at each start, a signal's end, tests for two failure paths, `CLAUDE.md` only when isolated, the
+  caller must own the project root); round 2 PASS with three notes → F6–F8 (Decision 16, the last round of fixes:
+  F2's exit 128 plus the signal broke T-02, the session's own error, now `PI_SIGNALLED` class 4; a bridge test on a
+  route that is not bridged; the account check before any git call); round 3 PASS with two notes, no change (D-092:
+  `outcome.md` → Open points 5 and 6). Reviewer cost: 39, 45 and 35 tool calls; 277, 178 and 146 s; 175,128, 122,567
+  and 92,238 tokens (`review.md`).

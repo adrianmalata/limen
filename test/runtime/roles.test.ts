@@ -8,6 +8,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
+import { coordinatorArgv } from "../../src/runtime/coordinator-session.ts";
 import { COORDINATOR_SESSION, JOB_ROLES, resolvePreamble } from "../../src/runtime/roles.ts";
 import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -44,12 +45,26 @@ test("A-081: exactly the reviewer, the judge and the researcher are read-only, a
 	);
 });
 
-// D-123: R-050's start script applies the coordinator's entry; it is no table key, since the table's coordinator is a
-// group's team.
+// D-123: the coordinator's start tool applies the coordinator's entry; it is no table key, since the table's
+// coordinator is a group's team.
 test("D-123: the coordinator session's entry holds Pi's four default tools, no skill, and is not read-only", () => {
 	assert.deepEqual(
 		{ ...COORDINATOR_SESSION, keyed: JOB_ROLES.some((role) => role === COORDINATOR_SESSION) },
 		{ tools: ["read", "bash", "edit", "write"], skills: [], readOnly: false, keyed: false },
+	);
+});
+
+/** The value of each `flag` in `argv`, in order. */
+function values(argv: readonly string[], flag: string): string[] {
+	return argv.flatMap((arg, index) => (arg === flag ? [argv[index + 1] ?? ""] : []));
+}
+
+// D-123, A-081, E-6: Pi's `--tools` replaces its defaults, and `--no-skills` loads only the `--skill` paths.
+test("D-123: the coordinator's argv names the session entry's tools once in --tools, holds --no-skills and names no skill", () => {
+	const argv = coordinatorArgv("0123456789ab", { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" });
+	assert.deepEqual(
+		[values(argv, "--tools"), argv.includes("--no-skills"), values(argv, "--skill")],
+		[[COORDINATOR_SESSION.tools.join(",")], true, COORDINATOR_SESSION.skills],
 	);
 });
 

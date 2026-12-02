@@ -105,7 +105,7 @@ async function cgroupTree(t: TestContext, own: string, files: Readonly<Record<st
 }
 
 // T-03, R-087 (b): on the seat a spawner's environment that held either knob would pass an unscoped wrapper as in its
-// scope, or read and end a scope in a folder of its own (the R-050, R-087 note of `plan.md`).
+// scope, or read and end a scope in a folder of its own (the note of `plan.md` on R-087 and the coordinator's start).
 test("ownCgroup and the cgroup folder ignore LIMEN_CGROUP and LIMEN_CGROUP_ROOT outside test mode", async (t) => {
 	const cgroup = `${MANAGER}/app.slice/limen-job-2026-11-25-mode-1a2b3c4d.scope`;
 	const root = await cgroupTree(t, cgroup, { [`${cgroup}/cpu.stat`]: "usage_usec 7\nuser_usec 0\nsystem_usec 0\n" });

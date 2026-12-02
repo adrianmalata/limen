@@ -5,7 +5,8 @@ R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-0
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059. -->
+R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
+R-127, R-128, R-054, R-129, R-136, R-049, R-050. -->
 
 # Changes
 
@@ -785,3 +786,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the install itself: `## Deployment` 5.3 runs the tool and checks a working `claude` under `--ignore-scripts`, the Max login and `CLAUDE.md` with `settingSources` = `["project"]`; 5.9 and 5.20 a job on root's tree and the removal of the account's own copies)
 - Commit: R-049
 - Rollback: git revert $(git log --format=%H --grep='^R-049:' adrian-rebuild --) (on the seat the installed tree stays and R-127's jobs keep using it; `/opt/limen-engine.previous` is renamed back by hand)
+
+## 2026-12-02 R-050 Coordinators start only through the root start script
+- What: `seat/coordinator.ts` (new: `node /opt/limen/seat/coordinator.ts start <project folder>` checks the requirements, the folder as its own workspace root or Git top-level, the caller as its owner (`COORDINATOR_ACCOUNT`), root's engine (`ENGINE_UNSAFE`), the coordinator agent folder and the route file `/etc/limen/coordinator-route.json`, registers the coordinator (`COORDINATOR_LIVE`, a gone one taken over), names the Herdr tab and runs Pi in `limen-coordinator-<id>.scope`; Pi ended by a signal is `PI_SIGNALLED`), `src/runtime/coordinator-session.ts` (new: the id, scope, session folder and argv with `COORDINATOR_SESSION`), `src/runtime/coordinator-registration.ts` (new: `.limen/coordinator.json` under the lock module and its one reader); `seat/engine-setup.ts` (the `coordinator-agent` folder with `settingSources` = `[]`, a Claude Code `package.json` without a version refused), `seat/program.ts`, `seat/units.ts`, `seat/alerts.ts`; `src/config.ts` (the coordinator's allow-list, `LIMEN_COORDINATOR` until R-131), `src/runtime/context-message.ts` and `hook/communication.ts` (an isolated coordinator gets the project's `AGENTS.md` and `CLAUDE.md`), `src/runtime/queue-diagnosis.ts` (the class `coordinator`), `src/runtime/engine.ts` (`engineWriter` shared), `src/job/spawning.ts` (`unreadable (<code>)` versions), `src/platform/engine-install.ts`, `job-agent-folder.ts`, `linux.ts`, `platform.ts`, `requirements.ts`, `src/project/git.ts`, `src/lock.ts`, `src/runtime/roles.ts`, `src/system-error.ts`; `templates/manual.md` (the "Coordinator session" passage and the coordinator tab sentence cut); `docs/setup.md`, `docs/commands.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`; `test/seat/coordinator.test.ts`, `test/runtime/coordinator-registration.test.ts` (new) and 14 other test files with the golden coordinator message; `adrian-rebuild/plan.md` (the R-130 note)
+- Why: A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-050.gate` → exit 0 (2028/2028); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-050.fails` → exit 0; `node --test test/seat/coordinator.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01, M-02, M-13; `## Deployment` 5.4, 5.11 and 5.20 show the start on the seat: a root-owned agent folder, `CLAUDE.md` followed with `settingSources` = `[]`, the reboot, `DISABLE_UPDATES`)
+- Commit: R-050
+- Rollback: git revert $(git log --format=%H --grep='^R-050:' adrian-rebuild --) (on the seat a coordinator started by hand with `LIMEN_COORDINATOR=1` works as before; the coordinator agent folder and the route file stay unused)

@@ -30,6 +30,7 @@ import {
 	VISION_FILE,
 	withoutComments,
 } from "../src/runtime/context-message.ts";
+import { coordinatorAudience } from "../src/runtime/coordinator-session.ts";
 import { sessionRoot } from "../src/runtime/hook-set.ts";
 import {
 	type PiApi,
@@ -384,12 +385,13 @@ function noticedPaths(entry: PiContextEntry): string[] {
 }
 
 /**
- * The audience whose message this session holds: the coordinator, or a job, built from its record by the function its
- * creation used (`jobAudience`, src/runtime/roles.ts).
+ * The audience whose message this session holds: the coordinator (`coordinatorAudience`,
+ * src/runtime/coordinator-session.ts), or a job, built from its record by the function its creation used
+ * (`jobAudience`, src/runtime/roles.ts).
  */
 function sessionAudience(root: string): ContextAudience {
 	if (transport("LIMEN_JOB") !== "1") {
-		return { session: "coordinator" };
+		return coordinatorAudience();
 	}
 	const record = sessionRecord(root);
 	const job = { role: record?.role, provider: record?.route.provider, model: record?.route.model };
@@ -441,7 +443,7 @@ function digestText(root: string): string {
 function startingContext(context: Pick<PiContext, "cwd">): string {
 	const root = sessionRoot(context.cwd);
 	if (transport("LIMEN_JOB") !== "1") {
-		return contextMessage(root, { session: "coordinator" });
+		return contextMessage(root, coordinatorAudience());
 	}
 	return readFileSync(join(root, ".limen", "jobs", transport("LIMEN_JOB_ID") ?? "", CONTEXT_FILE), "utf8");
 }

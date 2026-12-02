@@ -1,8 +1,9 @@
 // src/runtime/context-message.ts: each role's exact message against its reference file, its marker, its glossary, the
 // registers of its audience and a job's shared part, the package as the only source of Limen's texts, the project's
-// AGENTS.md only with an isolated bridge, what it never holds, the line bound of a project file's part, each role's
-// token budget, that it is built from files alone (T-36), the module parts it holds only for the modules switched on
-// (G1.10, A-040), and the paths whose part changed since a message was built (A-037).
+// AGENTS.md only with an isolated bridge and its CLAUDE.md only for such a coordinator, what it never holds, the line
+// bound of a project file's part, each role's token budget, that it is built from files alone (T-36), the module parts
+// it holds only for the modules switched on (G1.10, A-040), and the paths whose part changed since a message was built
+// (A-037).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -55,14 +56,18 @@ async function initProject(t: TestContext): Promise<string> {
 }
 
 /**
- * The audience of `role` in `root`: the owner's coordinator for none, else the job with its resolved preamble, whose
- * bridge runs isolated only with `bridgeIsolated`, as a job's on a bridged route does (D-005).
+ * The audience of `role` in `root`: the owner's coordinator for none, else the job with its resolved preamble; the
+ * session's bridge runs isolated only with `bridgeIsolated`, as a job's on a bridged route and a coordinator's that its
+ * start tool started do (D-005, D-179 (2)).
  */
 function audience(root: string, role: string | undefined, bridgeIsolated = false): ContextAudience {
 	return role === undefined
-		? { session: "coordinator" }
+		? { session: "coordinator", bridgeIsolated }
 		: { session: "job", role, preamble: resolvePreamble(root, role), bridgeIsolated };
 }
+
+/** The coordinator whose bridge does not run isolated, as one started by hand. */
+const COORDINATOR: ContextAudience = { session: "coordinator", bridgeIsolated: false };
 
 /** The message of every role in `root`, in the order of `ROLES`. */
 function everyMessage(root: string): string[] {
@@ -251,7 +256,7 @@ test("A-085: every job role's message holds the job part once, right after its r
 test("A-037: the coordinator's message holds no board digest: the board's NOW and NEXT stay out of it", async (t) => {
 	const root = await initProject(t);
 	await writeFile(join(root, "spec/build.md"), "# Build\n\n## NOW\n\n- now-marker\n\n## NEXT\n\n- next-marker\n");
-	const message = contextMessage(root, { session: "coordinator" });
+	const message = contextMessage(root, COORDINATOR);
 	assert.deepEqual([message.includes("now-marker"), message.includes("next-marker")], [false, false]);
 });
 
@@ -286,7 +291,7 @@ const LANGUAGE_RULE =
 // T-13: the owner register, not a setting or the cue, carries the rule to answer in the owner's language.
 test("T-13: the coordinator's owner register opens with the rule to answer in the language of the owner's last message", async (t) => {
 	const root = await initProject(t);
-	const message = contextMessage(root, { session: "coordinator" });
+	const message = contextMessage(root, COORDINATOR);
 	assert.equal(message.includes(`${REGISTER_HEADINGS.owner}${LANGUAGE_RULE}\n`), true);
 });
 
@@ -339,7 +344,7 @@ test("A-042: a project's .agents/limen/worker.md changes no role's message, the 
 });
 
 // A-042, D-005: AGENTS.md is project context beside Limen's text, and the bridge forwards it while it runs unisolated.
-test("A-042: a project's AGENTS.md changes neither the coordinator's message nor that of a job whose bridge does not run isolated", async (t) => {
+test("A-042: a project's AGENTS.md changes the message of no role whose bridge does not run isolated, the coordinator's included", async (t) => {
 	const root = await initProject(t);
 	const plain = everyMessage(root);
 	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
@@ -355,6 +360,58 @@ test("D-005: a job whose bridge runs isolated gets the project's AGENTS.md as th
 		message.slice(message.lastIndexOf("\n\n## ")),
 		"\n\n## Project context (AGENTS.md)\n# Project rules\n\nproject-agents-marker\n\n</limen-context>",
 	);
+});
+
+// A-094, E-15: the start tool runs the coordinator's bridge isolated, as a job's, so it forwards no AGENTS* file.
+test("D-179: a coordinator whose bridge runs isolated gets the project's AGENTS.md after its styleguide", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
+	const message = contextMessage(root, audience(root, undefined, true));
+	assert.equal(
+		message.slice(message.lastIndexOf("\n\n## ")),
+		"\n\n## Project context (AGENTS.md)\n# Project rules\n\nproject-agents-marker\n\n</limen-context>",
+	);
+});
+
+/** The part of the project's CLAUDE.md that the tests below plant, closed by the message's tag. */
+const CLAUDE_PART = "\n\n## Project context (CLAUDE.md)\n# Claude rules\n\nproject-claude-marker\n\n</limen-context>";
+
+// A-096: the Claude Code of the coordinator that its start tool started loads no project file, so its message carries
+// the project's CLAUDE.md, last.
+test("A-096: a coordinator whose bridge runs isolated gets the project's CLAUDE.md as the last part of its message", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	const message = contextMessage(root, audience(root, undefined, true));
+	assert.equal(message.slice(message.lastIndexOf("\n\n## ")), CLAUDE_PART);
+});
+
+// A-096, E-7: a coordinator started by hand keeps Claude Code's default sources, which load the project's CLAUDE.md,
+// so a part in its message would give the model the file twice.
+test("A-096: a project's CLAUDE.md changes no message of a coordinator whose bridge does not run isolated, as one started by hand", async (t) => {
+	const root = await initProject(t);
+	const plain = contextMessage(root, COORDINATOR);
+	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	assert.equal(contextMessage(root, COORDINATOR), plain);
+});
+
+test("A-096: a coordinator whose bridge runs isolated gets the project's AGENTS.md, then its CLAUDE.md", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, "AGENTS.md", "# Project rules\n\nproject-agents-marker\n");
+	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	const message = contextMessage(root, audience(root, undefined, true));
+	const agents = "\n\n## Project context (AGENTS.md)\n# Project rules\n\nproject-agents-marker";
+	assert.equal(message.slice(message.lastIndexOf(agents)), `${agents}${CLAUDE_PART}`);
+});
+
+// D-181 (4): a job's Claude Code loads CLAUDE.md with the project source, so a job's message never holds it.
+test("A-096: a project's CLAUDE.md changes no job's message, whether its bridge runs isolated or not", async (t) => {
+	const root = await initProject(t);
+	const jobs = ROLES.filter(({ role }) => role !== undefined);
+	const messages = () =>
+		jobs.flatMap(({ role }) => [true, false].map((isolated) => contextMessage(root, audience(root, role, isolated))));
+	const plain = messages();
+	await plantFile(root, "CLAUDE.md", "# Claude rules\n\nproject-claude-marker\n");
+	assert.deepEqual(messages(), plain);
 });
 
 // A-038: the notes for the package's maintainers moved into CONTRIBUTING.md; a model has no use for them.
@@ -386,7 +443,7 @@ test("T-01: a coordinator's message throws when the package lacks any text it ho
 	withEnvironment(t, { LIMEN_PACKAGE: pkg });
 	for (const path of PACKAGE_TEXTS) {
 		await rename(join(pkg, path), join(pkg, `${path}.gone`));
-		assert.throws(() => contextMessage(root, { session: "coordinator" }), { code: "ENOENT" }, path);
+		assert.throws(() => contextMessage(root, COORDINATOR), { code: "ENOENT" }, path);
 		await rename(join(pkg, `${path}.gone`), join(pkg, path));
 	}
 });
@@ -407,7 +464,7 @@ test("T-10: a project file's part over 1,000 lines is cut to 1,000 with a notice
 	const root = await initProject(t);
 	const lines = Array.from({ length: 1001 }, (_, index) => `line ${index + 1}`);
 	await writeFile(join(root, "spec/vision.md"), `${lines.join("\n")}\n`);
-	const message = contextMessage(root, { session: "coordinator" });
+	const message = contextMessage(root, COORDINATOR);
 	const vision = message.slice(message.indexOf("## Vision (spec/vision.md)\n"));
 	assert.deepEqual(
 		[
@@ -473,7 +530,7 @@ test("T-10: each kind of package part over 1,000 lines comes whole, with no noti
 	await lengthen(pkg);
 	const preamble = join(pkg, "templates/worker.md");
 	const messages = {
-		coordinator: contextMessage(root, { session: "coordinator" }),
+		coordinator: contextMessage(root, COORDINATOR),
 		worker: contextMessage(root, { session: "job", role: "worker", preamble, bridgeIsolated: false }),
 	};
 	const cut = PACKAGE_PARTS.filter((part) => {
@@ -573,15 +630,12 @@ test("A-037: an edit below the capability file's ## Cue names nothing, and one i
 	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
 	withEnvironment(t, { LIMEN_PACKAGE: pkg });
 	const capability = join(pkg, "templates/capability.md");
-	const frozen = contextMessage(root, { session: "coordinator" });
+	const frozen = contextMessage(root, COORDINATOR);
 	await appendFile(capability, "\nA sentence below the cue's anchor.\n");
-	const belowCue = changedSince(frozen, root, { session: "coordinator" });
+	const belowCue = changedSince(frozen, root, COORDINATOR);
 	const text = await readFile(capability, "utf8");
 	await writeFile(capability, text.replace("## Cue", "A sentence in the frame.\n\n## Cue"));
-	assert.deepEqual(
-		[belowCue, changedSince(frozen, root, { session: "coordinator" })],
-		[[], ["limen/templates/capability.md"]],
-	);
+	assert.deepEqual([belowCue, changedSince(frozen, root, COORDINATOR)], [[], ["limen/templates/capability.md"]]);
 });
 
 // A-037: a part the message holds whose file is gone names its path, the coordinator's vision part and a job's line.

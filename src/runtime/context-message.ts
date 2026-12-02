@@ -33,8 +33,17 @@ export const VISION_FILE = "spec/vision.md";
  * it rides the frozen message, the session's stable prefix, instead of every turn's cue (D-134 (3), z. 3).
  */
 const VISION_LINE = "Vision (read-only): `spec/vision.md` — durable intent. Load it before choosing or starting work.";
-/** The project's own context, which a job gets only while its bridge runs isolated and so forwards none (E-15). */
+/**
+ * The project's own context, which a job and the coordinator get only while their bridge runs isolated and so forwards
+ * none (E-15).
+ */
 export const AGENTS_FILE = "AGENTS.md";
+/**
+ * The project's instructions for Claude Code, which the coordinator gets while its bridge runs isolated, as its start
+ * tool starts it, since its Claude Code then loads no project file (A-096, D-181 (4)); a coordinator started by hand
+ * and a job have a Claude Code that loads it itself, so their message never holds it.
+ */
+export const CLAUDE_FILE = "CLAUDE.md";
 /** The specs register: how tickets are written, for the roles that write them; a reminder appends its section. */
 export const SPECS_REGISTER = "templates/registers/specs.md";
 const CAPABILITY_FILE = "templates/capability.md";
@@ -57,12 +66,13 @@ const SPECS_ROLES: readonly string[] = ["keeper"];
 const GROUP_TEAM = "group team";
 
 /**
- * Whose session a message opens: the owner's coordinator's, or a job's of `role`, whose preamble is the file
- * `preamble` of the role's template, and whose bridge runs isolated when `bridgeIsolated`, as `jobAudience`
- * (src/runtime/roles.ts) builds it for spawn, continue and the communication hook.
+ * Whose session a message opens: the owner's coordinator's, as `coordinatorAudience`
+ * (src/runtime/coordinator-session.ts) builds it, or a job's of `role`, whose preamble is the file `preamble` of the
+ * role's template, as `jobAudience` (src/runtime/roles.ts) builds it for spawn, continue and the communication hook;
+ * each session's bridge runs isolated when `bridgeIsolated`.
  */
 export type ContextAudience =
-	| { readonly session: "coordinator" }
+	| { readonly session: "coordinator"; readonly bridgeIsolated: boolean }
 	| { readonly session: "job"; readonly role: string; readonly preamble: string; readonly bridgeIsolated: boolean };
 /** Of a session's audience, what decides whether its message holds the specs register: the session, a job's role. */
 export type SpecsAudience = { readonly session: "coordinator" } | { readonly session: "job"; readonly role: string };
@@ -129,13 +139,13 @@ function messageParts(root: string, audience: ContextAudience): Part[] {
  * The parts after the glossary, in their order. The parts that never change come first and the project's files last
  * (z. 3): the frame, the manual or the role's preamble with, for a job, the part every job role shares, the registers
  * of the role's audience, then the vision (the coordinator's whole, a job's as one line that points at it), the
- * styleguide and, for a job whose bridge forwards none, the project's AGENTS.md. Right after each part come the parts
- * of every module that has a file for it, in the order of the modules (`moduleFiles`), with text only while the module
- * is on and the part they follow has text.
+ * styleguide, for a session whose bridge forwards none the project's AGENTS.md, and for such a coordinator its
+ * CLAUDE.md. Right after each part come the parts of every module that has a file for it, in the order of the modules
+ * (`moduleFiles`), with text only while the module is on and the part they follow has text.
  */
 function bodyParts(root: string, audience: ContextAudience): Part[] {
 	const coordinator = audience.session === "coordinator";
-	const agents = !coordinator && audience.bridgeIsolated;
+	const isolated = audience.bridgeIsolated;
 	// Each part with the file it comes from, whose name names the module files that follow it.
 	const parts: ReadonlyArray<readonly [Part, string]> = [
 		[wholePart(capabilitySection("Frame"), packageName(CAPABILITY_FILE), "Capability frame"), CAPABILITY_FILE],
@@ -148,7 +158,8 @@ function bodyParts(root: string, audience: ContextAudience): Part[] {
 		...(coordinator ? [[packagePart(OWNER_REGISTER, "Owner register"), OWNER_REGISTER] as const] : []),
 		[coordinator ? projectPart(root, VISION_FILE, "Vision") : visionPart(root), VISION_FILE],
 		[projectPart(root, STYLE_FILE, "Styleguide"), STYLE_FILE],
-		...(agents ? [[projectPart(root, AGENTS_FILE, "Project context"), AGENTS_FILE] as const] : []),
+		...(isolated ? [[projectPart(root, AGENTS_FILE, "Project context"), AGENTS_FILE] as const] : []),
+		...(coordinator && isolated ? [[projectPart(root, CLAUDE_FILE, "Project context"), CLAUDE_FILE] as const] : []),
 	];
 	const on = enabledModules(root);
 	return parts.flatMap(([part, file]) => [part, ...moduleParts(basename(file), part, on)]);

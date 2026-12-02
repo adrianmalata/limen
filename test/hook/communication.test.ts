@@ -43,13 +43,17 @@ function environment(t: TestContext, values: Env): void {
 	assign(values);
 }
 
-/** The variables of a coordinator's session: no job, in test mode, with the seat folder at `home`. */
+/**
+ * The variables of a coordinator's session: no job, in test mode, with the seat folder at `home`, its bridge not run
+ * isolated, as in a coordinator started by hand.
+ */
 const coordinatorSession = (home: string): Env => ({
 	LIMEN_JOB: undefined,
 	LIMEN_JOB_ID: undefined,
 	LIMEN_CONTEXT_ROOT: undefined,
 	LIMEN_TEST_MODE: "1",
 	LIMEN_HOME: home,
+	CLAUDE_BRIDGE_ISOLATED: undefined,
 });
 
 /** The variables of the session of the job `JOB_ID` of the project `project`. */
@@ -173,11 +177,30 @@ test("D-114 (1): a coordinator's session_start sends one hidden limen-context me
 	assert.deepEqual(hook.sent, [
 		{
 			customType: "limen-context",
-			content: contextMessage(project, { session: "coordinator" }),
+			content: contextMessage(project, { session: "coordinator", bridgeIsolated: false }),
 			display: false,
 			options: undefined,
 		},
 	]);
+});
+
+// D-179 (2), E-15: the start tool runs the coordinator's bridge isolated, and the one variable the bridge reads decides
+// the AGENTS.md part, so the file reaches the coordinator once.
+test("a coordinator's session whose bridge runs isolated (CLAUDE_BRIDGE_ISOLATED=1) starts with the project's AGENTS.md in its message", async (t) => {
+	const { project, home } = await fixture(t);
+	await writeFile(join(project, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
+	environment(t, { ...coordinatorSession(home), CLAUDE_BRIDGE_ISOLATED: "1" });
+	const hook = loadHook();
+	hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => []),
+	);
+	const isolated = contextMessage(project, { session: "coordinator", bridgeIsolated: true });
+	assert.deepEqual(
+		[hook.sent.map((message) => message.content), isolated.includes("project-agents-marker")],
+		[[isolated], true],
+	);
 });
 
 // A-079: a job's message is the one its creation saved, not one built again from files that may have changed.
@@ -1028,7 +1051,8 @@ function digest(now: string): string {
 }
 
 /** The coordinator's context message in `project`. */
-const coordinatorMessage = (project: string) => contextMessage(project, { session: "coordinator" });
+const coordinatorMessage = (project: string) =>
+	contextMessage(project, { session: "coordinator", bridgeIsolated: false });
 
 /**
  * A coordinator's hook in a project with a board, and its session's context, which holds the context message of the

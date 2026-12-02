@@ -1,8 +1,10 @@
 /**
- * How the seat's alerts run a system program (T-25): to its end, within a time bound and an output cap, with the
- * environment the caller gives or else their own, and what it did as data, so that its exit code decides and a program
- * that cannot start says why. `seat/alerts.ts` runs the install's tools through it and `seat/main-watch.ts` its git and
- * ssh, each through an injected `Runner`, which a test replaces.
+ * How the seat's tools run a system program (T-25): to its end, within a time bound and an output cap, with the
+ * environment and the folder the caller gives or else their own, and what it did as data, so that its exit code decides
+ * and a program that cannot start says why. `seat/alerts.ts` runs the install's tools through it and
+ * `seat/main-watch.ts` its git and ssh, each through an injected `Runner`, which a test replaces. The coordinator's
+ * start (seat/coordinator.ts) runs the coordinator's session through it on the caller's terminal, with no bound, since
+ * the session lasts as long as the owner keeps it.
  */
 import { spawnSync } from "node:child_process";
 
@@ -10,28 +12,47 @@ import { spawnSync } from "node:child_process";
 const PROGRAM_TIMEOUT_MS = 60_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
-/** What a system program did: its exit status, null when it did not run to one; its output; why it did not start. */
+/**
+ * What a system program did: its exit status, null when it did not run to one; the signal that ended it; its output;
+ * why it did not start.
+ */
 export type Ran = {
 	readonly status: number | null;
+	readonly signal?: NodeJS.Signals;
 	readonly stdout: string;
 	readonly stderr: string;
 	readonly error?: string;
 };
-/** The environment a program gets in place of the caller's own, and its time bound. */
-export type RunOptions = { readonly env?: NodeJS.ProcessEnv; readonly timeoutMs?: number };
+/**
+ * The environment a program gets in place of the caller's own, its working folder, and its time bound; `terminal`
+ * runs it on the caller's terminal (its standard input, output and error) with no time bound, so its output is not
+ * kept.
+ */
+export type RunOptions = {
+	readonly env?: NodeJS.ProcessEnv;
+	readonly cwd?: string;
+	readonly timeoutMs?: number;
+	readonly terminal?: true;
+};
 /** Runs a system program to its end. */
 export type Runner = (argv: readonly [string, ...string[]], options?: RunOptions) => Ran;
 
-/** A system program run to its end, bounded; a program that cannot start, or that its bound ends, says why. */
+/**
+ * A system program run to its end, bounded unless it runs on the terminal; a program that cannot start, or that its
+ * bound ends, says why.
+ */
 export function runProgram([program, ...args]: readonly [string, ...string[]], options: RunOptions = {}): Ran {
 	const result = spawnSync(program, args, {
 		encoding: "utf8",
-		timeout: options.timeoutMs ?? PROGRAM_TIMEOUT_MS,
-		maxBuffer: MAX_OUTPUT_BYTES,
+		...(options.terminal
+			? { stdio: "inherit" as const }
+			: { timeout: options.timeoutMs ?? PROGRAM_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES }),
 		...(options.env === undefined ? {} : { env: options.env }),
+		...(options.cwd === undefined ? {} : { cwd: options.cwd }),
 	});
 	return {
 		status: result.status,
+		...(result.signal ? { signal: result.signal } : {}),
 		stdout: result.stdout ?? "",
 		stderr: result.stderr ?? "",
 		...(result.error ? { error: result.error.message } : {}),

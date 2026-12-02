@@ -7,8 +7,9 @@
 // 60 s and ends in LOCK_TIMEOUT, class transient (T-02); a caller that holds another lock can ask for one attempt
 // instead. A folder moved under its own lock takes the lock with it, and the lock is released at its new place (R-101).
 // A caller that may not write where a lock lives reads it only: what holds it, or a wait under the same bound while a
-// live owner holds it (D-164). Only this file names a lock file: a scan in test/structure.test.ts bans the name
-// elsewhere.
+// live owner holds it (D-164). The coordinator's registration names its process as a lock record names its owner and
+// takes the same rule of a gone owner (src/runtime/coordinator-registration.ts). Only this file names a lock file: a
+// scan in test/structure.test.ts bans the name elsewhere.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { type FileHandle, mkdir, open, readFile, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -44,13 +45,21 @@ const RECORD_FIELDS = ["pid", "born", "bootId", "token", "since"];
 /** What a lock guards: a folder, whose lock is `<folder>/.lock`, or a file, whose lock is `<file>.lock`. */
 export type Guarded = { readonly folder: string } | { readonly file: string };
 
-/** The owner's record, the whole content of a lock file; `born` and `bootId` are absent when the system gave none. */
-export type LockRecord = {
+/**
+ * A process as an owner's record names it: its pid, start time and boot, `born` and `bootId` absent when the system
+ * gave none. A lock record holds one, and so does a record kept outside a lock file whose owner is gone by the same rule,
+ * as the coordinator's registration (src/runtime/coordinator-registration.ts).
+ */
+export type ProcessOwner = {
 	readonly pid: number;
 	/** The owner's start time in clock ticks since boot (`ProcessInfo.born`, `BORN`), which a reused pid lacks. */
 	readonly born?: string;
 	/** The owner's boot id, in the shape `platform.bootId()` gives (`BOOT_ID`), so a message that names it stays short. */
 	readonly bootId?: string;
+};
+
+/** The owner's record, the whole content of a lock file. */
+export type LockRecord = ProcessOwner & {
 	/** Random: it names this one holding, so a release and a takeover act only on the lock they read. */
 	readonly token: string;
 	/** When the owner took the lock, as an ISO time. */
@@ -182,7 +191,7 @@ export async function moveLockedFolder(
  * a boot id on either side, the pid and the start time decide. An older Limen's owner holds only a pid, which is gone
  * only when no process has it (D-056 (3)).
  */
-export function ownerGone(owner: LockRecord | number, observed: Observed): boolean {
+export function ownerGone(owner: ProcessOwner | number, observed: Observed): boolean {
 	if (!observed.answers) {
 		return true;
 	}
@@ -193,6 +202,28 @@ export function ownerGone(owner: LockRecord | number, observed: Observed): boole
 	const running = observed.process;
 	const otherStart = running.kind === "present" && owner.born !== undefined && running.process.born !== owner.born;
 	return otherBoot || otherStart;
+}
+
+/** Whether `owner` is gone now, by `ownerGone` on what the system says of its pid and its boot. */
+export async function ownerGoneNow(owner: ProcessOwner | number): Promise<boolean> {
+	const pid = typeof owner === "number" ? owner : owner.pid;
+	const observed: Observed = {
+		bootId: platform.bootId(),
+		process: await platform.processInfo(pid),
+		answers: platform.processAlive(pid),
+	};
+	return ownerGone(owner, observed);
+}
+
+/** This process as an owner's record names it: its pid, and its start time and boot when the system gives them. */
+export async function ownIdentity(): Promise<ProcessOwner> {
+	const own = await platform.processInfo(process.pid);
+	const bootId = platform.bootId();
+	return {
+		pid: process.pid,
+		...(own.kind === "present" ? { born: own.process.born } : {}),
+		...(bootId === undefined ? {} : { bootId }),
+	};
 }
 
 /** What holds a lock, as `readHolder` reads it: nothing, a live owner, or one that is gone, with the owner's pid. */
@@ -302,12 +333,8 @@ async function tryToTake(path: string, options: LockOptions): Promise<Held | Bus
  * with EEXIST while a lock is there (R-018). Undefined when another lock is there.
  */
 async function createLock(path: string, fileMode: number | undefined): Promise<Held | undefined> {
-	const own = await platform.processInfo(process.pid);
-	const bootId = platform.bootId();
 	const record: LockRecord = {
-		pid: process.pid,
-		...(own.kind === "present" ? { born: own.process.born } : {}),
-		...(bootId === undefined ? {} : { bootId }),
+		...(await ownIdentity()),
 		token: randomBytes(16).toString("hex"),
 		since: new Date().toISOString(),
 	};
@@ -398,13 +425,7 @@ async function abandoned(owned: Owned): Promise<boolean> {
 	if (owned.form === "unowned") {
 		return owned.ageMs > UNOWNED_MS;
 	}
-	const pid = owned.form === "record" ? owned.record.pid : owned.pid;
-	const observed: Observed = {
-		bootId: platform.bootId(),
-		process: await platform.processInfo(pid),
-		answers: platform.processAlive(pid),
-	};
-	return ownerGone(owned.form === "record" ? owned.record : owned.pid, observed);
+	return ownerGoneNow(owned.form === "record" ? owned.record : owned.pid);
 }
 
 /**
@@ -463,15 +484,24 @@ async function ownerText(folder: string): Promise<string | undefined> {
 	}
 }
 
-/** The validator of a lock record (src/boundary.ts, T-27 (2)). */
-function recordOf(value: unknown, field: string): LockRecord {
-	const fields = object(RECORD_FIELDS)(value, field);
+/**
+ * The owner's identity among the fields `fields` of an object found at `field` (src/boundary.ts, T-27 (2)): `pid`,
+ * `born` and `bootId`, as a lock record and the coordinator's registration hold them, so both read one rule.
+ */
+export function ownerFields(fields: ReadonlyMap<string, unknown>, field: string): ProcessOwner {
 	const pid = numberIn({ integer: true, min: 1, max: MAX_PID })(fields.get("pid"), at(field, "pid"));
 	const born = optional(matching(BORN, "a start time of at most 20 digits"))(fields.get("born"), at(field, "born"));
 	const bootId = optional(matching(BOOT_ID, "a lower-case UUID"))(fields.get("bootId"), at(field, "bootId"));
+	return { pid, ...(born === undefined ? {} : { born }), ...(bootId === undefined ? {} : { bootId }) };
+}
+
+/** The validator of a lock record (src/boundary.ts, T-27 (2)). */
+function recordOf(value: unknown, field: string): LockRecord {
+	const fields = object(RECORD_FIELDS)(value, field);
+	const owner = ownerFields(fields, field);
 	const token = matching(TOKEN, "32 hexadecimal digits")(fields.get("token"), at(field, "token"));
 	const since = isoTime(fields.get("since"), at(field, "since"));
-	return { pid, ...(born === undefined ? {} : { born }), ...(bootId === undefined ? {} : { bootId }), token, since };
+	return { ...owner, token, since };
 }
 
 /**

@@ -4,8 +4,9 @@ rejestrację (projekt, PID, czas startu, boot_id), uruchamia Pi w jednostce `lim
 roota, bridge izolowany, `--no-extensions` z hookami z instalacji Limena, środowisko z allow-listy, trasa z pliku roota,
 karta Herdra z nazwą projektu. Napisany 1.12 w dzień (`limen-rebuild-60`) z inwentarza `evidence/inventories/R-050.md`;
 odczytania sesji w `## Decisions`; tego samego dnia D-181 (4): Claude Code koordynatora nie wczytuje plików projektu
-(`settingSources: []`), a `CLAUDE.md` projektu trafia do jego wiadomości kontekstowej. Stan: `ready` (D-179, D-181), za
-R-049 i R-127. -->
+(`settingSources: []`), a `CLAUDE.md` projektu trafia do jego wiadomości kontekstowej. W nocy 2.12 (przy `ae6504b`)
+dostał notatki z `## Tickets`: trzy uwagi recenzji R-049 (zmiana 10), stały katalog projektu (decyzja 10), a tekst
+fikstury grup przeszedł do R-130; poprawki z recenzji w decyzjach 14–16. Stan: `done`. -->
 # R-050 Coordinators start only through the root start script
 
 ## Problem
@@ -65,8 +66,9 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
 
 1. `seat/coordinator.ts` (new), run as the agents' account by absolute path, `node /opt/limen/seat/coordinator.ts
    start <project folder>` (D-010), through the injected runner of `seat/program.ts`. In order: (a) `checkRequirements`
-   (with R-049's version refusal); (b) the project root: the folder's real path, which must hold `.agents/limen`, else
-   a refusal naming it; (c) the coordinator agent folder (item 4) and every folder above it root-owned, by R-128's
+   (with R-049's version refusal); (b) the project root: the folder's real path, which must hold `.agents/limen` and be
+   its own workspace root or Git top-level, else a refusal naming it (Decision 10); Pi runs with it as its working
+   directory; (c) the coordinator agent folder (item 4) and every folder above it root-owned, by R-128's
    check; (d) the route file (item 6); (e) the registration (item 2); (f) in a Herdr pane, the tab named with the
    project root's folder name (D-179 (6)); (g) Pi started in the coordinator's unit (item 3) with stdio inherited, the
    tool exiting with Pi's exit code and leaving the registration to be found dead.
@@ -99,11 +101,14 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
    (exit 4) naming the file and the field.
 7. Exit classes (T-02): requirements, a folder that is not root's and the route file → 4, each naming what it found
    and the seat step's command; a live coordinator → 1; a wrong argument → 2.
-8. Texts: `templates/manual.md`'s "Coordinator session" passage (marked `removed by R-050 (A-033)`) and its Herdr tab
-   passage (marked `removed by R-050 (T-24)`) go, T-09's budget test kept; the "Watched jobs" marker names R-132 in
-   place of R-050; `docs/setup.md`, `docs/seat/agent-setup.md` (phases 7, 12 and Upgrade) and `docs/seat/README.md`
-   start a coordinator with the tool; every comment or message that names R-050 names the start tool, or the ticket
-   that now holds the part (`seat/alerts.ts:120` names R-132; `src/config.ts:265` names no ticket).
+8. Texts: `templates/manual.md`'s "Coordinator session" passage (marked `removed by R-050 (A-033)`) goes whole; of the
+   "Tabs" passage (marked `removed by R-067 (T-24), removed by R-050 (T-24)`) only the coordinator tab's sentence and
+   R-050's marker go, R-067's part and marker stay (Decision 13); T-09's budget test kept; the "Watched jobs" marker
+   names R-132 in place of R-050, with the golden copy of the coordinator's message following;
+   `docs/setup.md`, `docs/seat/agent-setup.md` (phases 7, 12 and Upgrade) and `docs/seat/README.md`
+   start a coordinator with the tool; `docs/commands.md` lists `LIMEN_COORDINATOR` until R-131; every comment or
+   message that names R-050 names the start tool, or the ticket that now holds the part (`seat/alerts.ts` line 121
+   names R-132; `src/config.ts` line 270 names no ticket).
 9. Tests: `test/seat/coordinator.test.ts` (new): through the injected runner, the argv and the environment exactly (no
    other `LIMEN_*` name and no test knob), a refused start for each class of item 7, a live registration refused with
    its PID, a registration of another boot and one of a dead PID taken over, the registration's fields, the tab rename
@@ -112,6 +117,17 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
    class; `test/runtime/context-message.test.ts`: the coordinator's `AGENTS.md` part when isolated and its
    `CLAUDE.md` part, none for a job; `test/config.test.ts`: the allow-list and the new `until`;
    `test/runtime/roles.test.ts`: the tool's argv applies `COORDINATOR_SESSION`.
+10. R-049's review round 2, notes 2–4 (`R-049-root-engine-install/review.md`; D-092), in the tool item 4 extends and
+    its readers: (a) at staging, `seat/engine-setup.ts install` refuses a Claude Code `package.json` whose `version`
+    is missing or not a string as bad data, before the swap and naming the file, as it refuses a missing `bin.claude`
+    (today it installs, prints "of no version", and jobs record `unavailable`); (b) `capturedVersions`
+    (`src/job/spawning.ts`) never rejects on a package's `package.json`: a read error other than a missing path gives
+    that package's line `<package> unreadable (<error code>)`, so the record says why (T-01) and the promise, started
+    before it is awaited, cannot surface as an unhandled rejection; a missing file stays `unavailable`; (c) the test of
+    `test/runtime/engine.test.ts` at line 90 (a non-bridged route ignoring an open bridge folder) and the first-install
+    test of `test/seat/engine-setup.test.ts` at line 237 (its npm words, the manifest, the swap and the printed
+    versions) are split into one mechanism each (T-29 (3)). Tests: (a) in `test/seat/engine-setup.test.ts`, (b) in
+    `test/job/spawning.test.ts` with Claude Code's `package.json` made a folder (`EISDIR`).
 
 ## Out of scope
 
@@ -120,6 +136,7 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
   owed list and bell (R-132) (D-179 (1)).
 - The sweep's report of engines outside the registered coordinator (R-060); the route in `routes.json` (R-062).
 - Herdr's `herdr-agent-state.ts`, which the coordinator does not load (D-179 (5)).
+- The lead command `bin/limen-group-fixture.mjs` prints (R-130, Decision 12).
 
 ## Acceptance
 
@@ -137,6 +154,8 @@ Facts at `8521ab5` (from `evidence/inventories/R-050.md` §1–§7, whose code l
 - AC-11 (judgment): the coordinator's engine reads no file the agents' account can write as code, configuration or
   instructions (its agent folder, its extensions, its bridge's settings, its `PATH`); a second live start for one
   project is refused with the PID; the environment Pi gets is the allow-list and the set names only.
+- AC-12: `node --test test/runtime/engine.test.ts` → exit 0.
+- AC-13: `node --test test/job/spawning.test.ts` → exit 0.
 
 ## Migration
 
@@ -186,3 +205,71 @@ Added 2026-12-01 by day (`limen-rebuild-61`), before the night:
    (Change 4, 5 and 9). A job's message gets no `CLAUDE.md` part, since a job's Claude Code loads it with the `project`
    source. Step 5.4 shows the coordinator following `CLAUDE.md` and a test hook in the checkout's
    `.claude/settings.json` not running.
+
+Added 2026-12-02 in the night (protocol step 2, at `ae6504b`; items 10–13 settled by the session under D-183 and
+D-186, each predicted by the sources named):
+9. The facts' places at `ae6504b`: since `8521ab5`, R-127, R-128, R-049, R-054, R-129 and R-136 changed 16 of the cited
+   files, moving places without changing what the facts say: the hand start in `docs/seat/agent-setup.md` lines 201
+   and 253; `COORDINATOR_SESSION` at `src/runtime/roles.ts` lines 56-66; the job argv at `src/runtime/engine.ts` lines
+   160-190; `LIMEN_COORDINATOR`'s `until` at `src/config.ts` line 141, `JOB_PASSES` at 359, `DISABLE_UPDATES` at 413,
+   `PI_CODING_AGENT_DIR` at 443, `CLAUDE_BRIDGE_ISOLATED` at 448; the lock's owner rule at `src/lock.ts` lines 1-5 and
+   179; `processInfo` (now async) and `bootId()` at `src/platform/platform.ts` lines 115 and 131; `userUnits` at
+   `src/platform/linux.ts` line 435; `.limen/coordinators` at `src/project/leftovers.ts` lines 74-75. The job agent
+   folder is `AGENT_FOLDER = "pi-agent"` in `src/platform/engine-install.ts`. AC-10's `git grep` finds 14 lines at
+   `HEAD`, each one this ticket changes.
+10. The coordinator's root (`## Tickets` note R-050, R-044 OP 7): commands read a coordinator's switches at
+    `projectRootAt` (`src/project/git.ts` line 43: the workspace root, else the Git top-level) and its hooks and message
+    at `sessionRoot` (the session's working directory, `src/runtime/hook-set.ts` line 33), which differ for a session
+    started below its repository's top. The start tool refuses (exit 2) a folder whose real path is not its own
+    workspace root or Git top-level, naming the root it found, and runs Pi in that root, so both read one root; it reads
+    no job's or group's transport (`LIMEN_CONTEXT_ROOT`, `LIMEN_GROUP_ID`) to find it. Rejected: starting at the top
+    found above the folder (a silent change of the project the owner named).
+11. R-049's review notes 2–4 are Change 10 (`## Tickets` note R-050, R-049 `review.md` → Round 2; D-092 places a
+    note that needs code in the ticket that rewrites that part). For (b), T-01: the versions are a side channel, so a
+    read error stays visible in the record's line and does not end the spawn; an expected absence stays `unavailable`.
+12. The group fixture's lead (`## Tickets` note R-050, R-127 `outcome.md` → Open point 4) moves to R-130's notes: that
+    lead loads the project stub `templates/limen-extension.ts`, which R-130 cuts, and keeps `LIMEN_TEST_MODE` and
+    `LIMEN_HOME` so the fixture's registration stays local, which the start tool must not pass (T-03); the inventory's
+    open point 18 already places the fixture's text with the stub cut.
+13. A passage with two removal markers loses only the part the named ticket's finding sources, with that ticket's
+    marker (D-142 V-10 (a)): the "Tabs" passage's coordinator sentence ("The coordinator tab belongs in the project's
+    limen space, not in `workers`.") is T-24's start-script part; its job-label part stays for R-067. The "Coordinator
+    session" passage (`templates/manual.md` lines 6-18) goes whole: each of its sentences and table rows describes
+    the hand start, its tab or `LIMEN_COORDINATOR`, which the start tool replaces.
+
+Added 2026-12-02 in the night, after the first implementer run (`DONE`; `compare --git` exit 0; the main session
+removed the implementer's empty `src/runtime/coordinator.ts` under D-190):
+14. The main session's gate (protocol step 4) exited 1, 2018 of 2019 (429.7 s), on one deterministic failure of the
+    change, `test/registry.test.ts:549` "T-28 (1): every refusal and usage code of src/ and hook/ is declared by an
+    entry or the shared list, and each declared code is thrown": `problems: [ 'COORDINATOR_LIVE is undeclared:
+    src/runtime/coordinator-registration.ts:88' ]`. Fix: declare `COORDINATOR_LIVE` where T-28 (1) wants it (the start
+    tool's entry or the shared list, as the codes of the other seat tools are declared), with its class 1 (Change 7).
+    A fresh implementer makes the fix (D-026); a second failure of this step goes to Adrian (z. 1).
+15. Review round 1 (`review.md`): `PASS` with five notes, all fixed, by a fresh implementer (D-026), as F1–F5 (settled
+    by the session under D-183 and D-186: each closes a gap in a guarantee the ticket already states):
+    - F1 (note 1): before the registration the start tool checks Pi's CLI file and the bridge's folder of root's
+      install with the same function spawn uses before a job (`engineWriter`, `src/runtime/engine.ts`), and refuses as
+      spawn does (`ENGINE_UNSAFE`, class 4), so AC-11 holds at each start, not only at install time; a test.
+    - F2 (note 2): when Pi ends by a signal (the run has a signal and no status), the tool prints `Pi ended by
+      <signal>` on stderr and exits 128 plus the signal's number, as a shell reports a child a signal ended;
+      `SCOPE_FAILED` stays for a scope command that could not run (`error` set); a test.
+    - F3 (note 3, T-02's Check): tests for the failed tab rename's stderr line and the internal error's exit 5, beside
+      F2's.
+    - F4 (note 4): the coordinator's `CLAUDE.md` part comes only when its bridge runs isolated
+      (`CLAUDE_BRIDGE_ISOLATED=1`, which the start tool sets), as its `AGENTS.md` part does: a coordinator started by
+      hand keeps Claude Code's default sources, which load the project's `CLAUDE.md` already, so it would get it twice;
+      a test for each case.
+    - F5 (note 5): after the project root (Change 1 (b)) the tool refuses a caller whose uid is not the owner of the
+      project root, root included, as a seat failure of class 4 whose line starts `COORDINATOR_ACCOUNT:` and names both
+      uids, before anything is written; a test.
+16. Review round 2 (`review.md`): `PASS` with three notes, all fixed, by a fresh implementer (D-026), as F6–F8, the
+    last round of fixes (settled by the session under D-183 and D-186):
+    - F6 (note 1; T-02, whose Check forbids exit codes 126–255): F2's exit 128 plus the signal's number goes. Pi ended
+      by a signal is a seat failure of class 4 whose line starts `PI_SIGNALLED:` and names the signal, with the start
+      command as its next step; `SCOPE_FAILED` stays for a scope command that could not run; F2's test asserts the
+      class and the code.
+    - F7 (note 2): a test whose route file names a provider that is not bridged shows the bridge's folder still checked
+      (`ENGINE_UNSAFE`), since the coordinator always loads the bridge (Change 4).
+    - F8 (note 3): the account check of F5 runs on the given folder's real path before any git call (the folder must be
+      the project root anyway, Decision 10), so a run as root on the agents' checkout gets `COORDINATOR_ACCOUNT`, not
+      git's ownership refusal with "fix git"; a test shows the order.

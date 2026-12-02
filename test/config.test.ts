@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import test from "node:test";
 import {
+	coordinatorEnvironment,
 	ENVIRONMENT,
 	engineEnvironment,
 	exception,
@@ -195,7 +196,7 @@ test("each exception names the ticket that ends it and whether it crosses into a
 	);
 	assert.deepEqual(ends, {
 		LIMEN_WORKER_MODEL: "R-062, crosses",
-		LIMEN_COORDINATOR: "R-050",
+		LIMEN_COORDINATOR: "R-131",
 		LIMEN_PACKAGE: "R-130, crosses",
 	});
 	const places = new Map<string, RegExp>([
@@ -546,6 +547,53 @@ test("the seven proxy names pass from the spawner into a job's wrapper and its e
 	assert.deepEqual(
 		[sorted(passed(SPAWNER)), sorted(passed({ ...SPAWNER, LIMEN_TEST_MODE: "1" }))],
 		[expected, expected],
+	);
+});
+
+/** What the coordinator's environment depends on beyond the shell: its agent folder and the declared PATH. */
+const COORDINATOR_FACTS = { agentFolder: "/engine/coordinator-agent", path: "/usr/sbin:/usr/bin" } as const;
+/** What Limen sets in the coordinator's environment (D-017, D-179 (4), E-4, E-15). */
+const COORDINATOR_VALUES = {
+	DISABLE_UPDATES: "1",
+	PATH: COORDINATOR_FACTS.path,
+	PI_CODING_AGENT_DIR: COORDINATOR_FACTS.agentFolder,
+	CLAUDE_BRIDGE_ISOLATED: "1",
+	JITI_FS_CACHE: "0",
+	NODE_DISABLE_COMPILE_CACHE: "1",
+	LIMEN_COORDINATOR: "1",
+} as const;
+
+// D-179 (4): the coordinator's Pi gets an allow-list of the shell's environment, as T1 gives a job (A-004), since the
+// bridge forwards Pi's whole environment to Claude Code (E-4).
+test("D-179: the coordinator's environment holds the list's names of the shell, the terminal's and the shell's among them, then Limen's values, and nothing else of the shell", () => {
+	const shell = { ...SPAWNER, TERM: "xterm-256color", COLORTERM: "truecolor", HERDR_TAB_ID: "tab", ...PROXY };
+	const passed = [...ALWAYS.filter((name) => name !== "PATH"), "SHELL", ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID"];
+	assert.deepEqual(coordinatorEnvironment(shell, COORDINATOR_FACTS), {
+		...spawners(passed),
+		TERM: "xterm-256color",
+		COLORTERM: "truecolor",
+		HERDR_TAB_ID: "tab",
+		...PROXY,
+		...COORDINATOR_VALUES,
+	});
+});
+
+// T-03: the start tool passes no test knob and no setting, even from a shell in test mode; the coordinator's own
+// marker is Limen's value until R-131.
+test("T-03: the coordinator's environment holds no LIMEN_ name of the shell, its test mode, knobs and exceptions included, and LIMEN_COORDINATOR only as Limen's 1", () => {
+	const shell = { ...SPAWNER, LIMEN_TEST_MODE: "1", LIMEN_HOME: "/elsewhere", LIMEN_COORDINATOR: "0" };
+	const limen = Object.entries(coordinatorEnvironment(shell, COORDINATOR_FACTS)).filter(([name]) =>
+		name.startsWith("LIMEN_"),
+	);
+	assert.deepEqual(limen, [["LIMEN_COORDINATOR", "1"]]);
+});
+
+test("the coordinator's PATH, agent folder and bridge isolation are Limen's values, whatever the shell holds", () => {
+	const shell = { ...SPAWNER, CLAUDE_BRIDGE_ISOLATED: "0", JITI_FS_CACHE: "1", DISABLE_UPDATES: "0" };
+	const environment = coordinatorEnvironment(shell, COORDINATOR_FACTS);
+	assert.deepEqual(
+		Object.fromEntries(Object.keys(COORDINATOR_VALUES).map((name) => [name, environment[name]])),
+		COORDINATOR_VALUES,
 	);
 });
 

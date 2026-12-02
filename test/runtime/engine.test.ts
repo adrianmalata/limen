@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
-import { ENGINE_SETUP, engineInstallAt } from "../../src/platform/engine-install.ts";
+import { ENGINE_SETUP, type EngineInstall, engineInstallAt } from "../../src/platform/engine-install.ts";
 import { argvFor, ENGINES, engineRoute, preflightEngine, runsBridgeIsolated } from "../../src/runtime/engine.ts";
 import { JOB_ROLES } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
@@ -85,34 +85,52 @@ test("BRIDGE_MISSING: the engine's check refuses a pi-claude route when the brid
 	);
 });
 
-// A-025: a folder of Pi's or the bridge's that another account can write lets it change the code that every
-// job runs; spawn's check covers the install root and the entry points, the seat tool the rest (D-178 (3)).
-test("ENGINE_UNSAFE: the engine's check refuses when a folder of Pi's CLI file, or on a pi-claude route the bridge's folder, is writable by its group, naming it and the seat step's command", async (t) => {
+/**
+ * An install root `name` below `made`, as root's install lays it out, with `open`, a part of it, made writable by its
+ * group, the folder where the root-owned check stops at `made` and the test's uid counted as root's; its path.
+ */
+async function installWithOpen(
+	t: TestContext,
+	made: string,
+	name: string,
+	open: (install: EngineInstall) => string,
+): Promise<string> {
+	const root = await engineInstallRoot(made, name);
+	await chmod(open(engineInstallAt(root)), 0o775);
+	withEnvironment(t, { LIMEN_ENGINE_DIR: root, LIMEN_ROOT_UID: String(process.getuid?.() ?? 0), LIMEN_ROOT_TOP: made });
+	return root;
+}
+
+/** The class and code of `refusal`, and whether its message names `part` as group-writable and the seat step. */
+const unsafe = (refusal: LimenError, part: string) => [
+	refusal.class,
+	refusal.code,
+	refusal.message.includes(`${part} is writable by its group or by others (mode 775)`),
+	refusal.message.includes(ENGINE_SETUP),
+];
+
+// A-025: a folder of Pi's that another account can write lets it change the code that every job runs; spawn's check
+// covers the install root and the entry points, the seat tool the rest (D-178 (3)).
+test("ENGINE_UNSAFE: the engine's check refuses when a folder of Pi's CLI file is writable by its group, naming it and the seat step's command", async (t) => {
 	const made = await folder(t);
-	const [piOpen, bridgeOpen] = [await engineInstallRoot(made, "pi-open"), await engineInstallRoot(made, "bridge-open")];
-	const dist = join(engineInstallAt(piOpen).pi, "dist");
-	await chmod(dist, 0o775);
-	await chmod(engineInstallAt(bridgeOpen).bridge, 0o775);
-	withEnvironment(t, {
-		LIMEN_ENGINE_DIR: piOpen,
-		LIMEN_ROOT_UID: String(process.getuid?.() ?? 0),
-		LIMEN_ROOT_TOP: made,
-	});
-	const pi = refusalOf(() => preflightEngine(ENGINES.pi));
-	process.env.LIMEN_ENGINE_DIR = bridgeOpen;
-	const plain = (() => preflightEngine(ENGINES.pi))();
-	const bridge = refusalOf(() => preflightEngine(ENGINES.pi, BRIDGED.model, BRIDGED.provider));
-	const named = (refusal: LimenError, part: string) => [
-		refusal.class,
-		refusal.code,
-		refusal.message.includes(`${part} is writable by its group or by others (mode 775)`),
-		refusal.message.includes(ENGINE_SETUP),
-	];
-	assert.deepEqual(
-		[named(pi, dist), plain, named(bridge, engineInstallAt(bridgeOpen).bridge)],
-		[["environment", "ENGINE_UNSAFE", true, true], undefined, ["environment", "ENGINE_UNSAFE", true, true]],
-		`${pi.message}\n${bridge.message}`,
-	);
+	const root = await installWithOpen(t, made, "pi-open", (install) => join(install.pi, "dist"));
+	const refusal = refusalOf(() => preflightEngine(ENGINES.pi));
+	const dist = join(engineInstallAt(root).pi, "dist");
+	assert.deepEqual(unsafe(refusal, dist), ["environment", "ENGINE_UNSAFE", true, true]);
+});
+
+test("ENGINE_UNSAFE: the engine's check refuses a pi-claude route when the bridge's folder is writable by its group, naming it and the seat step's command", async (t) => {
+	const made = await folder(t);
+	const root = await installWithOpen(t, made, "bridge-open", (install) => install.bridge);
+	const refusal = refusalOf(() => preflightEngine(ENGINES.pi, BRIDGED.model, BRIDGED.provider));
+	assert.deepEqual(unsafe(refusal, engineInstallAt(root).bridge), ["environment", "ENGINE_UNSAFE", true, true]);
+});
+
+// A route that is not bridged loads no bridge, so its folder is not what the job runs.
+test("the engine's check passes a route that is not bridged when only the bridge's folder is writable by its group", async (t) => {
+	const made = await folder(t);
+	await installWithOpen(t, made, "bridge-open", (install) => install.bridge);
+	assert.doesNotThrow(() => preflightEngine(ENGINES.pi));
 });
 
 /** The value of each `flag` in `argv`, in order. */

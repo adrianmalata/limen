@@ -68,7 +68,7 @@ test("T-34: the word sleep inside another command's quoted argument is no sleep 
 test("T-34: the coordinator's context message holds the wake sentence once", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "limen-mistake-guard-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
-	const message = contextMessage(root, { session: "coordinator" });
+	const message = contextMessage(root, { session: "coordinator", bridgeIsolated: false });
 	assert.equal(message.split(WAKE_SENTENCE).length - 1, 1);
 });
 

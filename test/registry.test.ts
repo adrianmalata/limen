@@ -7,6 +7,7 @@ import { join, relative } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
+import { START_ENTRY } from "../seat/coordinator.ts";
 import { tokenOf } from "../src/job/id.ts";
 import { main } from "../src/main.ts";
 import { OLD_FLAGS } from "../src/old-names.ts";
@@ -22,6 +23,7 @@ import {
 	codesWithoutTest,
 	codeTestsWithoutSnapshot,
 	commandsWithoutSuccessTest,
+	type Declaring,
 	declarationProblems,
 	type Kinded,
 	sitesOf,
@@ -521,6 +523,12 @@ test("every entry of a module declares MODULE_OFF, except github poll, which ski
 	);
 });
 
+/**
+ * The entries that declare codes (T-28 (1), D-075): the registry's, and the coordinator's start tool, a seat file and
+ * no `limen` command, whose path throws a refusal of src/ (seat/coordinator.ts).
+ */
+const DECLARING: readonly Declaring[] = [...REGISTRY, START_ENTRY];
+
 /** The refusal and usage codes of src/ and hook/, and the names of every test file. */
 async function coverage(): Promise<{ readonly thrown: ReturnType<typeof thrownCodes>; readonly cases: Case[] }> {
 	const [code, tests] = await Promise.all([codeBelow(["src", "hook"]), codeBelow(["test"], /\.test\.ts$/)]);
@@ -553,7 +561,7 @@ test("T-28 (1): every refusal and usage code of src/ and hook/ is declared by an
 		{
 			unreadable: thrown.unreadable,
 			unknownClass: sitesOf(thrown.unknownClass),
-			problems: declarationProblems(thrown.thrown, REGISTRY, SHARED_CODES),
+			problems: declarationProblems(thrown.thrown, DECLARING, SHARED_CODES),
 		},
 		{ unreadable: [], unknownClass: UNKNOWN_CLASS.map(({ file, code }) => `${file} ${code}`).sort(), problems: [] },
 	);
@@ -631,7 +639,7 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 
 test("T-28 (1): every declared code has a test named CODE: …, except the listed ones, and no listed one has", async () => {
 	const { cases } = await coverage();
-	const declared = [...SHARED_CODES, ...REGISTRY.flatMap((entry) => entry.refuses)];
+	const declared = [...SHARED_CODES, ...DECLARING.flatMap((entry) => entry.refuses)];
 	assert.deepEqual(codesWithoutTest(declared, cases), [...WITHOUT_CODE_TEST].sort());
 });
 

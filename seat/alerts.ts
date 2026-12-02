@@ -118,7 +118,7 @@ type WatchEvent = {
 	readonly namesTip: boolean;
 };
 
-/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-050, R-060 and R-069 add theirs here. */
+/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-132, R-060 and R-069 add theirs here. */
 const EVENTS: ReadonlyArray<RecordEvent | WatchEvent> = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.

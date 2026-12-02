@@ -172,6 +172,22 @@ function signalTarget(target: number, signal: NodeJS.Signals | 0): SignalResult 
 }
 
 /**
+ * The words of systemd-run that run a command in place in the new user scope `unit`, quietly, and collect the scope
+ * once it ends, a failed one too, so a later start may take the same name; the command follows them.
+ */
+function scopeWords(unit: string): string[] {
+	return ["--user", "--scope", "--quiet", "--collect", `--unit=${unit}`, "--"];
+}
+
+/**
+ * The argv that runs `command` in place in the new user scope `unit`: systemd-run, as this process's or the given
+ * environment's PATH finds it, with `scopeWords`, then the command. Its caller runs it and waits for it.
+ */
+function scopedCommand(unit: string, command: readonly [string, ...string[]]): readonly [string, ...string[]] {
+	return [SYSTEMD_RUN, ...scopeWords(unit), ...command];
+}
+
+/**
  * A start in the new user scope `start.unit`: systemd-run asks the user manager for the scope, moves itself into it and
  * runs the command in place, so the command keeps the pid and the process group that `detached` gives it, and
  * `--collect` removes the scope once it ends, a failed one too. It resolves only once the command runs, so in its new
@@ -179,8 +195,7 @@ function signalTarget(target: number, signal: NodeJS.Signals | 0): SignalResult 
  * whose user manager does not run fails here.
  */
 async function startInScope(start: ScopedStart): Promise<ScopedProcess> {
-	const words = ["--user", "--scope", "--quiet", "--collect", `--unit=${start.unit}`, "--"];
-	const child = spawn(SYSTEMD_RUN, [...words, start.command, ...start.args], {
+	const child = spawn(SYSTEMD_RUN, [...scopeWords(start.unit), start.command, ...start.args], {
 		...(start.cwd === undefined ? {} : { cwd: start.cwd }),
 		detached: true,
 		stdio: "ignore",
@@ -502,6 +517,7 @@ export const linux: Platform = {
 	memory: () => parseMeminfo(readOptional("/proc/meminfo") ?? ""),
 	bootId: () => parseBootId(readOptional("/proc/sys/kernel/random/boot_id") ?? ""),
 	startInScope,
+	scopedCommand,
 	scopeState,
 	signalScope,
 	endScope,

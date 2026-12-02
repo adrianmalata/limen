@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { UnitUsage } from "../../src/platform/platform.ts";
+import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { queueDiagnosis, usageText } from "../../src/runtime/queue-diagnosis.ts";
 import { withEnvironment } from "../environment.ts";
 
@@ -23,7 +24,7 @@ const usage = (unit: string, memoryMib: number | null, cpuSeconds: number | null
 	cpuMicroseconds: cpuSeconds === null ? null : cpuSeconds * 1_000_000,
 });
 
-// A-036: the classes are job and unattributed until the coordinator gets a unit of its own (R-050).
+// A-036: a unit is a job's scope, a coordinator's scope, or unattributed.
 test("the diagnosis names the three largest units by memory and by CPU over the window, each by its unit and its class", () => {
 	const before = [
 		usage(`limen-job-${JOB}.scope`, 900, 10),
@@ -46,6 +47,20 @@ test("the diagnosis names the three largest units by memory and by CPU over the 
 			`largest by memory: "limen-job-${JOB}.scope" (job ${JOB}) 1000.0 MiB, "herdr.service" (unattributed) 512.0 MiB,`,
 			`"limen-job-${OTHER}.scope" (job ${OTHER}) 300.0 MiB; largest by CPU: "limen-job-${JOB}.scope" (job ${JOB}) 50%,`,
 			`"limen-run-0a1b2c3d.scope" (unattributed) 25%, "limen-job-${OTHER}.scope" (job ${OTHER}) 13%`,
+		].join(" "),
+	);
+});
+
+// A-029, A-036: the coordinator runs in a scope of its own, so the queue's diagnosis can name it.
+test("the scope a coordinator's start names is ranked with the class coordinator, and a unit of that prefix with another end is unattributed", () => {
+	const coordinator = `limen-coordinator-${coordinatorId("/projects/synchronizer")}.scope`;
+	const before = [usage(coordinator, 400, 10), usage("limen-coordinator-other.scope", 100, 10)];
+	const after = [usage(coordinator, 400, 11), usage("limen-coordinator-other.scope", 100, 10)];
+	assert.equal(
+		usageText(before, after, 1_000, 1),
+		[
+			`largest by memory: "${coordinator}" (coordinator) 400.0 MiB, "limen-coordinator-other.scope" (unattributed) 100.0 MiB;`,
+			`largest by CPU: "${coordinator}" (coordinator) 100%`,
 		].join(" "),
 	);
 });

@@ -44,7 +44,15 @@ export function projectRootAt(cwd: string): string {
 	if (transport("LIMEN_GROUP_ID")) {
 		return limenRoot(cwd);
 	}
-	return transport("LIMEN_CONTEXT_ROOT") || workspaceRoot(cwd) || gitToplevel(cwd) || resolve(cwd);
+	return transport("LIMEN_CONTEXT_ROOT") || checkoutRoot(cwd) || resolve(cwd);
+}
+/**
+ * The root of the project around `cwd` by its folders alone: the workspace at `cwd`, else the Git checkout around it;
+ * undefined outside both. It reads no job's or group's transport, so the coordinator's start tool finds the root of the
+ * folder the owner names (D-179 (1)); a git that fails throws.
+ */
+export function checkoutRoot(cwd: string): string | undefined {
+	return workspaceRoot(cwd) || gitToplevel(cwd);
 }
 export function workspaceRoot(cwd: string): string | undefined {
 	const root = resolve(cwd);

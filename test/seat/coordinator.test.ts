@@ -1,0 +1,712 @@
+// seat/coordinator.ts on fixtures: the start of a project's coordinator through the injected runner, which stands for
+// systemd-run and Herdr: Pi's argv and environment, each refusal class, Pi's end, the registration and its takeover,
+// the tab.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import { type CoordinatorInput, runCoordinator } from "../../seat/coordinator.ts";
+import type { Ran, RunOptions } from "../../seat/program.ts";
+import { LimenError } from "../../src/outcome.ts";
+import { engineInstallAt } from "../../src/platform/engine-install.ts";
+import { platform } from "../../src/platform/platform.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
+import { withEnvironment } from "../environment.ts";
+import { engineInstallRoot, OTHER_BOOT, repository } from "../plant.ts";
+
+const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
+/** The user id the tests run with; the fixtures count it as root's, so the files they make are root's. */
+const UID = process.getuid?.() ?? 1000;
+/** A pid above every Linux pid_max, so no process ever has it. */
+const GONE_PID = 999_999_999;
+/** The route of root's seat file in these tests. */
+const ROUTE = { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" } as const;
+/** The PATH the coordinator gets: Ubuntu's system folders, which the sweep's service declares (R-128). */
+const DECLARED_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+
+type Fixture = {
+	readonly dir: string;
+	/** Root's install of the engine, in place of /opt/limen-engine. */
+	readonly engine: string;
+	/** The home folder whose .limen/ is the seat folder. */
+	readonly home: string;
+	/** Root's route file, in place of /etc/limen/coordinator-route.json. */
+	readonly route: string;
+	/** A project: a Git repository with .agents/limen at its top-level. */
+	readonly project: string;
+};
+
+/**
+ * A folder of the test, root's alone as far as the root-owned check goes (LIMEN_ROOT_UID, LIMEN_ROOT_TOP), holding an
+ * install of the engine as root lays it out, with Pi's CLI file, the bridge and a coordinator agent folder that is
+ * root's with its two files, a seat folder, root's route file with `route` as its text, and a project.
+ */
+async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): Promise<Fixture> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-coordinator-tool-")));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const engine = await engineInstallRoot(dir, "engine");
+	const home = join(dir, "home");
+	const file = join(dir, "route.json");
+	const project = join(dir, "project");
+	withEnvironment(t, { LIMEN_ROOT_UID: String(UID), LIMEN_ROOT_TOP: dir, LIMEN_ENGINE_DIR: engine, LIMEN_HOME: home });
+	const folder = engineInstallAt(engine).coordinatorAgentFolder;
+	await mkdir(folder);
+	await chmod(folder, 0o755);
+	for (const [name, text] of [
+		["claude-bridge.json", '{ "provider": { "settingSources": [] } }\n'],
+		["auth.json", "{}\n"],
+	] as const) {
+		await writeFile(join(folder, name), text);
+		await chmod(join(folder, name), 0o644);
+	}
+	await writeFile(file, route);
+	await chmod(file, 0o644);
+	await repository(project);
+	await mkdir(join(project, ".agents", "limen"), { recursive: true });
+	return { dir, engine, home, route: file, project };
+}
+
+/** A call of the runner: the program's words and the options the tool gave. */
+type Call = { readonly argv: readonly string[]; readonly options: RunOptions | undefined };
+
+/** A runner that keeps each call and answers `ran`, whatever program it is given. */
+function recording(ran: Ran = { status: 0, stdout: "", stderr: "" }) {
+	const calls: Call[] = [];
+	return {
+		calls,
+		run: (argv: readonly [string, ...string[]], options?: RunOptions): Ran => {
+			calls.push({ argv: [...argv], options });
+			return ran;
+		},
+	};
+}
+
+/** The environment of the shell that runs the tool in these tests, outside a Herdr pane. Every value is a dummy. */
+const SHELL_ENVIRONMENT: Readonly<Record<string, string>> = {
+	HOME: "/home/agents",
+	USER: "agents",
+	LOGNAME: "agents",
+	SHELL: "/bin/bash",
+	PATH: "/home/agents/.local/bin:/usr/local/bin:/usr/bin:/bin",
+	LANG: "C.UTF-8",
+	LC_TIME: "en_GB.UTF-8",
+	TERM: "xterm-256color",
+	COLORTERM: "truecolor",
+	TZ: "Europe/Warsaw",
+	XDG_RUNTIME_DIR: "/run/user/1001",
+	DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1001/bus",
+	HTTPS_PROXY: "http://127.0.0.1:3128",
+	NO_PROXY: "localhost,127.0.0.1",
+	TMPDIR: "/tmp",
+	SSH_AUTH_SOCK: "/run/user/1001/ssh-agent.sock",
+	DEMO_API_TOKEN: "dummy-not-a-secret",
+	PI_CODING_AGENT_DIR: "/home/agents/.pi/agent",
+	NODE_OPTIONS: "--import=/home/agents/hook.mjs",
+	GIT_CONFIG_GLOBAL: "/home/agents/.gitconfig",
+	LIMEN_TEST_MODE: "1",
+	LIMEN_HOME: "/home/agents/elsewhere",
+	LIMEN_ENGINE_DIR: "/home/agents/engine",
+	LIMEN_CGROUP: "/user.slice/elsewhere.scope",
+	LIMEN_PACKAGE: "/home/agents/limen",
+	LIMEN_WORKER_MODEL: "p/m",
+	LIMEN_COORDINATOR: "0",
+};
+/** The Herdr pane's names of the shell in a pane. */
+const PANE = { HERDR_ENV: "1", HERDR_PANE_ID: "pane-7", HERDR_TAB_ID: "tab-3" } as const;
+
+/**
+ * The tool's input for the fixture `f`: `start` of the project by the account that owns it, outside a Herdr pane, every
+ * requirement met.
+ */
+function input(
+	f: Fixture,
+	run: CoordinatorInput["run"],
+	args: readonly string[] = ["start", f.project],
+): CoordinatorInput {
+	return { args, environment: SHELL_ENVIRONMENT, requirements: () => {}, run, routeFile: f.route, uid: UID };
+}
+
+/** The run of systemd-run among `calls`. */
+function scopeRun(calls: readonly Call[]): Call {
+	const call = calls.find(({ argv }) => argv[0] === "systemd-run");
+	assert.ok(call, JSON.stringify(calls));
+	return call;
+}
+
+/** The registration the fixture's project holds, as its file holds it. */
+function registration(f: Fixture): Record<string, unknown> {
+	return JSON.parse(readFileSync(registrationFile(f.project), "utf8"));
+}
+
+/** This process's start time in clock ticks, as the system reports it. */
+async function ownBorn(): Promise<string> {
+	const own = await platform.processInfo(process.pid);
+	assert.equal(own.kind, "present");
+	return own.kind === "present" ? own.process.born : "";
+}
+
+/** The boot id field of a registration written on this boot, when the system gives one. */
+function thisBoot(): { readonly bootId?: string } {
+	const bootId = platform.bootId();
+	return bootId === undefined ? {} : { bootId };
+}
+
+/** Writes `record` as the fixture project's registration. */
+async function register(f: Fixture, record: Readonly<Record<string, unknown>>): Promise<void> {
+	await mkdir(join(f.project, ".limen"), { recursive: true });
+	await writeFile(registrationFile(f.project), `${JSON.stringify(record)}\n`);
+}
+
+// A-029, A-094: Pi runs from root's install as a job's engine does, in a user scope of the project's coordinator, with
+// no project trust, no package install, the coordinator session's tools, every coordinator hook and the bridge.
+test("the start runs Pi from root's install through systemd-run in the project's coordinator scope, with the coordinator's words, in the project root, on the terminal", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	assert.equal(run.code, 0, run.stderr);
+	const id = coordinatorId(f.project);
+	const install = engineInstallAt(f.engine);
+	const call = scopeRun(runner.calls);
+	assert.deepEqual(
+		[call.argv, call.options?.cwd, call.options?.terminal],
+		[
+			[
+				"systemd-run",
+				"--user",
+				"--scope",
+				"--quiet",
+				"--collect",
+				`--unit=limen-coordinator-${id}.scope`,
+				"--",
+				process.execPath,
+				install.piCli,
+				"--offline",
+				"--no-extensions",
+				"--no-approve",
+				"--tools",
+				"read,bash,edit,write",
+				"--no-skills",
+				"--extension",
+				join(PACKAGE, "hook", "wake.ts"),
+				"--extension",
+				join(PACKAGE, "hook", "communication.ts"),
+				"--extension",
+				join(PACKAGE, "hook", "group-peer.ts"),
+				"--extension",
+				install.bridge,
+				"--session-dir",
+				join(f.home, ".limen", "coordinator-sessions", id),
+				"--provider",
+				ROUTE.provider,
+				"--model",
+				ROUTE.model,
+				"--thinking",
+				ROUTE.thinking,
+			],
+			f.project,
+			true,
+		],
+	);
+});
+
+// D-179 (4), T-03: the coordinator's environment is an allow-list, and no setting or test knob reaches it.
+test("the coordinator's environment holds the allow-list's names of the shell and Limen's values, and no other name, LIMEN_ name or test knob", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	assert.equal((await runCoordinator(input(f, runner.run))).code, 0);
+	assert.deepEqual(scopeRun(runner.calls).options?.env, {
+		HOME: "/home/agents",
+		USER: "agents",
+		LOGNAME: "agents",
+		SHELL: "/bin/bash",
+		LANG: "C.UTF-8",
+		LC_TIME: "en_GB.UTF-8",
+		TERM: "xterm-256color",
+		COLORTERM: "truecolor",
+		TZ: "Europe/Warsaw",
+		XDG_RUNTIME_DIR: "/run/user/1001",
+		DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/1001/bus",
+		HTTPS_PROXY: "http://127.0.0.1:3128",
+		NO_PROXY: "localhost,127.0.0.1",
+		DISABLE_UPDATES: "1",
+		PATH: DECLARED_PATH,
+		PI_CODING_AGENT_DIR: engineInstallAt(f.engine).coordinatorAgentFolder,
+		CLAUDE_BRIDGE_ISOLATED: "1",
+		JITI_FS_CACHE: "0",
+		NODE_DISABLE_COMPILE_CACHE: "1",
+		LIMEN_COORDINATOR: "1",
+	});
+});
+
+test("the tool ends with Pi's exit code", async (t) => {
+	const f = await fixture(t);
+	const run = await runCoordinator(input(f, recording({ status: 3, stdout: "", stderr: "" }).run));
+	assert.equal(run.code, 3, run.stderr);
+});
+
+test("SCOPE_FAILED: a systemd-run that cannot start ends the tool with exit 4 naming why", async (t) => {
+	const f = await fixture(t);
+	const runner = recording({ status: null, stdout: "", stderr: "", error: "spawnSync systemd-run ENOENT" });
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual([run.code, run.stderr.startsWith("SCOPE_FAILED: ")], [4, true], run.stderr);
+	assert.match(run.stderr, /spawnSync systemd-run ENOENT/);
+});
+
+// T-02: the scope ran Pi, so a signal that ended Pi is no scope failure; its end is a class of T-02, never 126-255.
+test("PI_SIGNALLED: Pi ended by a signal ends the tool with exit 4 naming the signal, with the start command next", async (t) => {
+	const f = await fixture(t);
+	const run = await runCoordinator(
+		input(f, recording({ status: null, signal: "SIGTERM", stdout: "", stderr: "" }).run),
+	);
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("PI_SIGNALLED: "),
+			run.stderr.includes("SIGTERM"),
+			run.stderr.endsWith(`\nnext: node /opt/limen/seat/coordinator.ts start ${f.project}\n`),
+		],
+		[4, true, true, true],
+		run.stderr,
+	);
+});
+
+// T-02: the name only shows the owner which tab it is, so a rename that fails is said and the coordinator starts still.
+test("in a Herdr pane a tab rename that fails is said on stderr with Herdr's reason, and Pi starts still", async (t) => {
+	const f = await fixture(t);
+	const programs: string[] = [];
+	const run = await runCoordinator({
+		...input(f, (argv) => {
+			programs.push(argv[0]);
+			const failing = argv[0] === "herdr";
+			return { status: failing ? 1 : 0, stdout: "", stderr: failing ? "no tab tab-3\n" : "" };
+		}),
+		environment: { ...SHELL_ENVIRONMENT, ...PANE },
+	});
+	assert.deepEqual(
+		[run.code, run.stderr, programs],
+		[0, "the tab tab-3 keeps its name: herdr tab rename failed: no tab tab-3\n", ["herdr", "systemd-run"]],
+	);
+});
+
+// T-02: an exception that no step expects is an internal error, exit code 5, with the error on stderr.
+test("an unexpected exception ends the tool with exit 5 and the error on stderr, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const run = await runCoordinator({
+		...input(f, runner.run),
+		requirements: () => {
+			throw new TypeError("an unexpected fault");
+		},
+	});
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("internal error: TypeError: an unexpected fault"),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[5, true, [], false],
+		run.stderr,
+	);
+});
+
+// T-12 (2): the requirements are checked at coordinator start too.
+test("MISSING_TOOL: a requirement that fails refuses with exit 4 naming the tool, before any folder is read, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const missing = new LimenError({
+		class: "environment",
+		code: "MISSING_TOOL",
+		message: "tar is not on PATH",
+		next: null,
+	});
+	const run = await runCoordinator({
+		...input(f, runner.run),
+		requirements: () => {
+			throw missing;
+		},
+	});
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("MISSING_TOOL: tar is not on PATH"),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[4, true, [], false],
+		run.stderr,
+	);
+});
+
+test("any other words than start and one folder exit 2 with the usage, and run nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const runs = [
+		await runCoordinator(input(f, runner.run, [])),
+		await runCoordinator(input(f, runner.run, ["start"])),
+		await runCoordinator(input(f, runner.run, ["start", f.project, "--now"])),
+		await runCoordinator(input(f, runner.run, ["begin", f.project])),
+	];
+	assert.deepEqual(
+		runs.map((run) => [
+			run.code,
+			run.stderr.startsWith("usage: node /opt/limen/seat/coordinator.ts start <project folder>"),
+		]),
+		runs.map(() => [2, true]),
+	);
+	assert.deepEqual(runner.calls, []);
+});
+
+// D-179 (1): the folder the owner names is the project, or the start refuses; it never moves to another root.
+test("BAD_PROJECT_ROOT: a folder that does not exist exits 2 naming it, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const gone = join(f.dir, "gone");
+	const run = await runCoordinator(input(f, runner.run, ["start", gone]));
+	assert.deepEqual(
+		[run.code, run.stderr.startsWith("BAD_PROJECT_ROOT: "), run.stderr.includes(gone), runner.calls],
+		[2, true, true, []],
+		run.stderr,
+	);
+});
+
+test("BAD_PROJECT_ROOT: a Git top-level without .agents/limen exits 2 naming it, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	await rm(join(f.project, ".agents"), { recursive: true });
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[run.code, run.stderr.includes(`${f.project} holds no .agents/limen`), runner.calls],
+		[2, true, []],
+		run.stderr,
+	);
+});
+
+// D-179 (1), R-044 OP 7: a session's switches and its hooks would read two roots for a session started below the top.
+test("BAD_PROJECT_ROOT: a folder with .agents/limen below its Git top-level exits 2 naming the top-level it found, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const below = join(f.project, "app");
+	await mkdir(join(below, ".agents", "limen"), { recursive: true });
+	const run = await runCoordinator(input(f, runner.run, ["start", below]));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.includes(`${below} is not its own project root: its Git top-level is ${f.project}`),
+			runner.calls,
+		],
+		[2, true, []],
+		run.stderr,
+	);
+});
+
+// The coordinator is the project account's: a run by another account would register that account's process and run Pi
+// with that account's home, root's included.
+test("COORDINATOR_ACCOUNT: a run by an account that does not own the project root, root's included, exits 4 naming both uids, and writes and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const other = UID === 0 ? 1 : 0;
+	const run = await runCoordinator({ ...input(f, runner.run), uid: other });
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("COORDINATOR_ACCOUNT: "),
+			run.stderr.includes(`${f.project} belongs to uid ${UID}`),
+			run.stderr.includes(`runs as uid ${other}`),
+			runner.calls,
+			existsSync(join(f.project, ".limen")),
+			existsSync(join(f.home, ".limen")),
+		],
+		[4, true, true, true, [], false, false],
+		run.stderr,
+	);
+});
+
+// Git refuses a repository that another account owns, whose settings can name commands git runs, so the account check
+// reads the folder's real path before any git call on it (GIT_TRACE logs each git that starts).
+test("COORDINATOR_ACCOUNT: a run by an account that does not own the folder is refused before any git call on it", async (t) => {
+	const f = await fixture(t);
+	const trace = join(f.dir, "git-trace");
+	withEnvironment(t, { GIT_TRACE: trace });
+	const run = await runCoordinator({ ...input(f, recording().run), uid: UID === 0 ? 1 : 0 });
+	assert.deepEqual(
+		[run.code, run.stderr.startsWith("COORDINATOR_ACCOUNT: "), existsSync(trace)],
+		[4, true, false],
+		run.stderr,
+	);
+});
+
+test("a folder named through a link starts the project at the folder's real path", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const link = join(f.dir, "link");
+	await symlink(f.project, link);
+	assert.equal((await runCoordinator(input(f, runner.run, ["start", link]))).code, 0);
+	assert.equal(scopeRun(runner.calls).options?.cwd, f.project);
+});
+
+// A-094, A-025: the coordinator's agent folder is root's, so no job can write what Pi and the bridge read there.
+test("COORDINATOR_AGENT_FOLDER: a coordinator agent folder that its group can write exits 4 naming it and the seat step, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const folder = engineInstallAt(f.engine).coordinatorAgentFolder;
+	await chmod(folder, 0o775);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("COORDINATOR_AGENT_FOLDER: "),
+			run.stderr.includes(`${folder} is writable by its group or by others (mode 775)`),
+			run.stderr.includes("node /opt/limen/seat/engine-setup.ts install"),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[4, true, true, true, [], false],
+		run.stderr,
+	);
+});
+
+test("COORDINATOR_AGENT_FOLDER: a bridge settings file of the coordinator agent folder that others can write exits 4 naming it", async (t) => {
+	const f = await fixture(t);
+	const settings = join(engineInstallAt(f.engine).coordinatorAgentFolder, "claude-bridge.json");
+	await chmod(settings, 0o666);
+	const run = await runCoordinator(input(f, recording().run));
+	assert.deepEqual(
+		[run.code, run.stderr.includes(`${settings} is writable by its group or by others (mode 666)`)],
+		[4, true],
+		run.stderr,
+	);
+});
+
+test("COORDINATOR_AGENT_FOLDER: a missing coordinator agent folder exits 4 naming it and the seat step", async (t) => {
+	const f = await fixture(t);
+	const folder = engineInstallAt(f.engine).coordinatorAgentFolder;
+	await rm(folder, { recursive: true });
+	const run = await runCoordinator(input(f, recording().run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.includes(`${folder} is missing`),
+			run.stderr.includes("node /opt/limen/seat/engine-setup.ts install"),
+		],
+		[4, true, true],
+		run.stderr,
+	);
+});
+
+// A-025, A-094: the coordinator runs Pi and the bridge of root's install, so each start checks them as spawn does before
+// a job (src/runtime/engine.ts), not only the seat tool when root installs them.
+test("ENGINE_UNSAFE: a folder of Pi's CLI file that its group can write exits 4 naming it and the seat step, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const dist = join(engineInstallAt(f.engine).pi, "dist");
+	await chmod(dist, 0o775);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("ENGINE_UNSAFE: "),
+			run.stderr.includes(`${dist} is writable by its group or by others (mode 775)`),
+			run.stderr.includes("node /opt/limen/seat/engine-setup.ts install"),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[4, true, true, true, [], false],
+		run.stderr,
+	);
+});
+
+test("ENGINE_UNSAFE: a bridge folder of root's install that its group can write exits 4 naming it, since every coordinator loads the bridge", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const bridge = engineInstallAt(f.engine).bridge;
+	await chmod(bridge, 0o775);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("ENGINE_UNSAFE: "),
+			run.stderr.includes(`${bridge} is writable by its group or by others (mode 775)`),
+			runner.calls,
+		],
+		[4, true, true, []],
+		run.stderr,
+	);
+});
+
+// Spawn checks the bridge's folder only on a bridged route (src/runtime/engine.ts), but the coordinator loads the bridge
+// whatever its route names (src/runtime/coordinator-session.ts), so its check does not depend on the route.
+test("ENGINE_UNSAFE: a bridge folder of root's install that its group can write exits 4 on a route that is not bridged too", async (t) => {
+	const f = await fixture(t, JSON.stringify({ ...ROUTE, provider: "anthropic" }));
+	const runner = recording();
+	const bridge = engineInstallAt(f.engine).bridge;
+	await chmod(bridge, 0o775);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("ENGINE_UNSAFE: "),
+			run.stderr.includes(`${bridge} is writable by its group or by others (mode 775)`),
+			runner.calls,
+		],
+		[4, true, true, []],
+		run.stderr,
+	);
+});
+
+// T-03, A-030: the route comes from root's seat file alone, with no fallback.
+test("COORDINATOR_ROUTE: a missing route file exits 4 naming it, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	await rm(f.route);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("COORDINATOR_ROUTE: "),
+			run.stderr.includes(`${f.route} is missing`),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[4, true, true, [], false],
+		run.stderr,
+	);
+});
+
+test("COORDINATOR_ROUTE: a route file without thinking exits 4 naming the file and the field", async (t) => {
+	const f = await fixture(t, JSON.stringify({ provider: ROUTE.provider, model: ROUTE.model }));
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[run.code, run.stderr.includes(`${f.route}: thinking: expected`), runner.calls],
+		[4, true, []],
+		run.stderr,
+	);
+});
+
+test("COORDINATOR_ROUTE: a route file that another account can write exits 4 naming it", async (t) => {
+	const f = await fixture(t);
+	await chmod(f.route, 0o664);
+	const run = await runCoordinator(input(f, recording().run));
+	assert.deepEqual(
+		[run.code, run.stderr.includes(`${f.route} is writable by its group or by others (mode 664)`)],
+		[4, true],
+		run.stderr,
+	);
+});
+
+// A-033: a project has one coordinator; a second start names the live one's pid and start time.
+test("COORDINATOR_LIVE: a start while the registered coordinator's process lives refuses with exit 1 naming its pid and start time, and leaves the registration and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const live = {
+		root: f.project,
+		pid: process.pid,
+		born: await ownBorn(),
+		...thisBoot(),
+		startedAt: "2026-12-02T01:00:00.000Z",
+	};
+	await register(f, live);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("COORDINATOR_LIVE: "),
+			run.stderr.includes(`pid ${process.pid}`),
+			run.stderr.includes("2026-12-02T01:00:00.000Z"),
+			runner.calls,
+			registration(f),
+		],
+		[1, true, true, true, [], live],
+		run.stderr,
+	);
+});
+
+// A-033, A-017: a reboot ends every coordinator, so a registration of another boot is gone.
+test("a registration written on another boot is taken over, though its pid and start time match a live process", async (t) => {
+	const f = await fixture(t);
+	await register(f, {
+		root: f.project,
+		pid: process.pid,
+		born: await ownBorn(),
+		bootId: OTHER_BOOT,
+		startedAt: "2026-12-01T01:00:00.000Z",
+	});
+	const run = await runCoordinator(input(f, recording().run));
+	assert.deepEqual([run.code, registration(f).bootId === OTHER_BOOT], [0, false], run.stderr);
+});
+
+test("a registration whose pid no process has is taken over", async (t) => {
+	const f = await fixture(t);
+	await register(f, {
+		root: f.project,
+		pid: GONE_PID,
+		born: "1",
+		...thisBoot(),
+		startedAt: "2026-12-01T01:00:00.000Z",
+	});
+	const run = await runCoordinator(input(f, recording().run));
+	assert.deepEqual([run.code, registration(f).pid], [0, process.pid], run.stderr);
+});
+
+test("BAD_DATA: a registration that is no registration exits 4 naming its file, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	await register(f, { root: f.project, pid: "many" });
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[run.code, run.stderr.startsWith(`BAD_DATA: ${registrationFile(f.project)}: pid: expected`), runner.calls],
+		[4, true, []],
+		run.stderr,
+	);
+});
+
+// A-033: the registration names the project, the tool's own process, the parent of the scope, and when it started.
+test("the registration holds the project root, the tool's own pid with its start time in clock ticks and its boot, when it started, and the Herdr pane", async (t) => {
+	const f = await fixture(t);
+	const before = Date.now();
+	const run = await runCoordinator({ ...input(f, recording().run), environment: { ...SHELL_ENVIRONMENT, ...PANE } });
+	assert.equal(run.code, 0, run.stderr);
+	const { startedAt, ...rest } = registration(f);
+	assert.deepEqual(rest, {
+		root: f.project,
+		pid: process.pid,
+		born: await ownBorn(),
+		...thisBoot(),
+		pane: PANE.HERDR_PANE_ID,
+	});
+	assert.ok(typeof startedAt === "string" && Date.parse(startedAt) >= before - 1_000, String(startedAt));
+});
+
+test("a start outside a Herdr pane registers no pane", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runCoordinator(input(f, recording().run))).code, 0);
+	assert.equal(Object.hasOwn(registration(f), "pane"), false);
+});
+
+// T-24, D-179 (6): the start tool names the coordinator's tab with the project's folder name.
+test("in a Herdr pane the tab is renamed to the project folder's name before Pi starts", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const run = await runCoordinator({ ...input(f, runner.run), environment: { ...SHELL_ENVIRONMENT, ...PANE } });
+	assert.equal(run.code, 0, run.stderr);
+	assert.deepEqual(
+		runner.calls.map(({ argv }) => argv[0]),
+		["herdr", "systemd-run"],
+	);
+	assert.deepEqual(runner.calls[0]?.argv, ["herdr", "tab", "rename", PANE.HERDR_TAB_ID, basename(f.project)]);
+});
+
+test("outside a Herdr pane no tab is renamed", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	assert.equal((await runCoordinator(input(f, runner.run))).code, 0);
+	assert.deepEqual(
+		runner.calls.map(({ argv }) => argv[0]),
+		["systemd-run"],
+	);
+});
