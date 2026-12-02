@@ -3,11 +3,18 @@
    i Rollback; kluczem jest temat commitu: `Commit: R-NNN`. Wpis zapisany w HEAD musi mieć na gałęzi adrian-rebuild
    dokładnie jeden commit z tematem „R-NNN:”, który zmienia changes.md; wpis jeszcze niezacommitowany — zero. Rollback
    to `git revert $(git log --grep …)` z D-009, a gdy ten `--grep` trafia też w commit o innym temacie (linia „R-NNN:”
-   w treści), dokładna postać z `awk` po temacie (D-138). Stan: działa; test w tools/test-changes-entries.mjs. */
+   w treści), dokładna postać z `awk` po temacie (D-138). Jedyny wyjątek to R-130 z dwoma commitami „R-130:” (D-192:
+   pierwszy wypchnięty tylko z dwoma usunięciami), z wpisem w późniejszym. Stan: działa; test w
+   tools/test-changes-entries.mjs. */
 import { spawnSync } from "node:child_process";
 
 export const CHANGES = "adrian-rebuild/changes.md";
 const FIELDS = ["What", "Why", "Proof", "Measurement", "Commit", "Rollback"];
+/**
+ * The tickets with more commits `<id>:` than D-009's one, each by Adrian's decision (D-192: R-130's first commit was
+ * pushed holding only its two deletions, and published history is not rewritten); the latest commit carries the entry.
+ */
+const SPLIT_COMMITS = new Map([["R-130", 2]]);
 
 function git(args, cwd) {
 	const result = spawnSync("git", args, { cwd, maxBuffer: 1 << 28 });
@@ -112,12 +119,14 @@ export function checkEntries({ text, headText, folders, done, cwd = ".", branch 
 			errors.push(`${CHANGES}: ${id} is not a done ticket of plan.md`);
 		}
 		const commits = commitsFor(id, { cwd, branch });
-		if (!committed.has(id) && commits.length > 0) {
+		const expected = SPLIT_COMMITS.get(id) ?? 1;
+		if (!committed.has(id) && commits.length >= expected) {
 			errors.push(
 				`${CHANGES}: ${id}: ${commits.length} commit(s) "${id}:" exist, but the entry is not in HEAD (D-009)`,
 			);
-		} else if (committed.has(id) && commits.length !== 1) {
-			errors.push(`${CHANGES}: ${id}: ${commits.length} commits "${id}:" on ${branch}, expected exactly one (D-009)`);
+		} else if (committed.has(id) && commits.length !== expected) {
+			const rule = expected === 1 ? "exactly one (D-009)" : `exactly ${expected} (D-192)`;
+			errors.push(`${CHANGES}: ${id}: ${commits.length} commits "${id}:" on ${branch}, expected ${rule}`);
 		} else if (committed.has(id) && !git(["show", "--name-only", "--format=", commits[0]], cwd).includes(CHANGES)) {
 			errors.push(`${CHANGES}: ${id}: commit ${commits[0]} does not carry the entry (D-009)`);
 		}

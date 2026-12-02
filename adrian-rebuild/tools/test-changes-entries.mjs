@@ -2,7 +2,8 @@
    w którym wpis R-001 ma zero, jeden albo dwa commity z tematem „R-001:”. Oczekiwane: wpis niezacommitowany bez
    commitu przechodzi, wpis w HEAD bez commitu „R-001:” i wpis z dwoma takimi commitami dają błąd, jeden commit
    z wpisem przechodzi. Sprawdza też format pól Commit i Rollback oraz kolizję z D-138: commit o innym temacie
-   z linią „R-002:” w treści nie liczy się jako commit ticketu, a wpis R-002 musi mieć dokładną linię Rollback. Stan:
+   z linią „R-002:” w treści nie liczy się jako commit ticketu, a wpis R-002 musi mieć dokładną linię Rollback. R-130
+   (D-192) ma dokładnie dwa commity „R-130:”, wpis w późniejszym, a trzeci daje błąd. Stan:
    działa. */
 // Usage: node --test adrian-rebuild/tools/test-changes-entries.mjs
 import assert from "node:assert/strict";
@@ -114,5 +115,38 @@ test("D-138: the exact Rollback's command selects only the commit whose subject 
 	assert.equal(
 		selected.stdout.toString("utf8").trim(),
 		git("log", "-1", "--format=%H", "--grep=^R-002: Second").trim(),
+	);
+});
+
+// D-192: R-130's first commit R-130: was pushed holding only its two deletions, so that ticket alone has two commits
+// R-130:, the later one carrying the entry; every other ticket keeps D-009's one.
+const split = `
+## 2026-12-02 R-130 Project stub cut
+- What: src/
+- Why: A-025
+- Proof: node adrian-rebuild/tools/gate.mjs → exit 0
+- Measurement: measured
+- Commit: R-130
+- Rollback: ${rollbackCommand("R-130")}
+`;
+const checkSplit = (text) =>
+	checkEntries({ text, headText: head(), folders: ["R-130-stub"], done: new Set(["R-130"]), cwd: work });
+
+test("D-192: after R-130's first commit R-130:, which lacks the entry, the entry not yet committed passes", () => {
+	git("commit", "-q", "--allow-empty", "-m", "R-130: the deletions alone");
+	assert.deepEqual(checkSplit(header + split), []);
+});
+
+test("D-192: R-130's second commit R-130: that carries the entry passes", () => {
+	writeFileSync(join(work, CHANGES), header + entry + second(exactRollbackCommand("R-002")) + split);
+	git("commit", "-q", "-am", "R-130: the rest");
+	assert.deepEqual(checkSplit(header + split), []);
+});
+
+test("D-192: a third commit R-130: is an error", () => {
+	git("commit", "-q", "--allow-empty", "-m", "R-130: one more");
+	assert.match(
+		checkSplit(header + split).join("\n"),
+		/3 commits "R-130:" on adrian-rebuild, expected exactly 2 \(D-192\)/,
 	);
 });
