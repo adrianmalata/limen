@@ -20,6 +20,7 @@ import {
 	type Run,
 	registerThisProcess,
 	release,
+	republish,
 	spawnJob,
 	start,
 	switchModules,
@@ -84,6 +85,8 @@ test("spawn returns before --prepare; the daily prune keeps live, nested, starti
 	const liveTree = jobRecord(p, live)?.worktree ?? "";
 	// Another checkout (the live job's worktree) runs its own job; its worktree nests inside this plant's worktree root.
 	assert.equal(limen(p, ["init"], { cwd: liveTree }).status, 0);
+	// That project's prompts read its own published copy (R-133).
+	await republish(liveTree, p.env.LIMEN_COPY_ROOT);
 	const nested = spawnJob(p, "block", [], { cwd: liveTree });
 	const nestedDir = join(liveTree, ".limen/jobs", nested);
 	const nestedTree = jobRecord(p, nested, { cwd: liveTree })?.worktree ?? "";

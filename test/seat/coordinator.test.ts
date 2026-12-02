@@ -1,6 +1,6 @@
 // seat/coordinator.ts on fixtures: the start of a project's coordinator through the injected runner, which stands for
-// systemd-run and Herdr: Pi's argv and environment, each refusal class, Pi's end, the registration and its takeover,
-// the tab.
+// systemd-run and Herdr: Pi's argv and environment, each refusal class, the published copy it needs, Pi's end, the
+// registration and its takeover, the tab.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -13,10 +13,11 @@ import type { Ran, RunOptions } from "../../seat/program.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { COPY_INSTALL, copyLayout } from "../../src/project/published-copy.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, OTHER_BOOT, repository } from "../plant.ts";
+import { engineInstallRoot, OTHER_BOOT, repository, republish } from "../plant.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 /** The user id the tests run with; the fixtures count it as root's, so the files they make are root's. */
@@ -38,12 +39,15 @@ type Fixture = {
 	readonly route: string;
 	/** A project: a Git repository with .agents/limen at its top-level. */
 	readonly project: string;
+	/** The folder of the copies, in place of /var/lib/limen/published, which holds the project's published copy. */
+	readonly copies: string;
 };
 
 /**
  * A folder of the test, root's alone as far as the root-owned check goes (LIMEN_ROOT_UID, LIMEN_ROOT_TOP), holding an
  * install of the engine as root lays it out, with Pi's CLI file, the bridge and a coordinator agent folder that is
- * root's with its two files, a seat folder, root's route file with `route` as its text, and a project.
+ * root's with its two files, a seat folder, root's route file with `route` as its text, a project, and the folder of
+ * the copies (LIMEN_COPY_ROOT) with the project's published copy.
  */
 async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): Promise<Fixture> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-coordinator-tool-")));
@@ -52,7 +56,14 @@ async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): P
 	const home = join(dir, "home");
 	const file = join(dir, "route.json");
 	const project = join(dir, "project");
-	withEnvironment(t, { LIMEN_ROOT_UID: String(UID), LIMEN_ROOT_TOP: dir, LIMEN_ENGINE_DIR: engine, LIMEN_HOME: home });
+	const copies = join(dir, "published");
+	withEnvironment(t, {
+		LIMEN_ROOT_UID: String(UID),
+		LIMEN_ROOT_TOP: dir,
+		LIMEN_ENGINE_DIR: engine,
+		LIMEN_HOME: home,
+		LIMEN_COPY_ROOT: copies,
+	});
 	const folder = engineInstallAt(engine).coordinatorAgentFolder;
 	await mkdir(folder);
 	await chmod(folder, 0o755);
@@ -67,7 +78,8 @@ async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): P
 	await chmod(file, 0o644);
 	await repository(project);
 	await mkdir(join(project, ".agents", "limen"), { recursive: true });
-	return { dir, engine, home, route: file, project };
+	await republish(project, copies);
+	return { dir, engine, home, route: file, project, copies };
 }
 
 /** A call of the runner: the program's words and the options the tool gave. */
@@ -451,6 +463,27 @@ test("a folder named through a link starts the project at the folder's real path
 	await symlink(f.project, link);
 	assert.equal((await runCoordinator(input(f, runner.run, ["start", link]))).code, 0);
 	assert.equal(scopeRun(runner.calls).options?.cwd, f.project);
+});
+
+// D-181 (3), R-133 Decision 7: the coordinator's hooks read its prompts' project files from the published copy, so a
+// start with none refuses after git's check and before it registers anything, naming the copy and the step that makes it.
+test("NO_PUBLISHED_COPY: a start with no published copy exits 4 naming its link and step 5.1's install, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	await rm(f.copies, { recursive: true, force: true });
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("NO_PUBLISHED_COPY: "),
+			run.stderr.includes(`${copyLayout(f.project, f.copies).link} is missing`),
+			run.stderr.includes(`\nnext: as root: ${COPY_INSTALL} (step 5.1 of the deployment), then run `),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[4, true, true, true, [], false],
+		run.stderr,
+	);
 });
 
 // A-094, A-025: the coordinator's agent folder is root's, so no job can write what Pi and the bridge read there.

@@ -6,7 +6,8 @@ R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-0
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
-R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058. -->
+R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
+R-133. -->
 
 # Changes
 
@@ -874,3 +875,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-02, one raw coordinator request after a doorbell prompt, which shows whether the coordinator runs `github show` first and that no GitHub text enters its user messages; GitHub's real visibility answer is a check of the module's deployment)
 - Commit: R-058
 - Rollback: git revert $(git log --format=%H --grep='^R-058:' adrian-rebuild --) (claims written meanwhile keep their fields, with the text of authors without write access already replaced; nothing else on disk changes)
+
+## 2026-12-02 R-133 Prompts come from the published copy
+- What: `src/project/published-copy.ts` (`promptRoot`, one check of the link shared with `readCopy`: no link or a link whose tree is gone is `NO_PUBLISHED_COPY`, exit 4, naming the link and step 5.1's install; an `<id>` that is no link is `BAD_DATA`), `src/runtime/context-message.ts` (`projectText` reads the copy: the vision, the styleguide, `AGENTS.md` and the coordinator's `CLAUDE.md`, so the message and the notice), `hook/communication.ts` (the board digest, the advisory and the reminders from the copy), `src/job/spawning.ts` and `src/job/continuation.ts` (refused in validate), `seat/coordinator.ts` (the start refused before it registers), `src/project/summary.ts` (one copy line in `limen status`), `seat/owner-channel.ts` (`keepCopy` writes again a tree that is gone under the link); `docs/setup.md`, `docs/commands.md`, `templates/manual.md`, `templates/modules/github/manual.md`, `test/runtime/context-message/owner-facing-coordinator.md`; `test/plant.ts` (`plant()` publishes a copy, `republish`), `test/project/published-copy.test.ts`, `test/runtime/context-message.test.ts`, `test/hook/communication.test.ts`, `test/cli/spawn.test.ts`, `test/cli/continue.test.ts`, `test/cli/status.test.ts`, `test/seat/coordinator.test.ts`, `test/seat/owner-channel.test.ts`, and the fixtures of `test/runtime/hook-set.test.ts`, `test/runtime/mistake-guard.test.ts`, `test/s1-spawn.test.ts`, `test/s4-steering.test.ts`, `test/s9-housekeeping.test.ts`
+- Why: A-011, A-096, T-03, D-181, D-185
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-133.gate` → exit 0 (2335/2335); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-133.fails` → exit 0; `node --test test/project/published-copy.test.ts test/runtime/context-message.test.ts test/hook/communication.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-02, one raw request of each role, which shows the parts read from the copy; `## Deployment` 5.23 checks that a published edit reaches the next notice or digest and the next session's message)
+- Commit: R-133
+- Rollback: git revert $(git log --format=%H --grep='^R-133:' adrian-rebuild --); nothing on disk changes (the copies stay, and the reverted readers take the checkout again)

@@ -116,8 +116,10 @@ const ACTIVE_LANE = / --lane(?: |=)(["']?)active\1(?: |$)/;
  * that applies to what the call wrote, each section once until a compaction or a new session start (A-041): the
  * styleguide after a code edit, the specs register after an edit under spec/, with the specs file of each module that
  * is on, and the vision once a planned ticket is written (H-12). The anchor and a package text's reminder come without
- * the text's source comments, which are for its maintainers (T-09). A Bash call that makes a timer, a crontab entry or
- * an at job is refused in every session (`refuseTimers`, T-42).
+ * the text's source comments, which are for its maintainers (T-09). Every project file these read, the board's
+ * included, comes from the project's published copy, never from the checkout a job can write, and a handler that finds
+ * no copy throws NO_PUBLISHED_COPY, which Pi reports as an extension error (A-011 (a), D-181 (3), R-133). A Bash call
+ * that makes a timer, a crontab entry or an at job is refused in every session (`refuseTimers`, T-42).
  */
 export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">): void {
 	let lastTouch: string | undefined;
@@ -447,9 +449,12 @@ function boardDigest(context: Pick<PiContext, "cwd" | "sessionManager">): PiStar
 	return last !== undefined && contentText(last) === content ? undefined : withRun(BOARD_TYPE, content);
 }
 
-/** The board's `## NOW` and `## NEXT` sections under one heading, within the line bound; "" with neither. */
+/**
+ * The `## NOW` and `## NEXT` sections of the published board of the project at `root` (`projectText`, A-011 (a)) under
+ * one heading, within the line bound; "" with neither. An edit of the checkout's board reaches it once published.
+ */
 function digestText(root: string): string {
-	const board = readOptional(join(root, BOARD_FILE));
+	const board = projectText(root, BOARD_FILE);
 	if (board === undefined) {
 		return "";
 	}
@@ -495,8 +500,12 @@ function ticketLine(root: string): string {
 	return ticket ? `Ticket: ${ticket}` : "";
 }
 
-function boardAdvisory(cwd: string): string {
-	const board = readOptional(join(cwd, BOARD_FILE));
+/**
+ * The cue's line on a published board of the project at `root` over `BOARD_ADVISORY_LINES` lines (`projectText`,
+ * A-011 (a)); "" for a shorter board or none, so a trim stops the line once it is published.
+ */
+function boardAdvisory(root: string): string {
+	const board = projectText(root, BOARD_FILE);
 	if (board === undefined) {
 		return "";
 	}
@@ -654,9 +663,10 @@ function projectPath(cwd: string, path: string): string {
 
 /**
  * The guidance file of `kind`, read when the tool result is built through the readers each role's context message reads
- * it with (T-25 (1)): the package's specs register (A-039), or the project root's styleguide or vision, each named as
- * the message names it; undefined for a project file that is missing or holds no text, and for a register that holds
- * no line beyond its source comments (`guideOf`), each of which the message leaves out.
+ * it with (T-25 (1)): the package's specs register (A-039), or the styleguide or vision of the project's published copy
+ * (`projectText`, A-011 (a)), each named as the message names it; undefined for a project file that is missing or holds
+ * no text, and for a register that holds no line beyond its source comments (`guideOf`), each of which the message
+ * leaves out. The edited path is still matched against the worktree (`projectPath`).
  */
 function guidance(kind: ReminderKind, root: string): Guide | undefined {
 	if (kind === "specs") {

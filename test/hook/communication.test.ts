@@ -1,13 +1,13 @@
-// hook/communication.ts: the context message it sends, the turn cue it returns, the reminders in a tool result, and the
-// timer guard's block of a tool call.
+// hook/communication.ts: the context message it sends, the turn cue it returns, the reminders in a tool result, each
+// with its project files from the published copy (R-133), and the timer guard's block of a tool call.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync } from "node:fs";
 import { appendFile, cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test, { type TestContext } from "node:test";
+import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenCommunication from "../../hook/communication.ts";
 import { LimenError } from "../../src/outcome.ts";
@@ -15,7 +15,7 @@ import { contextMessage, markdownSection } from "../../src/runtime/context-messa
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { inTemporaryProject } from "../environment.ts";
-import { writeRecord } from "../plant.ts";
+import { republish, writeRecord } from "../plant.ts";
 
 const JOB_ID = "2026-11-19-context-tools-1a2b3c4d";
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -46,8 +46,15 @@ function environment(t: TestContext, values: Env): void {
 }
 
 /**
- * The variables of a coordinator's session: no job, in test mode, with the seat folder at `home`, its bridge not run
- * isolated, as in a coordinator started by hand.
+ * The folder of the published copies of this file's projects, which both kinds of session name: one folder serves every
+ * project, each by its own id (src/project/published-copy.ts). Removed after the file.
+ */
+const COPIES = mkdtempSync(join(tmpdir(), "limen-context-tools-copies-"));
+after(() => rm(COPIES, { recursive: true, force: true }));
+
+/**
+ * The variables of a coordinator's session: no job, in test mode, with the seat folder at `home` and the copies at
+ * `COPIES`, its bridge not run isolated, as in a coordinator started by hand.
  */
 const coordinatorSession = (home: string): Env => ({
 	LIMEN_JOB: undefined,
@@ -55,6 +62,7 @@ const coordinatorSession = (home: string): Env => ({
 	LIMEN_CONTEXT_ROOT: undefined,
 	LIMEN_TEST_MODE: "1",
 	LIMEN_HOME: home,
+	LIMEN_COPY_ROOT: COPIES,
 	CLAUDE_BRIDGE_ISOLATED: undefined,
 });
 
@@ -65,11 +73,15 @@ const jobSession = (project: string, home: string): Env => ({
 	LIMEN_CONTEXT_ROOT: project,
 	LIMEN_TEST_MODE: "1",
 	LIMEN_HOME: home,
+	LIMEN_COPY_ROOT: COPIES,
 });
 
+/** Publishes the project `project` as its checkout holds it now, into `COPIES`, as the owner channel would (R-133). */
+const publish = (project: string): Promise<string> => republish(project, COPIES);
+
 /**
- * A temporary project with one job folder, an empty home, and a folder that holds a `jg` which names itself Jevgrep,
- * exits 0 and writes a marker file each time it runs.
+ * A temporary project with one job folder, published (`publish`), an empty home, and a folder that holds a `jg` which
+ * names itself Jevgrep, exits 0 and writes a marker file each time it runs.
  */
 async function fixture(t: TestContext) {
 	const dir = await mkdtemp(join(tmpdir(), "limen-context-tools-"));
@@ -83,6 +95,7 @@ async function fixture(t: TestContext) {
 	await writeFile(join(job, "task.md"), "Implement the ticket.\n");
 	const jg = `#!/bin/sh\n: > ${JSON.stringify(marker)}\necho "Jevgrep: search source by question"\nexit 0\n`;
 	await writeFile(join(bin, "jg"), jg, { mode: 0o755 });
+	await publish(project);
 	return { project, bin, home, marker, job };
 }
 
@@ -191,6 +204,7 @@ test("D-114 (1): a coordinator's session_start sends one hidden limen-context me
 test("a coordinator's session whose bridge runs isolated (CLAUDE_BRIDGE_ISOLATED=1) starts with the project's AGENTS.md in its message", async (t) => {
 	const { project, home } = await fixture(t);
 	await writeFile(join(project, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
+	await publish(project);
 	environment(t, { ...coordinatorSession(home), CLAUDE_BRIDGE_ISOLATED: "1" });
 	const hook = loadHook();
 	hook.fire(
@@ -296,6 +310,7 @@ test("T-01: a coordinator's session_start survives a registry that throws: it se
 	const { home } = await fixture(t);
 	environment(t, coordinatorSession(home));
 	const project = await inTemporaryProject(t, "limen-prices-coordinator-");
+	await publish(project);
 	const hook = loadHook();
 	await hook.fire(
 		"session_start",
@@ -552,6 +567,7 @@ test("a coordinator's turn cue holds no Guidance drift block when the project ho
 	const { project, home } = await fixture(t);
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/communication.md"), PROJECT_REGISTER);
+	await publish(project);
 	environment(t, coordinatorSession(home));
 	const cue = cueText(await sessionStart(project));
 	assert.deepEqual([cue.includes("<limen-turn-cue>"), cue.includes("Guidance drift")], [true, false]);
@@ -564,6 +580,7 @@ test("A-039: a register the project holds leaves the coordinator's turn cue unch
 	const plain = cueText(await sessionStart(project));
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/communication.md"), PROJECT_REGISTER);
+	await publish(project);
 	assert.equal(cueText(await sessionStart(project)), plain);
 });
 
@@ -656,6 +673,7 @@ test("D-134: a job's turn cue names neither the vision nor the board of a projec
 	const { project, home } = await fixture(t);
 	await vision(project);
 	await writeFile(join(project, "spec", "build.md"), "# Build\n");
+	await publish(project);
 	environment(t, jobSession(project, home));
 	const cue = cueText(await sessionStart(project));
 	assert.deepEqual([cue.includes("spec/vision.md"), cue.includes("spec/build.md")], [false, false]);
@@ -692,6 +710,7 @@ test("A-039: after a write under spec/ the reminder holds the package's Specs se
 	const { project, home } = await fixture(t);
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/communication.md"), PROJECT_REGISTER);
+	await publish(project);
 	environment(t, coordinatorSession(home));
 	const write = toolResult("write", { path: "spec/features/planned/F001-demo/ticket.md" });
 	const text = resultText(loadHook().fire("tool_result", write, { cwd: project }));
@@ -704,10 +723,11 @@ const VISION_MARKER = "vision-marker";
 /** The vision reminder of the vision `vision` writes: its header line, then the file's text. */
 const VISION_REMINDER = `[limen] Vision (spec/vision.md lines 1-3): check this edit against it.\n# Vision\n\n${VISION_MARKER}`;
 
-/** Writes the project's vision: `# Vision`, a blank line, then `lines`, or the marker line alone. */
+/** Writes the project's vision: `# Vision`, a blank line, then `lines`, or the marker line alone; then publishes it. */
 async function vision(project: string, lines: readonly string[] = [VISION_MARKER]): Promise<void> {
 	await mkdir(join(project, "spec"), { recursive: true });
 	await writeFile(join(project, "spec", "vision.md"), ["# Vision", "", ...lines, ""].join("\n"));
+	await publish(project);
 }
 
 /** A coordinator's hook in a project that holds a vision: its tool_result handler on a result of `toolName`. */
@@ -831,6 +851,7 @@ async function styledEdits(t: TestContext) {
 	const { project, home } = await fixture(t);
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/styleguide.md"), STYLEGUIDE);
+	await publish(project);
 	environment(t, coordinatorSession(home));
 	const hook = loadHook();
 	return (path: string) => resultText(hook.fire("tool_result", toolResult("edit", { path }), { cwd: project }));
@@ -850,6 +871,25 @@ test("A-041: a later edit appends only the styleguide sections not yet appended,
 	edit("core/a.rs");
 	const header = "[limen] Styleguide (.agents/limen/styleguide.md lines 7-10): check this edit against these rules.";
 	assert.deepEqual([edit("core/b.rs"), edit("web/x.ts")], ["", `Done.\n\n${header}\n## \`web/\`\n\n2`]);
+});
+
+// A-011 (a), R-133: a reminder reads its guidance where the context message reads it, the published copy; only the
+// edited path is matched against the worktree.
+test("A-011: the styleguide and vision reminders hold the published texts while the checkout holds others", async (t) => {
+	const { project, home } = await fixture(t);
+	await mkdir(join(project, ".agents/limen"), { recursive: true });
+	await writeFile(join(project, ".agents/limen/styleguide.md"), "# S\n\npublished-style\n");
+	await vision(project);
+	await writeFile(join(project, ".agents/limen/styleguide.md"), "# S\n\ncheckout-style\n");
+	await writeFile(join(project, "spec", "vision.md"), "# Vision\n\ncheckout-vision\n");
+	environment(t, coordinatorSession(home));
+	const hook = loadHook();
+	const style = resultText(hook.fire("tool_result", toolResult("edit", { path: "core/a.ts" }), { cwd: project }));
+	const planned = resultText(hook.fire("tool_result", toolResult("edit", { path: PLANNED }), { cwd: project }));
+	assert.deepEqual(
+		[style.includes("published-style"), planned.endsWith(`\n\n${VISION_REMINDER}`), /checkout-/.test(style + planned)],
+		[true, true, false],
+	);
 });
 
 /** The text a fresh hook appends to a write under spec/ in the project `project`, in the session the variables name. */
@@ -1041,10 +1081,16 @@ async function runIn(hook: ReturnType<typeof loadHook>, project: string, entries
 /** The type of each message, in order. */
 const typesOf = (messages: readonly Message[]) => messages.map(({ customType }) => customType);
 
-/** Writes the project's board with the line `now` under `## NOW` and one ticket under `## NEXT`. */
-async function board(project: string, now: string): Promise<void> {
+/**
+ * Writes the project's board in its checkout with the line `now` under `## NOW` and one ticket under `## NEXT`, then
+ * publishes it unless `published` is false, as an edit the owner channel has not published yet.
+ */
+async function board(project: string, now: string, published = true): Promise<void> {
 	await mkdir(join(project, "spec"), { recursive: true });
 	await writeFile(join(project, "spec", "build.md"), `# Build\n\n## NOW\n\n- ${now}\n\n## NEXT\n\n- F002 next\n`);
+	if (published) {
+		await publish(project);
+	}
 }
 
 /** The board digest of the board `board` writes with `now`: its NOW and NEXT under one heading, in its tag pair. */
@@ -1122,20 +1168,84 @@ test("T-23: a job's run in a project with a board returns no board digest", asyn
 	assert.deepEqual(typesOf(await runIn(loadHook(), project, [held(workerMessage(project))])), ["limen-turn-cue"]);
 });
 
+// A-011 (a), R-133: the digest reads the published board, so the coordinator's own board edit reaches it once the owner
+// channel publishes it, and an edit a job made in the checkout never does.
+test("A-011: a board edit in the checkout reaches the coordinator's digest only once it is published", async (t) => {
+	const { hook, project, entries } = await coordinatorWithBoard(t);
+	const first = await runIn(hook, project, entries);
+	await board(project, "F003 now", false);
+	const unpublished = await runIn(hook, project, entries);
+	await publish(project);
+	const published = await runIn(hook, project, entries);
+	assert.deepEqual(
+		[first.at(-1)?.content, typesOf(unpublished), published.at(-1)?.content],
+		[digest("F001 now"), ["limen-turn-cue"], digest("F003 now")],
+	);
+});
+
+/** The cue's line on a board of `count` lines (hook/communication.ts, `boardAdvisory`). */
+const advisory = (count: number) =>
+	`spec/build.md is ${count} lines; trim TRACK and NEXT, and close landed tickets (limen board lists them).`;
+
+/** Writes a board of `count` lines in the checkout and publishes it unless `published` is false. */
+async function boardOf(project: string, count: number, published = true): Promise<void> {
+	const lines = ["# Build", ...Array.from({ length: count - 1 }, (_, index) => `- line ${index + 2}`)];
+	await mkdir(join(project, "spec"), { recursive: true });
+	await writeFile(join(project, "spec", "build.md"), `${lines.join("\n")}\n`);
+	if (published) {
+		await publish(project);
+	}
+}
+
+// T-10: the board advisory, which no test covered: over 120 lines the coordinator's cue names the board's length.
+test("T-10: a coordinator's cue holds the board advisory for a board of 121 lines, and none for one of 120", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	await boardOf(project, 121);
+	const over = cueText(await sessionStart(project));
+	await boardOf(project, 120);
+	const within = cueText(await sessionStart(project));
+	assert.deepEqual(
+		[over, within],
+		[await expectedCue([OWNER_AUDIENCE, advisory(121)]), await expectedCue([OWNER_AUDIENCE])],
+	);
+});
+
+// A-011 (a), R-133: the advisory counts the published board's lines, so it stays until the trim is published.
+test("A-011: the board advisory follows the published board: a trim in the checkout keeps it until the trim is published", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	await boardOf(project, 130);
+	await boardOf(project, 40, false);
+	const unpublished = cueText(await sessionStart(project));
+	await publish(project);
+	assert.deepEqual(
+		[unpublished, cueText(await sessionStart(project))],
+		[await expectedCue([OWNER_AUDIENCE, advisory(130)]), await expectedCue([OWNER_AUDIENCE])],
+	);
+});
+
 /** The project's styleguide, a part of every role's context message. */
 const STYLE = ".agents/limen/styleguide.md";
 /** The notice of a changed styleguide (T-18's words, D-142 V-7 (a)), in its tag pair. */
 const STYLE_NOTICE = `<limen-notice>\nchanged ${STYLE}; the next session gets the new text\n</limen-notice>`;
 
-/** Writes the fixture's styleguide, one rule under its heading. */
+/** Writes the fixture's styleguide, one rule under its heading, and publishes it. */
 async function styleguide(project: string): Promise<void> {
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, STYLE), "# Styleguide\n\nThe first rule.\n");
+	await publish(project);
 }
 
-/** Adds a rule to the fixture's styleguide, as an edit during a session does. */
-function editStyleguide(project: string): Promise<void> {
-	return appendFile(join(project, STYLE), "\nA rule added in the session.\n");
+/**
+ * Adds a rule to the fixture's styleguide, as an edit during a session does, and publishes it unless `published` is
+ * false, as an edit the owner channel has not published yet.
+ */
+async function editStyleguide(project: string, published = true): Promise<void> {
+	await appendFile(join(project, STYLE), "\nA rule added in the session.\n");
+	if (published) {
+		await publish(project);
+	}
 }
 
 /**
@@ -1175,12 +1285,63 @@ test("A-037: in a job a run after the styleguide changed returns one hidden lime
 	assert.deepEqual([typesOf(messages), messages.at(-1)], [["limen-turn-cue", "limen-notice"], NOTICE_MESSAGE]);
 });
 
+/** The code `run` fails with, a LimenError's, or "ran" when it returns. */
+async function failureCode(run: () => unknown): Promise<string> {
+	try {
+		await run();
+		return "ran";
+	} catch (error) {
+		return error instanceof LimenError ? error.code : String(error);
+	}
+}
+
+// D-181 (3): a hook that meets no copy throws, which Pi reports as an extension error, instead of leaving a part out.
+test("NO_PUBLISHED_COPY: with no published copy a coordinator's session_start and each before_agent_start handler fail with it", async (t) => {
+	const { project, home } = await fixture(t);
+	const empty = await mkdtemp(join(tmpdir(), "limen-context-tools-no-copies-"));
+	t.after(() => rm(empty, { recursive: true, force: true }));
+	environment(t, { ...coordinatorSession(home), LIMEN_COPY_ROOT: empty });
+	const hook = loadHook();
+	const context = sessionContext(project, () => [held('<limen-context role="coordinator">\n\n</limen-context>')]);
+	const handlers = hook.handlers.get("before_agent_start") ?? [];
+	const codes = [
+		await failureCode(() =>
+			hook.fire(
+				"session_start",
+				START,
+				sessionContext(project, () => []),
+			),
+		),
+		...(await Promise.all(
+			handlers.map((handler) =>
+				failureCode(() => (typeof handler === "function" ? handler(PROMPT, context) : undefined)),
+			),
+		)),
+	];
+	assert.deepEqual(codes, ["NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY"]);
+});
+
+// A-037, A-011 (a): the notice compares the frozen message with the published copy, so a checkout edit is no change.
+test("A-011: in the coordinator an unpublished styleguide edit returns no notice, and the next run after its publication names it", async (t) => {
+	const { project, home } = await fixture(t);
+	await styleguide(project);
+	environment(t, coordinatorSession(home));
+	const entries: object[] = [held(coordinatorMessage(project))];
+	const hook = loadHook();
+	await editStyleguide(project, false);
+	const unpublished = await runIn(hook, project, entries);
+	await publish(project);
+	const published = await runIn(hook, project, entries);
+	assert.deepEqual([typesOf(unpublished), published.at(-1)], [["limen-turn-cue"], NOTICE_MESSAGE]);
+});
+
 // A-037: the notice stays in the context, so a path comes once per context, also when its file changes again.
 test("A-037: a path comes in one notice per context: the next run, and one after a second change of the file, return none", async (t) => {
 	const { hook, project, entries } = await changedStyleguide(t, jobSession, workerMessage);
 	const first = await runIn(hook, project, entries);
 	const next = await runIn(hook, project, entries);
 	await appendFile(join(project, STYLE), "\nA second rule added in the session.\n");
+	await publish(project);
 	const after = await runIn(hook, project, entries);
 	assert.deepEqual(
 		[first.at(-1), typesOf(next), typesOf(after)],

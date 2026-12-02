@@ -24,6 +24,7 @@ import {
 	plant,
 	registerThisProcess,
 	release,
+	republish,
 	spawnJob,
 	startedJob,
 	until,
@@ -68,6 +69,8 @@ before(async () => {
 	}
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "project guidance and old hook copies");
+	// The prompts read the project's guidance from its published copy (R-133).
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	first = join(p.parent, "first.ts");
 	second = join(p.parent, "second.ts");
 	// The mode is given, so no umask makes a selected extension group-writable, which spawn refuses (R-128).

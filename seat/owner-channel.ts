@@ -35,6 +35,7 @@ import {
 	copyLayout,
 	copyTrees,
 	firstCopyState,
+	missingOf,
 	PROJECT_NAME,
 	readCopy,
 	readCopyState,
@@ -629,16 +630,21 @@ function tipOf(clone: Clone, ref: string): string {
 }
 
 /**
- * The copy at `sha` (D-181 (2), Decision 3), written when the link is absent or names another commit: the tree of the
- * commit through Git's index tools, a temporary index read from the commit and checked out into `.<id>-<sha>` beside
- * the old tree, never `git archive`, which leaves out what an `export-ignore` attribute of the tree names; then a new
- * link renamed over `<id>` in one rename, so a reader finds the old tree or the new one, never a part. The previous tree
- * stays for a reader that resolved the old link, and older trees go. The writer's umask is the service's, so no entry
- * of the copy is writable by group or others, whatever umask started it.
+ * The copy at `sha` (D-181 (2), Decision 3), written when the link is absent or names another commit, or names `sha`
+ * but its tree is gone, which the prompt readers refuse as a missing copy naming this service's install as the remedy
+ * (`missingOf`, R-133 Decision 12 F5): the tree of the commit through Git's index tools, a temporary index read from the
+ * commit and checked out into `.<id>-<sha>` beside the old tree, never `git archive`, which leaves out what an
+ * `export-ignore` attribute of the tree names; then a new link renamed over `<id>` in one rename, so a reader finds the
+ * old tree or the new one, never a part. The previous tree stays for a reader that resolved the old link, and older
+ * trees go. The writer's umask is the service's, so no entry of the copy is writable by group or others, whatever umask
+ * started it.
  */
 async function keepCopy(clone: Clone, layout: CopyLayout, sha: string): Promise<void> {
 	const current = await fileStep(`read the copy ${layout.link}`, () => readCopy(layout));
-	if (current?.sha === sha) {
+	if (
+		current?.sha === sha &&
+		(await fileStep(`read the copy ${layout.link}`, async () => missingOf(layout))) === undefined
+	) {
 		return;
 	}
 	const tree = join(layout.folder, treeName(layout, sha));

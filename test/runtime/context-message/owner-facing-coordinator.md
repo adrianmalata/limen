@@ -23,9 +23,9 @@ Run `limen spawn` only on the seat, because a job runs on the host that starts i
 
 ## Project files
 
-`spec/vision.md` holds the project's durable intent and belongs to the owner: propose a change and ask before you rewrite it, because the vision decides what every ticket is for. Keep it to short bullets that help a decision, under **Product principles** and **Current direction**, because every coordinator session holds it whole.
+`spec/vision.md` holds the project's durable intent and is an owner file, which changes only through the owner channel: propose a change and ask the owner for it, because the vision decides what every ticket is for. Keep it to short bullets that help a decision, under **Product principles** and **Current direction**, because every coordinator session holds it whole.
 
-`.agents/limen/styleguide.md` holds the project's coding practice. Keep it short and in bullets, because every role's message holds it whole.
+`.agents/limen/styleguide.md` holds the project's coding practice and is an owner file too. Keep it short and in bullets, because every role's message holds it whole. Every role reads both from the published copy of `main`, so a change reaches a role once it is published.
 
 `spec/features/` holds one folder per ticket, `FNNN-slug`, in the folder of its state, so that the folders show what is planned, in progress, landed and dropped:
 
@@ -39,7 +39,7 @@ Create a ticket with `limen ticket new "<what becomes true>"`, because it takes 
 
 ## Board
 
-`spec/build.md` is the board. TRACK, NEXT, PARKED and DROPPED are coordinator prose: keep them true in the change that moves feature state. NOW and PROVEN are generated from the state folders of `spec/features/` by `limen land`, `limen ticket done` and `limen board --write`; never edit them by hand. `limen board` prints the board with each active ticket's running or last job. Status marks are 🟠 ACTIVE, 🔴 PLANNED, 🟢 PROVEN, ⚪ DROPPED. NOW and PROVEN in `spec/build.md` are a view of these folders; the folders stay truth.
+`spec/build.md` is the board. TRACK, NEXT, PARKED and DROPPED are coordinator prose: keep them true in the change that moves feature state. NOW and PROVEN are generated from the state folders of `spec/features/` by `limen land`, `limen ticket done` and `limen board --write`; never edit them by hand. `limen board` prints the board with each active ticket's running or last job. Status marks are 🟠 ACTIVE, 🔴 PLANNED, 🟢 PROVEN, ⚪ DROPPED. NOW and PROVEN in `spec/build.md` are a view of these folders; the folders stay truth. The board digest that Limen adds to your turns follows the published board, so a board edit reaches it once it is committed and published.
 
 ## Policy precedence
 

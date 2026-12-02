@@ -11,11 +11,14 @@
 // module's text for a part is the package file `templates/modules/<module>/<the part's file name>`, a part of its own
 // right after that part, only while the module is on in the project (G1.10, A-040): the file's existence is its
 // declaration (R-044). The message is frozen for its session, so the same parts, built again, name the files that
-// changed since (A-037).
+// changed since (A-037). A project file's part comes from the project's published copy, never from the checkout that
+// every job can write, so an edit reaches it once it is published; the module switches stay the checkout's until
+// R-137 (A-011 (a), R-133).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { packageRoot, readOptional } from "../project/inherit.ts";
 import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules.ts";
+import { promptRoot } from "../project/published-copy.ts";
 
 /** The file of a job's folder that holds the context message its session opens with (A-079). */
 export const CONTEXT_FILE = "context.md";
@@ -140,8 +143,9 @@ function messageParts(root: string, audience: ContextAudience): Part[] {
  * (z. 3): the frame, the manual or the role's preamble with, for a job, the part every job role shares, the registers
  * of the role's audience, then the vision (the coordinator's whole, a job's as one line that points at it), the
  * styleguide, for a session whose bridge forwards none the project's AGENTS.md, and for such a coordinator its
- * CLAUDE.md. Right after each part come the parts of every module that has a file for it, in the order of the modules
- * (`moduleFiles`), with text only while the module is on and the part they follow has text.
+ * CLAUDE.md, each project file from the project's published copy (`projectText`). Right after each part come the parts
+ * of every module that has a file for it, in the order of the modules (`moduleFiles`), with text only while the module
+ * is on and the part they follow has text.
  */
 function bodyParts(root: string, audience: ContextAudience): Part[] {
 	const coordinator = audience.session === "coordinator";
@@ -271,9 +275,14 @@ export function packageName(path: string): string {
 	return `limen/${path}`;
 }
 
-/** The text of the project's file at `path` below `root`; undefined when the project holds none, which adds no part. */
+/**
+ * The text of the project's file at `path` in the published copy of the project at `root` (`promptRoot`), never in its
+ * checkout, which every job can write (A-011 (a), A-096); undefined when the copy holds none, which adds no part. With
+ * no copy it throws NO_PUBLISHED_COPY (exit code 4), so no part is left out for want of one (D-181 (3)). Every reader of
+ * a project file for a prompt reads through it: this message, the notice, the board digest and advisory, the reminders.
+ */
 export function projectText(root: string, path: string): string | undefined {
-	return readOptional(join(root, path));
+	return readOptional(join(promptRoot(root), path));
 }
 
 /**
@@ -360,13 +369,19 @@ function rolePreamble(preamble: string, name: string): Part {
 	return wholePart(text, packageName(`templates/${basename(preamble)}`), `Role: ${name}`);
 }
 
-/** A job's vision part, `VISION_LINE`, which is its own heading, with text while the project at `root` holds a vision. */
+/**
+ * A job's vision part, `VISION_LINE`, which is its own heading, with text while the published copy of the project at
+ * `root` holds a vision.
+ */
 function visionPart(root: string): Part {
 	const text = projectText(root, VISION_FILE) === undefined ? "" : VISION_LINE;
 	return { heading: VISION_LINE, path: VISION_FILE, text };
 }
 
-/** The project's file at `path` below `root` as a part headed `label`; with no text while the project holds none. */
+/**
+ * The file at `path` of the project at `root`, read from its published copy, as a part headed `label`; with no text
+ * while the copy holds none.
+ */
 function projectPart(root: string, path: string, label: string): Part {
 	return boundPart(projectText(root, path) ?? "", path, label);
 }

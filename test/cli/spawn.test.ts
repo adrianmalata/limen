@@ -1,7 +1,8 @@
-// `limen spawn`: the job it starts, each refusal with the snapshot unchanged, the context message it saves, and
-// what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job only with its
-// module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a job's bash
-// sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131).
+// `limen spawn`: the job it starts, each refusal with the snapshot unchanged, a missing published copy's among them
+// (R-133), the context message it saves, and what the job's model gets (A-086), a reminder in a tool result included
+// (A-041); a module role's job only with its module on (G1.10); a review job that writes fails, and its model gets no
+// edit or write tool (A-081); a job's bash sleep is not refused (T-34); a damaged coordinator registration fails the
+// spawn in its checks (R-131).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -12,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { type BridgeView, SUMMARY_PREFIX } from "../../src/runtime/bridge-view.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -29,6 +31,7 @@ import {
 	registerThisProcess,
 	release,
 	repository,
+	republish,
 	routed,
 	spawnJob,
 	startedJob,
@@ -136,6 +139,28 @@ test("MODULE_OFF: a workspace spawn with --repo and the workspace module off exi
 			snapshot(api, ["../.limen", "../spec"]),
 		],
 		[1, { class: "refused", code: "MODULE_OFF", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// D-181 (3), A-011 (a): the job's message reads the project's files from the published copy alone, so with none the
+// spawn refuses in its validate (T-38), naming the copy, and never builds a message from the checkout.
+test("NO_PUBLISHED_COPY: a spawn with no published copy exits 4 naming the copy, and leaves the snapshot identical and no job folder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const copies = join(p.parent, "no-copies");
+	await mkdir(copies);
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", ...routed([]), "work"], { env: { LIMEN_COPY_ROOT: copies } });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${copyLayout(p.root, copies).link} is missing`),
+			snapshot(p.root),
+			jobFolders(p),
+		],
+		[4, { class: "environment", code: "NO_PUBLISHED_COPY", next: null }, true, before, []],
 		run.stderr,
 	);
 });
@@ -496,6 +521,7 @@ test("a worker's edit of a planned ticket brings the vision's text inside that e
 	t.after(() => p.cleanup());
 	await writeFile(join(p.root, "spec", "vision.md"), `# Vision\n\n${VISION_MARKER}\n`);
 	git(p.root, "commit", "-qam", "vision with a marker");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "edit spec/features/planned/F001-x/ticket.md\nsay done");
 	assert.equal(waitJob(p, id), "done");
 	const after = engineViews(jobDir(p, id))[1];

@@ -1,5 +1,6 @@
-// src/project/published-copy.ts: the layout of a project's copy and its knob, the reader of the copy's link, and the
-// state file's writer, its listing and its parse at the boundary (R-055, Change 4).
+// src/project/published-copy.ts: the layout of a project's copy and its knob, the reader of the copy's link, the state
+// file's writer, its listing and its parse at the boundary (R-055, Change 4), and the prompt readers' path to a
+// project's copy, which refuses while there is none (R-133).
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,6 +14,7 @@ import {
 	copyStateFiles,
 	copyTrees,
 	firstCopyState,
+	promptRoot,
 	readCopy,
 	readCopyState,
 	treeName,
@@ -20,6 +22,7 @@ import {
 } from "../../src/project/published-copy.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
+import { repository } from "../plant.ts";
 
 const ROOT = "/home/agents/synchronizer";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -134,6 +137,114 @@ test("BAD_DATA: a malformed state file is refused at the boundary, naming the fi
 		found,
 		cases.map(([, field]) => `BAD_DATA ${field}`),
 	);
+});
+
+/** The error `read` throws, a LimenError; a read that returns fails the test. */
+function thrown(read: () => unknown): LimenError {
+	try {
+		read();
+	} catch (error) {
+		assert.ok(error instanceof LimenError, String(error));
+		return error;
+	}
+	assert.fail("the read returned");
+}
+
+/**
+ * A folder of the test with a project, `project`, a Git repository with `.agents/limen` as `limen init` leaves one, and
+ * the folder of the copies, `copies`, which the knob LIMEN_COPY_ROOT names for the test.
+ */
+async function promptFixture(t: TestContext): Promise<{ readonly project: string; readonly copies: string }> {
+	const dir = await folder(t);
+	const [project, copies] = [join(dir, "project"), join(dir, "copies")];
+	await repository(project);
+	await mkdir(join(project, ".agents", "limen"), { recursive: true });
+	await mkdir(copies);
+	withEnvironment(t, { LIMEN_COPY_ROOT: copies });
+	return { project, copies };
+}
+
+// R-133 Decision 6, T-25 (1): the copy's id is the function of the root's real path, so a root that a link names finds it.
+test("R-133: the prompt root of a project reached through a symbolic link is the stable path of the copy of its real path", async (t) => {
+	const { project, copies } = await promptFixture(t);
+	const layout = copyLayout(project, copies);
+	await mkdir(join(copies, treeName(layout, SHA)));
+	await symlink(treeName(layout, SHA), layout.link);
+	const linked = join(copies, "..", "linked");
+	await symlink(project, linked);
+	assert.deepEqual([promptRoot(linked), promptRoot(project)], [layout.link, layout.link]);
+});
+
+// D-181 (3): with no copy a reader refuses with the folder and the step, never falls back to the checkout.
+test("NO_PUBLISHED_COPY: a project with no copy is refused with exit code 4, naming the copy's link and step 5.1 of the deployment", async (t) => {
+	const { project, copies } = await promptFixture(t);
+	const error = thrown(() => promptRoot(project));
+	const { link } = copyLayout(project, copies);
+	assert.deepEqual(
+		[error.class, error.code, error.next, error.message.includes(`${link} is missing`)],
+		["environment", "NO_PUBLISHED_COPY", null, true],
+	);
+	assert.match(
+		error.message,
+		/step 5\.1 of the deployment makes it \(as root: node \/opt\/limen\/seat\/owner-channel\.ts install/,
+	);
+	assert.doesNotMatch(error.message, /workspace/);
+});
+
+// D-181 (3): a workspace without Git has no published main, so it has no copy, and it gets the same refusal.
+test("NO_PUBLISHED_COPY: a workspace without Git is refused with the same code and a line that it has no published main", async (t) => {
+	const { copies } = await promptFixture(t);
+	const workspace = join(copies, "..", "workspace");
+	await mkdir(join(workspace, ".agents", "limen"), { recursive: true });
+	const error = thrown(() => promptRoot(workspace));
+	assert.deepEqual(
+		[error.class, error.code, error.message.includes(copyLayout(workspace, copies).link)],
+		["environment", "NO_PUBLISHED_COPY", true],
+	);
+	assert.match(error.message, /is a workspace without Git, which has no published main, so it has no copy\.$/);
+});
+
+// R-133 Decision 10 (a), AC-6: a link whose tree is gone would read as a copy with no files, so every project part
+// would be left out silently; it is a missing copy instead.
+test("NO_PUBLISHED_COPY: a link whose tree is gone is refused as a missing copy, naming the link and the tree it names", async (t) => {
+	const { project, copies } = await promptFixture(t);
+	const layout = copyLayout(project, copies);
+	await symlink(treeName(layout, SHA), layout.link);
+	const error = thrown(() => promptRoot(project));
+	assert.deepEqual(
+		[
+			error.class,
+			error.code,
+			error.message.includes(`${layout.link} names ${treeName(layout, SHA)}, which is no folder`),
+		],
+		["environment", "NO_PUBLISHED_COPY", true],
+	);
+});
+
+// R-133 Decision 11 F2: `readlink` fails with EINVAL on an entry that is no link, which is damaged data in the folder
+// of the copies, refused by the one check of the link that both readers share.
+test("BAD_DATA: an <id> that is a plain file or a folder is refused by the prompt root and by the reader, naming its path", async (t) => {
+	const { project, copies } = await promptFixture(t);
+	const layout = copyLayout(project, copies);
+	const found: string[] = [];
+	for (const make of [() => writeFile(layout.link, "a file\n"), () => mkdir(layout.link)]) {
+		await rm(layout.link, { recursive: true, force: true });
+		await make();
+		for (const error of [thrown(() => promptRoot(project)), await rejection(readCopy(layout))]) {
+			found.push(`${error.code} ${error.message}`);
+		}
+	}
+	const refusal = `BAD_DATA ${layout.link}: expected a link to .${layout.id}-<commit>, got "another kind of file"`;
+	assert.deepEqual(found, [refusal, refusal, refusal, refusal]);
+});
+
+// R-133 Decision 6: one check of the link serves the owner channel's reader and the prompt readers.
+test("BAD_DATA: the prompt root refuses a link that names no tree of the project, naming the link, as the reader does", async (t) => {
+	const { project, copies } = await promptFixture(t);
+	const layout = copyLayout(project, copies);
+	await symlink("/etc", layout.link);
+	const error = thrown(() => promptRoot(project));
+	assert.deepEqual([error.code, error.message.startsWith(`${layout.link}: expected a link to .`)], ["BAD_DATA", true]);
 });
 
 test("the listing of state files names each <id>.state of the folder, and none when the folder does not exist", async (t) => {

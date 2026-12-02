@@ -9,11 +9,11 @@ This project uses tickets under `spec/`, Git and `limen` so that the owner can r
 Run `limen spawn` only on the seat, because a job runs on the host that starts it. A laptop only attaches to the seat's Herdr session, with `herdr --remote` or a session attach, so closing the laptop stops no job; `limen/docs/remote.md` describes how to attach.
 
 ## Project files
-<!-- source: AU-134, AU-132, removed by R-065 (A-070) -->
+<!-- source: AU-134, AU-132, A-011, removed by R-065 (A-070) -->
 
-`spec/vision.md` holds the project's durable intent and belongs to the owner: propose a change and ask before you rewrite it, because the vision decides what every ticket is for. Keep it to short bullets that help a decision, under **Product principles** and **Current direction**, because every coordinator session holds it whole.
+`spec/vision.md` holds the project's durable intent and is an owner file, which changes only through the owner channel: propose a change and ask the owner for it, because the vision decides what every ticket is for. Keep it to short bullets that help a decision, under **Product principles** and **Current direction**, because every coordinator session holds it whole.
 
-`.agents/limen/styleguide.md` holds the project's coding practice. Keep it short and in bullets, because every role's message holds it whole.
+`.agents/limen/styleguide.md` holds the project's coding practice and is an owner file too. Keep it short and in bullets, because every role's message holds it whole. Every role reads both from the published copy of `main`, so a change reaches a role once it is published.
 
 `spec/features/` holds one folder per ticket, `FNNN-slug`, in the folder of its state, so that the folders show what is planned, in progress, landed and dropped:
 
@@ -26,9 +26,9 @@ Run `limen spawn` only on the seat, because a job runs on the host that starts i
 Create a ticket with `limen ticket new "<what becomes true>"`, because it takes the next free number. Keep that number through every move and never give it to another ticket, because branches, job records and outcomes cite it. A ticket's folder holds its ticket, its notes, its numbered reviews and its outcome. Delete a file that stops being true in the change that makes it false, because a false file misleads the next reader. Nothing validates moves or blocks work.
 
 ## Board
-<!-- source: AU-133, removed by R-066 (T-23) -->
+<!-- source: AU-133, A-011, removed by R-066 (T-23) -->
 
-`spec/build.md` is the board. TRACK, NEXT, PARKED and DROPPED are coordinator prose: keep them true in the change that moves feature state. NOW and PROVEN are generated from the state folders of `spec/features/` by `limen land`, `limen ticket done` and `limen board --write`; never edit them by hand. `limen board` prints the board with each active ticket's running or last job. Status marks are 🟠 ACTIVE, 🔴 PLANNED, 🟢 PROVEN, ⚪ DROPPED. NOW and PROVEN in `spec/build.md` are a view of these folders; the folders stay truth.
+`spec/build.md` is the board. TRACK, NEXT, PARKED and DROPPED are coordinator prose: keep them true in the change that moves feature state. NOW and PROVEN are generated from the state folders of `spec/features/` by `limen land`, `limen ticket done` and `limen board --write`; never edit them by hand. `limen board` prints the board with each active ticket's running or last job. Status marks are 🟠 ACTIVE, 🔴 PLANNED, 🟢 PROVEN, ⚪ DROPPED. NOW and PROVEN in `spec/build.md` are a view of these folders; the folders stay truth. The board digest that Limen adds to your turns follows the published board, so a board edit reaches it once it is committed and published.
 
 ## Policy precedence
 <!-- source: AU-103, removed by R-062 (A-030) -->

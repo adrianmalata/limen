@@ -1,16 +1,17 @@
 // `limen status` lists the leftover files of cut features in the project it reports on, the Limen variables of its
 // environment that it no longer reads or reads only until a ticket, names a running job's note, lists a done job as a
 // candidate whatever its older record's open checks, the finished jobs whose unlanded work makes a worker spawn refuse
-// (A-001) and the branches of abandoned work (A-002), warns when
+// (A-001) and the branches of abandoned work (A-002), names a missing published copy (R-133), warns when
 // the alerts do not run (A-066), names a hook's refusal in a coordinator's process (T-32 (4)), shows a dead job without
 // ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032) and a usage poll
 // that does not run (R-059).
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { platform } from "../../src/platform/platform.ts";
+import { COPY_FOLDER, copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	editRecord,
@@ -22,6 +23,7 @@ import {
 	plant,
 	release,
 	repository,
+	republish,
 	spawnJob,
 	switchModules,
 	until,
@@ -380,6 +382,8 @@ test("limen status in a workspace lists the abandon branch of a workspace reposi
 	await repository(join(workspace, "api"));
 	await switchModules(workspace, ["workspace"]);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
+	// A workspace has no published main, so only the fixture gives it a copy, for its job to spawn (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, id, { cwd: workspace }), "done");
 	const abandoned = limen(p, ["abandon", id], { cwd: workspace });
@@ -485,6 +489,91 @@ test("limen status prints no alerts warning when the timer is active and the ser
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(alertsBlock(run.stdout), []);
 	assert.ok(run.stdout.includes("Older: 0 records"), run.stdout);
+});
+
+/** The lines of `limen status` that name a missing or damaged published copy. */
+const copyLines = (stdout: string) =>
+	stdout.split("\n").filter((line) => /^(?:NO_PUBLISHED_COPY|BAD_DATA): /.test(line));
+
+/** The plant's folder of the copies, which its LIMEN_COPY_ROOT names (test/plant.ts). */
+const copiesOf = (p: Plant) => join(p.parent, "published");
+
+// D-181 (3), R-133: every spawn, continuation, coordinator start and prompt hook of a project with no published copy
+// refuses, so status names the copy on one line.
+test("NO_PUBLISHED_COPY: limen status names a project's missing published copy on one line with the step that makes it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const copies = join(p.parent, "no-copies");
+	mkdirSync(copies);
+	const run = limen(p, ["status"], { env: { LIMEN_COPY_ROOT: copies } });
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(copyLines(run.stdout), [
+		`NO_PUBLISHED_COPY: ${copyLayout(p.root, copies).link} is missing; see deployment step 5.1`,
+	]);
+});
+
+// R-133 Decision 11 F1: a link whose tree is gone is a missing copy, which status names as the refusal does, a link
+// that names no folder, within T-10's 100 characters on the seat.
+test("NO_PUBLISHED_COPY: limen status names a copy link whose tree is gone as one that names no folder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { link } = copyLayout(p.root, copiesOf(p));
+	rmSync(join(copiesOf(p), readlinkSync(link)), { recursive: true, force: true });
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(copyLines(run.stdout), [`NO_PUBLISHED_COPY: ${link} names no folder; see deployment step 5.1`]);
+});
+
+// R-133 Decisions 11 F2 and 12 F4: an <id> that is no link is damaged data, which status names on its one copy line,
+// short, instead of failing as a whole; the refusal of a command keeps the whole BAD_DATA message.
+test("BAD_DATA: limen status names a copy <id> that is a folder on its one copy line and prints the rest", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const layout = copyLayout(p.root, copiesOf(p));
+	rmSync(layout.link);
+	mkdirSync(layout.link);
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[copyLines(run.stdout), run.stdout.includes("\nOlder: 0 records (limen status --all)\n")],
+		[[`BAD_DATA: ${layout.link} is no link to a published tree`], true],
+	);
+});
+
+/** The length `line` has on the seat, where its copy's link, `link` in the test, is /var/lib/limen/published/<12 digits>. */
+const onSeat = (line: string, link: string) => line.replace(link, join(COPY_FOLDER, "0123456789ab")).length;
+
+// T-10, R-133 Decision 12 F4: every generated view has lines of at most 100 characters, so each form of the copy line
+// fits with the seat's link, whatever the longer path of a test's copy.
+test("T-10: each copy line of limen status, for no link, a link whose tree is gone and an <id> that is no link, is at most 100 characters on the seat", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const layout = copyLayout(p.root, copiesOf(p));
+	const damages = [
+		() => rmSync(join(copiesOf(p), readlinkSync(layout.link)), { recursive: true, force: true }),
+		() => rmSync(layout.link),
+		() => mkdirSync(layout.link),
+	];
+	const seen: string[] = [];
+	for (const damage of damages) {
+		damage();
+		const run = limen(p, ["status"]);
+		assert.equal(run.status, 0, run.stderr);
+		seen.push(...copyLines(run.stdout));
+	}
+	assert.deepEqual(
+		seen.map((line) => onSeat(line, layout.link) <= 100),
+		[true, true, true],
+		seen.join("\n"),
+	);
+});
+
+test("limen status prints no published copy line while the project's copy is there", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(copyLines(run.stdout), []);
 });
 
 /** The folder of the plant's project that holds the refusal file of each coordinator process (R-102). */

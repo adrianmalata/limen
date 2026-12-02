@@ -1,11 +1,15 @@
 // The published copy (A-011 (a), D-181 (2), R-055): the one module of the owner channel's files beside each project's
-// copy of its published `main`, which the owner channel writes and R-133, R-134, R-135 and the alerts read. The copies
-// live in one folder, a code constant with the test knob LIMEN_COPY_ROOT (T-03, R-055 Decision 13), which only the
-// owner channel's account writes (folders 0755, files 0644), so the agents' account reads it and writes none of it.
-// Each project has an id, the function of its root that its coordinator's unit takes (R-050), and three names there:
-// `<id>`, a symbolic link to the tree `.<id>-<sha>` of the published commit, swapped in by one rename; and
-// `<id>.state`, the state of its publication, a JSON file that the alerts read without a grant (Decision 4).
-import { readdir, readFile, readlink } from "node:fs/promises";
+// copy of its published `main`, which the owner channel writes and the prompt readers (R-133), R-134, R-135 and the
+// alerts read. The copies live in one folder, a code constant with the test knob LIMEN_COPY_ROOT (T-03, R-055 Decision
+// 13), which only the owner channel's account writes (folders 0755, files 0644), so the agents' account reads it and
+// writes none of it. Each project has an id, the function of its root that its coordinator's unit takes (R-050), and
+// three names there: `<id>`, a symbolic link to the tree `.<id>-<sha>` of the published commit, swapped in by one
+// rename; and `<id>.state`, the state of its publication, a JSON file that the alerts read without a grant (Decision
+// 4). A prompt reader finds the copy of its project root through `promptRoot`, which refuses with exit code 4 while
+// there is none or its link names no folder, since no reader falls back to the checkout that every job can write
+// (D-181 (3)).
+import { readlinkSync, realpathSync, statSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import {
@@ -23,13 +27,19 @@ import {
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { COMMIT } from "../job/record.ts";
-import { LimenError } from "../outcome.ts";
+import { environmentError, LimenError } from "../outcome.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { COVERAGE_REASONS, type CoverageReason } from "./coverage-rule.ts";
+import { workspaceRoot } from "./git.ts";
 
 /** The folder of the copies on the seat (D-181 (2)), which the owner channel's service may write (seat/units.ts). */
 export const COPY_FOLDER = "/var/lib/limen/published";
+/**
+ * Root's command that makes each project's copy: the owner channel's install, step 5.1 of the deployment, which runs
+ * the service once before it ends (R-055).
+ */
+export const COPY_INSTALL = "node /opt/limen/seat/owner-channel.ts install --account <account>";
 /** The version of the state file's schema; a field added later is optional for a file of this version. */
 const STATE_VERSION = 1;
 const STATE_SUFFIX = ".state";
@@ -74,24 +84,126 @@ export function treeName(layout: CopyLayout, sha: string): string {
 export type Copy = { readonly path: string; readonly sha: string };
 
 /**
- * The copy of `layout`: the link's path and the commit of the tree it names; undefined when there is no link. A link
- * that names anything but a tree of this project is damaged data (BAD_DATA), and a failed read is the file system's.
+ * The copy of `layout`: the link's path and the commit of the tree it names; undefined when there is no link. An entry
+ * that is no link, or a link that names anything but a tree of this project, is damaged data (BAD_DATA), and a failed
+ * read is the file system's. It reads the link through the one check that the prompt readers share (`linkTarget`,
+ * `linkedCommit`; R-133 Decisions 6 and 11).
  */
 export async function readCopy(layout: CopyLayout): Promise<Copy | undefined> {
-	let target: string;
-	try {
-		target = await readlink(layout.link);
-	} catch (error) {
-		if (hasCode(error, "ENOENT")) {
-			return undefined;
-		}
-		throw error;
-	}
+	const target = linkTarget(layout);
+	return target === undefined ? undefined : { path: layout.link, sha: linkedCommit(layout, target) };
+}
+
+/**
+ * The commit of the tree that `target`, what the link of `layout` names, is; BAD_DATA naming the link when it names
+ * anything but a tree of this project. With `linkTarget`, the one check of the link, which the owner channel's reader
+ * and the prompt readers share (R-133 Decision 6).
+ */
+function linkedCommit(layout: CopyLayout, target: string): string {
 	const sha = target.slice(`.${layout.id}-`.length);
 	if (target !== treeName(layout, sha) || !COMMIT.test(sha)) {
 		throw refusedValue(layout.link, { field: "", expected: `a link to .${layout.id}-<commit>`, got: target });
 	}
-	return { path: layout.link, sha };
+	return sha;
+}
+
+/**
+ * The folder the prompt readers take the files of the project at `projectRoot` from (A-011 (a), A-096): the stable path
+ * of its published copy, found by the real path of the root as the owner channel and the coordinator's start name it
+ * (R-050), so a root reached through a symbolic link finds the same copy. Synchronous, as every reader it serves is
+ * (R-133 Decision 6). Its `.limen/` stays in the checkout, which this does not move. With no link, or a link that
+ * names no folder because its tree is gone, it throws NO_PUBLISHED_COPY (exit code 4), naming the link and the
+ * deployment step that makes it, also for a workspace without Git, which has no published `main` and so no copy
+ * (D-181 (3)): no reader falls back to the checkout, and none reads a copy with no files, which would leave every part
+ * out silently (Decision 10 (a), AC-6). An entry at the link's path that is no link, or a link that names no tree of
+ * the project, is damaged data (BAD_DATA, Decision 11), and any other failed read is the file system's.
+ */
+export function promptRoot(projectRoot: string): string {
+	const real = realpathSync(projectRoot);
+	const layout = copyLayout(real);
+	const missing = missingOf(layout);
+	if (missing !== undefined) {
+		throw noPublishedCopy(real, missing);
+	}
+	return layout.link;
+}
+
+/**
+ * A copy the prompt readers find missing: its link's path, and the tree the link names when the link is there but
+ * names no folder, since its tree is gone (`target`); undefined `target` for no link.
+ */
+export type MissingCopy = { readonly link: string; readonly target: string | undefined };
+
+/**
+ * The published copy of the project at `projectRoot` while it is missing, as `promptRoot` finds it, for the line of
+ * `limen status`; undefined while the link names a folder. Damaged data throws BAD_DATA, as in `promptRoot`.
+ */
+export function missingCopy(projectRoot: string): MissingCopy | undefined {
+	return missingOf(copyLayout(realpathSync(projectRoot)));
+}
+
+/**
+ * The copy of `layout` while it is missing, through the one check of the link (`linkTarget`, `linkedCommit`): no link,
+ * or a link to a tree of the project that is no folder; undefined while the link names a folder. The prompt readers
+ * refuse such a copy, and the owner channel writes it again, so its run repairs what the refusal names (R-133 Decision
+ * 12 F5).
+ */
+export function missingOf(layout: CopyLayout): MissingCopy | undefined {
+	const target = linkTarget(layout);
+	if (target === undefined) {
+		return { link: layout.link, target: undefined };
+	}
+	linkedCommit(layout, target);
+	return isFolder(layout.link) ? undefined : { link: layout.link, target };
+}
+
+/** Whether `path`, its links followed, is a folder; false when it leads nowhere, and any other failed read throws. */
+function isFolder(path: string): boolean {
+	try {
+		return statSync(path).isDirectory();
+	} catch (error) {
+		if (missingPath(error)) {
+			return false;
+		}
+		throw error;
+	}
+}
+
+/**
+ * What the link of `layout` names, the one reader of the link: undefined when there is no link; BAD_DATA naming its
+ * path for an entry there that is no link (`readlink`'s EINVAL: a plain file or a folder), as a link to anything but a
+ * tree of the project is (`linkedCommit`, R-133 Decision 11); any other failed read is the file system's.
+ */
+function linkTarget(layout: CopyLayout): string | undefined {
+	try {
+		return readlinkSync(layout.link);
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		if (hasCode(error, "EINVAL")) {
+			const expected = `a link to .${layout.id}-<commit>`;
+			throw refusedValue(layout.link, { field: "", expected, got: "another kind of file" });
+		}
+		throw error;
+	}
+}
+
+/**
+ * NO_PUBLISHED_COPY for the project at the real path `root`: the copy's link and what is wrong with it (`missing`), why
+ * a prompt needs it, and the step that makes it; for a workspace without Git, the line that it has none to publish. Its
+ * `next` is null, since only root makes the copy, and that is no Limen command (T-37).
+ */
+function noPublishedCopy(root: string, missing: MissingCopy): LimenError {
+	const what = missing.target === undefined ? "is missing" : `names ${missing.target}, which is no folder`;
+	const workspace =
+		workspaceRoot(root) === undefined
+			? ""
+			: ` ${root} is a workspace without Git, which has no published main, so it has no copy.`;
+	return environmentError(
+		"NO_PUBLISHED_COPY",
+		`no published copy of the project ${root}: ${missing.link} ${what}. Limen reads a prompt's project files only from that copy, which the owner channel writes after each publication of main; step 5.1 of the deployment makes it (as root: ${COPY_INSTALL}).${workspace}`,
+	);
 }
 
 /** The commits of the trees of `layout` in its folder, the one the link names among them, each once. */

@@ -21,6 +21,7 @@ import {
 	workspaceRoot,
 } from "../project/git.ts";
 import { inheritedPlanning } from "../project/planning.ts";
+import { promptRoot } from "../project/published-copy.ts";
 import { CONTEXT_FILE, type ContextAudience, contextMessage } from "../runtime/context-message.ts";
 import {
 	defaultModel,
@@ -272,6 +273,10 @@ async function validateContinue(
 	// A module's role, and a job in a workspace repository, continue only while the module is on, as they spawn (G1.10,
 	// R-044 Decisions 6 and 20 G1).
 	requireJobModules(root, { role, repo: parent.repo });
+	// The continued session's hooks read the project's files from its published copy at every run, so a continuation
+	// refuses without one here, before any write, as a spawn's message does, also for a parent whose message it carries
+	// (A-011 (a), D-181 (3)).
+	promptRoot(root);
 	// A role a cut removed refuses here, also for a parent whose context message the continuation carries.
 	const context = carriedContext(parentDir, root, jobAudience(root, { role, provider, model: chosenModel }, "record"));
 	const repository = parent.repo ? workspaceRepository(root, parent.repo) : root;

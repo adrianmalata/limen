@@ -1,7 +1,7 @@
 // `limen continue`: its start, the transcript it copies with the same mode, the context message it carries and the
 // note files it does not, its engine's environment, its refusals, and the unlanded work of its parent that it takes
-// (A-001), the module check of its role (G1.10), a read-only parent's start state and tools it keeps (A-081), and a
-// damaged coordinator registration that fails it in its checks (R-131).
+// (A-001), the module check of its role (G1.10), the published copy it needs (R-133), a read-only parent's start state
+// and tools it keeps (A-081), and a damaged coordinator registration that fails it in its checks (R-131).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -12,6 +12,7 @@ import { isTerminal } from "../../src/job/job.ts";
 import { withLock } from "../../src/lock.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import type { Module } from "../../src/project/modules.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import type { BridgeView } from "../../src/runtime/bridge-view.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
@@ -30,6 +31,7 @@ import {
 	plant,
 	release,
 	repository,
+	republish,
 	routed,
 	spawnJob,
 	startedJob,
@@ -244,9 +246,11 @@ async function continuedView(
 	return engineViews(jobDir(p, child))[0];
 }
 
-/** Adds a rule to the project's styleguide after the parent ended. */
-const changeStyleguide = (p: Plant) =>
-	appendFile(join(p.root, ".agents/limen/styleguide.md"), "\nA rule added after the parent ended.\n");
+/** Adds a rule to the project's styleguide after the parent ended, and publishes it, so the child's hook sees it (R-133). */
+async function changeStyleguide(p: Plant): Promise<void> {
+	await appendFile(join(p.root, ".agents/limen/styleguide.md"), "\nA rule added after the parent ended.\n");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
 
 for (const { name, reference, modules, parent } of CONTINUED) {
 	// After a text change of a part, `node --test test/rewrite-references.ts` rewrites every golden from the call, and
@@ -279,6 +283,7 @@ test("A-037: a bridged worker's continuation on a bridged route holds its parent
 	await writeFile(join(p.root, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
 	git(p.root, "add", "AGENTS.md");
 	git(p.root, "commit", "-q", "-m", "project rules");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const parent = spawnJob(p, "say first", [...BRIDGED]);
 	assert.equal(waitJob(p, parent), "done");
 	const child = startedJob(limen(p, ["continue", parent, NEXT, ...BRIDGED]));
@@ -302,6 +307,25 @@ test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and l
 	const run = limen(p, ["continue", parent, "say next"], { env: { LIMEN_ENGINE_DIR: root } });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", before], run.stderr);
 	assert.ok(run.stderr.includes(`job agent folder ${missing} is missing`), run.stderr);
+});
+
+// D-181 (3): the continued session's hooks read the published copy at every run, so a continuation refuses without one
+// before any write (T-38), also when it carries its parent's message and so builds none.
+test("NO_PUBLISHED_COPY: continue with no published copy exits 4 naming the copy and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	const copies = join(p.parent, "no-copies");
+	await mkdir(copies);
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"], { env: { LIMEN_COPY_ROOT: copies } });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[4, { class: "environment", code: "NO_PUBLISHED_COPY", next: null }, before],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes(`${copyLayout(p.root, copies).link} is missing`), run.stderr);
 });
 
 // A-081, R-045 Decision 14: a continuation, a quota resume included, carries its parent's start state, so a write in
@@ -589,6 +613,8 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	await repository(api);
 	await switchModules(workspace, ["workspace"]);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
+	// A workspace has no published main, so only the fixture gives it a copy, for its job to spawn (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const parent = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, parent, { cwd: workspace }), "done");
 	await switchModules(workspace, []);

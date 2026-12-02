@@ -2911,7 +2911,7 @@ Columns:
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | done |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | done |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | done |
-| R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | ready (D-185) |
+| R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | done |
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | ready (D-185) |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
@@ -9722,3 +9722,29 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-66", 
   also: R-058 `outcome.md` → Open points 1 (AC-2 as written needs the gate's private `TMPDIR` for
   `test/cli/github.test.ts`) and 2, and `## Unmeasured` (M-02 after a doorbell prompt; GitHub's real visibility
   answer, a check of the module's deployment).
+- R-058 committed (`ac9c875`) and pushed.
+- R-133 `active` at `ac9c875` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2, by the main
+  session, since `evidence/inventories/R-133.md` exists and the ticket was written from it): the cited files moved
+  places since `6b8f598` without changing what the facts say; the Problem's facts are `ac9c875`'s, with R-055's module
+  and the coordinator start added. `promptRoot` is synchronous and shares the link's check with `readCopy`; the
+  coordinator start checks the copy before it registers; R-131's note (the manual's "another repository" sentence)
+  joins Change 5; no new TypeScript file. Its `ticket.md` → Decisions 5–9, settled by the session under D-183 and
+  D-186.
+- Adrian (the evening, while R-133's implementer ran): the night runner starts after R-133 (D-024's word; D-173's
+  queue rule).
+- R-133 `done` (delegated): implementer `DONE`; Decision 10 after it (a link whose tree is gone is a missing copy too,
+  so no part is left out silently; `docs/commands.md`'s exit-4 row; the deviations accepted); gate 2330/2330 (485.3
+  s), `fails-before` exit 0 (16 of 297 tests in 12 files). Review round 1 `PASS` with four notes → F1–F3 (Decision 11:
+  the status line of a dangling link worded as the refusal, an `<id>` that is no link is `BAD_DATA` on one status
+  line, two comments), one no change (parts of two commits when a publication lands during one message's build; the
+  next run's notice names them; `outcome.md` → Open point 5); gate 2333/2333 (494.1 s), `fails-before` exit 0 (18 of
+  299). Round 2 `PASS` with three notes → F4–F6 (Decision 12, the last round of fixes: the `BAD_DATA` line within
+  T-10's 100 characters; the owner channel's `keepCopy` writes again a tree gone under a link that names `main`'s tip,
+  so the remedy the refusal names works; a comment); gate 2335/2335 (491.7 s), `fails-before` exit 0 (20 of 331 in
+  13 files). Round 3 `PASS` with one note, no change (D-092; a comment's wrap, Open point 6).
+- Adrian asked whether `limen-adrian` works otherwise than with `LIMEN_COORDINATOR=1`: the session answered from the
+  code (R-050 removed the variable; the registration from the start tool names the coordinator; only `steer` and the
+  `github` commands need it; every way of working needs the seat's engine install and, from R-133, the published copy).
+- Next: the night by D-024's preflight, until 08:30, with R-134, R-135, R-137 and R-122 (after R-134) by protocol
+  step 1. For gate 5.5 also: R-133 `outcome.md` → Open points 1–6 (1–4 are R-137's scope) and `## Unmeasured` (M-02;
+  seat step 5.23).

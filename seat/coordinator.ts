@@ -4,9 +4,11 @@
  * so no `limen` or `pi` on the account's PATH decides what starts. In order: the system requirements (T-12 (2),
  * T-32 (3)); the project root, the real path of the folder the owner names, which holds `.agents/limen`, whose owner
  * must be the account that runs the tool, checked before any git call on it, and which is its own workspace root or
- * Git top-level, so the coordinator's hooks, its context message and its commands read one root (D-179 (1)); Pi's CLI
- * file and the bridge of root's install, checked as spawn checks them (A-025); the coordinator agent folder, root's
- * alone with what it holds and every folder above it (A-094, R-128); the route of root's seat file (T-03, A-030); the
+ * Git top-level, so the coordinator's hooks, its context message and its commands read one root (D-179 (1)); the
+ * project's published copy, from which its hooks read every project file of its prompts, so a start with none refuses
+ * before it registers anything (A-011 (a), D-181 (3)); Pi's CLI file and the bridge of root's install, checked as
+ * spawn checks them (A-025); the coordinator agent folder, root's alone with what it holds and every folder above it
+ * (A-094, R-128); the route of root's seat file (T-03, A-030); the
  * registration, which refuses a second live coordinator of the project and replaces a gone one (A-033); in a Herdr
  * pane, the tab's name, the project folder's name (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope
  * (A-029) on this terminal, in the project root, with the coordinator's argv (src/runtime/coordinator-session.ts) and
@@ -30,6 +32,7 @@ import { checkRequirements } from "../src/platform/requirements.ts";
 import { rootOwnedProblem, rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
 import { SWEEP_PATH } from "../src/platform/systemd-units.ts";
 import { checkoutRoot } from "../src/project/git.ts";
+import { COPY_INSTALL, promptRoot } from "../src/project/published-copy.ts";
 import { COORDINATOR_START, registerCoordinator, registrationFile } from "../src/runtime/coordinator-registration.ts";
 import {
 	type CoordinatorRoute,
@@ -109,6 +112,10 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 	await asSeatFailure(
 		() => checkOwnRoot(root),
 		() => `fix git, then run ${retry}`,
+	);
+	await asSeatFailure(
+		() => promptRoot(root),
+		() => `as root: ${COPY_INSTALL} (step 5.1 of the deployment), then run ${retry}`,
 	);
 	const install = engineInstall();
 	await asSeatFailure(

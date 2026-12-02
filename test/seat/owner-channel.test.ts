@@ -333,6 +333,24 @@ test("the copy's swap keeps the previous tree for a reader that resolved the old
 	);
 });
 
+// R-133 Decision 12 F5: a link whose tree is gone is a missing copy to the prompts, whose refusal names this service's
+// run as the remedy, so a run writes the tree again though the link already names main's tip.
+test("a run whose copy's link names main's tip but whose tree is gone writes the tree again", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const sha = await land(project, { "src/a.ts": "kept\n" });
+	assert.equal((await run(f)).code, 0);
+	const layout = layoutOf(f, project);
+	await rm(join(f.copies, treeName(layout, sha)), { recursive: true, force: true });
+	const again = await run(f);
+	assert.equal(again.code, 0, again.stderr);
+	const file = join(layout.link, "src/a.ts");
+	assert.deepEqual(
+		[await readlink(layout.link), existsSync(file) && (await readFile(file, "utf8"))],
+		[treeName(layout, sha), "kept\n"],
+	);
+});
+
 /** Each entry below `folder`, with its permission bits, a link's own. */
 async function modes(folder: string): Promise<ReadonlyArray<readonly [string, number]>> {
 	const found: [string, number][] = [];

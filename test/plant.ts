@@ -1,19 +1,32 @@
-// The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init`, an environment built
-// from an allow-list in test mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI
-// file runs the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the
-// versions the engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`),
-// and no `pi` on PATH, the tests' systemd-run, systemctl and systemd-analyze
-// (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), crontab and atq (`scheduleFakes`), an empty process tree for the
-// seat sweep's report, a fetch sink that records every request a Limen process makes, a
+// The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init` with its published copy,
+// which its prompts read (`republish`, R-133), an environment built from an allow-list in test mode, an install root
+// of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs the scripted fake engine
+// (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the engine's install declares
+// and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on PATH, the tests' systemd-run,
+// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), crontab and atq (`scheduleFakes`), an
+// empty process tree for the seat sweep's report, a fetch sink that records every request a Limen process makes, a
 // seat with its start queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner
 // (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no
 // file event, is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, readFileSync, watch } from "node:fs";
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	cp,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	realpath,
+	rename,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,6 +37,7 @@ import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine
 import { platform } from "../src/platform/platform.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
+import { COPY_FOLDER, copyFolder, copyLayout, copyTrees, readCopy, treeName } from "../src/project/published-copy.ts";
 import type { BridgeView } from "../src/runtime/bridge-view.ts";
 import { registrationFile } from "../src/runtime/coordinator-registration.ts";
 import { GATE_FILE } from "../src/runtime/queue-reading.ts";
@@ -549,10 +563,46 @@ export async function folderWithPi(parent: string, name: string): Promise<string
 	return folder;
 }
 
+/** What `republish` leaves out of a copy: the checkout's Git folder and Limen's state, neither of which `main` holds. */
+const UNPUBLISHED = new Set([".git", ".limen"]);
+
+/**
+ * Writes the published copy of the project at `root` into `folder`, the folder of the copies that the knob
+ * LIMEN_COPY_ROOT names (R-055 Decision 13), in the layout the owner channel writes (src/project/published-copy.ts):
+ * the project's files as its checkout holds them now, its `.git` and `.limen` aside, in a new tree `.<id>-<sha>`, then
+ * a new link renamed over `<id>`, then every older tree but the one the link named before removed, as the owner channel
+ * keeps it for a reader that resolved the old link. The sha is a fresh id, not the checkout's commit, since a test's
+ * edit is often not committed. A test that edits an owner file or the board mid-run calls it again, as a publication
+ * brings the edit to the prompts (R-133). It returns the copy's stable path, the link.
+ */
+export async function republish(root: string, folder = copyFolder()): Promise<string> {
+	if (folder === COPY_FOLDER) {
+		throw new Error(`republish: give the folder of the copies, or set LIMEN_COPY_ROOT in test mode, not ${folder}`);
+	}
+	const layout = copyLayout(await realpath(root), folder);
+	await mkdir(folder, { recursive: true });
+	const before = await readCopy(layout);
+	const sha = randomBytes(20).toString("hex");
+	await cp(root, join(folder, treeName(layout, sha)), {
+		recursive: true,
+		filter: (source) => !UNPUBLISHED.has(relative(root, source)),
+	});
+	const temporary = `${layout.link}.${sha}.tmp`;
+	await symlink(treeName(layout, sha), temporary);
+	await rename(temporary, layout.link);
+	for (const older of await copyTrees(layout)) {
+		if (older !== sha && older !== before?.sha) {
+			await rm(join(folder, treeName(layout, older)), { recursive: true, force: true });
+		}
+	}
+	return layout.link;
+}
+
 /**
  * A fresh plant. `root` is the real path: macOS tmpdir is a /var symlink and Git reports /private/var. Every module is
  * off, as `limen init` leaves a project; a test that runs a module's command or role switches it on with `modules`,
- * in the limits file of the plant's first commit.
+ * in the limits file of the plant's first commit. The project's published copy holds that commit's files, in the
+ * folder of the copies that the plant's LIMEN_COPY_ROOT names (`republish`).
  */
 export async function plant(options: { readonly modules?: readonly Module[] } = {}): Promise<Plant> {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-plant-")));
@@ -605,6 +655,8 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		LIMEN_ROOT_UID: String(process.getuid?.() ?? 0),
 		// The folders above the plant are not the test account's, so a root-owned check stops at the plant's own.
 		LIMEN_ROOT_TOP: parent,
+		// The folder of the projects' published copies, whose copy of the plant's project its prompts read (R-133).
+		LIMEN_COPY_ROOT: join(parent, "published"),
 		NODE_NO_WARNINGS: "1",
 		NODE_OPTIONS: `--import=${join(parent, "sink.mjs")}`,
 	};
@@ -636,6 +688,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	}
 	git(root, "add", "-A");
 	git(root, "commit", "-q", "-m", "limen init");
+	await republish(root, env.LIMEN_COPY_ROOT);
 	return made;
 }
 

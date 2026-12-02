@@ -11,7 +11,9 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { contextMessage } from "../../src/runtime/context-message.ts";
 import { callTimeout, sleepRefusal, timerRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
+import { withEnvironment } from "../environment.ts";
 import { importsOf } from "../imports.ts";
+import { republish } from "../plant.ts";
 
 /** The commands of `commands` that the guard refuses, in their order. */
 function refused(commands: readonly string[]): string[] {
@@ -75,7 +77,11 @@ test("T-34: the word sleep inside another command's quoted argument is no sleep 
 // file by its name, which a later ticket may change.
 test("T-34: the coordinator's context message holds the wake sentence once", async (t) => {
 	const root = await mkdtemp(join(tmpdir(), "limen-mistake-guard-"));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	const copies = await mkdtemp(join(tmpdir(), "limen-mistake-guard-copies-"));
+	t.after(() => Promise.all([root, copies].map((dir) => rm(dir, { recursive: true, force: true }))));
+	// The message reads the project's files from its published copy (R-133).
+	withEnvironment(t, { LIMEN_COPY_ROOT: copies });
+	await republish(root);
 	const message = contextMessage(root, { session: "coordinator", bridgeIsolated: false });
 	assert.equal(message.split(WAKE_SENTENCE).length - 1, 1);
 });

@@ -296,6 +296,8 @@ async function validateSpawn(
 	requireJobModules(place.root, { role, repo: place.repo });
 	const pinnedBase = options.base ? resolveCommit(repository, options.base, "--base") : undefined;
 	const pinnedHead = options.head ? resolveCommit(repository, options.head, "--head") : undefined;
+	// The message's project files come from the project's published copy, so a project with none refuses here with
+	// NO_PUBLISHED_COPY, before any write (A-011 (a), D-181 (3)).
 	const context = contextMessage(
 		root,
 		jobAudience(root, { role, provider: options.provider, model: options.model }, "argument"),

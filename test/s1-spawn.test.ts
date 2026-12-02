@@ -29,6 +29,7 @@ import {
 	plant,
 	release,
 	repository,
+	republish,
 	routed,
 	spawnJob,
 	startedJob,
@@ -191,6 +192,7 @@ const PLANT_NAMES = [
 	"LIMEN_ENGINE_DIR",
 	"LIMEN_ROOT_UID",
 	"LIMEN_ROOT_TOP",
+	"LIMEN_COPY_ROOT",
 ];
 /**
  * What Limen sets in the environment of a job whose route does not run the bridge isolated, and the transport names a
@@ -507,6 +509,7 @@ test("D-005: a bridged job's model gets the project's AGENTS.md once, as the las
 	await writeFile(join(own.root, "AGENTS.md"), `# Project rules\n\n${marker}\n`);
 	git(own.root, "add", "AGENTS.md");
 	git(own.root, "commit", "-q", "-m", "project rules");
+	await republish(own.root, own.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(own, "say isolated", [...BRIDGED]);
 	assert.equal(waitJob(own, id), "done");
 	const [view] = engineViews(jobDir(own, id));
@@ -605,6 +608,8 @@ test("a workspace job works in one child repository", async () => {
 	await Promise.all(["api", "web"].map((name) => repository(join(workspace, name))));
 	await switchModules(workspace, ["workspace"]);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
+	// A workspace has no published main, so only the fixture gives it a copy, for its job to spawn (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "commit", ["--repo", "api", "--engine", "pi"], { cwd: workspace });
 	assert.equal(waitJob(p, id, { cwd: workspace }), "done");
 	assert.equal(jobRecord(p, id, { cwd: workspace })?.repo, "api");

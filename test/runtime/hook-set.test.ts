@@ -10,7 +10,7 @@ import limenCommunication from "../../hook/communication.ts";
 import groupPeer from "../../hook/group-peer.ts";
 import { hookSet } from "../../src/runtime/hook-set.ts";
 import { withEnvironment } from "../environment.ts";
-import { switchModules } from "../plant.ts";
+import { republish, switchModules } from "../plant.ts";
 
 // A-082: a coordinator gets the group hook, with its lead file and its timer, only with the group module on, and
 // steering, which only acts in a job, never. A-047: the status line loads only in a coordinator; R-052: so does the
@@ -51,8 +51,17 @@ async function sessionBelowTop(t: TestContext): Promise<string> {
 	const folder = join(top, "session");
 	await mkdir(folder);
 	await switchModules(folder, ["group"]);
-	// The communication hook writes the seat's price file at a session's start (R-129), so the seat is the test's own.
-	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "", LIMEN_HOME: top });
+	// The communication hook writes the seat's price file at a session's start (R-129), so the seat is the test's own,
+	// and its context message reads the project's files from the folder's published copy (R-133).
+	const copies = join(top, "published");
+	withEnvironment(t, {
+		LIMEN_JOB: "",
+		LIMEN_GROUP_ID: "",
+		LIMEN_CONTEXT_ROOT: "",
+		LIMEN_HOME: top,
+		LIMEN_COPY_ROOT: copies,
+	});
+	await republish(folder, copies);
 	process.chdir(folder);
 	return folder;
 }

@@ -1,9 +1,9 @@
 // The summary of this project (`limen status`): what runs, what landed, what waits for a decision, in the last 7 days,
 // every finished job whose unlanded work blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
-// (A-002), each job the seat sweep cannot end (R-032), whether the seat's alerts, its sweep and its usage poll run
-// (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and with `--all` every record
-// and one row for each job (D-038). It is a read (T-04): a dead job is shown as dead and left to the sweep, which
-// finalizes it.
+// (A-002), each job the seat sweep cannot end (R-032), a missing published copy (R-133), whether the seat's alerts, its
+// sweep and its usage poll run (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and
+// with `--all` every record and one row for each job (D-038). It is a read (T-04): a dead job is shown as dead and left
+// to the sweep, which finalizes it.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -18,11 +18,13 @@ import { orderedJobs, RECENT_MS, renderJobDirectory, shownState } from "../job/l
 import { escalatedStuck, type JobRecord, jobFolders, readRecord } from "../job/record.ts";
 import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
 import type { ShownJob } from "../job/view.ts";
+import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository, workspaceRoot } from "./git.ts";
 import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
+import { copyLayout, type MissingCopy, missingCopy } from "./published-copy.ts";
 
 const text = (path: string) =>
 	readFile(path, "utf8").then(
@@ -125,6 +127,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...abandonLines(root, workspace),
 		...(scan.uncertain.length ? ["Unconfirmed jobs:", ...scan.uncertain] : []),
 		...(scan.stuck.length ? [`Jobs the sweep cannot end (${scan.stuck.length}):`, ...scan.stuck] : []),
+		...copyLines(root),
 		...alertsLines(),
 		...sweepLines(),
 		...usagePollLines(),
@@ -182,6 +185,31 @@ async function jobRows(root: string, jobsRoot: string, ids: readonly string[]): 
 		order.map(async ([id]) => (await renderJobDirectory(root, jobsRoot, id, "row")).compact),
 	);
 	return [`Jobs (${rows.length}):`, ...(rows.length ? rows : ["  none"])];
+}
+
+/**
+ * The one line of a project whose published copy the prompt readers cannot read (D-181 (3)): every spawn,
+ * continuation, coordinator start and prompt hook of the project refuses until it is fixed, so status names the code,
+ * the link and what the refusal says of it, a missing link or one that names no folder, with the step that makes the
+ * copy; for damaged data at the link, BAD_DATA and the link, so the rest still prints (R-133 Decision 11). Each form is
+ * within T-10's 100 characters on the seat, whose link is 37 (Decision 12 F4); a command's refusal keeps its whole
+ * message. Empty while the copy is there.
+ */
+function copyLines(root: string): string[] {
+	let missing: MissingCopy | undefined;
+	try {
+		missing = missingCopy(root);
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "BAD_DATA") {
+			return [`BAD_DATA: ${copyLayout(realpathSync(root)).link} is no link to a published tree`];
+		}
+		throw error;
+	}
+	if (missing === undefined) {
+		return [];
+	}
+	const what = missing.target === undefined ? "is missing" : "names no folder";
+	return [`NO_PUBLISHED_COPY: ${missing.link} ${what}; see deployment step 5.1`];
 }
 
 /**
