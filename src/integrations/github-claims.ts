@@ -1,6 +1,9 @@
-// The GitHub module's operations on this seat (T-26 (2)): the binding of a project's origin to its Herdr coordinator,
-// the handoff of one claim to that coordinator, the job it starts for a claim, and its answer without a job. The
-// poller (src/integrations/github-poller.ts) runs the CLI for the handoff; the coordinator runs the rest. The job of a
+// The GitHub module's operations on this seat (T-26 (2)): the binding of a project's origin to the account of its
+// coordinator, the handoff of one claim to that coordinator, the job it starts for a claim, and its answer without a
+// job. The poller (src/integrations/github-poller.ts) runs the CLI for the handoff, which prompts the Herdr pane the
+// project's live registration names (R-131 Decision 1); the coordinator runs the rest, each command after the one
+// function that says the caller is the project's registered coordinator (src/runtime/coordinator-registration.ts),
+// never after an environment variable or a pane stored in the binding (A-061). The job of a
 // claim (`github review`, `github work`) is an operation of T-38 (src/operation.ts): its validate makes the claim's
 // checks and the spawn's before the claim's handoff gate exists, and a start that fails before a job record carries
 // the claim takes the gate away again; the review's branch is made only after that record, so no start that ends
@@ -18,7 +21,6 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import { inspect } from "node:util";
 import { atomicWrite } from "../atomic-write.ts";
-import { exception } from "../config.ts";
 import { JOB_ID } from "../job/id.ts";
 import { jobsLock } from "../job/reference.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "../job/spawning.ts";
@@ -28,12 +30,14 @@ import {
 	type CommandText,
 	environmentError,
 	JOB_STARTED,
+	LimenError,
 	type Refusal,
 	refused,
 	type Success,
 	usageError,
 } from "../outcome.ts";
 import { repoRoot } from "../project/git.ts";
+import { liveRegistration, type Registration, registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { hasCode } from "../system-error.ts";
 import {
 	bindingPath,
@@ -46,8 +50,6 @@ import {
 	githubMarker,
 	githubSubject,
 	HANDOFF_NONCE,
-	type HerdrAgentRow,
-	liveCoordinator,
 	markedJob,
 	matchedGithubJob,
 	originRepository,
@@ -88,52 +90,60 @@ export function assertUnprivileged(): void {
 	}
 }
 
-export async function ensureGithubCoordinator(root: string): Promise<GithubBinding> {
+/** The project's binding, which names its origin's repository; an error while it is disconnected or names another. */
+async function currentBinding(root: string): Promise<GithubBinding> {
 	const binding = await readBinding(root);
 	if (!binding || originRepository(root).toLowerCase() !== binding.repo.toLowerCase()) {
 		throw new Error("GitHub registration is disconnected or no longer matches origin");
 	}
-	const herdr = herdrBinary();
-	if (!herdr) {
-		throw new Error("registered Herdr coordinator unavailable: Herdr is not available");
-	}
-	const agent = spawnSync(herdr, ["agent", "get", binding.coordinator], { encoding: "utf8", timeout: 15000 });
-	if (agent.status !== 0) {
-		throw new Error(
-			`registered Herdr coordinator unavailable: ${(agent.stderr || agent.error?.message || "agent get failed").trim()}`,
+	return binding;
+}
+
+/** The doorbell's coordinator: the project's binding, its live registration and the Herdr pane the doorbell prompts. */
+type Doorbell = { readonly binding: GithubBinding; readonly registration: Registration; readonly pane: string };
+
+/**
+ * The binding, and the project's live registered coordinator with the Herdr pane its registration names, where the
+ * doorbell prompts (R-131 Decision 1): the pane is a location there, never a permission (T-03). A project whose
+ * coordinator is gone or runs in no Herdr pane refuses with GITHUB_NO_COORDINATOR, naming the start tool.
+ */
+async function doorbellCoordinator(root: string): Promise<Doorbell> {
+	const binding = await currentBinding(root);
+	const registration = await liveRegistration(root);
+	const start = `node /opt/limen/seat/coordinator.ts start ${root}`;
+	if (registration === undefined) {
+		throw refused(
+			"GITHUB_NO_COORDINATOR",
+			`the project ${root} has no live registered coordinator to prompt; start one in a Herdr pane with ${start}`,
 		);
 	}
-	let row: { result?: { agent?: HerdrAgentRow }; agent?: HerdrAgentRow };
-	try {
-		row = JSON.parse(agent.stdout);
-	} catch {
-		throw new Error("registered Herdr coordinator returned invalid agent status");
+	if (registration.pane === undefined) {
+		throw refused(
+			"GITHUB_NO_COORDINATOR",
+			`the registered coordinator of ${root}, pid ${registration.pid}, runs in no Herdr pane, where the doorbell prompts; start it in one with ${start}`,
+		);
 	}
-	const live = row.result?.agent ?? row.agent;
-	if (!liveCoordinator(live, binding.coordinator)) {
-		throw new Error(`registered Herdr coordinator is not interactive (status: ${live?.agent_status ?? "unknown"})`);
-	}
-	return binding; // Herdr done is an idle, interactive agent, not a dead pane.
+	return { binding, registration, pane: registration.pane };
 }
 
-/** True when this process runs in the Herdr pane the binding names, as its coordinator. */
-function insideCoordinator(binding: GithubBinding): boolean {
-	return (
-		process.env.HERDR_ENV === "1" &&
-		exception("LIMEN_COORDINATOR") === "1" &&
-		process.env.HERDR_PANE_ID === binding.coordinator
-	);
+/** The caller as the project's registered coordinator; its refusal, NOT_COORDINATOR, names what failed (A-061). */
+async function asCoordinator(root: string): Promise<Registration> {
+	const coordinator = await registeredCoordinator(root);
+	if (coordinator instanceof LimenError) {
+		throw coordinator;
+	}
+	return coordinator;
 }
 
-/** `github ensure [<registered-root>]`: the registered coordinator is live and interactive; returns the line. */
+/** `github ensure [<registered-root>]`: the registered coordinator is live in a Herdr pane; returns the line. */
 export async function ensureRegisteredCoordinator(registered: string | undefined, cwd: string): Promise<string> {
 	const root = repoRoot(registered ?? cwd);
 	if (registered !== undefined && root !== registered) {
 		throw new Error("GitHub ensure requires the exact registered repository root");
 	}
 	assertUnprivileged();
-	const binding = await ensureGithubCoordinator(root);
-	return `live coordinator ${binding.coordinator} for ${binding.repo}`;
+	const { binding, registration, pane } = await doorbellCoordinator(root);
+	return `live coordinator pid ${registration.pid} in Herdr ${pane} for ${binding.repo}`;
 }
 
 /** `github resolve`: the coordinator records a no-job answer for a claim; the poller posts it. Returns the line. */
@@ -154,10 +164,8 @@ export async function recordNoJobAnswer(
 		throw new Error("GitHub resolve requires the exact registered repository root");
 	}
 	assertUnprivileged();
-	const binding = await ensureGithubCoordinator(root);
-	if (!insideCoordinator(binding)) {
-		throw new Error("GitHub resolve must run inside the registered Herdr coordinator");
-	}
+	const binding = await currentBinding(root);
+	const coordinator = await asCoordinator(root);
 	const claim = await readableClaim(root, id);
 	if (
 		claim.repo.toLowerCase() !== binding.repo.toLowerCase() ||
@@ -178,11 +186,20 @@ export async function recordNoJobAnswer(
 		// The gate above is the exclusion.
 		await atomicWrite(
 			answerPath(root, claim),
-			`${JSON.stringify({ repo: binding.repo, id: claim.id, coordinator: binding.coordinator, nonce, answer: answer.trim() })}\n`,
+			`${JSON.stringify({ repo: binding.repo, id: claim.id, coordinator: answerer(coordinator), nonce, answer: answer.trim() })}\n`,
 			{ mode: 0o660 },
 		);
 	});
 	return "coordinator no-job answer recorded; awaiting poller receipt";
+}
+
+/**
+ * The registered coordinator that records a no-job answer, as the answer names it: its pid and when it registered,
+ * which no later registration repeats, so the poller takes the answer only while that registration is the project's
+ * live one (src/integrations/github-poller.ts).
+ */
+function answerer(registration: Registration): { readonly pid: number; readonly startedAt: string } {
+	return { pid: registration.pid, startedAt: registration.startedAt };
 }
 
 /**
@@ -207,15 +224,12 @@ export async function handOffClaim(
 		throw new Error("GitHub handoff requires the exact registered repository root");
 	}
 	assertUnprivileged();
-	const binding = await ensureGithubCoordinator(root);
-	if (!binding || originRepository(root).toLowerCase() !== binding.repo.toLowerCase()) {
-		throw new Error("GitHub registration is disconnected or no longer matches origin");
-	}
+	const { binding, pane } = await doorbellCoordinator(root);
 	const claim = await readableClaim(root, id);
 	if (claim.repo.toLowerCase() !== binding.repo.toLowerCase() || claim.id !== id) {
 		throw new Error("GitHub claim does not match binding");
 	}
-	await promptCoordinator(root, binding, claim, nonce, out);
+	await promptCoordinator(root, pane, claim, nonce, out);
 	return undefined;
 }
 
@@ -319,9 +333,7 @@ async function validateClaimJob(
 			`the poller refused claim ${claim.id} and handed it to no coordinator, so no job starts for it; the App's comment on GitHub gives the reason`,
 		);
 	}
-	if (!insideCoordinator(binding)) {
-		throw refused("GITHUB_NOT_COORDINATOR", "GitHub job must start inside the registered Herdr coordinator");
-	}
+	await asCoordinator(root);
 	if (!job.task && claim.kind === "issue") {
 		throw refused(
 			"GITHUB_ISSUE_REVIEW",
@@ -582,10 +594,10 @@ function handoffGate(root: string, claim: GithubClaim): string {
 	return join(githubDir(root), "inflight", `${claim.id}`);
 }
 
-/** Rings the coordinator's Herdr pane with the claim, unless a job already answers it. */
+/** Rings the coordinator's Herdr pane `pane`, which its registration names, with the claim, unless a job answers it. */
 async function promptCoordinator(
 	root: string,
-	binding: GithubBinding,
+	pane: string,
 	claim: GithubClaim,
 	nonce: string,
 	out: CommandText,
@@ -601,7 +613,7 @@ async function promptCoordinator(
 	if (!herdr) {
 		throw new Error("Herdr coordinator prompt failed: Herdr is not available");
 	}
-	const prompted = spawnSync(herdr, ["agent", "prompt", binding.coordinator, text], {
+	const prompted = spawnSync(herdr, ["agent", "prompt", pane, text], {
 		encoding: "utf8",
 		timeout: 15000,
 	});
@@ -646,17 +658,27 @@ async function readableNames(root: string): Promise<string[]> {
 	});
 }
 
-/** `github status`: the binding and the newest comment claim's readable copy, as text for people. */
+/**
+ * `github status`: the binding, the Herdr pane of the project's live registered coordinator, where the doorbell
+ * prompts, and the newest comment claim's readable copy, as text for people.
+ */
 export async function doorbellStatus(root: string): Promise<string> {
 	const binding = await readBinding(root);
 	if (!binding) {
 		return "GitHub doorbell disconnected";
 	}
+	const registration = await liveRegistration(root);
+	const where =
+		registration === undefined
+			? "no live registered coordinator"
+			: registration.pane === undefined
+				? `the registered coordinator, pid ${registration.pid}, in no Herdr pane`
+				: `Herdr ${registration.pane}`;
 	const latest = (await readableNames(root))
 		.filter((name) => /^\d+\.json$/.test(name))
 		.sort((a, b) => Number(b.slice(0, -5)) - Number(a.slice(0, -5)))[0];
 	const claim = latest ? await readableClaim(root, latest.slice(0, -5)) : undefined;
-	return `${binding.repo} → Herdr ${binding.coordinator}\n${claim ? `local handoff copy (unverified): ${githubSubject(claim)}, comment ${claim.id}, ${claim.receipt || "pending"}${claim.job ? `, job ${claim.job}` : ""}` : "no local handoffs yet"}`;
+	return `${binding.repo} → ${where}\n${claim ? `local handoff copy (unverified): ${githubSubject(claim)}, comment ${claim.id}, ${claim.receipt || "pending"}${claim.job ? `, job ${claim.job}` : ""}` : "no local handoffs yet"}`;
 }
 
 /**
@@ -696,16 +718,16 @@ export async function disconnectDoorbell(root: string): Promise<string> {
 }
 
 /**
- * `github connect`: binds origin to this Herdr coordinator, readable by the limen-github group, which may write nothing
- * in `.limen/github` (A-062). Root's pin of the project's repository decides what the poller polls (D-170), and it is
- * read before the first write, so a state this account cannot read fails with nothing written: a pin that names
- * another repository refuses, and with no pin yet the line says that the poller waits for it.
+ * `github connect`, which only the project's registered coordinator runs (NOT_COORDINATOR otherwise, R-131): binds
+ * origin to this account, readable by the limen-github group, which may write nothing in `.limen/github` (A-062). The
+ * binding names no pane, and one an older connect wrote is left out (A-061): the doorbell prompts the pane of the live
+ * registration. Root's pin of the project's repository decides what the poller polls (D-170), and it is read before
+ * the first write, so a state this account cannot read fails with nothing written: a pin that names another
+ * repository refuses, and with no pin yet the line says that the poller waits for it.
  */
 export async function connectDoorbell(root: string): Promise<string> {
 	assertUnprivileged();
-	if (process.env.HERDR_ENV !== "1" || exception("LIMEN_COORDINATOR") !== "1" || !process.env.HERDR_PANE_ID) {
-		throw new Error("github connect must run inside the persistent Herdr coordinator");
-	}
+	const coordinator = await asCoordinator(root);
 	if (!existsSync(join(root, ".limen/jobs"))) {
 		throw new Error("run limen init before github connect");
 	}
@@ -733,7 +755,7 @@ export async function connectDoorbell(root: string): Promise<string> {
 	}
 	await atomicWrite(
 		bindingPath(root),
-		`${JSON.stringify({ repo, coordinator: process.env.HERDR_PANE_ID, user: userInfo().username, connectedAt: new Date().toISOString() })}\n`,
+		`${JSON.stringify({ repo, user: userInfo().username, connectedAt: new Date().toISOString() })}\n`,
 		{
 			mode: 0o660,
 		},
@@ -744,7 +766,11 @@ export async function connectDoorbell(root: string): Promise<string> {
 		pin === undefined
 			? `the seat poller polls it once root pins ${repo} for this project (${SETUP} --pin ${root} ${repo})`
 			: "isolated seat poller reads this registration";
-	return `connected ${repo} → Herdr ${process.env.HERDR_PANE_ID}; ${poller}`;
+	const pane =
+		coordinator.pane === undefined
+			? `the registered coordinator, which runs in no Herdr pane, so the doorbell prompts it once it does`
+			: `Herdr ${coordinator.pane}`;
+	return `connected ${repo} → ${pane}; ${poller}`;
 }
 
 function git(root: string, args: string[]): string {

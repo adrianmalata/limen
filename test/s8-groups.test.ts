@@ -59,7 +59,7 @@ before(async () => {
 	await writeFile(join(lead, "task.md"), "block\n");
 	session = spawn(p.pi, ["--extension", PEER, "--session-dir", join(lead, "session"), `@${join(lead, "task.md")}`], {
 		cwd: p.root,
-		env: { ...p.env, ...LEAD, LIMEN_COORDINATOR: "1" },
+		env: { ...p.env, ...LEAD },
 		stdio: "ignore",
 	});
 	await until(lead, () => existsSync(join(lead, "fake-blocked-1")));

@@ -25,6 +25,7 @@ import { platform } from "../src/platform/platform.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
 import type { BridgeView } from "../src/runtime/bridge-view.ts";
+import { registrationFile } from "../src/runtime/coordinator-registration.ts";
 import { GATE_FILE } from "../src/runtime/queue-reading.ts";
 import { hasCode } from "../src/system-error.ts";
 import { withEnvironment } from "./environment.ts";
@@ -844,6 +845,25 @@ export async function own(): Promise<Identity> {
 
 /** A boot id that is not the current boot's, for a record whose owner ran before a reboot. */
 export const OTHER_BOOT = "00000000-0000-4000-8000-000000000000";
+
+/**
+ * Registers this process as the coordinator of the project at `root`, started in the Herdr pane `pane` when given, as
+ * the start tool writes `.limen/coordinator.json` (seat/coordinator.ts): every `limen` a test runs descends from this
+ * process, so its coordinator-only commands are the registered coordinator's (gate 2 §2, R-131).
+ */
+export async function registerThisProcess(root: string, pane?: string): Promise<void> {
+	const { born, bootId } = await own();
+	const registration = {
+		root,
+		pid: process.pid,
+		...(born === null ? {} : { born }),
+		...(bootId === null ? {} : { bootId }),
+		startedAt: "2026-12-02T01:00:00.000Z",
+		...(pane === undefined ? {} : { pane }),
+	};
+	await mkdir(join(root, ".limen"), { recursive: true });
+	await writeFile(registrationFile(root), `${JSON.stringify(registration)}\n`);
+}
 
 /**
  * A seat in the OS temporary folder for one test of the start queue, made this process's seat (`LIMEN_HOME`), its gate

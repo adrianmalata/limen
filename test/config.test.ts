@@ -159,7 +159,7 @@ const INVENTORY = {
 		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
 	],
-	exception: ["LIMEN_WORKER_MODEL", "LIMEN_COORDINATOR"],
+	exception: ["LIMEN_WORKER_MODEL"],
 	removed: [
 		"LIMEN_PREPARE_MS",
 		"LIMEN_TOOL_STALL_MS",
@@ -180,6 +180,7 @@ const INVENTORY = {
 		"LIMEN_ROLE",
 		"LIMEN_JOB_AGENT_DIR",
 		"LIMEN_PACKAGE",
+		"LIMEN_COORDINATOR",
 	],
 } as const;
 
@@ -194,8 +195,9 @@ test("the registry holds every name of R-015's inventory with the kind it gives,
 	assert.deepEqual(kinds, Object.fromEntries(listed));
 });
 
-// R-087 (a): only the exception whose reader runs inside a job crosses into one; never LIMEN_COORDINATOR (A-061).
-// R-130: LIMEN_PACKAGE ended with the project stub, whose hooks the start tool now loads from its own install.
+// R-087 (a): only the exception whose reader runs inside a job crosses into one (A-061). R-130: LIMEN_PACKAGE ended
+// with the project stub, whose hooks the start tool now loads from its own install. R-131: LIMEN_COORDINATOR ended
+// when the coordinator's commands began to ask its registration instead.
 test("each exception names the ticket that ends it and whether it crosses into a job, and each removed name the place that replaces it", () => {
 	const ends = Object.fromEntries(
 		Object.entries(ENVIRONMENT).flatMap(([name, entry]) =>
@@ -204,7 +206,6 @@ test("each exception names the ticket that ends it and whether it crosses into a
 	);
 	assert.deepEqual(ends, {
 		LIMEN_WORKER_MODEL: "R-062, crosses",
-		LIMEN_COORDINATOR: "R-131",
 	});
 	const places = new Map<string, RegExp>([
 		["LIMEN_PREPARE_MS", /^prepare in \.agents\/limen\/limits\.json$/],
@@ -226,6 +227,10 @@ test("each exception names the ticket that ends it and whether it crosses into a
 		["LIMEN_ROLE", /^nothing \(Limen never read it\)$/],
 		["LIMEN_JOB_AGENT_DIR", /^LIMEN_ENGINE_DIR, whose pi-agent folder is the job agent folder$/],
 		["LIMEN_PACKAGE", /^nothing \(hooks load from the Limen install the coordinator's start tool belongs to\)$/],
+		[
+			"LIMEN_COORDINATOR",
+			/^the project's coordinator registration, \.limen\/coordinator\.json, which its start tool writes$/,
+		],
 	]);
 	for (const [name, entry] of Object.entries(ENVIRONMENT)) {
 		if (entry.kind === "removed") {
@@ -339,6 +344,20 @@ test("ignoredSettings lists a removed name, an unknown LIMEN_ name and an except
 	});
 	assert.deepEqual(ignoredSettings({ LIMEN_JOB: "1", LIMEN_HOME: "/home", LIMEN_TEST_MODE: "1" }), {
 		ignored: [],
+		exceptions: [],
+	});
+});
+
+// R-131 Migration: a pane whose shell still exports the old coordinator marker gets it named for removal, with what
+// decides instead, and no longer among the names read until a ticket replaces them.
+test("ignoredSettings lists a LIMEN_COORDINATOR left in an environment as removed, with the registration that replaces it", () => {
+	assert.deepEqual(ignoredSettings({ LIMEN_COORDINATOR: "1" }), {
+		ignored: [
+			{
+				name: "LIMEN_COORDINATOR",
+				replacement: "the project's coordinator registration, .limen/coordinator.json, which its start tool writes",
+			},
+		],
 		exceptions: [],
 	});
 });
@@ -570,7 +589,6 @@ const COORDINATOR_VALUES = {
 	CLAUDE_BRIDGE_ISOLATED: "1",
 	JITI_FS_CACHE: "0",
 	NODE_DISABLE_COMPILE_CACHE: "1",
-	LIMEN_COORDINATOR: "1",
 } as const;
 
 // D-179 (4): the coordinator's Pi gets an allow-list of the shell's environment, as T1 gives a job (A-004), since the
@@ -588,14 +606,14 @@ test("D-179: the coordinator's environment holds the list's names of the shell, 
 	});
 });
 
-// T-03: the start tool passes no test knob and no setting, even from a shell in test mode; the coordinator's own
-// marker is Limen's value until R-131.
-test("T-03: the coordinator's environment holds no LIMEN_ name of the shell, its test mode, knobs and exceptions included, and LIMEN_COORDINATOR only as Limen's 1", () => {
+// T-03: the start tool passes no test knob and no setting, even from a shell in test mode; since R-131 it sets no
+// marker of its own, since the coordinator's commands ask its registration.
+test("T-03: the coordinator's environment holds no LIMEN_ name, of the shell or of Limen, test mode, knobs, exceptions and the old marker included", () => {
 	const shell = { ...SPAWNER, LIMEN_TEST_MODE: "1", LIMEN_HOME: "/elsewhere", LIMEN_COORDINATOR: "0" };
 	const limen = Object.entries(coordinatorEnvironment(shell, COORDINATOR_FACTS)).filter(([name]) =>
 		name.startsWith("LIMEN_"),
 	);
-	assert.deepEqual(limen, [["LIMEN_COORDINATOR", "1"]]);
+	assert.deepEqual(limen, []);
 });
 
 test("the coordinator's PATH, agent folder and bridge isolation are Limen's values, whatever the shell holds", () => {

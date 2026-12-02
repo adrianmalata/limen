@@ -2,9 +2,11 @@ import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { basename, dirname } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
-import { exception, transport } from "../config.ts";
+import { transport } from "../config.ts";
+import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { CONTEXT_FILE } from "../runtime/context-message.ts";
+import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import type { EngineId } from "../runtime/engine.ts";
 import { groupLock } from "./group-cabinet.ts";
 import { SESSION_ID } from "./job.ts";
@@ -25,16 +27,18 @@ export function worktreeGuard(jobsRoot: string): { readonly folder: string } {
 }
 
 /**
- * One line naming who ran this spawn, continue or rule, from what the environment shows: a Limen job, else a Pi session
- * or Herdr pane (`coordinator` when LIMEN_COORDINATOR=1), then the user and the parent process. Unknown parts are left
- * out.
+ * One line naming who ran this spawn or continue in the project at `root`, the folder that holds its `.limen/`: a Limen
+ * job, from what the environment shows, else `coordinator` when this process is the project's registered coordinator
+ * (`registeredCoordinator`, R-131), then the Pi session and the Herdr pane the environment names, as hints for a
+ * person, the user and the parent process. Unknown parts are left out. A registration that does not read throws
+ * BAD_DATA, so spawn and continue read it in their validate.
  */
-export function spawnerLine(): string {
+export async function spawnerLine(root: string): Promise<string> {
 	const job = transport("LIMEN_JOB_ID")?.trim();
 	if (job && SESSION_ID.test(job)) {
 		return `job ${job}`;
 	}
-	const parts: string[] = exception("LIMEN_COORDINATOR") === "1" ? ["coordinator"] : [];
+	const parts: string[] = (await registeredCoordinator(root)) instanceof LimenError ? [] : ["coordinator"];
 	const session = process.env.PI_SESSION_ID?.trim();
 	if (session && SESSION_ID.test(session)) {
 		parts.push(`pi session ${session}`);
@@ -56,6 +60,11 @@ export function spawnerLine(): string {
 
 type NewJob = {
 	readonly task: string | Uint8Array;
+	/**
+	 * Who ran the spawn or continue, as `spawnerLine` says it, which their validate reads, so a registration that does
+	 * not read refuses before any write (T-38, R-131 review round 1, finding 4).
+	 */
+	readonly spawner: string;
 	/**
 	 * The Limen context message the job's session opens with (src/runtime/context-message.ts), saved as `context.md` in
 	 * the same rename as the record, so a spawn that never creates its job leaves none (T-38) and a continuation can
@@ -168,7 +177,7 @@ function startingFacts(job: NewJob, startedAt: string): Facts {
 		group: job.group?.id ?? null,
 		team: job.group?.team ?? null,
 		parent: job.parent ?? null,
-		spawner: spawnerLine() || null,
+		spawner: job.spawner || null,
 		spawnedBy: spawnedBy && SESSION_ID.test(spawnedBy) ? spawnedBy : null,
 		candidate: job.candidate ?? null,
 		priority: job.priority ?? null,

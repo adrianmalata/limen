@@ -34,7 +34,7 @@ import { launchWrapper } from "../runtime/launcher.ts";
 import { jobAudience, requireJobModules } from "../runtime/roles.ts";
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
-import { createJob } from "./creation.ts";
+import { createJob, spawnerLine } from "./creation.ts";
 import { finalizeJob } from "./finalize.ts";
 import {
 	claimMember,
@@ -187,6 +187,8 @@ type ContinuationRecord = {
 	readonly repository: string;
 	readonly task: string;
 	readonly context: string | Uint8Array;
+	/** Who runs the continue, as its validate read it (`spawnerLine`). */
+	readonly spawner: string;
 	readonly label: string;
 	readonly role: string;
 	readonly engine: EngineId;
@@ -232,6 +234,8 @@ type ContinuePlan = {
 	readonly role: string;
 	/** The context message the continuation is created with: its parent's, or one built for a parent that has none. */
 	readonly context: string | Uint8Array;
+	/** Who runs the continue (`spawnerLine`), read here, so a registration that does not read refuses before any write. */
+	readonly spawner: string;
 	/**
 	 * The start state of a read-only parent, which the continuation is created with byte for byte, so a write in an
 	 * earlier run, a quota resume's included, is still a difference at the last run's end (R-045 Decision 14); none for
@@ -317,6 +321,7 @@ async function validateContinue(
 		label: finalLabel,
 		role,
 		context,
+		spawner: await spawnerLine(root),
 		startState: carriedStartState(parentDir),
 		repository,
 		route: wakeRouting(parent, membership),
@@ -366,6 +371,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		repository: plan.repository,
 		task: plan.options.instruction,
 		context: plan.context,
+		spawner: plan.spawner,
 		label: plan.label,
 		role: plan.role,
 		engine: plan.profile.id,
@@ -572,6 +578,7 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 	const { notificationSession, coordinatorTab, coordinatorPane } = record.route;
 	await createJob(jobDir, {
 		task: `${record.task}\n`,
+		spawner: record.spawner,
 		context: record.context,
 		label: record.label,
 		branch: parent.branch,

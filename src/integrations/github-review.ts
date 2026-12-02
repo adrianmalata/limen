@@ -15,7 +15,12 @@ export const GITHUB_ANSWER_MAX = 1600;
 export const HANDOFF_NONCE_BYTES = 24;
 export const HANDOFF_NONCE = new RegExp(`^[0-9a-f]{${HANDOFF_NONCE_BYTES * 2}}$`);
 
-export type GithubBinding = { repo: string; coordinator: string; user: string; connectedAt: string };
+/**
+ * A project's binding of its origin's repository to the account of its coordinator. It names no coordinator: the
+ * project's registration does (src/runtime/coordinator-registration.ts), and the pane an older connect wrote here is
+ * ignored on read and left out at the next connect (R-131, A-061).
+ */
+export type GithubBinding = { repo: string; user: string; connectedAt: string };
 export const githubDir = (root: string) => join(root, ".limen/github");
 export const bindingPath = (root: string) => join(githubDir(root), "binding.json");
 // A comment claim is named by its comment ID, an issue body claim by `issue-<number>`; the two never share a name.
@@ -92,27 +97,16 @@ export function originRepository(root: string): string {
 export async function readBinding(root: string): Promise<GithubBinding | undefined> {
 	try {
 		const value = JSON.parse(await readFile(bindingPath(root), "utf8")) as GithubBinding;
-		if (!REPOSITORY.test(value.repo) || !value.coordinator || !value.user || !value.connectedAt) {
+		if (!REPOSITORY.test(value.repo) || !value.user || !value.connectedAt) {
 			throw refused("GITHUB_BINDING", "invalid GitHub binding");
 		}
-		return value;
+		return { repo: value.repo, user: value.user, connectedAt: value.connectedAt };
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") {
 			return undefined;
 		}
 		throw error;
 	}
-}
-
-export type HerdrAgentRow = { pane_id?: string; agent_status?: string; interactive_ready?: boolean };
-
-// Herdr can omit interactive_ready, so only an explicit false means not ready.
-export function liveCoordinator(agent: HerdrAgentRow | undefined, pane: string): boolean {
-	return (
-		agent?.pane_id === pane &&
-		["idle", "working", "blocked", "done"].includes(agent.agent_status ?? "") &&
-		agent.interactive_ready !== false
-	);
 }
 
 // `pr` is the issue or pull request number; GitHub numbers both in one sequence. An issue claim has no base or head.

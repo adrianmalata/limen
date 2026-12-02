@@ -1,18 +1,23 @@
 // `limen github`: poll's failures, root's pin, the poller's own state and its lock, the fork rule, connect and
 // disconnect, resolve's no-job answer, review and work at the handoff gate with the claim's readable copy, and the
 // claim's job found in the job archive; poll skips a project whose github module is off, the module's commands
-// refuse while it is off, and the coordinator's commands name a poller's state they cannot read.
+// refuse while it is off, and the coordinator's commands name a poller's state they cannot read. The coordinator is
+// the project's registered one, this test's process, never an environment that names a Herdr pane (R-131).
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
-import { chmod, mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { worktreeLock } from "../../src/job/creation.ts";
 import { withLock } from "../../src/lock.ts";
+import { platform } from "../../src/platform/platform.ts";
+import { jobScope } from "../../src/runtime/launcher.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	editRecord,
+	fakeCgroup,
 	git,
 	LIMEN,
 	limen,
@@ -20,6 +25,7 @@ import {
 	plant,
 	pullRequestOrigin,
 	type Run,
+	registerThisProcess,
 	requests,
 	respond,
 	start,
@@ -99,7 +105,7 @@ async function poller(p: Plant, pinned: string | null = REPO, app = 1): Promise<
 	// this poller leaves it as it is, so a poll test that an older poller fails, fails on its own mechanism (R-057
 	// Decision 11).
 	await mkdir(join(p.root, ".limen/github/claims"), { recursive: true });
-	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
 	const state = await stateRoot(p);
 	if (pinned !== null) {
@@ -140,7 +146,7 @@ test("github poll skips a registered project whose github module is off and name
 	const off = join(p.parent, "off-project");
 	await mkdir(join(off, ".limen/github"), { recursive: true });
 	await mkdir(join(off, ".agents/limen"), { recursive: true });
-	const binding = { repo: "acme/off", coordinator: "coord:p2", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	const binding = { repo: "acme/off", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(off, ".limen/github/binding.json"), JSON.stringify(binding));
 	await writeFile(join(p.parent, "projects"), `${off}\n${p.root}\n`);
 	await respond(p, [{ match: `/repos/${REPO}/installation`, status: 503, body: {} }]);
@@ -216,11 +222,13 @@ test("A-018: github poll takes over a poll lock in its own state whose poller is
 });
 
 /**
- * A plant whose coordinator `coord:p1` may run `github connect`: an origin of `REPO`, the limen-github group as getent
- * gives it (the test's own group), an account in no sudo group and with no sudo, and the poller's state beside it.
+ * A plant whose registered coordinator, this process in the Herdr pane `coord:p1`, may run `github connect`: an origin
+ * of `REPO`, the limen-github group as getent gives it (the test's own group), an account in no sudo group and with no
+ * sudo, and the poller's state beside it.
  */
 async function connecting(p: Plant): Promise<Record<string, string>> {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
+	await registerThisProcess(p.root, "coord:p1");
 	const tools = {
 		getent: `#!/bin/sh\necho 'limen-github:x:${process.getgid?.() ?? 0}:'\n`,
 		id: "#!/bin/sh\necho staff\n",
@@ -229,13 +237,11 @@ async function connecting(p: Plant): Promise<Record<string, string>> {
 	for (const [name, text] of Object.entries(tools)) {
 		await writeFile(join(p.bin, name), text, { mode: 0o755 });
 	}
-	return {
-		HERDR_ENV: "1",
-		LIMEN_COORDINATOR: "1",
-		HERDR_PANE_ID: "coord:p1",
-		LIMEN_GITHUB_STATE_DIR: await stateRoot(p),
-	};
+	return { LIMEN_GITHUB_STATE_DIR: await stateRoot(p) };
 }
+
+/** The environment by which the coordinator's commands knew a coordinator until R-131: a Herdr pane and the marker. */
+const OLD_COORDINATOR = { HERDR_ENV: "1", LIMEN_COORDINATOR: "1", HERDR_PANE_ID: "coord:p1" } as const;
 
 // A-062: the poller writes nothing in the project, so its group may read .limen/github and write nothing there.
 test("limen github connect: binds origin and leaves .limen/github at 2750 with no claims folder", async (t) => {
@@ -314,10 +320,63 @@ test("GITHUB_PIN_MISMATCH: github connect when root's pin names another reposito
 	);
 });
 
+// A-061: any process of the account could export the pane and the marker, so they no longer make a coordinator; the
+// registration's process does, and this run descends from a process no registration names.
+test("NOT_COORDINATOR: github connect outside the registered coordinator exits 1 though its environment names the pane, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await connecting(p);
+	await rm(join(p.root, ".limen/coordinator.json"));
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "connect"], { env: { ...env, ...OLD_COORDINATOR } });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			/no live registered coordinator/.test(outputText(run)),
+			snapshot(p.root, [STATE]),
+		],
+		[1, "NOT_COORDINATOR", true, before],
+		run.stderr,
+	);
+});
+
+/**
+ * A plant whose registered coordinator is this process in the Herdr pane `coord:p1` (`connecting`), bound by an older
+ * connect, which wrote the pane `coord:p0` of its coordinator into the binding; its env.
+ */
+async function boundWithPane(p: Plant): Promise<Record<string, string>> {
+	const env = await connecting(p);
+	await mkdir(join(p.root, ".limen/github"), { recursive: true });
+	const old = { repo: REPO, coordinator: "coord:p0", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(old));
+	return env;
+}
+
+// R-131 Migration: the binding an older connect wrote still reads, and the pane it holds decides nothing; the status
+// names the pane of the registration instead.
+test("limen github status: reads a binding an older connect wrote with a pane and names the registration's pane", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await boundWithPane(p);
+	const run = limen(p, ["github", "status"], { env });
+	assert.deepEqual([run.status, outputText(run).startsWith(`${REPO} → Herdr coord:p1\n`)], [0, true], run.stderr);
+});
+
+// R-131 Migration: the next connect writes the binding again without the pane an older connect wrote.
+test("limen github connect: writes a binding an older connect wrote with a pane again without one", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await boundWithPane(p);
+	const run = limen(p, ["github", "connect"], { env });
+	const binding = JSON.parse(await readFile(join(p.root, ".limen/github/binding.json"), "utf8"));
+	assert.deepEqual([run.status, Object.keys(binding)], [0, ["repo", "user", "connectedAt"]], run.stderr);
+});
+
 /** A plant bound to `REPO` with the poller's state beside it, as `github disconnect` finds it on a seat; its env. */
 async function disconnecting(p: Plant): Promise<Record<string, string>> {
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
-	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
 	await pin(p, REPO);
 	return { LIMEN_GITHUB_STATE_DIR: await stateRoot(p) };
@@ -485,14 +544,15 @@ const SHA = { base: "a".repeat(40), head: "b".repeat(40) };
 
 /**
  * The poller's settings and root's pin (`poller`) with fake `sudo` and `herdr`, so the handoff runs the CLI as the
- * coordinator, whose Herdr agent `coord:p1` is idle and logs each prompt to prompts.log beside the plant.
+ * coordinator, the project's registered one, this process, in the Herdr pane `coord:p1`, whose prompts Herdr logs to
+ * prompts.log beside the plant.
  */
 async function doorbell(p: Plant): Promise<Record<string, string>> {
 	const env = await poller(p, REPO, APP);
-	const agent = JSON.stringify({ result: { agent: { pane_id: "coord:p1", agent_status: "idle" } } });
+	await registerThisProcess(p.root, "coord:p1");
 	const prompts = join(p.parent, "prompts.log");
 	const tools = {
-		herdr: `#!/bin/sh\n[ "$1 $2 $3" = "agent get coord:p1" ] && echo '${agent}' && exit 0\n[ "$1 $2" = "agent prompt" ] && echo "$4" >> '${prompts}' && exit 0\nexit 1\n`,
+		herdr: `#!/bin/sh\n[ "$1 $2" = "agent prompt" ] && echo "$3 $4" >> '${prompts}' && exit 0\nexit 1\n`,
 		sudo: '#!/bin/sh\n[ "$2" = -l ] && exit 1\nshift 4\nexec "$@"\n', // the narrow handoff runs as the worker
 	};
 	for (const [name, text] of Object.entries(tools)) {
@@ -745,8 +805,7 @@ test("limen github work: on the claim of a fork's pull request whose author can 
 	const env = await doorbell(p);
 	await respond(p, onePull({ user: { login: "alice" }, head: { sha: SHA.head, repo: { full_name: "alice/widget" } } }));
 	assert.equal(limen(p, ["github", "poll"], { env }).status, 0);
-	const coordinator = { ...env, HERDR_ENV: "1", LIMEN_COORDINATOR: "1", HERDR_PANE_ID: "coord:p1" };
-	const work = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env: coordinator });
+	const work = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
 	assert.equal(work.status, 0, work.stderr);
 	assert.match(readOutcome(work).ids?.job ?? "", /-[0-9a-f]{8}$/);
 });
@@ -782,34 +841,29 @@ test("github poll migrates a state at the older modes: its folders take the new 
 });
 
 /**
- * A plant bound to `REPO` whose registered coordinator `coord:p1` is an idle Herdr agent, with the poller's readable
- * copy of claim 104 in its state beside the plant; its env. Herdr logs each prompt to prompts.log beside the plant.
+ * A plant bound to `REPO` whose registered coordinator is this process in the Herdr pane `coord:p1`, with the
+ * poller's readable copy of claim 104 in its state beside the plant; its env. Herdr logs each prompt, after the pane it
+ * went to, to prompts.log beside the plant.
  */
 async function coordinatorWithClaim(p: Plant): Promise<Record<string, string>> {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
-	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
+	await registerThisProcess(p.root, "coord:p1");
 	const state = await stateRoot(p);
 	await pin(p, REPO);
 	await readableCopy(p, 104, { repo: REPO, id: 104 });
-	const agent = JSON.stringify({ result: { agent: { pane_id: "coord:p1", agent_status: "idle" } } });
 	const prompts = join(p.parent, "prompts.log");
 	const tools = {
-		herdr: `#!/bin/sh\n[ "$1 $2 $3" = "agent get coord:p1" ] && echo '${agent}' && exit 0\n[ "$1 $2" = "agent prompt" ] && echo "$4" >> '${prompts}' && exit 0\nexit 1\n`,
+		herdr: `#!/bin/sh\n[ "$1 $2" = "agent prompt" ] && echo "$3 $4" >> '${prompts}' && exit 0\nexit 1\n`,
 		id: "#!/bin/sh\necho staff\n",
 		sudo: "#!/bin/sh\nexit 1\n",
 	};
 	for (const [name, text] of Object.entries(tools)) {
 		await writeFile(join(p.bin, name), text, { mode: 0o755 });
 	}
-	return {
-		LIMEN_HERDR: join(p.bin, "herdr"),
-		HERDR_ENV: "1",
-		LIMEN_COORDINATOR: "1",
-		HERDR_PANE_ID: "coord:p1",
-		LIMEN_GITHUB_STATE_DIR: state,
-	};
+	return { LIMEN_HERDR: join(p.bin, "herdr"), LIMEN_GITHUB_STATE_DIR: state };
 }
 
 // D-164: the coordinator's commands read a claim from its readable copy in the poller's state, never from the project.
@@ -827,6 +881,35 @@ test("limen github deliver: rings the registered coordinator with the claim from
 		[prompt.includes(`PR #7, comment 104 by alice, URL ${url}`), prompt.includes("PR title: Fix the widget")],
 		[true, true],
 		prompt,
+	);
+});
+
+// R-131 Decision 1: the registration names the pane as a location (T-03); an older binding's pane decides nothing.
+test("limen github deliver: prompts the Herdr pane the coordinator's registration names, not the one an older binding holds", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	await registerThisProcess(p.root, "coord:p2");
+	const old = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(old));
+	const run = limen(p, ["github", "deliver", p.root, "104", "0".repeat(48)], { env });
+	assert.deepEqual([run.status, (await promptsOf(p)).startsWith("coord:p2 GitHub doorbell request.")], [0, true]);
+});
+
+// A-033: the doorbell's coordinator is the project's live registered one; Herdr's view of a pane no longer decides.
+test("GITHUB_NO_COORDINATOR: github deliver while the project's registered coordinator is gone exits 1, names the start tool, prompts no pane and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const gone = { root: p.root, pid: 999_999_999, born: "1", startedAt: "2026-12-02T01:00:00.000Z", pane: "coord:p1" };
+	await writeFile(join(p.root, ".limen/coordinator.json"), `${JSON.stringify(gone)}\n`);
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "deliver", p.root, "104", "0".repeat(48)], { env });
+	const named = outputText(run).includes(`node /opt/limen/seat/coordinator.ts start ${p.root}`);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, named, await promptsOf(p), snapshot(p.root, [STATE])],
+		[1, "GITHUB_NO_COORDINATOR", true, "", before],
+		run.stderr,
 	);
 });
 
@@ -877,6 +960,52 @@ test("limen github resolve: records the no-job answer under one name, and a seco
 	assert.equal(JSON.parse(await readFile(outcome, "utf8")).answer, "Already fixed on main");
 });
 
+// R-131 Change 2: the answer names the registration that wrote it, which the poller compares with the live one.
+test("limen github resolve: the answer names the registered coordinator that recorded it by its pid and when it registered", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const run = limen(p, ["github", "resolve", p.root, "104", "0".repeat(48), "Already fixed on main"], { env });
+	const answer = JSON.parse(await readFile(join(p.root, ".limen/github/outcomes/104.json"), "utf8"));
+	assert.deepEqual(
+		[run.status, answer.coordinator],
+		[0, { pid: process.pid, startedAt: "2026-12-02T01:00:00.000Z" }],
+		run.stderr,
+	);
+});
+
+/** A process that runs for the test `t`, of no registered coordinator and no ancestor of a run: its pid. */
+async function otherProcess(t: TestContext): Promise<number> {
+	const other = spawn("sleep", ["60"], { stdio: "ignore" });
+	t.after(() => {
+		other.kill("SIGKILL");
+	});
+	await new Promise((resolve) => other.once("spawn", resolve));
+	return other.pid ?? 0;
+}
+
+// A-061: the pane and the marker that any process of the account can export decide nothing; the run does not descend
+// from the registered process, so it is not the coordinator.
+test("NOT_COORDINATOR: github resolve from a process outside the registered coordinator exits 1 though its environment names the pane, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = await coordinatorWithClaim(p);
+	const pid = await otherProcess(t);
+	const registration = JSON.parse(await readFile(join(p.root, ".limen/coordinator.json"), "utf8"));
+	const other = await platform.processInfo(pid);
+	const born = other.kind === "present" ? other.process.born : "";
+	await writeFile(join(p.root, ".limen/coordinator.json"), JSON.stringify({ ...registration, pid, born }));
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, ["github", "resolve", p.root, "104", "0".repeat(48), "Fixed"], {
+		env: { ...env, ...OLD_COORDINATOR },
+	});
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes(`pid ${pid}`), snapshot(p.root, [STATE])],
+		[1, "NOT_COORDINATOR", true, before],
+		run.stderr,
+	);
+});
+
 // Resolve makes its gate and writes its answer in one hold of the jobs lock, the lock under which a rerun of `github
 // review` or `github work` takes a stale gate over, so that rerun never reads a gate whose answer is not written yet.
 // Before R-099 resolve took no lock, and both writes went through while another process held it.
@@ -895,6 +1024,21 @@ test("LOCK_TIMEOUT: github resolve while another process holds the jobs lock exi
 const MODEL = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high"];
 
 const WORK = ["github", "work"] as const;
+
+// A job's processes descend from the coordinator while its spawn runs, so a job's scope refuses first (A-061).
+test("NOT_COORDINATOR: github work from a process in a job's scope exits 1, names that scope, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	const env = { ...(await coordinatorWithClaim(p)), LIMEN_CGROUP: fakeCgroup(jobScope("2026-12-02-runner-5e6f7a8b")) };
+	const before = snapshot(p.root, [STATE]);
+	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const named = outputText(run).includes(`scope ${jobScope("2026-12-02-runner-5e6f7a8b")} of a job`);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, named, snapshot(p.root, [STATE])],
+		[1, "NOT_COORDINATOR", true, before],
+		run.stderr,
+	);
+});
 
 // Before R-092 the handoff gate was made before spawn's checks and never taken away.
 test("BAD_ENGINE: github work with an engine spawn refuses exits 2 before the claim's handoff gate exists", async (t) => {

@@ -215,7 +215,8 @@ test("the start runs Pi from root's install through systemd-run in the project's
 	);
 });
 
-// D-179 (4), T-03: the coordinator's environment is an allow-list, and no setting or test knob reaches it.
+// D-179 (4), T-03: the coordinator's environment is an allow-list, and no setting or test knob reaches it; since R-131
+// Limen sets no LIMEN_ name in it, the shell's old marker LIMEN_COORDINATOR=0 included.
 test("the coordinator's environment holds the allow-list's names of the shell and Limen's values, and no other name, LIMEN_ name or test knob", async (t) => {
 	const f = await fixture(t);
 	const runner = recording();
@@ -240,7 +241,6 @@ test("the coordinator's environment holds the allow-list's names of the shell an
 		CLAUDE_BRIDGE_ISOLATED: "1",
 		JITI_FS_CACHE: "0",
 		NODE_DISABLE_COMPILE_CACHE: "1",
-		LIMEN_COORDINATOR: "1",
 	});
 });
 

@@ -13,7 +13,7 @@ import { checkedClaimJob, fetchPinnedReview, startCheckedClaim } from "../../src
 import { jobFolders, readRecord } from "../../src/job/record.ts";
 import { type CommandText, EXIT_CODES, failureOf } from "../../src/outcome.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, type Plant, plant, pullRequestOrigin, repository, writeRecord } from "../plant.ts";
+import { git, type Plant, plant, pullRequestOrigin, registerThisProcess, repository, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** A remote whose `main` is the base and whose `refs/pull/4/head` is one commit past it, and a clone of its base. */
@@ -73,8 +73,8 @@ const copyOf = (p: Plant) =>
 	join(stateOf(p), createHash("sha256").update(p.root).digest("hex"), "readable", "104.json");
 
 /**
- * A plant bound to `REPO` with the poller's readable copy of claim 104, whose coordinator, `coord:p1`, is this test
- * process: the environment of the Herdr pane, and stubs of `id` and `sudo` for an account outside the sudo group. With
+ * A plant bound to `REPO` with the poller's readable copy of claim 104, whose registered coordinator is this test
+ * process (R-131), and stubs of `id` and `sudo` for an account outside the sudo group. With
  * `pr`, claim 104 is the comment claim of that pull request, whose base and head a local remote serves in GitHub's
  * place (`pullRequestOrigin`).
  */
@@ -83,8 +83,9 @@ async function claimPlant(t: TestContext, pr?: number): Promise<Plant> {
 	t.after(() => p.cleanup());
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
-	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
+	await registerThisProcess(p.root, "coord:p1");
 	const origin = pr === undefined ? undefined : await pullRequestOrigin(p, pr);
 	const url = `https://github.com/${REPO}/pull/${pr}#issuecomment-104`;
 	const claim = origin
@@ -94,9 +95,8 @@ async function claimPlant(t: TestContext, pr?: number): Promise<Plant> {
 	await writeFile(copyOf(p), JSON.stringify(claim));
 	await writeFile(join(p.bin, "id"), "#!/bin/sh\necho staff\n", { mode: 0o755 });
 	await writeFile(join(p.bin, "sudo"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-	const coordinator = { HERDR_ENV: "1", LIMEN_COORDINATOR: "1", HERDR_PANE_ID: "coord:p1" };
 	const seat = { LIMEN_GITHUB_STATE_DIR: stateOf(p) };
-	withEnvironment(t, { ...p.env, ...(origin ? { PATH: origin.path } : {}), ...coordinator, ...seat });
+	withEnvironment(t, { ...p.env, ...(origin ? { PATH: origin.path } : {}), ...seat });
 	return p;
 }
 

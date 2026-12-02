@@ -42,7 +42,7 @@ import { jobAudience, requireJobModules } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { codeOf, hasCode } from "../system-error.ts";
-import { createJob } from "./creation.ts";
+import { createJob, spawnerLine } from "./creation.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
 import {
@@ -217,6 +217,8 @@ export type SpawnPlan = {
 	readonly role: string;
 	/** The job's context message, which apply saves as `context.md` when it creates the job. */
 	readonly context: string;
+	/** Who runs the spawn (`spawnerLine`), read here, so a registration that does not read refuses before any write. */
+	readonly spawner: string;
 	readonly jobsRoot: string;
 	readonly worktree: WorktreeChoice;
 	/** The commit the job's work starts from, which the ticket check read and a new worktree is made at. */
@@ -305,6 +307,7 @@ async function validateSpawn(
 	const jobsRoot = `${root}/.limen/jobs`;
 	// A project an older Limen recorded refuses here, before any write (T-38).
 	await view.jobs(jobsRoot);
+	const spawner = await spawnerLine(root);
 	const branchAt = request.branchAt;
 	const worktree = await chooseWorktree(view, {
 		root: repository,
@@ -348,6 +351,7 @@ async function validateSpawn(
 		task,
 		role,
 		context,
+		spawner,
 		jobsRoot,
 		worktree,
 		baseCommit,
@@ -643,6 +647,7 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 	const { member, candidate } = record;
 	await createJob(record.jobDir, {
 		task: record.taskBody,
+		spawner: plan.spawner,
 		context: plan.context,
 		label: plan.options.label,
 		branch: record.branch,
@@ -810,7 +815,7 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 }
 function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 	if (role === "coordinator" || role === "lead") {
-		return 'refusing spawn --role coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the interactive Herdr coordinator pane (LIMEN_COORDINATOR=1) with hook/group-peer.ts loaded, which loads only with the group module on in .agents/limen/limits.json ("modules": {"group": true}; switch it on, then reload that pane) — never limen spawn a substitute lead job';
+		return 'refusing spawn --role coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the coordinator of the project, which node /opt/limen/seat/coordinator.ts start <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only with the group module on in .agents/limen/limits.json ("modules": {"group": true}; switch it on, then reload that pane) — never limen spawn a substitute lead job';
 	}
 }
 

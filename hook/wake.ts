@@ -51,6 +51,7 @@ import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
 import { registerProject } from "../src/project/seat.ts";
+import { addCoordinatorSession } from "../src/runtime/coordinator-registration.ts";
 import { ownerState } from "../src/runtime/liveness.ts";
 import { callTimeout, sleepRefusal } from "../src/runtime/mistake-guard.ts";
 import {
@@ -90,6 +91,29 @@ const DONE_WORDS = {
 	next: "land it, or name the check that blocks landing",
 	toast: "done; next step: land it, or name the check that blocks landing",
 };
+
+/**
+ * A-033: `/new` changes the session, not the process, so the registered coordinator's registration collects each of
+ * its sessions, in the order they start, once the writes begun before it (`earlier`) settled, under its lock; a session
+ * that is not the coordinator's adds nothing. A failure is shown in the session's chat, and the shutdown awaits the
+ * write as it awaits the seat's registry.
+ */
+function sessionAdded(
+	earlier: Promise<void>,
+	root: string,
+	session: string,
+	ui: Pick<PiContext["ui"], "notify">,
+): Promise<void> {
+	return earlier
+		.then(() => addCoordinatorSession(root, session))
+		.then(
+			() => undefined,
+			(error: unknown) => {
+				const reason = error instanceof Error ? error.message : String(error);
+				ui.notify(`limen: this session is not in the coordinator's registration: ${reason}`, "warning");
+			},
+		);
+}
 
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: split pending: hook factory, handlers share its state
 export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "registerCommand">): void {
@@ -962,7 +986,8 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			// awaits that handler before it ends the session (E-22), so no write in the seat folder outlives the hook
 			// (A-092, D-136).
 			const registration = registerProject(root).catch(() => {});
-			registrations = registrations.then(() => registration);
+			const added = sessionAdded(registrations, root, id, context.ui);
+			registrations = registrations.then(() => registration).then(() => added);
 			active = true;
 			sessionGeneration += 1;
 			session = context;

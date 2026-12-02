@@ -47,7 +47,7 @@ import {
 	readForeignWork,
 	writeForeignWork,
 } from "./foreign-work.ts";
-import { jobOfScope } from "./launcher.ts";
+import { ownJobScope } from "./launcher.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
 import { confirmDeadJobs, endLeftoverScopes, type JobFailure } from "./reap.ts";
 import { resumeAfterQuota } from "./resuming.ts";
@@ -137,7 +137,7 @@ function modeOf(flags: SweepFlags): Mode {
  * an agent's lasting timer (T-42), so either refuses first.
  */
 function refuseInJob(mode: "run" | "install"): void {
-	const scope = (platform.ownCgroup() ?? "").split("/").find((part) => jobOfScope(part) !== undefined);
+	const scope = ownJobScope();
 	if (scope === undefined) {
 		return;
 	}

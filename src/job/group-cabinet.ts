@@ -5,6 +5,7 @@ import { groupAdvanceEnvironment, transport } from "../config.ts";
 import { withLock } from "../lock.ts";
 import { stateChanged } from "../operation.ts";
 import { type LimenError, refused, usageError } from "../outcome.ts";
+import { ancestorPids } from "../platform/ancestry.ts";
 import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { startLimen } from "../runtime/launcher.ts";
@@ -179,7 +180,7 @@ export async function groupIdentity(cwd: string, explicitId?: string): Promise<G
 	return { run, recipient: `lead-${run.lead}` };
 }
 // A lead whose commands get no `PI_SESSION_ID` has no session to declare, so a registered lead is also recognized as a
-// live ancestor process.
+// live ancestor process, by the walk the registered coordinator is recognized by too (src/platform/ancestry.ts).
 export async function leadSession(root: string): Promise<string | undefined> {
 	const declared = process.env.PI_SESSION_ID?.trim();
 	if (declared) {
@@ -192,17 +193,14 @@ export async function leadSession(root: string): Promise<string | undefined> {
 			listeners.set(pid, session);
 		}
 	}
-	let pid = process.ppid;
-	for (let hop = 0; listeners.size && hop < 32 && pid > 1; hop++) {
+	if (!listeners.size) {
+		return;
+	}
+	for await (const pid of ancestorPids()) {
 		const session = listeners.get(pid);
 		if (session) {
 			return session;
 		}
-		const parent = await platform.processInfo(pid);
-		if (parent.kind !== "present") {
-			return;
-		}
-		pid = parent.process.ppid;
 	}
 }
 /** How long a lead registration stays live after the group-peer hook last finished a delivery sweep. The hook sweeps every second. */

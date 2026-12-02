@@ -1,7 +1,7 @@
 // `limen spawn`: the job it starts, each refusal with the snapshot unchanged, the context message it saves, and
 // what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job only with its
 // module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a job's bash
-// sleep is not refused (T-34).
+// sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -10,8 +10,10 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
+import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { type BridgeView, SUMMARY_PREFIX } from "../../src/runtime/bridge-view.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	engineViews,
@@ -605,5 +607,35 @@ test("after compact manual the job's next model call holds its context message a
 	assert.deepEqual(
 		{ summary: after?.messages[0]?.text[0]?.startsWith(SUMMARY_PREFIX), held: held(after, context) },
 		{ summary: true, held: 1 },
+	);
+});
+
+/**
+ * Writes a damaged registration of the project's coordinator, one whose `startedAt` is no ISO time, which every read of
+ * the registration refuses with BAD_DATA naming the file and the field.
+ */
+async function damagedRegistration(p: Plant): Promise<void> {
+	await writeFile(
+		registrationFile(p.root),
+		`${JSON.stringify({ root: p.root, pid: process.pid, startedAt: "yesterday" })}\n`,
+	);
+}
+
+// R-131 review round 1, finding 4 (T-38): the spawner line asks the registration; asked in the apply, a damaged one
+// failed the spawn only after it waited for the jobs lock, and wrote there. Held here, that lock tells the two apart.
+test("BAD_DATA: a spawn whose project holds a damaged coordinator registration exits 4 in its checks, before the jobs lock, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await damagedRegistration(p);
+	const env = { LIMEN_LOCK_WAIT_MS: "100" };
+	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
+		const before = snapshot(p.root);
+		const run = limen(p, ["spawn", ...routed([]), "work"], { env });
+		return { before, run, after: snapshot(p.root) };
+	});
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes(registrationFile(p.root)), after],
+		[4, "BAD_DATA", true, before],
+		run.stderr,
 	);
 });

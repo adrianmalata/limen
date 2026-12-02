@@ -134,9 +134,17 @@ const MEMBER_SLOT = ["GROUP_ALLOWANCE", "GROUP_CLOSED", "GROUP_NO_TIME", "GROUP_
 const EXTENSIONS = ["BAD_EXTENSION", "EXTENSION_GONE", "RECORD_EXTENSIONS"];
 /** `assertUnprivileged`, `readBinding` and `originRepository` of the GitHub module (src/integrations/). */
 const GITHUB_SEAT = ["GITHUB_BINDING", "GITHUB_ORIGIN", "GITHUB_PRIVILEGED"];
+/**
+ * `registeredCoordinator` (src/runtime/coordinator-registration.ts): the caller is no registered coordinator of the
+ * project, which every coordinator-only command refuses (gate 2 §2, R-131).
+ */
+const COORDINATOR_ONLY = ["NOT_COORDINATOR"];
+/** `doorbellCoordinator` (src/integrations/github-claims.ts): no live registered coordinator in a Herdr pane. */
+const DOORBELL = ["GITHUB_NO_COORDINATOR"];
 /** The checks of a claim's job before its handoff (`validateClaimJob`, src/integrations/github-claims.ts). */
 const GITHUB_CLAIM = [
 	...GITHUB_SEAT,
+	...COORDINATOR_ONLY,
 	"BAD_CLAIM",
 	"BAD_ROOT",
 	"GITHUB_CLAIM_MISMATCH",
@@ -145,7 +153,6 @@ const GITHUB_CLAIM = [
 	"GITHUB_DISCONNECTED",
 	"GITHUB_HANDOFF_GATE",
 	"GITHUB_NO_CLAIM",
-	"GITHUB_NOT_COORDINATOR",
 	"NOT_A_PROJECT",
 ];
 /** `readDataset` and `mapFolder` of the map (src/picture/): a map path that is missing or no folder. */
@@ -746,11 +753,11 @@ const GITHUB: readonly Entry[] = [
 		object: "github",
 		kind: "change",
 		visibility: "public",
-		summary: "bind this project's GitHub origin to this Herdr coordinator",
+		summary: "bind this project's GitHub origin to its registered coordinator",
 		schema: [],
 		ids: [],
 		// Root's pin of the project's repository in the poller's state decides what the poller polls (D-170).
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_PIN_MISMATCH", "NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, COORDINATOR_ONLY, MODULE_SWITCH, ["GITHUB_PIN_MISMATCH", "NOT_A_PROJECT"]),
 		example: "limen github connect",
 		handler: githubConnectCommand,
 	},
@@ -797,10 +804,10 @@ const GITHUB: readonly Entry[] = [
 		kind: "read",
 		visibility: "internal",
 		caller: "the GitHub poller",
-		summary: "check that the registered Herdr coordinator is live and interactive",
+		summary: "check that the project's registered coordinator is live in a Herdr pane",
 		schema: [{ ...ROOT, optional: true, about: "the registered repository root; default this repository" }],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, ["NOT_A_PROJECT"]),
 		example: "limen github ensure",
 		handler: githubEnsureCommand,
 	},
@@ -830,7 +837,7 @@ const GITHUB: readonly Entry[] = [
 		summary: "hand one claim to the live coordinator of its project",
 		schema: [ROOT, CLAIM, NONCE],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_CONFLICT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, DOORBELL, MODULE_SWITCH, ["GITHUB_CONFLICT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
 		example: "limen github deliver /srv/project 2468 0123456789abcdef0123456789abcdef",
 		handler: githubDeliverCommand,
 	},
@@ -886,7 +893,11 @@ const GITHUB: readonly Entry[] = [
 		summary: "answer one claim without a job; the poller posts the answer",
 		schema: [ROOT, CLAIM, NONCE, { positional: "answer", type: "text", about: "the answer to post" }],
 		ids: [],
-		refuses: refusals(GITHUB_SEAT, MODULE_SWITCH, ["GITHUB_CONFLICT", "GITHUB_NO_CLAIM", "NOT_A_PROJECT"]),
+		refuses: refusals(GITHUB_SEAT, COORDINATOR_ONLY, MODULE_SWITCH, [
+			"GITHUB_CONFLICT",
+			"GITHUB_NO_CLAIM",
+			"NOT_A_PROJECT",
+		]),
 		example: 'limen github resolve /srv/project 2468 0123456789abcdef0123456789abcdef "Already fixed on main"',
 		handler: githubResolveCommand,
 	},

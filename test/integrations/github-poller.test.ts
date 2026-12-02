@@ -1,6 +1,7 @@
 // The poller's reconcile of one claim (src/integrations/github-poller.ts), with GitHub answered in the test's process:
 // the replies for a claim whose job retire moved to the job archive, before or during the reconcile; the mode of the
-// claim's readable copy under a strict umask; and a pass whose settings file is missing.
+// claim's readable copy under a strict umask; a pass whose settings file is missing; and the no-job answer it takes
+// only from the project's live registered coordinator.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -9,8 +10,9 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { pollGithub, reconcileGithubClaim } from "../../src/integrations/github-poller.ts";
 import type { CommandText } from "../../src/outcome.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { withEnvironment } from "../environment.ts";
-import { writeRecord } from "../plant.ts";
+import { own, writeRecord } from "../plant.ts";
 
 const REPO = "acme/widget";
 /** The App of root's settings file whose comments are the poller's own replies. */
@@ -151,4 +153,47 @@ test("GITHUB_SETTINGS: a poll whose settings file is missing fails with exit cla
 		return true;
 	});
 	assert.deepEqual(asked, []);
+});
+
+const NONCE = "c".repeat(48);
+/** When the project's coordinator registered, as the registration of `answered` holds it. */
+const REGISTERED_AT = "2026-12-02T01:00:00.000Z";
+
+/**
+ * A project bound to `REPO`, whose registered coordinator is this process, with the poller's private claim 104, whose
+ * prompt the coordinator accepted, and the no-job answer `github resolve` recorded for it, naming `coordinator` as its
+ * writer; GitHub as in `archivedClaimJob`, its writes in `posts`.
+ */
+async function answeredClaim(t: TestContext, coordinator: unknown) {
+	const claim = await archivedClaimJob(t, { receipt: "prompt accepted", outcomeNonce: NONCE });
+	const { root } = claim;
+	await rm(join(root, FOLDER), { recursive: true });
+	await mkdir(join(root, ".limen/github/outcomes"), { recursive: true });
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	await writeFile(join(root, ".limen/github/binding.json"), JSON.stringify(binding));
+	const { born, bootId } = await own();
+	const registration = { root, pid: process.pid, born, ...(bootId ? { bootId } : {}), startedAt: REGISTERED_AT };
+	await writeFile(registrationFile(root), JSON.stringify(registration));
+	const answer = { repo: REPO, id: 104, coordinator, nonce: NONCE, answer: "Already fixed on main." };
+	await writeFile(join(root, ".limen/github/outcomes/104.json"), JSON.stringify(answer));
+	return claim;
+}
+
+// R-131 Change 2: the binding holds no pane any more, so the poller takes an answer only from the coordinator whose
+// registration is the project's live one, named by its process and when it registered.
+test("the poller replies with a no-job answer that names the project's live registration", async (t) => {
+	const { pass, posts } = await answeredClaim(t, { pid: process.pid, startedAt: REGISTERED_AT });
+	await reconcileGithubClaim(pass, 104);
+	assert.deepEqual(
+		posts.map((post) => post.body.includes("Already fixed on main.")),
+		[true],
+	);
+});
+
+test("the poller takes no no-job answer that a registration other than the live one recorded, nor one that names a pane", async (t) => {
+	for (const coordinator of [{ pid: process.pid, startedAt: "2026-12-01T01:00:00.000Z" }, "coord:p1"]) {
+		const { pass, posts } = await answeredClaim(t, coordinator);
+		await reconcileGithubClaim(pass, 104);
+		assert.deepEqual(posts, [], JSON.stringify(coordinator));
+	}
 });

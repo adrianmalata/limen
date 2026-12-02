@@ -336,7 +336,8 @@ zrobiony (polski status line jako hook koordynatora czytający `usage.json`, bez
 kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do Adriana.
 `limen-rebuild-64` po nocy: R-130 zrobiony w dzień (stub projektu wycięty, kopie w projektach to pozostałości,
 `LIMEN_PACKAGE` usunięty; recenzja PASS w rundzie 1); D-192: pierwszy commit R-130 wypchnięty tylko z usunięciami,
-więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `Tools:`). -->
+więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `Tools:`). R-131 zrobiony w dzień
+(funkcja „wywołujący jest zarejestrowanym koordynatorem”, `LIMEN_COORDINATOR` usunięty; dwie rundy recenzji). -->
 
 
 
@@ -2864,7 +2865,7 @@ Columns:
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | done |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | done |
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | done |
-| R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | ready (D-179) |
+| R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | done |
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | ready (D-185) |
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | ready (D-185) |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | ready (D-179) |
@@ -3353,6 +3354,24 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `src/project/summary.ts`), and T-25's name scan covers two files only; a rename.
 - R-085 (D-107; R-101 `outcome.md` → Open point 5): the `limen seat sweep` help summary is the implementer's wording
   and omits the daily close of leftover tabs.
+- R-085 (R-131 `review.md` → Round 1, note 6): T-18 retires "doorbell" for "the GitHub module", yet R-131 adds
+  `doorbellCoordinator`, `type Doorbell`, the registry's `DOORBELL` and "where the doorbell prompts" in the
+  `GITHUB_NO_COORDINATOR` message, connect's line and the doctor's repair line, beside the word's many older uses; the
+  final help renames them all at once. R-131's `github connect` summary ("bind this project's GitHub origin to its
+  registered coordinator") is slightly off, since the binding records the account and the registration the coordinator.
+- R-133 (R-131 `outcome.md` → Open point 1): the second line of `templates/modules/github/manual.md` says "Use the registered project
+  root explicitly even when this tab is in another repository", written for one warm pane serving several projects;
+  since R-131 each project's own registered coordinator acts for it, so the clause goes when R-133 rewrites the
+  prompts from the published copy.
+- R-132 (R-131 `review.md` → Round 2, notes 1 and 2, D-092): a failed add of the Pi session id to the registration
+  (`addCoordinatorSession`, called by the wake hook at `session_start`) shows only as a `ui.notify` warning in the
+  coordinator's chat; R-132, which routes wakes by the registration's sessions, makes that failure reach what `limen
+  status` reads (T-01's best-effort shape). The start tool's command text `node /opt/limen/seat/coordinator.ts start`
+  is written out in six places (the registration module, `github-claims.ts`, `github-doctor.ts`, `group-control.ts`
+  three times, `spawning.ts`); R-132 exports one constant for it (T-25 (2)).
+- R-082 (R-131 `review.md` → Round 2, note 3, D-092): the GitHub poller reads the no-job answer file through an
+  unvalidated `JSON.parse(text) as {…}`, now holding `coordinator: {pid, startedAt}`; its shape moves to a boundary
+  validator with the other casts (T-27 (2)).
 - R-054 (D-107; R-103 `outcome.md` → Open points 4–6): `closeStep`'s comment calls the closing-commit rule "the
   migration's rule"; G1's filter runs once per earlier land in HEAD's history (test the job's id first); a land run
   again on a record whose merged commit Git no longer holds ends exit 4 each time (a merged commit Git does not hold
@@ -3804,7 +3823,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   the same project refuses and names the PID (item 4; R-050). The coordinator keeps working when Pi cannot save to its
   root-owned agent folder (D-179 (2)); note what Herdr shows for the coordinator pane without Herdr's own extension
   (D-179 (5)); `limen init --drop-leftovers` in each project removes the old stub (R-130); `limen github resolve` works
-  in the registered coordinator and refuses outside it (R-131). The coordinator follows a rule of the project's
+  in the registered coordinator and refuses outside it (R-131); the GitHub poller's account reads the project's
+  `.limen/coordinator.json` (`sudo -u <the poller's account> cat <project root>/.limen/coordinator.json`), since its
+  mode comes from the coordinator's umask (R-131 `review.md` → Round 1, note 2). The coordinator follows a rule of the project's
   `CLAUDE.md`, and a test hook written into the checkout's `.claude/settings.json` does not run (A-096, D-181 (4)).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
   extra Limen checkout in the agents' home (item 6; R-049, R-125, R-052: `coordinator-handoff.ts` among them). For
@@ -9388,3 +9409,16 @@ Adrian read the night's report ("okej, pracuj dalej").
   commit `c526552` names R-130 as the one ticket with two commits `R-130:`; this commit, the second `R-130:`, carries
   the rest of the ticket and its `changes.md` entry. From now on: `git add` of the listed paths, then `git diff
   --cached --stat`, then `git commit`, chained with `&&`.
+- R-131 `active` at `b393e36` (protocol step 2): the function moved into R-050's registration module
+  `src/runtime/coordinator-registration.ts`, its table into that module's test, since a new
+  `test/integrations/coordinator-registration.test.ts` would repeat a basename (D-189's rule); AC-1 and AC-8 follow
+  (AC-8 leaves out `docs/seat/coordinator-handoff.ts`, which R-052 removes); Decisions 3–6, settled by the session
+  under D-183 and D-186.
+- R-131 `done` by day (this commit): implementer `DONE`; `compare --git` exit 0 after each of two runs; gate 2195/2195
+  (452.6 s), `fails-before` exit 0 (83 tests in 13 files); review round 1 `PASS` with eight notes → F1–F4 (Decision 7:
+  one job-scope check `ownJobScope`, the spawner line before any write, a split test, the session id checked), four
+  no change or to other tickets (step 5.4 reads the registration as the poller's account; R-085 for "doorbell");
+  gate 2200/2200 (621.3 s: past the 600 s tool limit, so the gate stays a background task, D-176), `fails-before` exit
+  0 (87 tests in 16 files); round 2 `PASS` with four notes (to R-132's and R-082's notes, one no change).
+- Next by day: R-132, R-133, R-135 by protocol step 1; then R-053 (now: R-131 `done`), R-051, R-052, R-058, R-134,
+  R-122 and R-137 as their dependencies end.

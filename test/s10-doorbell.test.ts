@@ -1,5 +1,6 @@
 // S10 · GitHub doorbell. The real poller (`limen github poll`) on one plant, with the GitHub API answered by the fetch
 // sink and fake `sudo`, `id` and `herdr` on PATH. Who may start work, what the App posts, and what a restart posts again.
+// The project's registered coordinator is this test's process, in the Herdr pane its registration names (R-131).
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { chmod, link, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	registerThisProcess,
 	requests,
 	respond,
 	startedJob,
@@ -45,8 +47,8 @@ const issue = (number: number, login: string, fields: object) => ({
 	...fields,
 });
 
-// A fake Herdr: the coordinator is an idle agent, and a job's log tab gets a role space and a tab. Prompt targets log to
-// prompts.log.
+// A fake Herdr: a job's log tab gets a role space and a tab, and each prompt's pane is logged to prompts.log. It
+// answers no `agent get`, which no longer decides whether the coordinator lives (R-131).
 const herdr = (parent: string) => `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require("node:fs");
 const args = process.argv.slice(2);
@@ -57,8 +59,7 @@ const flag = (name) => args[args.indexOf(name) + 1];
 const ok = (result) => { writeFileSync(file, JSON.stringify(state)); console.log(JSON.stringify({ result })); };
 const fail = (code) => { writeFileSync(file, JSON.stringify(state)); console.log(JSON.stringify({ error: { code, message: code } })); process.exit(1); };
 const verb = args[0] + " " + args[1];
-if (verb === "agent get" && args[2] === "coord:p1") ok({ agent: { pane_id: "coord:p1", agent_status: "idle" } });
-else if (verb === "workspace list") ok({ workspaces: state.label ? [{ label: state.label, workspace_id: "w1" }] : [] });
+if (verb === "workspace list") ok({ workspaces: state.label ? [{ label: state.label, workspace_id: "w1" }] : [] });
 else if (verb === "workspace create") { state.label = flag("--label"); ok({ workspace: { workspace_id: "w1" } }); }
 else if (verb === "tab create") { state.n += 1; state.tabs["w1:t" + state.n] = 1; ok({ tab: { tab_id: "w1:t" + state.n }, root_pane: { pane_id: "w1:p" + state.n } }); }
 else if (verb === "tab get") state.tabs[args[2]] ? ok({ tab: { tab_id: args[2], focused: true } }) : fail("tab_not_found");
@@ -109,16 +110,17 @@ function github(receipts: unknown[] = []) {
 }
 
 /**
- * The seat around the plant `p` as the setup leaves it, its project bound to `REPO`: the poller's state with its root
- * at 0710 and root's pin of the project (D-170), the App's key, the registry, root's settings file of the poller
- * (T-03), and fake `herdr`, `id` and `sudo`; the state, the project's folder in it, the key and the poller's
- * environment of test knobs.
+ * The seat around the plant `p` as the setup leaves it, its project bound to `REPO` and its coordinator, this process,
+ * registered in the Herdr pane `coord:p1`: the poller's state with its root at 0710 and root's pin of the project
+ * (D-170), the App's key, the registry, root's settings file of the poller (T-03), and fake `herdr`, `id` and `sudo`;
+ * the state, the project's folder in it, the key and the poller's environment of test knobs.
  */
 async function doorbellSeat(p: Plant) {
 	git(p.root, "remote", "add", "origin", `https://github.com/${REPO}.git`);
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
-	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-09-24T00:00:00Z" };
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-09-24T00:00:00Z" };
 	await writeFile(join(p.root, ".limen/github/binding.json"), JSON.stringify(binding));
+	await registerThisProcess(p.root, "coord:p1");
 	const state = join(p.parent, "poller");
 	await mkdir(state);
 	await chmod(state, 0o710);
@@ -231,9 +233,10 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	assert.deepEqual(posts(), [], "a prompt accepted is not yet a reply");
 
 	// The coordinator starts a task for the PR request: a detached job with a log tab, run by the fake engine to done.
-	const coordinator = { ...env, HERDR_ENV: "1", LIMEN_COORDINATOR: "1", HERDR_PANE_ID: "coord:p1" };
+	// Its pane's names place the job's log tab in Herdr; the registration alone makes it the coordinator.
+	const pane = { ...env, HERDR_ENV: "1", HERDR_PANE_ID: "coord:p1" };
 	const model = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high"];
-	const work = limen(p, ["github", "work", p.root, "104", ...model, "--task", "Fix it"], { env: coordinator });
+	const work = limen(p, ["github", "work", p.root, "104", ...model, "--task", "Fix it"], { env: pane });
 	assert.equal(work.status, 0, work.stderr);
 	const id = startedJob(work);
 	assert.equal(outputText(work).trimEnd().split("\n").at(-1), "End your turn; Limen wakes you when the job ends.");

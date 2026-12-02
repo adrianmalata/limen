@@ -4,8 +4,9 @@
 // sweep releases it (A-016 (2)), one advisory wake per source and session (the D-092 note), a wake settled only by
 // the run it entered (A-089), one wake that starts a run per idle sweep, the others its follow-ups (A-090), the
 // count of a wake that entered no run, a stop that ends once the hook's registration of its project is
-// written (A-092), the coordinator's bash sleep of 30 s or more that its tool_call handler blocks (T-34), and the
-// timeout of at most 120 s it gives every other bash call but one limen command (D-153).
+// written (A-092), each session of the registered coordinator added to its registration (A-033), the coordinator's
+// bash sleep of 30 s or more that its tool_call handler blocks (T-34), and the timeout of at most 120 s it gives every
+// other bash call but one limen command (D-153).
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,6 +20,7 @@ import { emptyRecord, type JobRecord, readRecordSync, serialized } from "../../s
 import { CLAIM_STALE_MS } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
@@ -312,6 +314,46 @@ test("A-092: once the hook's shutdown has settled, the seat folder holds only th
 	const names = existsSync(seat) ? readdirSync(seat) : [];
 	const projects = names.includes("projects") ? readFileSync(join(seat, "projects"), "utf8") : "";
 	assert.deepEqual({ names, projects }, { names: ["projects"], projects: `${root}\n` });
+});
+
+/**
+ * Writes the registration of the coordinator of the project at `root`, whose process is `pid`, as the start tool
+ * names it, with this process's boot; the process runs in a login session of the account, no job's scope.
+ */
+async function registerCoordinatorOf(t: TestContext, root: string, pid: number): Promise<void> {
+	withEnvironment(t, { LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope` });
+	const found = await platform.processInfo(pid);
+	assert.equal(found.kind, "present");
+	const born = found.kind === "present" ? found.process.born : "";
+	const bootId = platform.bootId();
+	const registration = { root, pid, born, ...(bootId ? { bootId } : {}), startedAt: "2026-12-02T01:00:00.000Z" };
+	await mkdir(join(root, ".limen"), { recursive: true });
+	await writeFile(registrationFile(root), `${JSON.stringify(registration)}\n`);
+}
+
+// A-033: `/new` changes the session, not the process, so the registration of the coordinator's process collects each
+// session the hook starts in it, which R-132's wakes read.
+test("A-033: the hook of the registered coordinator adds each session it starts, a /new one too, to the registration", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-sessions-");
+	await registerCoordinatorOf(t, root, process.pid);
+	const coordinator = startCoordinator("wake-first-session");
+	coordinator.newSession("wake-second-session");
+	await coordinator.shutdown();
+	const registration = JSON.parse(readFileSync(registrationFile(root), "utf8"));
+	assert.deepEqual(registration.sessions, ["wake-first-session", "wake-second-session"]);
+});
+
+test("the hook of a session that does not descend from the registered coordinator leaves the registration as it is", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-other-");
+	const other = spawn("sleep", ["60"], { stdio: "ignore" });
+	t.after(() => {
+		other.kill("SIGKILL");
+	});
+	await new Promise((resolve) => other.once("spawn", resolve));
+	await registerCoordinatorOf(t, root, other.pid ?? 0);
+	const before = readFileSync(registrationFile(root), "utf8");
+	await startCoordinator("wake-other-session").shutdown();
+	assert.equal(readFileSync(registrationFile(root), "utf8"), before);
 });
 
 // T-01: a damaged record is reported, once per session; the sweep goes on to the other jobs.

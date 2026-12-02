@@ -2,7 +2,9 @@
 // process that refused writes it into its project's `.limen/refusals/<pid>-<born>.json`, `limen status` shows each
 // such file, and the seat sweep removes the file of a process that is gone. The file is named by the process, since the
 // context that would name the session may be the refused value; it needs no registration of the session, which went
-// with the seat rules, its one reader (R-102, D-097 (6) (b)).
+// with the seat rules, its one reader (R-102, D-097 (6) (b)). The writer and both readers take `.limen/refusals` only
+// as a folder and a refusal file only as no link, so no refusal is written or read outside the project (R-102 open
+// point 7, R-131).
 import { type Dirent, existsSync } from "node:fs";
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
@@ -40,7 +42,9 @@ export function coordinatorProject(cwd: string): string | undefined {
  * Writes `refusal`, a Limen hook's refusal of a Pi value in this coordinator's session, atomically as the newest one of
  * this process in the project of `cwd` (T-32 (4)): its pid and its start time name the file, so a later process that
  * reuses the pid writes a file of its own (A-058). A process whose start time cannot be read writes none, and Pi's
- * message in its chat is the one trace; so does one outside a project.
+ * message in its chat is the one trace; so does one outside a project. A `.limen/refusals` that is a link or no folder,
+ * and a link or anything but a regular file at this process's name in it, refuse with BAD_DATA, as the readers refuse
+ * them, and nothing is written: Pi's message, which then names why, is the trace.
  */
 export async function writeCoordinatorRefusal(cwd: string, refusal: Refusal): Promise<void> {
 	const root = coordinatorProject(cwd);
@@ -51,11 +55,44 @@ export async function writeCoordinatorRefusal(cwd: string, refusal: Refusal): Pr
 	if (own.kind !== "present") {
 		return;
 	}
-	await mkdir(refusalsFolder(root), { recursive: true });
-	await atomicWrite(
-		join(refusalsFolder(root), `${process.pid}-${own.process.born}.json`),
-		`${JSON.stringify(refusal)}\n`,
-	);
+	const folder = refusalsFolder(root);
+	if ((await entryKind(folder)) === undefined) {
+		await mkdir(folder, { recursive: true });
+	}
+	refuseOtherThan(folder, await entryKind(folder), "a folder", "directory");
+	const file = join(folder, `${process.pid}-${own.process.born}.json`);
+	const kind = await entryKind(file);
+	if (kind !== undefined) {
+		refuseOtherThan(file, kind, "a regular file", "file");
+	}
+	await atomicWrite(file, `${JSON.stringify(refusal)}\n`);
+}
+
+/** What stands at `path`, a link itself rather than its target; undefined when nothing does. */
+type EntryKind = "directory" | "file" | "link" | "other";
+
+/** The kind of the entry at `path`, which a link does not hide; undefined when there is none. */
+async function entryKind(path: string): Promise<EntryKind | undefined> {
+	try {
+		const info = await lstat(path);
+		if (info.isSymbolicLink()) {
+			return "link";
+		}
+		return info.isDirectory() ? "directory" : info.isFile() ? "file" : "other";
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+
+/** BAD_DATA, naming `path` and what stands there, unless the kind `found` is `wanted`, which `expected` says. */
+function refuseOtherThan(path: string, found: EntryKind | undefined, expected: string, wanted: EntryKind): void {
+	if (found !== wanted) {
+		const got = found === "link" ? "a symbolic link" : found === undefined ? "nothing" : "another kind of file";
+		throw refusedValue(path, { field: "", expected, got });
+	}
 }
 
 /**

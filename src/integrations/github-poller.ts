@@ -10,6 +10,7 @@ import { lockPath, withLock } from "../lock.ts";
 import { runOperation } from "../operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError } from "../outcome.ts";
 import { moduleOn } from "../project/modules.ts";
+import { liveRegistration } from "../runtime/coordinator-registration.ts";
 import { runLimen } from "../runtime/launcher.ts";
 import { hasCode } from "../system-error.ts";
 import {
@@ -427,15 +428,19 @@ async function reconcileWithoutJob(pass: Pass, claim: GithubClaim): Promise<void
 	}
 }
 
+/** The pid and registration time by which `github resolve` names the coordinator that recorded a no-job answer. */
+type Answerer = { readonly pid?: unknown; readonly startedAt?: unknown };
+
 /**
  * Takes the no-job answer that `github resolve` recorded for the claim when its nonce is the claim's and it names the
- * claim, root's pin and the registered coordinator, and replies with it; returns whether it did.
+ * claim, root's pin and the project's live registered coordinator, by its pid and when it registered (R-131), and
+ * replies with it; returns whether it did. An answer of an older Limen names a Herdr pane, which decides nothing.
  */
 async function takeAnswer(pass: Pass, claim: GithubClaim): Promise<boolean> {
 	const binding = await readBinding(pass.root);
 	const outcome = await readJobFile(join(githubDir(pass.root), "outcomes", `${claim.id}.json`))
 		.then(
-			(text) => JSON.parse(text) as { repo: string; id: number; coordinator: string; nonce: string; answer: string },
+			(text) => JSON.parse(text) as { repo: string; id: number; coordinator: Answerer; nonce: string; answer: string },
 		)
 		.catch(() => undefined);
 	if (!binding || !claim.outcomeNonce || outcome?.nonce !== claim.outcomeNonce) {
@@ -446,7 +451,12 @@ async function takeAnswer(pass: Pass, claim: GithubClaim): Promise<boolean> {
 		sameRepo(outcome.repo, claim.repo) &&
 		sameRepo(binding.repo, claim.repo) &&
 		sameRepo(pass.pin, claim.repo);
-	const requestMatches = repositoriesMatch && outcome.id === claim.id && outcome.coordinator === binding.coordinator;
+	const registration = await liveRegistration(pass.root);
+	const byCoordinator =
+		registration !== undefined &&
+		outcome.coordinator?.pid === registration.pid &&
+		outcome.coordinator?.startedAt === registration.startedAt;
+	const requestMatches = repositoriesMatch && outcome.id === claim.id && byCoordinator;
 	const usable =
 		requestMatches &&
 		typeof outcome.answer === "string" &&

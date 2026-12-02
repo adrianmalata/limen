@@ -8,11 +8,11 @@ import { testKnob } from "../config.ts";
 import { type LockHolder, readHolder } from "../lock.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
+import { liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
 import { hasCode } from "../system-error.ts";
 import {
 	bindingPath,
 	githubDir,
-	liveCoordinator,
 	originRepository,
 	pinPath,
 	pollLock,
@@ -32,7 +32,6 @@ import {
 	settingsFile,
 	settingsOwner,
 } from "./github-settings.ts";
-import { herdrBinary } from "./herdr.ts";
 
 type Seat = {
 	release: string;
@@ -595,8 +594,9 @@ async function checkProjectAccess(
 	);
 	return true;
 }
-/** The project's binding names this worker and its origin, and its coordinator is a live Herdr agent. */
-async function checkProjectCoordinator({ report, worker }: Doctor, project: string, label: string): Promise<void> {
+/** The project's binding names this worker and its origin, and its registered coordinator is live in a Herdr pane. */
+async function checkProjectCoordinator(doctor: Doctor, project: string, label: string): Promise<void> {
+	const { report, worker } = doctor;
 	const binding = await readBinding(project);
 	let origin: string | undefined;
 	try {
@@ -605,27 +605,37 @@ async function checkProjectCoordinator({ report, worker }: Doctor, project: stri
 		/* an absent/invalid origin is reported below */
 	}
 	report(
-		!!binding?.coordinator &&
-			!!binding.user &&
-			!!origin &&
-			binding.repo.toLowerCase() === origin.toLowerCase() &&
-			binding.user === worker,
+		!!binding?.user && !!origin && binding.repo.toLowerCase() === origin.toLowerCase() && binding.user === worker,
 		`${label} coordinator binding`,
-		"from its persistent Herdr coordinator run limen github connect (or disconnect before changing origin)",
+		"from the project's registered coordinator run limen github connect (or disconnect before changing origin)",
 	);
-	const herdr = herdrBinary();
-	const agent = binding?.coordinator && herdr && command(herdr, ["agent", "get", binding.coordinator]);
-	let live = false;
+	await checkRegisteredCoordinator(doctor, project, label);
+}
+
+/**
+ * The project's registered coordinator is live and runs in a Herdr pane, which its registration names and where the
+ * doorbell prompts (R-131): the registration decides, no longer Herdr's agent status of a pane the binding held. A
+ * registration that does not read is a repair that names its typed error.
+ */
+export async function checkRegisteredCoordinator(
+	{ report }: Pick<Doctor, "report">,
+	project: string,
+	label: string,
+): Promise<void> {
+	let registration: Registration | undefined;
+	let damaged: string | undefined;
 	try {
-		type Row = { agent_status?: string; interactive_ready?: boolean; pane_id?: string };
-		const response = JSON.parse(agent ?? "null") as { result?: { agent?: Row }; agent?: Row } & Row;
-		live = liveCoordinator(response.result?.agent ?? response.agent ?? response, binding?.coordinator ?? "");
-	} catch {
-		/* unavailable Herdr is a repair, not a reason to dump its response */
+		registration = await liveRegistration(project);
+	} catch (error) {
+		if (!(error instanceof LimenError)) {
+			throw error;
+		}
+		damaged = `${error.message}; move it aside, then start the coordinator again`;
 	}
 	report(
-		live,
-		`${label} live registered Herdr agent`,
-		"attach/start its persistent Herdr coordinator and reconnect if its pane identity changed; done is warm idle unless Herdr reports interactive_ready false",
+		registration?.pane !== undefined,
+		`${label} live registered coordinator in a Herdr pane`,
+		damaged ??
+			`in a Herdr pane of this seat run node /opt/limen/seat/coordinator.ts start ${project}; the doorbell prompts the pane its registration names`,
 	);
 }

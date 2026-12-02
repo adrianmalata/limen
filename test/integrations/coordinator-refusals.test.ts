@@ -1,12 +1,14 @@
 // The refusal of a Limen hook in a coordinator's session (T-32 (4)): the file of the process that refused, under
-// .limen/refusals/, and the sweep's removal of the file of a process that is gone, which takes regular files only.
+// .limen/refusals/, which the writer puts behind no link, and the sweep's removal of the file of a process that is
+// gone, which takes regular files only.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { removeDeadRefusals, writeCoordinatorRefusal } from "../../src/integrations/coordinator-refusals.ts";
+import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 
 const REFUSAL = {
@@ -74,4 +76,41 @@ test("the sweep's step takes only regular files, so a directory and a link named
 	await symlink(join(root, "elsewhere.json"), join(folder, `${dead}-2.json`));
 	await removeDeadRefusals(root);
 	assert.deepEqual((await readdir(folder)).sort(), [`${dead}-1.json`, `${dead}-2.json`]);
+});
+
+/** Whether `error` is the BAD_DATA error that names `path` as a symbolic link. */
+function linkRefused(error: unknown, path: string): boolean {
+	return (
+		error instanceof LimenError &&
+		error.code === "BAD_DATA" &&
+		error.message.startsWith(`${path}: `) &&
+		error.message.includes("a symbolic link")
+	);
+}
+
+// R-102 open point 7 (a): the writer followed a link in place of .limen/refusals into its target, while both readers
+// refuse that link, so the refusal landed outside the project and `limen status` showed only the link's line.
+test("the writer refuses a .limen/refusals that is a link with BAD_DATA and writes nothing at the link's target", async (t) => {
+	const root = await project(t);
+	const elsewhere = join(root, "elsewhere");
+	await mkdir(elsewhere);
+	await mkdir(join(root, ".limen"));
+	const folder = join(root, ".limen", "refusals");
+	await symlink(elsewhere, folder);
+	await assert.rejects(writeCoordinatorRefusal(root, REFUSAL), (error) => linkRefused(error, folder));
+	assert.deepEqual([await readdir(elsewhere), (await lstat(folder)).isSymbolicLink()], [[], true]);
+});
+
+// The readers take a refusal file only as a regular file, so the writer puts none where a link stands.
+test("the writer refuses a .limen/refusals that holds a link at this process's refusal file with BAD_DATA and leaves the link", async (t) => {
+	const root = await project(t);
+	const folder = join(root, ".limen", "refusals");
+	await mkdir(folder, { recursive: true });
+	const own = join(folder, `${process.pid}-${await ownBorn()}.json`);
+	await symlink(join(root, "elsewhere.json"), own);
+	await assert.rejects(writeCoordinatorRefusal(root, REFUSAL), (error) => linkRefused(error, own));
+	assert.deepEqual(
+		[(await lstat(own)).isSymbolicLink(), (await readdir(root)).includes("elsewhere.json")],
+		[true, false],
+	);
 });

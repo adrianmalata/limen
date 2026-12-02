@@ -1,11 +1,12 @@
-// src/runtime/launcher.ts: a run of Limen's CLI gives its final line, read past the text for people before it, and a
-// job's wrapper starts in the job's own systemd user scope.
+// src/runtime/launcher.ts: a run of Limen's CLI gives its final line, read past the text for people before it, a
+// job's wrapper starts in the job's own systemd user scope, and a process tells the job's scope it runs in.
 import assert from "node:assert/strict";
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { runLimen } from "../../src/runtime/launcher.ts";
+import { jobScope, ownJobScope, runLimen } from "../../src/runtime/launcher.ts";
+import { withEnvironment } from "../environment.ts";
 import { fakeCgroup, jobRecord, LIMEN, plant, scopeCalls, spawnJob, waitJob } from "../plant.ts";
 
 /** A stand-in for the CLI at another path, as the GitHub poller names it: a script that prints `body`'s lines. */
@@ -60,4 +61,13 @@ test("a spawned job's wrapper starts in its own systemd user scope limen-job-<id
 		[scopeCalls(p, "systemd-run").filter((words) => words.includes(unit)), jobRecord(p, id)?.scope?.cgroup],
 		[[`--user --scope --quiet --collect --unit=${unit} -- ${process.execPath} ${LIMEN}`], fakeCgroup(unit)],
 	);
+});
+
+// T-25 (1): the coordinator's function and the seat sweep's SWEEP_IN_JOB ask one owner whether the caller is a job's.
+test("ownJobScope names the job's scope this process's cgroup lies in, and nothing for a cgroup outside every job's scope", (t) => {
+	const scope = jobScope("2026-12-02-runner-5e6f7a8b");
+	withEnvironment(t, { LIMEN_CGROUP: `${fakeCgroup(scope)}/inner` });
+	const inJob = ownJobScope();
+	process.env.LIMEN_CGROUP = fakeCgroup("limen-run-1a2b3c4d.scope");
+	assert.deepEqual([inJob, ownJobScope()], [scope, undefined]);
 });

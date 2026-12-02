@@ -91,6 +91,15 @@ export function jobOfScope(unit: string): string | undefined {
 }
 
 /**
+ * The scope of the job this process runs in, the unit of its own cgroup that `jobOfScope` reads as a job's; undefined
+ * outside every job's scope (T-25 (1)). The seat sweep refuses to run there (SWEEP_IN_JOB), and the registered
+ * coordinator is never a job (src/runtime/coordinator-registration.ts).
+ */
+export function ownJobScope(): string | undefined {
+	return (platform.ownCgroup() ?? "").split("/").find((part) => jobOfScope(part) !== undefined);
+}
+
+/**
  * Starts `command` with `args` detached in a new user scope of its own, `limen-run-<token>.scope`, so that the end of
  * the job whose finisher started it does not end it; resolves once it runs there, so a finisher that awaits it ends the
  * job's scope only after, and rejects when it could not start.

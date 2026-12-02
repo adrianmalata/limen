@@ -1,6 +1,7 @@
 // `limen continue`: its start, the transcript it copies with the same mode, the context message it carries and the
 // note files it does not, its engine's environment, its refusals, and the unlanded work of its parent that it takes
-// (A-001), the module check of its role (G1.10), and a read-only parent's start state and tools it keeps (A-081).
+// (A-001), the module check of its role (G1.10), a read-only parent's start state and tools it keeps (A-081), and a
+// damaged coordinator registration that fails it in its checks (R-131).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -8,9 +9,11 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
+import { withLock } from "../../src/lock.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import type { Module } from "../../src/project/modules.ts";
 import type { BridgeView } from "../../src/runtime/bridge-view.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
@@ -645,5 +648,37 @@ test("a continuation takes its parent's unlanded work: a worker spawn starts whi
 		[at > 0, lines[at + 1], lines.some((line) => line.includes(parent))],
 		[true, `  ${child} · done · 1 changed file, 0 unlanded commits`, false],
 		lines.join("\n"),
+	);
+});
+
+/**
+ * Writes a damaged registration of the project's coordinator, one whose `startedAt` is no ISO time, which every read of
+ * the registration refuses with BAD_DATA naming the file and the field.
+ */
+async function damagedRegistration(p: Plant): Promise<void> {
+	await writeFile(
+		registrationFile(p.root),
+		`${JSON.stringify({ root: p.root, pid: process.pid, startedAt: "yesterday" })}\n`,
+	);
+}
+
+// R-131 review round 1, finding 4 (T-38): asked in the apply, a damaged registration failed the continuation only after
+// it waited for the jobs lock. Held here, that lock tells a failure in the checks from one in the apply.
+test("BAD_DATA: a continuation whose project holds a damaged coordinator registration exits 4 in its checks, before the jobs lock, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	await damagedRegistration(p);
+	const env = { LIMEN_LOCK_WAIT_MS: "100" };
+	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
+		const before = snapshot(p.root);
+		const run = limen(p, ["continue", parent, "say next"], { env });
+		return { before, run, after: snapshot(p.root) };
+	});
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes(registrationFile(p.root)), after],
+		[4, "BAD_DATA", true, before],
+		run.stderr,
 	);
 });

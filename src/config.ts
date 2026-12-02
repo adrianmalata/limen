@@ -149,12 +149,6 @@ export const ENVIRONMENT = {
 		until: "R-062",
 		crosses: true,
 	},
-	LIMEN_COORDINATOR: {
-		kind: "exception",
-		carries: "1 in the owner-facing coordinator's session",
-		until: "R-131",
-		crosses: false,
-	},
 	LIMEN_PREPARE_MS: {
 		kind: "removed",
 		carries: "the time limit of a --prepare command",
@@ -237,6 +231,11 @@ export const ENVIRONMENT = {
 		kind: "removed",
 		carries: "the package whose hooks and templates a project uses, which a team job's spawns use too",
 		replacement: "nothing (hooks load from the Limen install the coordinator's start tool belongs to)",
+	},
+	LIMEN_COORDINATOR: {
+		kind: "removed",
+		carries: "1 in the owner-facing coordinator's session, which the GitHub commands and the spawner line read",
+		replacement: "the project's coordinator registration, .limen/coordinator.json, which its start tool writes",
 	},
 } as const satisfies Readonly<Record<string, Entry>>;
 
@@ -366,9 +365,9 @@ export function proxyValues(environment: NodeJS.ProcessEnv): ProxyValues {
  * T1 of A-004 (R-087): the allow-list of what a job's processes see of their spawner's environment, the one filter of
  * it, since the bridge forwards Pi's whole environment to Claude Code (E-4). A key ending in `*` stands for every name
  * with that prefix. Every other name of the spawner stays out: a token, `SSH_*`, `GIT_*`, `PI_*`, `SHELL`, `TERM`, and
- * of Limen's own names the spawner's transport values and `LIMEN_COORDINATOR` (A-061). A job's
- * `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048). The proxy names pass, so a job reaches the network through
- * the egress proxy its spawner's profile names (R-056).
+ * of Limen's own names the spawner's transport values and every removed name, the coordinator's old marker among them
+ * (A-061). A job's `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048). The proxy names pass, so a job reaches
+ * the network through the egress proxy its spawner's profile names (R-056).
  */
 export const JOB_PASSES = {
 	HOME: {
@@ -540,10 +539,6 @@ export const COORDINATOR_SETS = {
 		value: () => "1",
 		carries:
 			"1, so the compile cache Pi turns on keeps no code in the temporary folder every process of the account shares (E-4)",
-	},
-	LIMEN_COORDINATOR: {
-		value: () => "1",
-		carries: "1, the coordinator's marker, which the GitHub commands read until R-131 asks the registration instead",
 	},
 } as const satisfies Readonly<Record<string, CoordinatorValue>>;
 

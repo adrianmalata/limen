@@ -1,6 +1,6 @@
 // The checks of `limen github doctor` (src/integrations/github-doctor.ts) on the poller's state, root's pin, root's
-// settings file and the poller's unit, and the project's .limen/github, each called on folders in the OS temporary
-// folder with the test's account as the poller and as root.
+// settings file and the poller's unit, the project's .limen/github and its registered coordinator, each called on
+// folders in the OS temporary folder with the test's account as the poller and as root.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { chmod, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -15,11 +15,14 @@ import {
 	checkPollerState,
 	checkPollLock,
 	checkProjectState,
+	checkRegisteredCoordinator,
 	githubDoctor,
 	pollerServiceText,
 } from "../../src/integrations/github-doctor.ts";
 import { withLock } from "../../src/lock.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { withEnvironment } from "../environment.ts";
+import { own } from "../plant.ts";
 
 const REPO = "acme/widget";
 const LABEL = "project p";
@@ -35,7 +38,7 @@ async function seat(t: TestContext) {
 	const state = join(parent, "state");
 	await mkdir(join(project, ".limen/github"), { recursive: true });
 	await chmod(join(project, ".limen/github"), 0o2750);
-	const binding = { repo: REPO, coordinator: "coord:p1", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
+	const binding = { repo: REPO, user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(project, ".limen/github/binding.json"), JSON.stringify(binding));
 	await mkdir(state);
 	await chmod(state, 0o710);
@@ -244,4 +247,38 @@ test("a full doctor run in test mode passes the settings line for the tests' own
 		/need repair/,
 	);
 	assert.ok(lines.includes("OK root's poller settings file"), lines.join("\n"));
+});
+
+// R-131 Change 2: the doorbell prompts the pane of the project's live registered coordinator, so the doctor reads the
+// registration where it asked Herdr for the bound pane's agent status.
+test("the coordinator line is OK for a live registration in a Herdr pane, and a repair for none, a gone one and one in no pane", async (t) => {
+	const { project, state } = await seat(t);
+	const { lines, doctor: checks } = doctor(state);
+	const { born, bootId } = await own();
+	const live = {
+		root: project,
+		pid: process.pid,
+		born,
+		...(bootId ? { bootId } : {}),
+		startedAt: "2026-12-02T01:00:00.000Z",
+	};
+	const registrations = [
+		undefined,
+		{ ...live, pid: 999_999_999, born: "1", pane: "coord:p1" },
+		live,
+		{ ...live, pane: "coord:p1" },
+	];
+	for (const registration of registrations) {
+		if (registration !== undefined) {
+			await writeFile(registrationFile(project), JSON.stringify(registration));
+		}
+		await checkRegisteredCoordinator(checks, project, LABEL);
+	}
+	const label = `${LABEL} live registered coordinator in a Herdr pane`;
+	assert.deepEqual(lines, [
+		[false, label],
+		[false, label],
+		[false, label],
+		[true, label],
+	]);
 });
