@@ -2,7 +2,8 @@
 koordynatora w `hookSet`, ładowanym przez skrypt startowy R-050, czyta `usage.json` z R-059 zamiast pytać endpoint
 zużycia, nie ma części „Koszt”, a drugi wiersz pokazuje statusy rozszerzeń, gdy jakiś jest ustawiony; bez importu
 pakietów Pi. Napisany 1.12 w dzień (`limen-rebuild-60`) z faktów `docs/seat/statusline.ts`, R-059 i R-050; odczytania
-sesji w `## Decisions`. Stan: `ready` (D-178), za R-050. -->
+sesji w `## Decisions`; w nocy 2.12 (przy `cb1865c`) dopisane decyzje 3–5 (miejsca faktów, `docs/jobs.md` i komentarze
+z usuwaną ścieżką w zmianie 5, wzorzec fabryki hooka). Stan: `active`. -->
 # R-125 The status line reads `usage.json` and loads only in coordinators
 
 ## Problem
@@ -49,8 +50,10 @@ Facts at `65a0719`:
    second line holds the extension statuses from `footerData.getExtensionStatuses()` when any is set (D-178 (6)).
 4. No Pi package is imported: `setFooter`, the footer data and the parts of `ctx` the line reads are declared in
    `src/runtime/pi-api.ts` and covered by its type contract; the cut to the terminal's width is Limen's own.
-5. Texts: `seat/usage-poll.ts`, `src/project/provider-usage.ts` and `src/platform/systemd-units.ts` stop naming a second
-   poll; `docs/seat/README.md` names the hook, and step 5.5 removes the old link and the shared cache.
+5. Texts: `seat/usage-poll.ts`, `src/project/provider-usage.ts`, `src/platform/systemd-units.ts` and `docs/jobs.md`
+   stop naming a second poll; `docs/seat/README.md` names the hook, and step 5.5 removes the old link and the shared
+   cache; the comments of `seat/usage-poll.ts` and `test/seat/usage-poll.test.ts` that cite the removed file name the
+   endpoint's caller without it (Decision 4).
 6. Tests: `test/hook/statusline.test.ts` (new): golden lines from a recorded `usage.json` and a fake `ctx` (both lines,
    no second line without statuses, `?` for a missing or stale reading, the width cut); `test/runtime/hook-set.test.ts`
    (the coordinator's list); `test/runtime/pi-contract.test.ts` (the new declarations); `test/structure.test.ts` (no Pi
@@ -97,3 +100,20 @@ taste):
    quota resume uses, so the line and A-016 (4) never disagree about whether a reading holds.
 2. The hook is a coordinator hook only, gating nothing itself: A-047's "loads only in coordinators" is met by
    `hookSet`'s coordinator list and R-050's start, the one path that loads coordinator hooks.
+
+Added 2026-12-02 in the night run 2 (protocol step 2, at `cb1865c`; settled by the session under D-183 and D-186):
+3. The facts' places at `cb1865c`: since `65a0719`, R-050, R-055, R-129 and R-060 changed `docs/seat/README.md`,
+   `src/platform/systemd-units.ts`, `src/runtime/pi-api.ts` and the three cited tests, moving places without changing
+   what the facts say: the "until R-125" sentence of `src/platform/systemd-units.ts` is at line 119; `src/runtime/
+   pi-api.ts` still declares no `setFooter` (the UI's `setStatus` at line 137); `hookSet`'s lists are unchanged at
+   `src/runtime/hook-set.ts` lines 20-25, and `coordinatorHooks` (`src/runtime/coordinator-session.ts` lines 74-76)
+   maps the coordinator's list to absolute paths, which R-050's start passes to Pi.
+4. AC-7's `git grep` at `HEAD` also finds `docs/jobs.md` line 178 ("with a poll of its own until R-125 moves it onto
+   `usage.json`"), which this change makes false, so Change 5 rewrites it; `seat/usage-poll.ts` line 35 and
+   `test/seat/usage-poll.test.ts` lines 24-25 cite `docs/seat/statusline.ts`, which Change 1 removes, so their comments
+   lose that path; `docs/seat/README.md` lines 7 and 139-148 (the extensions beside it, the link and diff commands)
+   lose `statusline.ts`, as Change 5's "names the hook" says.
+5. The hook follows R-044's factory pattern: `Hook` gains `statusline`, and the hook asks `ownHooks(cwd)` in its factory
+   and registers nothing outside its set. The project stub's fixed list (`templates/limen-extension.ts` line 8,
+   `.pi/extensions/limen.ts` line 8) is not changed: R-130 cuts the stub, and A-047's "loads only in coordinators"
+   holds through R-050's start (Decision 2, AC-8).

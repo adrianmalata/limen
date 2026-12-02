@@ -2842,7 +2842,7 @@ Columns:
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | ready (D-184) |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
-| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | ready (D-178) |
+| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | active |
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | done |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | done |
@@ -9312,3 +9312,10 @@ clean; `.night/status.json` still held the previous night's `failed-twice`):
   notes, no change. Reviewer cost: 38 and 20 tool calls; 325 and 177 s; 145,146 and 117,009 tokens (`review.md`). Two
   more permission refusals of run 2's own (`ls` of the system's user-unit folders, outside the repository, for
   round 1's note 2), not worked around; the note stays an open point.
+- R-060 committed (`cb1865c`) and pushed at 07:12. A fourth refusal of run 2's own (a `cat` of the session's context
+  file outside the repository), not worked around.
+- R-125 `active` at `cb1865c` (protocol step 1: the lowest `ready` ID whose dependencies are `done`, started at 07:20,
+  before the end time; step 2): six cited files changed since `65a0719`, moving places without changing what the facts
+  say; AC-7's `git grep` also finds `docs/jobs.md:178`, and two comments cite the removed `docs/seat/statusline.ts`, so
+  Change 5 names them; the hook follows R-044's factory pattern and the project stub stays for R-130 (its `ticket.md`
+  → Decisions 3–5, settled by the session under D-183 and D-186).
