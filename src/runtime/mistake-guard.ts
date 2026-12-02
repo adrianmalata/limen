@@ -1,12 +1,16 @@
-// The mistake guard of the coordinator's session (T-34 (1)): Limen wakes the coordinator when a job ends (A-033), so a
-// Bash `sleep` of 30 s or more there only holds the conversation. It guards against a mistake and is no boundary: it
-// reads a command's text, not what the command runs, so `bash -c "sleep 60"` passes (z. 14). It finds a `sleep` where
-// M-05 counts one (`adrian-rebuild/tools/same-task.mjs`), with a copy of that definition, so it refuses what the metric
+// The mistake guards of Limen's sessions. In the coordinator's (T-34 (1)): Limen wakes the coordinator when a job
+// ends (A-033), so a Bash `sleep` of 30 s or more there only holds the conversation. It finds a `sleep` where M-05
+// counts one (`adrian-rebuild/tools/same-task.mjs`), with a copy of that definition, so it refuses what the metric
 // counts; a length it cannot read counts as 30 s or more, since a guard fails closed. Since a loop of short sleeps
 // passes that refusal, the guard also bounds the length of every Bash call that is not one limen command (D-153), and
-// Pi's bash tool ends the call at that bound. Both are pure functions of the call's text, which they read through the
-// one reader of a shell call (src/job/session-commands.ts, T-25 (1)): they start no process, read no file and write
-// nothing, so a refusal leaves no trace (T-38). R-060 adds T-42's timers to this module.
+// Pi's bash tool ends the call at that bound. In every session, the coordinator's and a job's (T-42, R-060): a Bash
+// call that makes a timer, a crontab entry or an `at` job is refused, since the work it schedules would run later
+// outside every check (A-025, z. 16); the seat sweep reports what a session made anyway (src/runtime/foreign-work.ts).
+// Each guards against a mistake and is no boundary: it reads a command's text, not what the command runs, so `bash -c
+// "sleep 60"` and `bash -c "crontab -l"` pass (z. 14, A-029). All are pure functions of the call's text: the sleep
+// refusal reads it through its copy of M-05's definition, the timeout and the timer refusal through the one reader of
+// a shell call (src/job/session-commands.ts, T-25 (1)). They start no process, read no file and write nothing, so a
+// refusal leaves no trace (T-38).
 import { runsLimen, simpleCommands } from "../job/session-commands.ts";
 
 /** T-34's sentence, which ends every refusal here; the coordinator manual holds the same words (templates/manual.md). */
@@ -54,6 +58,51 @@ export function sleepRefusal(command: string): string | undefined {
 		}
 	}
 	return undefined;
+}
+
+/** The programs that put work into cron's table and into at's queue (T-42), each refused whatever its arguments. */
+const SCHEDULERS: ReadonlySet<string> = new Set(["crontab", "at"]);
+/**
+ * systemd's runner of transient units, refused only with `ON_CALENDAR`, the timer option T-42 names; a timer its other
+ * `--on-*` options make passes here, and the seat sweep reports it as it reports every user timer but Limen's. The one
+ * place of its name in src/ and hook/ outside the platform adapter, which the A-083 scan exempts
+ * (test/structure.test.ts).
+ */
+const TIMER_RUNNER = "systemd-run";
+/** The runner's option that gives its unit a calendar timer, alone or with its value after `=`. */
+const ON_CALENDAR = /^--on-calendar(?:=|$)/;
+/**
+ * The words before a call's program that open a body, a group or a test, or that run the rest, in any order:
+ * `simpleCommands` takes the assignments and wrappers off a call's start, and a reserved word such as `do` or `then`
+ * can stand before them (`while true; do nohup at now; done`).
+ */
+const OPENERS =
+	/^(?:(?:if|then|elif|else|do|while|until|\{|!|exec|nohup|time|command|env)\s+|[A-Za-z_]\w*=\S*\s+|timeout\s+\S+\s+)+/;
+
+/**
+ * The reason every session refuses the Bash command `command` (T-42): its first simple command whose program is
+ * crontab or at, or systemd's runner with a calendar timer, by the command word at the call's start only, so `echo at
+ * noon` and `git log --at` pass; undefined when it holds none. The reason names the call as the reader gives it and why
+ * no session schedules work, then what to do instead (z. 12).
+ */
+export function timerRefusal(command: string): string | undefined {
+	const call = simpleCommands(command)
+		.map((each) => each.replace(OPENERS, ""))
+		.find(makesTimer);
+	return call === undefined
+		? undefined
+		: `Refused \`${call}\`: a session of Limen makes no timer, crontab entry or at job, since the work it schedules would run later, outside every check of Limen. Do the work now, or name what should run later in your reply.`;
+}
+
+/** Whether the simple command `call` runs crontab or at, or the runner with a calendar timer, by any path or quote. */
+function makesTimer(call: string): boolean {
+	const [program = "", ...words] = call.split(" ");
+	const name =
+		program
+			.replace(/^["']|["']$/g, "")
+			.split("/")
+			.at(-1) ?? "";
+	return SCHEDULERS.has(name) || (name === TIMER_RUNNER && words.some((word) => ON_CALENDAR.test(word)));
 }
 
 /**

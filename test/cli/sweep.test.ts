@@ -1,8 +1,9 @@
 // `limen seat sweep` (src/runtime/sweeping.ts): a run over every registered project reaps dead jobs, ends the scopes
 // finished jobs left, counts and escalates a job it cannot end, removes dead start-queue entries, rings for unheard
 // ends and advisories, per advisory source, names each project that fails, and once a day per project, after its minute
-// steps, runs the daily steps, the retire among them; its refusals; the install, removal and status of its user timer
-// and the usage poll's against the tests' systemd; and the old name `limen sweep`.
+// steps, runs the daily steps, the retire among them; then it reports the foreign work of the agents' account on the
+// tests' systemd, crontab, atq and process tree; its refusals; the install, removal and status of its user timer and
+// the usage poll's against the tests' systemd; and the old name `limen sweep`.
 import assert from "node:assert/strict";
 import {
 	chmodSync,
@@ -20,9 +21,13 @@ import { basename, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Identity, type JobRecord, readRecordSync, type Scope } from "../../src/job/record.ts";
-import { withLock } from "../../src/lock.ts";
+import { ownIdentity, withLock } from "../../src/lock.ts";
+import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, SWEEP_PATH, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import { coordinatorId, coordinatorScope } from "../../src/runtime/coordinator-session.ts";
+import { type ForeignWork, foreignWorkFile, readForeignWork } from "../../src/runtime/foreign-work.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
@@ -156,10 +161,28 @@ test("the sweep ends the live scope a finished job left, by TERM, and the job st
 	);
 });
 
+/**
+ * The plant's PATH with a systemctl first that fails each call on a scope, as the user manager does when it cannot be
+ * reached, and gives the run's listing of the user timers (R-060) to the plant's own, so a run's one failure is the end
+ * of the scope, which the sweep counts and does not fail on.
+ */
+async function pathWithFailingScopeCalls(p: Plant): Promise<string> {
+	const failing = await failingSystemctl(p.parent);
+	const folder = join(p.parent, "failing-scope-calls");
+	mkdirSync(folder);
+	const script = [
+		"#!/bin/sh",
+		`[ "$1 $2" = "--user list-units" ] && exec ${join(p.bin, "systemctl")} "$@"`,
+		`exec ${join(failing, "systemctl")} "$@"`,
+	];
+	writeFileSync(join(folder, "systemctl"), `${script.join("\n")}\n`, { mode: 0o755 });
+	return `${folder}:${p.env.PATH}`;
+}
+
 /** A running job whose wrapper is dead and whose scope the user manager cannot read, with systemctl failing for it. */
 async function unreadableJob(p: Plant, id: string): Promise<{ readonly job: string; readonly path: string }> {
 	const job = await deadJob(join(p.root, ".limen", "jobs"), id, { scope: scopeOf(p, id) });
-	return { job, path: `${await failingSystemctl(p.parent)}:${p.env.PATH}` };
+	return { job, path: await pathWithFailingScopeCalls(p) };
 }
 
 // R-032 (b), T-02: a timer rings only after several runs in a row, so the record counts the attempts from the first.
@@ -382,7 +405,7 @@ test("a finished job whose leftover scope the sweep cannot end gets stuck one mo
 		startedAt: at,
 		finishedAt: at,
 	});
-	const path = `${await failingSystemctl(p.parent)}:${p.env.PATH}`;
+	const path = await pathWithFailingScopeCalls(p);
 	assert.deepEqual(threeRuns(p, id, { PATH: path }), [
 		[1, false],
 		[2, false],
@@ -1096,6 +1119,21 @@ test("NO_LINGER: --install on an account that does not linger exits 4, names log
 	assert.ok(outputText(run).includes(`as root, run loginctl enable-linger ${userInfo().username}`), run.stderr);
 });
 
+// T-42: an install inside a job's scope would make a lasting timer of an agent's, so it refuses as the run does.
+test("SWEEP_IN_JOB: --install in a job's scope exits 1 before any write and asks the user manager nothing", async (t) => {
+	const p = await fresh(t);
+	const manager = userManager(p);
+	const inside = fakeCgroup(jobScope("2026-11-24-runner-5e6f7a8b"));
+	const before = snapshot(p.root, SEAT);
+	const run = sweep(p, ["--install"], { env: { ...manager.env, LIMEN_CGROUP: inside } });
+	assert.deepEqual(
+		[run.status, readOutcome(run), installed(p), manager.calls()],
+		[1, { class: "refused", code: "SWEEP_IN_JOB", next: null }, UNITS.map(() => undefined), []],
+		run.stderr,
+	);
+	assert.deepEqual(snapshot(p.root, SEAT), before);
+});
+
 test("--install whose verification fails puts the earlier units back, exits 4 naming the verification, and enables nothing", async (t) => {
 	const p = await fresh(t);
 	mkdirSync(unitFolder(p), { recursive: true });
@@ -1167,7 +1205,8 @@ test("--uninstall run again after one whose reload failed disables both timers a
 	assert.equal(manager.calls().slice(after, between).at(-1), "systemctl --user daemon-reload");
 });
 
-// R-032 (f), R-059: --status prints what `limen status` prints of the sweep and of the usage poll.
+// R-032 (f), R-059: --status prints what `limen status` prints of the sweep and of the usage poll; R-060: then the
+// report of foreign work, which no run has written here.
 test("--status says both timers are active once they run, and before that names the install for each, as limen status does", async (t) => {
 	const p = await fresh(t);
 	const manager = userManager(p);
@@ -1185,10 +1224,220 @@ test("--status says both timers are active once they run, and before that names 
 				"Usage not read (1); a job stopped with no reset time waits for the hourly rule until each is fixed:",
 				"  limen-usage.timer is not active; on the agents' account, install the sweep:",
 				"    limen seat sweep --install",
+				NO_REPORT,
 			],
 			0,
-			["limen-sweep.timer is active", "limen-usage.timer is active"],
+			["limen-sweep.timer is active", "limen-usage.timer is active", NO_REPORT],
 		],
+	);
+});
+
+/** The line of `--status` before any run wrote the report of foreign work. */
+const NO_REPORT = "No report of foreign work yet; the next run of the sweep writes it";
+/** The boot time of the plant's process tree, in seconds since the epoch, from which a process's start counts. */
+const BOOT_SECONDS = 1_764_662_400;
+/** The start of each process the tests write into the plant's process tree, in clock ticks since boot: 123.45 s. */
+const BORN = "12345";
+/** That start as an ISO time: the kernel counts 100 ticks a second, so 12345 ticks are 123,450 ms. */
+const STARTED_AT = new Date(BOOT_SECONDS * 1000 + 123_450).toISOString();
+/** The cgroup of a login session of the test's account, a scope that is neither a job's nor a coordinator's. */
+const SESSION = `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-3.scope`;
+
+/** The plant's file of `name`, which the tests' crontab or atq prints, and the log of its calls beside it. */
+const scheduleFile = (p: Plant, name: "crontab" | "atq") => join(p.parent, name);
+/** The calls of the tests' crontab or atq, one per line, as their words. */
+function scheduleCalls(p: Plant, name: "crontab" | "atq"): string[] {
+	const log = `${scheduleFile(p, name)}.log`;
+	return existsSync(log) ? readFileSync(log, "utf8").split("\n").slice(0, -1) : [];
+}
+
+/** A user timer of each name in `units` for the tests' systemctl, which lists them as loaded. */
+function userTimers(p: Plant, units: readonly string[]): string {
+	const path = join(p.env.LIMEN_CGROUP_ROOT ?? "", "user-timers");
+	writeFileSync(path, `${units.join("\n")}\n`);
+	return path;
+}
+
+/** The report of foreign work that the plant's last run wrote, read through its module. */
+async function report(p: Plant): Promise<ForeignWork> {
+	const read = await readForeignWork(foreignWorkFile(join(p.parent, ".limen")));
+	assert.ok(read !== undefined && !(read instanceof LimenError), `the report: ${String(read)}`);
+	return read;
+}
+
+/**
+ * A process of the agents' account in the plant's process tree (LIMEN_PROC_ROOT), as the kernel shows it: its argv,
+ * its cgroup and its stat, which starts it `BORN` ticks after the boot the tree's stat names.
+ */
+function treeProcess(p: Plant, pid: number, argv: readonly string[], cgroup: string): void {
+	const tree = p.env.LIMEN_PROC_ROOT ?? "";
+	const folder = join(tree, String(pid));
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(tree, "stat"), `cpu  1 2 3 4 5\nbtime ${BOOT_SECONDS}\n`);
+	writeFileSync(join(folder, "cmdline"), `${argv.join("\0")}\0`);
+	writeFileSync(join(folder, "cgroup"), `0::${cgroup}\n`);
+	const fields = `S 1 ${pid} ${pid} 0 -1 4194560 120 0 0 0 3 1 0 0 20 0 1 0 ${BORN} 1234 56`;
+	writeFileSync(join(folder, "stat"), `${pid} (${basename(argv[0] ?? "")}) ${fields}\n`);
+}
+
+/** Writes the registration of the coordinator of the project at `root`, whose process is `owner`. */
+function registered(root: string, owner: { readonly pid: number; readonly born?: string; readonly bootId?: string }) {
+	const registration = { root, ...owner, startedAt: new Date().toISOString() };
+	writeFileSync(registrationFile(root), `${JSON.stringify(registration)}\n`);
+}
+
+// T-42: the timers, crontab entries and `at` jobs on the agents' account that Limen did not create, in the report file
+// of its Limen home, rewritten at every run.
+test("the sweep reports each user timer but Limen's two, each crontab entry and each at job in the report of its Limen home", async (t) => {
+	const p = await fresh(t);
+	userTimers(p, ["limen-sweep.timer", "limen-usage.timer", "backup.timer"]);
+	writeFileSync(scheduleFile(p, "crontab"), "# m h dom mon dow command\n\n*/5 * * * * /home/agents/run.sh\n");
+	writeFileSync(scheduleFile(p, "atq"), "3\tWed Dec  2 12:00:00 2026 a agents\n");
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	const { timers, crontab, atJobs, engines, unread } = await report(p);
+	assert.deepEqual(
+		{ timers, crontab, atJobs, engines, unread },
+		{
+			timers: ["backup.timer"],
+			crontab: ["*/5 * * * * /home/agents/run.sh"],
+			atJobs: ["3\tWed Dec  2 12:00:00 2026 a agents"],
+			engines: [],
+			unread: [],
+		},
+	);
+});
+
+// R-060 Change 2: the run's own output counts the foreign work it found, by kind, and names the command that lists it,
+// so the journal of the sweep's timer shows that there is some without the report.
+test("a run that finds foreign work says in one line how many timers, crontab entries, at jobs and engines, and names limen seat sweep --status", async (t) => {
+	const p = await fresh(t);
+	userTimers(p, ["limen-sweep.timer", "backup.timer", "cleanup.timer"]);
+	writeFileSync(scheduleFile(p, "crontab"), "*/5 * * * * /home/agents/run.sh\n@daily /home/agents/clean.sh\n");
+	treeProcess(p, 103, ["pi", "--mode", "json"], SESSION);
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		outputText(run)
+			.split("\n")
+			.filter((line) => line.startsWith("found foreign work")),
+		["found foreign work: 2 timers, 2 crontab entries, 0 at jobs and 1 engine; limen seat sweep --status lists it"],
+	);
+});
+
+// T-42, A-029: the report deletes nothing; a timer, a crontab entry and an `at` job made by hand stay, and each run
+// reports them again.
+test("a second run reports the same timer, crontab entry and at job again, and the sweep only listed them", async (t) => {
+	const p = await fresh(t);
+	const timers = userTimers(p, ["backup.timer"]);
+	writeFileSync(scheduleFile(p, "crontab"), "*/5 * * * * /home/agents/run.sh\n");
+	writeFileSync(scheduleFile(p, "atq"), "3\tWed Dec  2 12:00:00 2026 a agents\n");
+	const files = [timers, scheduleFile(p, "crontab"), scheduleFile(p, "atq")];
+	const before = files.map((path) => readFileSync(path, "utf8"));
+	assert.equal(sweep(p).status, 0);
+	const first = await report(p);
+	const again = sweep(p);
+	assert.equal(again.status, 0, again.stderr);
+	const second = await report(p);
+	assert.deepEqual(
+		{
+			found: [second.timers, second.crontab, second.atJobs],
+			files: files.map((path) => readFileSync(path, "utf8")),
+			calls: [scheduleCalls(p, "crontab"), scheduleCalls(p, "atq"), scopeCalls(p, "systemctl")],
+		},
+		{
+			found: [first.timers, first.crontab, first.atJobs],
+			files: before,
+			calls: [["-l", "-l"], ["", ""], []],
+		},
+	);
+});
+
+// A-029, R-060 Decision 5: an engine counts as Limen's in a job's scope or in the scope of a coordinator whose
+// registration is live (`liveRegistration`); any other one is reported with its pid, its start time and its command.
+test("the sweep reports each engine in no job's scope and in no live coordinator's scope, and no engine in either", async (t) => {
+	const p = await fresh(t);
+	const other = await secondProject(p);
+	registered(p.root, await ownIdentity());
+	registered(other, { pid: 2_147_483_646, born: "1" });
+	treeProcess(p, 101, [process.execPath, p.pi, "--mode", "json"], fakeCgroup(jobScope("2026-11-24-work-1a2b3c4d")));
+	treeProcess(p, 102, ["claude", "--print"], fakeCgroup(coordinatorScope(coordinatorId(p.root))));
+	treeProcess(p, 103, ["pi", "--mode", "json"], SESSION);
+	treeProcess(p, 104, ["claude"], fakeCgroup(coordinatorScope(coordinatorId(other))));
+	treeProcess(p, 105, ["bash", "-l"], SESSION);
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual((await report(p)).engines, [
+		{ pid: 103, engine: "pi", born: BORN, startedAt: STARTED_AT, command: "pi --mode json" },
+		{ pid: 104, engine: "claude", born: BORN, startedAt: STARTED_AT, command: "claude" },
+	]);
+});
+
+// T-01: a listing that fails is named in the report and in the run's failure, and the other listings are still
+// reported.
+test("FOREIGN_LISTING_FAILED: a crontab that cannot be listed is named in the report, the run exits 4, and the timers are still reported", async (t) => {
+	const p = await fresh(t);
+	userTimers(p, ["backup.timer"]);
+	const failing = join(p.parent, "failing-crontab");
+	mkdirSync(failing);
+	writeFileSync(join(failing, "crontab"), '#!/bin/sh\necho "crontab: cannot open the spool" >&2\nexit 2\n', {
+		mode: 0o755,
+	});
+	const run = sweep(p, [], { env: { PATH: `${failing}:${p.env.PATH}` } });
+	const { timers, unread } = await report(p);
+	assert.deepEqual(
+		[run.status, readOutcome(run), timers, unread],
+		[
+			4,
+			{ class: "environment", code: "FOREIGN_LISTING_FAILED", next: "limen seat sweep" },
+			["backup.timer"],
+			["the crontab: crontab: cannot open the spool"],
+		],
+		run.stderr,
+	);
+});
+
+// R-060 Change 2: `--status` shows the report the last run wrote, every line within T-10's 100 characters.
+test("--status prints the foreign work of the last run's report after the timers' lines, each line within 100 characters", async (t) => {
+	const p = await fresh(t);
+	const manager = userManager(p);
+	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
+	userTimers(p, ["backup.timer"]);
+	writeFileSync(scheduleFile(p, "crontab"), `*/5 * * * * /home/agents/${"long/".repeat(30)}run.sh\n`);
+	treeProcess(p, 103, ["pi", "--mode", "json"], SESSION);
+	assert.equal(sweep(p, [], { env: manager.env }).status, 0);
+	const { at } = await report(p);
+	const lines = outputText(sweep(p, ["--status"], { env: manager.env }))
+		.trim()
+		.split("\n");
+	const long = `  crontab entry: */5 * * * * /home/agents/${"long/".repeat(30)}run.sh`;
+	assert.deepEqual(lines, [
+		"limen-sweep.timer is active",
+		"limen-usage.timer is active",
+		`Foreign work (3) found at ${at}; Limen stops and removes none of it:`,
+		"  timer backup.timer",
+		`${long.slice(0, 99)}…`,
+		`  pi engine, pid 103, started ${STARTED_AT}: pi --mode json`,
+	]);
+});
+
+// T-01, T-27 (2): a report that does not read is the environment's failure, named after the timers' lines.
+test("BAD_DATA: --status with a report that does not read prints the timers' lines, then exits 4 naming the file", async (t) => {
+	const p = await fresh(t);
+	const manager = userManager(p);
+	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
+	const path = foreignWorkFile(join(p.parent, ".limen"));
+	writeFileSync(path, "not json\n");
+	const run = sweep(p, ["--status"], { env: manager.env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), run.stdout.split("\n").slice(0, 2), run.stderr.includes(`${path}: expected JSON`)],
+		[
+			4,
+			{ class: "environment", code: "BAD_DATA", next: null },
+			["limen-sweep.timer is active", "limen-usage.timer is active"],
+			true,
+		],
+		run.stderr,
 	);
 });
 

@@ -1,18 +1,26 @@
 // src/runtime/mistake-guard.ts: which Bash command the coordinator's session refuses as a sleep of 30 s or more, the
-// wake sentence that ends its reason and that the coordinator's context message holds, and the timeout each Bash call
-// of that session runs with.
+// wake sentence that ends its reason and that the coordinator's context message holds, the timeout each Bash call of
+// that session runs with, and which Bash command every session refuses as one that makes a timer, a crontab entry or
+// an `at` job.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import { contextMessage } from "../../src/runtime/context-message.ts";
-import { callTimeout, sleepRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
+import { callTimeout, sleepRefusal, timerRefusal, WAKE_SENTENCE } from "../../src/runtime/mistake-guard.ts";
+import { importsOf } from "../imports.ts";
 
 /** The commands of `commands` that the guard refuses, in their order. */
 function refused(commands: readonly string[]): string[] {
 	return commands.filter((command) => sleepRefusal(command) !== undefined);
+}
+
+/** The commands of `commands` that the timer guard refuses, in their order. */
+function timersRefused(commands: readonly string[]): string[] {
+	return commands.filter((command) => timerRefusal(command) !== undefined);
 }
 
 // T-34 (1), z. 12: the reason is what the model reads in the call's error result, so it says what to do instead.
@@ -126,13 +134,82 @@ test("D-153: a limen call whose text holds a command or process substitution run
 	);
 });
 
-// T-38, AC-11: a refusal leaves no trace; a module whose one import is the shell-call reader, which imports nothing,
-// can start no process and touch no file.
-test("the mistake guard's module imports only the shell-call reader, which imports no module, so it starts no process, reads no file and writes nothing", async () => {
-	const imports = async (path: string): Promise<RegExpMatchArray | null> =>
-		(await readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8")).match(/^import\b.*$/gm);
-	assert.deepEqual(
-		[await imports("../../src/runtime/mistake-guard.ts"), await imports("../../src/job/session-commands.ts")],
-		[['import { runsLimen, simpleCommands } from "../job/session-commands.ts";'], null],
+// T-42, z. 12: the reason is what the model reads in the call's error result, so it names the call and why it is
+// refused.
+test("T-42: crontab -e is refused with a reason that names the call and why no session makes a timer", () => {
+	assert.equal(
+		timerRefusal("crontab -e"),
+		"Refused `crontab -e`: a session of Limen makes no timer, crontab entry or at job, since the work it schedules would run later, outside every check of Limen. Do the work now, or name what should run later in your reply.",
 	);
+});
+
+// T-42 names three programs; each is refused at a command's start, after a separator, a reserved word or a wrapper.
+test("T-42: crontab, at, and systemd-run with --on-calendar are refused in the forms a Bash call writes them", () => {
+	const commands = [
+		"crontab -l",
+		'echo "*/5 * * * * make" | crontab -',
+		"cd spec && /usr/bin/crontab /tmp/jobs",
+		"at now + 5 minutes",
+		"echo make | at 10:00",
+		"at now <<EOF\nmake\nEOF",
+		"nohup at -f job.sh midnight",
+		"while true; do at now; done",
+		"if true; then crontab -l; fi",
+		"jobs=$(crontab -l)",
+		"systemd-run --user --on-calendar=daily make",
+		"CI=1 systemd-run --user --on-calendar '*-*-* 10:00' make",
+	];
+	assert.deepEqual(timersRefused(commands), commands);
+});
+
+// The ticket's Risk: the guard reads the command word at a call's start only, so `at` as a plain word is no call of at.
+test("T-42: a command that names crontab, at or --on-calendar only as an argument, in quotes or in a longer word passes", () => {
+	const commands = [
+		"git log --at",
+		"echo at noon",
+		"grep -r crontab docs",
+		"atq",
+		"cat at.txt crontab.txt",
+		'git commit -m "run at 5; crontab later"',
+		"systemd-run --user --scope true",
+		"limen ticket new 'Run at night, not by crontab'",
+		"man systemd-run",
+	];
+	assert.deepEqual(timersRefused(commands), []);
+});
+
+/** Each `process` and `globalThis` identifier in the TypeScript `text` of `path`, comments and strings aside. */
+function globalUses(path: string, text: string): string[] {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const found: string[] = [];
+	const visit = (node: ts.Node): void => {
+		if (ts.isIdentifier(node) && (node.text === "process" || node.text === "globalThis")) {
+			found.push(node.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(source);
+	return found;
+}
+
+// T-38, AC-11, T-29: a refusal leaves no trace. A module that imports only the shell-call reader, which imports
+// nothing, and that names neither `process` nor `globalThis`, through which Node reaches every module at run time, nor
+// calls `import(…)`, can start no process and touch no file.
+test("the mistake guard's module imports only the shell-call reader, which imports no module, and neither names process or globalThis nor calls import(…)", async () => {
+	const files = ["../../src/runtime/mistake-guard.ts", "../../src/job/session-commands.ts"].map((path) =>
+		fileURLToPath(new URL(path, import.meta.url)),
+	);
+	const read = await Promise.all(
+		files.map(async (path) => {
+			const text = await readFile(path, "utf8");
+			return {
+				imports: importsOf(path, text).map(({ form, module }) => `${form} ${module}`),
+				globals: globalUses(path, text),
+			};
+		}),
+	);
+	assert.deepEqual(read, [
+		{ imports: ["named ../job/session-commands.ts"], globals: [] },
+		{ imports: [], globals: [] },
+	]);
 });

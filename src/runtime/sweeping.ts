@@ -8,9 +8,11 @@
 // ring for an end nobody heard of; after these, once a day per project, the daily steps: prune
 // (src/runtime/pruning.ts), retire (src/runtime/retiring.ts) and the close of leftover Herdr tabs, so the sweep is the
 // one caller of prune and retire besides land and abandon (D-097 (4), T-26 (2)); then, once, the removal of the start
-// queue's dead entries. A job record that does not read and a step that fails are named with their reasons once every
+// queue's dead entries and the report of the account's foreign work (T-42, A-029, R-060), which `--status` shows and
+// the alerts read. A job record that does not read and a step that fails are named with their reasons once every
 // other job, step and project is done (z. 10), and the run ends with the worst class among them (T-02). It refuses to
-// run inside a job's scope, since it would signal the scope it runs in.
+// run inside a job's scope, since it would signal the scope it runs in, and so does the install, since a job makes no
+// timer (T-42).
 import * as fs from "node:fs";
 import { userInfo } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -37,6 +39,14 @@ import { installSweepUnits, SWEEP_TIMER, USAGE_TIMER, uninstallSweepUnits } from
 import { updateRegisteredProjects } from "../project/seat.ts";
 import { sweepLines, usagePollLines } from "../project/summary.ts";
 import { hasCode } from "../system-error.ts";
+import {
+	foreignWorkFile,
+	foreignWorkLines,
+	foundLine,
+	gatherForeignWork,
+	readForeignWork,
+	writeForeignWork,
+} from "./foreign-work.ts";
 import { jobOfScope } from "./launcher.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
 import { confirmDeadJobs, endLeftoverScopes, type JobFailure } from "./reap.ts";
@@ -69,8 +79,8 @@ export async function seatSweep(flags: SweepFlags, out: CommandText, again: stri
 		again,
 		validate: async () => {
 			const mode = modeOf(flags);
-			if (mode === "run") {
-				refuseInJob();
+			if (mode === "run" || mode === "install") {
+				refuseInJob(mode);
 			}
 			if (mode === "install") {
 				requireLinger();
@@ -85,14 +95,28 @@ export async function seatSweep(flags: SweepFlags, out: CommandText, again: stri
 			} else if (mode === "uninstall") {
 				printed(out, await uninstallSweepUnits());
 			} else {
-				const [sweep, usage] = [sweepLines(), usagePollLines()];
-				printed(out, [
-					...(sweep.length === 0 ? [`${SWEEP_TIMER} is active`] : sweep),
-					...(usage.length === 0 ? [`${USAGE_TIMER} is active`] : usage),
-				]);
+				await sweepStatus(out);
 			}
 		},
 	});
+}
+
+/**
+ * `--status`: the lines `limen status` prints of the sweep and of the usage poll, or that each timer is active, then
+ * the foreign work of the last run's report (R-060). A report that does not read is the environment's failure, after
+ * the timers' lines (T-01).
+ */
+async function sweepStatus(out: CommandText): Promise<void> {
+	const [sweep, usage] = [sweepLines(), usagePollLines()];
+	printed(out, [
+		...(sweep.length === 0 ? [`${SWEEP_TIMER} is active`] : sweep),
+		...(usage.length === 0 ? [`${USAGE_TIMER} is active`] : usage),
+	]);
+	const report = await readForeignWork();
+	if (report instanceof LimenError) {
+		throw report;
+	}
+	printed(out, foreignWorkLines(report));
 }
 
 /** The one mode the flags name; a usage error for two or three of them, which exclude each other. */
@@ -108,15 +132,20 @@ function modeOf(flags: SweepFlags): Mode {
 	return given[0] ?? "run";
 }
 
-/** SWEEP_IN_JOB: a run inside a job's scope would signal that scope, and itself with it, so it refuses first. */
-function refuseInJob(): void {
+/**
+ * SWEEP_IN_JOB: a run inside a job's scope would signal that scope, and itself with it, and an install there would make
+ * an agent's lasting timer (T-42), so either refuses first.
+ */
+function refuseInJob(mode: "run" | "install"): void {
 	const scope = (platform.ownCgroup() ?? "").split("/").find((part) => jobOfScope(part) !== undefined);
-	if (scope !== undefined) {
-		throw refused(
-			"SWEEP_IN_JOB",
-			`limen seat sweep runs in the scope ${scope} of a job, which a run could end with itself in it; run it from outside every job: its timer, or a shell of the agents' account`,
-		);
+	if (scope === undefined) {
+		return;
 	}
+	const message =
+		mode === "run"
+			? `limen seat sweep runs in the scope ${scope} of a job, which a run could end with itself in it; run it from outside every job: its timer, or a shell of the agents' account`
+			: `limen seat sweep --install runs in the scope ${scope} of a job, and a job makes no timer, whose work would run outside every check; install it from a shell of the agents' account outside every job`;
+	throw refused("SWEEP_IN_JOB", message);
 }
 
 /**
@@ -172,9 +201,34 @@ async function sweepSeat(out: CommandText): Promise<void> {
 	} catch (error) {
 		failed.push({ where: "the start queue", error });
 	}
+	failed.push(...(await reportForeignWork(projects, out)));
 	out.line(`swept ${projects.length} ${projects.length === 1 ? "project" : "projects"}`);
 	if (failed.length > 0) {
 		throw runFailure(failed);
+	}
+}
+
+/** Where the run names a failure of its report of foreign work. */
+const FOREIGN_WORK = "the report of foreign work";
+
+/**
+ * The run's report of foreign work (T-42, A-029, src/runtime/foreign-work.ts): the account's user timers but Limen's,
+ * its crontab entries, its `at` jobs and its engines outside every job's and live coordinator's scope among
+ * `projects`, written whole into the account's Limen home at every run, with one line that counts them when there is
+ * any. It stops, removes and signals nothing. Each reading that failed, and a report that could not be written, is
+ * returned to be named with the run's other failures (T-01), and the report still holds what the other readings found.
+ */
+async function reportForeignWork(projects: readonly string[], out: CommandText): Promise<readonly Failed[]> {
+	try {
+		const { report, failures } = await gatherForeignWork(projects, new Date());
+		await writeForeignWork(foreignWorkFile(), report);
+		const found = foundLine(report);
+		if (found !== undefined) {
+			out.line(found);
+		}
+		return failures.map((error) => ({ where: FOREIGN_WORK, error }));
+	} catch (error) {
+		return [{ where: FOREIGN_WORK, error }];
 	}
 }
 

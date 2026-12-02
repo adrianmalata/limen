@@ -730,7 +730,7 @@ const SEAT: readonly Entry[] = [
 		schema: [
 			{ flag: "install", about: "install the user timer that runs the sweep every minute; needs lingering" },
 			{ flag: "uninstall", about: "stop that timer and remove its units" },
-			{ flag: "status", about: "say whether that timer runs, as limen status does" },
+			{ flag: "status", about: "say whether that timer runs, and what foreign work its last run found" },
 		],
 		ids: [],
 		// A refusal of a step after its first write is an internal error (src/operation.ts), so only the run's own.

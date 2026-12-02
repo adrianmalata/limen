@@ -3,7 +3,8 @@
 // file runs the scripted fake engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the
 // versions the engine's install declares and a job agent folder, all of the test's account (`engineInstallRoot`),
 // and no `pi` on PATH, the tests' systemd-run, systemctl and systemd-analyze
-// (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a fetch sink that records every request a Limen process makes, a
+// (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), crontab and atq (`scheduleFakes`), an empty process tree for the
+// seat sweep's report, a fetch sink that records every request a Limen process makes, a
 // seat with its start queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner
 // (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no
 // file event, is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
@@ -132,6 +133,11 @@ sources:
 /** The readings the tests' systemd-run writes into the folder of each scope it starts. */
 export const SCOPE_READINGS = { memoryPeakBytes: 52_428_800, cpuMicroseconds: 2_500_000, oomKills: 0 } as const;
 
+/**
+ * The words of the seat sweep's listing of the user timers (src/platform/linux.ts), which the tests' systemctl answers.
+ */
+const TIMER_LISTING = "--user list-units --type=timer --all --plain --no-legend --no-pager";
+
 /** The cgroup the tests' systemd gives the scope `unit`: where a user scope of systemd's own lives. */
 export function fakeCgroup(unit: string): string {
 	return `${fakeManager()}/app.slice/${unit}`;
@@ -187,7 +193,9 @@ const SYSTEMD_RUN = [
 ];
 /**
  * The tests' systemctl: only `--user is-active <name>.scope` and `--user kill --signal=SIGTERM|SIGKILL <name>.scope`,
- * and any other call exits 1. It logs its words. A scope's processes are those whose environment holds its
+ * which it logs, and the seat sweep's listing of the user timers (R-060), which prints each unit named in the file
+ * `user-timers` of LIMEN_CGROUP_ROOT, none when it is absent, and is not logged; any other call is logged and exits 1,
+ * so a stop or a disable of a timer shows in the log. A scope's processes are those whose environment holds its
  * LIMEN_CGROUP and this systemd's LIMEN_CGROUP_ROOT. `is-active` prints `active` and exits 0 while the scope has a
  * process. With none it prints `inactive`, and it exits 3 while the scope's folder is there, and 4 once the folder is
  * gone (a scope that never started, or one collected after a `kill`), as the seat's systemd 259 does for a unit it does
@@ -201,6 +209,10 @@ const SYSTEMCTL = [
 	"#!/bin/sh",
 	"root=$LIMEN_CGROUP_ROOT",
 	`[ -n "$root" ] || { echo "systemctl (tests): LIMEN_CGROUP_ROOT is not set" >&2; exit 1; }`,
+	`if [ "$*" = "${TIMER_LISTING}" ]; then`,
+	`\t[ -f "$root/user-timers" ] && sed 's/$/ loaded active waiting A timer of the tests/' "$root/user-timers"`,
+	"\texit 0",
+	"fi",
 	`printf '%s\\n' "$*" >> "$root/systemctl.log"`,
 	'case "$#:$1:$2:$3:$4" in',
 	"3:--user:is-active:*.scope:) verb=is-active unit=$3 ;;",
@@ -243,6 +255,39 @@ const SYSTEMD_ANALYZE = [
 	'[ -n "$LIMEN_CGROUP_ROOT" ] && printf \'%s\\n\' "$*" >> "$LIMEN_CGROUP_ROOT/systemd-analyze.log"',
 	"exit 0",
 ];
+
+/**
+ * The tests' crontab and atq (R-060), so that no test reads the machine's own: `crontab -l` prints the file `crontab`
+ * of `folder`, or says there is none, as cron says it, and `atq` prints the file `atq` of `folder`, or nothing. Each
+ * logs its words, one call a line, to `crontab.log` or `atq.log` there, and any other call exits 1, so a test sees that
+ * the seat sweep only lists them.
+ */
+function scheduleFakes(folder: string): Readonly<Record<"crontab" | "atq", string>> {
+	const [crontab, atq] = [join(folder, "crontab"), join(folder, "atq")];
+	return {
+		crontab: [
+			"#!/bin/sh",
+			`printf '%s\\n' "$*" >> ${JSON.stringify(`${crontab}.log`)}`,
+			`[ "$*" = "-l" ] || { echo "crontab (tests): only -l is emulated" >&2; exit 1; }`,
+			`[ -f ${JSON.stringify(crontab)} ] || { echo "no crontab for $(id -un)" >&2; exit 1; }`,
+			`exec cat ${JSON.stringify(crontab)}`,
+		].join("\n"),
+		atq: [
+			"#!/bin/sh",
+			`printf '%s\\n' "$*" >> ${JSON.stringify(`${atq}.log`)}`,
+			`[ $# -eq 0 ] || { echo "atq (tests): only atq with no words is emulated" >&2; exit 1; }`,
+			`[ -f ${JSON.stringify(atq)} ] && exec cat ${JSON.stringify(atq)}`,
+			"exit 0",
+		].join("\n"),
+	};
+}
+
+/** Writes the tests' crontab and atq into `bin`, with their files and logs in `folder` (`scheduleFakes`). */
+export async function writeScheduleFakes(bin: string, folder: string): Promise<void> {
+	for (const [name, script] of Object.entries(scheduleFakes(folder))) {
+		await writeFile(join(bin, name), `${script}\n`, { mode: 0o755 });
+	}
+}
 
 /** Writes the tests' systemd-run, systemctl and systemd-analyze into `bin`. */
 async function writeSystemd(bin: string): Promise<void> {
@@ -517,11 +562,13 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		mkdir(bin),
 		mkdir(join(parent, "home")),
 		mkdir(join(parent, ".limen")),
+		mkdir(join(parent, "proc")),
 		mkdir(join(cgroups, fakeManager()), { recursive: true }),
 	]);
 	// The seat's start gate settles for 1 ms instead of a minute, so the jobs of one test start one after another at once.
 	await writeFile(join(parent, ".limen", "start-gate.json"), '{"settle":"1ms"}\n');
 	await writeSystemd(bin);
+	await writeScheduleFakes(bin, parent);
 	await writeFile(join(parent, "sink.mjs"), sinkSource(parent));
 	const engine = await engineInstallRoot(parent, "engine");
 	const nodeFolder = dirname(process.execPath);
@@ -548,6 +595,9 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		// The plant's own processes run in a login session of the account, beside its user manager, whose units the
 		// tests' systemd keeps under `cgroups` (`fakeCgroup`); a job's scope replaces it for the job's processes.
 		LIMEN_CGROUP: `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-tests.scope`,
+		// The process tree the seat sweep reads for engines (R-060): an empty folder, so a run finds none of the machine's
+		// own processes, and a test writes a process's files there.
+		LIMEN_PROC_ROOT: join(parent, "proc"),
 		// The engine's install root of the test's account, which the tests cannot give to root, and the account that
 		// stands for root, the owner of its job agent folder and of the extensions a test selects (R-128).
 		LIMEN_ENGINE_DIR: engine,

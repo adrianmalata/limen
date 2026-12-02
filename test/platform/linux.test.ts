@@ -1,20 +1,24 @@
 // src/platform/linux.ts: its parsers on fixture text (/proc/<pid>/stat, /proc/meminfo, the boot id, a process's cgroup,
-// a scope's readings), the CPU time of one cgroup and the units of the user manager on a fake cgroup hierarchy, which
-// only test mode reads, the state and the signals of a user scope on the tests' systemd (test/plant.ts), and the linger
-// file, the user unit folder and the user manager's answers of the seat sweep's units.
+// a scope's readings, a command line, a listing of timers), the CPU time of one cgroup and the units of the user
+// manager on a fake cgroup hierarchy, which only test mode reads, the account's processes on a fake process tree, the
+// state and the signals of a user scope on the tests' systemd (test/plant.ts), the linger file, the user unit folder,
+// the user manager's answers of the seat sweep's units, and the listings of the crontab and the `at` jobs.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import {
+	accountProcess,
 	linux,
 	parseBootId,
 	parseCgroup,
+	parseCmdline,
 	parseCounter,
 	parseKeyed,
 	parseMeminfo,
 	parseStat,
+	parseTimerUnits,
 } from "../../src/platform/linux.ts";
 import { withEnvironment } from "../environment.ts";
 import { failingSystemctl, fakeCgroup, fakeSystemd, scopeProcess, systemdCalls } from "../plant.ts";
@@ -357,6 +361,118 @@ test("userUnitState gives what the user manager prints for a unit in the state a
 	const active = linux.userUnitState("limen-sweep.timer", "is-active");
 	process.env.PATH = `${answeringSystemctl(folder, "inactive", 3)}:${path}`;
 	assert.deepEqual([active, linux.userUnitState("limen-sweep.timer", "is-active")], ["active", undefined]);
+});
+
+test("a command line is the words between the NUL bytes of cmdline, with the NULs after the last word dropped", () => {
+	assert.deepEqual(
+		[parseCmdline("node\0/opt/cli.js\0\0--x\0"), parseCmdline("pi\0\0\0\0"), parseCmdline("")],
+		[["node", "/opt/cli.js", "", "--x"], ["pi"], []],
+	);
+});
+
+test("the timers of a listing are the first word of each line that names a timer, each once, by name", () => {
+	const listed = [
+		"limen-sweep.timer loaded active waiting Run the Limen seat sweep every minute",
+		"backup.timer      loaded inactive dead  Back up",
+		"backup.timer      loaded inactive dead  Back up",
+		"",
+	].join("\n");
+	assert.deepEqual(parseTimerUnits(listed), ["backup.timer", "limen-sweep.timer"]);
+});
+
+/** A process tree for one test, read in place of /proc as the test knob LIMEN_PROC_ROOT names it, and its folder. */
+function processTree(t: TestContext): string {
+	const root = mkdtempSync(join(tmpdir(), "limen-tree-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	withEnvironment(t, { LIMEN_PROC_ROOT: root });
+	return root;
+}
+
+/** Writes the process `pid` into the tree `root`: its command line, its cgroup and a stat whose start is `born`. */
+function treeProcess(root: string, pid: number, argv: readonly string[], cgroup: string, born = "250"): void {
+	mkdirSync(join(root, String(pid)));
+	writeFileSync(join(root, String(pid), "cmdline"), argv.length === 0 ? "" : `${argv.join("\0")}\0`);
+	writeFileSync(join(root, String(pid), "cgroup"), `0::${cgroup}\n`);
+	writeFileSync(join(root, String(pid), "stat"), stat(pid, argv[0] ?? "kthread", "S", born));
+}
+
+// R-060: the seat sweep reports engines from every process of its account, with the start time the kernel counts in
+// 100 ticks a second from the boot time of the tree's stat.
+test("accountProcesses gives each process of the tree with its argv, its cgroup and its start, a kernel thread and a zombie aside", async (t) => {
+	const root = processTree(t);
+	writeFileSync(join(root, "stat"), "cpu  1 2 3 4\nbtime 1764662400\n");
+	treeProcess(root, 7, ["pi", "--mode", "json"], `${MANAGER}/app.slice/x.scope`);
+	treeProcess(root, 8, [], "/");
+	treeProcess(root, 9, ["claude"], `${MANAGER}/app.slice/y.scope`);
+	writeFileSync(join(root, "9", "stat"), stat(9, "claude", "Z", "250"));
+	mkdirSync(join(root, "self"));
+	assert.deepEqual(await linux.accountProcesses(), [
+		{
+			pid: 7,
+			born: "250",
+			startedAt: "2025-12-02T08:00:02.500Z",
+			argv: ["pi", "--mode", "json"],
+			cgroup: `${MANAGER}/app.slice/x.scope`,
+		},
+	]);
+});
+
+test("accountProcesses gives no start time when the tree's stat names no boot time", async (t) => {
+	const root = processTree(t);
+	treeProcess(root, 7, ["pi"], "/");
+	assert.deepEqual(
+		(await linux.accountProcesses()).map(({ startedAt }) => startedAt),
+		[null],
+	);
+});
+
+// R-060: the sweep reports the engines of its own account, so another account's process is none of its work. A test
+// cannot chown a folder, so it reads a folder it owns as an account that does not; read as its owner, the same folder
+// gives its process, so only the account decides.
+test("accountProcess gives nothing for a process folder that another account owns", async (t) => {
+	const root = processTree(t);
+	treeProcess(root, 7, ["pi", "--mode", "json"], `${MANAGER}/app.slice/x.scope`);
+	const folder = join(root, "7");
+	const owner = statSync(folder).uid;
+	assert.deepEqual(
+		[await accountProcess(folder, 7, owner + 1, null), (await accountProcess(folder, 7, owner, null))?.pid],
+		[undefined, 7],
+	);
+});
+
+/** A folder first on PATH whose `name` prints `stdout` and `stderr` and exits `status`, for one test. */
+function answeringProgram(t: TestContext, name: string, answer: string): void {
+	const folder = mkdtempSync(join(tmpdir(), "limen-program-"));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	writeFileSync(join(folder, name), `#!/bin/sh\n${answer}\n`, { mode: 0o755 });
+	withEnvironment(t, { PATH: `${folder}:${process.env.PATH ?? ""}` });
+}
+
+test("crontabLines gives the lines of the account's crontab, and none when cron says it has none", (t) => {
+	answeringProgram(t, "crontab", 'printf "MAILTO=\\"\\"\\n* * * * * make\\n"');
+	const listed = linux.crontabLines();
+	answeringProgram(t, "crontab", 'echo "no crontab for agents" >&2; exit 1');
+	assert.deepEqual(
+		[listed, linux.crontabLines()],
+		[
+			{ kind: "listed", lines: ['MAILTO=""', "* * * * * make"] },
+			{ kind: "listed", lines: [] },
+		],
+	);
+});
+
+test("crontabLines and atJobs give none on a host with no cron and no at, and a failure with its first line of error", (t) => {
+	withEnvironment(t, { PATH: "/nonexistent" });
+	const none = [linux.crontabLines(), linux.atJobs()];
+	answeringProgram(t, "atq", 'echo "Cannot open lockfile /var/spool/cron/atjobs/.SEQ" >&2; exit 1');
+	assert.deepEqual(
+		[...none, linux.atJobs()],
+		[
+			{ kind: "listed", lines: [] },
+			{ kind: "listed", lines: [] },
+			{ kind: "failed", detail: "Cannot open lockfile /var/spool/cron/atjobs/.SEQ" },
+		],
+	);
 });
 
 // R-032 Decision 2: a sweep run by hand from a login shell lists the units its timer lists.

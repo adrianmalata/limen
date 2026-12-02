@@ -328,7 +328,10 @@ bez wyjątku od reguły unikalnych nazw; D-190: nieśledzony plik bieżącego ti
 Noc 2.12: R-050 zrobiony (narzędzie roota `seat/coordinator.ts start`, rejestracja koordynatora, jednostka
 `limen-coordinator-<id>`, silnik i środowisko jak job; trzy rundy recenzji PASS, poprawki F1–F8); notatka fikstury
 grup przeniesiona do R-130. R-055 zrobiony (kanał właściciela publikuje `main` według reguły pokrycia, kopia
-opublikowana, alerty; nazwy `coverage-rule.ts` i `LIMEN_COPY_ROOT` po dwóch BLOCKED; trzy rundy recenzji PASS). -->
+opublikowana, alerty; nazwy `coverage-rule.ts` i `LIMEN_COPY_ROOT` po dwóch BLOCKED; trzy rundy recenzji PASS).
+Przebieg 1 przerwał limit pięciogodzinny w trakcie R-060; przebieg 2 (od 6:01) zrobił R-060 (strażnik pomyłek przeciw
+`crontab`, `at` i `systemd-run --on-calendar`, raport obcej pracy sweepa, alert `unattributed-engine`; dwie rundy
+recenzji PASS); D-191: przebieg unieważniony tylko przez własny wpis sesji w `plan.md` przyjęty jak w D-035. -->
 
 
 
@@ -2355,6 +2358,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   name: any other untracked file (one Adrian, another ticket or a tool wrote) still goes to him. Rejected: (2) Adrian
   types the `rm` himself (D-060). Revisit when: Adrian wants the scope wider or the `rm` deny to hold for git too.
   Check: none (protocol; `review-guard.mjs compare --git` still sees the index).
+- 2026-12-02 D-191 (settled by the session under D-183, D-186, the night run 2; the precedents are D-035 (the same
+  cause), D-089, D-099, D-158 and D-188): `review-guard.mjs compare --git` voided R-060's resumed implementer run only
+  because the main session had added its run-2 note to `## State` of `plan.md` (a reserved path) after run 1's
+  snapshot and before it started the implementer, without the new `snapshot --git` D-035 asks for; HEAD, the refs,
+  git's config, hooks and the other reserved paths were unchanged, the index empty, and `git diff
+  adrian-rebuild/plan.md` holds only the main session's entries (R-060's status and the `## State` lines of runs 1
+  and 2). The run is accepted: a new `snapshot --git`, then `compare --git` must exit 0. D-186's test: D-035 predicts
+  the answer, and a void is not among the consents D-186 keeps separate. Revisit when: Adrian says a void must reach
+  him. Check: `node adrian-rebuild/tools/review-guard.mjs compare --git node_modules/.rebuild-review/R-060.git
+  adrian-rebuild/R-060-no-agent-timers-foreign-report/ticket.md`.
 
 ### Gate 2 §2, copied
 
@@ -2825,7 +2838,7 @@ Columns:
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | ready (D-184) |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
-| R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | ready |
+| R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | done |
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | ready (D-184) |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
@@ -9277,3 +9290,25 @@ clean; `.night/status.json` still held the previous night's `failed-twice`):
   with one note, no change. Reviewer cost: 46, 32, 31 and 25 tool calls; 427, 219, 164 and 168 s; 173,826, 130,972,
   147,467 and 80,859 tokens (`review.md`). The ticket's Rollback gained the reverse step for `from` (a reverted parse
   refuses it).
+- R-055 committed (`cb90a59`) and pushed at 04:23. A third permission refusal of the main session's own (a `sed -n`
+  with a command substitution), read again with listed commands.
+- R-060 `active` at `cb90a59` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): five cited
+  files changed since `d9ca224`, by R-050 and R-055, moving places without changing what the facts say; Decisions 4–7
+  (the places, R-050's registration reader and scope names as the one reading, the report file's form and the bell's
+  grant, R-032's `--uninstall` note already settled at `HEAD`), settled by the session under D-183 and D-186.
+- Run 1 ended at 05:03 on the five-hour limit while R-060's implementer worked (no `outcome.md` yet); `night.mjs`
+  started run 2 at 06:01 (D-131: a limit, not a retry). Run 2's resume by D-102 (4): `compare --git
+  node_modules/.rebuild-review/R-060.git` exit 0, so a fresh implementer finishes R-060 from the working tree. One
+  permission refusal of run 2's own (a compound `ls … | grep; node …; echo`), read again with single listed commands.
+- R-060 `done` (delegated): the resumed implementer `DONE`; `compare --git` voided it only for the main session's own
+  `## State` note above, written after run 1's snapshot without D-035's new snapshot, accepted as D-191 (settled by
+  the session under D-183 and D-186), then exit 0. The main session's gates: exit 1, 2141 of 2142 (426.6 s), on the
+  change's own `test/s1-spawn.test.ts` list lacking the new knob `LIMEN_PROC_ROOT` (Decision 8, the step's first
+  failure), fixed by a fresh implementer; then exit 0, 2142/2142 (427.1 s), after F1–F3 2143/2143 (425.0 s);
+  `fails-before.mjs` exit 0 after each (nine files fail at `HEAD`). Review at effort `high`: round 1 PASS with four
+  notes → F1–F3 (Decision 9: each timer form refused in both kinds of session in the hook test, a test of the other
+  account's process skipped, the run's line in its own test); two guessed seat notes (distribution timers listed
+  every run; a seat that bars cron or `at`) → `outcome.md` Open points 8 and 9 for step 5.19; round 2 PASS with two
+  notes, no change. Reviewer cost: 38 and 20 tool calls; 325 and 177 s; 145,146 and 117,009 tokens (`review.md`). Two
+  more permission refusals of run 2's own (`ls` of the system's user-unit folders, outside the repository, for
+  round 1's note 2), not worked around; the note stays an open point.

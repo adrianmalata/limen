@@ -104,6 +104,10 @@ export const ENVIRONMENT = {
 		carries:
 			"the cgroup of a process in a tests' scope, in place of the one the system gives; its processes inherit it",
 	},
+	LIMEN_PROC_ROOT: {
+		kind: "test",
+		carries: "a folder in place of /proc, whose process folders the seat sweep reads for the engines it reports",
+	},
 	LIMEN_ALERTS_URL: { kind: "test", carries: "the ntfy server the seat's alerts post to, in place of https://ntfy.sh" },
 	LIMEN_LINGER_DIR: {
 		kind: "test",

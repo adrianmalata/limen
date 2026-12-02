@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type AlertsInput, alertLine, runAlerts } from "../../seat/alerts.ts";
@@ -11,6 +11,7 @@ import type { Ran } from "../../seat/program.ts";
 import { ALERTS_SERVICE, ALERTS_TIMER, alertsUnitFiles } from "../../seat/units.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../../src/project/published-copy.ts";
+import { foreignWorkFile, writeForeignWork } from "../../src/runtime/foreign-work.ts";
 import { writeRecord } from "../plant.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
@@ -859,6 +860,45 @@ test("R-055: an owner channel state that cannot be read is named, and the run ex
 	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
 
+/** The seat sweep's report of foreign work in the agents' Limen home, with the engines `pids` and nothing else. */
+async function foreignReport(f: Fixture, pids: readonly number[]): Promise<string> {
+	const path = foreignWorkFile(join(f.home, ".limen"));
+	const engines = pids.map((pid) => ({
+		pid,
+		engine: "pi" as const,
+		born: "12345",
+		startedAt: "2026-12-02T09:58:00.000Z",
+		command: "pi --mode json --session-dir /home/agents/secret-task",
+	}));
+	const at = "2026-12-02T10:00:00.000Z";
+	await writeForeignWork(path, { version: 1, at, timers: [], crontab: [], atJobs: [], engines, unread: [] });
+	return path;
+}
+
+// A-029, A-066: one alert per engine the sweep found outside every job's and live coordinator's scope, once per pid and
+// start time, with the fixed fields alone: the project `seat`, the event and the pid, never the command.
+test("a report of foreign work with two engines sends one unattributed-engine line for each, and a second run sends nothing more", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await foreignReport(f, [4242, 4343]);
+	const ran = await run(f);
+	const again = await run(f);
+	assert.deepEqual([ran.code, again.code], [0, 0], `${ran.stderr}${again.stderr}`);
+	assert.deepEqual(bodies(server), ["seat unattributed-engine 4242", "seat unattributed-engine 4343"]);
+});
+
+test("a report of foreign work that does not read is named, and the run exits 4 after its other alerts", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const path = await foreignReport(f, []);
+	await writeFile(path, "not json");
+	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
+	const ran = await run(f);
+	assert.equal(ran.code, 4, ran.stderr);
+	assert.match(ran.stderr, new RegExp(`cannot read the report of foreign work ${path}: `));
+	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
+});
+
 test("D-117: an alert with no subject is the project folder's base name and the event", () => {
 	assert.equal(alertLine("synchronizer", "main:unwatched"), "synchronizer main:unwatched");
 });
@@ -946,6 +986,24 @@ test("install grants the account its read rights by ACL, writes both units, veri
 	assert.deepEqual(
 		await Promise.all([ALERTS_SERVICE, ALERTS_TIMER].map((name) => readFile(join(f.units, name), "utf8"))),
 		[unitText(ALERTS_SERVICE), unitText(ALERTS_TIMER)],
+	);
+});
+
+// R-060 Decision 6: the alerts read the sweep's report as they read the records, by the file's own mode through the
+// passage the install grants to every folder above it; a right on the file itself would go with the minute's rewrite.
+test("install grants the account passage to every folder above the agents' report of foreign work", async (t) => {
+	const f = await fixture(t);
+	const { calls, run: fake } = runner();
+	const ran = await runAlerts(input(f, ["install", "--account", ACCOUNT], { run: fake }));
+	assert.equal(ran.code, 0, ran.stderr);
+	const passage = (calls.find((call) => call.startsWith(`setfacl -m u:${ACCOUNT}:--x `)) ?? "").split(" ").slice(3);
+	const above: string[] = [];
+	for (let folder = dirname(foreignWorkFile(join(f.home, ".limen"))); folder !== "/"; folder = dirname(folder)) {
+		above.push(folder);
+	}
+	assert.deepEqual(
+		above.filter((folder) => !passage.includes(folder)),
+		[],
 	);
 });
 

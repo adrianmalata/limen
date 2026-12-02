@@ -32,6 +32,7 @@ import {
 } from "../src/runtime/context-message.ts";
 import { coordinatorAudience } from "../src/runtime/coordinator-session.ts";
 import { sessionRoot } from "../src/runtime/hook-set.ts";
+import { timerRefusal } from "../src/runtime/mistake-guard.ts";
 import {
 	type PiApi,
 	type PiContext,
@@ -40,6 +41,7 @@ import {
 	type PiPart,
 	type PiStartResult,
 	type PiToolResultEvent,
+	piBashInput,
 	piContext,
 	piContextEntries,
 	piEvent,
@@ -114,7 +116,8 @@ const ACTIVE_LANE = / --lane(?: |=)(["']?)active\1(?: |$)/;
  * that applies to what the call wrote, each section once until a compaction or a new session start (A-041): the
  * styleguide after a code edit, the specs register after an edit under spec/, with the specs file of each module that
  * is on, and the vision once a planned ticket is written (H-12). The anchor and a package text's reminder come without
- * the text's source comments, which are for its maintainers (T-09).
+ * the text's source comments, which are for its maintainers (T-09). A Bash call that makes a timer, a crontab entry or
+ * an at job is refused in every session (`refuseTimers`, T-42).
  */
 export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">): void {
 	let lastTouch: string | undefined;
@@ -192,6 +195,27 @@ export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">
 			const content = appendText(event.content, reminders.join("\n\n"));
 			const { structuredContent } = event;
 			return structuredContent === undefined ? { content } : { content, structuredContent };
+		}),
+	);
+	refuseTimers(pi);
+}
+
+/**
+ * T-42's mistake guard (src/runtime/mistake-guard.ts): no session makes a timer, a crontab entry or an at job, whose
+ * work would run later outside every check (A-025, z. 16), and this is the one hook both kinds of session load
+ * (src/runtime/hook-set.ts). It is no boundary (A-029, z. 14): it reads the call's text, so `bash -c "crontab -l"`
+ * passes, and the seat sweep reports what a session made anyway. Pi runs no blocked call and gives the reason to the
+ * model as the call's error result in the same run (z. 12). It reads the command through the adapter's guard, as the
+ * wake hook's sleep guard does, so a bash input whose command is no string is refused as BAD_DATA, never passed over
+ * (T-32 (4)).
+ */
+function refuseTimers(pi: Pick<PiApi, "on">): void {
+	pi.on(
+		"tool_call",
+		recorded((raw: unknown) => {
+			const event = piEvent("tool_call", raw);
+			const reason = event.toolName === "bash" ? timerRefusal(piBashInput(event).command) : undefined;
+			return reason === undefined ? undefined : { block: true, reason };
 		}),
 	);
 }

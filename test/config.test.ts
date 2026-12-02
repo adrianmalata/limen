@@ -110,7 +110,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * job agent folder (R-048). LIMEN_ENGINE_DIR, the tests' install root of the engine, with the job agent folder below
  * it, replaced LIMEN_JOB_AGENT_DIR (R-127). LIMEN_ROOT_UID, the uid the tests accept as root's, replaced R-048's knob
  * of the job agent folder's owner, and LIMEN_ROOT_TOP is the folder where the tests' root-owned check stops (R-128).
- * LIMEN_COPY_ROOT is the folder of the owner channel's copies in the tests (R-055, Decision 13).
+ * LIMEN_COPY_ROOT is the folder of the owner channel's copies in the tests (R-055, Decision 13). LIMEN_PROC_ROOT is
+ * the process tree the seat sweep reads for engines in the tests (R-060).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -143,6 +144,7 @@ const INVENTORY = {
 		"LIMEN_LEFTOVER_TABS_MS",
 		"LIMEN_CGROUP_ROOT",
 		"LIMEN_CGROUP",
+		"LIMEN_PROC_ROOT",
 		"LIMEN_ALERTS_URL",
 		"LIMEN_LINGER_DIR",
 		"LIMEN_ENGINE_DIR",

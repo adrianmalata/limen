@@ -990,14 +990,21 @@ test("the platform scan finds a /proc/ path, a ps literal, a cpus call, process.
 	]);
 });
 
+/**
+ * The one name the scan below finds outside the adapter on purpose: T-42's mistake guard refuses a Bash call that makes
+ * a timer with systemd's runner, so it names that program, and runs nothing (R-060).
+ */
+const TIMER_GUARD = { path: "src/runtime/mistake-guard.ts", match: "systemd-run" } as const;
+
 // A-083: the platform adapter is an interface with one implementation, Linux; a second operating system is a second
 // implementation, so its reads and signals must not be spread over the code that calls them. A-029: the same holds for
-// the systemd user scopes every job runs in.
-test("A-083: outside src/platform/ no file of src/ or hook/ reads /proc/, names ps, calls cpus, signals with process.kill, runs systemd-run or systemctl, or reads the cgroup hierarchy", async () => {
+// the systemd user scopes every job runs in. The timer guard's one line is the exemption, and it stays one.
+test("A-083: outside src/platform/ no file of src/ or hook/ reads /proc/, names ps, calls cpus, signals with process.kill, runs systemd-run or systemctl, or reads the cgroup hierarchy, but the timer guard's one name", async () => {
 	const found = (await knownSources(["src", "hook"]))
 		.filter(({ path }) => !path.startsWith(PLATFORM))
 		.flatMap(({ path, text }) => platformCalls(path, text));
-	assert.deepEqual(found, []);
+	const guard = (line: string) => line.startsWith(`${TIMER_GUARD.path}:`) && line.endsWith(`: ${TIMER_GUARD.match}`);
+	assert.deepEqual([found.filter((line) => !guard(line)), found.filter(guard).length], [[], 1]);
 });
 
 /** The one resolver of job references (T-20 (4), T-25 (1)): the only code that matches a job argument to a job. */

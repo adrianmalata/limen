@@ -6,9 +6,11 @@
  * state folder (D-090). After the job records, each run watches `main` of each repository root's entries name, and
  * sends its forced update, its deletion, or 15 runs in a row that could not reach it (seat/main-watch.ts, D-117); then
  * it reads the owner channel's state files beside the copies, which need no grant, and sends each commit that a second
- * run still found holding publication and each run of 15 failed runs (R-055). An alert holds only the project folder's
- * base name, the event and the job id, the tip or the held commit: it leaves the seat through a public relay, so it
- * carries no path, label or job text, and the topic comes only from the systemd credential.
+ * run still found holding publication and each run of 15 failed runs (R-055); then it reads the seat sweep's report of
+ * foreign work in the agents' Limen home and sends each engine it names once, as `seat unattributed-engine <pid>`
+ * (R-060). An alert holds only the project folder's base name, or `seat`, the event and the job id, the tip, the held
+ * commit or the pid: it leaves the seat through a public relay, so it carries no path, label, job text or command, and
+ * the topic comes only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -28,6 +30,7 @@ import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../src/project/published-copy.ts";
+import { foreignWorkFile, readForeignWork } from "../src/runtime/foreign-work.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import {
@@ -135,9 +138,11 @@ type CopyEvent = {
 	readonly event: string;
 	readonly of: (state: CopyState) => { readonly subject: string | undefined; readonly at: string } | undefined;
 };
+/** An event of the seat sweep's report of foreign work (src/runtime/foreign-work.ts): its kind and its word. */
+type ReportEvent = { readonly from: "report"; readonly kind: "engine"; readonly event: string };
 
-/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-132, R-060 and R-069 add theirs here. */
-const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent> = [
+/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-132 and R-069 add theirs here. */
+const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent> = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
 	{
@@ -193,9 +198,15 @@ const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent> = [
 		of: ({ failures }) =>
 			failures === null || failures.runs < UNWATCHED_AFTER ? undefined : { subject: undefined, at: failures.since },
 	},
+	// Each engine the seat sweep found outside every job's scope and every live coordinator's scope rings once per pid
+	// and start time (A-029), with the fixed fields alone: the project `seat`, the event and the pid, never its command
+	// (A-066); `limen seat sweep --status` over SSH gives the rest.
+	{ from: "report", kind: "engine", event: "unattributed-engine" },
 ];
 const RECORD_EVENTS = EVENTS.filter((each): each is RecordEvent => each.from === "record");
 const COPY_EVENTS = EVENTS.filter((each): each is CopyEvent => each.from === "copy");
+/** The project an alert of the seat sweep's report names: the seat, as the report is the account's, not a project's. */
+const SEAT_PROJECT = "seat";
 
 /**
  * One event to report: the root of its project, or the name of a watched one; its kind; its key, `<project
@@ -325,9 +336,42 @@ async function alertRun(input: AlertsInput, said: string[], secret: Secret): Pro
 	problems.push(...watch.problems);
 	const copies = await copyAlerts(input.copyFolder);
 	problems.push(...copies.problems);
-	const alerts = [...watch.events.map(mainAlert), ...copies.alerts];
+	const reports = await reportAlerts(scan.read);
+	problems.push(...reports.problems);
+	const alerts = [...watch.events.map(mainAlert), ...copies.alerts, ...reports.alerts];
 	await sendUnreadAlerts(sender, scan.projects === 0 ? state : undefined, alerts);
 	endRun(problems, sender.unsent);
+}
+
+/**
+ * The alerts of the seat sweep's report of foreign work beside each registry of `registries`, the registries the run
+ * read, so in the agents' Limen home (R-060): one for each engine it names, keyed by the report, the pid and the start
+ * time, so an engine rings once. The alerts' account reads the report by its mode through the passage the install
+ * grants (`grantsOf`). A home with no report, as before the sweep's first run, holds none; a report that does not read
+ * is named and fails the run, and the other alerts still go.
+ */
+async function reportAlerts(
+	registries: readonly string[],
+): Promise<{ readonly alerts: Alert[]; readonly problems: string[] }> {
+	const alerts: Alert[] = [];
+	const problems: string[] = [];
+	const report = EVENTS.find((each): each is ReportEvent => each.from === "report");
+	if (report === undefined) {
+		throw new Error("the list of events holds no event of the report of foreign work");
+	}
+	for (const path of registries.map((registry) => foreignWorkFile(dirname(registry)))) {
+		const read = await readForeignWork(path);
+		if (read instanceof LimenError) {
+			problems.push(`cannot read the report of foreign work ${path}: ${reason(read)}`);
+			continue;
+		}
+		for (const { pid, born } of read?.engines ?? []) {
+			const key = `${path}/${pid}/${born}/${report.event}`;
+			const line = alertLine(SEAT_PROJECT, report.event, String(pid));
+			alerts.push({ root: SEAT_PROJECT, kind: report.kind, key, line });
+		}
+	}
+	return { alerts, problems };
 }
 
 /**
@@ -820,9 +864,11 @@ type Grants = {
 
 /**
  * The read rights the alerts need, by the narrowest access that reads the records: `--x` on every folder above a
- * registry and above a project's `.limen/jobs`, `r-x` on `.limen/jobs`, `r--` on each registry. Root grants them
- * only along real paths, so that no link an agent planted moves a right onto another file. With no registered project
- * the alerts would read nothing and exit 0 every minute (T-01), so the install refuses before any grant.
+ * registry, above the seat sweep's report of foreign work beside it and above a project's `.limen/jobs`, `r-x` on
+ * `.limen/jobs`, `r--` on each registry. The report is read as a record is, by its own mode through that passage: the
+ * sweep writes it anew every minute, so a right on the file would go with the next run (R-060 Decision 6). Root grants
+ * them only along real paths, so that no link an agent planted moves a right onto another file. With no registered
+ * project the alerts would read nothing and exit 0 every minute (T-01), so the install refuses before any grant.
  */
 async function grantsOf(passwd: string, path: string): Promise<Grants> {
 	const found = await grantsOfRegistries(passwd);
@@ -851,7 +897,7 @@ async function grantsOfRegistries(passwd: string): Promise<{ readonly grants: Gr
 		}
 		await requireRealPath(path, `the registry ${path}`);
 		registries.add(path);
-		for (const folder of parents(path)) {
+		for (const folder of [...parents(path), ...parents(foreignWorkFile(dirname(path)))]) {
 			traverse.add(folder);
 		}
 		for (const line of read.lines) {

@@ -5,21 +5,25 @@
 // the CPU time of its `cpu.stat` alone, and those of every unit of that manager; `systemctl` also says what the system
 // manager knows of a unit; for the seat sweep's user units, the linger file under /var/lib/systemd/linger says whether
 // the account's manager runs with no login, `systemd-analyze --user verify` checks a unit file, and `systemctl --user`
-// reloads the manager, enables or disables a timer and says what it knows of a unit. A program is found on PATH, whose
-// folders a colon separates. This is the only code that runs those programs or reads that hierarchy (A-083,
-// test/structure.test.ts). The parsers are exported so that tests read fixture text instead of the machine.
+// reloads the manager, enables or disables a timer, lists its timers and says what it knows of a unit; for the sweep's
+// report of foreign work (R-060), /proc lists the account's processes, `crontab -l` its crontab and `atq` its `at`
+// jobs. A program is found on PATH, whose folders a colon separates. This is the only code that runs those programs or
+// reads that hierarchy (A-083, test/structure.test.ts). The parsers, and the reader of one folder of the process tree,
+// are exported so that tests read fixture text instead of the machine.
 import { execFileSync, type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { cpus, homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { testKnob } from "../config.ts";
 import { readOptional } from "../project/inherit.ts";
 import { hasCode } from "../system-error.ts";
 import type {
+	AccountProcess,
 	CgroupContent,
 	CoreTimes,
 	CpuTime,
+	ListedLines,
 	ManagerCall,
 	MemoryReading,
 	Platform,
@@ -69,6 +73,17 @@ const UNIT_QUESTION_TIMEOUT_MS = 3_000;
 const VERIFY_TIMEOUT_MS = 30_000;
 /** The folder where systemd marks each account whose user manager runs with no login session (`loginctl`). */
 const LINGER_FOLDER = "/var/lib/systemd/linger";
+/** The process tree, one folder per pid; the test knob LIMEN_PROC_ROOT names another, in test mode only. */
+const PROCESS_TREE = "/proc";
+/**
+ * The clock ticks a second in which the kernel gives a process's start time (USER_HZ): 100 on every architecture the
+ * seat can run, x86-64 and arm64.
+ */
+const TICKS_PER_SECOND = 100;
+/** The words of the user manager's listing of its timers: one line each, its unit first, no header or footer. */
+const TIMER_LISTING = ["--user", "list-units", "--type=timer", "--all", "--plain", "--no-legend", "--no-pager"];
+/** What cron says on stderr, with exit 1, for an account that has no crontab. */
+const NO_CRONTAB = /^no crontab for /m;
 
 /**
  * The identity in `/proc/<pid>/stat`. The command sits in parentheses and may hold spaces and parentheses itself, so
@@ -130,6 +145,27 @@ export function parseCounter(text: string | undefined): number | null {
 export function parseKeyed(text: string | undefined, key: string): number | null {
 	const value = new RegExp(`^${key} (\\d+)$`, "m").exec(text ?? "")?.[1];
 	return value !== undefined && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+}
+
+/**
+ * The argv of `/proc/<pid>/cmdline`: its words between NUL bytes, an empty word inside kept. The NULs after the last
+ * word go, those that end it and those a title the process gave itself leaves; a kernel thread's and a zombie's is
+ * empty, so it has no word.
+ */
+export function parseCmdline(text: string): string[] {
+	const words = text.split("\0");
+	while (words.length > 0 && words.at(-1) === "") {
+		words.pop();
+	}
+	return words;
+}
+
+/**
+ * The timer units of the user manager's listing `text`: the first word of each line that names one, each once, sorted.
+ */
+export function parseTimerUnits(text: string): string[] {
+	const units = text.split("\n").map((line) => line.trim().split(/\s+/)[0] ?? "");
+	return [...new Set(units.filter((unit) => unit.endsWith(".timer")))].sort();
 }
 
 async function processInfo(pid: number): Promise<ProcessQueryOutcome> {
@@ -506,6 +542,111 @@ function programOnPath(name: string): string | undefined {
 	return undefined;
 }
 
+/** The process tree: `/proc`, or in test mode the folder of the test knob LIMEN_PROC_ROOT (T-03). */
+function processTree(): string {
+	return testKnob("LIMEN_PROC_ROOT") ?? PROCESS_TREE;
+}
+
+/**
+ * Every process of this process's account (R-060): each numbered folder of the process tree that the account owns,
+ * read from its `cmdline`, `cgroup` and `stat`, with its start time from the boot time (`btime`) of the tree's `stat`.
+ * A process with no command line (a kernel thread) and one that has exited (a zombie, or one gone while the walk reads
+ * it) is no process to list; any other failure to read the tree goes on (T-01).
+ */
+async function accountProcesses(): Promise<readonly AccountProcess[]> {
+	const tree = processTree();
+	const boot = parseKeyed(readOptional(join(tree, "stat")), "btime");
+	const uid = process.getuid?.();
+	const found: AccountProcess[] = [];
+	for (const name of await readdir(tree)) {
+		const read = /^\d+$/.test(name) ? await accountProcess(join(tree, name), Number(name), uid, boot) : undefined;
+		if (read !== undefined) {
+			found.push(read);
+		}
+	}
+	return found.sort((a, b) => a.pid - b.pid);
+}
+
+/**
+ * The process of the tree's folder `folder`, pid `pid`, when the account `uid` owns it, with its start time from the
+ * boot time `boot` in seconds since the epoch; undefined for another account's process, a kernel thread, a zombie and a
+ * process that ended while it was read. Exported for its test, which cannot chown a folder, so it gives an account
+ * other than the folder's owner.
+ */
+export async function accountProcess(
+	folder: string,
+	pid: number,
+	uid: number | undefined,
+	boot: number | null,
+): Promise<AccountProcess | undefined> {
+	try {
+		if ((await stat(folder)).uid !== uid) {
+			return undefined;
+		}
+		const [cmdline, cgroup, status] = await Promise.all(
+			["cmdline", "cgroup", "stat"].map((file) => readFile(join(folder, file), "utf8")),
+		);
+		const argv = parseCmdline(cmdline ?? "");
+		const info = parseStat(pid, status ?? "");
+		if (argv.length === 0 || info.kind !== "present") {
+			return undefined;
+		}
+		const { born } = info.process;
+		const since = (Number(born) * 1000) / TICKS_PER_SECOND;
+		const startedAt = boot === null ? null : new Date(boot * 1000 + since).toISOString();
+		return { pid, born, startedAt, argv, cgroup: parseCgroup(cgroup ?? "") };
+	} catch (error) {
+		if (hasCode(error, "ENOENT") || hasCode(error, "ESRCH")) {
+			return undefined;
+		}
+		throw error;
+	}
+}
+
+/**
+ * The timer units of this account's user manager, from its listing of loaded units of type timer in every state, so a
+ * transient one and one that is not running count too; a call that fails says why (T-01).
+ */
+function userTimers(): ListedLines {
+	const listed = systemctl(TIMER_LISTING);
+	const failure = callFailure(listed);
+	return failure === undefined
+		? { kind: "listed", lines: parseTimerUnits(listed.stdout) }
+		: { kind: "failed", detail: failure };
+}
+
+/** The lines `program` with `args` prints; none when the host has no such program; a call that fails says why. */
+function programLines(program: string, args: readonly string[]): ListedLines | SpawnSyncReturns<string> {
+	const result = spawnSync(program, args, { encoding: "utf8", timeout: SCOPE_CALL_TIMEOUT_MS });
+	if (result.error && hasCode(result.error, "ENOENT")) {
+		return { kind: "listed", lines: [] };
+	}
+	return result;
+}
+
+/** The lines of a call that succeeded, empty ones dropped; why one that did not failed (`callFailure`). */
+function linesOf(result: SpawnSyncReturns<string>): ListedLines {
+	const failure = callFailure(result);
+	return failure === undefined
+		? { kind: "listed", lines: result.stdout.split("\n").filter(Boolean) }
+		: { kind: "failed", detail: failure };
+}
+
+/** `crontab -l`: the lines of the account's crontab; none when cron says it has none, or when the host has no cron. */
+function crontabLines(): ListedLines {
+	const result = programLines("crontab", ["-l"]);
+	if ("kind" in result) {
+		return result;
+	}
+	return result.status === 1 && NO_CRONTAB.test(result.stderr ?? "") ? { kind: "listed", lines: [] } : linesOf(result);
+}
+
+/** `atq`: one line for each `at` job of the account; none when it has none, or when the host has no `at`. */
+function atJobs(): ListedLines {
+	const result = programLines("atq", []);
+	return "kind" in result ? result : linesOf(result);
+}
+
 export const linux: Platform = {
 	processInfo,
 	commandName,
@@ -537,4 +678,8 @@ export const linux: Platform = {
 	systemUnitProperty: (unit, property) => unitAnswer(["show", "-P", property, unit]),
 	systemUnitState: (unit, query) => unitAnswer([query, unit]),
 	programOnPath,
+	accountProcesses,
+	userTimers,
+	crontabLines,
+	atJobs,
 };

@@ -1,4 +1,5 @@
-// hook/communication.ts: the context message it sends, the turn cue it returns, the reminders in a tool result.
+// hook/communication.ts: the context message it sends, the turn cue it returns, the reminders in a tool result, and the
+// timer guard's block of a tool call.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync } from "node:fs";
@@ -11,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import limenCommunication from "../../hook/communication.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { contextMessage, markdownSection } from "../../src/runtime/context-message.ts";
+import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { inTemporaryProject } from "../environment.ts";
 import { writeRecord } from "../plant.ts";
@@ -370,6 +372,7 @@ const PAYLOADS: Readonly<Record<string, unknown>> = {
 	session_start: START,
 	session_compact: compact("manual"),
 	tool_result: { type: "tool_result", toolName: "read", input: {}, content: [], isError: false },
+	tool_call: { type: "tool_call", toolCallId: "call-1", toolName: "bash", input: { command: "ls" } },
 	agent_start: { type: "agent_start" },
 	agent_end: { type: "agent_end", messages: [] },
 	agent_settled: { type: "agent_settled", aborted: false },
@@ -1251,5 +1254,63 @@ test("T-36: a coordinator's run that returns a notice and a digest, and a job's 
 			["limen-turn-cue", "limen-notice"],
 			[0, 0, 0, 0, 0, 0, 0],
 		],
+	);
+});
+
+/** The payload of a call of Pi's bash tool with `command`, as Pi gives it to a `tool_call` handler. */
+const bashCall = (command: string) => ({
+	type: "tool_call",
+	toolCallId: "call-1",
+	toolName: "bash",
+	input: { command },
+});
+
+// T-42's Check: `communication` is the one hook both kinds of session load (src/runtime/hook-set.ts), so it holds the
+// guard, and it refuses each program T-42 names in both; Pi runs no blocked call and gives the reason to the model as
+// the call's error result (z. 12). Each case is a key of the compared objects, so a failure names it. A coordinator's
+// variables include every name a job's sets, so the one `environment` gives each back after the test while `assign`
+// moves between the two kinds of session.
+test("T-42: crontab, at and systemd-run --on-calendar are each blocked with the timer guard's reason in a job's session and in a coordinator's", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const sessions = { job: jobSession(project, home), coordinator: coordinatorSession(home) };
+	const commands = ["crontab -e", "at now + 5 minutes", "systemd-run --user --on-calendar=daily make"];
+	const cases = Object.entries(sessions).flatMap(([session, values]) =>
+		commands.map((command) => ({ name: `${command} in a ${session}'s session`, values, command })),
+	);
+	const context = sessionContext(project, () => []);
+	const blocked = cases.map(({ name, values, command }) => {
+		assign(values);
+		return [name, loadHook().fire("tool_call", bashCall(command), context)];
+	});
+	assert.deepEqual(
+		Object.fromEntries(blocked),
+		Object.fromEntries(cases.map(({ name, command }) => [name, { block: true, reason: timerRefusal(command) }])),
+	);
+});
+
+test("a tool_call of a Bash command the timer guard passes, or of another tool, is not blocked", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, jobSession(project, home));
+	const hook = loadHook();
+	const context = sessionContext(project, () => []);
+	const read = { type: "tool_call", toolCallId: "call-2", toolName: "read", input: { path: "crontab" } };
+	assert.deepEqual(
+		[hook.fire("tool_call", bashCall("echo at noon"), context), hook.fire("tool_call", read, context)],
+		[undefined, undefined],
+	);
+});
+
+// T-32 (4): the timer guard reads a bash call's command through the adapter's guard, so a command of the wrong shape
+// is refused, not passed over. Outside a job the refusal is kept in the working directory's project.
+test("BAD_DATA: a tool_call of bash whose command is no string is refused, naming the field", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const project = await inTemporaryProject(t, "limen-timer-guard-");
+	const payload = { type: "tool_call", toolCallId: "call-3", toolName: "bash", input: { command: ["crontab", "-e"] } };
+	const context = sessionContext(project, () => []);
+	await assert.rejects(
+		async () => loadHook().fire("tool_call", payload, context),
+		(error) => error instanceof LimenError && error.code === "BAD_DATA" && error.message.includes("input.command"),
 	);
 });

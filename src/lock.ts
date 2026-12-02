@@ -36,9 +36,10 @@ const ROUNDS = 3;
 const MAX_PID = 2_147_483_647;
 /**
  * A start time in clock ticks: at most 20 digits, the width of the largest 64-bit count, so a lock file cannot put text
- * of any length into the LOCK_TIMEOUT and LOCK_LOST messages that name it.
+ * of any length into the LOCK_TIMEOUT and LOCK_LOST messages that name it. The seat sweep's report of foreign work
+ * reads an engine's start time with it too (src/runtime/foreign-work.ts).
  */
-const BORN = /^\d{1,20}$/;
+export const BORN = /^\d{1,20}$/;
 const TOKEN = /^[0-9a-f]{32}$/;
 const RECORD_FIELDS = ["pid", "born", "bootId", "token", "since"];
 
