@@ -6,7 +6,7 @@ R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-0
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
-R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132. -->
+R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051. -->
 
 # Changes
 
@@ -842,3 +842,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, M-13, M-08; `## Deployment` 5.11 checks the context message before the owed wake after a reboot)
 - Commit: R-132
 - Rollback: git revert $(git log --format=%H --grep='^R-132:' adrian-rebuild --) (records written meanwhile have `origin` all null and no subscriber, so the reverted code wakes their jobs only through its fallback wake; `wakeGrace` in a limits file is then an unknown field)
+
+## 2026-12-02 R-051 Wakes carry a computed header; Limen's messages are custom messages
+- What: `src/job/wake-text.ts` (every wake a header from the record and Limen's counts: no job text, no task, no "land" sentence; the advisory wake names its note's source and time; the start notice and the missed-start line from the record's `queueWait`, `start-notice` read only for its existence), `src/job/result.ts` (new: `limen show <id> --result`'s bounded read and the header's result line, one rule of a readable result), `src/job/record.ts` (`jobFolderFileStart`), `src/commands/show.ts`, `src/job/detail.ts`, `src/registry.ts` (`show --result`), `hook/wake.ts` (wakes, start notices, advisories and summaries as `limen-wake` custom messages, `followUp`, `triggerTurn`; a wake enters on its custom message's `message_start`; listings through `jobFoldersSync`), `src/runtime/pi-api.ts` (`PiMessage.customType`), `src/job/wake-delivery.ts` (`slotsIn` exported); `templates/manual.md`; `docs/commands.md`, `docs/jobs.md`, `docs/remote.md`; 11 test files
+- Why: A-008, A-078, A-034, T-16, E-16
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-051.gate` → exit 0 (2239/2239); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-051.fails` → exit 0; `node --test test/job/wake-text.test.ts test/cli/show.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-03, A-078's coordinator cache-read tokens per landed ticket; `## Deployment` 5.12 shows the wake as a custom entry)
+- Commit: R-051
+- Rollback: git revert $(git log --format=%H --grep='^R-051:' adrian-rebuild --) (nothing on disk changes format)

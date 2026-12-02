@@ -1,0 +1,84 @@
+// The result a job wrote with its first `finish`, as Limen shows it (A-008): the job writes that text, so it reaches
+// the coordinator only as the output of a command the coordinator ran, never in a wake (z. 15). A wake names the file
+// and its size; `limen show <id> --result` prints the text, cut at a code constant with the cut marked and the file
+// named, as z. 6 asks of a large result and T-10 of every content a command fetches. One rule says whether a result
+// reads, for both (R-051 Decision 8, F8): a regular file with one name, never followed through a link
+// (`jobFolderFileStart`), since the job can put anything at that path; and the command reads a bounded start of it,
+// since the job can give it any size (F7).
+import { basename, join } from "node:path";
+import { LimenError } from "../outcome.ts";
+import { type FileStart, jobFolderFileStart } from "./record.ts";
+
+/**
+ * The most characters of a result that `limen show --result` prints (R-051 Decision 1): a mechanic, not a setting
+ * (T-03), large enough for a reviewer's findings and small against a coordinator turn.
+ */
+export const RESULT_SHOWN = 8_000;
+/** The most bytes `limen show --result` reads: what `RESULT_SHOWN` characters can take, four bytes each in UTF-8. */
+const RESULT_READ = RESULT_SHOWN * 4;
+
+/** A number as the texts of a result write it, with a comma between thousands. */
+const counted = (count: number) => count.toLocaleString("en-US");
+
+/** The path of the result file of the job folder `jobDir`. */
+export function resultPath(jobDir: string): string {
+	return join(jobDir, "result");
+}
+
+/**
+ * The result of the job folder `jobDir` under the one rule, with at most its first `bytes` bytes: undefined while it
+ * has none, such as before the job's `finish`; BAD_DATA naming the file when the rule refuses it.
+ */
+function readResult(jobDir: string, bytes: number): FileStart | undefined {
+	return jobFolderFileStart(resultPath(jobDir), bytes);
+}
+
+/**
+ * The header's line of the result of the job folder `jobDir`, which reads no byte of the text: its path, its size and
+ * the command that prints it, or, when the one rule refuses it, the refusal with no size and no command, so a wake
+ * never points at a command that refuses (F8); undefined while there is no result.
+ */
+export function resultLine(jobDir: string): string | undefined {
+	let found: FileStart | undefined;
+	try {
+		found = readResult(jobDir, 0);
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "BAD_DATA") {
+			return `Result: not readable: ${error.message}`;
+		}
+		throw error;
+	}
+	if (found === undefined) {
+		return undefined;
+	}
+	const id = basename(jobDir);
+	return `Result: ${resultPath(jobDir)}, ${counted(found.size)} bytes; limen show ${id} --result prints it.`;
+}
+
+/**
+ * What `limen show <id> --result` prints of the job `id` in `jobDir`: a line with the result's size and its file's
+ * path, then its text without trailing white space, whole when the file fits the bound and holds at most
+ * `RESULT_SHOWN` characters (Unicode code points, so no letter is split), else that many and a line that says how many
+ * more bytes the file holds and where the whole is. A job with no result file gets one line that names the file; a
+ * result the one rule refuses is BAD_DATA naming it, and any other failure to read it is the command's.
+ */
+export function resultView(id: string, jobDir: string): string {
+	const path = resultPath(jobDir);
+	const found = readResult(jobDir, RESULT_READ);
+	if (found === undefined) {
+		return `Job ${id} has no result: ${path} does not exist.`;
+	}
+	// The bytes read can end inside a letter; the first RESULT_SHOWN letters are whole, since they take at most RESULT_READ.
+	const characters = Array.from(found.start.toString("utf8").trimEnd());
+	if (found.size <= RESULT_READ && characters.length <= RESULT_SHOWN) {
+		const head = `The result of job ${id}: ${counted(characters.length)} characters, the whole of ${path}.`;
+		return [head, characters.join("")].join("\n");
+	}
+	const shown = characters.slice(0, RESULT_SHOWN).join("");
+	const left = found.size - Buffer.byteLength(shown);
+	return [
+		`The result of job ${id}: the first ${counted(Math.min(characters.length, RESULT_SHOWN))} characters of its ${counted(found.size)} bytes in ${path}.`,
+		shown,
+		`[cut here: ${counted(left)} more bytes; the whole result is ${path}]`,
+	].join("\n");
+}

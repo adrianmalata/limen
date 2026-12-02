@@ -73,8 +73,16 @@ export declare class ModelRegistry {
 	find(provider: string, modelId: string): Model | undefined;
 }
 export interface CompactionSummaryMessage { role: "compactionSummary"; summary: string; tokensBefore: number }
+export interface CustomMessage {
+	role: "custom";
+	customType: string;
+	content: string | (TextContent | ImageContent)[];
+	display: boolean;
+	details?: unknown;
+	timestamp: number;
+}
 declare module "@earendil-works/pi-agent-core" {
-	interface CustomAgentMessages { compactionSummary: CompactionSummaryMessage }
+	interface CustomAgentMessages { compactionSummary: CompactionSummaryMessage; custom: CustomMessage }
 }
 export interface SessionStartEvent { type: "session_start"; reason: "startup" | "reload" | "new" | "resume" | "fork" }
 export interface SessionShutdownEvent { type: "session_shutdown"; reason: "quit" | "reload" }
@@ -133,7 +141,6 @@ export interface ExtensionContext {
 	getContextUsage(): ContextUsage | undefined;
 }
 export type ExtensionHandler<E, R = undefined> = (event: E, ctx: ExtensionContext) => Promise<R | void> | R | void;
-export interface CustomMessage { customType: string; content: string | (TextContent | ImageContent)[]; display: boolean; details?: unknown }
 export interface EventBus {
 	emit(channel: string, data: unknown): void;
 	on(channel: string, handler: (data: unknown) => void): () => void;
@@ -142,7 +149,7 @@ export interface ExtensionAPI {
 	on(event: "session_start", handler: ExtensionHandler<SessionStartEvent>): () => void;
 	on(event: "session_shutdown", handler: ExtensionHandler<SessionShutdownEvent>): () => void;
 	on(event: "session_compact", handler: ExtensionHandler<SessionCompactEvent>): () => void;
-	on(event: "before_agent_start", handler: ExtensionHandler<BeforeAgentStartUserEvent | BeforeAgentStartCustomEvent, { message?: CustomMessage; systemPrompt?: string }>): () => void;
+	on(event: "before_agent_start", handler: ExtensionHandler<BeforeAgentStartUserEvent | BeforeAgentStartCustomEvent, { message?: Pick<CustomMessage, "customType" | "content" | "display" | "details">; systemPrompt?: string }>): () => void;
 	on(event: "message_start", handler: ExtensionHandler<MessageStartEvent>): () => void;
 	on(event: "message_end", handler: ExtensionHandler<MessageEndEvent, { message?: AgentMessage }>): () => void;
 	on(event: "context", handler: ExtensionHandler<ContextEvent, { messages?: AgentMessage[] }>): () => void;
@@ -246,6 +253,18 @@ test("the contract fails Pi types whose custom message entry lacks its custom ty
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("custom_message.customType checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-051 Decision 4: the wake hook tells a wake entering a run by the custom type of its message_start.
+test("the contract fails Pi types whose messages lack the custom message and its custom type, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("; custom: CustomMessage }", " }"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => /(?<!custom_)message\.customType checks nothing/.test(line)),
 		diagnostics.join("\n\n"),
 	);
 });

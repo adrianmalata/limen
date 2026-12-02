@@ -7,6 +7,7 @@ import test, { type TestContext } from "node:test";
 import ts from "typescript";
 import { throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
+import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import { importsOf } from "./imports.ts";
 import { knownFiles, knownFilesBelow } from "./known-files.ts";
 
@@ -938,6 +939,19 @@ test("T-32: no file of src/ or hook/ outside src/runtime/pi-api.ts declares a ty
 	);
 });
 
+// T-16, R-051 Change 3: a wake sent with `sendUserMessage` had the owner's role in the coordinator's session, so it reset
+// the owner's window and could pass for the owner's words (A-034); every Limen message there is a custom message.
+test("T-16: no hook that the coordinator's session loads calls sendUserMessage", async () => {
+	const hooks = coordinatorHooks();
+	const calling: string[] = [];
+	for (const hook of hooks) {
+		if ((await readFile(hook, "utf8")).includes("sendUserMessage")) {
+			calling.push(relative(root, hook));
+		}
+	}
+	assert.deepEqual([hooks.length > 0, calling], [true, []]);
+});
+
 /** The scope of Pi's packages, which Limen declares in its adapter and never loads (T-32 (1), D-174). */
 const PI_SCOPE = "@earendil-works/";
 
@@ -1776,9 +1790,10 @@ test("the code-check scan finds a check by hand and an unlisted type outside its
  * listings of it each one imports: the folders by name, and the job archive (A-002), which the token draw (T-20 (1)),
  * `limen stats` (gate 2 §2) and the GitHub claim's job lookup (R-099's open point 2) read. The seat's running-job
  * check, which the deployment and the engine's install run, and its alerts read the job folders of every registered
- * project.
+ * project; the coordinator's wake hook reads its project's (R-022 Open point 1, R-051 Change 4).
  */
 const JOB_FOLDER_READERS: Readonly<Record<string, readonly string[]>> = {
+	"hook/wake.ts": ["jobFoldersSync"],
 	"src/job/reference.ts": ["jobFolderNames", "archivedJobs"],
 	"src/job/migration.ts": ["jobFolderNames"],
 	"src/job/statistics.ts": ["jobFolderNames", "archivedJobs"],

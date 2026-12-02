@@ -629,6 +629,32 @@ export async function readJobFile(path: string, limit = 65_536, tail = false): P
 	}
 }
 
+/** The size of a file in a job's folder, from the open file, and its first bytes as `jobFolderFileStart` read them. */
+export type FileStart = { readonly size: number; readonly start: Buffer };
+/**
+ * The size and at most the first `bytes` bytes of a file in a job's folder that the job can write, such as its
+ * `result`, under the record's read rule, the one rule of whether such a file reads (R-051 Decision 8, F8): undefined
+ * when it is absent; BAD_DATA for a symlink, which it never follows, a file of another kind or a file with a second
+ * name. The size comes from the open file (`fstat`), so the read costs at most `bytes` whatever size the job gave the
+ * file (F7, T-10); `bytes` 0 reads only whether it reads and its size.
+ */
+export function jobFolderFileStart(path: string, bytes: number): FileStart | undefined {
+	let descriptor: number;
+	try {
+		descriptor = openSync(path, GUARDED_FLAGS);
+	} catch (error) {
+		return openFailure(path, error);
+	}
+	try {
+		const info = fstatSync(descriptor);
+		refuseFile(path, info, Number.POSITIVE_INFINITY);
+		const start = Buffer.alloc(Math.min(info.size, bytes));
+		const read = start.length === 0 ? 0 : readSync(descriptor, start, 0, start.length, 0);
+		return { size: info.size, start: start.subarray(0, read) };
+	} finally {
+		closeSync(descriptor);
+	}
+}
 /** The text of `path` under the read rule: undefined when absent, BAD_DATA for a file of another kind or size. */
 async function guardedText(path: string, limit: number): Promise<string | undefined> {
 	let handle: FileHandle;

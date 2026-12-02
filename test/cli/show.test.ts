@@ -1,12 +1,16 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
-// the kind and the reset time of its failure, an older record's open checks, and the cost of its turns (R-129); and of
-// a running job whose wrapper is dead, which it shows and does not end (T-04).
+// the kind and the reset time of its failure, an older record's open checks, and the cost of its turns (R-129); of a
+// running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts), the
+// result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
-import { mkdir, writeFile } from "node:fs/promises";
+import { link, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { test } from "node:test";
 import type { JobRecord, Scope } from "../../src/job/record.ts";
+import { completionWake } from "../../src/job/wake-text.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { processIdentity } from "../../src/runtime/reap.ts";
+import { outputText, readOutcome } from "../final-line.ts";
 import { jobDir, jobRecord, limen, plant, SCOPE_READINGS, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -245,4 +249,147 @@ test("the detail of a running job whose wrapper is dead says wrapper dead; limen
 		`${run.stdout}${run.stderr}`,
 	);
 	assert.deepEqual(snapshot(p.root), before);
+});
+
+/** A done job in the folder `dir` whose result file holds `result`; the path of that file. */
+async function withResult(dir: string, result: string): Promise<string> {
+	await finished(dir, SCOPE_READINGS);
+	await writeFile(join(dir, "result"), result);
+	return join(dir, "result");
+}
+
+// A-008, z. 15: the job's text reaches the coordinator only as the result of a command it ran, never in a wake.
+test("show --result prints a short result whole, after a line with its size and its file's path, and writes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await withResult(jobDir(p, READ), "PASS abc1234\n- note: the log is long\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["show", READ, "--result"]);
+	assert.deepEqual(
+		[run.status, outputText(run)],
+		[0, `The result of job ${READ}: 36 characters, the whole of ${path}.\nPASS abc1234\n- note: the log is long\n`],
+		`${run.stdout}${run.stderr}`,
+	);
+	assert.deepEqual(snapshot(p.root), before);
+});
+
+// T-10, z. 6: content a command fetches says, when cut, how much was left out and where the whole is (Decision 1).
+test("show --result cuts a result after 8,000 characters, counted as characters, and names what it left out and the file", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await withResult(jobDir(p, READ), `${"a".repeat(7_990)}${"é".repeat(20)}tail\n`);
+	const run = limen(p, ["show", READ, "--result"]);
+	assert.deepEqual(
+		[run.status, outputText(run)],
+		[
+			0,
+			[
+				`The result of job ${READ}: the first 8,000 characters of its 8,035 bytes in ${path}.`,
+				`${"a".repeat(7_990)}${"é".repeat(10)}`,
+				`[cut here: 25 more bytes; the whole result is ${path}]`,
+				"",
+			].join("\n"),
+		],
+		`${run.stdout.slice(-400)}${run.stderr}`,
+	);
+});
+
+// R-051 Decision 8 (F7), T-10: `--result` read the whole file before its cut, and a job can write a result of any size.
+test("show --result of a result far larger than its bound reads only the bound and prints the cut with the file's full size", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, READ);
+	const path = await withResult(dir, "word ".repeat(10_000));
+	// 8 GiB, past what one read of a whole file in Node can take; the file is sparse, so it costs no disk.
+	await truncate(path, 8 * 1024 ** 3);
+	const run = limen(p, ["show", READ, "--result"]);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[run.status, lines[0], lines[1]?.length, lines[2], lines.length],
+		[
+			0,
+			`The result of job ${READ}: the first 8,000 characters of its 8,589,934,592 bytes in ${path}.`,
+			8_000,
+			`[cut here: 8,589,926,592 more bytes; the whole result is ${path}]`,
+			4,
+		],
+		`${run.stdout.slice(0, 400)}${run.stderr}`,
+	);
+});
+
+// R-051 Decision 8 (F8): the wake named a result with a second name, with its size and the command, which refused it.
+test("BAD_DATA: a result with a second name is refused by show --result and named not readable, with no size, in the wake", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, READ);
+	await finished(dir, SCOPE_READINGS);
+	const other = join(p.parent, "other-name.txt");
+	await writeFile(other, "a file with two names\n");
+	await link(other, join(dir, "result"));
+	const run = limen(p, ["show", READ, "--result"]);
+	const header = completionWake(dir).split("\n");
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, header.filter((line) => line.startsWith("Result:"))],
+		[
+			4,
+			"BAD_DATA",
+			[`Result: not readable: ${join(dir, "result")}: expected a regular file with one name, got "2 names"`],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-051 Decision 8 (F6): the advisory wake names the note's source and time, and `limen show` prints its text.
+test("the detail of a running job prints its advisory note from the record", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, READ);
+	const at = new Date().toISOString();
+	const text = "queued for 31m without a start: CPU 10% idle (gate 25%)";
+	const identity = await processIdentity();
+	const advisory = { text, at, source: "queue" } as const;
+	await writeRecord(dir, { state: "running", label: "demo", branch: "limen/demo", identity, startedAt: at, advisory });
+	await writeFile(join(dir, "task.md"), "block\n");
+	await writeFile(join(dir, "log"), `[limen ${at}] worker started\n`);
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, run.stdout.split("\n").filter((line) => line.startsWith("  advisory "))],
+		[0, [`  advisory ${text}`]],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-051 Decision 6 (F3): `--result` followed a link at `result` to any file the coordinator's account reads, while the
+// wake took the file without following it.
+test("BAD_DATA: show --result refuses a result that is a symbolic link, names the file, and prints nothing of its target", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, READ);
+	await finished(dir, SCOPE_READINGS);
+	const target = join(p.parent, "elsewhere.txt");
+	await writeFile(target, "a file outside the job\n");
+	await symlink(target, join(dir, "result"));
+	const run = limen(p, ["show", READ, "--result"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			run.stderr.includes(`${join(dir, "result")}: expected a regular file`),
+			`${run.stdout}${run.stderr}`.includes("outside the job"),
+		],
+		[4, "BAD_DATA", true, false],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+test("show --result of a job with no result says so and names the file it looked for", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await finished(jobDir(p, READ), SCOPE_READINGS);
+	const run = limen(p, ["show", READ, "--result"]);
+	assert.deepEqual(
+		[run.status, outputText(run)],
+		[0, `Job ${READ} has no result: ${join(jobDir(p, READ), "result")} does not exist.\n`],
+		`${run.stdout}${run.stderr}`,
+	);
 });

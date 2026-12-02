@@ -42,6 +42,7 @@ import { steerCommand } from "./commands/steer.ts";
 import { stopCommand } from "./commands/stop.ts";
 import { seatSweepCommand } from "./commands/sweep.ts";
 import { ticketCheckCommand, ticketDoneCommand, ticketNewCommand } from "./commands/ticket.ts";
+import { RESULT_SHOWN } from "./job/result.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
 import type { Command, Flag, Parsed, Positional } from "./parser.ts";
 
@@ -503,8 +504,14 @@ const JOBS: readonly Entry[] = [
 		// A read since the seat sweep reaps dead jobs, and no read command does (T-04, R-032).
 		kind: "read",
 		visibility: "public",
-		summary: "one job's record",
-		schema: [JOB],
+		summary: "one job's record; --result prints its result",
+		schema: [
+			JOB,
+			{
+				flag: "result",
+				about: `print the result the job wrote instead: its file's path, then at most ${RESULT_SHOWN.toLocaleString("en-US")} characters`,
+			},
+		],
 		ids: [],
 		refuses: refusals(IN_PROJECT, JOB_WORD),
 		example: "limen show a1b2c3d4",

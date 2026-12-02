@@ -261,11 +261,12 @@ export function claimSlots(job: string): string[] {
 	return slotsIn(join(job, "notify", "claims"));
 }
 /**
- * The names in the receipt folder `folder`: none when it does not exist, the one expected absence (T-01). A folder
- * that does not read, such as one the alerts' account may not read, throws BAD_DATA naming it, never reads as no
- * delivery or no claim, which would make a heard wake look owed (R-132 Decision 10, F4).
+ * The names in the folder `folder` of a job's folder, a receipt folder or the steer inbox: none when it does not exist,
+ * the one expected absence (T-01). A folder that does not read, such as one the alerts' account may not read or a file
+ * in its place, throws BAD_DATA naming it, never reads as no delivery, no claim or no steer, which would make a heard
+ * wake look owed (R-132 Decision 10, F4) or hide a steer that never arrived (R-051 Decision 6, F2).
  */
-function slotsIn(folder: string): string[] {
+export function slotsIn(folder: string): string[] {
 	try {
 		return readdirSync(folder);
 	} catch (error) {

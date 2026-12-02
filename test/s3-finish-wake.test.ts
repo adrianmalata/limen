@@ -118,13 +118,13 @@ test("a job that ends done, failed or on a provider error wakes its session once
 	);
 	assert.match(failed, /produced nothing/);
 	assert.doesNotMatch(done, /produced nothing/);
-	assert.ok(done.includes(`Final message:\n${handoff.replaceAll("\\n", "\n")}\n\n`));
 	assert.equal(jobFile(p, ids.provider, "result"), FINAL.text); // stdout cut it inside letters of 2, 3 and 4 bytes
-	assert.ok(provider.includes(`Final message:\n${FINAL.text}\n\n`));
-	// The task note is cut (A-044): a "Note check" in the final message is its text, so the wake is a plain done.
+	// A-008: a wake is a header that names where the result is, never the text the job wrote in it.
+	const result = (wake: string, id: string) => new RegExp(`\\nResult: \\S+/${id}/result, [\\d,]+ bytes; `).test(wake);
+	assert.deepEqual([result(done, ids.done), result(provider, ids.provider)], [true, true]);
 	assert.deepEqual(
-		[/\nis done \(/.test(done), done.includes("\n\nJob done. Next step: land it, "), /open checks/i.test(done)],
-		[true, true, false],
+		[done.includes("## Note check"), provider.includes(FINAL.text), /\bland\b/i.test(done), /open checks/i.test(done)],
+		[false, false, false, false],
 	);
 	// The next tests of this plant spawn workers, which these two commits would refuse.
 	for (const id of [ids.done, ids.provider]) {
@@ -205,8 +205,8 @@ test("wakes of jobs that end while muted arrive after /limen on, in one turn, ea
 	assert.equal(heard.map((list) => list.length).join(), "1,1");
 	const afterOn = heard.every(([wake]) => (wake?.index ?? -1) > on);
 	assert.ok(afterOn, "muted wakes arrive only after /limen on");
-	// The first idle inject opens a turn; the second joins it as a follow-up, so both enter one turn.
-	assert.equal(heard.map(([wake]) => wake?.event).join(), "user,followUp");
+	// Each is a follow-up custom message (E-16): the first opens a turn, and the second joins it.
+	assert.equal(heard.map(([wake]) => wake?.event).join(), "followUp,followUp");
 });
 
 // A-033: a job's wake went to the session its spawn's shell named (PI_SESSION_ID), and a job of another session or of
@@ -274,8 +274,8 @@ test("a queued job tells its session once that it started, and then its finish w
 	assert.deepEqual(wokeWith, [true, false]);
 });
 
-// The start notice is its own receipt and comes first; a job that ended before its session heard it carries the
-// notice's line in its finish wake instead.
+// The start notice is its own receipt and comes first; a job that ended before its session heard it carries the line
+// of its wait in the start queue, from its record, in its finish wake instead (R-051 Decision 7).
 test("a queued job that ends before its session hears that it started carries the start in its one finish wake", async () => {
 	sessions[0]?.kill("SIGSTOP"); // the coord session sleeps until the job has ended
 	writeFileSync(startReading(), HELD);
@@ -285,6 +285,6 @@ test("a queued job that ends before its session hears that it started carries th
 	sessions[0]?.kill("SIGCONT");
 	assert.equal(state, "done");
 	await delivered([ended]);
-	const wokeWith = wakes(coord, ended).map((wake) => wake.text?.includes(") started after "));
+	const wokeWith = wakes(coord, ended).map((wake) => /\nStart queue: waited \d/.test(wake.text ?? ""));
 	assert.deepEqual(wokeWith, [true]);
 });

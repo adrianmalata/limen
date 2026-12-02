@@ -52,7 +52,7 @@ const COMMAND_LINES = [
 	"  limen land <job> [--onto <branch>] [--yes] [--keep-open]",
 	"                                             merge a done job onto this branch and close its ticket",
 	"  limen diff <job>                           the change a job made against its base",
-	"  limen show <job>                           one job's record",
+	"  limen show <job> [--result]                one job's record; --result prints its result",
 	"  limen open <job>                           open the job's log tab in Herdr",
 	"",
 	"This project",

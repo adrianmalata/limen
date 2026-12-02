@@ -1,5 +1,5 @@
 import { execFile, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, type FSWatcher, mkdirSync, readdirSync, readFileSync, watch } from "node:fs";
+import { appendFileSync, type FSWatcher, mkdirSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
@@ -37,7 +37,15 @@ import {
 	releaseOwedClaim,
 	routable,
 } from "../src/job/wake-delivery.ts";
-import { advisoryWake, completionWake, type SummaryEntry, summaryWake } from "../src/job/wake-text.ts";
+import {
+	advisoryWake,
+	completionWake,
+	heldInQueue,
+	type SummaryEntry,
+	startNotice,
+	summaryWake,
+	type WakeReads,
+} from "../src/job/wake-text.ts";
 import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
@@ -48,6 +56,7 @@ import { callTimeout, sleepRefusal } from "../src/runtime/mistake-guard.ts";
 import {
 	type PiApi,
 	type PiContext,
+	type PiCustomMessage,
 	type PiMessageEvent,
 	piBashInput,
 	piCommandArgs,
@@ -78,6 +87,16 @@ const SUMMARY_ABOVE = 3;
 const NOT_REGISTERED = "this session is not in the coordinator's registration";
 // What a failure of the start of the coordinator's deliveries says (R-132 Decision 10, F1).
 const NOT_STARTED = "wakes did not start in this session";
+/**
+ * The custom type of every wake, start notice and summary (T-16, E-16): a `limen-*` custom message, so the session's
+ * user messages stay the owner's own and a quote from a wake is no owner's word (A-034).
+ */
+const WAKE_TYPE = "limen-wake";
+/**
+ * How every wake is sent (E-16): a session that is idle starts a run with it, and a busy one takes it after the current
+ * turn's tool calls and steers, in the same run.
+ */
+const WAKE_SEND = { deliverAs: "followUp", triggerTurn: true } as const;
 type FinishedJob = { readonly id: string; readonly label: string; readonly state: string; readonly finishedAt: number };
 /** A coordinator's turn that ended on the subscription limit (D-097 (5) (h)): when, and the reset its text named. */
 type LimitEnd = { readonly at: number; readonly resetAt: string | null };
@@ -147,7 +166,7 @@ async function keepStartFailure(
 	);
 }
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: split pending: hook factory, handlers share its state
-export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "registerCommand">): void {
+export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "registerCommand">): void {
 	let watcher: FSWatcher | undefined;
 	let sweepTimer: NodeJS.Timeout | undefined;
 	let changeTimer: NodeJS.Timeout | undefined;
@@ -379,9 +398,12 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			}
 		}
 	};
+	// The resolver's listing holds the one rule of what a job folder is (T-25 (1), R-022 Open point 1): a missing jobs
+	// folder holds none, a hidden folder of a job still being created is no job, and an older Limen's folder refuses, so
+	// the hook wakes for no folder that the commands would not take as a job.
 	const jobIds = (jobs: string) => {
 		if (!listing || !watcher) {
-			const ids = readdirSync(jobs).sort();
+			const ids = jobFoldersSync(jobs);
 			listing = { ids, known: new Set(ids) };
 		}
 		return listing.ids;
@@ -458,10 +480,11 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		]);
 	};
 	/**
-	 * Sends `message` after `announce`, its toast; `false` sends nothing, which releases the claim with no attempt. A
-	 * sweep that sent a wake while the session read idle sends no other: Pi starts a run for every send made while it
-	 * reads idle, and the second fails inside the first (E-21, A-090). That run's before_agent_start sweeps again, and
-	 * the wakes held back go into it as follow-ups; while busy, every wake is a follow-up.
+	 * Sends `message` after `announce`, its toast, as a custom message of type `limen-wake` (T-16, E-16); `false` sends
+	 * nothing, which releases the claim with no attempt. A sweep that sent a wake while the session read idle sends no
+	 * other: a send made while Pi emits agent_settled waits for that event and then starts a run of its own (E-20, A-089),
+	 * so two such sends would make two runs. The run's before_agent_start sweeps again, and the wakes held back go into
+	 * it as follow-ups; while busy, every wake is a follow-up.
 	 */
 	const injectWake = (message: string, announce: () => void = () => {}): false | Promise<void> => {
 		if (injectedThisSweep) {
@@ -470,9 +493,9 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		announce();
 		if (session?.isIdle() === true) {
 			injectedThisSweep = true;
-			return Promise.resolve(pi.sendUserMessage(message));
 		}
-		return Promise.resolve(pi.sendUserMessage(message, { deliverAs: "followUp" }));
+		const wake: PiCustomMessage = { customType: WAKE_TYPE, content: message, display: true };
+		return Promise.resolve(pi.sendMessage(wake, WAKE_SEND));
 	};
 	const deliveryCallbacks = (message: string, blocked: () => void): DeliveryCallbacks => ({
 		blocked,
@@ -532,7 +555,6 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		const record = recordOf(job);
 		const label = record?.label || id;
 		const branch = record?.branch ?? "";
-		const repo = record?.repo ?? "";
 		const slot = sessionId;
 		// A heard or stopped delivery sends nothing, so it never builds the wake text.
 		if (familyDelivered(job, slot) || completionStopped(job)) {
@@ -547,7 +569,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		};
 		// The wake text reads the record again; a record damaged since then sends nothing. A damaged progress file only
 		// leaves out whether the job produced nothing.
-		const message = undamaged(job, () => completionWake(job, label, state, id, branch, repo, progressOf), "");
+		const message = undamaged(job, () => completionWake(job, GUARDED_READS), "");
 		if (!message) {
 			return false;
 		}
@@ -621,7 +643,6 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		const source = advisorySource(advisory);
 		const label = record.label || id;
 		const branch = record.branch ?? "";
-		const repo = record.repo ?? "";
 		const slot = advisorySlot(source, sessionId);
 		if (familyDelivered(job, slot)) {
 			return false;
@@ -637,7 +658,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			const same = now?.advisory && advisorySource(now.advisory) === source;
 			return now?.state === "running" && routable(job) && Boolean(same) && !now.owedWake && onlyClaimOf(job, slot);
 		};
-		const message = advisoryWake(job, label, id, branch, repo, advisory.text, record);
+		const message = advisoryWake(job, record);
 		const routed = claimDelivery(
 			job,
 			slot,
@@ -651,14 +672,15 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		return routed;
 	};
 	// A job that waited in the start queue tells the coordinator once that it started; the slot is its own receipt family.
-	const sendStart = (jobs: string, id: string): boolean => {
+	// Its text comes from the record, never from the job folder's start-notice, which the job can write (R-051 Decision 7).
+	const sendStart = (jobs: string, id: string, record: JobRecord): boolean => {
 		const job = join(jobs, id);
 		const slot = `_start.${sessionId}`;
-		const message = text(join(job, "start-notice"));
+		const message = startNotice(job, record);
 		if (!session || !coordinator || !message || startedEarlier.has(id) || familyDelivered(job, slot)) {
 			return false;
 		}
-		const label = recordOf(job)?.label || id;
+		const label = record.label || id;
 		const blocked = () => toast(`limen: ${label} start notice was unconfirmed twice; delivery stopped (${id})`);
 		const eligible = () => {
 			if (recoverClaims(job, (claim) => pendingDeliveries.has(claim))) {
@@ -683,8 +705,8 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		if (muted || record.owedWake) {
 			return;
 		}
-		if (!waiting && existsSync(join(job, "start-notice"))) {
-			sendStart(jobs, id);
+		if (!waiting && heldInQueue(job)) {
+			sendStart(jobs, id, record);
 		}
 		if (record.advisory) {
 			sendAdvisory(jobs, id);
@@ -850,7 +872,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 	 * every job is read again.
 	 */
 	const startDeliveries = (jobs: string) => {
-		for (const jobId of readdirSync(jobs)) {
+		for (const jobId of jobFoldersSync(jobs)) {
 			const job = join(jobs, jobId);
 			const record = recordOf(job);
 			if (record?.state !== "running") {
@@ -1052,13 +1074,16 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		"message_start",
 		recorded((raw: unknown) => {
 			const message = eventMessage(piEvent("message_start", raw));
-			if (message.role !== "user") {
+			// Every user message is the owner's turn and resets the title's finished count: Limen sends the session none
+			// (T-16), so no text in one makes it a wake (R-051 Decision 4).
+			if (message.role === "user") {
+				ownerTurnAt = Date.now();
 				return;
 			}
-			// Every Limen wake opens with "Limen job", a summary with "Limen jobs"; any other user message is the owner's turn
-			// and resets the title's finished count.
-			if (!message.content.startsWith("Limen job")) {
-				ownerTurnAt = Date.now();
+			// Pi emits message_start for every message a run takes in, a queued follow-up too (E-16), and a wake is a custom
+			// message of its own type (`core/agent-session.js:1948`); any other custom message, such as the turn cue, is none.
+			if (message.role !== "custom" || message.customType !== WAKE_TYPE) {
+				return;
 			}
 			// A summary is one message for the claims of all its jobs, so it enters for each of them.
 			for (const pending of pendingDeliveries.values()) {
@@ -1291,6 +1316,8 @@ function recordOf(job: string): JobRecord | undefined {
 function progressOf(job: string): Progress | undefined {
 	return undamaged(job, () => readProgressSync(job), undefined);
 }
+/** How a wake's text reads a job folder here: through the damage guard, so a damaged file reads as none (T-01). */
+const GUARDED_READS: WakeReads = { record: recordOf, progress: progressOf };
 /** The job folders with a damaged file found since the last call and not in `reported`, each reported once. */
 function damagedFiles(reported: Set<string>): string[] {
 	const fresh = [...damaged].filter(([job]) => !reported.has(job));
@@ -1363,7 +1390,7 @@ function finishedJobs(jobs: string): FinishedJob[] {
 	const candidates: Array<
 		FinishedJob & { readonly branch: string; readonly repo: string; readonly landable: boolean }
 	> = [];
-	for (const id of readdirSync(jobs).sort()) {
+	for (const id of jobFoldersSync(jobs)) {
 		const job = join(jobs, id);
 		const record = recordOf(job);
 		if (!answersFor(record)) {
@@ -1423,23 +1450,28 @@ function notifyBookkeeping(filename: string | null): boolean {
 	return /(?:^|\/)notify\/(claims|delivered|unconfirmed|seat)(?:\/|$)/.test(filename.replaceAll("\\", "/"));
 }
 /**
- * The role, the text of the text parts, one per line, the stop reason and the provider's error text of an event's
- * message; the error text tells a turn that ended on the subscription limit (D-097 (5) (h)).
+ * The role, a custom message's type, the text (a string content as it is, else the text parts, one per line), the stop
+ * reason and the provider's error text of an event's message; a wake is a custom message whose string content is the
+ * wake's text (R-051 Decision 4), and the error text tells a turn that ended on the subscription limit (D-097 (5) (h)).
  */
 function eventMessage(event: PiMessageEvent): {
 	readonly role: string;
+	readonly customType?: string;
 	readonly content: string;
 	readonly stopReason?: string;
 	readonly errorMessage?: string;
 } {
 	const { message } = event;
-	const parts = typeof message.content === "string" ? [] : (message.content ?? []);
-	const textContent = parts
-		.flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
-		.join("\n");
-	const { stopReason, errorMessage } = message;
+	const textContent =
+		typeof message.content === "string"
+			? message.content
+			: (message.content ?? [])
+					.flatMap((part) => (part.type === "text" && typeof part.text === "string" ? [part.text] : []))
+					.join("\n");
+	const { customType, stopReason, errorMessage } = message;
 	return {
 		role: message.role,
+		...(customType ? { customType } : {}),
 		content: textContent,
 		...(stopReason ? { stopReason } : {}),
 		...(errorMessage ? { errorMessage } : {}),
@@ -1496,13 +1528,6 @@ function shortLabel(label: string): string {
 }
 function stateOf(jobs: string, id: string): string {
 	return recordOf(join(jobs, id))?.state ?? "";
-}
-/** A content file of a job (its start notice), trimmed; "" when it is missing. */
-function text(path: string): string {
-	if (!existsSync(path)) {
-		return "";
-	}
-	return readFileSync(path, "utf8").trim();
 }
 function isObservable(state: string): boolean {
 	return state === "running" || isTerminal(state);

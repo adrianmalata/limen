@@ -341,7 +341,10 @@ więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `T
 przekazanie do `limen-rebuild-65` przy 42 %.
 `limen-rebuild-65`: R-132 zrobiony w dzień (budzenia należą do zarejestrowanego koordynatora projektu; wycięte
 subskrypcje sesji, budzenie zastępcze i trasa przez panel Herdra, która od R-131 nie ma zastosowania; zaległe budzenie
-to brak potwierdzenia dostarczenia; alert `no-coordinator` po 15 minutach; dwie rundy recenzji, poprawki F1–F6). -->
+to brak potwierdzenia dostarczenia; alert `no-coordinator` po 15 minutach; dwie rundy recenzji, poprawki F1–F6).
+R-051 zrobiony w dzień (budzenie to nagłówek z rekordu bez tekstu joba, `limen show <id> --result` z ograniczonym
+odczytem, budzenia jako wiadomości własne Pi `limen-wake`; trzy rundy recenzji, poprawki F1–F8, pytanie F4 rozstrzygnięte
+przez sesję: istnienie pliku `start-notice` jako znacznik, bez nowego pola rekordu). -->
 
 
 
@@ -2847,7 +2850,7 @@ Columns:
 | R-048 | Jobs run the bridge isolated: no `--approve`, `--offline`, a private `TMPDIR`, an explicit Claude Code path | 5 | A-025, E-3, E-4, E-15, D-005, D-017 | R-040, R-087 | M | delegated | night | — | pi, bridge | 5.8, 5.9 | done |
 | R-049 | Root installs Pi, the bridge and Claude Code, and spawn refuses another Pi or bridge version | 5 | A-025, T-12, T-32, D-017, D-178 | R-017, R-020, R-048, R-127, R-128 | M | delegated | night | yes | pi, bridge | 5.3, 5.20 | done |
 | R-050 | Coordinators start only through the root start script | 5 | A-033, A-029, A-025, A-094, A-095, A-096, T-24, D-017, D-178, D-179, D-181 | R-026, R-033, R-034, R-049, R-127 | L | delegated | night | yes | pi, herdr, systemd | 5.4, 5.6, 5.11, 5.20 | done |
-| R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | ready (D-179) |
+| R-051 | Wakes carry a computed header; Limen's messages are custom messages | 5 | A-008, A-078, A-034, T-16, E-16, D-179 | R-039, R-132 | M | delegated | night | — | pi | 5.12 | done |
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
@@ -3427,6 +3430,18 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `templates/coordinator.md`'s "Integrate only your team's branches into your worktree, with ordinary Git" and the
   group texts' "the lead" and round results; the team's texts say which merge a team makes and name one actor once the
   team role is renamed (T-18; the same conflict stood at `HEAD` between the group contract and the role file).
+- R-077 (R-051 `review.md` → Round 1, note 5; D-092): the group lead's fallback prompt through Herdr
+  (`src/job/group-rounds.ts`, line 261 at `d3759eb`) enters the lead's session as a user message; T-16 asks for a `limen-*` custom
+  message, so the group's rewrite sends the lead its round results as one.
+- R-063, R-064, R-069 (R-051 `review.md` → Round 2, note 4; D-092): the wake's header (`completionWake`,
+  `src/job/wake-text.ts`) leaves out the check and judgment results, the review verdict and the round because no record
+  holds them at `d3759eb` (R-051 `outcome.md` → Deviation 1); each of these tickets adds its line to the header,
+  with a golden, when it adds the field (R-063 the checks, R-064 the verdict, R-069 the round).
+- R-082 (R-051 `review.md` → Round 3, notes 2 and 3; R-132 `outcome.md` → Open point 8; D-092): in the wake hook
+  (`hook/wake.ts`) a failure that is not `BAD_DATA` (an `EACCES` on a job's `result` or `record.json`) passes the
+  `undamaged` guards and ends the sweep's `observeEach` in `finishSweep`'s `catch {}`, so the jobs after it get no
+  wake and nothing names it; the first sweep's `observeAdvisories` runs outside the guard. The guard names every
+  failure of one job as that job's damage and goes on with the others (T-01).
 - R-065 (R-114 `review.md` → Round 1, note 4): the manual's Own work section, whose source comment names
   `removed by R-065 (T-34)`, holds T-34 (2)'s sentence "A question you cannot answer from a few files is a survey
   ticket.", which stays when R-065 rewrites that passage for `--survey`; T-34 (1)'s sentence in the Default loop is
@@ -9479,3 +9494,27 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-64", 
 - Next by day: R-133, R-135, R-053 by protocol step 1 (R-051 now: R-132 `done`); then R-052, R-058, R-134, R-122 and
   R-137 as their dependencies end. For gate 5.5 also: R-132 `outcome.md` → Open points 2, 3, 4, 6, 7 and the seat
   facts under `## Unmeasured` (the alerts' account reading `notify/` and `limits.json`).
+- R-132 committed (`d3759eb`) and pushed.
+- R-051 `active` at `d3759eb` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): its cited
+  files changed since `8221982`, moving places without changing what the facts say, but for the wake-delivery listing
+  R-132 removed (its `ticket.md` → Decision 3); AC-6 and AC-7 find 3 and 1 lines at `HEAD`, each one the ticket
+  removes. Checked against Pi's sources: the hook's confirmation that a wake entered a run reads only user messages, so
+  it moves to the `message_start` of the `limen-wake` custom message (Decision 4); the start notices and R-132's
+  summary go as custom messages too (Decision 5). Settled by the session under D-183 and D-186.
+- R-051 `done` (delegated): implementer `DONE`; `compare --git` exit 0 after each of four runs; gate 2231/2231 (472.4
+  s), `fails-before` exit 0 (46 tests in 9 files). Review round 1 `PASS` with six notes → F1–F5 (Decision 6: the
+  confirmation test fails for its own reason, the steer count takes only `ENOENT` as none, `--result` refuses a link,
+  the start notice from the record, a test moved and a comment's reason), one to R-077's notes (the group lead's Herdr
+  prompt); the implementer's `BLOCKED` on F4 (`queueWait.leftAt` is set for every queued job) settled by the session
+  under D-183 and D-186 as Decision 7: the `start-notice` file's existence marks a held job, its text is never read,
+  no record field is added (the reader refuses an unknown field, so a revert would refuse new records); gate 2235/2235
+  (496.4 s), `fails-before` exit 0 (42 tests). Round 2 `PASS` with four notes → F6–F8 (Decision 8, the last round of
+  fixes: the advisory wake without the note's text, a bounded `--result` read, one rule of a readable result), one to
+  the notes of R-063, R-064 and R-069 (the header's verdict, checks and round come with their fields); gate 2239/2239
+  (527.5 s), `fails-before` exit 0 (45 tests). Round 3 `PASS` with four notes, no change (D-092): R-082's note (a
+  non-`BAD_DATA` failure on one job's files stops the wakes after it in each sweep, silently) and `outcome.md` → Open points 4–7.
+  One permission refusal of the main session's own (a compound with `python3` and `node -e`), the text then written
+  with Edit before the review snapshot.
+- Next by day: R-052, R-053, R-133, R-135 by protocol step 1 (R-052 and R-058 now: R-051 `done`; R-134 after R-051 and
+  R-131, also now); then R-122 and R-137 as their dependencies end. For gate 5.5 also: R-051 `outcome.md` → Open
+  points 2 (the owner's toast still says "next step: land it"), 4 (the sweep's silent stop, R-082's note) and 6.

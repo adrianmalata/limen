@@ -536,6 +536,7 @@ test("a wake sent while a coordinator's turn runs enters the same run before the
 			wakes: [early, late].map((id) => wakes(id).map((wake) => wake.event)),
 			unconfirmed: existsSync(notify("unconfirmed")),
 		},
-		{ wakes: [["user"], ["followUp"]], unconfirmed: false },
+		// Every wake is a follow-up custom message (E-16): the early one starts the run, and the late one joins it.
+		{ wakes: [["followUp"], ["followUp"]], unconfirmed: false },
 	);
 });

@@ -2,7 +2,8 @@
 rodzaj awarii, runda, ścieżka do pełnego `result`), bez tekstu joba i bez zdania „land it”; treść joba koordynator
 pobiera poleceniem `limen show <id> --result` jako wynik narzędzia; budzenia i powiadomienia Limena trafiają do sesji
 jako wiadomości własne Pi (`limen-*`), nie jako wiadomości użytkownika. Napisany 1.12 w dzień (`limen-rebuild-60`)
-z A-008, A-078, A-034, T-16, E-16 i notatek R-051; odczytania sesji w `## Decisions`. Stan: `ready` (D-179), za R-132. -->
+z A-008, A-078, A-034, T-16, E-16 i notatek R-051; odczytania sesji w `## Decisions`; 2.12 (`limen-rebuild-65`)
+sprawdzony przy `d3759eb`, Decisions 3–5 (potwierdzenie wejścia budzenia czyta wiadomość własną Pi). Stan: `done` (2.12, trzy rundy recenzji, poprawki F1–F8 w Decyzjach 6 i 8, pytanie F4 w Decyzji 7). -->
 # R-051 Wakes carry a computed header; Limen's messages are custom messages
 
 ## Problem
@@ -96,3 +97,59 @@ taste):
 1. `limen jobs` of A-008 is `limen show` since T-19's names; the cut is a code constant of 8,000 characters (T-03: a
    mechanic Adrian does not configure), marked and followed by the path, as z. 6 asks for large tool results.
 2. The fallback confirmation note (D-109, D-112) is closed by R-132's cut of the fallback wake, which R-051 follows.
+
+Added 2026-12-02 by day (`limen-rebuild-65`), when the ticket became `active` (protocol step 2); settled by the session
+under D-183 and D-186 (technical, no taste):
+3. The facts' places at `d3759eb` (R-039's successors, R-131 and R-132 moved them; what they say holds, but for the
+   listing in `src/job/wake-delivery.ts`, which R-132 removed): `jobEnding` `src/job/wake-text.ts:21`, the "land"
+   sentences `:77` and `:82`, R-132's `summaryWake` in the same module; the wake hook's sends `hook/wake.ts:473-475` and
+   its factory's pick `:150`; the communication hook's custom sends `hook/communication.ts:243-263`; `show`'s registry
+   entry `src/registry.ts:501`; the hook's own listings of `.limen/jobs/` `hook/wake.ts:384`, `:853`, `:1366`, and the
+   resolver's listing `jobFoldersSync` (`src/job/record.ts:431`), which the hook already calls at `:1247`. AC-6 finds 3
+   lines at `HEAD` and AC-7 1, each one the ticket removes.
+4. Change 3 also moves the hook's confirmation that a wake entered a run: its `message_start` handler reads only
+   `role: "user"` messages (`hook/wake.ts:1051-1071`, the role check `:1055`). Pi emits `message_start` for every
+   message a run takes in, the prompt and each queued follow-up (`pi-agent-core@1.5.1/dist/agent-loop.js:57-59`,
+   `:121-123`), and a custom message has `role: "custom"` with its `customType` (`pi-coding-agent@1.5.1/dist/core/
+   agent-session.js:1948`). So a wake enters when a `message_start` of a custom message of type `limen-wake` carries
+   its content; `eventMessage` (`src/runtime/pi-api.ts`) reads that role and type at the boundary; the fake engine emits
+   the same; and every `user` message is the owner's turn, with no "Limen job" prefix test.
+5. The start notices of queued jobs and R-132's summary are wakes too: both go as `limen-wake` custom messages, the
+   summary keeping its id, state and record path per job, which are Limen's own (R-132 `outcome.md` → Open point 5).
+6. Review round 1 (`review.md`), the findings to fix (2026-12-02, `limen-rebuild-65`), each with a test that fails
+   before its fix for its own reason:
+   F1: the owner-text confirmation test (`test/hook/wake.test.ts:688`) fails at `HEAD` on its own assertion: its `pi`
+   also offers `sendUserMessage`, so the code at `HEAD` sends the wake and the owner's user message confirms it.
+   F2: the steer count (`src/job/wake-text.ts:111-117`) takes only a missing folder (`ENOENT`) as no steers; any other
+   error propagates (T-01).
+   F3: `limen show <id> --result` takes the `result` only as a regular file, read without following a link (as
+   `resultSize` reads it); a link or anything else refuses with `BAD_DATA` naming the file.
+   F4: the start-notice wake and the completion wake's missed-start line are built from the record (its label, id and
+   `queueWait`: `since` to `leftAt`) and Limen's own constant text, never from the `start-notice` file; whether a job
+   waited is the record's `queueWait.leftAt`; the start queue writes no `start-notice` (the gate's reading stays in the
+   job's log, `appendLimenLog`), and an older job folder's file stays unread.
+   F5: the `completionWake` test of `test/u3-turn-signal.test.ts:13-23` moves to `test/job/wake-text.test.ts` (T-29
+   (6)); the `jobIds` comment (`hook/wake.ts:393-394`) says why the hook lists through the resolver (T-30).
+7. The implementer's `BLOCKED` on F4 (2026-12-02, `limen-rebuild-65`), settled by the session under D-183 and D-186
+   (technical, no taste): `queueWait.leftAt` is written for every job that entered the start queue, also one the gate
+   admitted at its first poll, so it cannot say that a job waited. Whether a job waited stays what it is at `HEAD`: the
+   `start-notice` file exists, which the start queue writes only after a poll held the job
+   (`src/runtime/start-queue.ts:138-139`, unchanged). The hook reads only that the file exists, never its text; the
+   start notice and the completion wake's missed-start line are built from the record (label, id, `queueWait` from
+   `since` to `leftAt`) and Limen's constant text, the missed-start line as "Start queue: waited <wait>", true also for
+   a job that ended in the queue. Rejected: a new `queueWait.heldAt` field, since the record's reader refuses an unknown
+   field (`object` in `src/boundary.ts:339`), so a revert of R-051 would refuse every record written meanwhile; a
+   notice for every queued job (one more wake and turn per job on a gated seat, A-078); a wait of one poll interval
+   counted as waited (a slow first decision would send a false notice). A job that creates or removes the file only
+   adds or drops a notice whose text Limen computes. The ticket's Migration holds: no file changes format.
+8. Review round 2 (`review.md`), the findings to fix (2026-12-02, `limen-rebuild-65`), the second and last round of
+   fixes, each with a test that fails before its fix:
+   F6: the advisory wake (both sources, `queue` and `stall`) carries no note text: its header names the job, the
+   note's source and time and `limen show <id>`, which prints the note from the record; the queue's diagnosis quotes
+   unit names a job can choose (`src/runtime/start-queue.ts:261`), so only the command's tool result carries it (A-008).
+   F7: `limen show <id> --result` reads at most the bytes that 8,000 characters can take (four per character) and the
+   file's size from the open handle (`fstat`), so a result of any size prints the marked cut with the full size and
+   the path, at a bounded cost (T-10).
+   F8: one rule says whether a result reads: the wake's header and `show --result` both take it only as a regular file
+   with one name, read without following a link; a result the rule refuses is named in the header as not readable,
+   with no size, so the header never points at a command that refuses.

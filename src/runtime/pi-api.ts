@@ -36,6 +36,11 @@ export type PiMessagePart = {
  */
 export type PiMessage = {
 	readonly role: string;
+	/**
+	 * The type of a custom message (`CustomMessage`, `core/messages.d.ts`), of role `custom`, which a hook sent, such as
+	 * a wake's `limen-wake` (E-16); Pi gives it in a message_start of every such message a run takes in.
+	 */
+	readonly customType?: string;
 	readonly content?: string | readonly PiMessagePart[];
 	readonly stopReason?: string;
 	readonly errorMessage?: string;
@@ -437,6 +442,7 @@ const otherPart = shape<PiMessagePart>({ type: text, text: maybe(text), id: mayb
 const messagePart: Check = (value, field) => (partType(value) === "text" ? textPart : otherPart)(value, field);
 const message = shape<PiMessage>({
 	role: text,
+	customType: maybe(text),
 	content: maybe(textOrList(messagePart)),
 	stopReason: maybe(text),
 	errorMessage: maybe(text),

@@ -1,96 +1,48 @@
-import { readdirSync } from "node:fs";
-import { join } from "node:path";
+// The text of a job's wake: a header Limen computes from the job's record and its own counts (A-008, A-078), never
+// text the job wrote, since a wake reaches the coordinator's model as a message it reads as its owner's (E-1, z. 15).
+// A part the record does not hold is left out, and so is a part no record holds at this commit (D-121), such as a
+// review's verdict. The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
+import { existsSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { TEMPORARY_NAME } from "../atomic-write.ts";
-import { readOptional } from "../project/inherit.ts";
-import { ticketPointers } from "../project/planning.ts";
-import { producedNothing } from "./job.ts";
+import { formatDuration, producedNothing } from "./job.ts";
 import { QUOTA_RESUMES, quotaResume } from "./quota.ts";
-import { type JobRecord, type Progress, readProgressSync, readRecordSync, recordPath } from "./record.ts";
-import { claimSlots, deliveredSlots, receiptFamily } from "./wake-delivery.ts";
+import {
+	advisorySource,
+	type JobRecord,
+	jobFoldersSync,
+	type Progress,
+	readProgressSync,
+	readRecordSync,
+	recordPath,
+} from "./record.ts";
+import { resultLine } from "./result.ts";
+import { claimSlots, deliveredSlots, receiptFamily, slotsIn } from "./wake-delivery.ts";
 
-/** A content file of the job (`task.md`, `result`, `start-notice`), trimmed; "" when it is missing. */
-function text(path: string): string {
-	return readOptional(path)?.trim() ?? "";
-}
 /**
- * How the job ended: stop reason, bounded commits, the whole final message, and undelivered steers. The coordinator
- * decides the next step from this, so the final message is never cut. A part the record or the folder does not hold
- * is omitted; that absence is information. An end on the subscription limit is said from the record's fields
- * (`limitStop`), never with the provider's text (A-068).
+ * How a wake reads the record and the progress of a job folder: the hook passes its damage guard, under which a
+ * damaged file reads as none there (T-01).
  */
-export function jobEnding(job: string, record = readRecordSync(job)): string {
-	const sections: string[] = [];
-	const stop = record && limitStop(record);
-	if (stop) {
-		sections.push(stop);
-	} else if (record?.stopReason) {
-		sections.push(`Stop reason: ${record.stopReason}`);
+export type WakeReads = {
+	readonly record: (job: string) => JobRecord | undefined;
+	readonly progress: (job: string) => Progress | undefined;
+};
+const DIRECT: WakeReads = { record: readRecordSync, progress: readProgressSync };
+
+/**
+ * The wake of the finished job in the folder `job`, from its record as `reads` reads it, "" when that record reads as
+ * none: its label, id, state and branch, a start notice its coordinator never got, then its header.
+ */
+export function completionWake(job: string, reads: WakeReads = DIRECT): string {
+	const record = reads.record(job);
+	if (!record) {
+		return "";
 	}
-	const commits = record?.commits;
-	if (commits) {
-		const lines = commits.filter(Boolean);
-		sections.push(
-			lines.length
-				? `Commits:\n${lines.slice(0, 10).join("\n")}${lines.length > 10 ? `\n… ${lines.length - 10} more` : ""}`
-				: "Commits: none",
-		);
-	}
-	const result = text(join(job, "result"));
-	if (result) {
-		sections.push(`Final message:\n${result}`);
-	}
-	try {
-		const unseen = readdirSync(join(job, "steer", "inbox")).filter((name) => !TEMPORARY_NAME.test(name)).length;
-		if (unseen) {
-			sections.push(`${unseen} steer(s) never delivered`);
-		}
-	} catch {
-		// Inbox may be absent; that is not an undelivered steer.
-	}
-	return sections.join("\n\n");
-}
-/** A read of the job folder's progress; the hook passes its damage guard, so a damaged file reads as none there. */
-type ProgressRead = (job: string) => Progress | undefined;
-export function completionWake(
-	job: string,
-	label: string,
-	state: string,
-	id: string,
-	branch: string,
-	repo: string,
-	progressOf: ProgressRead = readProgressSync,
-): string {
-	const record = readRecordSync(job);
-	const location = repo ? ` in repository ${repo}` : "";
-	const task = firstSentence(text(join(job, "task.md")));
-	const said = task
-		? `Limen job ${JSON.stringify(label)}: ${task}\nis ${state} (${id}) on branch ${branch}${location}.`
-		: `Limen job ${JSON.stringify(label)} is ${state} (${id}) on branch ${branch}${location}.`;
-	const waited = missedStartNotice(job);
-	// A start notice the session never got is its own paragraph after the lead, word for word.
-	const lead = [said, waited].filter(Boolean).join("\n\n");
-	const empty = jobProducedNothing(record, progressOf(job));
-	const facts = empty ? "It produced nothing (0 tool calls, no commits)." : "";
-	let handoff = "The job failed or stopped; inspect the failure before deciding whether to resume work.";
-	if (state === "done") {
-		handoff =
-			"Job done. Next step: land it, or name the check that still blocks landing. Done does not mean that review passed.";
-	}
-	let instruction =
-		"Inspect the job record, failure and log/session. A repair handoff states the observed failure with its evidence and names a cause only when you verified it. Resume focused fixes and re-review if appropriate; do not treat this failure as a new-spawn or release signal. Keep the user informed; ask only when genuine product ambiguity, a scope or risk tradeoff, or an irreversible action needs a human decision.";
-	if (state === "done") {
-		instruction = `Inspect the job record, branch diff and commits, log/session, and relevant checks. Then land the work at the verified commit. If a check blocks landing, name that check and resume a focused fix. ${keeperHint(job, id, record)} After it lands, continue with the next item on the board. Keep the user informed; ask only when genuine product ambiguity, a scope or risk tradeoff, or an irreversible action needs a human decision.`;
-	}
-	if (empty) {
-		instruction =
-			"Inspect the job record and log/session to understand why, then resume focused work if the ticket remains open. Keep the user informed; ask only when genuine product ambiguity, a scope or risk tradeoff, or an irreversible action needs a human decision.";
-	}
-	// D-097 (5) (i): Limen resumes the job after the limit itself, so the coordinator leaves it alone.
-	if (state === "failed" && record && limenResumes(record)) {
-		handoff = "Limen resumes this job by itself; it needs nothing from you now.";
-		instruction = `Go on with other work, and do not continue this job yourself: Limen resumes it. Only when the owner asks to resume it at once, run limen continue ${id} "<instruction>"; Limen then leaves it to that continuation.`;
-	}
-	return joinWake(lead, jobEnding(job, record), [facts, handoff].filter(Boolean).join("\n\n"), instruction);
+	const id = basename(job);
+	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is ${record.state}${place(record)}.`;
+	const commits = record.commits ? record.commits.join("\n") : undefined;
+	const empty = producedNothing(reads.progress(job)?.toolCalls ?? undefined, commits);
+	return [lead, missedStartNotice(job, record), ...header(job, record, reads, empty)].filter(Boolean).join("\n");
 }
 /** A finished job a summary wake lists: its folder, its id and its terminal state. */
 export type SummaryEntry = { readonly job: string; readonly id: string; readonly state: string };
@@ -103,22 +55,72 @@ export function summaryWake(entries: readonly SummaryEntry[]): string {
 	return [
 		`Limen jobs: ${entries.length} finished jobs have wakes no coordinator heard, oldest first. Each record holds the job's ending.`,
 		...entries.map(({ job, id, state }) => `- ${id} · ${state} · ${recordPath(job)}`),
-		"Read each job with limen show <id> before you land it, continue it or leave it.",
+		"limen show <id> prints a job's record, and limen show <id> --result the result it wrote.",
 	].join("\n");
 }
 /**
- * Whether Limen resumes the job of `record` after the subscription limit; never a group member's, which `continue`
- * refuses outside its team.
+ * The wake of a running job's advisory, from `record`, the record the caller read, so the wake reads no record of its
+ * own: the hook reads records through its damage guard (T-01). It names the note's source and time and the command
+ * that prints it, never its text (R-051 Decision 8, F6): the start queue's diagnosis quotes the names of systemd units,
+ * which a job can choose, so only the coordinator's own command carries it (A-008).
  */
-function limenResumes(record: JobRecord): boolean {
-	return record.group === null && quotaResume(record) !== undefined;
+export function advisoryWake(job: string, record: JobRecord): string {
+	const id = basename(job);
+	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is still running${place(record)}, with a note.`;
+	const { advisory } = record;
+	const note = advisory ? `Note: ${advisorySource(advisory)}, at ${advisory.at}; limen show ${id} prints it.` : "";
+	return [lead, note, ...header(job, record, DIRECT, false)].filter(Boolean).join("\n");
+}
+/** Where the job of `record` works: its branch and its workspace repository, each when the record names it. */
+function place(record: JobRecord): string {
+	const branch = record.branch ? ` on branch ${record.branch}` : "";
+	return `${branch}${record.repo ? ` in repository ${record.repo}` : ""}`;
 }
 /**
- * How a job that the subscription limit stopped ended, from its record's fields alone (D-097 (5) (i), A-068): when
- * Limen resumes it and which resume of the cap that is, or that the cap was reached; undefined for any other end. The
- * provider's text stays in the record, which `limen show` prints.
+ * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
+ * it: its role, its failure's kind, how the subscription limit stopped it, whether it produced nothing (`empty`) or how
+ * many commits it made, the steers that never reached it, counted and not quoted, and where its result is.
  */
-function limitStop(record: JobRecord): string | undefined {
+function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean): string[] {
+	const lines: string[] = [];
+	if (record.role) {
+		lines.push(`Role: ${record.role}`);
+	}
+	if (record.failure?.kind) {
+		lines.push(`Failure: ${record.failure.kind}`);
+	}
+	const stop = limitStop(job, record, reads);
+	if (stop) {
+		lines.push(stop);
+	}
+	if (empty) {
+		lines.push("It produced nothing (0 tool calls, no commits).");
+	} else if (record.commits) {
+		lines.push(`Commits: ${record.commits.filter(Boolean).length}`);
+	}
+	const unseen = undeliveredSteers(job);
+	if (unseen > 0) {
+		lines.push(`Steers never delivered: ${unseen}`);
+	}
+	const result = resultLine(job);
+	if (result) {
+		lines.push(result);
+	}
+	return lines;
+}
+/**
+ * The steers left in the job's inbox, a temp of a steer write left out (src/atomic-write.ts); a missing inbox holds
+ * none, and one that does not read is BAD_DATA (`slotsIn`), which the hook names as the job's damage (T-01).
+ */
+function undeliveredSteers(job: string): number {
+	return slotsIn(join(job, "steer", "inbox")).filter((name) => !TEMPORARY_NAME.test(name)).length;
+}
+/**
+ * How a job that the subscription limit stopped ended, from the records alone (D-097 (5) (i), A-068): the resume that
+ * ran, when a record shows it, else when Limen resumes it and which resume of the cap that is, or that the cap was
+ * reached; undefined for any other end. The provider's text stays in the record, which `limen show` prints.
+ */
+function limitStop(job: string, record: JobRecord, reads: WakeReads): string | undefined {
 	const kind = record.state === "failed" ? record.failure?.kind : undefined;
 	if (kind === "quota-exhausted") {
 		return `Stop: the subscription limit, after ${QUOTA_RESUMES} resumes, the most Limen makes. Limen does not resume it again.`;
@@ -135,74 +137,73 @@ function limitStop(record: JobRecord): string | undefined {
 	if (resume === undefined) {
 		return limit;
 	}
+	const ran = resumeThatRan(job, record, reads);
+	if (ran) {
+		return `${limit} Limen resumed the job as ${ran.id}, resume ${ran.attempt} of ${QUOTA_RESUMES}.`;
+	}
 	const when = resume.at === null ? "once the reset time is known" : `at ${resume.at}`;
 	return `${limit} Limen resumes the job ${when}, resume ${resume.attempt} of ${QUOTA_RESUMES}.`;
 }
 /**
- * The first line of the job's start notice, when the job waited in the start queue and no session of the project's
- * coordinator got that notice: the job ended before the Pi hook delivered it. A start notice is news only while the
- * job runs, so the completion wake carries this line instead. A notice in flight (claimed) may have reached the
- * session; it counts.
+ * The resume after the limit that ran for the job in `job` (R-034 Open point 7): the newest job of its project whose
+ * record names it as the parent and holds a resume's number (`quotaAttempt`, src/runtime/resuming.ts), listed through
+ * the resolver's listing; undefined while none ran. An owed wake is released after the sweep's resumes of the same
+ * run, so its header names the resume that ran instead of a time already past.
  */
-function missedStartNotice(job: string): string {
-	const started = (names: readonly string[]) => names.some((name) => receiptFamily(name) === "_start");
-	if (started(deliveredSlots(job)) || started(claimSlots(job))) {
-		return "";
+function resumeThatRan(
+	job: string,
+	record: JobRecord,
+	reads: WakeReads,
+): { readonly id: string; readonly attempt: number } | undefined {
+	const jobs = dirname(job);
+	for (const name of jobFoldersSync(jobs).toReversed()) {
+		const child = name === record.id ? undefined : reads.record(join(jobs, name));
+		if (child?.parent === record.id && child.quotaAttempt !== undefined) {
+			return { id: name, attempt: child.quotaAttempt };
+		}
 	}
-	return text(join(job, "start-notice")).split("\n", 1)[0] ?? "";
-}
-/** The done-wake sentence that sends spec work to the keeper; the ticket comes from the job task's first `Ticket:` pointer (keeper follows a moved one). */
-export function keeperHint(job: string, id: string, record = readRecordSync(job)): string {
-	// A keeper always changes a ticket; sending it to another keeper would loop.
-	if (record?.role === "keeper") {
-		return "This is the spec keeper: land it, since it carries the work and the spec fixes. If it made no commit, land the original job.";
-	}
-	const ticket = ticketPointers(text(join(job, "task.md")))[0]?.path ?? "<ticket>";
-	return `If it added, moved or changed a ticket, start limen keeper ${ticket} --job ${id} --engine <engine> --provider <provider> --model <model> --thinking <level> and land the keeper job instead.`;
+	return undefined;
 }
 /**
- * The wake of a running job's advisory. Its ending comes from `record`, the record the caller read, so the wake reads
- * no record of its own: the hook reads records through its damage guard (T-01).
+ * Whether a poll of the start queue held the job: the start queue then leaves `start-notice` in its folder
+ * (src/runtime/start-queue.ts). Only the file's existence counts, never its text, which the job can write (R-051
+ * Decision 7); a job that adds or removes the file only adds or drops a notice whose text Limen computes.
  */
-export function advisoryWake(
-	job: string,
-	label: string,
-	id: string,
-	branch: string,
-	repo: string,
-	advisory: string,
-	record: JobRecord,
-): string {
-	const location = repo ? ` in repository ${repo}` : "";
-	const task = firstSentence(text(join(job, "task.md")));
-	const lead = task
-		? `Limen job ${JSON.stringify(label)}: ${task}\nis still running (${id}) on branch ${branch}${location}: ${advisory}.`
-		: `Limen job ${JSON.stringify(label)} is still running (${id}) on branch ${branch}${location}: ${advisory}.`;
-	const instruction =
-		"Inspect the job record and continue the loop; steer; or open the tab and exit if you mean the session to end.";
-	return joinWake(lead, jobEnding(job, record), "", instruction);
+export function heldInQueue(job: string): boolean {
+	return existsSync(join(job, "start-notice"));
 }
-function joinWake(lead: string, ending: string, facts: string, instruction: string): string {
-	const parts = [lead];
-	if (ending) {
-		parts.push(ending);
-	}
-	if (facts) {
-		parts.push(facts);
-	}
-	parts.push(instruction);
-	return parts.join("\n\n");
+/** How long the job of `record` waited in the start queue, from its `queueWait`; undefined while that does not say. */
+function queueWaited(record: JobRecord): string | undefined {
+	const wait = record.queueWait;
+	const waited = wait?.leftAt ? Date.parse(wait.leftAt) - Date.parse(wait.since) : Number.NaN;
+	return Number.isFinite(waited) ? formatDuration(waited) : undefined;
 }
-function firstSentence(body: string): string {
-	const paragraph = body.trim().split(/\n\n/, 1)[0]?.replaceAll("\n", " ").trim() ?? "";
-	if (!paragraph) {
+/**
+ * The wake that tells the project's coordinator that the job of `record` in `job` left the start queue and started,
+ * from the record's label, id and wait and Limen's constant text; "" while the record holds no wait that ended.
+ */
+export function startNotice(job: string, record: JobRecord): string {
+	const id = basename(job);
+	const waited = queueWaited(record);
+	if (waited === undefined) {
 		return "";
 	}
-	const cut = paragraph.search(/[.!?](?:\s|$)/);
-	const sentence = (cut === -1 ? paragraph : paragraph.slice(0, cut + 1)).trim();
-	return sentence.length > 240 ? `${sentence.slice(0, 239)}…` : sentence;
+	return [
+		`Limen job ${JSON.stringify(record.label || id)} (${id}) started after ${waited} in the start queue.`,
+		"No action is needed; its finish wakes you as usual.",
+	].join("\n");
 }
-function jobProducedNothing(record: JobRecord | undefined, progress: Progress | undefined): boolean {
-	const commits = record?.commits ? record.commits.join("\n") : undefined;
-	return producedNothing(progress?.toolCalls ?? undefined, commits);
+/**
+ * The header's line of the job's wait in the start queue, when a poll held it and no session of the project's
+ * coordinator got its start notice: the job ended before the Pi hook delivered it. A start notice is news only while
+ * the job runs, so the completion wake carries this line instead; it says how long the job waited and nothing more, so
+ * it holds whatever the job did after. A notice in flight (claimed) may have reached the session; it counts.
+ */
+function missedStartNotice(job: string, record: JobRecord): string {
+	const started = (names: readonly string[]) => names.some((name) => receiptFamily(name) === "_start");
+	if (!heldInQueue(job) || started(deliveredSlots(job)) || started(claimSlots(job))) {
+		return "";
+	}
+	const waited = queueWaited(record);
+	return waited === undefined ? "" : `Start queue: waited ${waited}`;
 }

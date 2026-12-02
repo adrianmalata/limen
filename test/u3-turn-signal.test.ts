@@ -1,23 +1,15 @@
-// U3: what a completion wake tells a coordinator. It sends only a done job to landing.
+// U3: a Herdr prompt past one request, which is not sent (src/integrations/coordinator-wake.ts). The test of what a
+// completion wake tells a coordinator is in test/job/wake-text.test.ts (T-29 (6)).
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { promptPane } from "../src/integrations/coordinator-wake.ts";
-import { completionWake } from "../src/job/wake-text.ts";
-import { FINAL } from "./plant.ts";
 
-test("only a done job is sent to landing; a done and a stopped wake have the whole message, a Herdr prompt past one request is not sent", async (t) => {
+test("a Herdr prompt past one request is not sent", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "u12-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
-	await writeFile(join(dir, "task.md"), "Implement F001.\n");
-	await writeFile(join(dir, "tool-calls"), "4\n");
-	await writeFile(join(dir, "result"), `${FINAL.text}\n`);
-	const wake = (state: string) => completionWake(dir, "F001", state, "id", "limen/id", "");
-	assert.doesNotMatch(wake("failed"), /landing/);
-	assert.match(wake("done"), /is done \(id\).*blocks landing/s);
-	assert.ok([wake("done"), wake("stopped")].every((text) => text.includes(`Final message:\n${FINAL.text}\n\n`)));
-	await promptPane("/usr/bin/true", "w1:p1", wake("done").repeat(130), Date.now() + 60_000, join(dir, "p")); // 1.2 MB
+	await promptPane("/usr/bin/true", "w1:p1", "x".repeat(1_200_000), Date.now() + 60_000, join(dir, "p")); // 1.2 MB
 	assert.match(await readFile(join(dir, "p"), "utf8"), /^attempt 1: not sent to w1:p1: prompt_too_large: \d{7} /);
 });

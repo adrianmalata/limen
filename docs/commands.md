@@ -47,7 +47,7 @@ Jobs: spawn starts a job; the others act on one job
   limen land <job> [--onto <branch>] [--yes] [--keep-open]
                                              merge a done job onto this branch and close its ticket
   limen diff <job>                           the change a job made against its base
-  limen show <job>                           one job's record
+  limen show <job> [--result]                one job's record; --result prints its result
   limen open <job>                           open the job's log tab in Herdr
 
 This project
@@ -167,7 +167,7 @@ Read the plant inbox and the job records, show the diff of a job, or open a job 
 
 ```text
 limen status [--all]
-limen show <id|token>
+limen show <id|token> [--result]
 limen diff <id|token>
 limen open <id|token>
 ```
@@ -194,6 +194,8 @@ When the project has leftover files, a section `Leftover files (N); check them, 
 After the leftover files, `limen status` names the `LIMEN_*` variables of its own environment that Limen does not read: a section `Environment settings Limen no longer reads (N); remove them:` with one line `<name>: <what replaces it>` for each, such as `LIMEN_PREPARE: the spawn flag --prepare` and `LIMEN_PACKAGE: nothing (hooks load from the Limen install the coordinator's start tool belongs to)`, and for a name Limen never had `nothing (not a Limen name)`. A section `Environment variables read until a ticket replaces them (N):` lists each setting still read from the environment with `until <ticket>`: `LIMEN_WORKER_MODEL` (R-062). The coordinator's old marker is a name Limen no longer reads, listed with the project's coordinator registration, `.limen/coordinator.json`, that replaces it. The GitHub poller reads no setting from the environment: `LIMEN_GITHUB_APP_ID`, `LIMEN_GITHUB_WORKER_UID` and `LIMEN_GITHUB_PROJECTS_FILE` are names Limen no longer reads, each listed with its field in root's settings file of the poller, `appId`, `workerUid` or `projectsFile in /etc/limen-github/poller.json`, which root's setup `node /opt/limen/seat/github-setup.ts install` writes; its key, its state and its CLI are fixed paths. The names Limen sets between its own processes and the knobs of the tests are not listed. A section with no name is not shown.
 
 In a terminal, `show` shows the job for people. Through a pipe, it prints the compact format that tools read. The terminal alone selects the view; `LIMEN_VIEW` is no longer read. `NO_COLOR` removes the color. An ID or token that names no job exits 2 with the code `JOB_NOT_FOUND` and `limen status --all` in `next`. The old `jobs` command was split into `limen status --all` and `limen show <job>`: `jobs <id>` exits 2 and names `limen show <id>`, and every other form of it names `limen status --all`.
+
+`limen show <id> --result` prints the result the job wrote with its `finish`, the file `result` in its folder, instead of its record, the same in a terminal and through a pipe. A first line names the file and its size: `The result of job <id>: <n> characters, the whole of <path>.`, then the text, without its trailing white space. A result longer than 8,000 characters (Unicode code points, a code constant) is cut there: the first line says `the first 8,000 characters of its <size> bytes in <path>`, and a last line `[cut here: <n> more bytes; the whole result is <path>]` names what was left out and where the whole is. It reads at most the 32,000 bytes that 8,000 characters can take and the file's size from the open file, so a result of any size costs the same. A job with no result file prints `Job <id> has no result: <path> does not exist.` and exits 0. The job can put anything at that path, so `--result` takes only a regular file with one name and never follows a link there: a symbolic link, a folder or a second name of another file exits 4 with `BAD_DATA` naming the file, and prints nothing of what it points to. The wake follows the same rule: it names such a result `Result: not readable: <why>`, with no size and no command. The job writes this text, so the coordinator reads it as the result of its own command, never in a wake: a wake is a header that names the file ([Wakes](jobs.md#wakes)).
 
 `limen show <id>` also shows `model`, the provider and model that the session's turns ran, and `tokens`: the number of turns, which counts the assistant messages of the job's own transcript, and the input, output, cache-read and cache-write totals of every entry of that transcript that carries a usage, compactions included, as `limen stats` counts them. When a turn ran a model other than the one spawn recorded in the job's route, the line shows both: `served … · requested …`. This informs; it does not block. A job can write its transcript, so a provider or model name from it is shown escaped, a newline as `\n`, and stays on its line; so is a model named on an `unpriced` line or on `limen stats`' `Not read` line (below).
 
