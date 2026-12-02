@@ -2423,8 +2423,12 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the learning loop of D-193): for the loop after a1.0.0, (1) his decision of 2026-11-15/16 stands: the retro runs on
   a clean Pi without Limen's hooks and role prompts, through a root tool in `seat/` as the same-task runner does,
   while Limen gives the data, takes the decisions and checks them; (2) how Limen is developed after a1.0.0 (tickets,
-  gate, tag, deployment) is settled on its own, before the loop, as the first decision after a1.0.0. Neither changes
-  the rebuild's plan. Check: none (a statement of scope).
+  gate, tag, deployment) is settled on its own, before the loop, as the first decision after a1.0.0. (3) Added the same
+  evening (Adrian: "zgodnie z rekomendacją", after asking whether the trend on later tickets is enough): a change is
+  checked by the trend after every change (what to fix, a regression guard, and for a `limit` its own measure), by a
+  same-task run of a fixed regression set at intervals (on the retro's counter of lands), and by a same-task run of one
+  change only on demand, when the trend or the periodic run shows a drop; no same-task run follows each change. None
+  of it changes the rebuild's plan. Check: none (a statement of scope).
 
 ### Gate 2 §2, copied
 
@@ -9638,3 +9642,5 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-65", 
   `test/integrations/secret-scan.test.ts` and `src/commands/github-read.ts` are free basenames). For gate 5.5 also:
   R-053 `outcome.md` → Open points 1, 3, 5 and `## Unmeasured` (whether the model treats the two prefixes apart; seat
   step 5.14).
+- R-053 committed (`420a193`) and pushed. Adrian accepted the periodic same-task check (D-195 (3)) and said (about
+  20:00, at 42 % of context): no handover of this session until he says so; the session goes on with R-058 until then.
