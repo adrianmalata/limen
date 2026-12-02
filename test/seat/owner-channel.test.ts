@@ -1,0 +1,693 @@
+// seat/owner-channel.ts on fixtures: its run against a local bare repository in GitHub's place and the agents' checkout
+// beside it, with a runner that runs git for real and fails a call where a test asks; its credential helper, its forced
+// command, and its install and units step with a fake runner.
+import assert from "node:assert/strict";
+import { existsSync, renameSync } from "node:fs";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { type OwnerChannelInput, runOwnerChannel } from "../../seat/owner-channel.ts";
+import { type Ran, type RunOptions, runProgram } from "../../seat/program.ts";
+import { OWNER_SERVICE, OWNER_TIMER, ownerChannelUnitFiles } from "../../seat/units.ts";
+import type { Landed } from "../../src/job/record.ts";
+import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
+import { git, repository, writeRecord } from "../plant.ts";
+
+const NOW = new Date("2026-12-02T10:00:00.000Z");
+/** The write token of the fixtures, which no argument and no environment of a run may hold. */
+const TOKEN = "owner-channel-test-token-5e6f7a8b";
+const ACCOUNT = "owner-test";
+const ACCOUNT_UID = "998";
+/** The user id the tests run with; the fixtures count it as root's, so the files they write are root's. */
+const UID = process.getuid?.() ?? 1000;
+
+type Project = { readonly name: string; readonly checkout: string; readonly remote: string };
+type Fixture = {
+	readonly dir: string;
+	readonly passwd: string;
+	readonly registry: string;
+	readonly credentials: string;
+	readonly state: string;
+	readonly copies: string;
+	readonly units: string;
+	readonly tokenFile: string;
+	readonly entryFolder: string;
+	readonly projects: readonly Project[];
+};
+
+/**
+ * Projects of the agents' account, each a checkout with `.limen/jobs/` and a bare clone of it in GitHub's place, as
+ * after the owner's last hand push (D-182 (4)), with their entries among the service's credentials beside the token.
+ */
+async function fixture(t: TestContext, names: readonly string[] = ["synchronizer"]): Promise<Fixture> {
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-owner-")));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const home = join(dir, "agents");
+	const [credentials, state, copies, units] = [
+		join(dir, "credentials"),
+		join(dir, "state"),
+		join(dir, "copies"),
+		join(dir, "units"),
+	];
+	for (const folder of [credentials, state, copies, units, join(home, ".limen")]) {
+		await mkdir(folder, { recursive: true });
+	}
+	const projects: Project[] = [];
+	for (const name of names) {
+		const checkout = join(home, name);
+		await repository(checkout);
+		await mkdir(join(checkout, ".limen", "jobs"), { recursive: true });
+		const remote = join(dir, `${name}.git`);
+		git(dir, "clone", "-q", "--bare", checkout, remote);
+		await writeFile(join(credentials, `owner_${name}.checkout`), `${checkout}\n`);
+		await writeFile(join(credentials, `owner_${name}.remote`), `${remote}\n`);
+		projects.push({ name, checkout, remote });
+	}
+	await writeFile(join(credentials, "token"), `${TOKEN}\n`, { mode: 0o600 });
+	const registry = join(home, ".limen", "projects");
+	await writeFile(registry, projects.map(({ checkout }) => `${checkout}\n`).join(""));
+	const passwd = join(dir, "passwd");
+	await writeFile(
+		passwd,
+		[
+			`root:x:0:0:root:${join(dir, "root")}:/bin/sh`,
+			`agents:x:${UID}:${UID}::${home}:/bin/sh`,
+			`${ACCOUNT}:x:${ACCOUNT_UID}:${ACCOUNT_UID}::${join(dir, "owner-home")}:/usr/sbin/nologin`,
+			"",
+		].join("\n"),
+	);
+	const [tokenFile, entryFolder] = [join(dir, "owner-token"), join(dir, "owner")];
+	return { dir, passwd, registry, credentials, state, copies, units, tokenFile, entryFolder, projects };
+}
+
+/** One program a run started: its words and its options. */
+type Call = { readonly argv: readonly string[]; readonly options: RunOptions | undefined };
+
+/** A runner that records each program and runs it for real, unless `answer` gives what it did instead. */
+function recording(calls: Call[], answer: (argv: readonly string[]) => Ran | undefined = () => undefined) {
+	return (argv: readonly [string, ...string[]], options?: RunOptions): Ran => {
+		calls.push({ argv, options });
+		return answer(argv) ?? runProgram(argv, options);
+	};
+}
+
+function input(f: Fixture, args: readonly string[], overrides: Partial<OwnerChannelInput> = {}): OwnerChannelInput {
+	return {
+		args,
+		passwd: f.passwd,
+		env: { CREDENTIALS_DIRECTORY: f.credentials, STATE_DIRECTORY: f.state, PATH: process.env.PATH },
+		uid: UID,
+		rootUid: UID,
+		run: recording([]),
+		unitFolder: f.units,
+		tokenFile: f.tokenFile,
+		entryFolder: f.entryFolder,
+		copyFolder: f.copies,
+		stdin: async () => "",
+		now: () => NOW,
+		...overrides,
+	};
+}
+
+const run = (f: Fixture, overrides: Partial<OwnerChannelInput> = {}) => runOwnerChannel(input(f, ["run"], overrides));
+
+/** How many commits the tests made, so each job and commit has a name of its own. */
+let made = 0;
+
+/** A commit of `files` on the checked-out branch of `checkout`; its id. */
+async function commitFiles(
+	checkout: string,
+	files: Readonly<Record<string, string>>,
+	message: string,
+): Promise<string> {
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(dirname(join(checkout, path)), { recursive: true });
+		await writeFile(join(checkout, path), text);
+		git(checkout, "add", path);
+	}
+	git(checkout, "commit", "-q", "-m", message);
+	return git(checkout, "rev-parse", "HEAD");
+}
+
+/** A job's branch merged in the agents' checkout as `limen land` merges one: the job's id and its marker, unwritten. */
+async function mergeJob(
+	project: Project,
+	files: Readonly<Record<string, string>>,
+): Promise<{ readonly id: string; readonly landed: Landed }> {
+	made += 1;
+	const branch = `limen/job-${made}`;
+	const from = git(project.checkout, "rev-parse", "HEAD");
+	git(project.checkout, "checkout", "-q", "-b", branch);
+	await commitFiles(project.checkout, files, `job ${made}`);
+	git(project.checkout, "checkout", "-q", "main");
+	git(project.checkout, "merge", "-q", "--no-edit", branch);
+	const sha = git(project.checkout, "rev-parse", "HEAD");
+	return { id: `2026-12-02-job-${made}`, landed: { sha, from, at: NOW.toISOString() } };
+}
+
+/** A land in the agents' checkout as `limen land` makes one: a job's branch merged, and its record's marker. */
+async function land(project: Project, files: Readonly<Record<string, string>>): Promise<string> {
+	const { id, landed } = await mergeJob(project, files);
+	await writeRecord(join(project.checkout, ".limen", "jobs", id), { state: "done", landed });
+	return landed.sha;
+}
+
+/** The project's only fixture project. */
+const only = (f: Fixture): Project => {
+	const [project] = f.projects;
+	assert.ok(project);
+	return project;
+};
+const githubMain = (project: Project) => git(project.remote, "rev-parse", "main");
+const layoutOf = (f: Fixture, project: Project) => copyLayout(project.checkout, f.copies);
+
+test("a run publishes a land on GitHub's main and writes the copy of its tree and the state beside it", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const sha = await land(project, { "src/a.ts": "export const a = 1;\n" });
+	const ran = await run(f);
+	assert.equal(ran.code, 0, ran.stderr);
+	const layout = layoutOf(f, project);
+	assert.deepEqual(
+		[
+			githubMain(project),
+			await readlink(layout.link),
+			await readFile(join(layout.link, "src/a.ts"), "utf8"),
+			await readCopyState(layout.state),
+		],
+		[
+			sha,
+			treeName(layout, sha),
+			"export const a = 1;\n",
+			{ version: 1, project: project.name, sha, blocked: null, failures: null },
+		],
+	);
+	assert.ok(ran.stdout.includes(`main of ${project.name}: published ${sha.slice(0, 12)} on main`), ran.stdout);
+});
+
+test("a second run with nothing new pushes nothing and changes neither the copy nor the state", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	await land(project, { "src/a.ts": "a\n" });
+	assert.equal((await run(f)).code, 0);
+	const layout = layoutOf(f, project);
+	const before = [
+		await readlink(layout.link),
+		await readFile(layout.state, "utf8"),
+		(await lstat(layout.state)).mtimeMs,
+	];
+	const calls: Call[] = [];
+	const again = await run(f, { run: recording(calls) });
+	assert.equal(again.code, 0, again.stderr);
+	assert.deepEqual(
+		[await readlink(layout.link), await readFile(layout.state, "utf8"), (await lstat(layout.state)).mtimeMs],
+		before,
+	);
+	assert.deepEqual(
+		calls.filter(({ argv }) => argv.includes("push") || argv.includes("checkout-index")),
+		[],
+	);
+});
+
+// A-006, z. 14: an uncovered commit is never published, and the commits after it wait with it.
+test("an uncovered commit stops publication at the commit before it, records the block, and is no failure", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const covered = await land(project, { "src/a.ts": "a\n" });
+	const hand = await commitFiles(project.checkout, { "src/hand.ts": "by hand\n" }, "a hand commit on main");
+	await land(project, { "src/b.ts": "b\n" });
+	const ran = await run(f);
+	assert.equal(ran.code, 0, ran.stderr);
+	const layout = layoutOf(f, project);
+	assert.deepEqual(
+		[githubMain(project), await readlink(layout.link), (await readCopyState(layout.state))?.blocked],
+		[covered, treeName(layout, covered), { sha: hand, reason: "uncovered", since: NOW.toISOString(), runs: 1 }],
+	);
+});
+
+test("a block keeps its first time while the same commit holds, at a later run", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const hand = await commitFiles(project.checkout, { "src/hand.ts": "by hand\n" }, "a hand commit on main");
+	assert.equal((await run(f)).code, 0);
+	const later = await run(f, { now: () => new Date(NOW.getTime() + 60_000) });
+	assert.equal(later.code, 0, later.stderr);
+	const blocked = (await readCopyState(layoutOf(f, project).state))?.blocked;
+	assert.deepEqual([blocked?.sha, blocked?.reason, blocked?.since], [hand, "uncovered", NOW.toISOString()]);
+});
+
+// R-055, Decision 14 (F3): the alerts ring a block once a second run still finds it, so a land that one run met
+// between its merge and its marker write raises no alarm.
+test("a block counts the runs that found the same commit held for the same reason", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	await commitFiles(project.checkout, { "src/hand.ts": "by hand\n" }, "a hand commit on main");
+	const counts: unknown[] = [];
+	for (const minute of [0, 1]) {
+		const ran = await run(f, { now: () => new Date(NOW.getTime() + minute * 60_000) });
+		assert.equal(ran.code, 0, ran.stderr);
+		counts.push((await readCopyState(layoutOf(f, project).state))?.blocked?.runs);
+	}
+	assert.deepEqual(counts, [1, 2]);
+});
+
+// R-055, Decision 14 (F3): markers read before the fetch would miss a land that wrote its marker meanwhile, and
+// hold the land's commits as uncovered.
+test("a run reads the land markers after it fetched the agents' main, so a marker written during that fetch publishes its land", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const { id, landed } = await mergeJob(project, { "src/a.ts": "a\n" });
+	const pending = join(f.dir, "pending", id);
+	await writeRecord(pending, { state: "done", landed });
+	const marking = (argv: readonly [string, ...string[]], options?: RunOptions): Ran => {
+		const ran = runProgram(argv, options);
+		if (argv.includes("fetch") && argv.includes(project.checkout) && existsSync(pending)) {
+			renameSync(pending, join(project.checkout, ".limen", "jobs", id));
+		}
+		return ran;
+	};
+	const ran = await run(f, { run: marking });
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.equal(githubMain(project), landed.sha);
+});
+
+/** A runner that fails each fetch from `remote`, as an unreachable GitHub does, and runs every other call. */
+const failingFetch = (calls: Call[], remote: string) =>
+	recording(calls, (argv) =>
+		argv.includes("fetch") && argv.includes(remote)
+			? { status: 128, stdout: "", stderr: "fatal: unable to access the remote: timed out\n" }
+			: undefined,
+	);
+
+// T-02: a run of one project's failures counts in its state file; the other projects still publish.
+test("a failed fetch counts a failed run in the project's state and exits 4, while the next project still publishes", async (t) => {
+	const f = await fixture(t, ["ledger", "synchronizer"]);
+	const [ledger, synchronizer] = f.projects;
+	assert.ok(ledger && synchronizer);
+	const sha = await land(synchronizer, { "src/s.ts": "s\n" });
+	const failed = await run(f, { run: failingFetch([], ledger.remote) });
+	const later = await run(f, { run: failingFetch([], ledger.remote), now: () => new Date(NOW.getTime() + 60_000) });
+	assert.deepEqual([failed.code, later.code], [4, 4], failed.stderr);
+	assert.match(later.stderr, /cannot publish main of ledger, 2 failed runs in a row since 2026-12-02T10:00:00.000Z/);
+	assert.deepEqual(
+		[(await readCopyState(layoutOf(f, ledger).state))?.failures, githubMain(synchronizer)],
+		[
+			{ runs: 2, since: NOW.toISOString(), last: "git fetch failed: fatal: unable to access the remote: timed out" },
+			sha,
+		],
+	);
+});
+
+test("a run that publishes again after failed runs ends their count", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	assert.equal((await run(f, { run: failingFetch([], project.remote) })).code, 4);
+	const ran = await run(f);
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.equal((await readCopyState(layoutOf(f, project).state))?.failures, null);
+});
+
+/** The names of the trees beside the project's link, in its folder of copies. */
+const trees = async (f: Fixture, project: Project) =>
+	(await readdir(f.copies)).filter((name) => name.startsWith(`.${layoutOf(f, project).id}-`)).sort();
+
+test("the copy's swap keeps the previous tree for a reader that resolved the old link, and removes older trees", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const layout = layoutOf(f, project);
+	const first = await land(project, { "src/a.ts": "first\n" });
+	assert.equal((await run(f)).code, 0);
+	const second = await land(project, { "src/a.ts": "second\n" });
+	assert.equal((await run(f)).code, 0);
+	const kept = [await trees(f, project), await readFile(join(f.copies, treeName(layout, first), "src/a.ts"), "utf8")];
+	const third = await land(project, { "src/a.ts": "third\n" });
+	assert.equal((await run(f)).code, 0);
+	assert.deepEqual(
+		[kept, await trees(f, project), await readFile(join(layout.link, "src/a.ts"), "utf8")],
+		[
+			[[treeName(layout, first), treeName(layout, second)].sort(), "first\n"],
+			[treeName(layout, second), treeName(layout, third)].sort(),
+			"third\n",
+		],
+	);
+});
+
+/** Each entry below `folder`, with its permission bits, a link's own. */
+async function modes(folder: string): Promise<ReadonlyArray<readonly [string, number]>> {
+	const found: [string, number][] = [];
+	for (const name of await readdir(folder, { recursive: true })) {
+		const info = await lstat(join(folder, name));
+		if (!info.isSymbolicLink()) {
+			found.push([name, info.mode & 0o777]);
+		}
+	}
+	return found;
+}
+
+// D-181 (2): the agents' account reads the copy and writes none of it, whatever umask the run started with.
+test("no entry of the copy is writable by group or others, though the run starts with umask 0002", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const sha = await land(project, { "src/a.ts": "a\n", "bin/tool": "#!/bin/sh\n", "docs/deep/note.md": "note\n" });
+	const earlier = process.umask(0o002);
+	t.after(() => process.umask(earlier));
+	assert.equal((await run(f)).code, 0);
+	const tree = join(f.copies, treeName(layoutOf(f, project), sha));
+	const found = await modes(tree);
+	assert.ok(found.length >= 5, JSON.stringify(found));
+	assert.deepEqual(
+		found.filter(([, mode]) => (mode & 0o022) !== 0),
+		[],
+	);
+});
+
+// R-055, Decision 3: `git archive` honours export-ignore of the published tree, the index tools do not.
+test("an export-ignore attribute of the published tree leaves no file out of the copy", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	await land(project, { ".gitattributes": "CLAUDE.md export-ignore\n*.md export-ignore\n", "notes.md": "kept\n" });
+	assert.equal((await run(f)).code, 0);
+	assert.equal(await readFile(join(layoutOf(f, project).link, "notes.md"), "utf8"), "kept\n");
+});
+
+// Decision 12 (4): the token reaches git only through the helper, which reads the service's credential.
+test("the token appears in no argument and no environment of any program a run starts", async (t) => {
+	const f = await fixture(t);
+	await land(only(f), { "src/a.ts": "a\n" });
+	const calls: Call[] = [];
+	assert.equal((await run(f, { run: recording(calls) })).code, 0);
+	const pushed = calls.find(({ argv }) => argv.includes("push"));
+	const words = calls.flatMap(({ argv, options }) => [...argv, ...Object.values(options?.env ?? {})]);
+	assert.deepEqual(
+		[
+			words.filter((word) => word?.includes(TOKEN)),
+			pushed?.argv.includes("credential.helper=/usr/bin/node /opt/limen/seat/owner-channel.ts credential"),
+		],
+		[[], true],
+	);
+});
+
+// R-055, Decision 14 (F4): upload-pack runs in the agents' checkout and reads its configuration, so the local fetch
+// gets neither the folder of the service's credentials nor the helper that reads the token there.
+test("the fetch from the agents' checkout runs with no CREDENTIALS_DIRECTORY and no credential helper", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const calls: Call[] = [];
+	const ran = await run(f, { run: recording(calls) });
+	assert.equal(ran.code, 0, ran.stderr);
+	const local = calls.filter(({ argv }) => argv.includes("fetch") && argv.includes(project.checkout));
+	assert.deepEqual(
+		local.map(({ argv, options }) => [
+			Object.hasOwn(options?.env ?? {}, "CREDENTIALS_DIRECTORY"),
+			argv.some((word) => word.startsWith("credential.helper")),
+		]),
+		[[false, false]],
+	);
+});
+
+/** The gc a run starts in a project's clone: in the foreground, so the oneshot service leaves no detached process. */
+const GC = ["-c", "gc.autoDetach=false", "gc", "--auto", "--quiet"];
+
+// R-055, Decision 14 (F5): the fetches pass --no-auto-gc, since a gc git detaches would outlive the oneshot service,
+// so without a gc of the run's own the clones' loose objects pile up.
+test("right after each project's fetches a run starts a gc of that project's clone in the foreground", async (t) => {
+	const f = await fixture(t, ["ledger", "synchronizer"]);
+	const calls: Call[] = [];
+	const ran = await run(f, { run: recording(calls) });
+	assert.equal(ran.code, 0, ran.stderr);
+	const afterFetches = f.projects.map(({ name }) => {
+		const ofClone = calls.filter(({ argv }) => argv[1] === `--git-dir=${join(f.state, `${name}.git`)}`);
+		const fetched = ofClone.findLastIndex(({ argv }) => argv.includes("fetch"));
+		return ofClone[fetched + 1]?.argv.slice(2);
+	});
+	assert.deepEqual(afterFetches, [GC, GC]);
+});
+
+test("the credential helper answers GitHub's HTTPS request with the token of the service's credential, and nothing else", async (t) => {
+	const f = await fixture(t);
+	const asked = (stdin: string, operation = "get") =>
+		runOwnerChannel(input(f, ["credential", operation], { stdin: async () => stdin }));
+	const github = await asked("protocol=https\nhost=github.com\n\n");
+	const other = await asked("protocol=https\nhost=example.test\n\n");
+	const stored = await asked("protocol=https\nhost=github.com\nusername=x\npassword=y\n\n", "store");
+	assert.deepEqual(
+		[github, other.stdout, stored.stdout],
+		[{ code: 0, stdout: `username=x-access-token\npassword=${TOKEN}\n`, stderr: "" }, "", ""],
+	);
+});
+
+// D-117 (3): the registry only names a registered project that has no entry.
+test("a registered project with no entry is named in the run's output and never published", async (t) => {
+	const f = await fixture(t);
+	const stray = join(f.dir, "agents", "stray");
+	await mkdir(join(stray, ".limen"), { recursive: true });
+	await writeFile(f.registry, `${only(f).checkout}\n${stray}\n`);
+	const ran = await run(f);
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.ok(
+		ran.stdout
+			.split("\n")
+			.includes(`main of ${stray}: registered, but no entry (owner_<project>.checkout and .remote)`),
+		ran.stdout,
+	);
+});
+
+test("a diverged agents' main holds publication with the reason diverged and is no failure", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const base = githubMain(project);
+	git(project.checkout, "commit", "-q", "--amend", "-m", "the first commit, rewritten");
+	const rewritten = git(project.checkout, "rev-parse", "HEAD");
+	const ran = await run(f);
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.deepEqual(
+		[githubMain(project), (await readCopyState(layoutOf(f, project).state))?.blocked],
+		[base, { sha: rewritten, reason: "diverged", since: NOW.toISOString(), runs: 1 }],
+	);
+});
+
+test("a run without its credentials folder exits 4 naming CREDENTIALS_DIRECTORY and starts no program", async (t) => {
+	const f = await fixture(t);
+	const calls: Call[] = [];
+	const ran = await run(f, { env: { STATE_DIRECTORY: f.state }, run: recording(calls) });
+	assert.deepEqual([ran.code, calls], [4, []]);
+	assert.match(ran.stderr, /CREDENTIALS_DIRECTORY is not set/);
+});
+
+test("command exits 2 on an empty and an unknown action, naming the known ones, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	const calls: Call[] = [];
+	const asked = (words: string | undefined) =>
+		runOwnerChannel(
+			input(f, ["command"], {
+				env: words === undefined ? {} : { SSH_ORIGINAL_COMMAND: words },
+				run: recording(calls),
+			}),
+		);
+	const [empty, unknown] = [await asked(undefined), await asked("rm -rf /")];
+	assert.deepEqual([empty.code, unknown.code, calls], [2, 2, []]);
+	assert.match(empty.stderr, /^the owner channel was asked no action; its actions: none in this release$/m);
+	assert.match(
+		unknown.stderr,
+		/^the owner channel was asked the unknown action "rm"; its actions: none in this release$/m,
+	);
+});
+
+test("the entry point exits 2 and names the subcommands without one", async (t) => {
+	const f = await fixture(t);
+	const ran = await runOwnerChannel(input(f, []));
+	assert.equal(ran.code, 2);
+	assert.match(ran.stderr, /^no subcommand\nusage: node \/opt\/limen\/seat\/owner-channel\.ts run$/m);
+});
+
+/** A runner that records each program and answers each with success, the install's fake systemd and tools. */
+function fakeRunner(answer: (argv: readonly string[]) => Ran = () => ({ status: 0, stdout: "", stderr: "" })) {
+	const calls: string[] = [];
+	const runner = (argv: readonly [string, ...string[]]): Ran => {
+		calls.push(argv.join(" "));
+		return answer(argv);
+	};
+	return { calls, runner };
+}
+
+/** Root's token file and entries folder for the fixture's projects, each of root's with its mode. */
+async function rootFiles(f: Fixture): Promise<void> {
+	await writeFile(f.tokenFile, `${TOKEN}\n`, { mode: 0o600 });
+	await mkdir(f.entryFolder, { mode: 0o700 });
+	for (const { name, checkout } of f.projects) {
+		await writeFile(join(f.entryFolder, `${name}.checkout`), `${checkout}\n`, { mode: 0o600 });
+		await writeFile(join(f.entryFolder, `${name}.remote`), `https://github.com/example/${name}.git\n`, {
+			mode: 0o600,
+		});
+	}
+}
+
+const install = (f: Fixture, runner: OwnerChannelInput["run"], overrides: Partial<OwnerChannelInput> = {}) =>
+	runOwnerChannel(input(f, ["install", "--account", ACCOUNT], { run: runner, ...overrides }));
+
+/** Every folder above `path` but `/`. */
+function above(path: string): string[] {
+	const found: string[] = [];
+	for (let folder = dirname(path); folder !== dirname(folder); folder = dirname(folder)) {
+		found.push(folder);
+	}
+	return found;
+}
+
+test("install grants the account its read rights by ACL, makes the folder of the copies its own, writes and verifies the units, enables the timer and runs the service once", async (t) => {
+	const f = await fixture(t);
+	await rootFiles(f);
+	const { checkout } = only(f);
+	const { calls, runner } = fakeRunner();
+	const ran = await install(f, runner);
+	assert.equal(ran.code, 0, ran.stderr);
+	const traverse = [...new Set([...above(checkout), checkout, join(checkout, ".limen"), ...above(f.registry)])].sort();
+	const units = ownerChannelUnitFiles(ACCOUNT).map((unit) => join(f.units, unit.file));
+	assert.deepEqual(calls.slice(5), [
+		`setfacl -P -m u:${ACCOUNT}:--x ${traverse.join(" ")}`,
+		`setfacl -P -R -m u:${ACCOUNT}:rX,d:u:${ACCOUNT}:rX ${join(checkout, ".git")} ${join(checkout, ".limen/jobs")}`,
+		`setfacl -P -m u:${ACCOUNT}:r-- ${f.registry}`,
+		`install -d -o root -g root -m 0755 ${f.dir}`,
+		`install -d -o ${ACCOUNT_UID} -m 0755 ${f.copies}`,
+		`systemd-analyze verify ${units.join(" ")}`,
+		"systemctl daemon-reload",
+		`systemctl enable --now ${OWNER_TIMER}`,
+		`systemctl start ${OWNER_SERVICE}`,
+	]);
+	assert.ok(ran.stdout.includes(`${join(checkout, ".limen/archive")} does not exist yet`), ran.stdout);
+	for (const unit of ownerChannelUnitFiles(ACCOUNT)) {
+		assert.equal(await readFile(join(f.units, unit.file), "utf8"), unit.text);
+	}
+});
+
+test("install run again writes and verifies no unit, and grants, reloads, enables and runs as before", async (t) => {
+	const f = await fixture(t);
+	await rootFiles(f);
+	assert.equal((await install(f, fakeRunner().runner)).code, 0);
+	const { calls, runner } = fakeRunner();
+	const again = await install(f, runner);
+	assert.equal(again.code, 0, again.stderr);
+	assert.deepEqual(
+		[calls.some((call) => call.startsWith("systemd-analyze verify")), calls.at(-1)],
+		[false, `systemctl start ${OWNER_SERVICE}`],
+	);
+	assert.ok(again.stdout.includes(`${OWNER_SERVICE} and ${OWNER_TIMER} unchanged in ${f.units}; reloaded`));
+});
+
+// R-055, Decision 15 (F8): a step that wrote another account's units or skipped the verification would still exit 0
+// and end with the reload, so the test reads the unit files and every call.
+test("units writes this version's units for the account, verifies them and reloads", async (t) => {
+	const f = await fixture(t);
+	const { calls, runner } = fakeRunner();
+	const ran = await runOwnerChannel(input(f, ["units", "--account", ACCOUNT], { run: runner }));
+	assert.equal(ran.code, 0, ran.stderr);
+	const rendered = ownerChannelUnitFiles(ACCOUNT);
+	const paths = rendered.map((unit) => join(f.units, unit.file));
+	assert.deepEqual(
+		[await Promise.all(paths.map((path) => readFile(path, "utf8"))), calls],
+		[rendered.map((unit) => unit.text), [`systemd-analyze verify ${paths.join(" ")}`, "systemctl daemon-reload"]],
+	);
+});
+
+test("units refuses with exit 1 when it does not run as root", async (t) => {
+	const f = await fixture(t);
+	const refused = await runOwnerChannel(input(f, ["units", "--account", ACCOUNT], { uid: UID + 1 }));
+	assert.equal(refused.code, 1, refused.stderr);
+});
+
+/** The refusal of an install whose fixture `change` made wrong: exit 1, the message's pattern, and no program run. */
+async function refusedInstall(
+	t: TestContext,
+	change: (f: Fixture) => Promise<Partial<OwnerChannelInput> | undefined>,
+	message: RegExp,
+): Promise<void> {
+	const f = await fixture(t);
+	await rootFiles(f);
+	const overrides = await change(f);
+	const { calls, runner } = fakeRunner();
+	const ran = await install(f, runner, overrides ?? {});
+	assert.deepEqual([ran.code, calls], [1, []], ran.stderr);
+	assert.match(ran.stderr, message);
+}
+
+test("install refuses with exit 1 and runs nothing when it does not run as root", async (t) => {
+	await refusedInstall(
+		t,
+		async () => ({ uid: UID + 1 }),
+		/^refused: install writes units into .*, so it runs only as root$/m,
+	);
+});
+
+test("install refuses with exit 1 and runs nothing for an account that does not exist", async (t) => {
+	await refusedInstall(
+		t,
+		async (f) => {
+			await writeFile(f.passwd, `agents:x:${UID}:${UID}::${join(f.dir, "agents")}:/bin/sh\n`);
+			return undefined;
+		},
+		/^refused: the account owner-test does not exist/m,
+	);
+});
+
+test("install refuses with exit 1 and runs nothing for an account of uid 0", async (t) => {
+	await refusedInstall(
+		t,
+		async (f) => {
+			await writeFile(f.passwd, `${ACCOUNT}:x:0:0::/root:/bin/sh\n`);
+			return undefined;
+		},
+		/^refused: owner-test has uid 0, root's/m,
+	);
+});
+
+// Decision 12 (6): an account that owns an entry's checkout is the agents', whose jobs would then hold the token.
+test("install refuses with exit 1 and runs nothing for an account that owns an entry's checkout", async (t) => {
+	await refusedInstall(
+		t,
+		async (f) => {
+			await writeFile(f.passwd, `${ACCOUNT}:x:${UID}:${UID}::${join(f.dir, "agents")}:/bin/sh\n`);
+			return undefined;
+		},
+		/^refused: owner-test owns the checkout .*, so it is the agents' account/m,
+	);
+});
+
+test("install refuses with exit 1 and runs nothing when the token file is missing or not mode 0600", async (t) => {
+	await refusedInstall(
+		t,
+		async (f) => rm(f.tokenFile).then(() => undefined),
+		/^refused: the token file .* is missing$/m,
+	);
+	await refusedInstall(
+		t,
+		async (f) => chmod(f.tokenFile, 0o644).then(() => undefined),
+		/^refused: the token file .* must be a regular file of root's with mode 0600; it is a file, root's, mode 0644$/m,
+	);
+});
+
+test("install refuses with exit 1 and runs nothing for an entries folder that is not mode 0700, empty, or holds a remote off GitHub", async (t) => {
+	await refusedInstall(
+		t,
+		async (f) => chmod(f.entryFolder, 0o755).then(() => undefined),
+		/^refused: the entries folder .* must be a folder of root's with mode 0700; it is a folder, root's, mode 0755$/m,
+	);
+	await refusedInstall(
+		t,
+		async (f) => {
+			for (const name of await readdir(f.entryFolder)) {
+				await rm(join(f.entryFolder, name));
+			}
+			return undefined;
+		},
+		/^refused: .* holds no entry, so the owner channel would publish nothing$/m,
+	);
+	await refusedInstall(
+		t,
+		async (f) => {
+			await writeFile(join(f.entryFolder, "synchronizer.remote"), "https://example.test/synchronizer.git\n");
+			return undefined;
+		},
+		/^refused: the entry file .*synchronizer\.remote holds no address that starts with https:\/\/github\.com\/ on one line$/m,
+	);
+});

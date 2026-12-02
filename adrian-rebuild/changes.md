@@ -6,7 +6,7 @@ R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-0
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
-R-127, R-128, R-054, R-129, R-136, R-049, R-050. -->
+R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055. -->
 
 # Changes
 
@@ -794,3 +794,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, M-02, M-13; `## Deployment` 5.4, 5.11 and 5.20 show the start on the seat: a root-owned agent folder, `CLAUDE.md` followed with `settingSources` = `[]`, the reboot, `DISABLE_UPDATES`)
 - Commit: R-050
 - Rollback: git revert $(git log --format=%H --grep='^R-050:' adrian-rebuild --) (on the seat a coordinator started by hand with `LIMEN_COORDINATOR=1` works as before; the coordinator agent folder and the route file stay unused)
+
+## 2026-12-02 R-055 The owner channel publishes `main` by the coverage rule
+- What: `seat/owner-channel.ts` (new: `run`, the owner channel's timer service, fetches GitHub's `main` and the agents' `main` into its own bare clones, judges the new commits, pushes the target without force, writes the published copy with Git's index tools and swaps it in by one rename, counts failed runs; `credential`, its own credential helper; `command`, the forced command with an empty table; `install --account` and `units --account` as root), `src/project/coverage-rule.ts` (new: the coverage rule: a land covers `sha` back to its marker's `from`, a `Limen-Command:` trailer covers its command's paths, the temporary rule of ticket folders until R-065, an owner file or an empty commit covered by no rule but a land), `src/project/published-copy.ts` (new: the copy's folder `/var/lib/limen/published`, the knob `LIMEN_COPY_ROOT`, the link and the state file); `src/job/landing.ts` (the branch's SHA resolved once and merged, `from` from the merge's result), `src/job/record.ts` (`from`, `landedMarkers`), `src/project/lanes.ts` (the closing trailers), `src/project/git.ts`, `src/project/ticket-folders.ts`, `src/config.ts`; `seat/alerts.ts` (`uncovered-commit` from a second run, `publish:failed` after 15), `seat/units.ts`, `seat/deploy.ts` (the owner channel's and the doorbell's units written again at each tag), `seat/github-setup.ts` (`units`), `seat/main-watch.ts`, `seat/program.ts`, `seat/accounts.ts`; `docs/seat/README.md` ("The owner channel"), `docs/seat/agent-setup.md` (rule 9), `docs/commands.md`, `docs/jobs.md`; `test/project/coverage-rule.test.ts`, `test/project/published-copy.test.ts`, `test/seat/owner-channel.test.ts` (new) and 12 other test files; `adrian-rebuild/R-133-prompts-from-published-copy/ticket.md`, `R-134-hold-and-replay/ticket.md`, `R-135-land-owner/ticket.md` (the module's and the knob's names), `adrian-rebuild/plan.md` (the modules-header note to R-135)
+- Why: A-006, T-22, §7, D-181, D-182, D-184
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-055.gate` → exit 0 (2111/2111); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-055.fails` → exit 0; `node --test test/project/coverage-rule.test.ts test/project/published-copy.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers publication itself: `## Deployment` 5.1, 5.2, 5.15 and 5.23 install the owner channel, run the cross-account fetch, the push and the copy on the seat)
+- Commit: R-055
+- Rollback: git revert $(git log --format=%H --grep='^R-055:' adrian-rebuild --) (on the seat, disable the owner channel's timer, move the write token back and push `main` by hand as before; the copy folder can stay, nothing reads it before R-133; `from` in markers written meanwhile is refused as an unknown field by the reverted parse, so those records need the field removed by hand)

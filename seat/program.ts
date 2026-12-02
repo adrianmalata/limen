@@ -1,8 +1,9 @@
 /**
  * How the seat's tools run a system program (T-25): to its end, within a time bound and an output cap, with the
  * environment and the folder the caller gives or else their own, and what it did as data, so that its exit code decides
- * and a program that cannot start says why. `seat/alerts.ts` runs the install's tools through it and
- * `seat/main-watch.ts` its git and ssh, each through an injected `Runner`, which a test replaces. The coordinator's
+ * and a program that cannot start says why. `seat/alerts.ts` runs the install's tools through it,
+ * `seat/main-watch.ts` its git and ssh and `seat/owner-channel.ts` its git, the last with its standard input, each
+ * through an injected `Runner`, which a test replaces. The coordinator's
  * start (seat/coordinator.ts) runs the coordinator's session through it on the caller's terminal, with no bound, since
  * the session lasts as long as the owner keeps it.
  */
@@ -24,14 +25,15 @@ export type Ran = {
 	readonly error?: string;
 };
 /**
- * The environment a program gets in place of the caller's own, its working folder, and its time bound; `terminal`
- * runs it on the caller's terminal (its standard input, output and error) with no time bound, so its output is not
- * kept.
+ * The environment a program gets in place of the caller's own, its working folder, its time bound, and the text of its
+ * standard input (none by default); `terminal` runs it on the caller's terminal (its standard input, output and error)
+ * with no time bound, so its output is not kept.
  */
 export type RunOptions = {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly cwd?: string;
 	readonly timeoutMs?: number;
+	readonly input?: string;
 	readonly terminal?: true;
 };
 /** Runs a system program to its end. */
@@ -49,6 +51,7 @@ export function runProgram([program, ...args]: readonly [string, ...string[]], o
 			: { timeout: options.timeoutMs ?? PROGRAM_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES }),
 		...(options.env === undefined ? {} : { env: options.env }),
 		...(options.cwd === undefined ? {} : { cwd: options.cwd }),
+		...(options.input === undefined || options.terminal ? {} : { input: options.input }),
 	});
 	return {
 		status: result.status,

@@ -557,6 +557,47 @@ test("BAD_DATA: a landed marker whose commit is no full commit SHA gives a typed
 
 const CLOSING = "fedcba9876543210fedcba9876543210fedcba98";
 
+// R-055, Migration: from is additive, so a marker written before it reads as before and one with it keeps it.
+test("a landed marker reads with from, the target's HEAD before the merge, and without it, as a marker written before R-055", async (t) => {
+	const merged = { sha: LANDED.sha, from: CLOSING, at: LANDED.at };
+	const [withFrom, without] = [
+		await readRecord(await recorded(t, { ...DONE, landed: merged })),
+		await readRecord(await recorded(t, { ...DONE, landed: LANDED })),
+	];
+	assert.deepEqual([withFrom?.landed, without?.landed], [merged, LANDED]);
+});
+
+test("BAD_DATA: a landed marker whose from is no full commit SHA gives a typed error that names the field", async (t) => {
+	const error = await thrown(async () =>
+		readRecord(await recorded(t, { ...DONE, landed: { ...LANDED, from: "HEAD~1" } })),
+	);
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "landed.from"]);
+});
+
+// R-055, T-04: the owner channel reads the markers of a project's live and archived records and writes nothing.
+test("landedMarkers reads the landed marker of each job and archived job of a project, and names a record it cannot read", async (t) => {
+	const root = await jobsFolder(t);
+	const live = join(root, ".limen", "jobs", ID);
+	const archived = join(root, ".limen", "archive", "2026-11", "2026-11-20-archived-0a0b0c0d");
+	const damaged = join(root, ".limen", "jobs", "2026-11-21-damaged-5e6f7a8b");
+	const merged = { sha: LANDED.sha, from: CLOSING, at: LANDED.at };
+	for (const [dir, fields] of [
+		[live, { ...DONE, landed: merged }],
+		[archived, { ...DONE, landed: LANDED }],
+	] as const) {
+		await mkdir(dir, { recursive: true });
+		await writeFile(join(dir, "record.json"), serialized({ ...emptyRecord(dir.split("/").at(-1) ?? ""), ...fields }));
+	}
+	await mkdir(damaged, { recursive: true });
+	await writeFile(join(damaged, "record.json"), "not json");
+	const { landedMarkers } = await import("../../src/job/record.ts");
+	const read = await landedMarkers(root);
+	assert.deepEqual(
+		[read.markers, read.unreadable.map((line) => line.slice(0, damaged.length + 1))],
+		[[merged, LANDED], [`${damaged}:`]],
+	);
+});
+
 // R-103, A-021: before R-103 land recorded no step past its merge, so a land that failed after it could not go on.
 test("writeMarker writes a land's merged step as the landed marker with an empty land, then closed and cleaned, each in its own write", async (t) => {
 	const dir = await recorded(t, DONE);

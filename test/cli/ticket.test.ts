@@ -123,6 +123,23 @@ test("limen ticket done: moves the ticket to its month with its landed date and 
 	);
 });
 
+// R-055, D-182 (2): the owner channel covers a closing commit by the trailer of the command that made it.
+test("ticket done's closing commit ends its message with the trailer Limen-Command: ticket done and its codes joined by commas", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const second = TICKET.replace("F001-demo", "F002-second");
+	await mkdir(join(p.root, dirname(second)), { recursive: true });
+	await writeFile(join(p.root, second), (await readFile(join(p.root, TICKET), "utf8")).replaceAll("F001", "F002"));
+	git(p.root, "add", second);
+	git(p.root, "commit", "-qm", "F002: a second active ticket");
+	const run = limen(p, ["ticket", "done", "F001", "F002", "--on", "2026-11-21"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(
+		git(p.root, "log", "-1", "--format=%B"),
+		"Close F001, F002: landed 2026-11-21\n\nLimen-Command: ticket done F001,F002",
+	);
+});
+
 /** A done job of the plant whose label names its ticket F001, with one commit on its branch. */
 function ticketJob(p: Plant): string {
 	const id = spawnJob(p, "commit", ["--label", "F001 demo work"]);

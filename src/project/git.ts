@@ -317,13 +317,16 @@ export function currentBranch(cwd: string): string {
 	return requireGit(cwd, ["symbolic-ref", "--short", "HEAD"]).stdout.trim();
 }
 /**
- * Merges `branch` into the checkout. A merge git stops, as on a conflict, is git's failure (MERGE_FAILED, exit 4), with
- * git's own words: it is land's first write, which no check before it can decide, so it is no refusal (T-38 (1), (3);
- * R-103).
+ * Merges the commit `commit`, the tip of `branch` that land's checks read, into the checkout, never what the branch
+ * names by then, so a commit added to the branch after the checks stays out (R-055, Decision 9). A merge commit keeps
+ * the message git writes for the branch, `Merge branch '<branch>'` (`git fmt-merge-msg --no-log`, Decision 12 (1)).
+ * A merge git stops, as on a conflict, is git's failure (MERGE_FAILED, exit 4), with git's own words: it is land's
+ * first write, which no check before it can decide, so it is no refusal (T-38 (1), (3); R-103).
  */
-export function mergeBranch(cwd: string, branch: string): string {
+export function mergeCommit(cwd: string, commit: string, branch: string): string {
 	requireGit(cwd, ["check-ref-format", "--branch", branch]);
-	const result = git(cwd, ["merge", "--no-edit", branch]);
+	const message = requireGit(cwd, ["fmt-merge-msg", "--no-log"], `${commit}\t\tbranch '${branch}' of .\n`).stdout;
+	const result = git(cwd, ["merge", "--no-edit", "-m", message.trimEnd(), commit]);
 	if (result.status !== 0) {
 		throw environmentError("MERGE_FAILED", result.stderr.trim() || result.stdout.trim() || "git merge failed");
 	}
@@ -477,10 +480,10 @@ function statusPaths(stdout: string): { readonly paths: readonly string[]; reado
 		staged: entries.filter((entry) => entry.code[0] !== " " && entry.code[0] !== "?").map((entry) => entry.path),
 	};
 }
-/** Paths that merging `branch` into HEAD changes: every path the branch changed since their merge base. */
-export function mergePaths(cwd: string, branch: string): ReadonlySet<string> {
+/** Paths that merging `tip`, a branch or a commit, into HEAD changes: every path it changed since their merge base. */
+export function mergePaths(cwd: string, tip: string): ReadonlySet<string> {
 	return new Set(
-		requireGit(cwd, ["diff", "--name-only", "-z", "--no-renames", `HEAD...${branch}`])
+		requireGit(cwd, ["diff", "--name-only", "-z", "--no-renames", `HEAD...${tip}`])
 			.stdout.split("\0")
 			.filter(Boolean),
 	);
@@ -663,6 +666,11 @@ export function followCommit(cwd: string, from: string, to: string): void {
 export function firstParent(cwd: string, commit: string): string | undefined {
 	const result = git(cwd, ["rev-parse", "--verify", "--quiet", `${commit}^1`]);
 	return result.status === 0 ? result.stdout.trim() : undefined;
+}
+/** The parents of `commit`, the first parent first; none for a root commit. */
+export function commitParents(cwd: string, commit: string): readonly string[] {
+	const [, ...parents] = requireGit(cwd, ["rev-list", "--parents", "--max-count=1", commit]).stdout.trim().split(" ");
+	return parents;
 }
 /**
  * The paths of `paths` whose entry in the index of the checkout at `cwd` differs from the commit `commit`, as a close

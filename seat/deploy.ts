@@ -3,9 +3,10 @@
  * `node /opt/limen/seat/deploy.ts <sha>` (D-008, D-010). It checks nothing out until no job runs (seat/running-jobs.ts),
  * the release folder and every folder above it are root's alone, the commit is on the branch and the checkout is
  * clean; every failure after the checkout returns the checkout to the previous commit. Its output starts with the
- * registries and projects the running-job check covered (D-045, D-046). When the alerts are installed, the new version
- * writes their units again for the account their service holds (D-085), and a failure after that has the previous
- * version write its own units again once the checkout is back (D-107).
+ * registries and projects the running-job check covered (D-045, D-046). For each seat service root installed, the
+ * alerts (D-085), the owner channel (R-055) and the GitHub module, the new version writes its units again for the
+ * account its service holds, and a failure after that has the previous version write its own units again once the
+ * checkout is back (D-107).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
@@ -17,7 +18,7 @@ import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
 import { missingPath } from "../src/system-error.ts";
 import { refuseWhileJobsRun, unreadable } from "./running-jobs.ts";
 import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
-import { ALERTS_SERVICE, accountName, unitUser } from "./units.ts";
+import { ALERTS_SERVICE, accountName, GITHUB_SERVICE, OWNER_SERVICE, unitUser } from "./units.ts";
 
 const BRANCH = "adrian-rebuild";
 const UPSTREAM = `origin/${BRANCH}`;
@@ -52,16 +53,33 @@ export type DeployInput = {
 	readonly verifications: readonly Verification[];
 	/** The environment the script runs in; git and the verifications get it without `REPOSITORY_LOCATION`. */
 	readonly env: NodeJS.ProcessEnv;
-	/** The alerts' service as root installed it (D-085); the deployment writes their units again when it exists. */
-	readonly alertsService: string;
-	/** The new version's step that writes, verifies and loads the alerts' units for `account`, run in the checkout. */
-	readonly alertsUnits: (account: string) => Verification;
+	/** The seat services whose units the deployment writes again when root installed them, in this order. */
+	readonly services: readonly SeatService[];
+};
+/**
+ * A system service of the seat on an account of its own, whose units each deployment writes again from the new
+ * version (D-085): its name, which starts each line the deployment says of it; its units in words, for the lines of a
+ * return; its service file as root installed it; root's install, and the line when it is not installed; and the new
+ * version's step that writes, verifies and loads its units for the account in the service's `User=`, run in the
+ * checkout.
+ */
+export type SeatService = {
+	readonly name: string;
+	readonly units: string;
+	readonly service: string;
+	readonly install: string;
+	readonly missing: string;
+	readonly step: (account: string) => Verification;
 };
 export type DeployOutcome = SeatOutcome;
 /** The checkout, the environment of every process the script starts in it, and the command that runs this again. */
 type Checkout = { readonly repo: string; readonly env: NodeJS.ProcessEnv; readonly retry: string };
-/** The commits before and after, the tag, and the lines that say what became of the alerts' units. */
-type Deployed = { readonly sha: string; readonly previous: string; readonly tag: string; readonly alerts: string[] };
+/** The commits before and after, the tag, and the lines that say what became of each seat service's units. */
+type Deployed = { readonly sha: string; readonly previous: string; readonly tag: string; readonly services: string[] };
+/** An installed seat service and the account its service file names. */
+type Installed = { readonly service: SeatService; readonly account: string };
+/** A units step that ran in the new checkout: whose it is, and what it ran. */
+type Placed = { readonly service: SeatService; readonly step: Verification };
 type GitRun = { readonly status: number | null; readonly stdout: string; readonly stderr: string };
 
 /**
@@ -74,7 +92,7 @@ export const VERIFICATIONS: readonly Verification[] = [
 	{ name: "sweep units", argv: [process.execPath, join("seat", "sweep-units.ts")], timeoutMs: 60_000 },
 	{ name: "egress rules", argv: [process.execPath, join("seat", "egress.ts"), "rules"], timeoutMs: 60_000 },
 ];
-/** The folder of the system manager's units, where `seat/alerts.ts install` put the alerts' units. */
+/** The folder of the system manager's units, where root's installs put the seat services' units. */
 const SYSTEM_UNITS = "/etc/systemd/system";
 const UNITS_STEP_TIMEOUT_MS = 120_000;
 
@@ -92,10 +110,10 @@ async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 	const checked: string[] = [];
 	const text = (lines: readonly string[]) => lines.map((line) => `${line}\n`).join("");
 	try {
-		const { sha, previous, tag, alerts } = await deploy(input, checked);
+		const { sha, previous, tag, services } = await deploy(input, checked);
 		const done = `deployed ${sha} in ${input.repo} (previous ${previous}), tag ${tag}`;
 		const next = "next: /reload every coordinator session (adrian-rebuild/plan.md, ## Deployment, step 0.3)";
-		return { code: 0, stdout: text([...checked, done, ...alerts, next]), stderr: "" };
+		return { code: 0, stdout: text([...checked, done, ...services, next]), stderr: "" };
 	} catch (error) {
 		if (error instanceof SeatFailure) {
 			return { code: error.exitCode, stdout: text(checked), stderr: `${error.message}\nnext: ${error.next}\n` };
@@ -121,14 +139,19 @@ async function deploy(input: DeployInput, checked: string[]): Promise<Deployed> 
 	fetchBranch(checkout);
 	requireOnBranch(checkout, sha);
 	requireClean(checkout);
-	const account = await alertsAccount(input, retry);
+	const installed: Installed[] = [];
+	for (const service of input.services) {
+		const account = await serviceAccount(service, retry);
+		installed.push(...(account === undefined ? [] : [{ service, account }]));
+	}
 	const previous = headOf(checkout, `check the checkout with git -C ${input.repo} status, then run ${retry}`);
-	const { tag, units } = switchTo(input, checkout, sha, previous, account);
-	const alerts =
-		account === undefined
-			? [`alerts: not installed; to install them, as root: ${alertsInstall(input.repo)}`]
-			: units.map((line) => `alerts: ${line}`);
-	return { sha, previous, tag, alerts };
+	const { tag, units } = switchTo(input, checkout, { sha, previous }, installed);
+	const services = input.services.flatMap((service) =>
+		installed.some((each) => each.service === service)
+			? (units.get(service) ?? []).map((line) => `${service.name}: ${line}`)
+			: [`${service.name}: ${service.missing}`],
+	);
+	return { sha, previous, tag, services };
 }
 
 /**
@@ -152,16 +175,59 @@ function refuseSharedRelease(repo: string, retry: string): void {
 	);
 }
 
-/** Root's command that installs the alerts from the checkout `repo` (D-085, `## Deployment` 3.3). */
-const alertsInstall = (repo: string) => `node ${join(repo, "seat", "alerts.ts")} install --account <account>`;
+/**
+ * The seat services of the checkout `repo` whose units a deployment writes again (D-085, R-055), each with its units
+ * step in the new checkout and root's install: the alerts, the owner channel and the GitHub module, whose poller's
+ * account is its own constant, so its step takes none (R-126's open point 3).
+ */
+export function seatServices(repo: string, unitFolder: string): readonly SeatService[] {
+	const node = process.execPath;
+	const tool = (name: string) => join("seat", `${name}.ts`);
+	const install = (name: string, flags: string) => `node ${join(repo, tool(name))} install ${flags}`;
+	const step = (name: string, argv: readonly string[]): Verification => ({
+		name: `${name} units`,
+		argv: [node, ...argv],
+		timeoutMs: UNITS_STEP_TIMEOUT_MS,
+	});
+	const account = "--account <account>";
+	const alerts = install("alerts", account);
+	const owner = install("owner-channel", account);
+	const github = install("github-setup", "--worker <account> --app-id <n> --key <absolute path>");
+	return [
+		{
+			name: "alerts",
+			units: "the alerts' units",
+			service: join(unitFolder, ALERTS_SERVICE),
+			install: alerts,
+			missing: `not installed; to install them, as root: ${alerts}`,
+			step: (user) => step("alerts", [tool("alerts"), "units", "--account", user]),
+		},
+		{
+			name: "owner channel",
+			units: "the owner channel's units",
+			service: join(unitFolder, OWNER_SERVICE),
+			install: owner,
+			missing: `not installed; to install it, as root: ${owner}`,
+			step: (user) => step("owner channel", [tool("owner-channel"), "units", "--account", user]),
+		},
+		{
+			name: "GitHub module",
+			units: "the GitHub module's units",
+			service: join(unitFolder, GITHUB_SERVICE),
+			install: github,
+			missing: `not installed; to install it, as root: ${github}`,
+			step: () => step("GitHub module", [tool("github-setup"), "units"]),
+		},
+	];
+}
 
 /**
- * The account of the installed alerts, from `User=` of their service (D-085); undefined when they are not installed.
- * A service that names no account is not one the install wrote, so the deployment refuses before the checkout.
+ * The account of an installed seat service, from `User=` of its service file (D-085); undefined when it is not
+ * installed. A service that names no account is not one the install wrote, so the deployment refuses before the
+ * checkout.
  */
-async function alertsAccount(input: DeployInput, retry: string): Promise<string | undefined> {
-	const service = input.alertsService;
-	const text = await optionalText(service, retry);
+async function serviceAccount(service: SeatService, retry: string): Promise<string | undefined> {
+	const text = await optionalText(service.service, retry);
 	if (text === undefined) {
 		return undefined;
 	}
@@ -169,8 +235,8 @@ async function alertsAccount(input: DeployInput, retry: string): Promise<string 
 	if (account === undefined || !accountName(account)) {
 		throw new SeatFailure(
 			4,
-			`${service} names no account in User= of its [Service] section, so the deployment cannot write the alerts' units for it`,
-			`as root, install the alerts again (${alertsInstall(input.repo)}), then run ${retry}`,
+			`${service.service} names no account in User= of its [Service] section, so the deployment cannot write ${service.units} for it`,
+			`as root, install the ${service.name} again (${service.install}), then run ${retry}`,
 		);
 	}
 	return account;
@@ -251,22 +317,22 @@ function requireClean(checkout: Checkout): void {
 }
 
 /**
- * The checkout, the check of HEAD, the verifications, the alerts' units of the new version for `account` when the
- * alerts are installed, and the tag; any failure returns to `previous` (D-010). The units step runs after every
- * verification, so a commit that fails one leaves the installed units as they were; on a failed `systemd-analyze
- * verify` the step itself puts them back. A failure after the units step, the tag's, runs the previous checkout's own
- * units step again once the checkout is back (D-107), so the loaded units are always the checkout's. Its output
- * lines say what became of the units.
+ * The checkout, the check of HEAD, the verifications, the units of the new version of each installed seat service for
+ * the account its service holds, and the tag; any failure returns to `previous` (D-010). The units steps run after
+ * every verification, so a commit that fails one leaves the installed units as they were; on a failed `systemd-analyze
+ * verify` a step itself puts its units back. A failure after a units step, a later step's or the tag's, runs the
+ * previous checkout's own step again for each service whose step ran, once the checkout is back (D-107), so the loaded
+ * units are always the checkout's. It returns each service's output lines, which say what became of its units.
  */
 function switchTo(
 	input: DeployInput,
 	checkout: Checkout,
-	sha: string,
-	previous: string,
-	account: string | undefined,
-): { readonly tag: string; readonly units: string[] } {
+	commits: { readonly sha: string; readonly previous: string },
+	installed: readonly Installed[],
+): { readonly tag: string; readonly units: ReadonlyMap<SeatService, readonly string[]> } {
+	const { sha } = commits;
 	const next = `fix the cause, then run the same command again: ${checkout.retry}`;
-	let placed: Verification | undefined;
+	const placed: Placed[] = [];
 	try {
 		gitText(checkout, ["checkout", "--detach", sha], next);
 		const head = headOf(checkout, next);
@@ -276,25 +342,28 @@ function switchTo(
 		for (const verification of input.verifications) {
 			verify(checkout, verification, next);
 		}
-		const step = account === undefined ? undefined : input.alertsUnits(account);
-		const units = step === undefined ? [] : verify(checkout, step, next);
-		placed = step;
+		const units = new Map<SeatService, readonly string[]>();
+		for (const { service, account } of installed) {
+			const step = service.step(account);
+			units.set(service, verify(checkout, step, next));
+			placed.push({ service, step });
+		}
 		// The tag comes last, so a failed deployment leaves no tag on a commit that is not deployed.
 		const tag = tagName(input.now());
 		gitText(checkout, ["tag", tag, sha], next);
 		return { tag, units };
 	} catch (error) {
-		throw returned(checkout, { sha, previous, placed }, error);
+		throw returned(checkout, { ...commits, placed }, error);
 	}
 }
 
-/** The commit a failed deployment wanted, the one it returns to, and the units step that placed `sha`'s units, if any. */
-type Failed = { readonly sha: string; readonly previous: string; readonly placed: Verification | undefined };
+/** The commit a failed deployment wanted, the one it returns to, and the units steps that placed `sha`'s units. */
+type Failed = { readonly sha: string; readonly previous: string; readonly placed: readonly Placed[] };
 
 /**
- * Puts the checkout back at `previous` after `error`, and when `placed` wrote the new version's units, runs that step
- * again in the previous checkout; the error it gives names the commit the checkout holds now and what became of the
- * units, the units step's own failure as the deployment's second error.
+ * Puts the checkout back at `previous` after `error`, and for each units step of `placed` that wrote the new version's
+ * units, runs that step again in the previous checkout; the error it gives names the commit the checkout holds now and
+ * what became of the units, a units step's own failure as the deployment's second error.
  */
 function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: unknown): Error {
 	const { repo } = checkout;
@@ -307,7 +376,7 @@ function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: 
 		restored
 			? `the checkout is back at the previous commit ${previous}`
 			: `the return to the previous commit ${previous} failed (${why}); the checkout holds ${holds}, and ${sha} is not deployed`,
-		...(placed === undefined ? [] : [unitsBack(checkout, placed, { sha, previous, restored })]),
+		...placed.map((each) => unitsBack(checkout, each, { sha, previous, restored })),
 	].join("\n");
 	if (!(error instanceof SeatFailure)) {
 		return new Error(`unexpected failure after the checkout of ${sha}; ${state}`, { cause: error });
@@ -319,25 +388,26 @@ function returned(checkout: Checkout, { sha, previous, placed }: Failed, error: 
 }
 
 /**
- * The previous checkout's own run of the units step `step`, once the checkout is back at `previous`, as the line that
- * says what became of the alerts' units. A checkout that did not come back runs nothing, since its code is unknown.
+ * The previous checkout's own run of the units step of `placed`, once the checkout is back at `previous`, as the line
+ * that says what became of that service's units. A checkout that did not come back runs nothing, since its code is
+ * unknown.
  */
 function unitsBack(
 	checkout: Checkout,
-	step: Verification,
+	{ service, step }: Placed,
 	{ sha, previous, restored }: { readonly sha: string; readonly previous: string; readonly restored: boolean },
 ): string {
 	if (!restored) {
-		return `the alerts' units of ${sha} stay loaded, since the checkout did not return`;
+		return `${service.units} of ${sha} stay loaded, since the checkout did not return`;
 	}
 	try {
 		verify(checkout, step, "");
-		return `the alerts' units of the previous commit ${previous} are in place again`;
+		return `${service.units} of the previous commit ${previous} are in place again`;
 	} catch (failure) {
 		if (!(failure instanceof SeatFailure)) {
 			throw failure;
 		}
-		return `second error: the alerts units step of the previous commit failed, so the units it loaded are unknown: ${failure.message}`;
+		return `second error: the ${step.name} step of the previous commit failed, so the units it loaded are unknown: ${failure.message}`;
 	}
 }
 
@@ -408,19 +478,15 @@ const detail = (run: GitRun) => run.stderr || `exit ${run.status}`;
 // entry point would exit 0 having done nothing; so the entry point compares the real path of the script Node started.
 const started = process.argv[1];
 if (started !== undefined && existsSync(started) && realpathSync(started) === fileURLToPath(import.meta.url)) {
+	const repo = dirname(dirname(fileURLToPath(import.meta.url)));
 	const outcome = await runDeploy({
 		args: process.argv.slice(2),
-		repo: dirname(dirname(fileURLToPath(import.meta.url))),
+		repo,
 		passwd: "/etc/passwd",
 		now: () => Date.now(),
 		verifications: VERIFICATIONS,
 		env: process.env,
-		alertsService: join(SYSTEM_UNITS, ALERTS_SERVICE),
-		alertsUnits: (account) => ({
-			name: "alerts units",
-			argv: [process.execPath, join("seat", "alerts.ts"), "units", "--account", account],
-			timeoutMs: UNITS_STEP_TIMEOUT_MS,
-		}),
+		services: seatServices(repo, SYSTEM_UNITS),
 	});
 	process.stdout.write(outcome.stdout);
 	process.stderr.write(outcome.stderr);

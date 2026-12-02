@@ -110,6 +110,7 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * job agent folder (R-048). LIMEN_ENGINE_DIR, the tests' install root of the engine, with the job agent folder below
  * it, replaced LIMEN_JOB_AGENT_DIR (R-127). LIMEN_ROOT_UID, the uid the tests accept as root's, replaced R-048's knob
  * of the job agent folder's owner, and LIMEN_ROOT_TOP is the folder where the tests' root-owned check stops (R-128).
+ * LIMEN_COPY_ROOT is the folder of the owner channel's copies in the tests (R-055, Decision 13).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -151,6 +152,7 @@ const INVENTORY = {
 		"LIMEN_GITHUB_KEY_FILE",
 		"LIMEN_GITHUB_STATE_DIR",
 		"LIMEN_GITHUB_LIMEN_BIN",
+		"LIMEN_COPY_ROOT",
 		"LIMEN_TEST_MODE",
 	],
 	exception: ["LIMEN_WORKER_MODEL", "LIMEN_COORDINATOR", "LIMEN_PACKAGE"],

@@ -66,8 +66,11 @@ export type WatchInput = {
 
 /** The characters of a tip that an alert and the run's output show (D-117 (5), D-084). */
 export const TIP_CHARACTERS = 12;
-/** The runs in a row that cannot reach a remote before it rings `unwatched` (D-117 (2): D-100's 15 minutes). */
-const UNWATCHED_AFTER = 15;
+/**
+ * The runs in a row that cannot reach a remote before it rings `unwatched` (D-117 (2): D-100's 15 minutes), which the
+ * owner channel's failed runs ring after too (seat/alerts.ts, R-055).
+ */
+export const UNWATCHED_AFTER = 15;
 /** A credential of the watch folder is named after the credential, `_`, and the file (R-106 Decision 8 (1)). */
 const PREFIX = `${WATCH_CREDENTIAL}_`;
 const KNOWN_HOSTS = "known_hosts";

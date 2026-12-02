@@ -32,7 +32,7 @@ Sources (each quoted as decided):
   nothing is lost". T-38: validate, then apply. z. 29: archive instead of delete.
 
 Facts at `aadc166`:
-- R-055 gives the forced command's table (empty), `src/project/coverage.ts` with its command table, the state file
+- R-055 gives the forced command's table (empty), `src/project/coverage-rule.ts` with its command table, the state file
   with the blocked commit, and `src/project/published-copy.ts` (R-055 `ticket.md`, Change 3–5).
 - `limen status` lists `limen abandon` branches (`src/project/summary.ts:133`; `abandonBranches`,
   `src/job/unlanded.ts:30-56`), which Limen never deletes.
@@ -62,13 +62,13 @@ Facts at `aadc166`:
    with no commit message or diff text. R-122 uses the same wake for a failed check run.
 5. `limen replay <branch>` (`src/registry.ts`, object `project`, `irreversible`; coordinator-only through R-131's
    function), validate then apply (T-38): the branch must be a `limen/held/` branch; its commits not on `main`, oldest first
-   along the first-parent chain, are judged by `src/project/coverage.ts` in the agents' repository; each covered commit
+   along the first-parent chain, are judged by `src/project/coverage-rule.ts` in the agents' repository; each covered commit
    is recreated on `main` (a land's merge as a merge of the same second parent) with its message, its `Limen-Command:`
    trailer when it has one, and `Limen-Command: replay <original>`; each uncovered commit is skipped and named. A
    conflict, or a recreated commit whose `git patch-id --stable` (of its diff against its first parent) differs from its
    original's, exits 1 with `main` unchanged and a `next`; otherwise `main` moves once by compare-and-swap and the
    checkout follows. Run again, it recreates nothing already on `main` by patch-id and exits 0. The branch stays.
-6. `src/project/coverage.ts`: the command `replay` joins the table: a commit with `Limen-Command: replay <original>` is
+6. `src/project/coverage-rule.ts`: the command `replay` joins the table: a commit with `Limen-Command: replay <original>` is
    covered when the original is covered and both patch-ids are equal.
 7. `limen status` lists the held branches with their short commits, as it lists the abandon branches.
 8. Texts: `docs/commands.md` (`replay`, the held branches), `docs/seat/README.md` (the action `hold`), the manual's
@@ -79,7 +79,7 @@ Facts at `aadc166`:
    run publishes B′; `replay` with other content exits 1 and leaves `main`; the hold step waits while a job runs; the
    reset refuses on a conflicting uncommitted change; each of the action, the step and `replay` run again changes
    nothing; every commit of the held branch is on `main` by patch-id or named as skipped. `test/seat/owner-channel.test.ts`
-   (the action's refusals and its record), `test/project/coverage.test.ts` (the `replay` rule), `test/registry.test.ts`,
+   (the action's refusals and its record), `test/project/coverage-rule.test.ts` (the `replay` rule), `test/registry.test.ts`,
    `test/help.test.ts`, `test/cli/status.test.ts`.
 
 ## Out of scope
@@ -89,7 +89,7 @@ Facts at `aadc166`:
 ## Acceptance
 
 - AC-1: `node --test test/cli/replay.test.ts test/runtime/hold-step.test.ts` → exit 0.
-- AC-2: `node --test test/seat/owner-channel.test.ts test/project/coverage.test.ts test/cli/status.test.ts` → exit 0.
+- AC-2: `node --test test/seat/owner-channel.test.ts test/project/coverage-rule.test.ts test/cli/status.test.ts` → exit 0.
 - AC-3: `node --test test/registry.test.ts test/help.test.ts test/cli/sweep.test.ts` → exit 0.
 - AC-4: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-134.fails` → exit 0, its run in
   `outcome.md` → `## Fails before`.

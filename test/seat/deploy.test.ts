@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { runDeploy, VERIFICATIONS, type Verification } from "../../seat/deploy.ts";
+import { runDeploy, seatServices, VERIFICATIONS, type Verification } from "../../seat/deploy.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
@@ -90,32 +90,32 @@ async function fixture(t: TestContext): Promise<Fixture> {
 	return { dir, repo, passwd, registry, project, tools, older, newer, side };
 }
 
+/** The fixture's unit folder, where a test writes the service of a seat service it installs. */
+const unitFolder = (f: Fixture) => join(f.dir, "units");
 /** The installed service of the alerts in the fixture's unit folder, which a fixture has only when a test writes it. */
-const alertsService = (f: Fixture) => join(f.dir, "units", "limen-alerts.service");
-/** A units step that fails loudly: a test that does not install the alerts never gets to it. */
+const alertsService = (f: Fixture) => join(unitFolder(f), "limen-alerts.service");
+/** A units step that fails loudly: a test that does not install its service never gets to it. */
 const NO_UNITS_STEP = (account: string): Verification => ({
 	name: "alerts units",
 	argv: [process.execPath, "-e", `console.error("the units step ran for ${account}"); process.exit(9)`],
 	timeoutMs: BOUND_MS,
 });
 
+/** The units step of each seat service a test gives, by the service's name; every other one fails loudly. */
+type Steps = Readonly<Partial<Record<string, (account: string) => Verification>>>;
+
 function deployTo(
 	f: Fixture,
 	sha: string,
 	verifications: readonly Verification[] = [],
 	env: NodeJS.ProcessEnv = process.env,
-	alertsUnits: (account: string) => Verification = NO_UNITS_STEP,
+	steps: Steps = {},
 ) {
-	return runDeploy({
-		args: [sha],
-		repo: f.repo,
-		passwd: f.passwd,
-		now: () => NOW,
-		verifications,
-		env,
-		alertsService: alertsService(f),
-		alertsUnits,
-	});
+	const services = seatServices(f.repo, unitFolder(f)).map((service) => ({
+		...service,
+		step: steps[service.name] ?? NO_UNITS_STEP,
+	}));
+	return runDeploy({ args: [sha], repo: f.repo, passwd: f.passwd, now: () => NOW, verifications, env, services });
 }
 const head = (f: Fixture) => git(f.repo, "rev-parse", "HEAD");
 const tags = (f: Fixture) => git(f.repo, "tag", "--list");
@@ -460,7 +460,7 @@ console.log("limen-alerts.service: rewritten");`,
 		],
 		timeoutMs: BOUND_MS,
 	});
-	const run = await deployTo(f, f.newer, [], process.env, step);
+	const run = await deployTo(f, f.newer, [], process.env, { alerts: step });
 	assert.deepEqual([run.code, head(f), tags(f)], [0, f.newer, TAG], run.stderr);
 	assert.equal(await readFile(seen, "utf8"), "alerts-test newer\n");
 	assert.ok(run.stdout.split("\n").includes("alerts: limen-alerts.service: rewritten"), run.stdout);
@@ -474,7 +474,7 @@ test("D-085: a failed alerts units step returns the checkout to the previous com
 		argv: [process.execPath, "-e", 'console.error("systemd-analyze verify failed"); process.exit(4)'],
 		timeoutMs: BOUND_MS,
 	});
-	const run = await deployTo(f, f.newer, [], process.env, fails);
+	const run = await deployTo(f, f.newer, [], process.env, { alerts: fails });
 	assert.deepEqual([run.code, head(f), tags(f)], [4, f.older, ""], run.stderr);
 	assert.ok(run.stderr.includes('verification "alerts units" failed'), run.stderr);
 	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
@@ -507,7 +507,7 @@ test("D-107: a tag that fails after the alerts units step returns the checkout a
 	const f = await fixture(t);
 	await installAlerts(f, "User=alerts-test");
 	git(f.repo, "tag", TAG, f.side);
-	const run = await deployTo(f, f.newer, [], process.env, versionedUnits(f));
+	const run = await deployTo(f, f.newer, [], process.env, { alerts: versionedUnits(f) });
 	assert.deepEqual(
 		[run.code, head(f), git(f.repo, "rev-parse", TAG), await readFile(join(f.dir, "units", "units"), "utf8")],
 		[4, f.older, f.side, "alerts-test older\n"],
@@ -522,7 +522,7 @@ test("D-107: when the previous checkout's units step fails after a failed tag, t
 	const f = await fixture(t);
 	await installAlerts(f, "User=alerts-test");
 	git(f.repo, "tag", TAG, f.side);
-	const run = await deployTo(f, f.newer, [], process.env, versionedUnits(f, "older"));
+	const run = await deployTo(f, f.newer, [], process.env, { alerts: versionedUnits(f, "older") });
 	assert.deepEqual([run.code, head(f)], [4, f.older], run.stderr);
 	assert.ok(run.stderr.includes(`git tag ${TAG} ${f.newer} failed`), run.stderr);
 	assert.ok(run.stderr.includes(`back at the previous commit ${f.older}`), run.stderr);
@@ -544,6 +544,92 @@ test("an installed alerts service with no account in User= refuses the deploymen
 	const run = await deployTo(f, f.newer);
 	assert.deepEqual([run.code, head(f), tags(f)], [4, f.older, ""], run.stderr);
 	assert.ok(run.stderr.includes(alertsService(f)), run.stderr);
+});
+
+/** Writes an installed service `file` into the fixture's unit folder, with `user` as its User= line. */
+async function installService(f: Fixture, file: string, user: string): Promise<void> {
+	await mkdir(unitFolder(f), { recursive: true });
+	await writeFile(join(unitFolder(f), file), `[Unit]\nDescription=${file}\n\n[Service]\nType=oneshot\n${user}\n`);
+}
+
+/** A units step of the seat service `name` that writes the account it got and prints one line of its own. */
+const recordedStep =
+	(f: Fixture, name: string) =>
+	(account: string): Verification => ({
+		name: `${name} units`,
+		argv: [
+			process.execPath,
+			"-e",
+			`process.getBuiltinModule("node:fs").writeFileSync(${JSON.stringify(join(f.dir, `${name} step`))}, ${JSON.stringify(account)});
+console.log(${JSON.stringify(`${name} rewritten`)});`,
+		],
+		timeoutMs: BOUND_MS,
+	});
+
+// R-055, Change 6: the owner channel's units come from the new tag's code, as the alerts' do.
+test("R-055: an installed owner channel service makes the deployment run the new checkout's units step for the account in its User=", async (t) => {
+	const f = await fixture(t);
+	await installService(f, "limen-owner-channel.service", "User=owner-test");
+	const run = await deployTo(f, f.newer, [], process.env, { "owner channel": recordedStep(f, "owner") });
+	assert.deepEqual([run.code, head(f), await readFile(join(f.dir, "owner step"), "utf8")], [0, f.newer, "owner-test"]);
+	assert.ok(run.stdout.split("\n").includes("owner channel: owner rewritten"), run.stdout);
+});
+
+// R-126's open point 3: a change of the GitHub poller's units reached the seat only when root ran the setup again.
+test("R-055: an installed GitHub module service makes the deployment run the new checkout's units step", async (t) => {
+	const f = await fixture(t);
+	await installService(f, "limen-github.service", "User=limen-github");
+	const run = await deployTo(f, f.newer, [], process.env, { "GitHub module": recordedStep(f, "github") });
+	assert.deepEqual([run.code, head(f)], [0, f.newer], run.stderr);
+	assert.ok(run.stdout.split("\n").includes("GitHub module: github rewritten"), run.stdout);
+});
+
+test("R-055: without an installed owner channel or GitHub module service the deployment says each is not installed", async (t) => {
+	const f = await fixture(t);
+	const run = await deployTo(f, f.newer);
+	assert.equal(run.code, 0, run.stderr);
+	const owner = `node ${join(f.repo, "seat", "owner-channel.ts")} install --account <account>`;
+	assert.ok(run.stdout.split("\n").includes(`owner channel: not installed; to install it, as root: ${owner}`));
+	assert.ok(
+		run.stdout.split("\n").some((line) => line.startsWith("GitHub module: not installed;")),
+		run.stdout,
+	);
+});
+
+// D-107 with several seat services: each step that wrote the new version's units is run again from the previous one.
+test("R-055: a failed owner channel units step returns the checkout and runs the alerts' units step of the previous commit again", async (t) => {
+	const f = await fixture(t);
+	await installAlerts(f, "User=alerts-test");
+	await installService(f, "limen-owner-channel.service", "User=owner-test");
+	const fails = (): Verification => ({
+		name: "owner channel units",
+		argv: [process.execPath, "-e", 'console.error("systemd-analyze verify failed"); process.exit(4)'],
+		timeoutMs: BOUND_MS,
+	});
+	const run = await deployTo(f, f.newer, [], process.env, { alerts: versionedUnits(f), "owner channel": fails });
+	assert.deepEqual(
+		[run.code, head(f), tags(f), await readFile(join(f.dir, "units", "units"), "utf8")],
+		[4, f.older, "", "alerts-test older\n"],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes('verification "owner channel units" failed'), run.stderr);
+	assert.ok(run.stderr.includes(`the alerts' units of the previous commit ${f.older} are in place again`), run.stderr);
+});
+
+test("D-085, R-055: the seat services are the alerts, the owner channel and the GitHub module, each with its units step in the new checkout", () => {
+	const services = seatServices("/opt/limen", "/etc/systemd/system");
+	assert.deepEqual(
+		services.map(({ name, service, step }) => [name, service, step("an-account").argv.slice(1)]),
+		[
+			["alerts", "/etc/systemd/system/limen-alerts.service", ["seat/alerts.ts", "units", "--account", "an-account"]],
+			[
+				"owner channel",
+				"/etc/systemd/system/limen-owner-channel.service",
+				["seat/owner-channel.ts", "units", "--account", "an-account"],
+			],
+			["GitHub module", "/etc/systemd/system/limen-github.service", ["seat/github-setup.ts", "units"]],
+		],
+	);
 });
 
 const SWEEP_UNITS_TOOL = fileURLToPath(new URL("../../seat/sweep-units.ts", import.meta.url));

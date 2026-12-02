@@ -1,9 +1,9 @@
 /**
  * The seat's accounts and groups as the password and group files name them (T-25 (1)): the one lookup of an account's
  * line, which refuses an account that does not exist, and of a group's id. Root's tools that run a service on an
- * account of its own or restrict one (seat/alerts.ts, seat/egress.ts, seat/github-setup.ts) share it, so their refusal
- * of a missing account follows one rule; each tool gives the next command of that refusal and judges the fields it
- * reads itself.
+ * account of its own or restrict one (seat/alerts.ts, seat/egress.ts, seat/github-setup.ts, seat/owner-channel.ts)
+ * share it, so their refusal of a missing account follows one rule; each tool gives the next command of that refusal
+ * and judges the fields it reads itself.
  */
 import { SeatFailure } from "./tool-outcome.ts";
 

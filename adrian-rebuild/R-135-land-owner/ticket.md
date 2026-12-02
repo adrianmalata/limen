@@ -26,7 +26,7 @@ Sources (each quoted as decided):
 
 Facts at `aadc166`:
 - R-054 gives the owner files' predicate (`src/project/owner-files.ts`); R-055 gives the forced command's table,
-  `src/project/coverage.ts` (an owner file is covered by no rule of R-055), the state file and
+  `src/project/coverage-rule.ts` (an owner file is covered by no rule of R-055), the state file and
   `src/project/published-copy.ts` (R-055 `ticket.md`, Change 3–5).
 - The context message's cut is `MAX_CONTEXT_LINES = 1000` (`src/runtime/context-message.ts:22-26`); R-063 brings the
   registry of limits.
@@ -46,7 +46,7 @@ Facts at `aadc166`:
    parents `main` and the commit, its message `Land owner change <sha12>` with the trailer `Limen-Command: land-owner
    <sha>`, built in a temporary index through the project's hooks as the closing commit is; a conflict fails the step
    with the files named, and the record waits. The checkout follows as land's does.
-3. `src/project/coverage.ts`, rule (3): a commit named by a record beside the copy is covered when every path it changes
+3. `src/project/coverage-rule.ts`, rule (3): a commit named by a record beside the copy is covered when every path it changes
    is an owner file; a merge commit with `Limen-Command: land-owner <sha>` is covered when a record names `<sha>`, it
    is the merge's second parent, and the merge changes owner files alone against its first parent.
 4. Texts: `MODULES_HEADER` becomes "Modules: off by default; the owner switches them on in limits.json through the
@@ -57,7 +57,7 @@ Facts at `aadc166`:
    `.agents/limen/limits.json` passes the action, the sweep brings it into `main` (fast-forward and merge), the owner
    channel's run publishes it, and the copy holds it; refused at the action: a commit that also changes `src/`, one on
    no branch, one whose parent is not on `main`, a merge, an owner file over 1,000 lines; the action, the step and the
-   run each run again change nothing; the step waits while a job runs. `test/project/coverage.test.ts` (rule (3)),
+   run each run again change nothing; the step waits while a job runs. `test/project/coverage-rule.test.ts` (rule (3)),
    `test/seat/owner-channel.test.ts` (the action in the table), `test/help.test.ts`, `test/registry.test.ts`.
 
 ## Out of scope
@@ -67,7 +67,7 @@ Facts at `aadc166`:
 
 ## Acceptance
 
-- AC-1: `node --test test/seat/land-owner.test.ts test/project/coverage.test.ts` → exit 0.
+- AC-1: `node --test test/seat/land-owner.test.ts test/project/coverage-rule.test.ts` → exit 0.
 - AC-2: `node --test test/help.test.ts test/registry.test.ts test/cli/sweep.test.ts test/seat/owner-channel.test.ts` → exit 0.
 - AC-3: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-135.fails` → exit 0, its run in
   `outcome.md` → `## Fails before`.

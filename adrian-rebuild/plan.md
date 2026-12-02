@@ -327,7 +327,8 @@ bez wyjątku od reguły unikalnych nazw; D-190: nieśledzony plik bieżącego ti
 -f`; noc do 8:30 z kolejką od R-050.
 Noc 2.12: R-050 zrobiony (narzędzie roota `seat/coordinator.ts start`, rejestracja koordynatora, jednostka
 `limen-coordinator-<id>`, silnik i środowisko jak job; trzy rundy recenzji PASS, poprawki F1–F8); notatka fikstury
-grup przeniesiona do R-130. -->
+grup przeniesiona do R-130. R-055 zrobiony (kanał właściciela publikuje `main` według reguły pokrycia, kopia
+opublikowana, alerty; nazwy `coverage-rule.ts` i `LIMEN_COPY_ROOT` po dwóch BLOCKED; trzy rundy recenzji PASS). -->
 
 
 
@@ -2816,7 +2817,7 @@ Columns:
 | R-052 | The handoff note goes through a registered tool | 5 | A-009, A-034, A-047, D-180 | R-051 | M | delegated | night | yes | pi | 5.5, 5.13 | ready (D-180) |
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | ready (D-179) |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
-| R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | ready (D-182, D-184) |
+| R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
 | R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | ready (D-182, D-184) |
 | R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
@@ -3363,8 +3364,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `a0.3.0`), and no doc names Hunk; the docs name it as optional, with what `limen diff` does without it.
 - R-063 (D-121): the 80 % steer gains A-059's "Limen runs the checks" for the writing roles and "the judgments" for the
   reviewer once Limen runs the job's checks, in the module R-042 leaves for the steer's text, with its test.
-- R-055, R-062 (D-122 (1)): the modules header of `limen --help` names the owner channel (R-055) and `limen init`
-  (R-062) in the ticket that brings each, until it reads T-19 (5)'s text; each updates the golden help.
+- R-135, R-062 (D-122 (1)): the modules header of `limen --help` names the owner channel (R-135, which brings the owner's
+  `land-owner`; moved from R-055 by R-055 `ticket.md` → Decision 10) and `limen init` (R-062) in the ticket that brings
+  each, until it reads T-19 (5)'s text; each updates the golden help.
 - R-077 (D-122 (2)): `group-peer` registers a coordinator as lead and runs its 1-second timer only while the session
   leads an open group run (A-082), with `group start`'s lead rule as a state condition; criterion: with groups on and no
   run led, the coordinator registers no lead and starts no timer.
@@ -9250,3 +9252,28 @@ clean; `.night/status.json` still held the previous night's `failed-twice`):
   route that is not bridged; the account check before any git call); round 3 PASS with two notes, no change (D-092:
   `outcome.md` → Open points 5 and 6). Reviewer cost: 39, 45 and 35 tool calls; 277, 178 and 146 s; 175,128, 122,567
   and 92,238 tokens (`review.md`).
+- R-050 committed (`9139353`) and pushed at 02:00.
+- R-055 `active` at `9139353` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): of its
+  cited files 13 changed since `aadc166`, moving places without changing what the facts say (its `ticket.md` →
+  Decision 8); AC-7's `git grep` finds 1 line at `HEAD`, as expected. Its notes in `## Tickets` checked: R-054's review
+  note (land resolves the branch's SHA once and checks and merges it) became part of Change 1 (Decision 9); the
+  modules-header note now names R-135, as R-055's `## Out of scope` already said (Decision 10); settled by the session
+  under D-183 and D-186.
+- R-055: two implementers replied `BLOCKED` on names before writing anything, each settled by the session under D-183
+  and D-186 from D-189's rule (the new name moves, the guard stays): the coverage module is
+  `src/project/coverage-rule.ts`, since `test/coverage.ts` holds the basename (Decision 11; R-134's and R-135's
+  `ticket.md` follow), with the first implementer's eight technical choices as Decision 12; the copy's test knob is
+  `LIMEN_COPY_ROOT`, since R-136's T-18 guard refuses "publish" in an identifier outside the owner channel's modules
+  (Decision 13; R-133's `ticket.md` follows). The third implementer replied `DONE`.
+- R-055 `done` (delegated): `compare --git` exit 0 after each of five implementer runs. The main session's gates exit
+  0: 2101/2101 (419.2 s), after F1–F7 2111/2111 (420.5 s), after F8 2111/2111 (415.0 s); `fails-before.mjs` exit 0
+  after each (17, then 19 tests fail at `HEAD`). Review at effort `high`: round 1 PASS with eight notes → F1–F7
+  (Decision 14: `from` from the merge's result, so a hand commit cannot ride on a land; an empty commit covered only
+  by a land; markers read after the fetch and `uncovered-commit` from a second run; the checkout's fetch without the
+  credentials folder; a foreground `gc --auto`; each pattern defined once; two tests split); round 2's first reply
+  rejected by `review-verdict.mjs` (`PASS` with AC-6 `unknown` and a blocking finding on the reviewer's own missing
+  Biome and `check.mjs` runs, as R-059's round 3), the main session ran both (exit 0) and a fresh reviewer: PASS with
+  four notes → F8 (Decision 15, the last round of fixes: the `units` test asserts what its name says); round 3 PASS
+  with one note, no change. Reviewer cost: 46, 32, 31 and 25 tool calls; 427, 219, 164 and 168 s; 173,826, 130,972,
+  147,467 and 80,859 tokens (`review.md`). The ticket's Rollback gained the reverse step for `from` (a reverted parse
+  refuses it).

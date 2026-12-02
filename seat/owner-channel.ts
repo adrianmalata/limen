@@ -1,0 +1,998 @@
+/**
+ * The owner channel (A-006, B1″, D-181 (2), D-182, R-055): a separate account that holds the only GitHub token with
+ * write access and publishes each project's `main` by the coverage rule (src/project/coverage-rule.ts). Every minute
+ * its service fetches GitHub's `main` as the published tip and the agents' `main` from their checkout, as data, into a
+ * bare clone of its own (no checkout, so no hook of the agents' repository runs), reads the `landed` markers of the
+ * checkout's job records read-only, pushes the newest covered commit to GitHub's `main` without force, writes the copy
+ * of the published tree and the state beside it (src/project/published-copy.ts), which the agents read and the alerts
+ * ring from. What is published, and where, comes only from root's entries (D-117 (3)): `/etc/limen/owner`, loaded as
+ * the credential `owner`; the agents' registries only name a registered project with no entry. The token reaches git
+ * only through this tool's credential helper, which reads the service's credential, never through an address, an
+ * argument or an environment. The account's key gets the forced command, whose actions R-134, R-135 and R-069 add.
+ *
+ *   node /opt/limen/seat/owner-channel.ts run                       the service, every minute, on the account
+ *   node /opt/limen/seat/owner-channel.ts command                   the forced command of the account's key
+ *   node /opt/limen/seat/owner-channel.ts credential get            git's credential helper, inside a run
+ *   node /opt/limen/seat/owner-channel.ts install --account <name>  root, once: the rights, the units, the timer
+ *   node /opt/limen/seat/owner-channel.ts units --account <name>    root, from seat/deploy.ts: this version's units
+ */
+import { existsSync, realpathSync, type Stats } from "node:fs";
+import { lstat, mkdir, readdir, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
+import { atomicRename, temporaryPath } from "../src/atomic-write.ts";
+import { COMMIT, landedMarkers } from "../src/job/record.ts";
+import { LimenError } from "../src/outcome.ts";
+import type { ManagerCall } from "../src/platform/platform.ts";
+import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import { type GitReader, type Judgment, judgeTips } from "../src/project/coverage-rule.ts";
+import {
+	type CopyBlock,
+	type CopyLayout,
+	type CopyState,
+	copyFolder,
+	copyLayout,
+	copyTrees,
+	firstCopyState,
+	PROJECT_NAME,
+	readCopy,
+	readCopyState,
+	treeName,
+	writeCopyState,
+} from "../src/project/published-copy.ts";
+import { missingPath } from "../src/system-error.ts";
+import { type AccountEntry, accountEntry } from "./accounts.ts";
+import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
+import { readRegistry, registryPaths } from "./registries.ts";
+import {
+	counted,
+	modeOf,
+	printable,
+	reason,
+	requiredText,
+	SeatFailure,
+	type SeatOutcome,
+	shapeOf,
+} from "./tool-outcome.ts";
+import {
+	accountName,
+	OWNER_CREDENTIAL,
+	OWNER_FOLDER,
+	OWNER_SERVICE,
+	OWNER_TIMER,
+	OWNER_TOKEN_FILE,
+	ownerChannelUnitFiles,
+} from "./units.ts";
+
+const SCRIPT = "/opt/limen/seat/owner-channel.ts";
+const INSTALL = `node ${SCRIPT} install --account <account>`;
+const USAGE = [
+	`usage: node ${SCRIPT} run`,
+	`       node ${SCRIPT} command`,
+	`       node ${SCRIPT} credential get`,
+	`       node ${SCRIPT} install --account <account>`,
+	`       node ${SCRIPT} units --account <account>`,
+].join("\n");
+/** git's credential helper: this tool by absolute paths, which reads the token from the service's credentials. */
+const HELPER = `/usr/bin/node ${SCRIPT} credential`;
+/** A credential of the entry folder is named after the credential, `_`, and the file, as systemd hands it over. */
+const PREFIX = `${OWNER_CREDENTIAL}_`;
+/** The credential of the write token (seat/units.ts). */
+const TOKEN = "token";
+/** A token as GitHub gives one: one word of printable characters, which the helper alone prints. */
+const TOKEN_TEXT = /^[\x21-\x7e]+$/;
+/** The address of every remote root's entries name (B1″): GitHub over HTTPS, which the token opens. */
+const GITHUB_ADDRESS = "https://github.com/";
+/** `main` on both sides (Decision 12 (8)), and the refs of the clone that hold each side's tip. */
+const REMOTE_MAIN = "refs/heads/main";
+const GITHUB_REF = "refs/owner/github";
+const AGENTS_REF = "refs/owner/agents";
+/** The characters of a commit the run's output shows. */
+const SHORT = 12;
+/**
+ * Each git call's own bound: a fetch or a push over the network, the checkout of a tree, the clone's gc, which may
+ * repack it, and any other call on the clone alone.
+ */
+const NETWORK_TIMEOUT_MS = 120_000;
+const CHECKOUT_TIMEOUT_MS = 120_000;
+const GC_TIMEOUT_MS = 120_000;
+const LOCAL_TIMEOUT_MS = 30_000;
+/** The PATH of a run whose environment names none. */
+const FALLBACK_PATH = "/usr/bin:/bin";
+/** The umask of the copy's writer, the service's `UMask=`, so no entry of the copy is writable by group or others. */
+const COPY_UMASK = 0o022;
+/**
+ * The system tools the install and the runs need, declared here and checked by the install before it changes
+ * anything (T-12), each by a call that only prints its version.
+ */
+const SEAT_TOOLS: ReadonlyArray<{ readonly probe: readonly [string, ...string[]]; readonly need: string }> = [
+	{ probe: ["setfacl", "--version"], need: "the install grants the account its read rights (the package acl)" },
+	{ probe: ["install", "--version"], need: "the install makes the folder of the copies (coreutils)" },
+	{ probe: ["systemd-analyze", "--version"], need: "the install verifies the units before they are loaded (D-010)" },
+	{
+		probe: ["systemctl", "--version"],
+		need: "the install reloads the units, enables the timer and starts the service",
+	},
+	{ probe: ["git", "--version"], need: "each run fetches, judges and pushes main, and writes the copy (git)" },
+];
+
+export type OwnerChannelInput = {
+	/** The command-line arguments: the subcommand and its flags. */
+	readonly args: readonly string[];
+	/** The password file whose home directories hold the project registries, and whose lines name the accounts. */
+	readonly passwd: string;
+	/**
+	 * The environment: systemd names the service's credentials and state folders, and ssh the forced command's words
+	 * (`SSH_ORIGINAL_COMMAND`).
+	 */
+	readonly env: NodeJS.ProcessEnv;
+	/** The user id this runs as, and the one that counts as root's: 0 on the seat; a test gives its own. */
+	readonly uid: number;
+	readonly rootUid: number;
+	readonly run: Runner;
+	/** The folder of the system manager's units. */
+	readonly unitFolder: string;
+	/** The root-owned file, mode 0600, of the write token, which the install checks. */
+	readonly tokenFile: string;
+	/** The root-owned folder, mode 0700, of the entries, which the install checks. */
+	readonly entryFolder: string;
+	/** The folder of the copies (src/project/published-copy.ts). */
+	readonly copyFolder: string;
+	/** The standard input, which only the credential helper reads: git's request. */
+	readonly stdin: () => Promise<string>;
+	/** The time of a run: a block's and a run of failures' first time hold it. */
+	readonly now: () => Date;
+};
+
+/** One project of root's entries: its name, the agents' checkout, and its GitHub address. */
+type Entry = { readonly project: string; readonly checkout: string; readonly remote: string };
+
+/** The tool's exit code and its text; only the entry point sets the code. */
+export async function runOwnerChannel(input: OwnerChannelInput): Promise<SeatOutcome> {
+	const said: string[] = [];
+	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
+	try {
+		await perform(input, said);
+		return { code: 0, stdout: stdout(), stderr: "" };
+	} catch (error) {
+		if (error instanceof SeatFailure) {
+			const stderr = `${printable(error.message, "keep")}\nnext: ${printable(error.next, "keep")}\n`;
+			return { code: error.exitCode, stdout: stdout(), stderr };
+		}
+		return { code: 5, stdout: stdout(), stderr: `internal error: ${printable(inspect(error), "keep")}\n` };
+	}
+}
+
+async function perform(input: OwnerChannelInput, said: string[]): Promise<void> {
+	const [command, ...rest] = input.args;
+	switch (command) {
+		case "run":
+			noArguments("run", rest);
+			return channelRun(input, said);
+		case "command":
+			noArguments("command", rest);
+			return forcedCommand(input, said);
+		case "credential":
+			return credential(input, rest, said);
+		case "install":
+			return install(input, accountArgument(rest), said);
+		case "units":
+			return refreshUnits(input, accountArgument(rest), said);
+		default:
+			throw usage(command === undefined ? "no subcommand" : `unknown subcommand ${JSON.stringify(command)}`);
+	}
+}
+
+function usage(why: string): SeatFailure {
+	return new SeatFailure(2, `${why}\n${USAGE}`, `node ${SCRIPT} run (the service) or ${INSTALL} (root, once)`);
+}
+
+function noArguments(command: string, rest: readonly string[]): void {
+	if (rest.length > 0) {
+		throw usage(`${command} takes no arguments (given: ${rest.join(" ")})`);
+	}
+}
+
+/** The account of `--account <name>`, the only flag of `install` and `units`. */
+function accountArgument(rest: readonly string[]): string {
+	const [flag, name] = rest;
+	if (rest.length !== 2 || flag !== "--account" || name === undefined) {
+		throw usage(`expected --account <account> (given: ${rest.length === 0 ? "nothing" : rest.join(" ")})`);
+	}
+	if (!accountName(name)) {
+		throw usage(`${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`);
+	}
+	return name;
+}
+
+/** An action of the forced command: its arguments, the words after its name, and the lines of its output. */
+type Action = (input: OwnerChannelInput, args: readonly string[], said: string[]) => Promise<void>;
+/** The forced command's actions, by name, in one table (R-055, Decision 6); R-134, R-135 and R-069 each add one. */
+const ACTIONS: ReadonlyMap<string, Action> = new Map();
+
+/**
+ * The forced command of the account's key: the words ssh was asked to run (`SSH_ORIGINAL_COMMAND`), split on spaces
+ * with no shell, name an action of `ACTIONS` and its arguments; no action, or an unknown one, exits 2 naming the known
+ * ones, so a key that reaches the account runs nothing else.
+ */
+async function forcedCommand(input: OwnerChannelInput, said: string[]): Promise<void> {
+	const [name, ...args] = (input.env.SSH_ORIGINAL_COMMAND ?? "").split(" ").filter(Boolean);
+	const action = name === undefined ? undefined : ACTIONS.get(name);
+	if (action === undefined) {
+		const known = ACTIONS.size === 0 ? "none in this release" : [...ACTIONS.keys()].join(", ");
+		const asked = name === undefined ? "no action" : `the unknown action ${JSON.stringify(name)}`;
+		throw new SeatFailure(2, `the owner channel was asked ${asked}; its actions: ${known}`, `ask for one: ${known}`);
+	}
+	return action(input, args, said);
+}
+
+/**
+ * git's credential helper (Decision 12 (4)): for `get` of GitHub over HTTPS it answers the token of the service's
+ * credential as the password; every other request, and `store` and `erase`, get nothing, since the token is root's.
+ */
+async function credential(input: OwnerChannelInput, rest: readonly string[], said: string[]): Promise<void> {
+	const [operation, ...more] = rest;
+	if (operation === undefined || more.length > 0) {
+		throw usage(`credential takes one operation, get, store or erase (given: ${rest.join(" ") || "nothing"})`);
+	}
+	if (operation !== "get") {
+		return;
+	}
+	const asked = new Map(
+		(await input.stdin())
+			.split("\n")
+			.filter((line) => line.includes("="))
+			.map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)] as const),
+	);
+	if (asked.get("protocol") !== "https" || asked.get("host") !== "github.com") {
+		return;
+	}
+	said.push(
+		"username=x-access-token",
+		`password=${await tokenText(serviceFolder(input.env, "CREDENTIALS_DIRECTORY"))}`,
+	);
+}
+
+/** The token of the credential `token` in `credentials`; no failure names its text. */
+async function tokenText(credentials: string): Promise<string> {
+	const path = join(credentials, TOKEN);
+	let text: string;
+	try {
+		text = (await readFile(path, "utf8")).trim();
+	} catch (error) {
+		throw new SeatFailure(4, `cannot read the credential ${path}: ${reason(error)}`, `check ${OWNER_TOKEN_FILE}`);
+	}
+	if (!TOKEN_TEXT.test(text)) {
+		throw new SeatFailure(4, `the credential ${path} holds no token on one line`, `check ${OWNER_TOKEN_FILE}`);
+	}
+	return text;
+}
+
+/** The folder systemd names in `variable` for the service, its credentials or its state; no other source counts. */
+function serviceFolder(env: NodeJS.ProcessEnv, variable: "CREDENTIALS_DIRECTORY" | "STATE_DIRECTORY"): string {
+	const folder = env[variable];
+	if (!folder) {
+		throw new SeatFailure(
+			4,
+			`${variable} is not set: the owner channel runs only as ${OWNER_SERVICE}, which systemd gives its credentials and its state folder`,
+			`as root: systemctl start ${OWNER_SERVICE}`,
+		);
+	}
+	return folder;
+}
+
+/** A failure of one project's run: a git call, or a file of its clone or its copy; it counts one failed run. */
+class ChannelFailure extends Error {}
+
+/** `work`, whose failure is the project's, with what it was doing. */
+async function fileStep<T>(doing: string, work: () => Promise<T>): Promise<T> {
+	try {
+		return await work();
+	} catch (error) {
+		throw error instanceof ChannelFailure ? error : new ChannelFailure(`cannot ${doing}: ${reason(error)}`);
+	}
+}
+
+/** What one run reads once: its input, the service's folders, and the lines of its output. */
+type RunContext = {
+	readonly input: OwnerChannelInput;
+	readonly credentials: string;
+	readonly state: string;
+	readonly said: string[];
+};
+
+/**
+ * One run of the service: every entry, each in turn, so a project whose run fails counts one more failed run in its
+ * state file and the next one still publishes; a commit the rule holds is no failure (T-02). The run exits 4 when any
+ * project failed or an entry is malformed, 0 otherwise. A registered project with no entry is named, never published.
+ */
+async function channelRun(input: OwnerChannelInput, said: string[]): Promise<void> {
+	const credentials = serviceFolder(input.env, "CREDENTIALS_DIRECTORY");
+	const state = serviceFolder(input.env, "STATE_DIRECTORY");
+	await requireToken(credentials);
+	const found = await runEntries(credentials);
+	said.push(...(await unentered(input.passwd, found.entries)));
+	const problems = [...found.problems];
+	const run: RunContext = { input, credentials, state, said };
+	for (const entry of found.entries) {
+		const failure = await publishProject(entry, run);
+		problems.push(...(failure === undefined ? [] : [failure]));
+	}
+	if (problems.length > 0) {
+		throw new SeatFailure(
+			4,
+			problems.join("\n"),
+			`check each cause above; the next run of ${OWNER_SERVICE} tries again`,
+		);
+	}
+}
+
+/** The credential of the token must be there, a file, which only git's helper reads; this run never reads it. */
+async function requireToken(credentials: string): Promise<void> {
+	const path = join(credentials, TOKEN);
+	const info = await lstat(path).catch((error: unknown) => {
+		throw new SeatFailure(4, `cannot find the credential ${path}: ${reason(error)}`, `check ${OWNER_TOKEN_FILE}`);
+	});
+	if (!info.isFile() || info.size === 0) {
+		throw new SeatFailure(4, `the credential ${path} is no file with a token`, `check ${OWNER_TOKEN_FILE}`);
+	}
+}
+
+/** The entries a run reads from its credentials, and what is wrong with the others. */
+async function runEntries(credentials: string): Promise<{ readonly entries: Entry[]; readonly problems: string[] }> {
+	const names = (await readdir(credentials)).filter((name) => name.startsWith(PREFIX));
+	const files = entryNames(names.map((name) => name.slice(PREFIX.length)));
+	const entries: Entry[] = [];
+	const problems = files.unknown.map(
+		(name) => `cannot publish: ${join(credentials, `${PREFIX}${name}`)} is no <project>.checkout or .remote`,
+	);
+	for (const project of files.projects) {
+		const [checkout, remote] = [
+			await runEntryLine(credentials, project, "checkout"),
+			await runEntryLine(credentials, project, "remote"),
+		];
+		const wrong = [checkout, remote].flatMap((read) => (typeof read === "string" ? [] : [read.wrong]));
+		if (typeof checkout === "string" && typeof remote === "string") {
+			entries.push({ project, checkout, remote });
+		} else {
+			problems.push(`cannot publish main of ${project}: ${wrong.join("; ")}`);
+		}
+	}
+	return { entries, problems };
+}
+
+/** The line of the entry file of `kind` of `project` among the run's credentials, or what is wrong with it. */
+async function runEntryLine(
+	credentials: string,
+	project: string,
+	kind: "checkout" | "remote",
+): Promise<string | { readonly wrong: string }> {
+	const path = join(credentials, `${PREFIX}${project}.${kind}`);
+	let text: string;
+	try {
+		text = await readFile(path, "utf8");
+	} catch (error) {
+		return { wrong: missingPath(error) ? `${path} is missing` : `cannot read ${path}: ${reason(error)}` };
+	}
+	return entryLine(kind, text) ?? { wrong: `${path} holds no ${kind === "checkout" ? "absolute path" : "address"}` };
+}
+
+/** The projects that the file names `names` of an entry folder name, sorted, and the names that name none. */
+function entryNames(names: readonly string[]): { readonly projects: string[]; readonly unknown: string[] } {
+	const projects = new Set<string>();
+	const unknown: string[] = [];
+	for (const name of names) {
+		const dot = name.lastIndexOf(".");
+		const [project, suffix] = [name.slice(0, dot), name.slice(dot + 1)];
+		if (dot > 0 && PROJECT_NAME.test(project) && (suffix === "checkout" || suffix === "remote")) {
+			projects.add(project);
+		} else {
+			unknown.push(name);
+		}
+	}
+	return { projects: [...projects].sort(), unknown };
+}
+
+/**
+ * The one line of an entry file of `kind`, or undefined when it holds none: a checkout's absolute path, or a remote's
+ * address as one word that does not start with `-`; root's install also holds the remote to GitHub over HTTPS.
+ */
+function entryLine(kind: "checkout" | "remote", text: string): string | undefined {
+	const line = text.endsWith("\n") ? text.slice(0, -1) : text;
+	if (line === "" || /[\s\p{Cc}]/u.test(line) || line.startsWith("-")) {
+		return undefined;
+	}
+	return kind === "remote" || isAbsolute(line) ? line : undefined;
+}
+
+/** The line of each registered project that no entry names (D-117 (3)): named, never published. */
+async function unentered(passwd: string, entries: readonly Entry[]): Promise<string[]> {
+	const entered = new Set(entries.map((entry) => entry.checkout));
+	const lines = new Set<string>();
+	for (const path of registryPaths(await requiredText(passwd, `systemctl start ${OWNER_SERVICE}`))) {
+		const read = await readRegistry(path);
+		for (const line of read.kind === "read" ? read.lines : []) {
+			if (line.kind === "project" && !entered.has(line.root)) {
+				lines.add(`main of ${line.root}: registered, but no entry (${PREFIX}<project>.checkout and .remote)`);
+			}
+		}
+	}
+	return [...lines];
+}
+
+/**
+ * One project's run: its state file read, then one publication; a failure counts one more failed run in the state
+ * file, since when the run of failures lasts, and what the last one said (Decision 12 (7)), and is returned as the
+ * run's problem. A state file it cannot read stops the project before anything else.
+ */
+async function publishProject(entry: Entry, run: RunContext): Promise<string | undefined> {
+	const layout = copyLayout(entry.checkout, run.input.copyFolder);
+	const now = run.input.now().toISOString();
+	let before: CopyState;
+	try {
+		before = (await readCopyState(layout.state)) ?? firstCopyState(entry.project);
+	} catch (error) {
+		return `cannot publish main of ${entry.project}: ${reason(error)}; remove ${layout.state}, and its state starts again`;
+	}
+	try {
+		const after = await publishOnce(entry, layout, before, run, now);
+		if (JSON.stringify(after) !== JSON.stringify(before)) {
+			await fileStep(`write ${layout.state}`, () => writeCopyState(layout.state, after));
+		}
+		return undefined;
+	} catch (error) {
+		if (!(error instanceof ChannelFailure)) {
+			throw error;
+		}
+		const failures = {
+			runs: (before.failures?.runs ?? 0) + 1,
+			since: before.failures?.since ?? now,
+			last: error.message,
+		};
+		const streak = `${counted(failures.runs, "failed run")} in a row since ${failures.since}`;
+		const written = await writeCopyState(layout.state, { ...before, failures }).then(
+			() => "",
+			(cause: unknown) => `; the count could not be written to ${layout.state}: ${reason(cause)}`,
+		);
+		return `cannot publish main of ${entry.project}, ${streak}: ${error.message}${written}`;
+	}
+}
+
+/**
+ * How a git call on the clone runs: its own bound, whether it uses the clone's temporary index, and whether it talks to
+ * GitHub, which alone gets the credential helper and the folder the helper reads the token from.
+ */
+type CallOptions = { readonly timeoutMs?: number; readonly index?: boolean; readonly github?: boolean };
+
+/** One project's bare clone in the service's state folder, and git on it with the run's environment. */
+type Clone = {
+	readonly bare: string;
+	readonly index: string;
+	readonly call: (args: readonly string[], options?: CallOptions) => Ran;
+	readonly reader: GitReader;
+};
+
+/**
+ * The publication of one project (R-055, Change 5): both tips into the clone, the markers, the judgment, the push of a
+ * target past GitHub's `main`, and the copy of the target; the state it leaves. The markers are read after the fetch
+ * of the agents' `main`, never before, so a land whose merge the fetch took and whose marker it wrote meanwhile is
+ * covered (Decision 14, F3). The first run takes GitHub's `main` as published (D-182 (4)), as every run does.
+ */
+async function publishOnce(
+	entry: Entry,
+	layout: CopyLayout,
+	before: CopyState,
+	run: RunContext,
+	now: string,
+): Promise<CopyState> {
+	const clone = cloneOf(entry, run);
+	await makeClone(clone);
+	fetchTips(clone, entry);
+	const base = tipOf(clone, GITHUB_REF);
+	const candidate = tipOf(clone, AGENTS_REF);
+	const read = await fileStep(`read the job records of ${entry.checkout}`, () => landedMarkers(entry.checkout));
+	for (const line of read.unreadable) {
+		run.said.push(`main of ${entry.project}: a record gives no marker: ${line}`);
+	}
+	const judgment = judgeTips({ git: clone.reader, base, candidate, markers: read.markers });
+	if (judgment.target !== base) {
+		must(clone, ["push", "--quiet", entry.remote, `${judgment.target}:${REMOTE_MAIN}`], {
+			timeoutMs: NETWORK_TIMEOUT_MS,
+			github: true,
+		});
+	}
+	await keepCopy(clone, layout, judgment.target);
+	run.said.push(summary(entry.project, base, judgment));
+	return { ...before, sha: judgment.target, blocked: heldBy(judgment, before.blocked, now), failures: null };
+}
+
+/**
+ * The block of `judgment`: while the same commit holds for the same reason, the first time of `before` and one more run
+ * that found it, which the alerts wait for (R-055, Decision 14, F3); else this run's time and its one run.
+ */
+function heldBy(judgment: Judgment, before: CopyBlock | null, now: string): CopyBlock | null {
+	const { blocked } = judgment;
+	if (blocked === undefined) {
+		return null;
+	}
+	const same = before !== null && before.sha === blocked.sha && before.reason === blocked.reason;
+	const seen = same ? { since: before.since, runs: before.runs + 1 } : { since: now, runs: 1 };
+	return { sha: blocked.sha, reason: blocked.reason, ...seen };
+}
+
+/** The run's line for a project: what it published, or that main stays, and the commit that holds the rest. */
+function summary(project: string, base: string, judgment: Judgment): string {
+	const moved =
+		judgment.target === base
+			? `main stays at ${short(base)}`
+			: `published ${short(judgment.target)} on main, from ${short(base)}`;
+	const held =
+		judgment.blocked === undefined ? "" : `; ${short(judgment.blocked.sha)} holds: ${judgment.blocked.reason}`;
+	return `main of ${project}: ${moved}${held}`;
+}
+
+const short = (sha: string) => sha.slice(0, SHORT);
+
+/** The words that make git ask this tool's helper alone for a credential (Decision 12 (4)). */
+const helper = () => ["-c", "credential.helper=", "-c", `credential.helper=${HELPER}`];
+
+/**
+ * The clone of `entry`, reached with git's whole environment set here: no system or user configuration, no prompt. A
+ * call to GitHub gets the helper's words and the folder of the service's credentials, which the helper reads the token
+ * from, so the token itself is in no environment (Decision 12 (4)); every other call gets neither, so the fetch from
+ * the agents' checkout, whose `upload-pack` reads that checkout's configuration, has no way to the token (Decision 14,
+ * F4).
+ */
+function cloneOf(entry: Entry, run: RunContext): Clone {
+	const bare = join(run.state, `${entry.project}.git`);
+	const index = join(run.state, `${entry.project}.index`);
+	const env = {
+		PATH: run.input.env.PATH ?? FALLBACK_PATH,
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_TERMINAL_PROMPT: "0",
+	};
+	const call: Clone["call"] = (args, options = {}) =>
+		run.input.run(["git", `--git-dir=${bare}`, ...(options.github ? helper() : []), ...args], {
+			env: {
+				...env,
+				...(options.github ? { CREDENTIALS_DIRECTORY: run.credentials } : {}),
+				...(options.index ? { GIT_INDEX_FILE: index } : {}),
+			},
+			timeoutMs: options.timeoutMs ?? LOCAL_TIMEOUT_MS,
+		});
+	const reader: GitReader = (args, input) => {
+		const ran = run.input.run(["git", `--git-dir=${bare}`, ...args], {
+			env,
+			timeoutMs: LOCAL_TIMEOUT_MS,
+			...(input === undefined ? {} : { input }),
+		});
+		return checked(args, ran).stdout;
+	};
+	return { bare, index, call, reader };
+}
+
+/** `ran`, a git call with `args`, when it succeeded; its failure is the project's, with git's last line. */
+function checked(args: readonly string[], ran: Ran): Ran {
+	if (failed(ran)) {
+		const command = args.find((word) => !word.startsWith("-") && !word.includes("=")) ?? args[0];
+		throw new ChannelFailure(`git ${command} failed: ${why(ran).trim().split("\n").at(-1) ?? ""}`);
+	}
+	return ran;
+}
+
+/** A git call on the clone that must succeed. */
+function must(clone: Clone, args: readonly string[], options: CallOptions = {}): Ran {
+	return checked(args, clone.call(args, options));
+}
+
+/** The clone as a bare repository with no templates, so no hook lands in it, made on the first run. */
+async function makeClone(clone: Clone): Promise<void> {
+	const info = await fileStep(`read ${clone.bare}`, () =>
+		lstat(clone.bare).catch((error: unknown) => (missingPath(error) ? undefined : Promise.reject(error))),
+	);
+	if (info?.isDirectory()) {
+		return;
+	}
+	if (info !== undefined) {
+		throw new ChannelFailure(`${clone.bare} is no folder`);
+	}
+	must(clone, ["init", "--bare", "--quiet", "--template=", clone.bare]);
+}
+
+/**
+ * GitHub's `main` with the token, as the published tip, and the agents' `main` from their checkout as data, each into
+ * a ref of the clone; `safe.directory` names the checkout, since git refuses a local fetch from another account's
+ * repository, and only `upload-pack` runs there (Decision 12 (3)). `--no-auto-gc`: a gc git starts in the background
+ * would outlive the oneshot run, whose processes systemd ends; so the run then starts the gc itself, `--auto` and in
+ * the foreground, and the clone's loose objects do not pile up (Decision 14, F5).
+ */
+function fetchTips(clone: Clone, entry: Entry): void {
+	const fetch = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-gc", "--refmap="];
+	must(clone, [...fetch, entry.remote, `+${REMOTE_MAIN}:${GITHUB_REF}`], {
+		timeoutMs: NETWORK_TIMEOUT_MS,
+		github: true,
+	});
+	const local = ["-c", `safe.directory=${entry.checkout}`, ...fetch, entry.checkout, `+${REMOTE_MAIN}:${AGENTS_REF}`];
+	must(clone, local, { timeoutMs: NETWORK_TIMEOUT_MS });
+	must(clone, ["-c", "gc.autoDetach=false", "gc", "--auto", "--quiet"], { timeoutMs: GC_TIMEOUT_MS });
+}
+
+/** The commit `ref` of the clone holds. */
+function tipOf(clone: Clone, ref: string): string {
+	const tip = must(clone, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).stdout.trim();
+	if (!COMMIT.test(tip)) {
+		throw new ChannelFailure(`git rev-parse ${ref} named no commit`);
+	}
+	return tip;
+}
+
+/**
+ * The copy at `sha` (D-181 (2), Decision 3), written when the link is absent or names another commit: the tree of the
+ * commit through Git's index tools, a temporary index read from the commit and checked out into `.<id>-<sha>` beside
+ * the old tree, never `git archive`, which leaves out what an `export-ignore` attribute of the tree names; then a new
+ * link renamed over `<id>` in one rename, so a reader finds the old tree or the new one, never a part. The previous tree
+ * stays for a reader that resolved the old link, and older trees go. The writer's umask is the service's, so no entry
+ * of the copy is writable by group or others, whatever umask started it.
+ */
+async function keepCopy(clone: Clone, layout: CopyLayout, sha: string): Promise<void> {
+	const current = await fileStep(`read the copy ${layout.link}`, () => readCopy(layout));
+	if (current?.sha === sha) {
+		return;
+	}
+	const tree = join(layout.folder, treeName(layout, sha));
+	const mask = process.umask(COPY_UMASK);
+	try {
+		await fileStep(`make ${tree}`, async () => {
+			await rm(tree, { recursive: true, force: true });
+			await rm(clone.index, { force: true });
+			await mkdir(tree);
+		});
+		must(clone, ["read-tree", sha], { index: true });
+		must(clone, [`--work-tree=${tree}`, "checkout-index", "--all", "--force"], {
+			timeoutMs: CHECKOUT_TIMEOUT_MS,
+			index: true,
+		});
+		await fileStep(`swap the copy ${layout.link}`, () => swapLink(layout, sha));
+	} finally {
+		process.umask(mask);
+	}
+	await fileStep(`remove the older trees beside ${layout.link}`, async () => {
+		for (const older of (await copyTrees(layout)).filter((each) => each !== sha && each !== current?.sha)) {
+			await rm(join(layout.folder, treeName(layout, older)), { recursive: true, force: true });
+		}
+		await rm(clone.index, { force: true });
+	});
+}
+
+/** A new link to the tree at `sha`, made beside `<id>` and renamed over it, so the swap is one rename. */
+async function swapLink(layout: CopyLayout, sha: string): Promise<void> {
+	const temporary = temporaryPath(layout.link);
+	try {
+		await symlink(treeName(layout, sha), temporary);
+		await atomicRename(temporary, layout.link);
+	} finally {
+		await rm(temporary, { force: true });
+	}
+}
+
+/**
+ * Root's install (D-085's pattern): it refuses before any change unless it runs as root, the account exists and is
+ * not the agents' (uid 0, or the owner of an entry's checkout, is refused, Decision 12 (6)), the token file is root's
+ * with mode 0600, the entries folder is root's with mode 0700 and holds whole entries of root's, and every seat tool
+ * runs. Then it grants the account its read rights by ACL, makes the folder of the copies the account's, places and
+ * verifies the units, enables the timer and starts the service once, so each project's copy exists when it ends. Run
+ * again, it changes nothing that is in place.
+ */
+async function install(input: OwnerChannelInput, account: string, said: string[]): Promise<void> {
+	refuseUnlessRoot(input, "install");
+	const again = `node ${SCRIPT} install --account ${account}`;
+	const passwd = await requiredText(input.passwd, again);
+	const owner = accountEntry(
+		passwd,
+		account,
+		input.passwd,
+		`as root, create the owner channel's account, then ${again}`,
+	);
+	await requireRootFile(input, input.tokenFile, "the token file", "0600");
+	const entries = await checkEntryFolder(input, again);
+	await requireOwnAccount(owner, account, entries);
+	for (const { probe, need } of SEAT_TOOLS) {
+		const ran = input.run(probe);
+		if (failed(ran)) {
+			throw new SeatFailure(4, `${probe[0]} cannot run (${why(ran)}); ${need}`, `install ${probe[0]}, then ${again}`);
+		}
+	}
+	const grants = await grantsOf(passwd, entries, said);
+	grant(input.run, account, grants, said);
+	const folder = input.copyFolder;
+	step(input.run, ["install", "-d", "-o", "root", "-g", "root", "-m", "0755", dirname(folder)], "making the parent");
+	step(input.run, ["install", "-d", "-o", owner.uid, "-m", "0755", folder], "making the folder of the copies");
+	said.push(`made ${folder} ${account}'s with mode 0755, so the agents' account reads the copies and writes none`);
+	await placeUnits(input, account, said);
+	step(input.run, ["systemctl", "enable", "--now", OWNER_TIMER], "enabling the timer");
+	step(input.run, ["systemctl", "start", OWNER_SERVICE], "running the service once");
+	said.push(`enabled ${OWNER_TIMER} and ran ${OWNER_SERVICE} once: each project's copy is in ${folder}`);
+}
+
+/** The units step of `seat/deploy.ts`: this version's units for the account the installed service holds. */
+async function refreshUnits(input: OwnerChannelInput, account: string, said: string[]): Promise<void> {
+	refuseUnlessRoot(input, "units");
+	const again = `node ${SCRIPT} units --account ${account}`;
+	accountEntry(await requiredText(input.passwd, again), account, input.passwd, `as root, run ${INSTALL}`);
+	await placeUnits(input, account, said);
+}
+
+function refuseUnlessRoot(input: OwnerChannelInput, command: string): void {
+	if (input.uid !== input.rootUid) {
+		throw new SeatFailure(
+			1,
+			`refused: ${command} writes units into ${input.unitFolder}, so it runs only as root`,
+			`as root: node ${SCRIPT} ${command} --account <account>`,
+		);
+	}
+}
+
+/** What is at `path` for root's install, not following a link; undefined when nothing is; a failed read exits 4. */
+async function installStat(path: string): Promise<Stats | undefined> {
+	try {
+		return await lstat(path);
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+	}
+}
+
+/** The file or folder at `path` must be root's with `mode`, a regular file unless `folder`, since systemd hands it over. */
+async function requireRootFile(
+	input: OwnerChannelInput,
+	path: string,
+	what: string,
+	mode: "0600" | "0700",
+	folder = false,
+): Promise<void> {
+	const make = folder
+		? `as root, make ${path} root's with mode 0700 (install -d -o root -g root -m 0700), then ${INSTALL}`
+		: `as root, write ${path} (install -o root -g root -m 0600), then ${INSTALL}`;
+	const info = await installStat(path);
+	if (info === undefined) {
+		throw new SeatFailure(1, `refused: ${what} ${path} is missing`, make);
+	}
+	const kind = folder ? info.isDirectory() : info.isFile();
+	if (!kind || info.uid !== input.rootUid || modeOf(info) !== mode) {
+		const shape = `${folder ? "a folder" : "a regular file"} of root's with mode ${mode}`;
+		throw new SeatFailure(1, `refused: ${what} ${path} must be ${shape}; it is ${shapeOf(info, input.rootUid)}`, make);
+	}
+}
+
+/**
+ * Root's entries (D-117 (3)): the folder, root's with mode 0700, whose every file is root's with mode 0600, no link
+ * and no folder, and names `<project>.checkout`, an absolute path, or `<project>.remote`, an `https://github.com/`
+ * address; each project with both, and one project at least, or the owner channel would publish nothing.
+ */
+async function checkEntryFolder(input: OwnerChannelInput, again: string): Promise<Entry[]> {
+	const folder = input.entryFolder;
+	const fix = `as root, write each project's ${folder}/<project>.checkout and .remote, root's with mode 0600, then ${again}`;
+	await requireRootFile(input, folder, "the entries folder", "0700", true);
+	const names = await readdir(folder).catch((error: unknown) => {
+		throw new SeatFailure(4, `cannot read the entries folder ${folder}: ${reason(error)}`, `fix it, then ${again}`);
+	});
+	const files = entryNames(names);
+	const [unknown] = files.unknown;
+	if (unknown !== undefined) {
+		throw new SeatFailure(1, `refused: ${join(folder, unknown)} is no <project>.checkout or .remote`, fix);
+	}
+	if (files.projects.length === 0) {
+		throw new SeatFailure(1, `refused: ${folder} holds no entry, so the owner channel would publish nothing`, fix);
+	}
+	const entries: Entry[] = [];
+	for (const project of files.projects) {
+		const line = async (kind: "checkout" | "remote") => {
+			const path = join(folder, `${project}.${kind}`);
+			await requireRootFile(input, path, "the entry file", "0600");
+			const text = entryLine(kind, await requiredText(path, again));
+			if (text === undefined || (kind === "remote" && !text.startsWith(GITHUB_ADDRESS))) {
+				const holds = kind === "checkout" ? "absolute path" : `address that starts with ${GITHUB_ADDRESS}`;
+				throw new SeatFailure(1, `refused: the entry file ${path} holds no ${holds} on one line`, fix);
+			}
+			return text;
+		};
+		entries.push({ project, checkout: await line("checkout"), remote: await line("remote") });
+	}
+	return entries;
+}
+
+/**
+ * G2: the owner channel runs on an account of its own. Root's account writes everything, and an account that owns an
+ * entry's checkout is the agents' (Decision 12 (6)), whose jobs would then hold the write token.
+ */
+async function requireOwnAccount(owner: AccountEntry, account: string, entries: readonly Entry[]): Promise<void> {
+	const another = `as root, create an account for the owner channel alone (useradd --system), then ${INSTALL}`;
+	if (owner.uid === "0") {
+		throw new SeatFailure(
+			1,
+			`refused: ${account} has uid 0, root's; the owner channel runs on its own account`,
+			another,
+		);
+	}
+	for (const { checkout } of entries) {
+		const info = await stat(checkout).catch((error: unknown) => {
+			throw new SeatFailure(4, `cannot read the checkout ${checkout}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+		});
+		if (String(info.uid) === owner.uid) {
+			throw new SeatFailure(
+				1,
+				`refused: ${account} owns the checkout ${checkout}, so it is the agents' account; the owner channel runs on its own account`,
+				another,
+			);
+		}
+	}
+}
+
+/** The paths that get each right: traverse, read with the defaults of new files (recursive), and read. */
+type Grants = {
+	readonly traverse: readonly string[];
+	readonly trees: readonly string[];
+	readonly files: readonly string[];
+};
+
+/**
+ * The read rights a run needs, by the narrowest access, along real paths only, so no link an agent planted moves a
+ * right onto another file: `--x` on every folder above each checkout and each registry, on the checkout and on its
+ * `.limen`; read, with default ACLs so new files stay readable, on its `.git`, `.limen/jobs` and `.limen/archive`; and
+ * read on each registry (Decision 12 (5)). A folder a project does not have yet gets nothing, and the install says so.
+ */
+async function grantsOf(passwd: string, entries: readonly Entry[], said: string[]): Promise<Grants> {
+	const [traverse, trees, files] = [new Set<string>(), new Set<string>(), new Set<string>()];
+	for (const { checkout } of entries) {
+		await requireRealPath(checkout, `the checkout ${checkout}`);
+		if (!(await installStat(join(checkout, ".git")))?.isDirectory()) {
+			throw new SeatFailure(
+				1,
+				`refused: the checkout ${checkout} has no .git folder`,
+				`fix the entry, then ${INSTALL}`,
+			);
+		}
+		for (const folder of [...parents(checkout), checkout]) {
+			traverse.add(folder);
+		}
+		for (const path of [".git", ".limen", ".limen/jobs", ".limen/archive"].map((each) => join(checkout, each))) {
+			if (!(await installStat(path))?.isDirectory()) {
+				said.push(`${path} does not exist yet: run the install again once it does, so the account reads it`);
+			} else if (basename(path) === ".limen") {
+				traverse.add(path);
+			} else {
+				await requireRealPath(path, `the folder ${path}`);
+				trees.add(path);
+			}
+		}
+	}
+	for (const path of registryPaths(passwd)) {
+		const read = await readRegistry(path);
+		if (read.kind === "read") {
+			await requireRealPath(path, `the registry ${path}`);
+			files.add(path);
+			for (const folder of parents(path)) {
+				traverse.add(folder);
+			}
+		}
+	}
+	return { traverse: [...traverse].sort(), trees: [...trees].sort(), files: [...files].sort() };
+}
+
+/** Grants the account the rights of `grants` by ACL, each without following a link (`-P`). */
+function grant(run: Runner, account: string, grants: Grants, said: string[]): void {
+	const user = `u:${account}`;
+	for (const [entries, paths, recursive] of [
+		[`${user}:--x`, grants.traverse, false],
+		[`${user}:rX,d:${user}:rX`, grants.trees, true],
+		[`${user}:r--`, grants.files, false],
+	] as const) {
+		if (paths.length > 0) {
+			step(run, ["setfacl", "-P", ...(recursive ? ["-R"] : []), "-m", entries, ...paths], `granting ${entries}`);
+		}
+	}
+	said.push(
+		`granted ${account} --x on ${counted(grants.traverse.length, "folder")}, read with defaults on ${counted(grants.trees.length, "folder")} and r-- on ${counted(grants.files.length, "registry", "registries")}`,
+	);
+}
+
+/** Every folder above `path` but `/`, which every account can enter already. */
+function parents(path: string): string[] {
+	const found: string[] = [];
+	for (let folder = dirname(path); folder !== dirname(folder); folder = dirname(folder)) {
+		found.push(folder);
+	}
+	return found;
+}
+
+/** Refuses a path that a symbolic link leads through: root would grant the right on what the link names. */
+async function requireRealPath(path: string, what: string): Promise<void> {
+	const real = await realpath(path).catch((error: unknown) => {
+		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, `fix it, then ${INSTALL}`);
+	});
+	if (real !== path) {
+		throw new SeatFailure(
+			1,
+			`refused: ${what} is ${real} by its real path, and the install grants rights only along a real path`,
+			`name the real path in the entry or the registry, then ${INSTALL}`,
+		);
+	}
+}
+
+/**
+ * Places this version's units through the one placement policy of unit files (src/platform/systemd-units.ts): only a
+ * unit whose text differs is written, both are verified with `systemd-analyze verify` (D-010) when one was, and a
+ * failure puts every unit back as it was; then the manager reloads, also when no unit changed.
+ */
+async function placeUnits(input: OwnerChannelInput, account: string, said: string[]): Promise<void> {
+	const files = ownerChannelUnitFiles(account);
+	const units = files.map((unit) => ({ path: join(input.unitFolder, unit.file), text: unit.text }));
+	const verify = (paths: readonly string[]): ManagerCall => {
+		const result = input.run(["systemd-analyze", "verify", ...paths]);
+		return failed(result) ? { kind: "failed", detail: why(result) } : { kind: "done" };
+	};
+	let written: readonly string[];
+	try {
+		written = await placeUnitFiles(units, { name: "systemd-analyze verify", verify }, null);
+	} catch (error) {
+		if (!(error instanceof LimenError)) {
+			throw error;
+		}
+		const fix = error.code === "UNITS_INVALID" ? "fix the units" : "fix it";
+		throw new SeatFailure(4, error.message, `${fix}, then run the same command again`);
+	}
+	step(input.run, ["systemctl", "daemon-reload"], "reloading the units");
+	said.push(
+		written.length === 0
+			? `${OWNER_SERVICE} and ${OWNER_TIMER} unchanged in ${input.unitFolder}; reloaded`
+			: `wrote ${written.map((path) => basename(path)).join(" and ")} in ${input.unitFolder}; verified and reloaded`,
+	);
+}
+
+/** Runs one step of the install; a step that fails ends it with exit 4, naming the step and what the program said. */
+function step(run: Runner, argv: readonly [string, ...string[]], doing: string): void {
+	const result = run(argv);
+	if (failed(result)) {
+		throw new SeatFailure(
+			4,
+			`${doing} failed: ${argv.join(" ")}: ${why(result)}`,
+			"fix the cause, then run the same command again",
+		);
+	}
+}
+
+/** The whole standard input of this process, which git's credential request is. */
+async function standardInput(): Promise<string> {
+	const chunks: Buffer[] = [];
+	for await (const chunk of process.stdin) {
+		chunks.push(Buffer.from(chunk));
+	}
+	return Buffer.concat(chunks).toString("utf8");
+}
+
+// As in seat/deploy.ts: the entry point compares the real path of the script Node started, so a start through a
+// symlinked path runs the tool too, and an import by a test runs nothing.
+const started = process.argv[1];
+if (started !== undefined && existsSync(started) && realpathSync(started) === fileURLToPath(import.meta.url)) {
+	const outcome = await runOwnerChannel({
+		args: process.argv.slice(2),
+		passwd: "/etc/passwd",
+		env: process.env,
+		uid: process.getuid?.() ?? -1,
+		rootUid: 0,
+		run: runProgram,
+		unitFolder: "/etc/systemd/system",
+		tokenFile: OWNER_TOKEN_FILE,
+		entryFolder: OWNER_FOLDER,
+		copyFolder: copyFolder(),
+		stdin: standardInput,
+		now: () => new Date(),
+	});
+	process.stdout.write(outcome.stdout);
+	process.stderr.write(outcome.stderr);
+	process.exitCode = outcome.code;
+}

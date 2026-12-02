@@ -334,7 +334,9 @@ export function stayedLine(folder: string): string {
  * `retry` is the command its refusals name, `planTicketClose`'s, when the caller is not `limen ticket done`: `limen land`
  * names its own call, so a land that goes on after its merge never names a `ticket done` (R-103, review round 1, F1).
  * `added` holds the reads the caller's validate makes beside the plan, such as the jobs `limen ticket done` marks; a
- * refusal from it ends validate, and what it reads comes back with what the close did.
+ * refusal from it ends validate, and what it reads comes back with what the close did. `trailer` is the line that ends
+ * the closing commit's message for the codes of the tickets it closes, the command that made it (`Limen-Command: land
+ * <id>` or `Limen-Command: ticket done <codes>`), by which the owner channel covers the commit (R-055, D-182 (2)).
  */
 export type CloseRequest<Added> = {
 	readonly root: () => string;
@@ -343,6 +345,7 @@ export type CloseRequest<Added> = {
 	readonly today: string | undefined;
 	readonly again: string | null;
 	readonly retry?: string;
+	readonly trailer: (codes: readonly string[]) => string;
 	readonly added?: (view: StateView, close: TicketClose) => Promise<Added | Refusal>;
 };
 
@@ -369,18 +372,24 @@ export function closeOperation<Added = undefined>(
 			return isRefusal(added) ? added : { ...close, added };
 		},
 		lock: (close) => ({ file: join(close.root, ".limen", "ticket-lanes") }),
-		apply: async (close) => ({ ...(await applyTicketClose(close, again)), added: close.added }),
+		apply: async (close) => {
+			const trailer = request.trailer(close.tickets.map((ticket) => ticket.code));
+			return { ...(await applyTicketClose(close, { again, trailer })), added: close.added };
+		},
 		again,
 	};
 }
 
 /**
  * The writes of `close`: each folder to `done/<month>/` with a `landed` date, and the board. In a Git repository they
- * are one commit, `Close FNNN: <reason>`, made by `commitClose` before anything visible changes; in a root that is no
- * Git repository, a workspace's, the folders move and the board is written in place. `again` is the `next` of a
- * failure that running the close again mends.
+ * are one commit, `Close FNNN: <reason>` with `options.trailer` after a blank line, made by `commitClose` before
+ * anything visible changes; in a root that is no Git repository, a workspace's, the folders move and the board is
+ * written in place. `options.again` is the `next` of a failure that running the close again mends.
  */
-export async function applyTicketClose(close: TicketClose, again: string | null = null): Promise<TicketsClosed> {
+export async function applyTicketClose(
+	close: TicketClose,
+	options: { readonly again: string | null; readonly trailer: string },
+): Promise<TicketsClosed> {
 	const { root, tickets, today } = close;
 	const moves = tickets.map((ticket) => {
 		const from = dirname(ticket.path);
@@ -390,7 +399,7 @@ export async function applyTicketClose(close: TicketClose, again: string | null 
 		return { moved: [], day: today, stayed: [] };
 	}
 	if (close.head !== null) {
-		return commitClose(close, close.head, moves, again);
+		return commitClose(close, close.head, moves, options);
 	}
 	for (const { from, to } of moves) {
 		await mkdir(join(root, dirname(to)), { recursive: true });
@@ -414,13 +423,14 @@ async function commitClose(
 	close: TicketClose,
 	head: string,
 	moves: readonly Move[],
-	again: string | null,
+	options: { readonly again: string | null; readonly trailer: string },
 ): Promise<TicketsClosed> {
 	const { root } = close;
+	const { again } = options;
 	const scratch = await mkdtemp(join(tmpdir(), "limen-close-"));
 	let made: { readonly commit: string; readonly subject: string };
 	try {
-		made = await closingCommit(close, head, moves, scratch, again);
+		made = await closingCommit(close, { head, moves, scratch }, options);
 	} finally {
 		await rm(scratch, { recursive: true, force: true });
 	}
@@ -445,14 +455,15 @@ async function commitClose(
  * `head`, each folder's entries moved with the new `ticket.md`, the board rendered after the moves, then the hooks of
  * `git commit -m` in its order and environment: `pre-commit`, the index read again for its tree, as git does, so that
  * a hook's change to it is committed, then `prepare-commit-msg` and `commit-msg` on the message file, read back after.
+ * The message is the subject and, after a blank line, the trailer of the command that closes, before any hook runs.
  */
 async function closingCommit(
 	close: TicketClose,
-	head: string,
-	moves: readonly Move[],
-	scratch: string,
-	again: string | null,
+	at: { readonly head: string; readonly moves: readonly Move[]; readonly scratch: string },
+	options: { readonly again: string | null; readonly trailer: string },
 ): Promise<{ readonly commit: string; readonly subject: string }> {
+	const { head, moves, scratch } = at;
+	const { again, trailer } = options;
 	const { root, tickets, today } = close;
 	const index = join(scratch, "index");
 	readTreeInto(root, index, head);
@@ -479,7 +490,7 @@ async function closingCommit(
 	hook("pre-commit", []);
 	const tree = indexTree(root, index);
 	const file = join(scratch, "COMMIT_EDITMSG");
-	await atomicWrite(file, `Close ${codes}: ${close.reason}\n`);
+	await atomicWrite(file, `Close ${codes}: ${close.reason}\n\n${trailer}\n`);
 	hook("prepare-commit-msg", [file, "message"]);
 	hook("commit-msg", [file]);
 	const message = cleanMessage(root, await readFile(file, "utf8"));

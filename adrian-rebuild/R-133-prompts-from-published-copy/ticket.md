@@ -52,7 +52,7 @@ Facts at `6b8f598` (`evidence/inventories/R-133.md` sections 1, 3, 5, 7; checked
 3. Where the exit 4 shows: spawn and continue refuse in their validate, before anything is written; R-050's coordinator
    start (`seat/coordinator.ts start`) refuses before Pi starts; `limen status` prints one line naming a missing copy; a
    hook that meets no copy throws, which Pi reports as an extension error.
-4. `test/plant.ts`: `plant()` also writes a published copy under `LIMEN_PUBLISHED_ROOT` in R-055's layout, and a
+4. `test/plant.ts`: `plant()` also writes a published copy under `LIMEN_COPY_ROOT` (R-055 Decision 13) in R-055's layout, and a
    helper `republish(root)` writes it again after an owner-file or board edit; tests that edit those files mid-run call
    it.
 5. Texts: `docs/setup.md` (the message's and the notice's parts come from the published copy; an edit reaches them once

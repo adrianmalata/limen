@@ -449,3 +449,33 @@ test("the install refuses a registry that is a symbolic link with exit 1 and gra
 	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
 	assert.match(run.outcome.stderr, /only along a real path/);
 });
+
+// R-055 (R-126's open point 3): `seat/deploy.ts` runs this step of the new version at each deployment.
+test("units writes this version's poller units, verifies them and reloads, then writes nothing again, and changes nothing else", async (t) => {
+	const seat = await fixtureSeat(t);
+	const first = seatRunner(seat);
+	const wrote = await setup(seat, ["units"], first.run);
+	const again = seatRunner(seat);
+	const kept = await setup(seat, ["units"], again.run);
+	const units = "<root>/etc/systemd/system/limen-github.service <root>/etc/systemd/system/limen-github.timer";
+	assert.deepEqual(
+		[wrote.code, first.calls, kept.code, again.calls],
+		[
+			0,
+			[`systemd-analyze verify ${units} [units]`, "systemctl daemon-reload [units]"],
+			0,
+			["systemctl daemon-reload [units]"],
+		],
+		wrote.stderr,
+	);
+	for (const unit of githubUnitFiles()) {
+		assert.equal(await readFile(join(seat.root, "etc/systemd/system", unit.file), "utf8"), unit.text);
+	}
+});
+
+test("units refuses with exit 1 and runs nothing unless it runs as root", async (t) => {
+	const seat = await fixtureSeat(t);
+	const { run, calls } = seatRunner(seat);
+	const outcome = await setup(seat, ["units"], run, UID + 1);
+	assert.deepEqual([outcome.code, calls], [1, []], outcome.stderr);
+});

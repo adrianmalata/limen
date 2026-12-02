@@ -2154,7 +2154,7 @@ test("R-101: no file of src/ names LIMEN_SETUP_KEEP, the setup prune's knob", as
 const OWNER_CHANNEL_MODULES: ReadonlySet<string> = new Set([
 	"seat/owner-channel.ts",
 	"src/project/published-copy.ts",
-	"src/project/coverage.ts",
+	"src/project/coverage-rule.ts",
 ]);
 /** The word of that publication in an identifier, in any case, as in `publishTask`, `PUBLISHING` or `Publication`. */
 const PUBLISH_WORD = /publish|publication/i;

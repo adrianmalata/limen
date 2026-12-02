@@ -8,6 +8,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { worktreeGuard } from "../../src/job/creation.ts";
+import type { Landed } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import { doneFolder, localDay } from "../../src/project/lanes.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -80,6 +81,118 @@ test("land writes the landed marker with the commit its merge left on the target
 		[git(p.root, "rev-parse", "HEAD~1"), true, `Close F001: landed by ${id}`],
 		JSON.stringify(landed),
 	);
+});
+
+// R-055, Decision 1: the owner channel covers what a land brought from its marker's from, the target's HEAD before it.
+test("a fast-forward land writes from, the target's HEAD before its merge, beside the merged commit", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	const [before, tip] = [git(p.root, "rev-parse", "HEAD"), git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "")];
+	const run = limen(p, ["land", id]);
+	assert.equal(run.status, 0, run.stderr);
+	const landed = jobRecord(p, id)?.landed;
+	assert.deepEqual([landed?.sha, landed?.from], [tip, before], JSON.stringify(landed));
+});
+
+/** A done job landed by a merge commit after a commit on the target: its branch, the target's HEAD before, its marker. */
+function mergeLand(p: Plant): { readonly branch: string; readonly before: string; readonly landed: Landed } {
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	const branch = jobRecord(p, id)?.branch ?? "";
+	git(p.root, "commit", "-q", "--allow-empty", "-m", "later work on the target");
+	const before = git(p.root, "rev-parse", "HEAD");
+	const run = limen(p, ["land", id]);
+	assert.equal(run.status, 0, run.stderr);
+	const landed = jobRecord(p, id)?.landed;
+	assert.ok(landed, `job ${id} has no landed marker`);
+	return { branch, before, landed };
+}
+
+test("a merge land writes from, the target's HEAD before its merge, the merge commit's first parent", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const { before, landed } = mergeLand(p);
+	assert.deepEqual(
+		[landed.from, git(p.root, "rev-parse", `${landed.sha}^1`)],
+		[before, before],
+		JSON.stringify(landed),
+	);
+});
+
+test("a merge land's merge commit keeps git's message for the branch", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const { branch, landed } = mergeLand(p);
+	assert.equal(git(p.root, "log", "-1", "--format=%s", landed.sha), `Merge branch '${branch}'`, JSON.stringify(landed));
+});
+
+const HAND_SUBJECT = "a commit on the target while land merges";
+
+/**
+ * The plant's PATH with a git first that, at the first `git merge` of a run, commits a file on the checked-out branch
+ * of its folder before it merges, as a hand commit made on the target after land read its HEAD and before its merge.
+ */
+async function pathWithCommitBeforeMerge(p: Plant): Promise<string> {
+	const real = p.env.PATH?.split(":")
+		.map((folder) => join(folder, "git"))
+		.find((path) => existsSync(path));
+	assert.ok(real, `no git on ${p.env.PATH}`);
+	const folder = join(p.parent, "git-commit-before-merge");
+	const committed = join(folder, "committed");
+	await mkdir(folder);
+	const script = [
+		"#!/bin/sh",
+		`if [ "$1" = merge ] && [ ! -e '${committed}' ]; then`,
+		`\t: > '${committed}'`,
+		"\tprintf 'by hand\\n' > hand.txt",
+		`\t'${real}' add hand.txt && '${real}' commit -q -m '${HAND_SUBJECT}' || exit 1`,
+		"fi",
+		`exec '${real}' "$@"`,
+	];
+	await writeFile(join(folder, "git"), `${script.join("\n")}\n`, { mode: 0o755 });
+	return `${folder}:${p.env.PATH}`;
+}
+
+// R-055, Decision 14 (F1): a from read before git merge let a commit made on the target in between ride on the land.
+// A land covers the commits its marker's sha reaches and its from does not (rule (1), src/project/coverage-rule.ts).
+test("a commit made on the target between land's read of HEAD and its merge is not covered by the land's marker", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	const brought = git(p.root, "rev-list", jobRecord(p, id)?.branch ?? "", "^HEAD").split("\n");
+	const run = limen(p, ["land", id], { env: { PATH: await pathWithCommitBeforeMerge(p) } });
+	assert.equal(run.status, 0, run.stderr);
+	const landed = jobRecord(p, id)?.landed;
+	const covered = git(p.root, "rev-list", landed?.sha ?? "", `^${landed?.from ?? landed?.sha}`).split("\n");
+	assert.deepEqual(covered.sort(), [landed?.sha ?? "", ...brought].sort(), JSON.stringify(landed));
+});
+
+// R-055, Decision 14 (F1): when git merge makes no commit, the first parent of the target's HEAD, a merge made by hand,
+// is no place where the target was when the land merged.
+test("a land whose branch a merge by hand holds already merges nothing, and its marker's from is its commit, so it covers nothing", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	git(p.root, "merge", "-q", "--no-ff", "--no-edit", jobRecord(p, id)?.branch ?? "");
+	const head = git(p.root, "rev-parse", "HEAD");
+	const run = limen(p, ["land", id]);
+	assert.equal(run.status, 0, run.stderr);
+	const landed = jobRecord(p, id)?.landed;
+	assert.deepEqual([landed?.sha, landed?.from], [head, head], JSON.stringify(landed));
+});
+
+// R-055, D-182 (2): the owner channel covers a closing commit by the trailer of the command that made it.
+test("land's closing commit ends its message with the trailer Limen-Command: land <id>", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = ticketJob(p);
+	const run = limen(p, ["land", id]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(git(p.root, "log", "-1", "--format=%B"), `Close F001: landed by ${id}\n\nLimen-Command: land ${id}`);
 });
 
 // A-021: before R-103 the record held only the merge, so a land that failed after it could not say what was left.

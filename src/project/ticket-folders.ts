@@ -22,6 +22,7 @@ import {
 import { readPicture } from "../picture/picture-build.ts";
 import { ID_PATTERN } from "../picture/picture-model.ts";
 import { readTickets } from "../picture/tickets.ts";
+import { commandTrailer } from "./coverage-rule.ts";
 import { limenRoot, repoRoot, shortCommit } from "./git.ts";
 import {
 	closeOperation,
@@ -224,6 +225,8 @@ export function ticketDoneOperation(
 		reason: on ? `landed ${on}` : "landed",
 		today: on,
 		again,
+		// D-182 (2): the closing commit names its command with the codes it closes, joined by commas.
+		trailer: (closing) => commandTrailer("ticket done", closing.join(",")),
 		added: async (view, close) => {
 			const missing = codes.filter((code) => !close.tickets.some((ticket) => sameCode(ticket.code, code)));
 			const earlier = await earlierCloses(view, close.root, missing);

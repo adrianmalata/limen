@@ -1,5 +1,5 @@
 // src/job/landing.ts: in a terminal, `limen land` asks its question after the lines the owner reads to decide, and a
-// no refuses before the merge.
+// no refuses before the merge; a commit added to the job's branch after the checks is never merged.
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -47,5 +47,35 @@ test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note,
 			[],
 			before,
 		],
+	);
+});
+
+// R-055, Decision 9 (R-054 review round 2, note 1): the checks read the branch by name and git merge read it again, so
+// a process still writing in a done job's worktree could add a commit between them that no check had read.
+test("a commit added to the job's branch after land's checks is not merged: the land ends in STATE_CHANGED and writes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	const out: CommandText = { line: () => undefined, diagnostic: () => undefined };
+	// The answer comes between the checks and the land's lock, where a late writer in the worktree commits.
+	const ask = async (): Promise<boolean> => {
+		git(worktree, "commit", "-q", "--allow-empty", "-m", "a commit after the checks");
+		return true;
+	};
+	const request = { query: { word: id }, yes: false, keepOpen: false, onto: undefined, again: `limen land ${id}` };
+	const before = git(p.root, "rev-parse", "HEAD");
+	const failed = await landJob(request, p.root, out, ask).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.deepEqual(
+		[
+			failed instanceof LimenError ? [failed.class, failed.code, failed.next] : failed,
+			git(p.root, "rev-parse", "HEAD"),
+			jobRecord(p, id)?.landed,
+		],
+		[["transient", "STATE_CHANGED", `limen land ${id}`], before, undefined],
 	);
 });

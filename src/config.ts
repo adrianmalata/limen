@@ -126,6 +126,10 @@ export const ENVIRONMENT = {
 		carries: "a folder in place of /var/lib/limen-github/state, the root of the poller's state",
 	},
 	LIMEN_GITHUB_LIMEN_BIN: { kind: "test", carries: "a file in place of /opt/limen/bin/limen" },
+	LIMEN_COPY_ROOT: {
+		kind: "test",
+		carries: "a folder in place of /var/lib/limen/published, where the owner channel keeps each project's copy",
+	},
 	LIMEN_TEST_MODE: {
 		kind: "test",
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",

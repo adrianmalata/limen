@@ -1,12 +1,15 @@
 /**
- * The seat's system units as typed data (D-010): the alerts' service and timer (D-085) and the GitHub poller's (A-047),
- * rendered by the one renderer of src/platform/systemd-units.ts, which holds the unit model and the seat sweep's user
- * units too (R-032). `seat/alerts.ts install` writes the alerts' units, and `seat/deploy.ts` has the new version's
- * `units` step write them again at each deployment; `seat/github-setup.ts install` writes the poller's at each run.
- * Root's seat files in `/etc/limen/` are named here too: the alerts' topic and the coordinator's route.
+ * The seat's system units as typed data (D-010): the alerts' service and timer (D-085), the owner channel's (R-055)
+ * and the GitHub poller's (A-047), rendered by the one renderer of src/platform/systemd-units.ts, which holds the unit
+ * model and the seat sweep's user units too (R-032). `seat/alerts.ts install` writes the alerts' units and
+ * `seat/owner-channel.ts install` the owner channel's; `seat/github-setup.ts install` writes the poller's at each run;
+ * and `seat/deploy.ts` has the new version's `units` step of each write them again at each deployment. Root's seat
+ * files in `/etc/limen/` are named here too: the alerts' topic, the coordinator's route, and the owner channel's token
+ * and entries.
  */
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
+import { COPY_FOLDER } from "../src/project/published-copy.ts";
 
 export const ALERTS_SERVICE = "limen-alerts.service";
 export const ALERTS_TIMER = "limen-alerts.timer";
@@ -99,6 +102,91 @@ export function alertsUnits(account: string): readonly UnitDefinition[] {
 			],
 		},
 	];
+}
+
+export const OWNER_SERVICE = "limen-owner-channel.service";
+export const OWNER_TIMER = "limen-owner-channel.timer";
+/**
+ * The root-owned file, mode 0600, of the only GitHub token with write access (B1″); the owner channel's service gets
+ * it as the credential `token`, which git reads only through the tool's credential helper (seat/owner-channel.ts).
+ */
+export const OWNER_TOKEN_FILE = "/etc/limen/owner-token";
+/**
+ * The root-owned folder, mode 0700, of the owner channel's entries: per project `<project>.checkout`, the checkout's
+ * absolute path, and `<project>.remote`, its `https://github.com/` address (D-117 (3)). The service loads it as the
+ * credential `owner`, which systemd hands over as one credential per file, `owner_<file name>`.
+ */
+export const OWNER_FOLDER = "/etc/limen/owner";
+export const OWNER_CREDENTIAL = "owner";
+/** What the owner channel's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
+const OWNER_RUN = "/usr/bin/node /opt/limen/seat/owner-channel.ts run";
+/** The first line of each owner channel unit; at most 100 characters, as every line Limen generates (T-10). */
+const OWNER_HEADER =
+	"# Written by /opt/limen/seat/owner-channel.ts install; seat/deploy.ts writes it again at each tag.";
+
+/**
+ * The owner channel's service and timer for the account `account` (R-055, B1″): a oneshot run every minute from boot,
+ * on its own account, with the write token and root's entries as credentials, its clones in its own state folder, and
+ * no write right outside it but the folder of the copies, whose every entry its `UMask=0022` leaves unwritable by group
+ * and others, so the agents' account reads the copies and writes none (D-181 (2)).
+ */
+export function ownerChannelUnits(account: string): readonly UnitDefinition[] {
+	if (!accountName(account)) {
+		throw new Error(`the owner channel's account ${JSON.stringify(account)} is not a system account name`);
+	}
+	return [
+		{
+			file: OWNER_SERVICE,
+			header: OWNER_HEADER,
+			sections: [
+				{
+					name: "Unit",
+					directives: [["Description", "Limen owner channel: publish main of each project by the coverage rule"]],
+				},
+				{
+					name: "Service",
+					directives: [
+						["Type", "oneshot"],
+						["User", account],
+						["UMask", "0022"],
+						["ExecStart", OWNER_RUN],
+						["LoadCredential", `token:${OWNER_TOKEN_FILE}`],
+						["LoadCredential", `${OWNER_CREDENTIAL}:${OWNER_FOLDER}`],
+						["StateDirectory", "limen-owner-channel"],
+						["StateDirectoryMode", "0700"],
+						["ReadWritePaths", COPY_FOLDER],
+						["TimeoutStartSec", "300"],
+						["NoNewPrivileges", "yes"],
+						["ProtectSystem", "strict"],
+						["ProtectHome", "read-only"],
+						["PrivateTmp", "yes"],
+					],
+				},
+			],
+		},
+		{
+			file: OWNER_TIMER,
+			header: OWNER_HEADER,
+			sections: [
+				{ name: "Unit", directives: [["Description", "Run the Limen owner channel every minute"]] },
+				{
+					name: "Timer",
+					directives: [
+						["OnBootSec", "1min"],
+						["OnUnitActiveSec", "1min"],
+						["AccuracySec", "1s"],
+						["Unit", OWNER_SERVICE],
+					],
+				},
+				{ name: "Install", directives: [["WantedBy", "timers.target"]] },
+			],
+		},
+	];
+}
+
+/** The owner channel's units for `account` as the files systemd reads: each one's name and its rendered text. */
+export function ownerChannelUnitFiles(account: string): readonly { readonly file: string; readonly text: string }[] {
+	return ownerChannelUnits(account).map((unit) => ({ file: unit.file, text: renderUnit(unit) }));
 }
 
 export const GITHUB_SERVICE = "limen-github.service";

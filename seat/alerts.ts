@@ -4,9 +4,11 @@
  * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, sent from their own account,
  * which reads the job records read-only and keeps the events it reported and the projects it has read in its own
  * state folder (D-090). After the job records, each run watches `main` of each repository root's entries name, and
- * sends its forced update, its deletion, or 15 runs in a row that could not reach it (seat/main-watch.ts, D-117). An
- * alert holds only the project folder's base name, the event and the job id or the tip: it leaves the seat through a
- * public relay, so it carries no path, label or job text, and the topic comes only from the systemd credential.
+ * sends its forced update, its deletion, or 15 runs in a row that could not reach it (seat/main-watch.ts, D-117); then
+ * it reads the owner channel's state files beside the copies, which need no grant, and sends each commit that a second
+ * run still found holding publication and each run of 15 failed runs (R-055). An alert holds only the project folder's
+ * base name, the event and the job id, the tip or the held commit: it leaves the seat through a public relay, so it
+ * carries no path, label or job text, and the topic comes only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -25,6 +27,7 @@ import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../src/project/published-copy.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import {
@@ -33,6 +36,7 @@ import {
 	type MainKind,
 	makeWatchFolder,
 	TIP_CHARACTERS,
+	UNWATCHED_AFTER,
 	watchMain,
 } from "./main-watch.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
@@ -67,6 +71,8 @@ const SEND_TIMEOUT_MS = 10_000;
 const REPORTED = "reported";
 /** The file of the service's state folder that holds the roots of the projects the alerts have read, one per line. */
 const PROJECTS = "projects";
+/** The runs of the owner channel that must find the same commit held before it rings (R-055, Decision 14, F3). */
+const BLOCKED_AFTER = 2;
 /**
  * The system tools the install and the alerts' runs need, declared here and checked by the install before it changes
  * anything (T-12), each by a call that only prints its version.
@@ -96,6 +102,8 @@ export type AlertsInput = {
 	readonly topicFile: string;
 	/** The root-owned folder, mode 0700, of the `main` watcher's entries, which the install checks and makes. */
 	readonly watchFolder: string;
+	/** The folder of the owner channel's copies, whose state files the run reads (src/project/published-copy.ts). */
+	readonly copyFolder: string;
 	/** The time of a run, which the `main` watcher writes into a kept ref's name and the start of its failed runs. */
 	readonly now: () => Date;
 };
@@ -117,9 +125,19 @@ type WatchEvent = {
 	readonly event: string;
 	readonly namesTip: boolean;
 };
+/**
+ * An event of the owner channel's state file of a project (seat/owner-channel.ts): its kind, its word in the alert, and
+ * the subject and the key of its occurrence, when the state holds one.
+ */
+type CopyEvent = {
+	readonly from: "copy";
+	readonly kind: "blocked" | "failed";
+	readonly event: string;
+	readonly of: (state: CopyState) => { readonly subject: string | undefined; readonly at: string } | undefined;
+};
 
 /** The events an alert reports, in one list (T-25). A plain `done` is no event. R-132, R-060 and R-069 add theirs here. */
-const EVENTS: ReadonlyArray<RecordEvent | WatchEvent> = [
+const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent> = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
 	{
@@ -150,8 +168,34 @@ const EVENTS: ReadonlyArray<RecordEvent | WatchEvent> = [
 	{ from: "main", kind: "forced", event: "main:forced", namesTip: true },
 	{ from: "main", kind: "deleted", event: "main:deleted", namesTip: true },
 	{ from: "main", kind: "unwatched", event: "main:unwatched", namesTip: false },
+	// A commit the owner channel's coverage rule holds rings once per block, with its first 12 characters and its reason
+	// (T-22 (3), R-055); a block is keyed by its commit and its first time, so the same commit held again later rings.
+	// It rings once a second run still holds it: a land the first run met between its merge and its marker write is
+	// published by the next one and raises no alarm (Decision 14, F3).
+	{
+		from: "copy",
+		kind: "blocked",
+		event: "uncovered-commit",
+		of: ({ blocked }) =>
+			blocked === null || blocked.runs < BLOCKED_AFTER
+				? undefined
+				: {
+						subject: `${blocked.sha.slice(0, TIP_CHARACTERS)} ${blocked.reason}`,
+						at: `${blocked.sha}/${blocked.since}`,
+					},
+	},
+	// The owner channel's failed runs of a project ring once per run of 15 in a row, the main watcher's count, keyed by
+	// the first of them (Decision 12 (7)).
+	{
+		from: "copy",
+		kind: "failed",
+		event: "publish:failed",
+		of: ({ failures }) =>
+			failures === null || failures.runs < UNWATCHED_AFTER ? undefined : { subject: undefined, at: failures.since },
+	},
 ];
 const RECORD_EVENTS = EVENTS.filter((each): each is RecordEvent => each.from === "record");
+const COPY_EVENTS = EVENTS.filter((each): each is CopyEvent => each.from === "copy");
 
 /**
  * One event to report: the root of its project, or the name of a watched one; its kind; its key, `<project
@@ -279,8 +323,45 @@ async function alertRun(input: AlertsInput, said: string[], secret: Secret): Pro
 	const watch = await watchMain({ credentials, state: folder, path, run: input.run, now, registered, sent });
 	said.push(...watch.said);
 	problems.push(...watch.problems);
-	await sendMainEvents(sender, scan.projects === 0 ? state : undefined, watch.events);
+	const copies = await copyAlerts(input.copyFolder);
+	problems.push(...copies.problems);
+	const alerts = [...watch.events.map(mainAlert), ...copies.alerts];
+	await sendUnreadAlerts(sender, scan.projects === 0 ? state : undefined, alerts);
 	endRun(problems, sender.unsent);
+}
+
+/**
+ * The alerts of the owner channel's state files in `folder` (R-055): each event of `COPY_EVENTS` a state holds, keyed
+ * by the state file and the time of its occurrence. The folder is the owner channel's, readable by every account, so
+ * it needs no grant; one that does not exist holds none. A state file that cannot be read is named and fails the run,
+ * and the others still alert.
+ */
+async function copyAlerts(folder: string): Promise<{ readonly alerts: Alert[]; readonly problems: string[] }> {
+	const alerts: Alert[] = [];
+	const problems: string[] = [];
+	let files: readonly string[];
+	try {
+		files = await copyStateFiles(folder);
+	} catch (error) {
+		return { alerts, problems: [`cannot read the folder of the copies ${folder}: ${reason(error)}`] };
+	}
+	for (const file of files) {
+		let copy: CopyState | undefined;
+		try {
+			copy = await readCopyState(file);
+		} catch (error) {
+			problems.push(`cannot read the owner channel's state ${file}: ${reason(error)}`);
+			continue;
+		}
+		for (const { kind, event, of } of COPY_EVENTS) {
+			const found = copy === undefined ? undefined : of(copy);
+			if (copy !== undefined && found !== undefined) {
+				const key = `${basename(file)}/${found.at}/${event}`;
+				alerts.push({ root: copy.project, kind, key, line: alertLine(copy.project, event, found.subject) });
+			}
+		}
+	}
+	return { alerts, problems };
 }
 
 /** Sends each of `alerts` the record of what was sent lacks, and records each once ntfy took it. */
@@ -301,13 +382,14 @@ async function sendNew(sender: Sender, alerts: readonly Alert[]): Promise<void> 
 }
 
 /**
- * Sends the `main` events no run has sent. They pass no first read (A-054): a watcher's first run holds each tip and
- * raises nothing, so an event is always news. `unread`, the state of a run that read no project, is checked first: when
+ * Sends the alerts of the `main` events and of the owner channel's states that no run has sent. They pass no first
+ * read (A-054): a watcher's first run holds each tip and raises nothing, and a block or a run of failures is the owner
+ * channel's news, so an event is always news. `unread`, the state of a run that read no project, is checked first: when
  * no run ever read one, the empty list of read projects is written before any send writes `reported`, so a later run
  * still takes every project it reads as a first read, not as one of R-033's state that `recordFirstReads` sends from.
  */
-async function sendMainEvents(sender: Sender, unread: State | undefined, events: readonly MainEvent[]): Promise<void> {
-	const alerts = events.map(mainAlert).filter(({ key }) => !sender.known.has(key));
+async function sendUnreadAlerts(sender: Sender, unread: State | undefined, all: readonly Alert[]): Promise<void> {
+	const alerts = all.filter(({ key }) => !sender.known.has(key));
 	if (alerts.length > 0 && unread !== undefined && unread.reported === undefined) {
 		await saveLines(sender.folder, PROJECTS, new Set());
 	}
@@ -891,6 +973,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		unitFolder: "/etc/systemd/system",
 		topicFile: TOPIC_FILE,
 		watchFolder: WATCH_FOLDER,
+		copyFolder: copyFolder(),
 		now: () => new Date(),
 	});
 	process.stdout.write(outcome.stdout);

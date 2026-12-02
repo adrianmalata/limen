@@ -9,10 +9,12 @@
  * own steps before it (docs/seat/agent-setup.md phase 4, seat/deploy.ts, D-008), and it refuses until they are there.
  * It grants rights only along real paths, with `setfacl -P`, and below the folders the poller's account owns it refuses
  * a link before any change and sets owners and modes only through descriptors, so no link moves a change of root's
- * onto another file (A-025). Run again, it changes nothing that is in place but the timer, which it leaves off.
+ * onto another file (A-025). Run again, it changes nothing that is in place but the timer, which it leaves off. Its
+ * `units` step writes this version's units alone, for `seat/deploy.ts` at each deployment (R-055).
  *
  *   node /opt/limen/seat/github-setup.ts install --worker <account> --app-id <n> --key <absolute path>
  *        [--pin <project root> <owner/repo>]…
+ *   node /opt/limen/seat/github-setup.ts units
  */
 import { constants, existsSync, realpathSync, type Stats } from "node:fs";
 import { chmod, lstat, mkdir, open, readFile, realpath, rm, stat } from "node:fs/promises";
@@ -41,7 +43,7 @@ import { accountName, GITHUB_SERVICE, GITHUB_TIMER, githubUnitFiles } from "./un
 
 const SCRIPT = "/opt/limen/seat/github-setup.ts";
 const FLAGS = "--worker <account> --app-id <n> --key <absolute path> [--pin <project root> <owner/repo>]…";
-const USAGE = `usage: node ${SCRIPT} install ${FLAGS}`;
+const USAGE = `usage: node ${SCRIPT} install ${FLAGS}\n       node ${SCRIPT} units`;
 const AGAIN = "fix the cause, then run the same command again";
 /** What a failure to read a seat file during the changes asks root to run once the file is readable. */
 const SAME = "the same command again";
@@ -109,6 +111,10 @@ export async function runGithubSetup(input: GithubSetupInput): Promise<SeatOutco
 	const stdout = () => said.map((line) => `${printable(line, "escape")}\n`).join("");
 	try {
 		const [command, ...rest] = input.args;
+		if (command === "units") {
+			await refreshUnits(input, rest, said);
+			return { code: 0, stdout: stdout(), stderr: "" };
+		}
 		if (command !== "install") {
 			throw usage(command === undefined ? "no subcommand" : `unknown subcommand ${JSON.stringify(command)}`);
 		}
@@ -130,6 +136,24 @@ function usage(why: string): SeatFailure {
 
 /** The seat's place `path` below the input's root. */
 const at = (input: GithubSetupInput, path: string) => join(input.root, path);
+
+/**
+ * The units step of `seat/deploy.ts` (R-055, R-126's open point 3): this version's units of the poller, placed and
+ * verified as the install places them, then the manager reloaded; nothing else changes, the timer included.
+ */
+async function refreshUnits(input: GithubSetupInput, rest: readonly string[], said: string[]): Promise<void> {
+	if (rest.length > 0) {
+		throw usage(`units takes no arguments (given: ${rest.join(" ")})`);
+	}
+	if (input.uid !== input.rootUid) {
+		throw new SeatFailure(
+			1,
+			"refused: units writes root's units, so it runs only as root",
+			`as root: node ${SCRIPT} units`,
+		);
+	}
+	await placeUnits(input, said);
+}
 
 /**
  * Every check of the setup, before its first change (T-38 (1)): root, the flags, the worker and its sudo, root's Node

@@ -72,6 +72,7 @@ function input(f: Fixture, env: NodeJS.ProcessEnv = {}): AlertsInput {
 		unitFolder: join(f.dir, "units"),
 		topicFile: join(f.dir, "alerts-topic"),
 		watchFolder: join(f.dir, "watch"),
+		copyFolder: join(f.dir, "copies"),
 		now: () => new Date(f.time),
 	};
 }

@@ -259,9 +259,12 @@ export type JobRecord = Facts & {
 
 /**
  * The marker of a landed job: the commit that holds its work on the target (the merge of `limen land`, the closing
- * commit of `limen ticket done`) and when it landed.
+ * commit of `limen ticket done`), and when it landed. `from` is where the target was when `limen land` merged, read
+ * from the merge's result, so the owner channel's coverage rule covers the commits the merge brought and no commit the
+ * target held before it (R-055, Decisions 1 and 14); a marker of `limen ticket done`, of the migration or of a land
+ * before R-055 has none.
  */
-export type Landed = { readonly sha: string; readonly at: string };
+export type Landed = { readonly sha: string; readonly from?: string; readonly at: string };
 /** The end of the time of a `limen ticket done` marker, which knows only the ticket's day: midnight UTC. */
 const DAY_ONLY = "T00:00:00.000Z";
 /**
@@ -362,8 +365,11 @@ const RECORD_FIELDS = [
 	"owedWake",
 ] as const;
 
-/** A full commit SHA, as `git rev-parse` gives it. */
-const COMMIT = /^[0-9a-f]{40}$/;
+/**
+ * A full commit SHA, as `git rev-parse` gives it; the owner channel's tips and its state's commits take it too, since
+ * they meet the `landed` markers it validates (R-055, Decision 14, F6).
+ */
+export const COMMIT = /^[0-9a-f]{40}$/;
 /** A branch name as one word of one line; Git checks the rest of its form when the branch is made. */
 const BRANCH = /^\S+$/;
 /** The folder of the job archive below `.limen/` (A-002), and the form of the name of each of its month folders. */
@@ -483,6 +489,37 @@ export async function archivedJobs(root: string): Promise<ArchivedJob[]> {
 		}
 	}
 	return jobs;
+}
+
+/** The `landed` markers of a project's records, and the job folders whose record could not be read, each with why. */
+export type LandedMarkers = { readonly markers: readonly Landed[]; readonly unreadable: readonly string[] };
+
+/**
+ * The `landed` markers of the job records of the project at `root`, in `.limen/jobs/` and in the job archive, read
+ * through the record's validator and writing nothing (T-04, T-37 (1)): what the owner channel's coverage rule takes
+ * (R-055). A folder an older Limen wrote holds no marker; a record that cannot be read gives none and is named in
+ * `unreadable`, so it covers nothing; a folder that cannot be listed throws.
+ */
+export async function landedMarkers(root: string): Promise<LandedMarkers> {
+	const jobsRoot = join(root, ".limen", "jobs");
+	const folders = [
+		...(await jobFolderNames(jobsRoot)).map((id) => join(jobsRoot, id)),
+		...(await archivedJobs(root)).map(({ jobDir }) => jobDir),
+	];
+	const markers: Landed[] = [];
+	const unreadable: string[] = [];
+	for (const jobDir of folders.filter((folder) => !unmigratedFolder(folder))) {
+		try {
+			const landed = (await readRecord(jobDir))?.landed;
+			markers.push(...(landed === undefined ? [] : [landed]));
+		} catch (error) {
+			if (!(error instanceof LimenError)) {
+				throw error;
+			}
+			unreadable.push(`${jobDir}: ${error.message}`);
+		}
+	}
+	return { markers, unreadable };
 }
 
 /**
@@ -1322,9 +1359,15 @@ function migratedOf(value: unknown, field: string): { readonly at: string } {
 function commitOf(value: unknown, field: string): string {
 	return matching(COMMIT, "a full commit SHA")(value, field);
 }
+/** The validator of the `landed` marker: `from` came with R-055, so a marker written before it reads without one. */
 function landedOf(value: unknown, field: string): Landed {
-	const fields = object(["sha", "at"])(value, field);
-	return { sha: commitOf(fields.get("sha"), at(field, "sha")), at: isoTime(fields.get("at"), at(field, "at")) };
+	const fields = object(["sha", "from", "at"])(value, field);
+	const from = fields.has("from") ? { from: commitOf(fields.get("from"), at(field, "from")) } : {};
+	return {
+		sha: commitOf(fields.get("sha"), at(field, "sha")),
+		...from,
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
 }
 /** The validator of a land's steps after its merge (R-103): each step optional, a key of no step refused. */
 function landOf(value: unknown, field: string): Land {

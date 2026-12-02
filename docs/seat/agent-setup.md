@@ -68,7 +68,7 @@ PEM_SOURCE=/root/limen-app.pem       # root-only file; never in a worker home
 6. Identify the seat by `PUBLIC_IP` and its Tailscale address, never by its hostname. A provider can name the VPS `ubuntu-s-…`, the same style as other servers.
 7. Public inbound: port 22 only, for break-glass SSH with `BREAK_GLASS_KEY`. Admin and worker SSH run over the tailnet only. Tailnet inbound: allowed. Never run `tailscale up --ssh` (this guide uses OpenSSH keys on the tailnet), `tailscale funnel`, an unattended reboot, or Docker `-p` without `127.0.0.1:`.
 8. Run `limen init` only in `PROJECT_DIR`. Never run it in a tool folder such as `~/.nvm`.
-9. Do not push, and do not merge into `main`, in any repository. Only the human does that, after the human says "land".
+9. Do not push, and do not merge into `main` by hand, in any repository. The owner channel publishes each project's `main` to GitHub by the coverage rule ([The owner channel](README.md#the-owner-channel)), and the agents' `gh` login holds a read-only token.
 10. Never run `limen github poll`. Never enable `limen-github.timer` while `limen github doctor` shows a `FIX` other than the timer row.
 
 ## 0 · Laptop ready

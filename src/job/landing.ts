@@ -1,8 +1,10 @@
 // The land of a done job (A-021, T-26 (2)): an operation of the runner (T-38) whose apply takes three steps, each
-// recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch after the refusal
-// of owner files (R-054), the ticket check, the test-line cap and the refusals of its ticket close, with the `landed`
-// marker (A-002); `closed`, the close of the job's active tickets that `limen ticket done` makes, under the same lock
-// (R-037); and `cleaned`, the delete of the branch it merged with its worktree, and the close of the job's Herdr tabs.
+// recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch of the branch's
+// commit that the refusal of owner files (R-054), the ticket check, the test-line cap and the refusals of its ticket
+// close read (R-055, Decision 9), with the `landed` marker (A-002) and where the target was when it merged (R-055);
+// `closed`, the close of the job's active tickets that `limen ticket done` makes, under the same lock (R-037), with
+// the trailer `Limen-Command: land <id>`; and `cleaned`, the delete of the branch it merged with its worktree, and the
+// close of the job's Herdr tabs.
 // A land run again goes on from the first step its record does not hold and never merges twice. The module also writes
 // the `landed` marker that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to
 // `out`.
@@ -14,11 +16,13 @@ import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
 import { type CommandText, failureOf, isRefusal, LimenError, refused } from "../outcome.ts";
+import { commandTrailer } from "../project/coverage-rule.ts";
 import {
 	abortMerge,
 	branchTip,
 	changedPaths,
 	commitList,
+	commitParents,
 	currentBranch,
 	dirtyPaths,
 	firstParent,
@@ -30,7 +34,7 @@ import {
 	isAncestor,
 	isGitRepository,
 	limenRoot,
-	mergeBranch,
+	mergeCommit,
 	mergePaths,
 	shortCommit,
 	stagedAgainst,
@@ -103,6 +107,11 @@ type LandPlan = {
 	readonly repository: string;
 	/** The job's branch, empty for a record with none, whose `cleaned` step has no branch to delete. */
 	readonly branch: string;
+	/**
+	 * The commit of `branch` that the merge's checks read and the merge takes, resolved once (R-055, Decision 9); empty
+	 * once the record holds the `merged` step, when nothing merges.
+	 */
+	readonly tip: string;
 	readonly target: string;
 	readonly steps: Steps;
 	/** The uncommitted paths of the checkout beside the merge, whose presence aborts a merge git stops. */
@@ -188,7 +197,7 @@ function landOperation(
 			}
 			const branch = record?.branch ?? "";
 			const features = request.keepOpen ? undefined : [...(await featuresOf(jobDir, record))];
-			return { ...job, branch, target: currentBranch(repository), steps, dirty: [], features };
+			return { ...job, branch, tip: "", target: currentBranch(repository), steps, dirty: [], features };
 		},
 		lock: (plan) => ({ file: join(plan.jobDir, ".land") }),
 		apply: async (plan) => {
@@ -211,8 +220,10 @@ type LandingJob = Pick<LandPlan, "id" | "jobDir" | "label" | "root" | "repositor
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file the
  * merge changes, no owner file the merge changes, the strict ticket check, the test-line cap, and, unless
- * `--keep-open`, the close's own refusals. A refusal that a run again mends once the checkout is changed names the
- * land's own call as `next`.
+ * `--keep-open`, the close's own refusals. The branch's commit is resolved once, as a held fact, and every check and
+ * the merge take that commit, so a process still writing in the done job's worktree cannot add a commit that no check
+ * read: one added before the land's lock ends the land in STATE_CHANGED, and one added after it is not merged (R-055,
+ * Decision 9). A refusal that a run again mends once the checkout is changed names the land's own call as `next`.
  */
 async function mergeChecks(
 	view: StateView,
@@ -220,38 +231,46 @@ async function mergeChecks(
 	record: JobRecord | undefined,
 	request: LandRequest,
 	out: CommandText,
-): Promise<Pick<LandPlan, "branch" | "target" | "dirty" | "features">> {
+): Promise<Pick<LandPlan, "branch" | "tip" | "target" | "dirty" | "features">> {
 	const { id, root, repository } = job;
 	if (record?.state !== "done") {
 		throw refused("JOB_NOT_DONE", `job ${id} is ${record?.state || "missing"}; land requires a done job`);
 	}
 	const { branch, base } = recordedBranch(id, record);
 	const target = landTarget(repository, request.onto, branch, request.again);
+	const tip = await view.hold(`the commit of ${branch}`, () => branchTip(repository, branch));
 	await view.hold(`the staged files of ${repository} and the uncommitted files the merge changes`, () =>
-		checkCheckoutBeside(repository, target, { id, branch, base }, request.again),
+		checkCheckoutBeside(repository, target, tip, request.again),
 	);
-	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch));
+	// The commits between the base and the held commit cannot change, so this read needs no hold of its own.
+	if (tip === undefined || !commitList(repository, base, tip)) {
+		throw refused("NOTHING_TO_LAND", `job ${id} has no commits to land`);
+	}
+	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch, tip));
 	const dirty = dirtyPaths(repository).paths;
 	if (dirty.length) {
 		out.line(
 			`land: ${dirty.length} uncommitted file${dirty.length === 1 ? "" : "s"} in ${repository} stay untouched; none is in this merge`,
 		);
 	}
-	await checkLandGates(repository, root, branch, id, out, request.again);
-	const features = request.keepOpen ? undefined : await closingTickets(root, repository, job, branch, request.again);
-	return { branch, target, dirty, features };
+	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
+	const features = request.keepOpen ? undefined : await closingTickets(root, repository, job, tip, request.again);
+	return { branch, tip, target, dirty, features };
 }
 
 /**
- * Step `merged`: the merge, then the `landed` marker with an empty `land` in one write, as soon as the merge holds
- * (R-031, Decision 4). A merge git stops is git's failure (MERGE_FAILED); one beside another session's files is
- * aborted, since its next commit would turn into this merge. Returns the marker.
+ * Step `merged`: the merge of the commit the checks read, then the `landed` marker with an empty `land` in one write,
+ * as soon as the merge holds (R-031, Decision 4). The marker holds `from`, where the target was when it merged
+ * (`mergedFrom`), so the owner channel covers what this merge brought and no commit the target held before it (R-055,
+ * Decision 1). A merge git stops is git's failure (MERGE_FAILED); one beside another session's files is aborted, since
+ * its next commit would turn into this merge. Returns the marker.
  */
 async function mergeStep(plan: LandPlan, out: CommandText): Promise<Landed> {
-	const { repository, branch } = plan;
+	const { repository, branch, tip } = plan;
+	const before = headCommit(repository);
 	let merged: string;
 	try {
-		merged = mergeBranch(repository, branch);
+		merged = mergeCommit(repository, tip, branch);
 	} catch (error) {
 		if (plan.dirty.length) {
 			abortMerge(repository);
@@ -261,10 +280,30 @@ async function mergeStep(plan: LandPlan, out: CommandText): Promise<Landed> {
 	if (merged) {
 		out.line(merged);
 	}
-	const landed = { sha: headCommit(repository), at: new Date().toISOString() };
+	const sha = headCommit(repository);
+	const landed = { sha, from: mergedFrom(repository, { before, sha, tip }), at: new Date().toISOString() };
 	await writeMarker(plan.jobDir, { merged: landed });
 	out.line(`landed ${plan.id} onto ${plan.target}`);
 	return landed;
+}
+
+/**
+ * Where the target was when `git merge` took `tip`, read from the merge's result (R-055, Decision 14, F1), since a
+ * commit made on the target between the read of `before`, its HEAD, and `git merge` would otherwise ride on the land:
+ * after a fast-forward to `tip`, `before`; after a merge commit, which moved HEAD from `before` and whose second parent
+ * is `tip`, its first parent; when the merge made no commit, as for a target that a merge by hand left holding `tip`,
+ * `sha` itself, so the marker covers nothing.
+ */
+function mergedFrom(
+	repository: string,
+	merge: { readonly before: string; readonly sha: string; readonly tip: string },
+): string {
+	const { before, sha, tip } = merge;
+	if (sha === tip) {
+		return before;
+	}
+	const [first, second, ...more] = commitParents(repository, sha);
+	return sha !== before && first !== undefined && second === tip && more.length === 0 ? first : sha;
 }
 
 /**
@@ -298,6 +337,7 @@ async function closeStep(plan: LandPlan, merged: Landed, again: string, out: Com
 		today: undefined,
 		again,
 		retry: again,
+		trailer: () => commandTrailer("land", id),
 	};
 	let checked: Checked<TicketClose & { readonly added: undefined }, TicketsClosed & { readonly added: undefined }>;
 	try {
@@ -472,10 +512,10 @@ async function closingTickets(
 	root: string,
 	repository: string,
 	job: LandingJob,
-	branch: string,
+	tip: string,
 	again: string,
 ): Promise<readonly string[]> {
-	const subjects = (commitList(repository, "HEAD", branch) ?? "").split("\n").map((line) => line.replace(/^\S+ /, ""));
+	const subjects = (commitList(repository, "HEAD", tip) ?? "").split("\n").map((line) => line.replace(/^\S+ /, ""));
 	const features = [...jobFeatures(job.label, job.id, await textFile(join(job.jobDir, "task.md")), subjects)];
 	await planTicketClose(root, features, landReason(job.id), undefined, again);
 	return features;
@@ -572,15 +612,10 @@ function landTarget(repository: string, onto: string | undefined, branch: string
 }
 /**
  * Another session may be editing this checkout. Land merges beside its files and never touches them: no staged change,
- * no uncommitted file the merge would change; and the job brings commits to land. Validate holds this read, so a file
- * staged or changed there before the merge ends the land in STATE_CHANGED.
+ * no uncommitted file the merge of `tip`, the branch's held commit, would change (none to check without a branch).
+ * Validate holds this read, so a file staged or changed there before the merge ends the land in STATE_CHANGED.
  */
-function checkCheckoutBeside(
-	repository: string,
-	target: string,
-	job: { readonly id: string; readonly branch: string; readonly base: string },
-	again: string,
-): undefined {
+function checkCheckoutBeside(repository: string, target: string, tip: string | undefined, again: string): undefined {
 	const dirty = dirtyPaths(repository);
 	if (dirty.staged.length) {
 		throw refused(
@@ -589,10 +624,7 @@ function checkCheckoutBeside(
 			again,
 		);
 	}
-	if (!commitList(repository, job.base, job.branch)) {
-		throw refused("NOTHING_TO_LAND", `job ${job.id} has no commits to land`);
-	}
-	const merged = dirty.paths.length ? mergePaths(repository, job.branch) : new Set<string>();
+	const merged = dirty.paths.length && tip !== undefined ? mergePaths(repository, tip) : new Set<string>();
 	const overlap = dirty.paths.filter((path) => merged.has(path));
 	if (overlap.length) {
 		throw refused(
@@ -612,10 +644,11 @@ const NAMED_OWNER_FILES = 20;
  * whatever else the branch changes. Owner files change only through the owner channel, so no command of the
  * coordinator mends the refusal and `next` is null, as `MODULE_OFF`'s (D-122 (1)), until R-068's request. The job
  * chose the paths, so each is named escaped (`shownField`): one with a newline cannot add a line to what the
- * coordinator reads (z. 16; R-054, Decision 5).
+ * coordinator reads (z. 16; R-054, Decision 5). It reads the merge of `tip`, the branch's held commit, which the merge
+ * takes (R-055, Decision 9).
  */
-function checkOwnerFiles(repository: string, branch: string): undefined {
-	const owned = [...mergePaths(repository, branch)].filter(isOwnerPath);
+function checkOwnerFiles(repository: string, branch: string, tip: string): undefined {
+	const owned = [...mergePaths(repository, tip)].filter(isOwnerPath);
 	if (owned.length === 0) {
 		return undefined;
 	}
@@ -627,16 +660,20 @@ function checkOwnerFiles(repository: string, branch: string): undefined {
 		`land refused: ${branch} changes ${owned.length} owner file${owned.length === 1 ? "" : "s"}, which change only through the owner channel: ${named}; the branch lands once it changes none of them`,
 	);
 }
-/** The strict ticket check and the test/ line cap; either one refuses the land, with its own call as `next`. */
+/**
+ * The strict ticket check and the test/ line cap of the merge of `job.tip`, the branch's held commit; either one
+ * refuses the land, with its own call as `next`, and the refusal names the branch.
+ */
 async function checkLandGates(
 	repository: string,
 	root: string,
-	branch: string,
+	job: { readonly branch: string; readonly tip: string },
 	id: string,
 	out: CommandText,
 	again: string,
 ): Promise<void> {
-	const gate = await landTicketCheck(repository, root, branch, "HEAD", id);
+	const { branch, tip } = job;
+	const gate = await landTicketCheck(repository, root, tip, "HEAD", id);
 	if (!gate.ok) {
 		throw refused(
 			"TICKET_CHECK_FAILED",
@@ -647,7 +684,7 @@ async function checkLandGates(
 	for (const line of gate.lines) {
 		out.line(line);
 	}
-	const cap = landTestCap(repository, branch);
+	const cap = landTestCap(repository, tip);
 	if (cap) {
 		out.line(cap.line);
 	}
@@ -663,11 +700,9 @@ export function testLineCap(vision: string): number | undefined {
 }
 
 // The cap is read from the target's vision, the owner's copy, so a branch cannot raise its own cap.
-// Only a branch that adds test lines and leaves test/ over the cap is refused; deletions always land.
-function landTestCap(
-	repository: string,
-	branch: string,
-): { readonly line: string; readonly refuse?: string } | undefined {
+// Only a branch that adds test lines and leaves test/ over the cap is refused; deletions always land. `tip` is the
+// branch's held commit, which the merge takes (R-055, Decision 9).
+function landTestCap(repository: string, tip: string): { readonly line: string; readonly refuse?: string } | undefined {
 	const vision = spawnSync("git", ["show", "HEAD:spec/vision.md"], { cwd: repository, encoding: "utf8" });
 	const cap = vision.status === 0 ? testLineCap(vision.stdout) : undefined;
 	if (cap === undefined) {
@@ -675,7 +710,7 @@ function landTestCap(
 	}
 	let added = 0;
 	let removed = 0;
-	for (const row of gitText(repository, ["diff", "--numstat", `HEAD...${branch}`, "--", "test"]).split("\n")) {
+	for (const row of gitText(repository, ["diff", "--numstat", `HEAD...${tip}`, "--", "test"]).split("\n")) {
 		const [plus = "", minus = ""] = row.split("\t");
 		added += Number(plus) || 0;
 		removed += Number(minus) || 0;

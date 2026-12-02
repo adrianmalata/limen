@@ -10,6 +10,7 @@ import { type AlertsInput, alertLine, runAlerts } from "../../seat/alerts.ts";
 import type { Ran } from "../../seat/program.ts";
 import { ALERTS_SERVICE, ALERTS_TIMER, alertsUnitFiles } from "../../seat/units.ts";
 import type { JobRecord } from "../../src/job/record.ts";
+import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../../src/project/published-copy.ts";
 import { writeRecord } from "../plant.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
@@ -52,6 +53,8 @@ type Fixture = {
 	readonly topicFile: string;
 	/** The `main` watcher's folder of root's entries, which no fixture holds until a test writes it. */
 	readonly watchFolder: string;
+	/** The owner channel's folder of copies, which no fixture holds until a test writes a state there. */
+	readonly copies: string;
 };
 
 async function fixture(t: TestContext): Promise<Fixture> {
@@ -86,7 +89,21 @@ async function fixture(t: TestContext): Promise<Fixture> {
 	const topicFile = join(dir, "alerts-topic");
 	await writeFile(topicFile, `${TOPIC}\n`, { mode: 0o600 });
 	const watchFolder = join(dir, "watch");
-	return { dir, passwd, home, registry, synchronizer, ledger, credentials, state, units, topicFile, watchFolder };
+	const copies = join(dir, "copies");
+	return {
+		dir,
+		passwd,
+		home,
+		registry,
+		synchronizer,
+		ledger,
+		credentials,
+		state,
+		units,
+		topicFile,
+		watchFolder,
+		copies,
+	};
 }
 
 /** A runner that records every program it is asked to run and answers each with `answer`, success by default. */
@@ -110,6 +127,7 @@ function input(f: Fixture, args: readonly string[], overrides: Partial<AlertsInp
 		unitFolder: f.units,
 		topicFile: f.topicFile,
 		watchFolder: f.watchFolder,
+		copyFolder: f.copies,
 		now: () => new Date(),
 		...overrides,
 	};
@@ -771,6 +789,74 @@ test("A-054: a main line sent before any run read a project leaves every project
 	assert.equal(joined.code, 0, joined.stderr);
 	assert.match(joined.stdout, /^first read of 2 projects: 1 event recorded as reported, none sent \(A-054\)$/m);
 	assert.deepEqual(bodies(server), [`synchronizer main:forced ${tip.slice(0, 12)}`]);
+});
+
+const HELD = "0123456789abcdef0123456789abcdef01234567";
+const HELD_SINCE = "2026-12-02T10:00:00.000Z";
+
+/** Writes the owner channel's state of the fixture's synchronizer, its project and published commit with `fields`. */
+async function copyState(f: Fixture, fields: Partial<CopyState>): Promise<string> {
+	await mkdir(f.copies, { recursive: true });
+	const { state } = copyLayout(f.synchronizer, f.copies);
+	await writeCopyState(state, { ...firstCopyState("synchronizer"), sha: HELD.replace("0", "f"), ...fields });
+	return state;
+}
+
+// T-22 (3), R-055: the owner channel holds a commit no rule covers, and the phone hears of it once.
+test("R-055: a commit the owner channel holds sends one uncovered-commit line with its commit and reason, and a second run sends nothing more", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await copyState(f, { blocked: { sha: HELD, reason: "uncovered", since: HELD_SINCE, runs: 2 } });
+	for (const _ of [1, 2]) {
+		const ran = await run(f);
+		assert.equal(ran.code, 0, ran.stderr);
+	}
+	assert.deepEqual(bodies(server), [`synchronizer uncovered-commit ${HELD.slice(0, 12)} uncovered`]);
+});
+
+// R-055, Decision 14 (F3): a land that one run of the owner channel met between its merge and its marker write is held
+// by that run alone, so only a block that a second run still found rings.
+test("R-055: a commit one run of the owner channel held sends no uncovered-commit line, and one a second run still held sends one", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const block = { sha: HELD, reason: "uncovered", since: HELD_SINCE } as const;
+	await copyState(f, { blocked: { ...block, runs: 1 } });
+	const first = await run(f);
+	const sentAfterFirst = bodies(server);
+	await copyState(f, { blocked: { ...block, runs: 2 } });
+	const second = await run(f);
+	assert.deepEqual([first.code, second.code], [0, 0], second.stderr);
+	assert.deepEqual(
+		[sentAfterFirst, bodies(server)],
+		[[], [`synchronizer uncovered-commit ${HELD.slice(0, 12)} uncovered`]],
+	);
+});
+
+// Decision 12 (7): a run of failures rings once, at its 15th run, as the main watcher's `unwatched`.
+test("R-055: 15 failed runs in a row of the owner channel send one publish:failed line, and 14 send none", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const failures = { since: HELD_SINCE, last: "git fetch failed: timed out" };
+	await copyState(f, { failures: { runs: 14, ...failures } });
+	const fourteen = await run(f);
+	await copyState(f, { failures: { runs: 15, ...failures } });
+	const fifteen = await run(f);
+	await copyState(f, { failures: { runs: 16, ...failures } });
+	const sixteen = await run(f);
+	assert.deepEqual([fourteen.code, fifteen.code, sixteen.code], [0, 0, 0], fifteen.stderr);
+	assert.deepEqual(bodies(server), ["synchronizer publish:failed"]);
+});
+
+test("R-055: an owner channel state that cannot be read is named, and the run exits 4 after its other alerts", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const state = await copyState(f, {});
+	await writeFile(state, "not json");
+	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
+	const ran = await run(f);
+	assert.equal(ran.code, 4, ran.stderr);
+	assert.match(ran.stderr, new RegExp(`cannot read the owner channel's state ${state}: `));
+	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
 
 test("D-117: an alert with no subject is the project folder's base name and the event", () => {

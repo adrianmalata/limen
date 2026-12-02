@@ -19,10 +19,12 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 const DAY = "2026-11-21";
 const DONE = "spec/features/done/2026-11/F001-demo";
 const BOARD = "spec/build.md";
+/** The trailer of the command that closes, which ends the closing commit's message (R-055, D-182 (2)). */
+const TRAILER = "Limen-Command: ticket done F001";
 
 /** What the close of the plant's ticket F001 on `DAY` is asked, with no command that runs it again. */
 function requestF001(root: string) {
-	return { root: () => root, codes: ["F001"], reason: "landed", today: DAY, again: null };
+	return { root: () => root, codes: ["F001"], reason: "landed", today: DAY, again: null, trailer: () => TRAILER };
 }
 
 /** The close of the plant's ticket F001 on `DAY`, validated and applied by the runner as `limen ticket done` runs it. */
@@ -105,7 +107,10 @@ test("a commit-msg hook's edit of the message is the closing commit's message", 
 	t.after(() => p.cleanup());
 	await installHook(p, "commit-msg", `printf '\\nReviewed-by: the project hook\\n' >> "$1"`);
 	await closeF001(p.root);
-	assert.equal(git(p.root, "log", "-1", "--format=%B"), "Close F001: landed\n\nReviewed-by: the project hook");
+	assert.equal(
+		git(p.root, "log", "-1", "--format=%B"),
+		`Close F001: landed\n\n${TRAILER}\n\nReviewed-by: the project hook`,
+	);
 });
 
 test("STATE_CHANGED: a commit another process makes on the branch during the hooks stays the tip, and nothing of the close is written", async (t) => {
