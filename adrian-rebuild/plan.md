@@ -9748,3 +9748,18 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-66", 
 - Next: the night by D-024's preflight, until 08:30, with R-134, R-135, R-137 and R-122 (after R-134) by protocol
   step 1. For gate 5.5 also: R-133 `outcome.md` → Open points 1–6 (1–4 are R-137's scope) and `## Unmeasured` (M-02;
   seat step 5.23).
+- R-133 committed (`2a38b30`) and pushed.
+
+Night of 2026-12-02/03 (Adrian's word this evening, D-024; until 08:30, as D-173). Preflight at `2a38b30` (D-024):
+`node --test adrian-rebuild/tools/test-night.mjs` → exit 0 (43/43); `node --test adrian-rebuild/tools/test-handover.mjs`
+→ exit 0 (24/24); `night.mjs` unchanged since `356807f` (review PASS, `evidence/night-reset-wait/review.md`); `node
+adrian-rebuild/tools/check.mjs` → exit 0 (4 `ready` tickets); `HEAD` equal to `origin/adrian-rebuild` after a fetch,
+clean tree; a new `claude -p` session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` (the old
+`status.json` counts only when written after the run's start). Use at 23:21: five-hour window 30 %, weekly 13 %;
+context of `limen-rebuild-67` 38 %.
+- The queue, in protocol order (`## Agents`, step 1: the lowest `ready` ID whose dependencies are `done`): R-134 (L),
+  then R-122 (after R-134), R-135, R-137 (after R-133, `done`). If R-134 stops, R-122 waits and the others go on.
+- Protocol step 2 lessons of this day for the night: check every new TypeScript basename (D-189); a refusal's named
+  remedy must repair what it names (R-133 Decision 12 F5); a test fixture that answers an outside read must give the
+  answer the new rule reads (R-058 Decision 11); `fails-before` after the gate, never beside it.
+- While the runner's `.night/lock` is held, `limen-rebuild-67` only reads (D-102 (1)); the runner's end wakes it.
