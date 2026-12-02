@@ -9336,8 +9336,11 @@ clean; `.night/status.json` still held the previous night's `failed-twice`):
   PASS with four notes, no change. Reviewer cost: 44 and 22 tool calls; 324 and 136 s; 144,116 and 97,965 tokens
   (`review.md`). The main session's text fixes in `## Deployment`: 5.5 names the old link and the shared cache with its
   lock (the implementer's Open point 1), 5.18 the hook's path and its footer check (Open point 5).
-- The night ends with `end-time` (`.night/status.json`): R-125 closed at about 08:28, and no ticket starts after
-  08:30. No `.night/questions.md` entry this night: every point was settled by the session under D-183 and D-186.
+- R-125 committed (`8284635`) and pushed at 08:25. The night ends with `end-time` (`.night/status.json`), the
+  nearest of the four reasons: R-130 was not started at 08:26, since its step 2 alone would end past 08:30 and the
+  ticket would hold the night's lock about an hour into Adrian's day, while a day session only reads (D-102 (1));
+  settled by the session, for Adrian to overturn if a ticket may start up to the minute itself. No
+  `.night/questions.md` entry this night: every point was settled by the session under D-183 and D-186.
 
 Next (for the day session; Adrian's 08:30):
 1. Settled by the session this night, for Adrian to overturn: D-191 (a void voided only by the main session's own
