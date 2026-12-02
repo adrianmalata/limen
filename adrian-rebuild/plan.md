@@ -2424,7 +2424,7 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   a clean Pi without Limen's hooks and role prompts, through a root tool in `seat/` as the same-task runner does,
   while Limen gives the data, takes the decisions and checks them; (2) how Limen is developed after a1.0.0 (tickets,
   gate, tag, deployment) is settled on its own, before the loop, as the first decision after a1.0.0. (3) Added the same
-  evening (Adrian: "zgodnie z rekomendacją", after asking whether the trend on later tickets is enough): a change is
+  evening (Adrian: "zgodnie z rekomendacją", after asking whether the trend on the next tickets is enough): a change is
   checked by the trend after every change (what to fix, a regression guard, and for a `limit` its own measure), by a
   same-task run of a fixed regression set at intervals (on the retro's counter of lands), and by a same-task run of one
   change only on demand, when the trend or the periodic run shows a drop; no same-task run follows each change. None
