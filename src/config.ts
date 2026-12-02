@@ -134,6 +134,11 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "a folder in place of /var/lib/limen/published, where the owner channel keeps each project's copy",
 	},
+	LIMEN_PACKAGE_ROOT: {
+		kind: "test",
+		carries:
+			"a folder in place of the Limen package that runs, whose files the context message and the leftovers read and the alerts hint names",
+	},
 	LIMEN_TEST_MODE: {
 		kind: "test",
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
@@ -149,12 +154,6 @@ export const ENVIRONMENT = {
 		carries: "1 in the owner-facing coordinator's session",
 		until: "R-131",
 		crosses: false,
-	},
-	LIMEN_PACKAGE: {
-		kind: "exception",
-		carries: "the package whose hooks and templates a project uses, which a team job's spawns use too",
-		until: "R-130",
-		crosses: true,
 	},
 	LIMEN_PREPARE_MS: {
 		kind: "removed",
@@ -233,6 +232,11 @@ export const ENVIRONMENT = {
 		kind: "removed",
 		carries: "the tests' job agent folder",
 		replacement: "LIMEN_ENGINE_DIR, whose pi-agent folder is the job agent folder",
+	},
+	LIMEN_PACKAGE: {
+		kind: "removed",
+		carries: "the package whose hooks and templates a project uses, which a team job's spawns use too",
+		replacement: "nothing (hooks load from the Limen install the coordinator's start tool belongs to)",
 	},
 } as const satisfies Readonly<Record<string, Entry>>;
 

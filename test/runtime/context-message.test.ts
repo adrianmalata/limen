@@ -440,12 +440,23 @@ test("T-01: a coordinator's message throws when the package lacks any text it ho
 	const pkg = await mkdtemp(join(tmpdir(), "limen-context-package-"));
 	t.after(() => rm(pkg, { recursive: true, force: true }));
 	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
-	withEnvironment(t, { LIMEN_PACKAGE: pkg });
+	withEnvironment(t, { LIMEN_PACKAGE_ROOT: pkg });
 	for (const path of PACKAGE_TEXTS) {
 		await rename(join(pkg, path), join(pkg, `${path}.gone`));
 		assert.throws(() => contextMessage(root, COORDINATOR), { code: "ENOENT" }, path);
 		await rename(join(pkg, `${path}.gone`), join(pkg, path));
 	}
+});
+
+// R-130, A-025: Limen's texts come from the package it runs from, root's install on the seat, never from a folder that
+// a variable of the agents' account names.
+test("T-03: a LIMEN_PACKAGE that names an empty folder leaves every message to the texts of the running package", async (t) => {
+	const root = await initProject(t);
+	const running = everyMessage(root);
+	const empty = await mkdtemp(join(tmpdir(), "limen-context-package-"));
+	t.after(() => rm(empty, { recursive: true, force: true }));
+	withEnvironment(t, { LIMEN_PACKAGE: empty });
+	assert.deepEqual(everyMessage(root), running);
 });
 
 // z. 3: the message is the session's stable prefix, so nothing in it may vary by host, folder or time.
@@ -526,7 +537,7 @@ test("T-10: each kind of package part over 1,000 lines comes whole, with no noti
 	const pkg = await mkdtemp(join(tmpdir(), "limen-context-package-"));
 	t.after(() => rm(pkg, { recursive: true, force: true }));
 	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
-	withEnvironment(t, { LIMEN_PACKAGE: pkg });
+	withEnvironment(t, { LIMEN_PACKAGE_ROOT: pkg });
 	await lengthen(pkg);
 	const preamble = join(pkg, "templates/worker.md");
 	const messages = {
@@ -628,7 +639,7 @@ test("A-037: an edit below the capability file's ## Cue names nothing, and one i
 	const pkg = await mkdtemp(join(tmpdir(), "limen-context-package-"));
 	t.after(() => rm(pkg, { recursive: true, force: true }));
 	await cp(join(PACKAGE, "templates"), join(pkg, "templates"), { recursive: true });
-	withEnvironment(t, { LIMEN_PACKAGE: pkg });
+	withEnvironment(t, { LIMEN_PACKAGE_ROOT: pkg });
 	const capability = join(pkg, "templates/capability.md");
 	const frozen = contextMessage(root, COORDINATOR);
 	await appendFile(capability, "\nA sentence below the cue's anchor.\n");

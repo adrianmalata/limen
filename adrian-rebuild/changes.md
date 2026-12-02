@@ -818,3 +818,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the status line itself: `## Deployment` 5.5 removes the old link and the shared cache, 5.18 shows the line following `usage.json` and the footer drawing, `outcome.md` → Open point 5)
 - Commit: R-125
 - Rollback: git revert $(git log --format=%H --grep='^R-125:' adrian-rebuild --) (on the seat the old link can be restored from the checkout of the previous tag; its own poll then runs beside the timer's)
+
+## 2026-12-02 R-130 Coordinator hooks come only from the Limen install; the project stub is cut
+- What: `templates/limen-extension.ts` and `.pi/extensions/limen.ts` removed; `src/project/setup.ts` (init writes no stub), `src/project/leftovers.ts` (`.pi/extensions/limen.ts` a leftover of the project stub), `src/config.ts` (`LIMEN_PACKAGE` removed; test knob `LIMEN_PACKAGE_ROOT`), `src/project/inherit.ts` (`packageRoot()` the running package), `src/job/spawning.ts`, `src/runtime/hook-set.ts`, `bin/limen-group-fixture.mjs` (the lead passes each coordinator hook by `--extension`); `CONTRIBUTING.md`, `docs/setup.md`, `docs/seat/agent-setup.md`, `docs/groups.md`, `docs/commands.md`, `docs/jobs.md`; `test/cli/init.test.ts`, `test/cli/status.test.ts`, `test/project/leftovers.test.ts`, `test/config.test.ts`, `test/bin/limen-group-fixture.test.ts`, `test/runtime/context-message.test.ts`, `test/hook/communication.test.ts`, `test/s4-steering.test.ts`, `test/hook/steering.test.ts`, `test/hook/wake.test.ts`
+- Why: A-025, D-178, D-179
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-130.gate` → exit 0 (2172/2172); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-130.fails` → exit 0; `node --test test/project/leftovers.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the cut itself: `## Deployment` 5.4 drops each project's copy after its coordinator runs through the start tool, 5.6 lists a pane's `LIMEN_PACKAGE` for removal)
+- Commit: R-130
+- Rollback: git revert $(git log --format=%H --grep='^R-130:' adrian-rebuild --) (it reverts both commits `R-130:`, D-192; projects that kept their copy load it again in a session started by hand)

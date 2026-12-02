@@ -333,7 +333,10 @@ Przebieg 1 przerwał limit pięciogodzinny w trakcie R-060; przebieg 2 (od 6:01)
 `crontab`, `at` i `systemd-run --on-calendar`, raport obcej pracy sweepa, alert `unattributed-engine`; dwie rundy
 recenzji PASS); D-191: przebieg unieważniony tylko przez własny wpis sesji w `plan.md` przyjęty jak w D-035. R-125
 zrobiony (polski status line jako hook koordynatora czytający `usage.json`, bez „Koszt”; dwie rundy recenzji PASS);
-kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do Adriana. -->
+kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do Adriana.
+`limen-rebuild-64` po nocy: R-130 zrobiony w dzień (stub projektu wycięty, kopie w projektach to pozostałości,
+`LIMEN_PACKAGE` usunięty; recenzja PASS w rundzie 1); D-192: pierwszy commit R-130 wypchnięty tylko z usunięciami,
+więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `Tools:`). -->
 
 
 
@@ -2370,6 +2373,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the answer, and a void is not among the consents D-186 keeps separate. Revisit when: Adrian says a void must reach
   him. Check: `node adrian-rebuild/tools/review-guard.mjs compare --git node_modules/.rebuild-review/R-060.git
   adrian-rebuild/R-060-no-agent-timers-foreign-report/ticket.md`.
+- 2026-12-02 D-192 (Adrian: "zgodnie z rekomendacją", option 1; amends D-009 for one ticket): R-130's commit
+  `421bc47` (`R-130:`) was pushed holding only the two staged deletions, because the main session chained `git add …`
+  and `git commit` with `;`, and the `git add` stopped on the pathspec `.pi`, which the deletion had emptied; the gate
+  and the review had run on the full tree. Published history is not rewritten (the rebuild prompt; the `pre-push`
+  hook refuses a forced update), so the rest of R-130 is a second commit `R-130:`, which carries the `changes.md`
+  entry, and `tools/changes-entries.mjs` names R-130 as the one ticket with exactly two such commits, in a `Tools:`
+  commit with three cases that failed before it (`c526552`); D-009's Rollback (`--grep='^R-130:'`) reverts both. The
+  main session commits only after `git add` succeeded and `git diff --cached` shows the expected paths, chained with
+  `&&`. Rejected: (2) several commits `R-NNN:` allowed for every ticket, which would hide the next such slip; (3) a
+  second commit under another subject with a rollback by SHA, which leaves the `R-130:` commit without the entry and
+  a `--grep` that reverts half the ticket. Check: `node --test adrian-rebuild/tools/test-changes-entries.mjs`.
 
 ### Gate 2 §2, copied
 
@@ -2849,7 +2863,7 @@ Columns:
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | done |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | done |
 | R-129 | Limen knows each run's API-equivalent cost, priced from Pi's catalog | 5 | §2, T-32, D-174, D-178 | R-098 | M | delegated | night | — | pi | 5.18 | done |
-| R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | ready (D-179) |
+| R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | done |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | ready (D-179) |
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | ready (D-185) |
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | ready (D-185) |
@@ -9354,3 +9368,23 @@ Next (for the day session; Adrian's 08:30):
    Open points 3 (the engine match for a Claude Code executable named otherwise), 8 (distribution user timers listed
    every run, guessed) and 9 (a seat that bars cron or `at` fails every run, guessed); R-125 → Open points 2 (a failed
    check while the footer is made leaves no footer until `/reload`) and 5.
+
+`limen-rebuild-64`, after the night (2026-12-02, by day, Adrian at the terminal): the runner's end woke the session at
+08:26 (`status.json`: `end-time`; `HEAD` = `origin/adrian-rebuild` = `240f4d9`, the tree clean, no `.night/lock`);
+Adrian read the night's report ("okej, pracuj dalej").
+- R-130 `active` at `240f4d9` (protocol step 2): 11 cited files changed since `b2fdac1`, moving places without
+  changing what the facts say; Decisions 3–5 (the places; `LIMEN_PACKAGE` stays among the start tool test's hostile
+  names; the fixture keeps its test exports), settled by the session under D-183 and D-186.
+- R-130 `done` by day (this commit): implementer `DONE`, resumed with Decision 6 (`CONTRIBUTING.md:24` and a comment
+  of `test/hook/steering.test.ts` named the stub), `DONE`; `compare --git` exit 0 after each; gate 2172/2172 (449.3 s),
+  `fails-before` exit 0 (20 tests in 10 files); review round 1 `PASS` with three notes (one fixed in `outcome.md`, two
+  no change). For gate 5.5: R-130 `outcome.md` → Open point 2, the same-task runner (`adrian-rebuild/tools/same-task.mjs`)
+  gives its coordinator Limen's hooks only through a project's stub, so M-05's runs after step 5.4 need a `Tools:`
+  commit (D-105) that passes `coordinatorHooks()`; Open point 3, the group fixture never switches the group module on.
+- Next by day: R-131, R-132, R-133, R-135 by protocol step 1; then R-053, R-051, R-052, R-058, R-134, R-122, R-137 as
+  their dependencies end.
+- R-130's commit slipped: `421bc47` (`R-130:`, pushed) holds only the two deletions, since `git add` stopped on the
+  emptied pathspec `.pi` and a `;` let `git commit` run. Adrian ("zgodnie z rekomendacją") → D-192: the `Tools:`
+  commit `c526552` names R-130 as the one ticket with two commits `R-130:`; this commit, the second `R-130:`, carries
+  the rest of the ticket and its `changes.md` entry. From now on: `git add` of the listed paths, then `git diff
+  --cached --stat`, then `git commit`, chained with `&&`.

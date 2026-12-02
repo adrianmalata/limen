@@ -57,9 +57,9 @@ You can also ask the agent to help define the vision and styleguide before it ch
 ### What `limen init` does
 
 - **Project files:** It creates the files that the project owns: the vision, the board, the feature lanes, and the styleguide (see [Project files](#project-files)). It does not overwrite existing project files.
-- **Hook stub:** It creates the package-hook stub `.pi/extensions/limen.ts`. A Herdr coordinator needs that stub for communication and wake, and for the group hook when the group module is on (see [Modules](#modules)), so in an existing project, run `limen init` again before you start one. Steering no longer loads in a coordinator: it acts only in a job.
-- **Old hook copies:** It deletes old `limen-*.ts` hook copies, so that they cannot load next to the stub.
-- **Leftover files:** `limen status` lists the files that cut features left in the project, among them the project's own copies of the speech register and the role prompts, which nothing reads, and an `AGENTS.md` that is still the same as the package's coordinator manual. `limen init --drop-leftovers` deletes the files in that list. It keeps a changed `AGENTS.md`, which is the project's own context.
+- **No hook file:** It writes no file that loads Limen's hooks. The coordinator's start tool passes every coordinator hook by its absolute path from the root-owned release, with `--no-extensions` (see [Start a coordinator in a Herdr pane](#start-a-coordinator-in-a-herdr-pane)); each hook that a session does not need, such as the group hook while the group module is off (see [Modules](#modules)), registers nothing. Steering does not load in a coordinator: it acts only in a job.
+- **Old hook copies:** It deletes old `limen-*.ts` hook copies, so that they cannot load.
+- **Leftover files:** `limen status` lists the files that cut features left in the project, among them the project's own copies of the speech register and the role prompts, which nothing reads, the `.pi/extensions/limen.ts` that an older `limen init` wrote, which the start tool never loads, and an `AGENTS.md` that is still the same as the package's coordinator manual. `limen init --drop-leftovers` deletes the files in that list. It keeps a changed `AGENTS.md`, which is the project's own context.
 
 ### Modules
 
@@ -194,7 +194,6 @@ The installed `limen` package supplies the coordinator manual, the role prompts,
 spec/vision.md                        durable product intent
 spec/build.md                         TRACK / NOW / NEXT / PROVEN; NOW and PROVEN generated from the lanes
 spec/features/                        planned, active, done, and dropped work
-.pi/extensions/limen.ts               Pi stub: load hooks from the package
 .limen/jobs/<id>/                     runtime evidence
 ```
 

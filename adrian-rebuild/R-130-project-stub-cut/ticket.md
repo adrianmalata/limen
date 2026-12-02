@@ -2,7 +2,8 @@
 Limena, więc stub projektu `templates/limen-extension.ts` i jego kopie znikają: `limen init` go nie kopiuje, kopie
 w projektach są pozostałościami (`limen status`, `limen init --drop-leftovers`), a wyjątek środowiska `LIMEN_PACKAGE`
 się kończy. Napisany 1.12 w dzień (`limen-rebuild-60`) z inwentarza `evidence/inventories/R-050.md` §5; odczytania
-sesji w `## Decisions`. Stan: `ready` (D-179), za R-050. -->
+sesji w `## Decisions`. 2.12 (`limen-rebuild-64`) miejsca faktów sprawdzone przy `240f4d9` (Decyzje 3–5). Stan:
+`done` (recenzja PASS w rundzie 1). -->
 # R-130 Coordinator hooks come only from the Limen install; the project stub is cut
 
 ## Problem
@@ -56,7 +57,9 @@ Facts at `b2fdac1` (from `evidence/inventories/R-050.md` §5, checked by the mai
 5. Tests: `test/cli/init.test.ts` (init writes no stub; an existing copy is listed as a leftover and dropped by
    `--drop-leftovers`), `test/project/leftovers.test.ts` (the entry), `test/cli/status.test.ts` (the OMP leftover's
    content written inline), `test/config.test.ts` (the removed entry), the context-message, communication and steering
-   tests on the knob or the running package, `test/bin/limen-group-fixture.test.ts` (the lead's argv).
+   tests on the knob or the running package, `test/bin/limen-group-fixture.test.ts` (the lead's argv); the comment of
+   `test/hook/wake.test.ts` that names the stub's template (its `fakeCoordinator`) says how the start tool orders the
+   hooks instead.
 
 ## Out of scope
 
@@ -105,3 +108,25 @@ taste):
    `--no-extensions` no copy loads, edited or not (the inventory's open point 18).
 2. The group fixture keeps proving a lead by hand on a laptop, so it passes the hooks itself; the start tool needs the
    root-owned install, which a fixture does not have.
+
+Added 2026-12-02 by day (`limen-rebuild-64`), when the ticket became `active` (protocol step 2); settled by the session
+under D-183 and D-186 (technical, no taste):
+3. The facts' places at `240f4d9`: 11 of the cited files changed since `b2fdac1` (R-127, R-128, R-049, R-050, R-055,
+   R-060, R-125), moving places without changing what the facts say: `LIMEN_PACKAGE`'s entry is `src/config.ts:153`
+   (`until: "R-130"`), the spawn refusal's text `src/job/spawning.ts:813`, the job environment's list `docs/jobs.md:238`
+   ("the two settings that a job's own commands still read from the environment, `LIMEN_PACKAGE` and
+   `LIMEN_WORKER_MODEL`"), init's copy `src/project/setup.ts:77`, the OMP leftover `src/project/leftovers.ts:66-67`,
+   `packageRoot()` `src/project/inherit.ts:6-8` with its users `src/runtime/context-message.ts:220`, `:229`,
+   `src/project/leftovers.ts:94` and `src/project/summary.ts:206`, the hook set's header `src/runtime/hook-set.ts:1-7`,
+   and the docs `docs/setup.md:60-61`, `:197`, `docs/seat/agent-setup.md:153` and `docs/groups.md:29`. AC-10's
+   `git grep` finds 6 lines at `HEAD`, each one the ticket removes or rewrites, `test/hook/wake.test.ts:611` among them
+   (a comment, now in Change 5).
+4. `test/seat/coordinator.test.ts:114` sets `LIMEN_PACKAGE` among the hostile names the start tool must not pass on
+   (R-050); it stays, since a removed name in a pane's environment is exactly what that test drops.
+5. The group fixture's lead keeps its test exports, which the start tool does not pass (T-03; R-130's note in
+   `## Tickets`, moved from R-050 by R-050 `ticket.md` → Decision 12); `docs/setup.md:61`'s "so that they cannot load
+   next to the stub" loses its stub, since `removeHookCopies` stays.
+6. Added after the implementer's `DONE` (its Open point 1): two more texts name the stub and follow Change 4:
+   `CONTRIBUTING.md:24` ("Installed project stubs and job launches name these paths": the start tool and job launches
+   name them) and the comment `test/hook/steering.test.ts:9-10` ("would otherwise stop the project stub before the
+   hooks after it load": the start tool's hook list).

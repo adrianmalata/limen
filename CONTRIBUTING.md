@@ -21,7 +21,7 @@ Where code lives:
 - `src/runtime/` — starting and supervising an engine: launch profiles, stream parsing, the detached runner, stall detection, reaping, recovery, the prune of finished worktrees, and `launcher.ts`, the one module that starts Limen's own CLI and names the systemd user scopes jobs run in
 - `src/project/` — the project around jobs: Git and worktrees, the leftover files of cut features, the seat registry
 - `src/integrations/` — systems outside files and Git: Herdr, the GitHub doorbell, and the coordinator sessions that Limen wakes and registers
-- `hook/` — only the extensions Pi loads by path (`wake`, `communication`, `steering`, `finish`, `group-peer`). Installed project stubs and job launches name these paths; do not move them
+- `hook/` — only the extensions Pi loads by path (`wake`, `communication`, `steering`, `finish`, `group-peer`). The coordinator's start tool and job launches name these paths; do not move them
 
 - Capability — start, wait, stop, observe — belongs in `src/`
 - Operating advice belongs in `templates/`

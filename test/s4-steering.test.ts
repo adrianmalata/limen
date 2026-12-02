@@ -5,9 +5,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 import {
 	engineEvents,
 	engineViews,
@@ -53,10 +54,11 @@ before(async () => {
 		".agents/limen/communication.md": `# Communication\n\n${REGISTER}\n`,
 		"spec/vision.md": `# Vision\n\n${VISION}\n`,
 		"spec/build.md": `# Build\n\n## NOW\n\n- ${BOARD}\n`,
-		// Copies an old `limen init` planted next to the stub; vanilla Pi loads every .ts in these folders.
+		// A copy an old `limen init` planted; a Pi started without --no-extensions loads every .ts in this folder.
 		".pi/extensions/limen-communication.ts": `export { default } from ${JSON.stringify(join(PACKAGE, "hook/communication.ts"))};\n`,
 	};
 	for (const [path, text] of Object.entries(files)) {
+		mkdirSync(dirname(join(p.root, path)), { recursive: true });
 		writeFileSync(join(p.root, path), text);
 	}
 	git(p.root, "add", "-A");
@@ -83,17 +85,18 @@ const extensions = (id: string) =>
 test("a second init removes old hook copies, so a coordinator's model gets each guidance source once, the package's register and not the project's", async () => {
 	const init = limen(p, ["init"]);
 	assert.equal(init.status, 0, init.stderr);
-	// A coordinator Pi in the project loads every .ts in .pi/extensions; the stub then loads the package hooks.
+	// The coordinator gets every coordinator hook of the running package by its own path, as its start tool passes them
+	// (R-130), and whatever .ts the project's .pi/extensions still holds, as a Pi started by hand would load it.
 	coord = join(p.parent, "coord");
 	mkdirSync(coord);
 	writeFileSync(join(coord, "task.md"), "say hi\n");
-	const loaded = readdirSync(join(p.root, ".pi/extensions")).flatMap((name) => [
-		"--extension",
-		join(p.root, ".pi/extensions", name),
-	]);
+	const loaded = [
+		...coordinatorHooks(),
+		...readdirSync(join(p.root, ".pi/extensions")).map((name) => join(p.root, ".pi/extensions", name)),
+	].flatMap((path) => ["--extension", path]);
 	const child = spawn(p.pi, ["--session-dir", join(coord, "session"), ...loaded, `@${join(coord, "task.md")}`], {
 		cwd: p.root,
-		env: { ...p.env, LIMEN_PACKAGE: PACKAGE },
+		env: p.env,
 		stdio: "ignore",
 	});
 	const { promise, resolve } = Promise.withResolvers<number | null>();
@@ -104,7 +107,7 @@ test("a second init removes old hook copies, so a coordinator's model gets each 
 		[1, 0, 1, 1, 1, 1],
 		"styleguide, project register, package register, vision, board, capability frame",
 	);
-	assert.deepEqual(readdirSync(join(p.root, ".pi/extensions")), ["limen.ts"]);
+	assert.deepEqual(readdirSync(join(p.root, ".pi/extensions")), []);
 });
 
 /** The board digest of the board the first test commits: its NOW under one heading, in its tag pair (A-037). */

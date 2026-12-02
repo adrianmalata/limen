@@ -1,6 +1,7 @@
 // The setup of a project (`limen init`), of a workspace outside Git (`limen workspace init`), and the drop of the files
 // Limen no longer reads (`limen init --drop-leftovers`). The system requirements come first (T-12 (2)), so a missing
-// tool refuses before anything is written. Each file it writes, keeps or removes is a line in `out`.
+// tool refuses before anything is written. Each file it writes, keeps or removes is a line in `out`. It writes no file
+// that loads Limen's hooks: the coordinator's start tool passes them from its own install (R-130).
 import { access, appendFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,7 +75,6 @@ async function initialize(root: string, repository: boolean, out: CommandText): 
 		...(["planned", "active", "done", "dropped"] as const).map(
 			(lane) => [`${ROOT}/templates/spec/features/${lane}/.gitkeep`, `${root}/spec/features/${lane}/.gitkeep`] as const,
 		),
-		[`${ROOT}/templates/limen-extension.ts`, `${root}/.pi/extensions/limen.ts`],
 	] as const;
 	for (const [source, target] of copies) {
 		await mkdir(dirname(target), { recursive: true });

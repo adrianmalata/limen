@@ -57,6 +57,10 @@ export const LEFTOVERS: readonly Leftover[] = [
 	{ path: ".agents/limen/linear.md", feature: "the Linear mirror (R-003)" },
 	// The stub `limen init` copied for OMP coordinators; the folders around it may hold the project's own files.
 	{ path: ".omp/extensions/limen.ts", feature: "the OMP engine (R-004)" },
+	// The stub `limen init` copied for Pi coordinators, which loaded the hooks from a package that a variable or PATH
+	// chose (A-025). The start tool passes every hook under --no-extensions, so no copy loads, edited or not (R-130
+	// Decision 1); the folders around it may hold the project's own files.
+	{ path: ".pi/extensions/limen.ts", feature: "the project stub (R-130)" },
 	// The planning source `limen planning` stored; every project now commits its planning files, and nothing reads it.
 	{ path: ".limen/planning-source", feature: "private planning (R-006)" },
 	// The page `picture build` wrote beside the dataset by default; the dataset itself stays.

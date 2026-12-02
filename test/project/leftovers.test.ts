@@ -231,6 +231,27 @@ test("listLeftovers names .limen/github/claims and .limen/github/poll.lock as le
 	]);
 });
 
+// R-130 Decision 1: the start tool loads the coordinator's hooks under --no-extensions, so nothing loads a project's
+// copy of the stub, edited or not.
+test("listLeftovers names an edited .pi/extensions/limen.ts as a leftover of the cut project stub", () => {
+	const root = project();
+	write(root, ".pi/extensions/limen.ts", "// The project's edit of the loader an older limen init wrote.\n");
+	assert.deepEqual(listLeftovers(root), [{ path: ".pi/extensions/limen.ts", feature: "the project stub (R-130)" }]);
+});
+
+test("dropLeftovers removes .pi/extensions/limen.ts and keeps the project's other files under .pi/", () => {
+	const root = project();
+	const kept = [".pi/extensions/own.ts", ".pi/settings.json"];
+	for (const path of [".pi/extensions/limen.ts", ...kept]) {
+		write(root, path, "{}\n");
+	}
+	dropLeftovers(root);
+	assert.deepEqual(
+		[".pi/extensions/limen.ts", ...kept].map((path) => existsSync(join(root, path))),
+		[false, true, true],
+	);
+});
+
 test("dropLeftovers removes the claim mirror's folder and poll lock and keeps the binding and the no-job answers", () => {
 	const root = project();
 	const kept = [".limen/github/binding.json", ".limen/github/outcomes/104.json"];

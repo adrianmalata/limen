@@ -1,7 +1,7 @@
-// `limen init` checks the system requirements first, a systemd user scope among them, writes the Pi extension stub and
-// prints no drift, and `limen init --drop-leftovers` removes the leftover files of cut features.
+// `limen init` checks the system requirements first, a systemd user scope among them, writes no hook file and prints
+// no drift, and `limen init --drop-leftovers` removes the leftover files of cut features.
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -139,17 +139,41 @@ test("MISSING_TOOL: limen init inside a Herdr pane refuses with exit code 4 and 
 	);
 });
 
-test("limen init: in a new repository it writes the Pi extension stub and no .omp/ folder", async (t) => {
+// R-130: the coordinator's start tool passes every hook by its absolute path under --no-extensions, so a project holds
+// no file that loads them.
+test("limen init: in a new repository it writes no .pi/extensions/limen.ts and no .omp/ folder, and no line names the file", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
 	await repository(fresh);
 	const run = limen(p, ["init"], { cwd: fresh });
 	assert.equal(run.status, 0, run.stderr);
-	const stub = readFileSync(join(fresh, ".pi/extensions/limen.ts"));
 	assert.deepEqual(
-		[stub.equals(readFileSync(template("limen-extension.ts"))), existsSync(join(fresh, ".omp"))],
-		[true, false],
+		[
+			existsSync(join(fresh, ".pi/extensions/limen.ts")),
+			existsSync(join(fresh, ".omp")),
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.includes(".pi/extensions")),
+		],
+		[false, false, []],
+	);
+});
+
+// R-130 Decision 1: no copy loads under --no-extensions, edited or not, so the drop takes the file whatever it holds
+// and leaves the project's own files beside it.
+test("limen init --drop-leftovers drops an edited .pi/extensions/limen.ts as the cut project stub and keeps the project's other extension", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const folder = join(p.root, ".pi/extensions");
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "limen.ts"), "// The project's edit of the loader an older limen init wrote.\n");
+	writeFileSync(join(folder, "own.ts"), "export default () => {};\n");
+	const run = limen(p, ["init", "--drop-leftovers"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[existsSync(join(folder, "limen.ts")), existsSync(join(folder, "own.ts")), outputText(run)],
+		[false, true, "dropped .pi/extensions/limen.ts (the project stub (R-130))\n"],
 	);
 });
 

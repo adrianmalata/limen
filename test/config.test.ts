@@ -111,7 +111,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * it, replaced LIMEN_JOB_AGENT_DIR (R-127). LIMEN_ROOT_UID, the uid the tests accept as root's, replaced R-048's knob
  * of the job agent folder's owner, and LIMEN_ROOT_TOP is the folder where the tests' root-owned check stops (R-128).
  * LIMEN_COPY_ROOT is the folder of the owner channel's copies in the tests (R-055, Decision 13). LIMEN_PROC_ROOT is
- * the process tree the seat sweep reads for engines in the tests (R-060).
+ * the process tree the seat sweep reads for engines in the tests (R-060). LIMEN_PACKAGE ended with the project stub,
+ * and LIMEN_PACKAGE_ROOT is the package whose texts the tests read in place of the running one (R-130).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -155,9 +156,10 @@ const INVENTORY = {
 		"LIMEN_GITHUB_STATE_DIR",
 		"LIMEN_GITHUB_LIMEN_BIN",
 		"LIMEN_COPY_ROOT",
+		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
 	],
-	exception: ["LIMEN_WORKER_MODEL", "LIMEN_COORDINATOR", "LIMEN_PACKAGE"],
+	exception: ["LIMEN_WORKER_MODEL", "LIMEN_COORDINATOR"],
 	removed: [
 		"LIMEN_PREPARE_MS",
 		"LIMEN_TOOL_STALL_MS",
@@ -177,6 +179,7 @@ const INVENTORY = {
 		"LIMEN_JOB_LABEL",
 		"LIMEN_ROLE",
 		"LIMEN_JOB_AGENT_DIR",
+		"LIMEN_PACKAGE",
 	],
 } as const;
 
@@ -191,7 +194,8 @@ test("the registry holds every name of R-015's inventory with the kind it gives,
 	assert.deepEqual(kinds, Object.fromEntries(listed));
 });
 
-// R-087 (a): only the two exceptions whose readers run inside a job cross into one; never LIMEN_COORDINATOR (A-061).
+// R-087 (a): only the exception whose reader runs inside a job crosses into one; never LIMEN_COORDINATOR (A-061).
+// R-130: LIMEN_PACKAGE ended with the project stub, whose hooks the start tool now loads from its own install.
 test("each exception names the ticket that ends it and whether it crosses into a job, and each removed name the place that replaces it", () => {
 	const ends = Object.fromEntries(
 		Object.entries(ENVIRONMENT).flatMap(([name, entry]) =>
@@ -201,7 +205,6 @@ test("each exception names the ticket that ends it and whether it crosses into a
 	assert.deepEqual(ends, {
 		LIMEN_WORKER_MODEL: "R-062, crosses",
 		LIMEN_COORDINATOR: "R-131",
-		LIMEN_PACKAGE: "R-130, crosses",
 	});
 	const places = new Map<string, RegExp>([
 		["LIMEN_PREPARE_MS", /^prepare in \.agents\/limen\/limits\.json$/],
@@ -222,6 +225,7 @@ test("each exception names the ticket that ends it and whether it crosses into a
 		["LIMEN_JOB_LABEL", /^nothing \(Limen never read it\)$/],
 		["LIMEN_ROLE", /^nothing \(Limen never read it\)$/],
 		["LIMEN_JOB_AGENT_DIR", /^LIMEN_ENGINE_DIR, whose pi-agent folder is the job agent folder$/],
+		["LIMEN_PACKAGE", /^nothing \(hooks load from the Limen install the coordinator's start tool belongs to\)$/],
 	]);
 	for (const [name, entry] of Object.entries(ENVIRONMENT)) {
 		if (entry.kind === "removed") {
@@ -301,15 +305,15 @@ test("setTestKnob turns test mode on for its process, so the knob it sets is rea
 });
 
 test("each reader returns the value of a name of its kind and refuses a name of another kind or an unknown name", (t) => {
-	withEnvironment(t, { LIMEN_JOB_ID: "job", LIMEN_HOME: "/home", LIMEN_PACKAGE: "/package", LIMEN_NOT_A_NAME: "1" });
+	withEnvironment(t, { LIMEN_JOB_ID: "job", LIMEN_HOME: "/home", LIMEN_WORKER_MODEL: "p/m", LIMEN_NOT_A_NAME: "1" });
 	assert.deepEqual(
-		[transport("LIMEN_JOB_ID"), testKnob("LIMEN_HOME"), exception("LIMEN_PACKAGE")],
-		["job", "/home", "/package"],
+		[transport("LIMEN_JOB_ID"), testKnob("LIMEN_HOME"), exception("LIMEN_WORKER_MODEL")],
+		["job", "/home", "p/m"],
 	);
 	// @ts-expect-error LIMEN_HOME is a test knob
 	assert.throws(() => transport("LIMEN_HOME"), { constructor: Error, message: /^LIMEN_HOME is not a transport name/ });
-	// @ts-expect-error LIMEN_PACKAGE is an exception
-	assert.throws(() => testKnob("LIMEN_PACKAGE"), { message: /^LIMEN_PACKAGE is not a test knob/ });
+	// @ts-expect-error LIMEN_WORKER_MODEL is an exception
+	assert.throws(() => testKnob("LIMEN_WORKER_MODEL"), { message: /^LIMEN_WORKER_MODEL is not a test knob/ });
 	// @ts-expect-error LIMEN_JOB_ID is a transport name
 	assert.throws(() => exception("LIMEN_JOB_ID"), { message: /^LIMEN_JOB_ID is not an exception/ });
 	// @ts-expect-error LIMEN_NOT_A_NAME is not registered
@@ -342,8 +346,8 @@ test("ignoredSettings lists a removed name, an unknown LIMEN_ name and an except
 /**
  * A spawner's environment, a coordinator's shell (R-087 (e)): the names the list passes (the account, the locale, the
  * user bus, the Herdr pane), a token-shaped dummy, an agent socket, a git configuration, a temporary folder and a Pi
- * session and agent folder of its own, the exceptions, two knobs and the tests' names, and a transport and a removed
- * name of its own. Every value is a dummy.
+ * session and agent folder of its own, the exceptions, two knobs and the tests' names, a transport name and two removed
+ * names of its own, `LIMEN_PACKAGE` among them (R-130). Every value is a dummy.
  */
 const SPAWNER: Readonly<Record<string, string>> = {
 	HOME: "/home/agents",
@@ -379,7 +383,7 @@ const SPAWNER: Readonly<Record<string, string>> = {
 /** The spawner's names that the list passes in and out of test mode. */
 const ALWAYS = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_TIME", "TZ"] as const;
 const USER_BUS = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
-const CROSSING = ["LIMEN_PACKAGE", "LIMEN_WORKER_MODEL"] as const;
+const CROSSING = ["LIMEN_WORKER_MODEL"] as const;
 /** The spawner's names that the list passes only in test mode: two knobs, and the tests' Node and git names. */
 const TESTS_ONLY = ["LIMEN_END_GATE", "LIMEN_GITHUB_KEY_FILE", "NODE_OPTIONS", "GIT_CONFIG_GLOBAL"] as const;
 /** What a spawn passes to its job's wrapper. */
@@ -424,6 +428,7 @@ test("A-004: outside test mode a job's wrapper gets only the list's names of its
 			"LIMEN_COORDINATOR",
 			"LIMEN_END_GATE",
 			"LIMEN_GITHUB_KEY_FILE",
+			"LIMEN_PACKAGE",
 			"LIMEN_PREPARE",
 			"LIMEN_TIMEOUT_MS",
 			"NODE_OPTIONS",
@@ -445,6 +450,7 @@ test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the mark
 		dropped: [
 			"DEMO_API_TOKEN",
 			"LIMEN_COORDINATOR",
+			"LIMEN_PACKAGE",
 			"LIMEN_PREPARE",
 			"LIMEN_TIMEOUT_MS",
 			"PI_SESSION_ID",

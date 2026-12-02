@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTestKnob } from "../src/config.ts";
 import { initProject } from "../src/project/setup.ts";
+import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
 
 const root = process.argv[2] && resolve(process.argv[2]);
 if (!root || process.argv.length !== 3) {
@@ -72,6 +73,11 @@ for (const [name, content] of Object.entries(files)) {
 }
 git("add", ".");
 git("commit", "-m", "Prepare the group proof ticket");
+// The lead passes every coordinator hook of this package by its own path, as the start tool does, since a fixture on a
+// laptop has no root-owned install for the start tool (R-130 Decision 2); no variable chooses the package.
+const leadHooks = coordinatorHooks()
+	.map((hook) => `--extension ${JSON.stringify(hook)}`)
+	.join(" ");
 console.log(
-	`Fixture: ${root}\nPacket commit: ${git("rev-parse", "HEAD")}\nNo agents launched. No remote configured.\n\nOpen an INTERACTIVE lead (Herdr coordinator pane, LIMEN_COORDINATOR=1 — not a limen spawn job) in this fixture with:\n  export LIMEN_COORDINATOR=1\n  export LIMEN_PACKAGE=${JSON.stringify(candidate)}\n  export PATH=${JSON.stringify(`${candidate}/bin`)}:$PATH\n  export LIMEN_TEST_MODE=1\n  export LIMEN_HOME=${JSON.stringify(root)}\n  cd ${JSON.stringify(root)}\n  pi --no-extensions --extension ${JSON.stringify(`${candidate}/templates/limen-extension.ts`)} --provider openai-codex --model gpt-6.1-sol --thinking xhigh\n\nIn that lead's bash tool (not a separate shell):\n  limen group start ${feature} --detached --timeout 30m \\\n    --team pi:openai-codex/gpt-6.1-sol:high \\\n    --team pi:pi-claude/claude-opus-5-5:high \\\n    --team pi:pi-claude/claude-opus-5-5:high \\\n    --rounds draft,critique,final\n\nRetain the group ID. Then wait: the lead hears the result once, after the final round. Check the round folders, the final branch with npm test, and limen group status ID; then limen group close ID. File evidence against docs/groups.md; transport acceptance is not proof.`,
+	`Fixture: ${root}\nPacket commit: ${git("rev-parse", "HEAD")}\nNo agents launched. No remote configured.\n\nOpen an INTERACTIVE lead (Herdr coordinator pane, LIMEN_COORDINATOR=1 — not a limen spawn job) in this fixture with:\n  export LIMEN_COORDINATOR=1\n  export PATH=${JSON.stringify(`${candidate}/bin`)}:$PATH\n  export LIMEN_TEST_MODE=1\n  export LIMEN_HOME=${JSON.stringify(root)}\n  cd ${JSON.stringify(root)}\n  pi --no-extensions ${leadHooks} --provider openai-codex --model gpt-6.1-sol --thinking xhigh\n\nIn that lead's bash tool (not a separate shell):\n  limen group start ${feature} --detached --timeout 30m \\\n    --team pi:openai-codex/gpt-6.1-sol:high \\\n    --team pi:pi-claude/claude-opus-5-5:high \\\n    --team pi:pi-claude/claude-opus-5-5:high \\\n    --rounds draft,critique,final\n\nRetain the group ID. Then wait: the lead hears the result once, after the final round. Check the round folders, the final branch with npm test, and limen group status ID; then limen group close ID. File evidence against docs/groups.md; transport acceptance is not proof.`,
 );

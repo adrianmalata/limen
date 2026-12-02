@@ -607,8 +607,9 @@ async function waitFor(dir: string, what: string, check: () => boolean): Promise
 
 /**
  * Starts a coordinator session in the folder `dir` of the plant `p`: the fake engine (`p.pi`) with the real hook,
- * then the test extension of source `extension`, as the project stub loads the hook before others
- * (templates/limen-extension.ts), on a task that waits at its `block`, so the session stays idle but for wakes.
+ * then the test extension of source `extension`, as the start tool passes the wake hook before every other hook
+ * (`coordinatorHooks`, src/runtime/coordinator-session.ts), on a task that waits at its `block`, so the session stays
+ * idle but for wakes.
  */
 function fakeCoordinator(p: Plant, dir: string, extension: string): void {
 	writeFileSync(join(dir, "test.mjs"), extension);

@@ -31,7 +31,6 @@ import {
 import { snapshot } from "../snapshot.ts";
 
 const MANUAL_TEMPLATE = fileURLToPath(new URL("../../templates/manual.md", import.meta.url));
-const STUB_TEMPLATE = fileURLToPath(new URL("../../templates/limen-extension.ts", import.meta.url));
 const ALERTS_TOOL = fileURLToPath(new URL("../../seat/alerts.ts", import.meta.url));
 const HEADER = "Leftover files (1); check them, then run limen init --drop-leftovers:";
 
@@ -94,15 +93,29 @@ test("limen status lists a spec/linear.md left by the cut Linear mirror as a lef
 test("limen status lists a .omp/extensions/limen.ts left by the cut OMP engine as a leftover file", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	// The extension stub that `limen init` copied for OMP coordinators before the cut.
+	// A loader of the package hooks, as `limen init` copied it for OMP coordinators before the cut.
 	mkdirSync(join(p.root, ".omp/extensions"), { recursive: true });
-	copyFileSync(STUB_TEMPLATE, join(p.root, ".omp/extensions/limen.ts"));
+	writeFileSync(join(p.root, ".omp/extensions/limen.ts"), "export default async function limen() {}\n");
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	const lines = run.stdout.split("\n");
 	assert.ok(lines.includes(HEADER), run.stdout);
 	const at = lines.indexOf(HEADER);
 	assert.deepEqual(lines.slice(at, at + 2), [HEADER, "  .omp/extensions/limen.ts (the OMP engine (R-004))"]);
+});
+
+// R-130: the start tool passes every coordinator hook by its absolute path, so a project's loader is read by nothing.
+test("limen status lists a .pi/extensions/limen.ts left by the cut project stub as a leftover file", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	mkdirSync(join(p.root, ".pi/extensions"), { recursive: true });
+	writeFileSync(join(p.root, ".pi/extensions/limen.ts"), "export default async function limen() {}\n");
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = run.stdout.split("\n");
+	assert.ok(lines.includes(HEADER), run.stdout);
+	const at = lines.indexOf(HEADER);
+	assert.deepEqual(lines.slice(at, at + 2), [HEADER, "  .pi/extensions/limen.ts (the project stub (R-130))"]);
 });
 
 test("limen status lists a .limen/planning-source left by the cut private planning as a leftover file", async (t) => {

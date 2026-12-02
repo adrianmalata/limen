@@ -6,8 +6,9 @@ import test from "node:test";
 import limenSteering from "../../hook/steering.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 
-// R-044 Decision 19 F3: steering is in no coordinator's set whatever the switches say, so its factory asks git nothing,
-// whose unexpected error would otherwise stop the project stub before the hooks after it load.
+// R-044 Decision 19 F3: steering is in no coordinator's set whatever the switches say, so the start tool's hook list
+// (`coordinatorHooks`) leaves it out, and in a coordinator that loads it all the same its factory asks git nothing,
+// whose unexpected error could otherwise keep the hooks after it from loading.
 test("in a coordinator's session the steering factory registers no handler and starts no process", async (t) => {
 	await inTemporaryProject(t, "limen-steering-");
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "" });

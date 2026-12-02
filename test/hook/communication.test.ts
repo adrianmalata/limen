@@ -915,7 +915,7 @@ test("A-041: with the picture module on, a picture specs file that holds only it
 	await writeFile(join(pkg, "templates/modules/picture/specs.md"), "<!-- source: G1.4 -->\n");
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/limits.json"), '{ "modules": { "picture": true } }\n');
-	environment(t, { ...coordinatorSession(home), LIMEN_PACKAGE: pkg });
+	environment(t, { ...coordinatorSession(home), LIMEN_PACKAGE_ROOT: pkg });
 	const edit = toolResult("edit", { path: "spec/notes.md" });
 	const text = resultText(loadHook().fire("tool_result", edit, { cwd: project }));
 	const end = `): check this edit against these rules.\n${await specsSection()}`;
