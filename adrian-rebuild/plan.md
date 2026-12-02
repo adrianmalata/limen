@@ -9651,3 +9651,47 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-65", 
   (which would end `limen-rebuild-66`) unless Adrian says this session may be closed. Its other acts are those of the
   handover list of `limen-rebuild-65` above (items 2–8), with R-058, R-133, R-134, R-135, then R-122 and R-137 as the
   queue.
+- The learning-loop idea is finished: Adrian's ideas session ended after four rounds of remarks with no more
+  questions; its answers stay with that session (Adrian's further choices on it, the same evening, are not recorded
+  here, since this session no longer changes the plan for them).
+
+Handover of 2026-12-02 (D-047, D-167, at 46 % of context, with the tree clean and pushed at this commit, no subagent
+and no night running; Adrian: "tak, przekaż pracę"): `limen-rebuild-66` starts `limen-rebuild-67` with `node
+adrian-rebuild/tools/handover.mjs start 67` and ends its turn. Adrian is at the terminal and allows this session to be
+closed, so the skip of `close-previous` above no longer holds. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-186: a question reaches Adrian only when its answer turns on what only he knows or values and no source settles
+   it, with the line `Zależy od Ciebie:` (D-187); every other point the session settles after weighing pros and cons,
+   records as "settled by the session under D-183", and lists in one line each in its next message.
+2. Stage 5 by protocol step 1, the lowest `ready` IDs whose dependencies are `done`: R-058, R-133, R-134, R-135; then
+   R-122 (after R-134) and R-137 (after R-133). R-058's step-2 facts, gathered read-only at `309642b` (R-053 touched
+   none of these files): its cited files moved places since `f96689d` without changing what the facts say:
+   `src/integrations/github-claims.ts` → `readableClaim` `:589-595`, `promptCoordinator` `:603-632` (still `herdr agent
+   prompt` into the registered pane, R-131 Decision 1), `doorbellPrompt` `:634-651` (title, body, discussion and
+   command still in the text); `src/integrations/github-poller.ts` → the claim's bounds `:712-719` (500, 6,000, 12,000,
+   4,000), `discussionOf` from `:732`, each entry cut at 1,200 (`:762`), `authorized` `:551`, `reply` `:329`,
+   `answerReply` `:361` (used at `:380` and `:471`), the terminal comment's result or log tail cut at 1,600
+   (`:493-496`), the start comment in `reconcileJob` (`:700-712`; check where it embeds the branch);
+   `test/structure.test.ts` → `MIXED_COMMAND_FILES` `:1355-1358` (`["src/commands/github.ts", "R-058"]` at `:1357`),
+   `READ_WAITS` from `:1366`. No secret scanner in `src`, `seat`, `hook` or `bin`; B2c names the egress list in the
+   head comment of `seat/egress.ts`.
+   `src/integrations/secret-scan.ts`, `test/integrations/secret-scan.test.ts` and `src/commands/github-read.ts` are free
+   basenames. The two notes on R-058 in `## Tickets` are already its Changes 6 and 7. Write them into R-058's
+   `ticket.md` → `## Decisions` at step 2, after checking the lines again at `HEAD`.
+3. Protocol step 2 lessons of this session: check every new TypeScript basename (D-189: R-052's two test files and its
+   command file would have repeated `handoff`); a new folder beside a numbered one must join its numbering (R-053
+   Decision 4); a test that runs a coordinator-only command registers the test's process as the coordinator (R-053
+   Decision 6); a job can write `.limen/`, so a folder Limen writes there is taken only as a folder and a file only as
+   a regular file, never through a link (R-052 Decision 8).
+4. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192): never pipe `check.mjs` into `tail` in
+   that chain, since the pipe's exit code is `tail`'s (this session's `2f8ee59` carried a T-17 filler word that
+   `e78ddce` fixed).
+5. The gate took 439–461 s today: always a background task (D-176); `fails-before` after the gate, never beside it.
+6. The night by D-173 only on Adrian's word (D-024); at 18:00 he announced none.
+7. For gate 5.5: R-049 `outcome.md` → Open points 3, 5, 6; R-054 → 5; R-136 → 1; R-060 → 3, 8, 9; R-125 → 2, 5; R-130
+   → 2 and 3; R-131 → 2–4; R-132 → 2, 3, 4, 6, 7 and `## Unmeasured`; R-051 → 2, 4, 6; R-052 → 1, 2, 5, 6 and
+   `## Unmeasured` (seat step 5.13); R-053 → 1, 3, 5 and `## Unmeasured` (seat step 5.14).
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-68`.
