@@ -938,6 +938,38 @@ test("T-32: no file of src/ or hook/ outside src/runtime/pi-api.ts declares a ty
 	);
 });
 
+/** The scope of Pi's packages, which Limen declares in its adapter and never loads (T-32 (1), D-174). */
+const PI_SCOPE = "@earendil-works/";
+
+/** Each import of a package of Pi's scope in `files`, as `<path>: <code>`; a type import, a re-export, a call count. */
+function piPackageImports(files: readonly { path: string; text: string }[]): string[] {
+	return files.flatMap(({ path, text }) =>
+		importsOf(path, text)
+			.filter(({ module }) => module?.startsWith(PI_SCOPE))
+			.map(({ code }) => `${path}: ${code}`),
+	);
+}
+
+test("the Pi package scan finds a type import, a re-export and an import call of Pi's scope, and skips a path that names it", () => {
+	const files = [
+		{ path: "hook/a.ts", text: 'import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";\n' },
+		{ path: "src/b.ts", text: 'export { truncateToWidth } from "@earendil-works/pi-tui";\n' },
+		{ path: "seat/c.ts", text: 'const ai = await import("@earendil-works/pi-ai");\n' },
+		{ path: "src/d.ts", text: 'const cli = "node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js";\n' },
+	];
+	assert.deepEqual(piPackageImports(files), [
+		'hook/a.ts: import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";',
+		'src/b.ts: export { truncateToWidth } from "@earendil-works/pi-tui";',
+		'seat/c.ts: import("@earendil-works/pi-ai")',
+	]);
+});
+
+// T-32 (1), D-174: Limen loads no Pi package; the adapter declares the part of Pi's API it uses, and the status line
+// cuts its lines to the terminal's width itself. docs/seat/ keeps the seat's own extension as it runs there (R-052).
+test("T-32: no file of src/, hook/, seat/ or bin/ imports a package of Pi", async () => {
+	assert.deepEqual(piPackageImports(await knownSources(["src", "hook", "seat", "bin"])), []);
+});
+
 /**
  * The folder of the platform adapter (A-083), the only code that reads the operating system's process and load data,
  * starts or ends a systemd user scope, and reads the cgroup hierarchy (A-029).

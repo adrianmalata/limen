@@ -21,9 +21,9 @@ const login = (expiresAt = NOW + HOUR) =>
 	});
 
 /**
- * An answer of the usage endpoint, synthetic, in the shape of the fields that today's status line reads
- * (docs/seat/statusline.ts): each window's `utilization` in percent and `resets_at` with microseconds and an offset,
- * and a window the poll does not read.
+ * An answer of the usage endpoint, synthetic, in the shape of the fields that the seat's Polish status line read from
+ * it with its own requests before this poll: each window's `utilization` in percent and `resets_at` with microseconds
+ * and an offset, and a window the poll does not read.
  */
 const ANSWER = JSON.stringify({
 	five_hour: { utilization: 37, resets_at: "2026-12-01T15:00:00.457231+00:00" },

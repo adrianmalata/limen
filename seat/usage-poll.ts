@@ -2,11 +2,10 @@
  * The usage poll (D-165, A-047, A-016 (4)): one request to the subscription's usage endpoint with this account's
  * Claude Code login, whose answer it writes to the seat's `usage.json` (src/project/provider-usage.ts). A user timer of
  * the agents' account runs it every 2 minutes, the endpoint's budget of one request per 2 minutes per account, so
- * Limen's readers only read the file and check its age. Besides the timer only the seat's Polish status line calls the
- * endpoint, with a poll of its own until R-125 moves it onto `usage.json`; the timer and that move reach the seat
- * together (D-174), so the seat never runs both polls. A failed request keeps the last reading that succeeded and
- * records why, so a reader knows the reading's age. It never refreshes the login (R-059 Decision 2), and the token goes
- * only into the request's header: no file, line or message holds it.
+ * Limen's readers only read the file and check its age. The timer is Limen's one caller of the endpoint: the
+ * coordinator's Polish status line (hook/statusline.ts) only reads the file (D-174). A failed request keeps the last
+ * reading that succeeded and records why, so a reader knows the reading's age. It never refreshes the login (R-059
+ * Decision 2), and the token goes only into the request's header: no file, line or message holds it.
  *
  *   node /opt/limen/seat/usage-poll.ts run      the user service, every 2 minutes, on the agents' account
  */
@@ -32,7 +31,7 @@ import { counted, printable, reason, SeatFailure, type SeatOutcome } from "./too
 
 const SCRIPT = "/opt/limen/seat/usage-poll.ts";
 const USAGE = `usage: node ${SCRIPT} run`;
-/** The usage endpoint, as Claude Code's own status line calls it (docs/seat/statusline.ts). */
+/** The usage endpoint, as the seat's Polish status line called it with its own requests before this poll (A-047). */
 export const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 /** The beta header that the endpoint needs for an OAuth login. */
 const BETA = "oauth-2025-04-20";

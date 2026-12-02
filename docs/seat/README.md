@@ -4,7 +4,7 @@ Operator checklist and the current setup steps. Limen does not run these. Copy t
 
 The seat owns the project copy (the Git checkout), the worktrees, and the job files in `.limen/jobs/`. The laptop is only a window.
 
-Files next to this file: the Pi extensions `coordinator-handoff.ts` and `statusline.ts`. The alerts' units are written by `seat/alerts.ts`, the owner channel's by `seat/owner-channel.ts`, the sweep's and the usage poll's by `limen seat sweep --install`, and the egress rule and proxy of the agents' account by `seat/egress.ts` (all below); the sweep prunes and retires once a day, so no prune unit is left.
+Files next to this file: the Pi extension `coordinator-handoff.ts`. The alerts' units are written by `seat/alerts.ts`, the owner channel's by `seat/owner-channel.ts`, the sweep's and the usage poll's by `limen seat sweep --install`, and the egress rule and proxy of the agents' account by `seat/egress.ts` (all below); the sweep prunes and retires once a day, so no prune unit is left.
 
 ## Box
 
@@ -95,7 +95,7 @@ Every run also writes the report of foreign work, `~/.limen/foreign-work.json` o
 
 It runs as `limen-sweep.service`, a user service of the agents' account (no root), with `/usr/bin/node /opt/limen/bin/limen seat sweep` and the declared PATH `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin`, every folder of it root's, stopped after 300 s; a job it resumes finds `node`, `herdr`, git and a project's toolchain on that PATH, never in the agents' home, and Pi in root's install ([The engine's install](../setup.md#package-fallbacks)). So each project's toolchain must resolve to a root-owned path within that PATH.
 
-The same install writes the usage poll: `limen-usage.service`, with `/usr/bin/node /opt/limen/seat/usage-poll.ts run`, stopped after 60 s, and `limen-usage.timer`, every 2 minutes. Each run sends one request to the subscription's usage endpoint (`api.anthropic.com`) with the account's own Claude Code login, `~/.claude/.credentials.json`, which it never refreshes, and writes the answer to `~/.limen/usage.json`; a failed request keeps the last good reading there with the reason. A job or a coordinator wake that the subscription limit stopped with no reset time in the provider's text takes its reset from a reading at most 10 minutes old and taken after the stop ([Subscription limit](../jobs.md#subscription-limit)). The timer is the endpoint's one caller in Limen; the Polish status line below keeps its own poll until R-125 moves it onto `usage.json`, and both reach the seat together, so the seat never runs the two. `limen status` warns under `Usage not read` while the timer is not active or the service's last run failed; its journal says why (`journalctl --user -u limen-usage.service`), and an expired or refused login needs a new login to Claude Code on the account.
+The same install writes the usage poll: `limen-usage.service`, with `/usr/bin/node /opt/limen/seat/usage-poll.ts run`, stopped after 60 s, and `limen-usage.timer`, every 2 minutes. Each run sends one request to the subscription's usage endpoint (`api.anthropic.com`) with the account's own Claude Code login, `~/.claude/.credentials.json`, which it never refreshes, and writes the answer to `~/.limen/usage.json`; a failed request keeps the last good reading there with the reason. A job or a coordinator wake that the subscription limit stopped with no reset time in the provider's text takes its reset from a reading at most 10 minutes old and taken after the stop ([Subscription limit](../jobs.md#subscription-limit)). The timer is the endpoint's one caller in Limen; the coordinator's Polish status line only reads `usage.json` ([Pi extensions](#pi-extensions)). `limen status` warns under `Usage not read` while the timer is not active or the service's last run failed; its journal says why (`journalctl --user -u limen-usage.service`), and an expired or refused login needs a new login to Claude Code on the account.
 
 Install, on the agents' account, from its login shell, once lingering is on:
 
@@ -136,16 +136,17 @@ To remove the rule and the proxy, as root: `node /opt/limen/seat/egress.ts unins
 
 ## Pi extensions
 
-`coordinator-handoff.ts` and `statusline.ts` are the Pi extensions that this seat loads from `~/.pi/agent/extensions/` for every session, byte for byte as they run there. Limen does not install them. They change how a coordinator works, so a change of them belongs in a commit here.
+`coordinator-handoff.ts` is the Pi extension that this seat loads from `~/.pi/agent/extensions/` for every session, byte for byte as it runs there. Limen does not install it. It changes how a coordinator works, so a change of it belongs in a commit here.
 
 - `coordinator-handoff.ts`: when a coordinator's context passes 30 % of the window, it asks for a handoff note and, after `.limen/coordinator-handoff.request`, opens a new session in the same pane with that note as its first message.
-- `statusline.ts`: the model, the time, the cost, the context and the 5 h and 7 d limits of Claude in the status line, in Polish.
 
-`herdr-agent-state.ts` lies beside them on the seat, but `herdr integration install pi` writes and updates it, so it is not kept here.
+`herdr-agent-state.ts` lies beside it on the seat, but `herdr integration install pi` writes and updates it, so it is not kept here.
 
-A coordinator that its start tool starts ([Coordinator](#coordinator)) loads none of these three: it runs with `--no-extensions` and root's coordinator agent folder, since the agents' account, and so any job, can write `~/.pi/agent/` (A-094). What Herdr shows for its pane without `herdr-agent-state.ts` is a note of deployment step 5.4.
+A coordinator that its start tool starts ([Coordinator](#coordinator)) loads neither of these two: it runs with `--no-extensions` and root's coordinator agent folder, since the agents' account, and so any job, can write `~/.pi/agent/` (A-094). What Herdr shows for its pane without `herdr-agent-state.ts` is a note of deployment step 5.4.
 
-To use the copies of a checkout, link them: `ln -sf "$PWD"/docs/seat/{coordinator-handoff,statusline}.ts ~/.pi/agent/extensions/`. A copy that differs from the seat shows with `for f in coordinator-handoff statusline; do diff docs/seat/$f.ts ~/.pi/agent/extensions/$f.ts; done`.
+To use the copy of a checkout, link it: `ln -sf "$PWD"/docs/seat/coordinator-handoff.ts ~/.pi/agent/extensions/`. A copy that differs from the seat shows with `diff docs/seat/coordinator-handoff.ts ~/.pi/agent/extensions/coordinator-handoff.ts`.
+
+The Polish status line is no seat extension: it is Limen's coordinator hook `hook/statusline.ts`, which the start tool loads with the other coordinator hooks, so only a coordinator started by it shows the line, and no job does. Its first line holds the model and its thinking level, the session's time (`Czas`), the context's share of the window (`Sesja`), the 5-hour limit with the time it resets in Polish time, and the 7-day limit, such as `Opus 5.5 (xhigh), Czas: 2h 5min 12s, Sesja: 33% ███░░░░░░░, 5h (23:40): 32% ███░░░░░░░, 7d: 12% █░░░░░░░░░`. The two limits come only from `~/.limen/usage.json`, which the usage poll writes ([Sweep](#sweep)): the hook reads no login and sends no request, reads the file every 5 seconds, and shows a limit as `?` when the file is missing or does not read, or its reading is older than 10 minutes, the age a resume after the limit also takes. A second line holds the status texts that the coordinator's hooks set, such as the wake hook's `limen …`, sorted as Pi's own footer sorts them, and only while one is set. Both lines are cut to the terminal's width. The extension `statusline.ts` that the seat loaded before is cut: deployment step 5.5 removes its link, `rm ~/.pi/agent/extensions/statusline.ts`, and the shared cache it kept in `~/.pi/agent/`.
 
 The extension `quota-resume.ts`, which typed a message into the coordinator after a limit, is cut: `limen seat sweep` resumes the jobs itself. A seat that still links it removes the link: `rm ~/.pi/agent/extensions/quota-resume.ts`.
 

@@ -15,10 +15,15 @@ import {
 	isRecorded,
 	type PiContext,
 	piBashInput,
+	piBranchStart,
 	piCommandArgs,
 	piContext,
 	piContextEntries,
+	piContextUsage,
 	piEvent,
+	piExtensionStatuses,
+	piFooterParts,
+	piFooterUi,
 	piModels,
 	piRateLimit,
 	piToolInput,
@@ -386,6 +391,70 @@ test("piModels refuses a catalog that is not a list", () => {
 	assert.equal(
 		refusal(() => piModels("session_start", catalog({}), "anthropic")).field,
 		"context.modelRegistry.getAll()",
+	);
+});
+
+// R-125: the status line names the session's model, read again on each of its footer's reads.
+test("piContext takes a session with no model and refuses a model without its name, in a footer's place", () => {
+	assert.equal(piContext("footer statusline", { model: undefined }, ["model", "thinkingLevel"]).model, undefined);
+	const error = refusal(() => piContext("footer statusline", { model: { id: "claude-opus-5-5" } }, ["model"]));
+	assert.deepEqual(where(error), ["Pi footer statusline", "context.model.name"]);
+});
+
+test("piFooterUi refuses a UI without setFooter", () => {
+	const ui = { notify() {}, setStatus() {} };
+	assert.deepEqual(where(refusal(() => piFooterUi("session_start", { ui }))), [
+		"Pi event session_start",
+		"context.ui.setFooter",
+	]);
+});
+
+test("piFooterParts returns the factory's three values and refuses a theme without fg, naming it", () => {
+	const [tui, theme, footerData] = [
+		{ requestRender() {} },
+		{ fg: () => "" },
+		{ getExtensionStatuses: () => new Map() },
+	];
+	assert.deepEqual(piFooterParts("footer statusline", tui, theme, footerData), { tui, theme, footerData });
+	assert.equal(refusal(() => piFooterParts("footer statusline", tui, {}, footerData)).field, "footer.theme.fg");
+});
+
+test("piExtensionStatuses refuses a status text that is no string, naming its key", () => {
+	// Through JSON, as Pi's runtime hands over a value whatever its declared type says.
+	const footerData = { getExtensionStatuses: () => new Map<string, string>(JSON.parse('[["limen",1]]')) };
+	assert.equal(
+		refusal(() => piExtensionStatuses("footer statusline", footerData)).field,
+		"footerData.getExtensionStatuses().limen",
+	);
+});
+
+test("piContextUsage refuses a percent that is no number", () => {
+	const context = { getContextUsage: () => JSON.parse('{"tokens":null,"contextWindow":1,"percent":"33"}') };
+	assert.equal(refusal(() => piContextUsage("footer statusline", context)).field, "context.getContextUsage().percent");
+});
+
+/** A context whose session manager's branch is `entries`. */
+function branch(entries: unknown): Pick<PiContext, "sessionManager"> {
+	const sessionManager = { getSessionId: () => "s-1", buildContextEntries: () => [], getBranch: () => entries };
+	return { sessionManager };
+}
+
+// R-125: the status line counts the session's time from the first entry of its branch.
+test("piBranchStart gives the time of the branch's first entry, and none for an empty branch", () => {
+	const first = "2026-12-01T09:00:00.000Z";
+	const entries = [{ type: "model_change", timestamp: first }, { type: "message" }];
+	assert.deepEqual(
+		[piBranchStart("footer statusline", branch(entries)), piBranchStart("footer statusline", branch([]))],
+		[Date.parse(first), undefined],
+	);
+});
+
+test("piBranchStart refuses a first entry whose time does not read, and a session manager without getBranch", () => {
+	const late = refusal(() => piBranchStart("footer statusline", branch([{ timestamp: "yesterday" }])));
+	const manager = { sessionManager: { getSessionId: () => "s-1", buildContextEntries: () => [] } };
+	assert.deepEqual(
+		[late.field, refusal(() => piBranchStart("footer statusline", manager)).field],
+		["context.sessionManager.getBranch().0.timestamp", "context.sessionManager.getBranch"],
 	);
 });
 

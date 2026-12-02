@@ -115,11 +115,10 @@ export function sweepUnits(packageRoot: string, proxy: ProxyValues): readonly Un
 
 /**
  * The usage poll's service and timer (D-165, A-047): a oneshot run of the package's `seat/usage-poll.ts run` under
- * root's Node, every 2 minutes from boot, the usage endpoint's budget of one request per 2 minutes per account. Besides
- * the timer only the seat's Polish status line calls the endpoint, with a poll of its own until R-125 moves it onto
- * `usage.json`; the timer and that move reach the seat together (D-174), so the seat never runs both polls. The poll
- * needs no tool from PATH, so its service sets none; it sets `proxy`, the installing shell's proxy names, since its
- * fetch reaches the endpoint only through the egress proxy once the seat's rule is in place (R-056).
+ * root's Node, every 2 minutes from boot, the usage endpoint's budget of one request per 2 minutes per account. The
+ * timer is Limen's one caller of the endpoint: the coordinator's Polish status line only reads `usage.json` (D-174).
+ * The poll needs no tool from PATH, so its service sets none; it sets `proxy`, the installing shell's proxy names,
+ * since its fetch reaches the endpoint only through the egress proxy once the seat's rule is in place (R-056).
  */
 export function usageUnits(packageRoot: string, proxy: ProxyValues): readonly UnitDefinition[] {
 	const root = unitRoot(packageRoot);

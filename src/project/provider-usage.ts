@@ -1,10 +1,10 @@
 // The one module of the seat's usage reading, `~/.limen/usage.json` (T-25 (1), D-165): its path, its format, its
-// writer, its reader, and the reset a resume takes from it (A-016 (4)). One user timer of the agents' account writes it
-// every 2 minutes (seat/usage-poll.ts), the usage endpoint's budget of one request per 2 minutes per account (A-047),
-// and Limen's readers only read the file and check its age. Until R-125 moves it onto this file, the seat's Polish
-// status line keeps a poll of its own; the timer and that move reach the seat together (D-174), so the seat never runs
-// both polls. A reset read here is used only where the provider's text named none and is never written into a record,
-// since a record's reset is that text alone (A-016 (1)).
+// writer, its reader, the age by which a reading holds, and the reset a resume takes from it (A-016 (4)). One user
+// timer of the agents' account writes it every 2 minutes (seat/usage-poll.ts), the usage endpoint's budget of one
+// request per 2 minutes per account (A-047), and Limen's readers only read the file and check its age: the quota
+// resume and the coordinator's Polish status line (hook/statusline.ts), both by `isFresh`, so the two never disagree
+// about whether a reading holds (D-174). A reset read here is used only where the provider's text named none and is
+// never written into a record, since a record's reset is that text alone (A-016 (1)).
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
@@ -14,7 +14,7 @@ import { hasCode } from "../system-error.ts";
 import { seatDir } from "./seat.ts";
 
 export const USAGE_FILE = "usage.json";
-/** How old a reading may be when a resume takes a reset from it: five periods of the timer (R-059 Decision 3). */
+/** How old a reading may be and still hold, for a resume's reset and the status line: five periods of the timer. */
 export const USAGE_FRESH_MS = 10 * 60_000;
 /** The utilization, in percent, at which a window holds the subscription at its limit. */
 const FULL = 100;
@@ -66,19 +66,27 @@ export async function readUsage(path: string = usageFile()): Promise<UsageReadin
 }
 
 /**
+ * Whether `reading` holds at the epoch time `now`: a request succeeded, and its reading was taken at most
+ * `USAGE_FRESH_MS` before `now` and not after it (R-059 Decision 3). The one age rule of the quota resume and the
+ * status line.
+ */
+export function isFresh(reading: UsageReading, now: number): reading is UsageReading & { readonly readAt: string } {
+	const age = reading.readAt === null ? Number.NaN : now - Date.parse(reading.readAt);
+	return age >= 0 && age <= USAGE_FRESH_MS;
+}
+
+/**
  * The reset that `reading` gives at the epoch time `now`, for a job or an owed wake whose provider's text named none
- * (A-016 (4)) and that stopped at the ISO time `stoppedAt`: null unless the reading was taken at most `USAGE_FRESH_MS`
- * before `now` and not before `stoppedAt`, since an earlier reading cannot say when the limit that stopped it ends
- * (R-059 Decision 7); else the latest reset among the windows used to 100 % or more, null when one of them has no
- * reset; and the reading's own time when no window is full, since the limit was over as of that reading.
+ * (A-016 (4)) and that stopped at the ISO time `stoppedAt`: null unless the reading holds (`isFresh`) and was not taken
+ * before `stoppedAt`, since an earlier reading cannot say when the limit that stopped it ends (R-059 Decision 7); else
+ * the latest reset among the windows used to 100 % or more, null when one of them has no reset; and the reading's own
+ * time when no window is full, since the limit was over as of that reading.
  */
 export function usageReset(reading: UsageReading, now: number, stoppedAt: string): string | null {
-	const { readAt, windows } = reading;
-	const age = readAt === null ? Number.NaN : now - Date.parse(readAt);
-	const sinceStop = readAt === null ? Number.NaN : Date.parse(readAt) - Date.parse(stoppedAt);
-	if (readAt === null || !(age >= 0 && age <= USAGE_FRESH_MS) || !(sinceStop >= 0)) {
+	if (!isFresh(reading, now) || !(Date.parse(reading.readAt) - Date.parse(stoppedAt) >= 0)) {
 		return null;
 	}
+	const { readAt, windows } = reading;
 	let latest: string | undefined;
 	for (const window of [windows.fiveHour, windows.sevenDay]) {
 		if (window === null || window.utilization < FULL) {

@@ -1,13 +1,13 @@
 // The one declaration of the Pi API that Limen's hooks use (T-32 (1)): the members of `pi` they call, the payload of
-// each event whose fields they read, and the fields of the context. A handler gets Pi's payload and context unchecked
-// and reads them only through a guard here, which returns the value itself or throws BAD_DATA naming the event and
-// the field (T-27 (2), D-055 (2)). Pi reports a handler's error as an extension error, except at `tool_call`, where it
-// rethrows the error and blocks the tool call, and in a tool, whose error becomes an error tool result; both reach only
-// the model. So every hook registers each handler, tool and command through `recorded`, which writes a guard's refusal
-// where Limen reads it before the error reaches Pi (T-32 (4)): in a job, its record, whose end it makes `failed`, kind
-// `engine-error`; in a coordinator's session, the refusal file of its process, which `limen status` names. The
-// contract of test/runtime/pi-contract.test.ts compiles these declarations against Pi 1.5.1's own types (D-055 (1)), so
-// that they cannot drift from Pi unseen.
+// each event whose fields they read, the fields of the context, and what a footer that a hook sets reads. A handler,
+// and a footer's factory, gets Pi's values unchecked and reads them only through a guard here, which returns the value
+// itself or throws BAD_DATA naming the place and the field (T-27 (2), D-055 (2)). Pi reports a handler's error as an
+// extension error, except at `tool_call`, where it rethrows the error and blocks the tool call, and in a tool, whose
+// error becomes an error tool result; both reach only the model. So every hook registers each handler, tool and
+// command through `recorded`, which writes a guard's refusal where Limen reads it before the error reaches Pi
+// (T-32 (4)): in a job, its record, whose end it makes `failed`, kind `engine-error`; in a coordinator's session, the
+// refusal file of its process, which `limen status` names. The contract of test/runtime/pi-contract.test.ts compiles
+// these declarations against Pi 1.5.1's own types (D-055 (1)), so that they cannot drift from Pi unseen.
 import { join } from "node:path";
 import { at, refusedValue } from "../boundary.ts";
 import { transport } from "../config.ts";
@@ -136,11 +136,51 @@ export type PiUi = {
 	notify(message: string, level: "info" | "warning"): void;
 	setStatus(key: string, text: string | undefined): void;
 };
+/** The terminal UI as a footer uses it (pi-tui `TUI`): a request to draw again. */
+export type PiTui = { requestRender(): void };
+/** The theme as a footer uses it (`modes/interactive/theme/theme.d.ts:69`): text in Pi's dim colour. */
+export type PiTheme = { fg(color: "dim", text: string): string };
+/**
+ * What only a footer gets (`core/footer-data-provider.d.ts:38`): the status text that each hook set with `setStatus`,
+ * by its key, which Pi's own footer shows on a line of its own.
+ */
+export type PiFooterData = { getExtensionStatuses(): ReadonlyMap<string, string> };
+/** The three values Pi gives a footer's factory, as `piFooterParts` checks them. */
+export type PiFooterParts = { readonly tui: PiTui; readonly theme: PiTheme; readonly footerData: PiFooterData };
+/** A footer as Pi draws it (pi-tui `Component`, with `dispose`): its lines at a width, a cache reset, its end. */
+export type PiFooter = { render(width: number): string[]; invalidate(): void; dispose(): void };
+/**
+ * What makes a footer: Pi calls it at once, inside `setFooter`, with its terminal UI, its theme and the footer's data
+ * (`core/extensions/types.d.ts:122-124`), which arrive unchecked, so the factory reads them only through
+ * `piFooterParts`.
+ */
+export type PiFooterFactory = (tui: unknown, theme: unknown, footerData: unknown) => PiFooter;
+/**
+ * The context's UI as a hook sets its footer (`core/extensions/types.d.ts:122`). Pi's UI has it in every mode, a no-op
+ * where no terminal draws, but only the status line sets one, so it stands apart from `PiUi`, and the hooks that only
+ * notify or set a status do not check it.
+ */
+export type PiFooterUi = { setFooter(factory: PiFooterFactory | undefined): void };
 /**
  * The members of the context's session manager that a hook calls: the session's id, and the active, compaction-aware
  * entries, by which a hook tells whether a message it sent is still in the model's context.
  */
 export type PiSessionManager = { getSessionId(): string; buildContextEntries(): readonly PiContextEntry[] };
+/** An entry of the session's branch as a hook reads it: when Pi wrote it (`core/session-manager.d.ts:17-22`). */
+export type PiBranchEntry = { readonly timestamp: string };
+/**
+ * The session manager as the status line reads the session's branch, its first entry to the current one
+ * (`core/session-manager.d.ts:318`); apart from `PiSessionManager`, so the hooks that read the session's id and its
+ * context do not check it.
+ */
+export type PiSessionBranch = { getBranch(): readonly PiBranchEntry[] };
+/** The session's model as the status line names it (pi-ai `Model`, `dist/types.d.ts:647-649`). */
+export type PiCurrentModel = { readonly id: string; readonly name: string };
+/**
+ * How much of the model's window the context uses (`core/extensions/types.d.ts:217-223`): a percent, null while Pi
+ * cannot tell, as right after a compaction.
+ */
+export type PiContextUsage = { readonly percent: number | null };
 /** A model's rates in dollars per million tokens (pi-ai `ModelCostRates`, `dist/providers/model-schema.d.ts:24-29`). */
 export type PiCostRates = {
 	readonly input: number;
@@ -156,7 +196,7 @@ export type PiModelCost = PiCostRates & { readonly tiers?: readonly PiCostTier[]
 export type PiModel = { readonly provider: string; readonly id: string; readonly cost: PiModelCost };
 /** The context's model registry (`core/model-registry.d.ts:27`): every model Pi knows, its catalog's included. */
 export type PiModelRegistry = { getAll(): readonly PiModel[] };
-/** The fields of the context that a hook reads, in a handler, a command or a tool. */
+/** The fields of the context that a hook reads, in a handler, a command, a tool or a footer. */
 export type PiContext = {
 	readonly cwd: string;
 	isIdle(): boolean;
@@ -165,6 +205,12 @@ export type PiContext = {
 	shutdown(): void;
 	/** The catalog whose rates the communication hook copies into the seat's price file (R-129). */
 	readonly modelRegistry: PiModelRegistry;
+	/** The session's model, none before one is chosen, which the status line names (A-047). */
+	readonly model: PiCurrentModel | undefined;
+	/** The session's thinking level, when the runtime gives one, which the status line shows beside the model. */
+	readonly thinkingLevel?: string | undefined;
+	/** How much of the model's window the context uses, which the status line shows; none without a model. */
+	getContextUsage(): PiContextUsage | undefined;
 };
 
 /** One completion of a command's argument. */
@@ -224,10 +270,15 @@ export interface PiApi {
 }
 
 /**
- * Where a guarded value comes from: an event, a channel of the event bus, or the call of a command or a tool that a
- * hook registered.
+ * Where a guarded value comes from: an event, a channel of the event bus, the call of a command or a tool that a hook
+ * registered, or a footer that a hook set.
  */
-export type PiPlace = PiEventName | typeof RATE_LIMIT_EVENT | `command ${string}` | `tool ${string}`;
+export type PiPlace =
+	| PiEventName
+	| typeof RATE_LIMIT_EVENT
+	| `command ${string}`
+	| `tool ${string}`
+	| `footer ${string}`;
 
 /** The first part of a value that is wrong: where it is, what was expected there, and what was found. */
 type Refusal = { readonly field: string; readonly expected: string; readonly got: unknown };
@@ -251,6 +302,14 @@ const epochTime: Check = (value, field) =>
 		? undefined
 		: refusal(field, "a time in milliseconds since the epoch", value);
 const flag: Check = (value, field) => (typeof value === "boolean" ? undefined : refusal(field, "a boolean", value));
+/** A time as a string that `Date.parse` reads, as Pi writes an entry's ISO time. */
+const time: Check = (value, field) =>
+	typeof value === "string" && Number.isFinite(Date.parse(value)) ? undefined : refusal(field, "a time", value);
+/** A finite number, or null where Pi cannot tell it. */
+const numberOrNull: Check = (value, field) =>
+	value === null || (typeof value === "number" && Number.isFinite(value))
+		? undefined
+		: refusal(field, "a number or null", value);
 const callable: Check = (value, field) =>
 	typeof value === "function" ? undefined : refusal(field, "a function", value);
 const record: Check = (value, field) => (isObject(value) ? undefined : refusal(field, "an object", value));
@@ -418,7 +477,49 @@ const CONTEXT: { readonly [K in keyof PiContext]-?: Check } = {
 	ui: shape<PiUi>({ notify: callable, setStatus: callable }),
 	shutdown: callable,
 	modelRegistry: shape<PiModelRegistry>({ getAll: callable }),
+	model: maybe(shape<PiCurrentModel>({ id: text, name: text })),
+	thinkingLevel: maybe(text),
+	getContextUsage: callable,
 };
+
+/** The checks of what a footer reads: the UI's setter, the three values its factory gets, the session's branch. */
+const FOOTER_UI = shape<PiFooterUi>({ setFooter: callable });
+const TUI = shape<PiTui>({ requestRender: callable });
+const THEME = shape<PiTheme>({ fg: callable });
+const FOOTER_DATA = shape<PiFooterData>({ getExtensionStatuses: callable });
+const SESSION_BRANCH = shape<PiSessionBranch>({ getBranch: callable });
+const CONTEXT_USAGE = maybe(shape<PiContextUsage>({ percent: numberOrNull }));
+
+/** A map whose every key and value is a string, as Pi keeps the statuses; a wrong entry is named by its key. */
+const textMap: Check = (value, field) => {
+	if (!(value instanceof Map)) {
+		return refusal(field, "a map", value);
+	}
+	for (const [key, item] of value) {
+		if (typeof key !== "string") {
+			return refusal(field, "a map with string keys", key);
+		}
+		if (typeof item !== "string") {
+			return refusal(at(field, key), "a string", item);
+		}
+	}
+	return undefined;
+};
+
+/** A list whose first item, when it has one, `check` accepts; the items after it are not read, so not checked. */
+function headOf(check: Check): Check {
+	return (value, field) => {
+		if (!Array.isArray(value)) {
+			return refusal(field, "a list", value);
+		}
+		const items: readonly unknown[] = value;
+		return items.length === 0 ? undefined : check(items[0], at(field, "0"));
+	};
+}
+
+/** A branch as `piBranchStart` reads it: empty, or a first entry with its time and any entries after it. */
+type BranchHead = readonly [] | readonly [PiBranchEntry, ...unknown[]];
+const BRANCH_HEAD = headOf(shape<PiBranchEntry>({ timestamp: time }));
 
 /** A rate: a finite number of at least 0, in dollars per million tokens. */
 const rate: Check = (value, field) =>
@@ -551,6 +652,96 @@ export function piModels(place: PiPlace, context: Pick<PiContext, "modelRegistry
 	const models: unknown = context.modelRegistry.getAll();
 	refuse(place, catalogOf(provider)(models, "context.modelRegistry.getAll()"));
 	return Array.isArray(models) ? models.filter((model): model is PiModel => isModelOf(provider, model)) : [];
+}
+
+function assertFooterUi(place: PiPlace, ui: PiUi): asserts ui is PiUi & PiFooterUi {
+	refuse(place, FOOTER_UI(ui, "context.ui"));
+}
+
+/** The context's UI itself, as a hook sets its footer, when its `setFooter` is a function; else BAD_DATA names it. */
+export function piFooterUi(place: PiPlace, context: Pick<PiContext, "ui">): PiUi & PiFooterUi {
+	const { ui } = context;
+	assertFooterUi(place, ui);
+	return ui;
+}
+
+function assertTui(place: PiPlace, value: unknown): asserts value is PiTui {
+	refuse(place, TUI(value, "footer.tui"));
+}
+
+function assertTheme(place: PiPlace, value: unknown): asserts value is PiTheme {
+	refuse(place, THEME(value, "footer.theme"));
+}
+
+function assertFooterData(place: PiPlace, value: unknown): asserts value is PiFooterData {
+	refuse(place, FOOTER_DATA(value, "footer.footerData"));
+}
+
+/**
+ * The three values Pi gives a footer's factory, each itself, when the terminal UI can draw again, the theme colours
+ * text and the footer's data gives the statuses; otherwise BAD_DATA names the value and its member.
+ */
+export function piFooterParts(place: PiPlace, tui: unknown, theme: unknown, footerData: unknown): PiFooterParts {
+	assertTui(place, tui);
+	assertTheme(place, theme);
+	assertFooterData(place, footerData);
+	return { tui, theme, footerData };
+}
+
+function assertStatuses(place: PiPlace, value: unknown): asserts value is ReadonlyMap<string, string> {
+	refuse(place, textMap(value, "footerData.getExtensionStatuses()"));
+}
+
+/**
+ * The status texts the session's hooks set, by key, which `footerData.getExtensionStatuses()` gives, when each key and
+ * text is a string; otherwise BAD_DATA names the entry.
+ */
+export function piExtensionStatuses(place: PiPlace, footerData: PiFooterData): ReadonlyMap<string, string> {
+	const statuses: unknown = footerData.getExtensionStatuses();
+	assertStatuses(place, statuses);
+	return statuses;
+}
+
+function assertContextUsage(place: PiPlace, value: unknown): asserts value is PiContextUsage | undefined {
+	refuse(place, CONTEXT_USAGE(value, "context.getContextUsage()"));
+}
+
+/**
+ * How much of the model's window the context uses, which `context.getContextUsage()` gives: none, or a percent that is
+ * a number or null; otherwise BAD_DATA.
+ */
+export function piContextUsage(
+	place: PiPlace,
+	context: Pick<PiContext, "getContextUsage">,
+): PiContextUsage | undefined {
+	const usage: unknown = context.getContextUsage();
+	assertContextUsage(place, usage);
+	return usage;
+}
+
+function assertSessionBranch(
+	place: PiPlace,
+	manager: PiSessionManager,
+): asserts manager is PiSessionManager & PiSessionBranch {
+	refuse(place, SESSION_BRANCH(manager, "context.sessionManager"));
+}
+
+function assertBranchHead(place: PiPlace, value: unknown): asserts value is BranchHead {
+	refuse(place, BRANCH_HEAD(value, "context.sessionManager.getBranch()"));
+}
+
+/**
+ * When the session's branch began, in milliseconds since the epoch: the time of its first entry, which
+ * `context.sessionManager.getBranch()` gives, or undefined while the branch has none. BAD_DATA names a session manager
+ * without `getBranch`, a branch that is no list, and a first entry without a time.
+ */
+export function piBranchStart(place: PiPlace, context: Pick<PiContext, "sessionManager">): number | undefined {
+	const manager = context.sessionManager;
+	assertSessionBranch(place, manager);
+	const branch: unknown = manager.getBranch();
+	assertBranchHead(place, branch);
+	const [first] = branch;
+	return first === undefined ? undefined : Date.parse(first.timestamp);
 }
 
 function assertBashInput(value: unknown): asserts value is PiBashInput {

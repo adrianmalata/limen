@@ -87,14 +87,8 @@
 		}
 	},
 	"files": {
-		// The Pi extensions in docs/seat/ are kept byte for byte as they run on the seat, so that a change of them has a
-		// history. They import Pi packages that Limen does not depend on, and they follow the seat, not this style.
-		"includes": [
-			"**",
-			"!!node_modules",
-			"!!package-lock.json",
-			"!!docs/seat/coordinator-handoff.ts",
-			"!!docs/seat/statusline.ts"
-		]
+		// The Pi extension in docs/seat/ is kept byte for byte as it runs on the seat, so that a change of it has a history.
+		// It imports a Pi package that Limen does not depend on, and it follows the seat, not this style.
+		"includes": ["**", "!!node_modules", "!!package-lock.json", "!!docs/seat/coordinator-handoff.ts"]
 	}
 }

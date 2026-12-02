@@ -331,7 +331,9 @@ grup przeniesiona do R-130. R-055 zrobiony (kanał właściciela publikuje `main
 opublikowana, alerty; nazwy `coverage-rule.ts` i `LIMEN_COPY_ROOT` po dwóch BLOCKED; trzy rundy recenzji PASS).
 Przebieg 1 przerwał limit pięciogodzinny w trakcie R-060; przebieg 2 (od 6:01) zrobił R-060 (strażnik pomyłek przeciw
 `crontab`, `at` i `systemd-run --on-calendar`, raport obcej pracy sweepa, alert `unattributed-engine`; dwie rundy
-recenzji PASS); D-191: przebieg unieważniony tylko przez własny wpis sesji w `plan.md` przyjęty jak w D-035. -->
+recenzji PASS); D-191: przebieg unieważniony tylko przez własny wpis sesji w `plan.md` przyjęty jak w D-035. R-125
+zrobiony (polski status line jako hook koordynatora czytający `usage.json`, bez „Koszt”; dwie rundy recenzji PASS);
+kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do Adriana. -->
 
 
 
@@ -2842,7 +2844,7 @@ Columns:
 | R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | ready (D-184) |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
-| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | active |
+| R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | done |
 | R-126 | The doorbell's setup is TypeScript in `seat/`, and deploy puts the units back when its tag fails | 5 | A-047, D-010, D-052, D-107, D-174 | R-012, R-057 | M | delegated | night | yes | systemd | 5.17 | done |
 | R-127 | Jobs run Pi and the bridge from root's install paths, not from `PATH` | 5 | A-025, T-12, D-017, D-178 | R-048 | M | delegated | night | — | pi, bridge | 5.10 | done |
 | R-128 | Selected extensions and the sweep's `PATH` come only from root-owned folders | 5 | A-025, T-01, T-12, D-107, D-178 | R-048 | M | delegated | night | yes | pi, systemd | 5.6 | done |
@@ -3791,7 +3793,9 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   in the registered coordinator and refuses outside it (R-131). The coordinator follows a rule of the project's
   `CLAUDE.md`, and a test hook written into the checkout's `.claude/settings.json` does not run (A-096, D-181 (4)).
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
-  extra Limen checkout in the agents' home (item 6; R-049, R-125, R-052: `coordinator-handoff.ts` among them).
+  extra Limen checkout in the agents' home (item 6; R-049, R-125, R-052: `coordinator-handoff.ts` among them). For
+  R-125: the link `~/.pi/agent/extensions/statusline.ts` and the old line's shared cache
+  `~/.pi/agent/statusline-limits.json` with its `.lock` go.
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
   R-050, R-128). Since 1.0 the agents' `limen` link already points at `/opt/limen/bin/limen` (D-051); what remains is
   that the link and `node` are root-owned. Each project's toolchain (synchronizer's `npm`, ledger's `java` and `mvn`)
@@ -3824,7 +3828,10 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057); the setup step is
   `seat/github-setup.ts`, its units call `node /opt/limen/seat/<tool>.ts`, and it grants the poller the read of each
   project's `.agents/limen/limits.json` (R-126).
-- **5.18** The status line loads from `seat/` in coordinators only, and the shared usage poller makes at most one
+- **5.18** The status line loads from `hook/statusline.ts` in coordinators only (started by `seat/coordinator.ts
+  start`), draws its first line and, with a hook's status set, its second, its limits following `usage.json` (R-125
+  `outcome.md` → Open point 5: Pi's footer component and terminal UI are unchecked by the type contract), and the
+  shared usage poller makes at most one
   request per 2 minutes, the endpoint's limit per account (A-047; R-059 the poller, R-125 the status line). After
   `limen seat sweep --install` on the agents' account, `limen seat sweep --status` names `limen-usage.timer` active,
   `~/.limen/usage.json`'s `readAt` advances every 2 minutes, and the field names of one real answer of the endpoint
@@ -9319,3 +9326,28 @@ clean; `.night/status.json` still held the previous night's `failed-twice`):
   say; AC-7's `git grep` also finds `docs/jobs.md:178`, and two comments cite the removed `docs/seat/statusline.ts`, so
   Change 5 names them; the hook follows R-044's factory pattern and the project stub stays for R-130 (its `ticket.md`
   → Decisions 3–5, settled by the session under D-183 and D-186).
+- R-125 `done` (delegated): the implementer `DONE` (no `BLOCKED`); `compare --git` exit 0 after each of two
+  implementer runs. The main session's gates exit 0: 2164/2164 (427.8 s), after F1–F3 2166/2166 (426.8 s);
+  `fails-before.mjs` exit 0 after each (12 tests in five files fail at `HEAD`; the two new structure guards hold at
+  `HEAD` too, its one Pi importer being under `docs/`). Review at effort `high`: round 1 PASS with five notes → F1–F3
+  (Decision 6: a `usage.json` that does not read is named in one warning until it reads again, T-01; the type
+  contract's comment names Pi's footer component and terminal UI as unchecked without `pi-tui` in the vendor copy;
+  `outcome.md` wrapped), two no change (`check.mjs` is the main session's; T-10's "the footer" is T-15's); round 2
+  PASS with four notes, no change. Reviewer cost: 44 and 22 tool calls; 324 and 136 s; 144,116 and 97,965 tokens
+  (`review.md`). The main session's text fixes in `## Deployment`: 5.5 names the old link and the shared cache with its
+  lock (the implementer's Open point 1), 5.18 the hook's path and its footer check (Open point 5).
+- The night ends with `end-time` (`.night/status.json`): R-125 closed at about 08:28, and no ticket starts after
+  08:30. No `.night/questions.md` entry this night: every point was settled by the session under D-183 and D-186.
+
+Next (for the day session; Adrian's 08:30):
+1. Settled by the session this night, for Adrian to overturn: D-191 (a void voided only by the main session's own
+   `## State` note, accepted as D-035); R-055 Decisions 8–15 and R-050 Decisions 9–16 (above); R-060 Decisions 4–9
+   (the guard in `communication`, the report's form, `LIMEN_PROC_ROOT` in the spawn test's list, F1–F3); R-125
+   Decisions 3–6 (`docs/jobs.md` and the two comments in Change 5, the factory pattern, the stub left to R-130, the
+   damaged reading named once).
+2. Stage 5, `ready` with every dependency `done`, by protocol step 1: R-130, R-131, R-132, R-133, R-135; then R-053
+   (after R-131), R-051 (after R-132), R-052, R-058, R-134, R-122 and R-137 as their dependencies end.
+3. For gate 5.5: R-049 `outcome.md` → Open points 3, 5 and 6; R-054 → Open point 5; R-136 → Open point 1; R-060 →
+   Open points 3 (the engine match for a Claude Code executable named otherwise), 8 (distribution user timers listed
+   every run, guessed) and 9 (a seat that bars cron or `at` fails every run, guessed); R-125 → Open points 2 (a failed
+   check while the footer is made leaves no footer until `/reload`) and 5.

@@ -195,6 +195,8 @@ test("the start runs Pi from root's install through systemd-run in the project's
 				"--extension",
 				join(PACKAGE, "hook", "communication.ts"),
 				"--extension",
+				join(PACKAGE, "hook", "statusline.ts"),
+				"--extension",
 				join(PACKAGE, "hook", "group-peer.ts"),
 				"--extension",
 				install.bridge,

@@ -8,7 +8,10 @@
 // neither `any` nor `never`; the assignments still compare every member with the adapter (R-047 Decision 11). A
 // catalog model's cost is typed through @earendil-works/pi-schema, which the vendor copy does not hold either, so there
 // it is `any`: the contract requires the field, and checks its fields wherever its type resolves (R-129), while the
-// adapter's guard `piModels` checks them at run time.
+// adapter's guard `piModels` checks them at run time. The terminal UI that a footer's factory gets (`PiTui` against
+// `TUI`) and the component it returns (`PiFooter` against `Component`) are typed through @earendil-works/pi-tui, which
+// the vendor copy does not hold, so there both are `any` and neither is checked: seat step 5.18, which shows the footer
+// drawn, is their check (R-125). The theme and the footer's data, Pi's own types, are always checked.
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -25,7 +28,7 @@ const TYPE_ROOTS = fileURLToPath(new URL("../../node_modules/@types", import.met
 
 /** The contract file. Its diagnostics name the line, so each check is one statement. */
 const CONTRACT = `import type { ExtensionAPI, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import type { PiApi, PiContext, PiContextEntry, PiCostTier, PiEvents, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiToolResultPatch } from "ADAPTER";
+import type { PiApi, PiBranchEntry, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiSessionBranch, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
 
 declare const unrelated: unique symbol;
 /** True when T checks nothing: any (also a type whose package did not resolve) or never. */
@@ -71,6 +74,17 @@ type CatalogModel = Element<ReturnType<Field<Registry, "getAll">>>;
 /** A model's cost, and a tier of it; \`any\` where the schema package that types them is missing. */
 type Cost = Field<CatalogModel, "cost">;
 type Tier = Element<Exclude<Field<Cost, "tiers">, undefined>>;
+/** The parameters of a function type, or never. */
+type Args<T> = T extends (...args: infer A) => unknown ? A : never;
+/** The context's UI, and the terminal UI, the theme and the footer's data that a footer's factory gets (R-125). */
+type Ui = Field<ExtensionContext, "ui">;
+type FooterArgs = Args<NonNullable<Args<Field<Ui, "setFooter">>[0]>>;
+declare const footerArgs: FooterArgs;
+/** The session's model, its context usage, and an entry of its branch (R-125). */
+type CurrentModel = Exclude<Field<ExtensionContext, "model">, undefined>;
+type Usage = Exclude<ReturnType<Field<ExtensionContext, "getContextUsage">>, undefined>;
+type Manager = Field<ExtensionContext, "sessionManager">;
+type BranchEntry = Element<ReturnType<Field<Manager, "getBranch">>>;
 
 // Each type the contract compares checks something: Pi's API and context, each event the adapter reads, each field
 // of them that the adapter declares, the fields of a message and of its parts (D-146 (1): the bridge view reads a tool
@@ -91,12 +105,28 @@ export const modelFields: None<Unchecked<Omit<PiModel, "cost">, CatalogModel, "m
 export const modelCost: None<"cost" extends keyof CatalogModel ? never : "model.cost"> = "none";
 export const costFields: None<Vacuous<Cost> extends true ? never : Unchecked<PiModelCost, Cost, "model.cost.">> = "none";
 export const tierFields: None<Vacuous<Cost> extends true ? never : Unchecked<PiCostTier, Tier, "model.cost.tiers.">> = "none";
+// What the status line's footer reads (R-125): the UI's setFooter, the theme and the footer's data its factory gets,
+// and the terminal UI where its type resolves; the session's model, its context usage, and the time of a branch entry.
+export const footerUiFields: None<Unchecked<PiFooterUi, Ui, "ExtensionUIContext.">> = "none";
+export const footerParts: None<(Vacuous<FooterArgs[1]> extends true ? "setFooter's theme" : never) | (Vacuous<FooterArgs[2]> extends true ? "setFooter's footerData" : never)> = "none";
+export const themeFields: None<Unchecked<PiTheme, FooterArgs[1], "Theme.">> = "none";
+export const footerDataFields: None<Unchecked<PiFooterData, FooterArgs[2], "ReadonlyFooterDataProvider.">> = "none";
+export const tuiFields: None<Vacuous<FooterArgs[0]> extends true ? never : Unchecked<PiTui, FooterArgs[0], "TUI.">> = "none";
+export const currentModelFields: None<Unchecked<PiCurrentModel, CurrentModel, "ExtensionContext.model.">> = "none";
+export const usageFields: None<Unchecked<PiContextUsage, Usage, "ContextUsage.">> = "none";
+export const branchFields: None<Unchecked<PiSessionBranch, Manager, "sessionManager.">> = "none";
+export const branchEntryFields: None<Unchecked<PiBranchEntry, BranchEntry, "getBranch().">> = "none";
 
 // Pi's own values fit the adapter's declarations, and the result a hook returns fits Pi's.
 export const apiFits: PiApi = api;
 export const contextFits: PiContext = context;
 export const eventsFit: PiEvents = payloads;
 export const patchFits: ToolResultEventResult = patch;
+export const footerUiFits: PiFooterUi = context.ui;
+export const tuiFits: PiTui = footerArgs[0];
+export const themeFits: PiTheme = footerArgs[1];
+export const footerDataFits: PiFooterData = footerArgs[2];
+export const branchFits: PiSessionBranch = context.sessionManager;
 `;
 
 /**

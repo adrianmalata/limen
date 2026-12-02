@@ -3,7 +3,8 @@ koordynatora w `hookSet`, ładowanym przez skrypt startowy R-050, czyta `usage.j
 zużycia, nie ma części „Koszt”, a drugi wiersz pokazuje statusy rozszerzeń, gdy jakiś jest ustawiony; bez importu
 pakietów Pi. Napisany 1.12 w dzień (`limen-rebuild-60`) z faktów `docs/seat/statusline.ts`, R-059 i R-050; odczytania
 sesji w `## Decisions`; w nocy 2.12 (przy `cb1865c`) dopisane decyzje 3–5 (miejsca faktów, `docs/jobs.md` i komentarze
-z usuwaną ścieżką w zmianie 5, wzorzec fabryki hooka). Stan: `active`. -->
+z usuwaną ścieżką w zmianie 5, wzorzec fabryki hooka) i decyzja 6 (poprawki F1–F3 po rundzie 1 recenzji). Stan:
+`done`. -->
 # R-125 The status line reads `usage.json` and loads only in coordinators
 
 ## Problem
@@ -117,3 +118,18 @@ Added 2026-12-02 in the night run 2 (protocol step 2, at `cb1865c`; settled by t
    and registers nothing outside its set. The project stub's fixed list (`templates/limen-extension.ts` line 8,
    `.pi/extensions/limen.ts` line 8) is not changed: R-130 cuts the stub, and A-047's "loads only in coordinators"
    holds through R-050's start (Decision 2, AC-8).
+
+Added 2026-12-02 in the night run 2 (protocol step 6, review round 1 `PASS` with five notes, `review.md`; settled by
+the session under D-183 and D-186):
+6. The first round of fixes, made by a fresh implementer:
+   - F1 (note 1): when `usage.json` does not read (`readUsage`'s `BAD_DATA` or `USAGE_UNREADABLE`), the line still
+     shows `?` (Change 2), and the hook names the error once, through the same one-warning path it uses for a failed
+     read of Pi's values, until the file reads again; a missing file stays "no reading yet", unnamed (`readUsage`'s
+     contract: "A caller treats either error as no reading and names it"; T-01). A test shows the warning once over two
+     reads of a damaged file.
+   - F2 (note 2): the comment of `test/runtime/pi-contract.ts` names the footer's returned component (`PiFooter`
+     against Pi's `Component`) and the terminal UI (`PiTui` against `TUI`) as unchecked, since both are typed through
+     `@earendil-works/pi-tui`, which the vendor copy does not hold; `outcome.md` → Open points names seat step 5.18 as
+     their check.
+   - F3 (note 4): the lines of `outcome.md` over 120 columns are wrapped.
+   Notes 3 and 5 change nothing (`review.md`).

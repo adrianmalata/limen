@@ -49,11 +49,25 @@ export interface Model { id: string; name: string; provider: string; cost: Model
 const PI_AGENT_CORE = `import type { Message } from "@earendil-works/pi-ai";
 export interface CustomAgentMessages {}
 export type AgentMessage = Message | CustomAgentMessages[keyof CustomAgentMessages];
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 `;
 
-/** Pi's extension API in the shape of Pi 1.5.1, reduced to the members, events and fields that the adapter declares. */
-const PI_CODING_AGENT = `import type { AgentMessage } from "@earendil-works/pi-agent-core";
+/**
+ * Pi's extension API in the shape of Pi 1.5.1, reduced to the members, events and fields that the adapter declares. Its
+ * terminal UI comes from @earendil-works/pi-tui, which the fixture holds no more than the vendor copy does.
+ */
+const PI_CODING_AGENT = `import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
 import type { ImageContent, JsonValue, Model, TextContent } from "@earendil-works/pi-ai";
+import type { Component, TUI } from "@earendil-works/pi-tui";
+export declare class Theme {
+	fg(color: "accent" | "dim" | "muted", text: string): string;
+	bold(text: string): string;
+}
+export interface ReadonlyFooterDataProvider {
+	getGitBranch(): string | null;
+	getExtensionStatuses(): ReadonlyMap<string, string>;
+}
+export interface ContextUsage { tokens: number | null; contextWindow: number; percent: number | null }
 export declare class ModelRegistry {
 	getAll(): Model[];
 	find(provider: string, modelId: string): Model | undefined;
@@ -91,27 +105,32 @@ export interface AgentSettledEvent { type: "agent_settled"; aborted: boolean }
 export type ExtensionEvent = SessionStartEvent | SessionShutdownEvent | SessionCompactEvent | BeforeAgentStartUserEvent
 	| BeforeAgentStartCustomEvent | MessageStartEvent | MessageEndEvent | ContextEvent | ToolCallEvent | ToolResultEvent
 	| AgentStartEvent | AgentEndEvent | AgentSettledEvent;
-export interface SessionMessageEntry { type: "message"; id: string; message: AgentMessage }
+export interface SessionMessageEntry { type: "message"; id: string; timestamp: string; message: AgentMessage }
 export interface CustomMessageEntry {
 	type: "custom_message";
 	id: string;
 	customType: string;
 	content: string | (TextContent | ImageContent)[];
 	display: boolean;
+	timestamp: string;
 }
 export type SessionEntry = SessionMessageEntry | CustomMessageEntry;
 export interface ExtensionUIContext {
 	notify(message: string, type?: "info" | "warning" | "error"): void;
 	setStatus(key: string, text: string | undefined): void;
+	setFooter(factory: ((tui: TUI, theme: Theme, footerData: ReadonlyFooterDataProvider) => Component & { dispose?(): void }) | undefined): void;
 }
 export interface ExtensionContext {
 	ui: ExtensionUIContext;
 	cwd: string;
-	sessionManager: { getSessionId(): string; getSessionFile(): string | undefined; buildContextEntries(): SessionEntry[] };
+	sessionManager: { getSessionId(): string; getSessionFile(): string | undefined; buildContextEntries(): SessionEntry[]; getBranch(fromId?: string): SessionEntry[] };
 	isIdle(): boolean;
 	shutdown(): void;
 	abort(): void;
 	modelRegistry: ModelRegistry;
+	model: Model | undefined;
+	thinkingLevel?: ThinkingLevel;
+	getContextUsage(): ContextUsage | undefined;
 }
 export type ExtensionHandler<E, R = undefined> = (event: E, ctx: ExtensionContext) => Promise<R | void> | R | void;
 export interface CustomMessage { customType: string; content: string | (TextContent | ImageContent)[]; display: boolean; details?: unknown }
@@ -382,6 +401,59 @@ test("the contract fails Pi types whose cost holds a rate of another type, on co
 test("the contract passes a catalog model whose cost is any, as Pi's types give it without the schema package", async (t) => {
 	const types = await fixture(t, { change: (text) => text.replace("cost: ModelCost; ", "cost: any; ") });
 	assert.deepEqual(await piContract(types), []);
+});
+
+// R-125: the status line sets its footer through the UI, and draws the statuses that its factory's footer data gives.
+test("the contract fails Pi types whose UI lacks setFooter, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace(/\tsetFooter\(.*\n/, "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionUIContext.setFooter checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose footer data lacks getExtensionStatuses, and names it", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("\tgetExtensionStatuses(): ReadonlyMap<string, string>;\n", ""),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ReadonlyFooterDataProvider.getExtensionStatuses checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose theme lacks fg, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace(/\tfg\(.*\n/, "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("Theme.fg checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-125: the status line counts the session's time from the first entry of its branch.
+test("the contract fails Pi types whose session manager lacks getBranch, and names it", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("; getBranch(fromId?: string): SessionEntry[]", ""),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("sessionManager.getBranch checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+test("the contract fails Pi types whose context lacks getContextUsage, and names it", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("\tgetContextUsage(): ContextUsage | undefined;\n", ""),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionContext.getContextUsage checks nothing")),
+		diagnostics.join("\n\n"),
+	);
 });
 
 test("the contract fails Pi types without the pi-ai package on the assertion that a compared type is not any", async (t) => {
