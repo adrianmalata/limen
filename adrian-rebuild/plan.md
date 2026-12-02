@@ -344,7 +344,8 @@ subskrypcje sesji, budzenie zastępcze i trasa przez panel Herdra, która od R-1
 to brak potwierdzenia dostarczenia; alert `no-coordinator` po 15 minutach; dwie rundy recenzji, poprawki F1–F6).
 R-051 zrobiony w dzień (budzenie to nagłówek z rekordu bez tekstu joba, `limen show <id> --result` z ograniczonym
 odczytem, budzenia jako wiadomości własne Pi `limen-wake`; trzy rundy recenzji, poprawki F1–F8, pytanie F4 rozstrzygnięte
-przez sesję: istnienie pliku `start-notice` jako znacznik, bez nowego pola rekordu). -->
+przez sesję: istnienie pliku `start-notice` jako znacznik, bez nowego pola rekordu); przekazanie do `limen-rebuild-66`
+przy szacowanych 40–50 %. -->
 
 
 
@@ -9518,3 +9519,36 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-64", 
 - Next by day: R-052, R-053, R-133, R-135 by protocol step 1 (R-052 and R-058 now: R-051 `done`; R-134 after R-051 and
   R-131, also now); then R-122 and R-137 as their dependencies end. For gate 5.5 also: R-051 `outcome.md` → Open
   points 2 (the owner's toast still says "next step: land it"), 4 (the sweep's silent stop, R-082's note) and 6.
+- R-051 committed (`da4a513`) and pushed.
+
+Handover of 2026-12-02 (D-047, D-167, at an estimated 40–50 % of context, after the commit of R-051 (`da4a513`), with
+the tree clean and pushed, no subagent and no night running): `limen-rebuild-65` starts `limen-rebuild-66` with `node
+adrian-rebuild/tools/handover.mjs start 66` and ends its turn. Adrian is at the terminal. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-186: a question reaches Adrian only when its answer turns on what only he knows or values and no source settles
+   it; every other point the session settles after weighing pros and cons, records as "settled by the session under
+   D-183", and lists in one line each in its next message.
+2. Stage 5 by protocol step 1, the lowest `ready` IDs whose dependencies are `done`: R-052, R-053, R-058, R-133, R-134,
+   R-135; then R-122 (after R-134) and R-137 (after R-133). By day as today, or in the night.
+3. Protocol step 2 lessons of this session: check a ticket's facts against the tree beyond the ones it cites (R-132
+   found the Herdr pane route and `limen status`'s origin tabs; Decisions 5 and 7), and against Pi's sources in
+   `adrian-rebuild/input/vendor/` when a change moves how a hook sees messages (R-051 Decision 4); a new record field is
+   a rollback hazard, since the record's reader refuses an unknown field (R-051 Decision 7); check every new TypeScript
+   basename against the tree (D-189); write tickets' and outcomes' text with Edit, never with `python3` or `node -e`,
+   which the permissions refuse.
+4. Commit only with `git add -A -- <paths> && test -z "$(git status --porcelain | grep -v '^[MADR] ')" && git diff
+   --cached --stat && git commit …` (D-192).
+5. The gate took 444–528 s today: always a background task (D-176).
+6. The night by D-173: at the latest at 03:30, with that queue, by D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); only on Adrian's word (D-024).
+7. For gate 5.5: R-049 `outcome.md` → Open points 3, 5, 6; R-054 → 5; R-136 → 1; R-060 → 3, 8, 9; R-125 → 2, 5; R-130
+   → 2 (a `Tools:` commit under D-105 before M-05's runs after step 5.4) and 3; R-131 → 2–4; R-132 → 2, 3, 4, 6, 7 and
+   `## Unmeasured`'s seat facts (the alerts' account reading `notify/` and `limits.json`); R-051 → 2 (the owner's toast
+   still says "next step: land it"), 4 (a non-`BAD_DATA` failure on one job's files silently stops the following wakes of
+   each sweep, R-082's note) and 6.
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-67`.
