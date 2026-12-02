@@ -9644,3 +9644,10 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-65", 
   step 5.14).
 - R-053 committed (`420a193`) and pushed. Adrian accepted the periodic same-task check (D-195 (3)) and said (about
   20:00, at 42 % of context): no handover of this session until he says so; the session goes on with R-058 until then.
+- Adrian (about 20:10): `limen-rebuild-66` does no more rebuild work; it stays open only for the learning-loop idea
+  (D-193, D-195), whose context it holds. R-058 was not started: no `ticket.md` change, no snapshot, no implementer;
+  the tree is clean and pushed. The next rebuild session (`limen-rebuild-67`, started by Adrian or on his word) takes
+  R-058 by protocol step 1 from this section, with the step-2 facts above, and skips `handover.mjs close-previous`
+  (which would end `limen-rebuild-66`) unless Adrian says this session may be closed. Its other acts are those of the
+  handover list of `limen-rebuild-65` above (items 2–8), with R-058, R-133, R-134, R-135, then R-122 and R-137 as the
+  queue.
