@@ -337,7 +337,8 @@ kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do A
 `limen-rebuild-64` po nocy: R-130 zrobiony w dzień (stub projektu wycięty, kopie w projektach to pozostałości,
 `LIMEN_PACKAGE` usunięty; recenzja PASS w rundzie 1); D-192: pierwszy commit R-130 wypchnięty tylko z usunięciami,
 więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `Tools:`). R-131 zrobiony w dzień
-(funkcja „wywołujący jest zarejestrowanym koordynatorem”, `LIMEN_COORDINATOR` usunięty; dwie rundy recenzji). -->
+(funkcja „wywołujący jest zarejestrowanym koordynatorem”, `LIMEN_COORDINATOR` usunięty; dwie rundy recenzji);
+przekazanie do `limen-rebuild-65` przy 42 %. -->
 
 
 
@@ -9422,3 +9423,33 @@ Adrian read the night's report ("okej, pracuj dalej").
   0 (87 tests in 16 files); round 2 `PASS` with four notes (to R-132's and R-082's notes, one no change).
 - Next by day: R-132, R-133, R-135 by protocol step 1; then R-053 (now: R-131 `done`), R-051, R-052, R-058, R-134,
   R-122 and R-137 as their dependencies end.
+
+Handover of 2026-12-02 (D-047, D-167, at 42 % context, after the commit of R-131 (`57b48e9`), with the tree clean and
+pushed, no subagent and no night running; five-hour window 2 %, weekly 62 %): `limen-rebuild-64` starts
+`limen-rebuild-65` with `node adrian-rebuild/tools/handover.mjs start 65` and ends its turn. Adrian is at the terminal.
+The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-186: a question reaches Adrian only when its answer turns on what only he knows or values and no source settles
+   it; every other point the session settles after weighing pros and cons, records as "settled by the session under
+   D-183", and lists in one line each in its next message. The `Stop` hook checks a message's question form.
+2. Stage 5 by protocol step 1, the lowest `ready` IDs whose dependencies are `done`: R-132 (its notes in `## Tickets`
+   now hold R-131's round-2 notes: the failed session-id add made visible, one exported start-command constant), R-133
+   (with R-131's note on the GitHub manual's "another repository" clause), R-135, R-053; then R-051, R-052, R-058,
+   R-134, R-122 and R-137 as their dependencies end. By day as today, or in the night.
+3. Protocol step 2 lessons of this session: check every new TypeScript basename a ticket names against the tree before
+   the implementer starts (D-189: `seat/engine.ts`, R-131's test file), and tell the implementer so; an untracked file
+   of the current ticket is removed with `git add` and `git rm -f` (D-190).
+4. Commit only with `git add -A -- <paths> && test -z "$(git status --porcelain | grep -v '^[MADR] ')" && git diff
+   --cached --stat && git commit …` (D-192): a failed `git add` must stop the commit.
+5. The gate took 621 s for R-131 (past the 600 s tool limit, D-176): always a background task.
+6. The night by D-173: at the latest at 03:30, with that queue, by D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); only on Adrian's word (D-024).
+7. For gate 5.5: R-049 `outcome.md` → Open points 3, 5, 6; R-054 → 5; R-136 → 1; R-060 → 3, 8, 9; R-125 → 2, 5; R-130
+   → 2 (the same-task runner gives its coordinator Limen's hooks only through a project's stub: a `Tools:` commit under
+   D-105 before M-05's runs after step 5.4) and 3; R-131 → 2–4.
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-66`.
