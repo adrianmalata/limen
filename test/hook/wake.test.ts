@@ -4,19 +4,21 @@
 // sweep releases it (A-016 (2)), one advisory wake per source and session (the D-092 note), a wake settled only by
 // the run it entered (A-089), one wake that starts a run per idle sweep, the others its follow-ups (A-090), the
 // count of a wake that entered no run, a stop that ends once the hook's registration of its project is
-// written (A-092), each session of the registered coordinator added to its registration (A-033), the coordinator's
-// bash sleep of 30 s or more that its tool_call handler blocks (T-34), and the timeout of at most 120 s it gives every
-// other bash call but one limen command (D-153).
+// written (A-092), each session of the registered coordinator added to its registration (A-033), the wakes that belong
+// to the registered coordinator alone, after its context message and above three as one summary (A-033, D-156), the
+// coordinator's bash sleep of 30 s or more that its tool_call handler blocks (T-34), and the timeout of at most 120 s
+// it gives every other bash call but one limen command (D-153).
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenWake, { notMigratedNotice } from "../../hook/wake.ts";
-import { emptyRecord, type JobRecord, readRecordSync, serialized } from "../../src/job/record.ts";
+import { coordinatorRefusals } from "../../src/integrations/coordinator-refusals.ts";
+import { emptyRecord, type JobRecord, readRecordSync, recordPath, serialized } from "../../src/job/record.ts";
 import { CLAIM_STALE_MS } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -31,6 +33,7 @@ import {
 	fakeSystemd,
 	type Plant,
 	plant,
+	registerThisProcess,
 	within,
 	writeRecord,
 } from "../plant.ts";
@@ -226,9 +229,11 @@ type HookProject = {
 };
 
 /**
- * A project in a new folder in the OS temporary folder, in the environment of a coordinator outside Herdr. After the
- * test, every coordinator started in it stops, each shutdown awaited, before the folder goes, and the environment
- * comes back last: a hook that still runs writes below the folder, in the seat folder of the test's home (A-092).
+ * A project in a new folder in the OS temporary folder, in the environment of a coordinator outside Herdr, whose
+ * registered coordinator is this process, so the hook this process starts there is the coordinator's (A-033); a test
+ * of another session writes another registration over it. After the test, every coordinator started in it stops,
+ * each shutdown awaited, before the folder goes, and the environment comes back last: a hook that still runs writes
+ * below the folder, in the seat folder of the test's home (A-092).
  */
 async function hookProject(t: TestContext, prefix: string): Promise<HookProject> {
 	const root = await mkdtemp(join(tmpdir(), prefix));
@@ -242,6 +247,7 @@ async function hookProject(t: TestContext, prefix: string): Promise<HookProject>
 	const home = join(root, "home");
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_HOME: home, HOME: home, HERDR_TAB_ID: "", HERDR_PANE_ID: "" });
 	await mkdir(join(root, ".agents", "limen"), { recursive: true });
+	await registerCoordinatorOf(t, root, process.pid);
 	const startCoordinator = (session: string) => {
 		const coordinator = newCoordinator(root, session);
 		started.push(coordinator);
@@ -343,17 +349,173 @@ test("A-033: the hook of the registered coordinator adds each session it starts,
 	assert.deepEqual(registration.sessions, ["wake-first-session", "wake-second-session"]);
 });
 
-test("the hook of a session that does not descend from the registered coordinator leaves the registration as it is", async (t) => {
-	const { root, startCoordinator } = await hookProject(t, "limen-wake-other-");
+/** Registers a live process that is no ancestor of this one as the coordinator of the project at `root`. */
+async function registerOtherCoordinator(t: TestContext, root: string): Promise<void> {
 	const other = spawn("sleep", ["60"], { stdio: "ignore" });
 	t.after(() => {
 		other.kill("SIGKILL");
 	});
 	await new Promise((resolve) => other.once("spawn", resolve));
 	await registerCoordinatorOf(t, root, other.pid ?? 0);
+}
+
+test("the hook of a session that does not descend from the registered coordinator leaves the registration as it is", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-other-");
+	await registerOtherCoordinator(t, root);
 	const before = readFileSync(registrationFile(root), "utf8");
 	await startCoordinator("wake-other-session").shutdown();
 	assert.equal(readFileSync(registrationFile(root), "utf8"), before);
+});
+
+// A-033: a job's wake went to the session that subscribed to it, matched by the Herdr tab it was spawned from; it
+// belongs to the project's registered coordinator, and a session started outside it hears none, so no two sessions act
+// on one job's end.
+test("A-033: a session that does not descend from the registered coordinator gets no wake, also of a job an older Limen subscribed it to", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-not-coordinator-");
+	await registerOtherCoordinator(t, root);
+	const session = "wake-not-coordinator-session";
+	const job = await jobFor(jobs, "2026-12-02-not-heard-0017", { finishedAt: new Date().toISOString() });
+	// The subscriber file a spawn of an older Limen wrote for the session it ran in.
+	await mkdir(join(job, "notify", "subscribers"), { recursive: true });
+	await writeFile(join(job, "notify", "subscribers", session), `${new Date().toISOString()}\n`);
+	const coordinator = startCoordinator(session);
+	await sweeps(coordinator, 4);
+	assert.deepEqual([coordinator.wakes, existsSync(join(job, "notify", "claims"))], [[], false]);
+});
+
+/**
+ * The summary wake that a coordinator gets at its start for the jobs `ended` of `jobs`, each with its id and state,
+ * oldest first, as src/job/wake-text.ts writes it (A-033, R-132 Decision 1).
+ */
+function summaryOf(jobs: string, ended: ReadonlyArray<readonly [string, string, ...string[]]>): string {
+	return [
+		`Limen jobs: ${ended.length} finished jobs have wakes no coordinator heard, oldest first. Each record holds the job's ending.`,
+		...ended.map(([id, state]) => `- ${id} · ${state} · ${recordPath(join(jobs, id))}`),
+		"Read each job with limen show <id> before you land it, continue it or leave it.",
+	].join("\n");
+}
+
+// A-033, R-132 Decision 1: a coordinator that starts after many jobs ended would get one wake for each, a turn each.
+test("A-033: a coordinator started after four jobs finished gets one summary that lists each job's id, state and record, oldest first", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-summary-");
+	// The ids' order is not the order they finished in.
+	const ended = [
+		["2026-12-02-d-0021", "done", "2026-12-02T14:01:00.000Z"],
+		["2026-12-02-a-0018", "failed", "2026-12-02T14:02:00.000Z"],
+		["2026-12-02-c-0020", "stopped", "2026-12-02T14:03:00.000Z"],
+		["2026-12-02-b-0019", "done", "2026-12-02T14:04:00.000Z"],
+	] as const;
+	for (const [id, state, finishedAt] of ended) {
+		await jobFor(jobs, id, { state, finishedAt });
+	}
+	const coordinator = startCoordinator("wake-summary-session");
+	await until(() => coordinator.wakes.length > 0);
+	await sweeps(coordinator, 3);
+	assert.deepEqual(coordinator.wakes, [summaryOf(jobs, ended)]);
+});
+
+test("A-033: a coordinator started after three jobs finished gets a wake for each, oldest first", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-three-");
+	const ended = [
+		["2026-12-02-f-0023", "2026-12-02T14:01:00.000Z"],
+		["2026-12-02-e-0022", "2026-12-02T14:02:00.000Z"],
+		["2026-12-02-g-0024", "2026-12-02T14:03:00.000Z"],
+	] as const;
+	for (const [id, finishedAt] of ended) {
+		await jobFor(jobs, id, { finishedAt });
+	}
+	const coordinator = startCoordinator("wake-three-session");
+	await until(() => coordinator.wakes.length === 3);
+	assert.deepEqual(
+		coordinator.wakes.map((wake) => ended.findIndex(([id]) => wake.includes(`(${id})`))),
+		[0, 1, 2],
+	);
+});
+
+// R-131 review round 2, note 1 (D-092): a failed add of the session to the registration showed only in the session's
+// chat, where no one looks after a restart; the refusal file of the process is what `limen status` lists (T-01).
+test("a session start whose registration does not read keeps the failure in its process's refusal file, which limen status lists", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-unread-registration-");
+	await writeFile(registrationFile(root), "{ not a registration\n");
+	const coordinator = startCoordinator("wake-unread-session");
+	await coordinator.shutdown();
+	const refusals = await coordinatorRefusals(root);
+	assert.deepEqual(
+		refusals.map(({ pid, detail }) => [pid, /this session is not in the coordinator's registration: /.test(detail)]),
+		[[String(process.pid), true]],
+	);
+});
+
+// T-01, R-132 Decision 10 (F1): a failure of the coordinator's start of deliveries showed only in the session's chat.
+test("a coordinator's start of deliveries that fails keeps the failure in its process's refusal file, which limen status lists", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-start-failed-");
+	const coordinator = startCoordinator("wake-start-failed-session");
+	// The jobs folder goes before the registration is read, a read the start of deliveries waits for, which lists it.
+	rmSync(jobs, { recursive: true, force: true });
+	await until(() => coordinator.notes.some((note) => note.startsWith("limen: wakes did not start in this session")));
+	await coordinator.shutdown();
+	const refusals = await coordinatorRefusals(root);
+	assert.deepEqual(
+		refusals.map(({ pid, detail }) => [pid, /wakes did not start in this session: ENOENT/.test(detail)]),
+		[[String(process.pid), true]],
+	);
+});
+
+// R-132 Decision 10 (F2): the summary named a job whose completion another session's claim held, which that claim
+// delivers, so the coordinator heard of the job twice.
+test("A-033: a coordinator's start summary leaves out a job whose completion another session's claim holds in flight", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-summary-claimed-");
+	const claimed = await jobFor(jobs, "2026-12-02-claimed-0026", { finishedAt: "2026-12-02T14:00:00.000Z" });
+	// The claim of an earlier session, fresh, so no recovery takes it while the test runs.
+	const claim = join(claimed, "notify", "claims", "wake-earlier-session");
+	mkdirSync(claim, { recursive: true });
+	writeFileSync(join(claim, "owner"), `${process.pid}\n${new Date().toISOString()}\n`);
+	const ended = [
+		["2026-12-02-h-0027", "done", "2026-12-02T14:01:00.000Z"],
+		["2026-12-02-i-0028", "done", "2026-12-02T14:02:00.000Z"],
+		["2026-12-02-j-0029", "done", "2026-12-02T14:03:00.000Z"],
+		["2026-12-02-k-0030", "done", "2026-12-02T14:04:00.000Z"],
+	] as const;
+	for (const [id, state, finishedAt] of ended) {
+		await jobFor(jobs, id, { state, finishedAt });
+	}
+	const coordinator = startCoordinator("wake-summary-claimed-session");
+	await until(() => coordinator.wakes.length > 0);
+	await sweeps(coordinator, 3);
+	assert.deepEqual(coordinator.wakes, [summaryOf(jobs, ended)]);
+});
+
+// T-01, R-132 Decision 10 (F4): a notify/ folder the hook could not read counted as no delivery, so the wake went out
+// again, or as no claim; it is damage, named once, and the sweep goes on to the other jobs.
+test("a finished job whose notify/delivered cannot be read sends no wake, the hook names it once, and the other job's wake comes", async (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root reads every folder");
+		return;
+	}
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-unreadable-");
+	const blocked = await jobFor(jobs, "2026-12-02-blocked-0031", { finishedAt: "2026-12-02T14:00:00.000Z" });
+	const delivered = join(blocked, "notify", "delivered");
+	mkdirSync(delivered);
+	const other = "2026-12-02-other-0032";
+	await jobFor(jobs, other, { finishedAt: "2026-12-02T14:01:00.000Z" });
+	const coordinator = startCoordinator("wake-unreadable-session");
+	// After the start's watch of the jobs folder took the folder, and before the registration read the sweeps wait for.
+	chmodSync(delivered, 0o000);
+	try {
+		await until(() => coordinator.wakes.length > 0);
+		await sweeps(coordinator, 3);
+	} finally {
+		// The project's folder goes after the test, which needs the right to read this one.
+		await coordinator.shutdown();
+		chmodSync(delivered, 0o755);
+	}
+	const damage = damageNotes(coordinator);
+	assert.deepEqual(
+		[coordinator.wakes.map((wake) => wake.includes(`(${other})`)), damage.length],
+		[[true], 1],
+		coordinator.notes.join("\n"),
+	);
+	assert.match(damage[0] ?? "", /a file of job 2026-12-02-blocked-0031 is damaged: .*notify\/delivered/);
 });
 
 // T-01: a damaged record is reported, once per session; the sweep goes on to the other jobs.
@@ -362,16 +524,15 @@ test("a damaged record before a finished job: the finished job's wake still come
 	const session = "wake-damaged-session";
 	const damaged = "2026-11-21-damaged-0001";
 	const finished = "2026-11-21-finished-0002";
-	await mkdir(join(jobs, damaged, "notify", "subscribers"), { recursive: true });
+	await mkdir(join(jobs, damaged, "notify"), { recursive: true });
 	await writeFile(join(jobs, damaged, "record.json"), '{"version": 1, "state": 7}\n');
-	await mkdir(join(jobs, finished, "notify", "subscribers"), { recursive: true });
+	await mkdir(join(jobs, finished, "notify"), { recursive: true });
 	await writeFile(
 		join(jobs, finished, "record.json"),
 		serialized({ ...emptyRecord(finished), state: "done", label: "finished", finishedAt: new Date().toISOString() }),
 	);
 	for (const id of [damaged, finished]) {
 		await writeFile(join(jobs, id, "notify", "ready"), "1\n");
-		await writeFile(join(jobs, id, "notify", "subscribers", session), `${new Date().toISOString()}\n`);
 	}
 	const coordinator = startCoordinator(session);
 	await until(() => coordinator.wakes.some((wake) => wake.includes(finished)));
@@ -415,7 +576,7 @@ test("a damaged progress.json: the status line still shows every running job, an
 	await until(() => coordinator.statuses.some((status) => status?.startsWith("limen 2 · ")));
 	await sweeps(coordinator, 2);
 	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
-	assert.match(status, /^limen 2 · alpha think \(unwatched\) beta tool:bash \(unwatched\)$/);
+	assert.match(status, /^limen 2 · alpha think beta tool:bash$/);
 	const damage = damageNotes(coordinator);
 	assert.equal(damage.length, 1, coordinator.notes.join("\n"));
 	assert.match(damage[0] ?? "", new RegExp(`a file of job ${damaged} is damaged: .*${damaged}/progress\\.json: `));
@@ -424,15 +585,13 @@ test("a damaged progress.json: the status line still shows every running job, an
 // T-01: a job's progress tells the completion wake only whether the job produced nothing; a damaged one holds no wake.
 test("a finished job whose progress.json is damaged still gets its completion wake, and the hook names the damage once", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-finished-progress-");
-	const session = "wake-finished-progress-session";
 	const id = "2026-11-21-finished-0006";
 	const job = join(jobs, id);
 	await writeRecord(job, { state: "done", label: "finished", finishedAt: new Date().toISOString() });
 	await writeFile(join(job, "progress.json"), "{ not json\n");
-	await mkdir(join(job, "notify", "subscribers"), { recursive: true });
+	await mkdir(join(job, "notify"), { recursive: true });
 	await writeFile(join(job, "notify", "ready"), "1\n");
-	await writeFile(join(job, "notify", "subscribers", session), `${new Date().toISOString()}\n`);
-	const coordinator = startCoordinator(session);
+	const coordinator = startCoordinator("wake-finished-progress-session");
 	await until(() => coordinator.wakes.some((wake) => wake.includes(id)));
 	await sweeps(coordinator, 2);
 	const damage = damageNotes(coordinator);
@@ -457,16 +616,15 @@ test("the hook's tick does not end a running job whose wrapper is dead, however 
 const LIMIT_TEXT = "You've hit your session limit · resets 3pm (UTC)";
 
 /**
- * A job of `jobs` whose wakes the session `session` waits for: finished, unless `fields` says otherwise. The fields
- * are planted through the record's JSON, so a field this Limen reads and an older one refuses reaches both alike.
+ * A job of `jobs` whose wakes the project's coordinator waits for (A-033): finished, unless `fields` says otherwise.
+ * The fields are planted through the record's JSON, so a field this Limen reads and an older one refuses reaches both
+ * alike; the record comes before the ready mark, as a spawn writes both, so a running hook never reads a routable job
+ * without its record.
  */
-async function jobFor(jobs: string, id: string, session: string, fields: Partial<JobRecord> = {}): Promise<string> {
+async function jobFor(jobs: string, id: string, fields: Partial<JobRecord> = {}): Promise<string> {
 	const job = join(jobs, id);
 	await writeRecord(job, { state: "done", label: "finished", finishedAt: "2026-11-24T14:00:00.000Z", ...fields });
-	await mkdir(join(job, "notify", "subscribers"), { recursive: true });
-	// Subscribed before it is routable: a sweep of a running hook between the two writes would otherwise find a routable
-	// job of no session, past its fallback grace, and send its wake as a fallback, which no subscriber's receipt records.
-	await writeFile(join(job, "notify", "subscribers", session), `${new Date().toISOString()}\n`);
+	await mkdir(join(job, "notify"), { recursive: true });
 	await writeFile(join(job, "notify", "ready"), "1\n");
 	return job;
 }
@@ -477,7 +635,7 @@ test("the toast of a done job whose older record holds open checks is the plain 
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-open-checks-");
 	const session = "wake-open-checks-session";
 	const id = "2026-11-27-checked-0008";
-	await jobFor(jobs, id, session, { openChecks: ["Tests: not proven. No run."] });
+	await jobFor(jobs, id, { openChecks: ["Tests: not proven. No run."] });
 	const coordinator = startCoordinator(session);
 	await until(() => coordinator.wakes.some((wake) => wake.includes(id)));
 	assert.deepEqual(
@@ -523,7 +681,7 @@ const OWED = { since: "2026-11-24T14:10:00.000Z", resetAt: "2099-01-01T15:00:00.
 test("a completion wake whose turn ends on the subscription limit spends no attempt and is owed on its job with the reset the turn named", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-owed-");
 	const session = "wake-owed-session";
-	const job = await jobFor(jobs, "2026-11-24-owed-0008", session);
+	const job = await jobFor(jobs, "2026-11-24-owed-0008");
 	const coordinator = startCoordinator(session);
 	assert.deepEqual(await owedAfterLimitTurn(coordinator, job, session), { reset: true, since: true, attempts: false });
 });
@@ -533,7 +691,7 @@ test("an advisory wake whose turn ends on the subscription limit spends no attem
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-owed-advisory-");
 	const session = "wake-owed-advisory-session";
 	const at = new Date().toISOString();
-	const job = await jobFor(jobs, "2026-11-24-advised-0010", session, {
+	const job = await jobFor(jobs, "2026-11-24-advised-0010", {
 		state: "running",
 		finishedAt: null,
 		identity: await processIdentity(),
@@ -553,7 +711,7 @@ test("a stall advisory reaches a session that already heard the same job's queue
 	const session = "wake-sources-session";
 	const at = new Date().toISOString();
 	const queue = { text: "queued for 31m without a start: CPU 10% idle (gate 25%)", at, source: "queue" } as const;
-	const job = await jobFor(jobs, "2026-11-24-sources-0014", session, {
+	const job = await jobFor(jobs, "2026-11-24-sources-0014", {
 		state: "running",
 		finishedAt: null,
 		identity: await processIdentity(),
@@ -578,7 +736,7 @@ test("a stall advisory reaches a session that already heard the same job's queue
 test("a wake of a job whose record owes one is held", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-held-");
 	const session = "wake-held-session";
-	await jobFor(jobs, "2026-11-24-held-0011", session, { owedWake: OWED });
+	await jobFor(jobs, "2026-11-24-held-0011", { owedWake: OWED });
 	const coordinator = startCoordinator(session);
 	await sweeps(coordinator, 4);
 	assert.deepEqual([coordinator.wakes, damageNotes(coordinator)], [[], []]);
@@ -589,7 +747,7 @@ test("a held wake is delivered once its job's record no longer owes it, as the s
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-released-");
 	const session = "wake-released-session";
 	const id = "2026-11-24-released-0012";
-	const job = await jobFor(jobs, id, session, { owedWake: OWED });
+	const job = await jobFor(jobs, id, { owedWake: OWED });
 	const coordinator = startCoordinator(session);
 	await sweeps(coordinator, 2);
 	const held = coordinator.wakes.length;
@@ -603,13 +761,14 @@ test("a held wake is delivered once its job's record no longer owes it, as the s
 test("a limit end of an earlier session owes nothing in the next one: an errored turn there spends its attempt, and a limit turn there owes the wake", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-stale-limit-");
 	const [earlier, later] = ["wake-stale-limit-session-1", "wake-stale-limit-session-2"];
-	const job = await jobFor(jobs, "2026-11-24-stale-0013", later);
 	const coordinator = startCoordinator(earlier);
 	await sweeps(coordinator, 1);
 	coordinator.fire("message_end", {
 		message: { role: "assistant", content: [], stopReason: "error", errorMessage: LIMIT_TEXT },
 	});
 	coordinator.newSession(later);
+	// The job ends in the later session, so its wake is that session's, whatever the earlier one could have heard.
+	const job = await jobFor(jobs, "2026-11-24-stale-0013");
 	const claim = join(job, "notify", "claims", later);
 	await until(() => coordinator.wakes.length === 1 && existsSync(join(claim, "accepted")));
 	turn(coordinator, coordinator.wakes[0] ?? "", { stopReason: "error", errorMessage: "Internal server error" });
@@ -648,17 +807,27 @@ async function waitFor(dir: string, what: string, check: () => boolean): Promise
 }
 
 /**
- * Starts a coordinator session in the folder `dir` of the plant `p`: the fake engine (`p.pi`) with the real hook,
- * then the test extension of source `extension`, as the start tool passes the wake hook before every other hook
- * (`coordinatorHooks`, src/runtime/coordinator-session.ts), on a task that waits at its `block`, so the session stays
- * idle but for wakes.
+ * Starts the registered coordinator's session of the plant `p` in the folder `dir`: this process is registered as the
+ * project's coordinator (A-033), and the fake engine (`p.pi`), its child, runs the real hook, then each extension of
+ * `extensions`, as the start tool passes the wake hook before every other hook (`coordinatorHooks`,
+ * src/runtime/coordinator-session.ts), on a task that waits at its `block`, so the session stays idle but for wakes.
  */
-function fakeCoordinator(p: Plant, dir: string, extension: string): void {
-	writeFileSync(join(dir, "test.mjs"), extension);
+async function startFakeCoordinator(p: Plant, dir: string, extensions: readonly string[]): Promise<void> {
+	await registerThisProcess(p.root);
 	writeFileSync(join(dir, "task.md"), "block\n");
-	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE_HOOK, "--extension", join(dir, "test.mjs")];
+	const args = [
+		"--session-dir",
+		join(dir, "session"),
+		...[WAKE_HOOK, ...extensions].flatMap((path) => ["--extension", path]),
+	];
 	const env = { ...p.env, PI_SESSION_ID: COORDINATOR };
 	spawn(p.pi, [...args, `@${join(dir, "task.md")}`], { cwd: p.root, env, stdio: "ignore" });
+}
+
+/** `startFakeCoordinator` with the test extension of source `extension` after the hook. */
+async function fakeCoordinator(p: Plant, dir: string, extension: string): Promise<void> {
+	writeFileSync(join(dir, "test.mjs"), extension);
+	await startFakeCoordinator(p, dir, [join(dir, "test.mjs")]);
 }
 
 /** The wakes the fake coordinator in `dir` received for the job `id`, with how each was sent. */
@@ -757,13 +926,13 @@ test("A-089: wakes sent while a settle is held each enter their own run, settled
 		"2026-11-26-c-0004": "c",
 	} as const;
 	const [early = "", ...ids] = Object.keys(names);
-	await jobFor(jobs, early, COORDINATOR);
-	fakeCoordinator(p, dir, notesExtension(dir, true));
+	await jobFor(jobs, early);
+	await fakeCoordinator(p, dir, notesExtension(dir, true));
 	// The early job's wake opens a run whose settle holds; three jobs end meanwhile, and the hook's sweeps send their
 	// wakes inside that settle, so the engine runs each after it, in a run of its own.
 	await waitFor(dir, "the early job's run holds its settle", () => existsSync(join(dir, "held")));
 	for (const id of ids) {
-		await jobFor(jobs, id, COORDINATOR);
+		await jobFor(jobs, id);
 	}
 	await waitFor(dir, "a wake sent for each of a, b and c", () => ids.every((id) => wakesOf(dir, id).length > 0));
 	await writeFile(join(dir, "hold-gate"), "go\n");
@@ -795,12 +964,12 @@ test("A-090: two wakes due in one sweep while the coordinator is idle enter one 
 	const names = { "2026-11-26-one-0005": "one", "2026-11-26-two-0006": "two" } as const;
 	const ids = Object.keys(names);
 	for (const id of ids) {
-		await jobFor(jobs, id, COORDINATOR);
+		await jobFor(jobs, id);
 	}
 	const dir = join(p.parent, COORDINATOR);
 	mkdirSync(dir);
 	// Both jobs are done before the session starts, so its first sweep finds both due.
-	fakeCoordinator(p, dir, notesExtension(dir, false));
+	await fakeCoordinator(p, dir, notesExtension(dir, false));
 	const recorded = () => ids.every((id) => heard(jobs, id)) && runsSettled(dir, names);
 	await waitFor(dir, "every wake of one and two recorded, and every run settled", recorded);
 	assert.deepEqual(
@@ -811,6 +980,25 @@ test("A-090: two wakes due in one sweep while the coordinator is idle enter one 
 		},
 		{ run: ["start one", "enter one", "enter two", "settled"], wakes: [["user"], ["followUp"]], unconfirmed: [] },
 	);
+});
+
+const COMMUNICATION_HOOK = fileURLToPath(new URL("../../hook/communication.ts", import.meta.url));
+
+// D-156: a session started after a job ended got no wake of it (A-033); a wake sent ahead of the context message would
+// reach the model before Limen's standing text, and step 5.11 checks the same order on the seat.
+test("D-156: a coordinator started after a job finished holds the context message, then the job's wake, in its model's first view", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const jobs = join(p.root, ".limen", "jobs");
+	const id = "2026-12-02-owed-0025";
+	await jobFor(jobs, id, { finishedAt: new Date().toISOString() });
+	const dir = join(p.parent, COORDINATOR);
+	mkdirSync(dir);
+	await startFakeCoordinator(p, dir, [COMMUNICATION_HOOK]);
+	await waitFor(dir, "the job's wake recorded in a model view", () => heard(jobs, id) && engineViews(dir).length > 0);
+	const seen = (engineViews(dir)[0]?.messages ?? []).map((record) => record.text.join("\n")).join("\n");
+	const [context, wake] = [seen.indexOf("<limen-context"), seen.indexOf(`(${id})`)];
+	assert.deepEqual({ context: context >= 0, wakeAfter: wake > context }, { context: true, wakeAfter: true }, seen);
 });
 
 /** Yields to the event loop with no timer, mocked or real, until `check` holds; fails after 1,000 turns. */
@@ -851,7 +1039,7 @@ test("a wake that enters no run is counted unconfirmed, with its reason in the j
 	mockClock(t);
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-lost-");
 	const session = "wake-lost-session";
-	const job = await jobFor(jobs, "2026-11-26-lost-0015", session);
+	const job = await jobFor(jobs, "2026-11-26-lost-0015");
 	const coordinator = startCoordinator(session);
 	await turnsUntil(() => existsSync(join(job, "notify", "claims", session, "accepted")));
 	// The session reads idle throughout, and no run starts: the wake never enters.
@@ -871,7 +1059,7 @@ test("a wake that enters no run is not counted while a run settled less than 30 
 	mockClock(t);
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-lost-run-");
 	const session = "wake-lost-run-session";
-	const job = await jobFor(jobs, "2026-11-26-late-0016", session);
+	const job = await jobFor(jobs, "2026-11-26-late-0016");
 	const coordinator = startCoordinator(session);
 	await turnsUntil(() => existsSync(join(job, "notify", "claims", session, "accepted")));
 	// Another run, which the wake did not enter, settles 15 s after the send.

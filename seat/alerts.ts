@@ -1,9 +1,11 @@
 /**
  * The seat's alerts (A-066, A-054, D-084, D-085): one ntfy line for each failed job (one the subscription limit stopped
  * with a known reset only once its resume is overdue or Limen's resumes are used up), each long wait in the start queue
- * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, sent from their own account,
- * which reads the job records read-only and keeps the events it reported and the projects it has read in its own
- * state folder (D-090). After the job records, each run watches `main` of each repository root's entries name, and
+ * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, and one for a project whose
+ * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), sent from their
+ * own account, which reads the job records and the registrations read-only and keeps the events it reported and the
+ * projects it has read in its own state folder (D-090). After the job records, each run watches `main` of each
+ * repository root's entries name, and
  * sends its forced update, its deletion, or 15 runs in a row that could not reach it (seat/main-watch.ts, D-117); then
  * it reads the owner channel's state files beside the copies, which need no grant, and sends each commit that a second
  * run still found holding publication and each run of 15 failed runs (R-055); then it reads the seat sweep's report of
@@ -26,10 +28,12 @@ import { testKnob } from "../src/config.ts";
 import { quotaRings } from "../src/job/quota.ts";
 import { escalatedStuck, type JobRecord, jobFolderNames, readRecord, unmigratedFolder } from "../src/job/record.ts";
 import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
+import { completionOwed, wakeGraceMs } from "../src/job/wake-delivery.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../src/project/published-copy.ts";
+import { lastRegistration } from "../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, readForeignWork } from "../src/runtime/foreign-work.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
@@ -140,9 +144,11 @@ type CopyEvent = {
 };
 /** An event of the seat sweep's report of foreign work (src/runtime/foreign-work.ts): its kind and its word. */
 type ReportEvent = { readonly from: "report"; readonly kind: "engine"; readonly event: string };
+/** An event of a project as a whole, read from its job records and its coordinator's registration: its kind and word. */
+type ProjectEvent = { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
 
-/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-132 and R-069 add theirs here. */
-const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent> = [
+/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-069 adds its own here. */
+const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent> = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
 	{
@@ -202,6 +208,9 @@ const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent> 
 	// and start time (A-029), with the fixed fields alone: the project `seat`, the event and the pid, never its command
 	// (A-066); `limen seat sweep --status` over SSH gives the rest.
 	{ from: "report", kind: "engine", event: "unattributed-engine" },
+	// A project whose finished jobs' wakes wait with no live coordinator rings once its oldest waits past the grace,
+	// naming that job, and once more only after a coordinator started (A-033, R-132 Decision 6).
+	{ from: "project", kind: "no-coordinator", event: "no-coordinator" },
 ];
 const RECORD_EVENTS = EVENTS.filter((each): each is RecordEvent => each.from === "record");
 const COPY_EVENTS = EVENTS.filter((each): each is CopyEvent => each.from === "copy");
@@ -306,7 +315,7 @@ async function alertRun(input: AlertsInput, said: string[], secret: Secret): Pro
 	secret.topic = await credentialTopic(credentials);
 	const folder = stateFolder(input.env);
 	const state: State = { reported: await stateLines(folder, REPORTED), listed: await stateLines(folder, PROJECTS) };
-	const scan = await scanProjects(input.passwd);
+	const scan = await scanProjects(input.passwd, input.now());
 	const events = RECORD_EVENTS.map((event) =>
 		counted(scan.alerts.filter(({ kind }) => kind === event.kind).length, event.counted),
 	);
@@ -605,7 +614,7 @@ async function saveLines(folder: string, name: string, lines: ReadonlySet<string
 }
 
 /** Every event of every project of the registries the account can read; what it cannot read goes to `problems`. */
-async function scanProjects(passwd: string): Promise<Scan> {
+async function scanProjects(passwd: string, now: Date): Promise<Scan> {
 	const scan: Scan = {
 		projects: 0,
 		roots: [],
@@ -646,7 +655,7 @@ async function scanProjects(passwd: string): Promise<Scan> {
 			} else {
 				scan.projects += 1;
 				scan.roots.push(line.root);
-				await projectAlerts(line.root, scan);
+				await projectAlerts(line.root, scan, now);
 			}
 		}
 	}
@@ -654,7 +663,7 @@ async function scanProjects(passwd: string): Promise<Scan> {
 }
 
 /** The events of the project at `root`, from its records, read-only (T-04); a root whose jobs it lists is `listed`. */
-async function projectAlerts(root: string, scan: Scan): Promise<void> {
+async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void> {
 	const jobs = join(root, ".limen", "jobs");
 	let names: readonly string[];
 	try {
@@ -699,6 +708,48 @@ async function projectAlerts(root: string, scan: Scan): Promise<void> {
 			}
 		}
 	}
+	try {
+		const waiting = await noCoordinatorAlert(root, records, now);
+		scan.alerts.push(...(waiting === undefined ? [] : [waiting]));
+	} catch (error) {
+		scan.problems.push(`cannot tell whether the wakes of ${root} wait for a coordinator: ${reason(error)}`);
+	}
+}
+
+/**
+ * The alert of a project whose finished jobs' wakes wait with no live coordinator (A-033, A-066; R-132 Decision 6):
+ * the oldest finished job whose wake is owed (`completionOwed`), by its end, once that end is older than the project's
+ * grace (`wakeGraceMs`) and while the project's registration is gone or absent. It is keyed by the start of the last
+ * registration, so it rings once until a coordinator starts; the wakes themselves wait in their records for that
+ * coordinator's start. A limits file or a registration that does not read throws, which the run names.
+ */
+async function noCoordinatorAlert(
+	root: string,
+	records: ReadonlyMap<string, JobRecord>,
+	now: Date,
+): Promise<Alert | undefined> {
+	let oldest: { readonly id: string; readonly at: number } | undefined;
+	for (const [name, record] of records) {
+		const at = Date.parse(record.finishedAt ?? "");
+		const older = Number.isFinite(at) && (oldest === undefined || at < oldest.at);
+		if (older && completionOwed(join(root, ".limen", "jobs", name), record)) {
+			oldest = { id: record.id, at };
+		}
+	}
+	// The limits file and the registration are read only for a project whose wakes wait at all.
+	if (oldest === undefined || now.getTime() - oldest.at < wakeGraceMs(root)) {
+		return undefined;
+	}
+	const last = await lastRegistration(root);
+	if (last?.live) {
+		return undefined;
+	}
+	const kind = EVENTS.find((each): each is ProjectEvent => each.from === "project");
+	if (kind === undefined) {
+		throw new Error("the list of events holds no event of a project");
+	}
+	const key = `${root}/${kind.kind}/${last?.registration.startedAt ?? "none"}`;
+	return { root, kind: kind.kind, key, line: alertLine(root, kind.event, oldest.id) };
 }
 
 /**

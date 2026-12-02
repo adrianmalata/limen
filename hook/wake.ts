@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, type FSWatcher, mkdirSync, readdirSync, rea
 import { basename, dirname, join } from "node:path";
 import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
-import { coordinatorProject } from "../src/integrations/coordinator-refusals.ts";
+import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../src/integrations/herdr.ts";
 import { closedFeatures, closedJobFeatures, derivePulse, isTerminal, type Pulse, SESSION_ID } from "../src/job/job.ts";
 import {
@@ -19,39 +19,30 @@ import {
 	writeOwedWake,
 } from "../src/job/record.ts";
 import {
-	advisoryFamily,
 	advisorySlot,
 	CLAIM_STALE_MS,
 	claimDelivery,
 	claimedJob,
 	claimMarker,
-	claimSlots,
-	completionSlots,
 	completionStopped,
 	confirmClaim,
 	type DeliveryCallbacks,
-	deliveredSlots,
-	deliveryExists,
 	deliveryLeft,
 	enrollLegacyRunning,
-	fallbackDueAt,
-	oldEnoughForFallback,
-	receiptFamily,
+	familyDelivered,
+	onlyClaimOf,
 	recordUnconfirmed,
 	recoverClaims,
 	refreshClaim,
 	releaseOwedClaim,
 	routable,
-	sessionOwnsJobs,
-	subscribed,
-	subscribeSession,
 } from "../src/job/wake-delivery.ts";
-import { advisoryWake, completionWake } from "../src/job/wake-text.ts";
+import { advisoryWake, completionWake, type SummaryEntry, summaryWake } from "../src/job/wake-text.ts";
 import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
 import { registerProject } from "../src/project/seat.ts";
-import { addCoordinatorSession } from "../src/runtime/coordinator-registration.ts";
+import { addCoordinatorSession, registeredCoordinator } from "../src/runtime/coordinator-registration.ts";
 import { ownerState } from "../src/runtime/liveness.ts";
 import { callTimeout, sleepRefusal } from "../src/runtime/mistake-guard.ts";
 import {
@@ -80,6 +71,13 @@ const LOST_WAKE = `wake entered no run while the session stayed idle for ${CLAIM
 // The tail Limen keeps on the coordinator tab. The optional `◆` is the mark Limen put in front of the counts before
 // R-006; a tab labelled then may still be open, and its old tail must still be read as one.
 const TAB_TAIL = /(?:\s*·\s*(?:◆\s+)?\d+\s+(?:running|finished))+$/;
+// More owed wakes than this at a coordinator's start go as one summary, so one start's context stays bounded and up to
+// three wakes still read as separate messages (A-033, R-132 Decision 1); a mechanic, not a setting (T-03).
+const SUMMARY_ABOVE = 3;
+// What a failure of the registration's read or of the session's add says, in the chat and in `limen status`.
+const NOT_REGISTERED = "this session is not in the coordinator's registration";
+// What a failure of the start of the coordinator's deliveries says (R-132 Decision 10, F1).
+const NOT_STARTED = "wakes did not start in this session";
 type FinishedJob = { readonly id: string; readonly label: string; readonly state: string; readonly finishedAt: number };
 /** A coordinator's turn that ended on the subscription limit (D-097 (5) (h)): when, and the reset its text named. */
 type LimitEnd = { readonly at: number; readonly resetAt: string | null };
@@ -93,28 +91,61 @@ const DONE_WORDS = {
 };
 
 /**
- * A-033: `/new` changes the session, not the process, so the registered coordinator's registration collects each of
- * its sessions, in the order they start, once the writes begun before it (`earlier`) settled, under its lock; a session
- * that is not the coordinator's adds nothing. A failure is shown in the session's chat, and the shutdown awaits the
- * write as it awaits the seat's registry.
+ * A-033: whether the session `session` is the project's registered coordinator's (`holds`), by R-131's function
+ * (`registeredCoordinator`): only its sessions hear the project's wakes, whichever session or shell spawned a job.
+ * `/new` changes the session, not the process, so the registration collects each of its sessions, in the order they
+ * start, once the writes begun before it (`earlier`) settled, under its lock; `added` settles once that write has.
+ * The wakes wait for the answer, not for the write. A failure to read the registration or to add the session is kept
+ * (`keepStartFailure`); a session whose registration does not read hears no wake. The shutdown awaits the write
+ * as it awaits the seat's registry.
  */
-function sessionAdded(
+function coordinatorSession(
 	earlier: Promise<void>,
 	root: string,
 	session: string,
 	ui: Pick<PiContext["ui"], "notify">,
-): Promise<void> {
-	return earlier
-		.then(() => addCoordinatorSession(root, session))
+): { readonly holds: Promise<boolean>; readonly added: Promise<void> } {
+	const holds = earlier
+		.then(() => registeredCoordinator(root))
 		.then(
-			() => undefined,
-			(error: unknown) => {
-				const reason = error instanceof Error ? error.message : String(error);
-				ui.notify(`limen: this session is not in the coordinator's registration: ${reason}`, "warning");
-			},
+			(found) => !(found instanceof LimenError),
+			(error: unknown) =>
+				keepStartFailure(root, { what: NOT_REGISTERED, field: "sessions", error }, ui).then(() => false),
 		);
+	const added = holds.then(async (coordinatorHere) => {
+		if (coordinatorHere) {
+			await addCoordinatorSession(root, session).catch((error: unknown) =>
+				keepStartFailure(root, { what: NOT_REGISTERED, field: "sessions", error }, ui),
+			);
+		}
+	});
+	return { holds, added };
 }
 
+/**
+ * Keeps a failure at the session's start where `limen status` reads it (T-01): the session's chat shows it, where no
+ * one looks after a restart, so it also goes to the refusal file of this process, which `limen status` lists and the
+ * seat sweep removes once the process is gone (src/integrations/coordinator-refusals.ts, T-32 (4)). `what` names what
+ * failed and `field` the part of the start it concerns: the registration's sessions (R-131 review round 2, note 1) or
+ * the jobs the start of deliveries lists (R-132 Decision 10, F1). A refusal file that cannot be written is named in
+ * the chat as well.
+ */
+async function keepStartFailure(
+	root: string,
+	failure: { readonly what: string; readonly field: string; readonly error: unknown },
+	ui: Pick<PiContext["ui"], "notify">,
+): Promise<void> {
+	const reason = failure.error instanceof Error ? failure.error.message : String(failure.error);
+	const message = `${failure.what}: ${reason}`;
+	ui.notify(`limen: ${message}`, "warning");
+	const at = new Date().toISOString();
+	await writeCoordinatorRefusal(root, { event: "session_start", field: failure.field, message, at }).catch(
+		(cause: unknown) => {
+			const why = cause instanceof Error ? cause.message : String(cause);
+			ui.notify(`limen: limen status cannot list this: ${why}`, "warning");
+		},
+	);
+}
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: split pending: hook factory, handlers share its state
 export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "registerCommand">): void {
 	let watcher: FSWatcher | undefined;
@@ -144,17 +175,21 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		| undefined;
 	// The job folders whose damaged file this session already named, so each one is reported once.
 	const reportedDamage = new Set<string>();
-	// Records with nothing left to deliver here, oldest first. A watch event, a fallback due time, or the refresh reopens one.
+	// Records with nothing left to deliver here, oldest first. A watch event, the coordinator's start, or the refresh
+	// reopens one.
 	const settled = new Set<string>();
-	const fallbackDue = new Map<string, number>();
-	// Fallbacks settled only because this session owns no job; a new subscription anywhere reopens them.
-	const unowned = new Set<string>();
 	let refreshTicks = 0;
 	// The sorted jobs listing. An event naming a record it lacks, a top-level event, or the cache timer reads it again.
 	let listing: { readonly ids: readonly string[]; readonly known: ReadonlySet<string> } | undefined;
 	// Jobs that had left the start queue before this session began; their start is old news here.
 	const startedEarlier = new Set<string>();
-	let ownsJobs: boolean | undefined;
+	// Whether R-131's function holds for this session (`coordinatorSession`): only then does it hear the project's
+	// wakes (A-033). False until the registration is read, so no wake goes before that read, which follows the context
+	// message (D-156).
+	let coordinator = false;
+	// The first sweep that may deliver after the coordinator's start, which sends more than three owed wakes as one
+	// summary (R-132 Decision 1).
+	let startOfDeliveries = false;
 	let cacheExpiresAt = 0;
 	let sweeping = false;
 	// A sweep asked for while one was in flight runs once more after it, so the sweep of a run's start is never lost.
@@ -196,12 +231,11 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			// Herdr reporting is advisory; durable state remains on disk.
 		}
 	};
-	const herdrReport = (body: string, title: string, pulses: readonly Pulse[] = [], watched = 0) => {
+	const herdrReport = (body: string, title: string, pulses: readonly Pulse[] = []) => {
 		if (!herdr) {
 			return;
 		}
-		const jobs = `${pulses.length} RUNNING · ${watched} watched · ${pulses.length - watched} unwatched`;
-		const label = `${jobs} · ${body}`;
+		const label = `${pulses.length} RUNNING · ${body}`;
 		const agent = herdrDisplayAgent(pulses, session?.isIdle() === true);
 		const signature = `${title}\0${label}\0${agent}`;
 		if (signature === herdrMetadata && Date.now() - herdrMetadataAt < METADATA_REFRESH_MS) {
@@ -316,49 +350,22 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		}
 		setStatus(statusBody);
 	};
-	const sessionOwns = (jobs: string) => {
-		if (ownsJobs === undefined) {
-			ownsJobs = sessionOwnsJobs(jobs, sessionId);
-		}
-		return ownsJobs;
-	};
 	const reopen = (id: string) => {
 		settled.delete(id);
-		fallbackDue.delete(id);
-		unowned.delete(id);
 	};
 	const reopenAll = () => {
 		settled.clear();
-		fallbackDue.clear();
-		unowned.clear();
 	};
-	// What the job's completion still asks of this session; a damaged record asks nothing until it changes again.
-	const leftFor = (job: string) => undamaged(job, () => deliveryLeft(job, sessionId), "nothing");
-	const settle = (jobs: string, id: string, left: ReturnType<typeof deliveryLeft>) => {
-		const job = join(jobs, id);
-		if (left === "open") {
-			return;
-		}
-		if (left === "fallback" && !sessionOwns(jobs)) {
-			unowned.add(id);
-		} else if (left === "fallback") {
-			// A due fallback stays open while the session is busy or muted; one inside its grace waits for its due time.
-			const due = fallbackDueAt(job, recordOf(job)?.finishedAt ?? null);
-			if (due <= Date.now()) {
-				return;
-			}
-			fallbackDue.set(id, due);
-		}
-		settled.add(id);
+	/**
+	 * What the job still asks of this session; a damaged record asks nothing until it changes again. An owed wake asks
+	 * nothing of a session that is not the coordinator's, which hears none (A-033).
+	 */
+	const leftFor = (job: string): ReturnType<typeof deliveryLeft> => {
+		const left = undamaged(job, () => deliveryLeft(job), "nothing");
+		return left === "owed" && !coordinator ? "nothing" : left;
 	};
 	// The oldest share of settled records is checked again; one that still owes nothing moves to the back unobserved.
 	const refreshSettled = (jobs: string) => {
-		const now = Date.now();
-		for (const [id, due] of fallbackDue) {
-			if (due <= now) {
-				reopen(id);
-			}
-		}
 		let share = Math.min(settled.size, refreshTicks * Math.ceil(settled.size / REFRESH_TICKS));
 		refreshTicks = 0;
 		for (const id of settled) {
@@ -380,16 +387,15 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		return listing.ids;
 	};
 	// Limen owns the tab tail; the coordinator owns the stem. Rewriting only on a tail change keeps this to a spawn, a completion, a land, or an owner turn.
-	const updateTabTail = (jobs: string, running: readonly string[], finished: readonly FinishedJob[]) => {
+	// The tail counts the project's jobs, which are the coordinator's, so only its session writes one (A-033).
+	const updateTabTail = (running: readonly string[], finished: readonly FinishedJob[]) => {
 		const tab = process.env.HERDR_TAB_ID?.trim();
-		if (!herdr || !tab) {
+		if (!herdr || !tab || !coordinator) {
 			return;
 		}
-		const count = running.filter((id) => recordOf(join(jobs, id))?.origin.tab === tab).length;
+		const count = running.length;
 		// The finished count is news since the owner last spoke; the job line keeps naming older finished jobs.
-		const fresh = finished.filter(
-			({ id, finishedAt }) => finishedAt >= ownerTurnAt && recordOf(join(jobs, id))?.origin.tab === tab,
-		).length;
+		const fresh = finished.filter(({ finishedAt }) => finishedAt >= ownerTurnAt).length;
 		const counts = [count > 0 ? `${count} running` : "", fresh > 0 ? `${fresh} finished` : ""].filter(Boolean);
 		const tail = counts.length ? ` · ${counts.join(" · ")}` : "";
 		if (tail === tabTail) {
@@ -416,23 +422,23 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		if (finishedCache && finishedCache.key === key && Date.now() < finishedCache.until) {
 			return finishedCache.jobs;
 		}
-		const found = finishedJobs(jobs, process.env.HERDR_TAB_ID?.trim(), sessionId);
+		const found = finishedJobs(jobs);
 		finishedCache = { key, until: Date.now() + CACHE_REFRESH_MS, jobs: found };
 		return found;
 	};
 	const updateStatus = async (jobs: string, running: readonly string[], generation: number) => {
 		const finished = finishedNow(jobs, running);
-		const next = await jobDisplay(jobs, sessionId, running, finished);
+		const next = await jobDisplay(jobs, running, finished);
 		if (!active || generation !== sessionGeneration) {
 			return;
 		}
-		updateTabTail(jobs, running, finished);
+		updateTabTail(running, finished);
 		if (!next) {
 			clearStatus();
 			return;
 		}
 		statusBody = next.status;
-		herdrReport(next.summary, next.title, next.pulses, next.watched);
+		herdrReport(next.summary, next.title, next.pulses);
 		drawStatus();
 	};
 	const notifyHerdr = (job: string, id: string, state: string, label: string, branch: string, slot: string) => {
@@ -501,9 +507,25 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			activeDeliveries.delete(claim);
 		},
 	});
-	const sendCompletion = (jobs: string, id: string, state: string, delivery: "own" | "fallback"): boolean => {
-		const fallback = delivery === "fallback";
-		if (!session) {
+	/** Notifies `text` in the session's chat; a chat that cannot take it turns the footer off and the wakes go on. */
+	const toast = (text: string) => {
+		try {
+			session?.ui.notify(text, "info");
+		} catch {
+			dropFooter("ui.notify failed");
+		}
+	};
+	/**
+	 * Whether the finished job's completion may go out as this session's: it is still routable and not held for the
+	 * subscription limit, no session of the coordinator heard it, and no claim but this session's is in flight (A-033).
+	 * Claims are read before delivered records: rename moves atomically between them, so one side is always visible.
+	 */
+	const completionEligible = (jobs: string, id: string) => {
+		const job = join(jobs, id);
+		return isTerminal(stateOf(jobs, id)) && routable(job) && !recordOf(job)?.owedWake && onlyClaimOf(job, sessionId);
+	};
+	const sendCompletion = (jobs: string, id: string, state: string): boolean => {
+		if (!session || !coordinator) {
 			return false;
 		}
 		const job = join(jobs, id);
@@ -511,57 +533,21 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		const label = record?.label || id;
 		const branch = record?.branch ?? "";
 		const repo = record?.repo ?? "";
-		const slot = fallback ? "_fallback" : sessionId;
-		if (!fallback && deliveryExists(job, sessionId)) {
+		const slot = sessionId;
+		// A heard or stopped delivery sends nothing, so it never builds the wake text.
+		if (familyDelivered(job, slot) || completionStopped(job)) {
 			return false;
 		}
-		if (
-			fallback &&
-			(completionSlots(deliveredSlots(job)).length > 0 || session.isIdle() !== true || muted || !sessionOwns(jobs))
-		) {
-			return false;
-		}
-		// A stopped delivery sends nothing, so it never builds the wake text.
-		if (completionStopped(job)) {
-			return false;
-		}
-		const blocked = () => {
-			try {
-				session?.ui.notify(`limen: ${label} wake was unconfirmed twice; automatic delivery stopped (${id})`, "info");
-			} catch {
-				dropFooter("ui.notify failed");
-			}
-		};
+		const blocked = () => toast(`limen: ${label} wake was unconfirmed twice; automatic delivery stopped (${id})`);
 		const eligible = () => {
 			if (recoverClaims(job, (claim) => pendingDeliveries.has(claim))) {
 				blocked();
 			}
-			if (!isTerminal(stateOf(jobs, id)) || !routable(job) || recordOf(job)?.owedWake) {
-				return false;
-			}
-			// Read claims before delivered records: rename moves atomically between them, so one side is always visible.
-			if (fallback) {
-				return (
-					session?.isIdle() === true &&
-					!muted &&
-					sessionOwns(jobs) &&
-					completionSlots(claimSlots(job)).every((claim) => claim === "_fallback") &&
-					completionSlots(deliveredSlots(job)).length === 0
-				);
-			}
-			return (
-				subscribed(job, sessionId) &&
-				!existsSync(join(job, "notify", "claims", "_fallback")) &&
-				!existsSync(join(job, "notify", "delivered", "_fallback"))
-			);
+			return completionEligible(jobs, id);
 		};
 		// The wake text reads the record again; a record damaged since then sends nothing. A damaged progress file only
 		// leaves out whether the job produced nothing.
-		const message = undamaged(
-			job,
-			() => completionWake(job, label, state, id, branch, repo, { fallback, session: sessionId }, progressOf),
-			"",
-		);
+		const message = undamaged(job, () => completionWake(job, label, state, id, branch, repo, progressOf), "");
 		if (!message) {
 			return false;
 		}
@@ -570,20 +556,15 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			slot,
 			eligible,
 			() =>
-				injectWake(message, () => {
-					// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is
-					// not this session.
-					try {
-						session?.ui.notify(
-							state === "done"
-								? `limen: ${label} ${DONE_WORDS.toast} (${id})`
-								: `limen: ${label} is ${state}; inspect failure (${id})`,
-							"info",
-						);
-					} catch {
-						dropFooter("ui.notify failed");
-					}
-				}),
+				// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is not
+				// this session.
+				injectWake(message, () =>
+					toast(
+						state === "done"
+							? `limen: ${label} ${DONE_WORDS.toast} (${id})`
+							: `limen: ${label} is ${state}; inspect failure (${id})`,
+					),
+				),
 			deliveryCallbacks(message, blocked),
 		);
 		if (routed) {
@@ -591,9 +572,42 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		}
 		return routed;
 	};
-	const sendAdvisory = (jobs: string, id: string, delivery: "own" | "fallback"): boolean => {
-		const fallback = delivery === "fallback";
-		if (!session) {
+	/**
+	 * The owed wakes of the finished jobs `ids`, oldest first, as one summary message (A-033, R-132 Decision 1): each
+	 * job's completion is claimed as this session's, as its own wake would be, so the summary's settle records each one
+	 * delivered, and a job a summary claimed sends no wake of its own meanwhile.
+	 */
+	const sendSummary = (jobs: string, ids: readonly string[]): void => {
+		const entries: SummaryEntry[] = ids.flatMap((id) => {
+			const state = stateOf(jobs, id);
+			return isTerminal(state) ? [{ job: join(jobs, id), id, state }] : [];
+		});
+		if (!session || !coordinator || entries.length === 0) {
+			return;
+		}
+		const message = summaryWake(entries);
+		const blocked = () => toast(`limen: the summary wake of ${entries.length} jobs was unconfirmed twice`);
+		let sent: false | Promise<void> | undefined;
+		const send = () => {
+			sent ??= injectWake(message, () => toast(`limen: ${entries.length} jobs finished; one summary wake lists them`));
+			return sent;
+		};
+		for (const { job, id } of entries) {
+			const eligible = () => {
+				if (recoverClaims(job, (claim) => pendingDeliveries.has(claim))) {
+					blocked();
+				}
+				return completionEligible(jobs, id);
+			};
+			// One summary is one wake, so its jobs make no Herdr notification each (`notifyHerdr` takes this mark).
+			const claim = () => claimDelivery(job, sessionId, eligible, send, deliveryCallbacks(message, blocked));
+			if (undamaged(job, claim, false)) {
+				claimMarker(job, "herdr", sessionId);
+			}
+		}
+	};
+	const sendAdvisory = (jobs: string, id: string): boolean => {
+		if (!session || !coordinator) {
 			return false;
 		}
 		const job = join(jobs, id);
@@ -602,35 +616,18 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		if (!advisory) {
 			return false;
 		}
-		// One wake per source and session (the D-092 note): a session that heard the queue's diagnosis still hears the
-		// wrapper's stall note; the fallback, the receipts and the attempts count per source too.
+		// One wake per source (the D-092 note): a coordinator that heard the queue's diagnosis still hears the wrapper's
+		// stall note; the receipts and the attempts count per source too, in every session of the coordinator.
 		const source = advisorySource(advisory);
-		const family = advisoryFamily(source);
-		const slots = (names: readonly string[]) => names.filter((name) => receiptFamily(name) === family);
 		const label = record.label || id;
 		const branch = record.branch ?? "";
 		const repo = record.repo ?? "";
-		const fallbackSlot = advisorySlot(source, "_fallback");
-		const slot = fallback ? fallbackSlot : advisorySlot(source, sessionId);
-		if (!fallback && deliveryExists(job, slot)) {
+		const slot = advisorySlot(source, sessionId);
+		if (familyDelivered(job, slot)) {
 			return false;
 		}
-		if (
-			fallback &&
-			(slots(deliveredSlots(job)).length > 0 || session.isIdle() !== true || muted || !sessionOwns(jobs))
-		) {
-			return false;
-		}
-		const blocked = () => {
-			try {
-				session?.ui.notify(
-					`limen: ${label} advisory wake was unconfirmed twice; automatic delivery stopped (${id})`,
-					"info",
-				);
-			} catch {
-				dropFooter("ui.notify failed");
-			}
-		};
+		const blocked = () =>
+			toast(`limen: ${label} advisory wake was unconfirmed twice; automatic delivery stopped (${id})`);
 		const eligible = () => {
 			if (recoverClaims(job, (claim) => pendingDeliveries.has(claim))) {
 				blocked();
@@ -638,37 +635,14 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			const now = recordOf(job);
 			// A note of another source since the read is not this wake's: its own claim follows.
 			const same = now?.advisory && advisorySource(now.advisory) === source;
-			if (now?.state !== "running" || !routable(job) || !same || now.owedWake) {
-				return false;
-			}
-			if (fallback) {
-				return (
-					session?.isIdle() === true &&
-					!muted &&
-					sessionOwns(jobs) &&
-					slots(claimSlots(job)).every((claim) => claim === fallbackSlot) &&
-					slots(deliveredSlots(job)).length === 0
-				);
-			}
-			return (
-				subscribed(job, sessionId) &&
-				!existsSync(join(job, "notify", "claims", fallbackSlot)) &&
-				!existsSync(join(job, "notify", "delivered", fallbackSlot))
-			);
+			return now?.state === "running" && routable(job) && Boolean(same) && !now.owedWake && onlyClaimOf(job, slot);
 		};
-		const message = advisoryWake(job, label, id, branch, repo, advisory.text, fallback, record);
+		const message = advisoryWake(job, label, id, branch, repo, advisory.text, record);
 		const routed = claimDelivery(
 			job,
 			slot,
 			eligible,
-			() =>
-				injectWake(message, () => {
-					try {
-						session?.ui.notify(`limen: ${label} · advisory (${id})`, "info");
-					} catch {
-						dropFooter("ui.notify failed");
-					}
-				}),
+			() => injectWake(message, () => toast(`limen: ${label} · advisory (${id})`)),
 			deliveryCallbacks(message, blocked),
 		);
 		if (routed) {
@@ -676,32 +650,47 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		}
 		return routed;
 	};
-	// A job that waited in the start queue tells its own session once that it started; the slot is its own receipt family.
+	// A job that waited in the start queue tells the coordinator once that it started; the slot is its own receipt family.
 	const sendStart = (jobs: string, id: string): boolean => {
 		const job = join(jobs, id);
 		const slot = `_start.${sessionId}`;
 		const message = text(join(job, "start-notice"));
-		if (!session || !message || startedEarlier.has(id) || deliveryExists(job, slot)) {
+		if (!session || !coordinator || !message || startedEarlier.has(id) || familyDelivered(job, slot)) {
 			return false;
 		}
 		const label = recordOf(job)?.label || id;
-		const blocked = () => {
-			try {
-				session?.ui.notify(`limen: ${label} start notice was unconfirmed twice; delivery stopped (${id})`, "info");
-			} catch {
-				dropFooter("ui.notify failed");
-			}
-		};
+		const blocked = () => toast(`limen: ${label} start notice was unconfirmed twice; delivery stopped (${id})`);
 		const eligible = () => {
 			if (recoverClaims(job, (claim) => pendingDeliveries.has(claim))) {
 				blocked();
 			}
 			const now = recordOf(job);
-			return now?.state === "running" && subscribed(job, sessionId) && now.queued === null && !now.owedWake;
+			return now?.state === "running" && now.queued === null && !now.owedWake && onlyClaimOf(job, slot);
 		};
 		return claimDelivery(job, slot, eligible, () => injectWake(message), deliveryCallbacks(message, blocked));
 	};
-	// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: job observer in the wake hook
+	/**
+	 * What the coordinator hears of the running job `id`: its start once it left the start queue, its start notice, and
+	 * its advisory. A job in the start queue has not started: the toast waits for its handshake and for it to leave the
+	 * queue. A wake of the job owed after the subscription limit waits until the seat sweep releases it (A-016 (2)).
+	 */
+	const observeRunning = (jobs: string, id: string, record: JobRecord) => {
+		const job = join(jobs, id);
+		const waiting = !record.identity?.pid || record.queued !== null;
+		if (!muted && !waiting && claimMarker(job, "started", sessionId)) {
+			toast(`limen: ${record.label || id} started (${id})`);
+		}
+		if (muted || record.owedWake) {
+			return;
+		}
+		if (!waiting && existsSync(join(job, "start-notice"))) {
+			sendStart(jobs, id);
+		}
+		if (record.advisory) {
+			sendAdvisory(jobs, id);
+		}
+	};
+	/** What the coordinator hears of the job `id` now: its start, a start notice, an advisory, or its end (A-033). */
 	const observe = (jobs: string, id: string) => {
 		const job = join(jobs, id);
 		const record = recordOf(job);
@@ -709,51 +698,21 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		if (!record || record.group || record.migrated) {
 			return;
 		}
-		if (!session || !routable(job)) {
+		if (!session || !coordinator || !routable(job) || !isObservable(record.state)) {
 			return;
 		}
-		const state = record.state;
-		if (!isObservable(state)) {
+		if (record.state === "running") {
+			observeRunning(jobs, id, record);
 			return;
-		}
-		const own = subscribed(job, sessionId);
-		const label = record.label || id;
-		const branch = record.branch ?? "";
-		// A job in the start queue has not started: the toast waits for its handshake and for it to leave the queue.
-		const waiting = !record.identity?.pid || record.queued !== null;
-		if (own && state === "running" && !muted && !waiting && claimMarker(job, "started", sessionId)) {
-			try {
-				session.ui.notify(`limen: ${label} started (${id})`, "info");
-			} catch {
-				dropFooter("ui.notify failed");
-			}
 		}
 		// A wake of the job owed after the subscription limit waits until the seat sweep releases it (A-016 (2)).
 		if (muted || record.owedWake) {
 			return;
 		}
-		if (state === "running") {
-			if (own && !waiting && existsSync(join(job, "start-notice"))) {
-				sendStart(jobs, id);
-			}
-			if (!record.advisory) {
-				return;
-			}
-			if (own) {
-				sendAdvisory(jobs, id, "own");
-			} else if (oldEnoughForFallback(job, record.advisory.at)) {
-				sendAdvisory(jobs, id, "fallback");
-			}
-			return;
+		if (!familyDelivered(job, sessionId)) {
+			notifyHerdr(job, id, record.state, record.label || id, record.branch ?? "", sessionId);
 		}
-		if (own && !deliveryExists(job, sessionId) && !deliveryExists(job, "_fallback")) {
-			notifyHerdr(job, id, state, label, branch, sessionId);
-		}
-		if (own) {
-			sendCompletion(jobs, id, state, "own");
-		} else if (oldEnoughForFallback(job, record.finishedAt)) {
-			sendCompletion(jobs, id, state, "fallback");
-		}
+		sendCompletion(jobs, id, record.state);
 	};
 	/**
 	 * A wake that a turn ended on the subscription limit could not take (A-016 (2), D-097 (5) (h)), a completion, an
@@ -843,21 +802,72 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			}
 		}
 	};
-	/** Observes each job a tick found, and settles each one with nothing left to deliver in this session. */
+	/**
+	 * Observes each job a tick found, and settles each one with nothing left to deliver in this session. The owed wakes
+	 * go first, oldest first (A-033); at the coordinator's start more than three of them go as one summary (R-132
+	 * Decision 1), unless the session is muted, whose first sweep after `/limen on` sends it.
+	 */
 	const observeEach = (jobs: string, ids: readonly string[]) => {
+		const owed: Array<{ readonly id: string; readonly at: number }> = [];
+		const running: string[] = [];
 		for (const id of ids) {
 			const job = join(jobs, id);
-			if (stateOf(jobs, id) === "running" && !routable(job)) {
+			if (coordinator && stateOf(jobs, id) === "running" && !routable(job)) {
 				enrollLegacyRunning(job);
 			}
-			if (leftFor(job) === "nothing") {
+			const left = leftFor(job);
+			if (left === "nothing") {
 				settled.add(id);
+			} else if (left === "owed") {
+				owed.push({ id, at: Date.parse(recordOf(job)?.finishedAt ?? "") || 0 });
+			} else {
+				running.push(id);
+			}
+		}
+		const oldestFirst = owed.toSorted((a, b) => a.at - b.at || a.id.localeCompare(b.id)).map(({ id }) => id);
+		if (startOfDeliveries && !muted) {
+			startOfDeliveries = false;
+			// A job another session's claim holds is left to that claim, which delivers it (R-132 Decision 10, F2).
+			const free = oldestFirst.filter((id) =>
+				undamaged(join(jobs, id), () => onlyClaimOf(join(jobs, id), sessionId), false),
+			);
+			if (free.length > SUMMARY_ABOVE) {
+				sendSummary(jobs, free);
+			}
+		}
+		for (const id of [...oldestFirst, ...running]) {
+			// A receipt folder that does not read is the job's damage, named once; the other jobs go on (F4).
+			undamaged(join(jobs, id), () => observe(jobs, id), undefined);
+			// Observing can claim or deliver, so the verdict is read again.
+			if (leftFor(join(jobs, id)) === "nothing") {
+				settled.add(id);
+			}
+		}
+	};
+	/**
+	 * Starts the coordinator's deliveries once R-131's function holds for this session (A-033): every running job of the
+	 * project is attached, one that left the start queue before this session began with its start as old news here, and
+	 * every job is read again.
+	 */
+	const startDeliveries = (jobs: string) => {
+		for (const jobId of readdirSync(jobs)) {
+			const job = join(jobs, jobId);
+			const record = recordOf(job);
+			if (record?.state !== "running") {
 				continue;
 			}
-			observe(jobs, id);
-			// Observing can claim or deliver, so the verdict is read again.
-			settle(jobs, id, leftFor(job));
+			if (!routable(job)) {
+				enrollLegacyRunning(job);
+			}
+			if (record.identity?.pid && record.queued === null) {
+				claimMarker(job, "started", sessionId);
+				startedEarlier.add(jobId);
+			}
 		}
+		coordinator = true;
+		startOfDeliveries = true;
+		reopenAll();
+		sweep();
 	};
 	const finishSweep = async (jobs: string) => {
 		const generation = sessionGeneration;
@@ -867,7 +877,6 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		try {
 			// Watch events invalidate individual records; a rolling refresh recovers missed events and manual wake repair.
 			if (Date.now() >= cacheExpiresAt) {
-				ownsJobs = undefined;
 				listing = undefined;
 				cacheExpiresAt = Date.now() + CACHE_REFRESH_MS;
 			}
@@ -938,12 +947,6 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 		if (notifyBookkeeping(filename)) {
 			return;
 		}
-		if (!filename || !path.includes("/") || /^[^/]+\/notify(?:\/subscribers(?:\/|$)|$)/.test(path)) {
-			ownsJobs = undefined;
-			for (const unownedId of unowned) {
-				reopen(unownedId);
-			}
-		}
 		scheduleSweep();
 	};
 	/**
@@ -986,10 +989,11 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			// awaits that handler before it ends the session (E-22), so no write in the seat folder outlives the hook
 			// (A-092, D-136).
 			const registration = registerProject(root).catch(() => {});
-			const added = sessionAdded(registrations, root, id, context.ui);
+			const { holds, added } = coordinatorSession(registrations, root, id, context.ui);
 			registrations = registrations.then(() => registration).then(() => added);
 			active = true;
 			sessionGeneration += 1;
+			const generation = sessionGeneration;
 			session = context;
 			jobsDir = jobs;
 			limenDir = join(root, ".limen");
@@ -1012,28 +1016,21 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			refreshTicks = 0;
 			listing = undefined;
 			startedEarlier.clear();
-			ownsJobs = undefined;
+			coordinator = false;
+			startOfDeliveries = false;
 			cacheExpiresAt = 0;
 			herdr = herdrTarget();
-			const tab = process.env.HERDR_TAB_ID?.trim();
-			for (const jobId of readdirSync(jobs)) {
-				const job = join(jobs, jobId);
-				const record = recordOf(job);
-				if (record?.state !== "running") {
-					continue;
-				}
-				if (!routable(job)) {
-					enrollLegacyRunning(job);
-				}
-				// A job recording origin-pane is woken through Herdr at finalize; subscribing here would wake the same coordinator twice.
-				if (tab && record.origin.tab === tab && !record.origin.pane) {
-					subscribeSession(job, id);
-				}
-				if (subscribed(job, id) && record.identity?.pid && record.queued === null) {
-					claimMarker(job, "started", id);
-					startedEarlier.add(jobId);
-				}
-			}
+			// D-156: the registration is read after this handler returns, and Pi awaits each session_start handler in the
+			// order the start tool loads the hooks (E-22's runner), so the context hook sends its message before any wake.
+			// A failure of the start is kept where `limen status` reads it, and the shutdown awaits that write (F1, A-092).
+			const started = holds
+				.then((coordinatorHere) => {
+					if (coordinatorHere && active && generation === sessionGeneration) {
+						startDeliveries(jobs);
+					}
+				})
+				.catch((error: unknown) => keepStartFailure(root, { what: NOT_STARTED, field: "jobs", error }, context.ui));
+			registrations = registrations.then(() => started);
 			watcher = watch(jobs, { recursive: true }, (_event, filename) => jobsChanged(filename));
 			watcher.unref();
 			watcher.on("error", () => {
@@ -1058,18 +1055,18 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendUserMessage" | "re
 			if (message.role !== "user") {
 				return;
 			}
-			// Every Limen wake opens with "Limen job"; any other user message is the owner's turn and resets the title's finished count.
-			if (!message.content.startsWith("Limen job ")) {
+			// Every Limen wake opens with "Limen job", a summary with "Limen jobs"; any other user message is the owner's turn
+			// and resets the title's finished count.
+			if (!message.content.startsWith("Limen job")) {
 				ownerTurnAt = Date.now();
 			}
-			const pending = [...pendingDeliveries.values()].find(
-				(candidate) => !candidate.entered && candidate.message === message.content,
-			);
-			if (!pending) {
-				return;
+			// A summary is one message for the claims of all its jobs, so it enters for each of them.
+			for (const pending of pendingDeliveries.values()) {
+				if (!pending.entered && pending.message === message.content) {
+					pending.entered = true;
+					activeDeliveries.add(pending.claim);
+				}
 			}
-			pending.entered = true;
-			activeDeliveries.add(pending.claim);
 		}),
 	);
 	pi.on(
@@ -1305,7 +1302,6 @@ function damagedFiles(reported: Set<string>): string[] {
 /** The job line: each running job with its pulse, then each finished job with its state, until it lands or closes. */
 async function jobDisplay(
 	jobs: string,
-	session: string,
 	runningIds: readonly string[],
 	finished: readonly FinishedJob[],
 ): Promise<
@@ -1314,7 +1310,6 @@ async function jobDisplay(
 			readonly title: string;
 			readonly summary: string;
 			readonly pulses: readonly Pulse[];
-			readonly watched: number;
 	  }
 	| undefined
 > {
@@ -1323,13 +1318,7 @@ async function jobDisplay(
 			const label = recordOf(join(jobs, id))?.label || id;
 			const pulse = await pulseOf(jobs, id);
 			const tool = progressOf(join(jobs, id))?.lastTool ?? "";
-			const watching = subscribed(join(jobs, id), session);
-			return {
-				label,
-				pulse,
-				watching,
-				status: `${shortLabel(label)} ${pulse === "tool" && tool ? `${pulse}:${tool}` : pulse}${watching ? "" : " (unwatched)"}`,
-			};
+			return { label, pulse, status: `${shortLabel(label)} ${pulse === "tool" && tool ? `${pulse}:${tool}` : pulse}` };
 		}),
 	);
 	if (running.length === 0 && finished.length === 0) {
@@ -1356,26 +1345,17 @@ async function jobDisplay(
 		title,
 		summary,
 		pulses: running.map(({ pulse }) => pulse),
-		watched: running.filter(({ watching }) => watching).length,
 	};
 }
 /**
- * Whether this coordinator answers for the job's end: a terminal record of no group member and no migrated history
- * (D-057 (4)), spawned from its tab or watched by its session.
+ * Whether the project's coordinator answers for the job's end: a terminal record of no group member and no migrated
+ * history (D-057 (4)). Every job of the project is its coordinator's, whichever session or shell spawned it (A-033).
  */
-function answersFor(
-	job: string,
-	record: JobRecord | undefined,
-	tab: string | undefined,
-	session: string,
-): record is JobRecord {
-	if (!(record && isTerminal(record.state)) || record.group || record.migrated) {
-		return false;
-	}
-	return Boolean(tab && record.origin.tab === tab) || subscribed(job, session);
+function answersFor(record: JobRecord | undefined): record is JobRecord {
+	return Boolean(record && isTerminal(record.state) && !record.group && !record.migrated);
 }
-/** Finished jobs this coordinator still answers for: terminal, spawned from its tab or watched by its session, not landed, and not closed. */
-function finishedJobs(jobs: string, tab: string | undefined, session: string): FinishedJob[] {
+/** Finished jobs the project's coordinator still answers for: terminal, not landed, and not closed. */
+function finishedJobs(jobs: string): FinishedJob[] {
 	const root = dirname(dirname(jobs));
 	// The seat sweep's daily close of leftover Herdr tabs and this line share one rule: a job leaves once every feature it
 	// names is done, dropped or archived (`closedJobFeatures`).
@@ -1386,7 +1366,7 @@ function finishedJobs(jobs: string, tab: string | undefined, session: string): F
 	for (const id of readdirSync(jobs).sort()) {
 		const job = join(jobs, id);
 		const record = recordOf(job);
-		if (!answersFor(job, record, tab, session)) {
+		if (!answersFor(record)) {
 			continue;
 		}
 		const label = record.label || id;

@@ -89,7 +89,6 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "how often a job's wrapper samples its scope's CPU time for the stall rule and its peak, in place of 3 s",
 	},
-	LIMEN_WAKE_FALLBACK_MS: { kind: "test", carries: "the grace before a fallback wake, in place of 5 min" },
 	LIMEN_LOCK_WAIT_MS: { kind: "test", carries: "the lock's wait bound, in place of 60 s" },
 	LIMEN_LEFTOVER_TABS_MS: {
 		kind: "test",

@@ -1,38 +1,54 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { atomicRenameSync, atomicWriteSync, TEMPORARY_NAME } from "../atomic-write.ts";
-import { testKnob } from "../config.ts";
+import { refusedValue } from "../boundary.ts";
+import { limitMs } from "../project/limits.ts";
+import { hasCode } from "../system-error.ts";
 import { isTerminal } from "./job.ts";
-import { ADVISORY_SOURCES, type AdvisorySource, readRecordSync, recordPath } from "./record.ts";
+import { ADVISORY_SOURCES, type AdvisorySource, type JobRecord, readRecordSync } from "./record.ts";
 
-// The notify/ record of who heard a job: claims, delivered slots, unconfirmed attempts, subscribers, and the ready marker.
-const DEFAULT_FALLBACK_GRACE_MS = 5 * 60_000;
+// The notify/ record of who heard a job: claims, delivered slots, unconfirmed attempts, and the ready marker. Every job
+// of a project belongs to its registered coordinator, whichever session or shell spawned it (A-033), so a slot names
+// the session that heard the wake, and the family of the slot says whether the wake is heard at all.
 export const CLAIM_STALE_MS = 30_000;
 const WAKE_ATTEMPTS = 2;
-// What a job's completion still asks of this session. A group member reports through its group, never by wake, and a
-// record the migration wrote is history only (D-057 (4)): the Limen that ran it owed its wakes. A wake owed after the
-// subscription limit waits for the seat sweep to release it (A-016 (2)); the record's change then reopens it.
-export function deliveryLeft(job: string, session: string): "nothing" | "open" | "fallback" {
+/** How long a finished job's wake waits for a coordinator before the alerts ring `no-coordinator` (A-033). */
+const WAKE_GRACE_MS = 15 * 60_000;
+
+/** The grace of the project at `root`: `wakeGrace` of its limits file, else 15 minutes (A-033). */
+export function wakeGraceMs(root: string): number {
+	return limitMs("wakeGrace", WAKE_GRACE_MS, root);
+}
+
+/**
+ * Whether the completion wake of the finished job `job`, whose record is `record`, is owed, which the coordinator's
+ * next start delivers (A-033, R-132 Decision 6): routable, of no group and no migration, neither landed nor abandoned,
+ * not held for the subscription limit (`owedWake`, A-016 (2)), with no completion delivered in any session, and not
+ * stopped after its attempts. A group member reports through its group, never by wake, and a record the migration
+ * wrote is history only (D-057 (4)): the Limen that ran it owed its wakes. Land and abandon are the coordinator's own
+ * acts on the job, so their markers say it heard enough (R-132 Decision 10, F3). A receipt folder that does not read
+ * throws BAD_DATA (`slotsIn`).
+ */
+export function completionOwed(job: string, record: JobRecord | undefined = readRecordSync(job)): boolean {
+	if (!(record && isTerminal(record.state)) || record.group || record.migrated || record.owedWake || !routable(job)) {
+		return false;
+	}
+	if (record.landed !== undefined || record.abandoned !== undefined) {
+		return false;
+	}
+	return completionSlots(deliveredSlots(job)).length === 0 && !completionStopped(job);
+}
+/**
+ * What a job still asks of the project's coordinator: `running` while it has not ended, `owed` while its completion
+ * wake is owed (`completionOwed`), `nothing` once it is heard, stopped or held. A wake owed after the subscription
+ * limit waits for the seat sweep to release it (A-016 (2)); the record's change then reopens it.
+ */
+export function deliveryLeft(job: string): "nothing" | "running" | "owed" {
 	const record = readRecordSync(job);
 	if (!(record && isTerminal(record.state))) {
-		return "open";
+		return "running";
 	}
-	if (record.group || record.migrated || record.owedWake || !routable(job)) {
-		return "nothing";
-	}
-	const delivered = deliveredSlots(job);
-	const own = subscribed(job, session);
-	if (own ? delivered.includes(session) || delivered.includes("_fallback") : completionSlots(delivered).length > 0) {
-		return "nothing";
-	}
-	const claims = completionSlots(claimSlots(job));
-	if (completionStopped(job, claims)) {
-		return "nothing";
-	}
-	if (claims.length > 0) {
-		return "open";
-	}
-	return own ? "open" : "fallback";
+	return completionOwed(job, record) ? "owed" : "nothing";
 }
 // Used-up attempts, or a claim kept blocked for a human, stop automatic completion delivery in every session.
 export function completionStopped(job: string, claims = completionSlots(claimSlots(job))): boolean {
@@ -239,17 +255,25 @@ export function confirmClaim(claim: string, delivered: string): void {
 }
 /** The slots delivered so far; the temp of a delivery write in progress, or left by a crash, is none. */
 export function deliveredSlots(job: string): string[] {
-	try {
-		return readdirSync(join(job, "notify", "delivered")).filter((name) => !TEMPORARY_NAME.test(name));
-	} catch {
-		return [];
-	}
+	return slotsIn(join(job, "notify", "delivered")).filter((name) => !TEMPORARY_NAME.test(name));
 }
 export function claimSlots(job: string): string[] {
+	return slotsIn(join(job, "notify", "claims"));
+}
+/**
+ * The names in the receipt folder `folder`: none when it does not exist, the one expected absence (T-01). A folder
+ * that does not read, such as one the alerts' account may not read, throws BAD_DATA naming it, never reads as no
+ * delivery or no claim, which would make a heard wake look owed (R-132 Decision 10, F4).
+ */
+function slotsIn(folder: string): string[] {
 	try {
-		return readdirSync(join(job, "notify", "claims"));
-	} catch {
-		return [];
+		return readdirSync(folder);
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return [];
+		}
+		const got = error instanceof Error ? error.message : String(error);
+		throw refusedValue(folder, { field: "", expected: "a folder Limen can read", got });
 	}
 }
 export function recoverClaims(job: string, protectedClaim: (claim: string) => boolean = () => false): boolean {
@@ -275,55 +299,32 @@ export function claimMarker(job: string, kind: string, slot: string): boolean {
 export function deliveryExists(job: string, slot: string): boolean {
 	return existsSync(join(job, "notify", "delivered", slot));
 }
-export function subscribed(job: string, session: string): boolean {
-	return routable(job) && existsSync(join(job, "notify", "subscribers", session));
+/**
+ * Whether a wake of the family of `slot` may go out as `slot`: no slot of the family is delivered, in any session, and
+ * every claim of the family in flight is `slot`'s own. A wake is the project's coordinator's, so a session that `/new`
+ * started never hears again what an earlier session of it heard (A-033).
+ */
+export function onlyClaimOf(job: string, slot: string): boolean {
+	const family = receiptFamily(slot);
+	const ofFamily = (names: readonly string[]) => names.filter((name) => receiptFamily(name) === family);
+	return ofFamily(deliveredSlots(job)).length === 0 && ofFamily(claimSlots(job)).every((claim) => claim === slot);
+}
+/** Whether a wake of the family of `slot` was delivered in any session of the project's coordinator. */
+export function familyDelivered(job: string, slot: string): boolean {
+	const family = receiptFamily(slot);
+	return deliveredSlots(job).some((name) => receiptFamily(name) === family);
 }
 export function routable(job: string): boolean {
 	return existsSync(join(job, "notify", "ready"));
 }
+/** Makes a running job that an older Limen created without the ready mark routable, as a spawn makes every job. */
 export function enrollLegacyRunning(job: string): void {
-	mkdirSync(join(job, "notify", "subscribers"), { recursive: true });
+	mkdirSync(join(job, "notify"), { recursive: true });
 	try {
 		atomicWriteSync(join(job, "notify", "ready"), "1\n", { exclusive: true });
 	} catch {
 		// Another coordinator enrolled it first.
 	}
-}
-export function subscribeSession(job: string, session: string): void {
-	mkdirSync(join(job, "notify", "subscribers"), { recursive: true });
-	try {
-		atomicWriteSync(join(job, "notify", "subscribers", session), `${new Date().toISOString()}\n`, { exclusive: true });
-	} catch {
-		// Already subscribed.
-	}
-}
-/** Whether the job's fallback wake is due: its grace since `since`, by default the record's finish time, has passed. */
-export function oldEnoughForFallback(job: string, since?: string | null): boolean {
-	return Date.now() >= fallbackDueAt(job, since);
-}
-/**
- * When the job's fallback wake is due: the grace after `since`, by default the record's finish time (D-057 (7.7)); a
- * record without one counts from when it was last written.
- */
-export function fallbackDueAt(job: string, since: string | null = readRecordSync(job)?.finishedAt ?? null): number {
-	const parsed = Date.parse(since ?? "");
-	return (Number.isFinite(parsed) ? parsed : statSync(recordPath(job)).mtimeMs) + fallbackGraceMs();
-}
-function fallbackGraceMs(): number {
-	const raw = Number(testKnob("LIMEN_WAKE_FALLBACK_MS"));
-	return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_FALLBACK_GRACE_MS;
-}
-export function sessionOwnsJobs(jobs: string, session: string): boolean {
-	try {
-		for (const id of readdirSync(jobs)) {
-			if (existsSync(join(jobs, id, "notify", "subscribers", session))) {
-				return true;
-			}
-		}
-	} catch {
-		// Missing jobs directory means this session owns nothing here.
-	}
-	return false;
 }
 /**
  * A note about a running job. Before R-005 a job mode that is gone wrote its ownership notes as `_uncertainty.…`; such
@@ -336,7 +337,7 @@ function isAdvisorySlot(slot: string): boolean {
 export function advisoryFamily(source: AdvisorySource): `_advisory.${AdvisorySource}` {
 	return `_advisory.${source}`;
 }
-/** The slot of a note of `source` for the session `session`, or for the fallback as `_fallback`; never parsed back. */
+/** The slot of a note of `source` for the session `session`; never parsed back. */
 export function advisorySlot(source: AdvisorySource, session: string): string {
 	return `${advisoryFamily(source)}.${session}`;
 }

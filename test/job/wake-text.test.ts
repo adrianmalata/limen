@@ -25,7 +25,7 @@ test("advisoryWake ends with the record its caller read, not with the job's reco
 	t.after(() => rmSync(job, { recursive: true, force: true }));
 	writeFileSync(join(job, "record.json"), "{ not json\n");
 	const record: JobRecord = { ...emptyRecord(basename(job)), state: "running", commits: ["abc1234 first"] };
-	const wake = advisoryWake(job, "demo", basename(job), "limen/demo", "", "a tool stall", false, record);
+	const wake = advisoryWake(job, "demo", basename(job), "limen/demo", "", "a tool stall", record);
 	assert.match(wake, /\n\nCommits:\nabc1234 first\n\n/);
 });
 

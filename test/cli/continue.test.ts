@@ -482,20 +482,20 @@ test("GROUP_ALLOWANCE: the lead's continuation of a worker past its team's worke
 	);
 });
 
-// Before R-092 continue read its wake route in its apply, after it had claimed a group worker's slot in run.json.
-test("UNSAFE_HERDR_PANE_ID: the lead's continuation of a group worker from an unsafe Herdr pane exits 4 and leaves the snapshot identical", async (t) => {
+// A-033, R-132 Decision 5: continue kept its parent's Pi session, tab and pane, or took its shell's, to route the
+// wake, and refused a pane not safe to route by; a job's wake is the project's coordinator's, so it routes nothing.
+test("a continuation from a shell whose Pi session and Herdr pane are not safe to route by records no origin, as its parent's", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	git(p.root, "branch", "limen/gone");
-	const lead = await finishedWorker(p, {}, {});
-	const env = { ...lead, HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf" };
-	const before = snapshot(p.root);
-	const continued = limen(p, ["continue", WORKER, "go on", ...ROUTE_FLAGS], { env });
-	assert.deepEqual(
-		[continued.status, readOutcome(continued).code, snapshot(p.root)],
-		[4, "UNSAFE_HERDR_PANE_ID", before],
-		continued.stderr,
-	);
+	const parent = spawnJob(p, "commit");
+	await ended(p, parent);
+	await editRecord(jobDir(p, parent), () => ({ origin: { tab: "w1:t1", pane: "w1:p1", session: "parent-session" } }));
+	const env = { PI_SESSION_ID: "no good/../id", HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf" };
+	const run = limen(p, ["continue", parent, "say continued"], { env });
+	assert.equal(run.status, 0, run.stderr);
+	const id = startedJob(run);
+	await ended(p, id);
+	assert.deepEqual(jobRecord(p, id)?.origin, { tab: null, pane: null, session: null });
 });
 
 // T-02: the group id comes from the parent's record, not from the command line, so a run that is gone is a refusal.

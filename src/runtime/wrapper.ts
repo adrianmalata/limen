@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
 import { engineEnvironment, type TransportName, testKnob, transport } from "../config.ts";
-import { promptStartNotice } from "../integrations/coordinator-wake.ts";
 import { finalizeJob, isFailedStopReason, type JobEnd, requestedEnd } from "../job/finalize.ts";
 import { jobMembership } from "../job/group-cabinet.ts";
 import { formatDuration } from "../job/job.ts";
@@ -115,7 +114,6 @@ export async function runInternalJob(): Promise<void> {
 	let termed = false;
 	// The wrapper has sent its own process group a TERM, forwarded or at an exhaustion; that TERM comes back to it.
 	let groupTermed = false;
-	let shutdownDeadline: number | undefined;
 	let exhausted: string | undefined;
 	let tools = 0;
 	let pending = Promise.resolve();
@@ -135,8 +133,6 @@ export async function runInternalJob(): Promise<void> {
 		groupTermed = true;
 		termed = true;
 		stop.abort();
-		// A stop's KILL of the group follows its TERM after the same grace, so the Herdr wake must end before it.
-		shutdownDeadline ??= Date.now() + stopGraceMs() - 500;
 		const group = `process group ${process.pid}`;
 		note(signalLine("SIGTERM received", "TERM", group, platform.signalProcessGroup(process.pid, "SIGTERM")));
 		// An engine that has not started never starts after the TERM (`endBeforeEngine`). The engine's handle keeps this
@@ -159,7 +155,7 @@ export async function runInternalJob(): Promise<void> {
 	const endBeforeEngine = async (stage: string) => {
 		await pending;
 		const requested = (await readRecord(jobDir))?.stopRequested ?? null;
-		await finalizeJob(jobDir, signalledEnding(requested, "SIGTERM", stage), { shutdownDeadline });
+		await finalizeJob(jobDir, signalledEnding(requested, "SIGTERM", stage));
 	};
 	const record = await readRecord(jobDir);
 	const profile = jobProfile(record);
@@ -195,12 +191,8 @@ export async function runInternalJob(): Promise<void> {
 		await pending;
 		const requested = (await readRecord(jobDir))?.stopRequested ?? null;
 		const queueFailure: JobEnd = { state: "failed", failure: { kind: "queue", detail: queueEnd.failed } };
-		await finalizeJob(jobDir, signalledEnding(requested, null) ?? queueFailure, { shutdownDeadline });
+		await finalizeJob(jobDir, signalledEnding(requested, null) ?? queueFailure);
 		return;
-	}
-	const notice = await textFile(`${jobDir}/start-notice`);
-	if (notice) {
-		void promptStartNotice(jobDir, notice).catch(() => {});
 	}
 	// The engine's environment, which --prepare gets too: it is the project's code, as the engine's tools are (R-087 (c)).
 	const childEnvironment = engineEnvironment(process.env, { LIMEN_JOB: "1", LIMEN_JOB_ID: jobId });
@@ -210,8 +202,7 @@ export async function runInternalJob(): Promise<void> {
 	}
 	const launch = await launchable(jobDir, worktree, record);
 	if (typeof launch === "string") {
-		const options = { shutdownDeadline };
-		await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail: launch } }, options);
+		await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail: launch } });
 		return;
 	}
 	// The timeout and a group deadline count from engine start, so time in the start queue never counts against them.
@@ -388,8 +379,7 @@ export async function runInternalJob(): Promise<void> {
 	await samples.last();
 	const current = await readRecord(jobDir);
 	const ending = signalledEnding(current?.stopRequested ?? null, result.termed ? "SIGTERM" : result.signal);
-	// The Herdr wake must end before a stop's KILL also when the stop's TERM came after the engine's end.
-	const options = { shutdownDeadline, cpuPeakPercent: samples.peak() };
+	const options = { cpuPeakPercent: samples.peak() };
 	if (ending) {
 		// The detail names the stop, the TERM or the signal, not how the engine ended, so the log keeps that: Pi's exit 143
 		// after a TERM (E-17).

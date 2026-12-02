@@ -21,6 +21,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	registerThisProcess,
 	spawnJob,
 	TICKET,
 	until,
@@ -77,7 +78,7 @@ test("limen status and limen show <id> show an old terminal hosted job as they s
 	assert.deepEqual(after, before);
 });
 
-test("an old hosted job's _uncertainty receipt is no completion: its pending completion wake still reaches its session", async (t) => {
+test("an old hosted job's _uncertainty receipt is no completion: its pending completion wake still reaches the project's coordinator", async (t) => {
 	const p = await plant();
 	const sessions: ChildProcess[] = [];
 	t.after(async () => {
@@ -86,7 +87,9 @@ test("an old hosted job's _uncertainty receipt is no completion: its pending com
 		}
 		await p.cleanup();
 	});
-	const id = spawnJob(p, "commit", [], { env: { PI_SESSION_ID: "coord" } });
+	// The coordinator session below is this process's child, so its hook is the registered coordinator's (A-033).
+	await registerThisProcess(p.root);
+	const id = spawnJob(p, "commit");
 	await ended(p, id);
 	await addHostedFiles(jobDir(p, id));
 	// The coordinator session starts after the job ended: the fake engine with the real wake hook, held on a FIFO.

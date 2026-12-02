@@ -14,9 +14,18 @@ import { MODULES, type Module } from "./modules.ts";
 // The file is the only source: no environment variable overrides it (T-03, R-015). It also holds the module switches
 // (G1.10, R-044), one boolean per module under `modules`.
 export const PLANT_LIMITS = ".agents/limen/limits.json";
-/** Each limit and its validator: `prepare` and `toolStall` in the `--timeout` form as milliseconds, `toolCalls` a count. */
-const LIMITS = { prepare: duration, toolStall: duration, toolCalls: numberIn({ integer: true, min: 1 }) };
-type Duration = "prepare" | "toolStall";
+/**
+ * Each limit and its validator: `prepare`, `toolStall` and `wakeGrace` in the `--timeout` form as milliseconds,
+ * `toolCalls` a count. `wakeGrace` came with R-132 (A-033), so a file of an older form reads as it did and leaves it
+ * to its caller's 15 minutes.
+ */
+const LIMITS = {
+	prepare: duration,
+	toolStall: duration,
+	toolCalls: numberIn({ integer: true, min: 1 }),
+	wakeGrace: duration,
+};
+type Duration = "prepare" | "toolStall" | "wakeGrace";
 type Count = "toolCalls";
 type Limits = Partial<Record<keyof typeof LIMITS, number>>;
 /** What the file sets: its limits, the modules it switches on, and the typed error of each entry Limen ignores. */

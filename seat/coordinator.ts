@@ -30,7 +30,7 @@ import { checkRequirements } from "../src/platform/requirements.ts";
 import { rootOwnedProblem, rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
 import { SWEEP_PATH } from "../src/platform/systemd-units.ts";
 import { checkoutRoot } from "../src/project/git.ts";
-import { registerCoordinator, registrationFile } from "../src/runtime/coordinator-registration.ts";
+import { COORDINATOR_START, registerCoordinator, registrationFile } from "../src/runtime/coordinator-registration.ts";
 import {
 	type CoordinatorRoute,
 	coordinatorArgv,
@@ -44,9 +44,7 @@ import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { printable, reason, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 import { COORDINATOR_ROUTE_FILE } from "./units.ts";
 
-/** The command that starts a coordinator, which every refusal names with its folder. */
-const START = "node /opt/limen/seat/coordinator.ts start";
-const USAGE = `${START} <project folder>`;
+const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
  * The start tool's entry for T-28 (1) (D-075): the refusal and usage codes of src/ that the start's own path throws,
  * which test/registry.test.ts declares beside the registry's entries, since the tool is a seat file and no `limen`
@@ -104,7 +102,7 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 		const given = input.args.length === 0 ? "nothing" : input.args.join(" ");
 		throw new SeatFailure(2, `usage: ${USAGE} (given: ${given})`, `in the coordinator's Herdr pane: ${USAGE}`);
 	}
-	const retry = `${START} ${folder}`;
+	const retry = `${COORDINATOR_START} ${folder}`;
 	await asSeatFailure(input.requirements, () => `install or fix what it names, then run ${retry}`);
 	const root = namedRoot(folder, retry);
 	checkAccount(root, input.uid, retry);
@@ -216,7 +214,10 @@ function namedRoot(folder: string, retry: string): string {
 function checkOwnRoot(root: string): void {
 	const found = checkoutRoot(root);
 	if (found !== root) {
-		throw badRoot(`${root} is not its own project root: its Git top-level is ${found}`, `${START} ${found}`);
+		throw badRoot(
+			`${root} is not its own project root: its Git top-level is ${found}`,
+			`${COORDINATOR_START} ${found}`,
+		);
 	}
 }
 

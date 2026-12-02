@@ -8,10 +8,10 @@
  *    `.limen/coordinator-handoff.md`, opens a new session in the same pane, and sends it the note
  *    as its first message.
  *
- * Running jobs follow the new session without help: on session_start the Limen wake hook
- * subscribes the session to every running job whose origin-tab is this Herdr tab
- * (/opt/limen/hook/wake.ts). The first message still tells the new session to run `limen status`
- * and `limen watch`, because a job can end while the sessions change.
+ * Every job of the project follows the new session without help: the Limen wake hook delivers the wakes of every job
+ * of the project to each session of the registered coordinator, and at session_start the wakes no session heard
+ * (/opt/limen/hook/wake.ts). The first message still tells the new session to run `limen status`, so it knows what
+ * runs.
  *
  * Only coordinator sessions take part: LIMEN_COORDINATOR=1, and not LIMEN_JOB=1.
  */
@@ -42,7 +42,7 @@ function reminder(percent: number, root: string): string {
 			" and the next step.",
 		`2. Then create ${join(root, ".limen", REQUEST)} (any content).`,
 		"3. Tell the owner in one line that the work moves to a new session, and end the turn.",
-		"The switch happens when the turn ends. Jobs started from this tab follow the new session.",
+		"The switch happens when the turn ends. Every job of the project follows the new session.",
 	].join("\n");
 }
 
@@ -55,8 +55,7 @@ function kickoff(note: string, oldSession: string | undefined, archived: string)
 		"",
 		"Before anything else:",
 		"1. Run `limen status`.",
-		"2. Run `limen watch <id>` for each running job that it lists.",
-		"3. Inspect each candidate that it lists.",
+		"2. Inspect each candidate that it lists.",
 		"Then continue with the next step of the note. Tell the owner in one short message that you took over, and what runs now.",
 		"",
 		"--- handoff note ---",

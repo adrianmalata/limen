@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { wakeGraceMs } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { limitCount, limitMs, PLANT_LIMITS, plantLimits } from "../../src/project/limits.ts";
 import { withEnvironment } from "../environment.ts";
@@ -24,6 +25,19 @@ test("T-03: LIMEN_PREPARE_MS and LIMEN_TOOL_STALL_MS set in the environment do n
 	const root = await project(t, '{ "prepare": "20m", "toolStall": "15m" }\n');
 	withEnvironment(t, { LIMEN_PREPARE_MS: "1000", LIMEN_TOOL_STALL_MS: "1000" });
 	assert.deepEqual([limitMs("prepare", 1, root), limitMs("toolStall", 1, root)], [20 * 60_000, 15 * 60_000]);
+});
+
+// A-033: the grace before the alerts ring `no-coordinator` is a field of the file, read as prepare and toolStall are, so
+// a file written before it keeps its other limits and gets the 15 minutes.
+test("wakeGrace reads in the --timeout form, and a file of the rebuild-base form without it gives the wake grace of 15 minutes", async (t) => {
+	const [older, set] = await Promise.all([
+		project(t, '{ "prepare": "20m", "toolStall": "15m" }\n'),
+		project(t, '{ "wakeGrace": "40m" }\n'),
+	]);
+	assert.deepEqual(
+		[wakeGraceMs(older), wakeGraceMs(set), plantLimits(older).ignored, plantLimits(set).limits],
+		[15 * 60_000, 40 * 60_000, [], { wakeGrace: 40 * 60_000 }],
+	);
 });
 
 test("T-03: LIMEN_MAX_TOOL_CALLS set in the environment does not override toolCalls", async (t) => {
@@ -125,7 +139,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace or modules, got "2h"',
 			],
 		},
 	);

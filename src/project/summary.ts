@@ -56,7 +56,6 @@ type JobFiles = {
 	readonly repo: string;
 	readonly tab: string;
 	readonly worktree: string;
-	readonly origin: string;
 	readonly started: string;
 	readonly ended: string;
 	/** The line of a job the seat sweep cannot end from its third attempt in a row (R-032); "" for any other job. */
@@ -75,11 +74,9 @@ type Scan = {
 	readonly stuck: string[];
 	readonly workerTabs: Set<string>;
 	readonly worktrees: Set<string>;
-	readonly originTabs: Set<string>;
 	readonly finished: Map<string, Finished>;
 	readonly groups: Map<string, { readonly feature: string; readonly branches: Set<string> }>;
 	older: number;
-	lastOrigin: string;
 };
 
 /**
@@ -101,17 +98,12 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		stuck: [],
 		workerTabs: new Set(),
 		worktrees: new Set(),
-		originTabs: new Set(),
 		finished: new Map(),
 		groups: new Map(),
 		older: 0,
-		lastOrigin: "",
 	};
 	for (const id of ids) {
 		await scanJob(scan, id);
-	}
-	if (!scan.originTabs.size && scan.lastOrigin) {
-		scan.originTabs.add(scan.lastOrigin);
 	}
 	const ready = [...scan.groups].map(
 		([id, group]) =>
@@ -120,7 +112,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 	const decide: string[] = [];
 	sortUnlandedBranches(scan, ready, decide);
 	const workspace = workspaceRoot(root) !== undefined;
-	const coordinators = coordinatorLines(root, workspace, scan.workerTabs, scan.worktrees, scan.originTabs);
+	const coordinators = coordinatorLines(root, workspace, scan.workerTabs, scan.worktrees);
 	return [
 		`Plant ${root}`,
 		`Running (${scan.running.length}):`,
@@ -284,16 +276,24 @@ async function refusalLines(root: string): Promise<string[]> {
 	);
 }
 
-/** The leftover files of cut features, for the owner to check before the drop (A-042); empty when there are none. */
+/**
+ * The leftover files of cut features, for the owner to check before the drop (A-042); empty when there are none. The
+ * matches of a registry path with a `*` segment, one in every job folder, are one line: that path and their number
+ * (R-132 Decision 10, F5); the header counts every file, which the drop removes one by one.
+ */
 function leftoverLines(root: string): string[] {
 	const found = listLeftovers(root);
 	if (!found.length) {
 		return [];
 	}
-	return [
-		`Leftover files (${found.length}); check them, then run limen init --drop-leftovers:`,
-		...found.map((entry) => `  ${entry.path} (${entry.feature})`),
-	];
+	const matches = Map.groupBy(found, (entry) => entry.of ?? entry.path);
+	const lines = [...matches].map(([path, entries]) => {
+		const [first] = entries;
+		const feature = first?.feature ?? "";
+		const count = entries.length === 1 ? "1 match" : `${entries.length} matches`;
+		return first?.of === undefined ? `  ${path} (${feature})` : `  ${path} (${count}; ${feature})`;
+	});
+	return [`Leftover files (${found.length}); check them, then run limen init --drop-leftovers:`, ...lines];
 }
 
 /**
@@ -328,7 +328,6 @@ async function readJobFiles(dir: string): Promise<JobFiles> {
 		// The Herdr integration keeps its tab in its own folder of the job (src/integrations/herdr.ts).
 		tab: await text(`${dir}/herdr/tab`),
 		worktree: record?.worktree ?? "",
-		origin: record?.origin.tab ?? "",
 		started: record?.startedAt ?? "",
 		ended: record?.finishedAt ?? "",
 		stuck: stuckLine(record),
@@ -394,12 +393,6 @@ function noteJobTabs(scan: Scan, job: JobFiles): void {
 	}
 	if (job.worktree) {
 		scan.worktrees.add(job.worktree);
-	}
-	if (job.origin && job.state === "running") {
-		scan.originTabs.add(job.origin);
-	}
-	if (job.origin) {
-		scan.lastOrigin = job.origin;
 	}
 }
 
@@ -480,12 +473,16 @@ function sortUnlandedBranches(scan: Scan, ready: string[], decide: string[]): vo
 	}
 }
 
+/**
+ * The coordinator section of `limen status`: Herdr's agents that run in the project, worker tabs and worktrees left
+ * out. The list is Herdr's alone, since a job's record names no tab that spawned it (R-132 Decision 7); a list that
+ * does not read is one line that says why, never a guess (T-01).
+ */
 function coordinatorLines(
 	root: string,
 	workspace: boolean,
 	workers: ReadonlySet<string>,
 	worktrees: ReadonlySet<string>,
-	origins: ReadonlySet<string>,
 ): string[] {
 	const bin = herdrBinary();
 	if (!bin) {
@@ -493,13 +490,14 @@ function coordinatorLines(
 	}
 	const result = spawnSync(bin, ["agent", "list"], { encoding: "utf8", timeout: 5_000 });
 	if (result.error || result.status !== 0) {
-		return recordedOriginLines(bin, origins, workers);
+		const why = result.error ? "it did not run" : `it exited ${result.status ?? result.signal}`;
+		return [`  unknown (Herdr's agent list failed: ${why})`];
 	}
 	try {
 		const payload = JSON.parse(result.stdout) as { result?: { agents?: Agent[] }; agents?: Agent[] };
 		const agents = payload.result?.agents ?? payload.agents;
 		if (!Array.isArray(agents)) {
-			return recordedOriginLines(bin, origins, workers);
+			return ["  unknown (Herdr's agent list holds no list of agents)"];
 		}
 		const plant = realpathSync(root);
 		const relevant = agents.filter((agent) => {
@@ -527,24 +525,8 @@ function coordinatorLines(
 			return `  ${subject} · ${handle} · ${agent.agent_status ?? "unknown"}${ready} · ${agent.tab_id}${agent.pane_id ? ` ${agent.pane_id}` : ""}${where}`;
 		});
 	} catch {
-		return recordedOriginLines(bin, origins, workers);
+		return ["  unknown (Herdr's agent list did not read as JSON)"];
 	}
-}
-
-/** Agent enumeration can stall while workspace tab listing still works. Origin tabs are partial evidence, not a coordinator registry. */
-function recordedOriginLines(bin: string, origins: ReadonlySet<string>, workers: ReadonlySet<string>): string[] {
-	const lines: string[] = [];
-	const spaces = new Set([...origins].map((tab) => tab.split(":")[0]).filter((space): space is string => !!space));
-	for (const workspace of spaces) {
-		for (const tab of listTabs(bin, ["--workspace", workspace]) ?? []) {
-			if (tab.tab_id && origins.has(tab.tab_id) && !workers.has(tab.tab_id)) {
-				lines.push(`  ${tabLabel(tab) ?? "unlabeled tab"} · ${tab.agent_status ?? "unknown"} · ${tab.tab_id}`);
-			}
-		}
-	}
-	return lines.length
-		? ["  Agent list unavailable; recorded origin tabs only (coordinator role unconfirmed):", ...lines]
-		: ["  unknown (Herdr agent list unavailable; recorded origins unconfirmed)"];
 }
 
 /** Herdr's default tab label is the tab number, which names nothing. */

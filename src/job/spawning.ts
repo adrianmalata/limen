@@ -35,6 +35,7 @@ import {
 import { readOptional } from "../project/inherit.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
 import { contextMessage } from "../runtime/context-message.ts";
+import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
 import { type EngineProfile, preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
 import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/reap.ts";
@@ -60,7 +61,6 @@ import { parseDuration } from "./job.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { type Takeover, takesOver, unlandedSummary, unlandedWork } from "./unlanded.ts";
-import { currentNotificationSession, herdrWakePane } from "./watching.ts";
 
 /**
  * A spawn as its flags give it, before any check: the handler reads it from the command line, and keeper, group start
@@ -209,9 +209,6 @@ export type SpawnPlan = {
 	readonly profile: EngineProfile;
 	readonly model: string | undefined;
 	readonly extensions: readonly string[];
-	readonly notificationSession: string | undefined;
-	readonly coordinatorTab: string | undefined;
-	readonly coordinatorPane: string | undefined;
 	readonly place: SpawnPlace;
 	readonly task: string;
 	readonly role: string;
@@ -292,7 +289,6 @@ async function validateSpawn(
 	};
 	const extensions = await launchExtensions(group, options.extensions, cwd);
 	preflightEngine(profile, options.model, options.provider);
-	const notificationSession = currentNotificationSession();
 	const place = resolveSpawnPlace(cwd, group, options.repo);
 	const { root, repository } = place;
 	const role = options.review ? "reviewer" : (group?.role ?? options.role ?? "worker");
@@ -343,10 +339,6 @@ async function validateSpawn(
 		profile,
 		model: options.model,
 		extensions,
-		notificationSession,
-		coordinatorTab: process.env.HERDR_TAB_ID?.trim(),
-		// A group member never subscribes a session, so its pane stays recorded even under Pi: it is the lead's route when the group hook is not running.
-		coordinatorPane: herdrWakePane(group ? undefined : notificationSession),
 		place,
 		task,
 		role,
@@ -643,7 +635,7 @@ async function jobTaskBody(
 	return taskBody;
 }
 async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<void> {
-	const { group, place, notificationSession, coordinatorTab, coordinatorPane } = plan;
+	const { group, place } = plan;
 	const { member, candidate } = record;
 	await createJob(record.jobDir, {
 		task: record.taskBody,
@@ -661,9 +653,6 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 		thinking: plan.options.thinking,
 		extensions: plan.extensions,
 		...(place.repo ? { repo: place.repo } : {}),
-		...(!group && notificationSession ? { notificationSession } : {}),
-		...(coordinatorTab ? { originTab: coordinatorTab } : {}),
-		...(coordinatorPane ? { originPane: coordinatorPane } : {}),
 		...(group && member ? { group: { id: group.run.id, team: group.team } } : {}),
 		...(candidate ? { candidate } : {}),
 	});
@@ -815,7 +804,7 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 }
 function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 	if (role === "coordinator" || role === "lead") {
-		return 'refusing spawn --role coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the coordinator of the project, which node /opt/limen/seat/coordinator.ts start <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only with the group module on in .agents/limen/limits.json ("modules": {"group": true}; switch it on, then reload that pane) — never limen spawn a substitute lead job';
+		return `refusing spawn --role coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the coordinator of the project, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only with the group module on in .agents/limen/limits.json ("modules": {"group": true}; switch it on, then reload that pane) — never limen spawn a substitute lead job`;
 	}
 }
 

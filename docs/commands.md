@@ -16,7 +16,7 @@ Every command ends with one line of JSON, its final line, after the text for peo
 | 1 | `refused` | a condition that Limen checks is not met, each with its own code, such as `TICKET_NOT_AT_BASE`, `BRANCH_LIVE_JOB` or `NO_ACTIVE_TICKET`; a removed engine or role that a job record names (`REMOVED`); a command of a module that is off in the project, or a spawn or continuation of its role (`MODULE_OFF`, [Modules](setup.md#modules)) |
 | 2 | `usage` | an unknown command (`UNKNOWN_COMMAND`); words that the shared parser refuses (`BAD_ARGUMENT`): an unknown flag, a flag without its value or given twice, a missing required flag, a missing or an extra argument; a removed command, flag, engine or role on the command line (`REMOVED`); a value a command cannot take, each with its own code, such as `BAD_ENGINE`, `BAD_DURATION` or `REVIEW_NEEDS_BRANCH` |
 | 3 | `transient` | safe to retry: `github poll` after a failed request, HTTP 429, a 5xx, or a 403 that is a rate limit (`x-ratelimit-remaining: 0` or a `retry-after` header), with `limen github poll` in `next` and, when GitHub gives one, the time of a retry on the project's line (from `retry-after`, else from `x-ratelimit-reset` when no request remains); a lock still held after its 60-second wait (`LOCK_TIMEOUT`), whose message names the lock file and its owner; a fact a command checked that another process changed before the command's first write (`STATE_CHANGED`); a group start that started only part of its roster (`GROUP_PARTIAL_START`) and a group stop that could not confirm every member stopped while running it again can still stop each one (`GROUP_STOP_INCOMPLETE`), each with the same command in `next` |
-| 4 | `environment` | `github poll` with a missing or invalid setting, projects file or credential, HTTP 401 or any other 403; a Node.js older than 24; Pi's CLI file or its package.json, or on a `pi-claude` route the bridge's folder or its package.json, missing from root's install in `/opt/limen-engine` (`ENGINE_MISSING`, `BRIDGE_MISSING`; the message names the path and the seat step that installs it); that install's folder, Pi's CLI file or the bridge's folder writable by an account other than root (`ENGINE_UNSAFE`); another version of Pi or the bridge than Limen supports there (`ENGINE_VERSION`, naming both); a job agent folder, its `claude-bridge.json` or a folder above them that is missing or that someone other than root can write, and on a `pi-claude` route a `claude-bridge.json` whose Claude Code is missing or not root's alone or whose `provider.settingSources` is not `["project"]` (`JOB_AGENT_FOLDER`); a git call that fails (`GIT_FAILED`); a project's `.agents/limen/limits.json` that exists but cannot be read (`LIMITS_UNREADABLE`); a `PI_SESSION_ID` or `HERDR_PANE_ID` that is not safe to route a wake by (`UNSAFE_PI_SESSION_ID`, `UNSAFE_HERDR_PANE_ID`); a lock that something outside Limen removed or replaced while a command held it (`LOCK_LOST`); `limen seat sweep --install` on an account that does not linger (`NO_LINGER`); a group stop with a member whose record runs with no recorded pid, which no rerun can stop (`GROUP_STOP_INCOMPLETE`, with `limen seat sweep` in `next`), or whose stop of a member failed in the environment (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`) |
+| 4 | `environment` | `github poll` with a missing or invalid setting, projects file or credential, HTTP 401 or any other 403; a Node.js older than 24; Pi's CLI file or its package.json, or on a `pi-claude` route the bridge's folder or its package.json, missing from root's install in `/opt/limen-engine` (`ENGINE_MISSING`, `BRIDGE_MISSING`; the message names the path and the seat step that installs it); that install's folder, Pi's CLI file or the bridge's folder writable by an account other than root (`ENGINE_UNSAFE`); another version of Pi or the bridge than Limen supports there (`ENGINE_VERSION`, naming both); a job agent folder, its `claude-bridge.json` or a folder above them that is missing or that someone other than root can write, and on a `pi-claude` route a `claude-bridge.json` whose Claude Code is missing or not root's alone or whose `provider.settingSources` is not `["project"]` (`JOB_AGENT_FOLDER`); a git call that fails (`GIT_FAILED`); a project's `.agents/limen/limits.json` that exists but cannot be read (`LIMITS_UNREADABLE`); a `HERDR_PANE_ID` that is not safe to record as a group lead's pane at `group start` (`UNSAFE_HERDR_PANE_ID`); a lock that something outside Limen removed or replaced while a command held it (`LOCK_LOST`); `limen seat sweep --install` on an account that does not linger (`NO_LINGER`); a group stop with a member whose record runs with no recorded pid, which no rerun can stop (`GROUP_STOP_INCOMPLETE`, with `limen seat sweep` in `next`), or whose stop of a member failed in the environment (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`) |
 | 5 | `internal` | an unexpected exception, whose stack comes before the final line; a command that returns an `ids` key its registry entry does not declare (`UNDECLARED_IDS`); a group stop whose stop of a member was refused after the stop's own checks (`GROUP_STOP_INCOMPLETE`, with the same stop in `next`) |
 
 A failure that has no class of its own exits 1 with the code `UNTYPED`.
@@ -37,11 +37,11 @@ The lines of `limen --help`, generated from the command registry (`src/registry.
 
 <!-- registry:public:begin -->
 ```text
-Jobs: spawn starts a job; the others act on one job, or on several with --running or --all
+Jobs: spawn starts a job; the others act on one job
   limen spawn "task" --engine <engine> --provider <provider> --model <model> --thinking <level> …
       start a job in its own worktree; the task points to its ticket
   limen continue <job> "instruction" …       resume a finished job in its worktree
-  limen steer <job>|--running "text"         send a correction to a running job
+  limen steer <job> "text"                   send a correction to a running job
   limen stop <job> ["reason"]                stop a running job
   limen abandon <job>                        give up on a job and keep its work on a branch
   limen land <job> [--onto <branch>] [--yes] [--keep-open]
@@ -49,8 +49,6 @@ Jobs: spawn starts a job; the others act on one job, or on several with --runnin
   limen diff <job>                           the change a job made against its base
   limen show <job>                           one job's record
   limen open <job>                           open the job's log tab in Herdr
-  limen watch <job>|--running                wake this coordinator when the job ends
-  limen unwatch <job>|--all                  stop waking this coordinator for the job
 
 This project
   limen init [--drop-leftovers]
@@ -209,14 +207,14 @@ A job is starting while `limen spawn` still sets it up: the worktree and the lau
 
 ### Control running jobs
 
-Correct or stop a running job, or subscribe to it.
+Correct or stop a running job.
 
 ```text
-limen steer <id|token> | --running "correction"
+limen steer <id|token> "correction"
 limen stop <id|token> [reason]
-limen watch <id|token> | --running
-limen unwatch <id|token> | --all
 ```
+
+Every job of a project wakes the project's registered coordinator when it ends, whichever session or shell spawned it ([Wakes](jobs.md#wakes)). `limen watch`, `limen unwatch` and `limen steer --running` went with the per-session subscriptions: each exits 2 and says so.
 
 ### Land and clean up
 

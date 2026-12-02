@@ -1,11 +1,21 @@
 // src/job/wake-delivery.ts: the notify/ record of who heard a job, on a job folder in the OS temporary folder: the
-// delivered slots, the receipt family of a slot, and the unconfirmed attempts of a family.
+// delivered slots and the claims, a folder that does not read among them, the receipt family of a slot, the unconfirmed
+// attempts of a family, and whether a finished job's wake is owed.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { claimDelivery, deliveredSlots, receiptFamily, recordUnconfirmed } from "../../src/job/wake-delivery.ts";
+import { emptyRecord, type JobRecord, serialized } from "../../src/job/record.ts";
+import {
+	claimDelivery,
+	claimSlots,
+	completionOwed,
+	deliveredSlots,
+	receiptFamily,
+	recordUnconfirmed,
+} from "../../src/job/wake-delivery.ts";
+import { LimenError } from "../../src/outcome.ts";
 
 /** A job folder in the OS temporary folder, removed after the test. */
 function jobFolder(t: TestContext): string {
@@ -67,4 +77,56 @@ test("an advisory source whose two attempts went unconfirmed does not stop the d
 		QUIET,
 	);
 	assert.deepEqual([existsSync(join(queue, "blocked")), routed, sent], [true, true, ["stall"]]);
+});
+
+/** A finished job's folder of `job` that the project's coordinator could be woken of: its record and its ready mark. */
+function finishedJob(job: string, fields: Partial<JobRecord> = {}): JobRecord {
+	const record: JobRecord = { ...emptyRecord(basename(job)), state: "done", finishedAt: "2026-12-02T14:00:00.000Z" };
+	const written = { ...record, ...fields };
+	mkdirSync(join(job, "notify"), { recursive: true });
+	writeFileSync(join(job, "record.json"), serialized(written));
+	writeFileSync(join(job, "notify", "ready"), "1\n");
+	return written;
+}
+
+// R-132 Decision 10 (F3): land and abandon are the coordinator's own acts on a job, yet its end still counted as owed,
+// so a start summary and the no-coordinator alert could name it.
+test("completionOwed owes a finished job's wake, and not once its record holds landed or abandoned", (t) => {
+	const job = jobFolder(t);
+	const owed = completionOwed(job, finishedJob(job));
+	const landed = completionOwed(job, finishedJob(job, { landed: { sha: "a1b2c3d", at: "2026-12-02T15:00:00.000Z" } }));
+	const abandoned = finishedJob(job, {
+		abandoned: { branch: "limen/abandon/x", commit: "a1b2c3d", at: "2026-12-02T15:00:00.000Z" },
+	});
+	assert.deepEqual([owed, landed, completionOwed(job, abandoned)], [true, false, false]);
+});
+
+// T-01, R-132 Decision 10 (F4): every error of the read counted as no delivery, so a folder the alerts' account cannot
+// read made a delivered wake look owed.
+test("deliveredSlots and claimSlots read a missing folder as none and throw BAD_DATA naming a folder they cannot read", (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root reads every folder");
+		return;
+	}
+	const job = jobFolder(t);
+	const none = [deliveredSlots(job), claimSlots(job)];
+	const failures: string[] = [];
+	for (const folder of ["delivered", "claims"]) {
+		const path = join(job, "notify", folder);
+		mkdirSync(path, { recursive: true });
+		chmodSync(path, 0o000);
+		try {
+			(folder === "delivered" ? deliveredSlots : claimSlots)(job);
+		} catch (error) {
+			failures.push(error instanceof LimenError && error.code === "BAD_DATA" ? error.message : String(error));
+		} finally {
+			chmodSync(path, 0o755);
+		}
+	}
+	assert.deepEqual(none, [[], []]);
+	assert.deepEqual(
+		failures.map((message) => message.startsWith(join(job, "notify"))),
+		[true, true],
+		failures.join("\n"),
+	);
 });

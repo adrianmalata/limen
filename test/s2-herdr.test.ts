@@ -1,6 +1,7 @@
 // S2 · Herdr. A fake Herdr (written below to the plant) records every call and keeps its role spaces and tabs in a
-// state file; a coordinator pane hears a job's start notice and its wake through `agent prompt` and Herdr's socket API,
-// and a job's end closes its tab; `limen open` and `limen diff` open a tab and record its place.
+// state file; a spawn from a Herdr pane prompts no pane, by `agent prompt` or Herdr's socket API, since a job's wake is
+// the project's coordinator's (A-033), and a job's end closes its tab; `limen open` and `limen diff` open a tab and
+// record its place.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, writeFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import {
 	git,
 	jobDir,
 	jobFile,
+	jobRecord,
 	jobState,
 	limen,
 	type Plant,
@@ -66,7 +68,7 @@ const calls = (): string[][] =>
 		.split("\n")
 		.map((line) => JSON.parse(line) as string[]);
 const named = (noun: string, verb: string) => calls().filter((args) => args[0] === noun && args[1] === verb);
-// Herdr's socket API, served here, takes a prompt too long for one argument; as with `agent prompt`, no turn starts.
+// Herdr's socket API, served here, took a prompt too long for one argument; nothing prompts a pane through it now.
 const asked: string[] = [];
 const socket = createServer((conn) =>
 	createInterface({ input: conn }).once("line", (line) => {
@@ -82,7 +84,7 @@ before(async () => {
 	await writeFile(join(herdr, "herdr"), herdrSource);
 	await chmod(join(herdr, "herdr"), 0o755);
 	await new Promise<void>((resolve) => socket.listen(join(herdr, "h.sock"), resolve));
-	// The caller is a coordinator pane with no Pi session: its wake travels as one Herdr prompt. Sweeps confirm at once.
+	// The caller is a coordinator pane with no Pi session, which an older spawn recorded as the job's wake route.
 	env = {
 		LIMEN_HERDR: join(herdr, "herdr"),
 		HERDR_ENV: "1",
@@ -93,7 +95,8 @@ before(async () => {
 });
 after(() => p.cleanup().finally(() => socket.close()));
 
-test("in Herdr a spawn with no mode flag runs detached under its --timeout; queued, it tells its pane once that it started", async () => {
+// A-033, R-132 Decision 5: a pane got the start notice and the wake by Herdr, a second route beside the wake hook's.
+test("in Herdr a spawn with no mode flag runs detached under its --timeout; queued and ended, it prompts no pane and records no origin", async () => {
 	const reading = join(p.parent, "start-reading.json");
 	await writeFile(reading, '{"cpuIdle":90,"memoryFree":10}');
 	const run = limen(
@@ -107,15 +110,24 @@ test("in Herdr a spawn with no mode flag runs detached under its --timeout; queu
 	assert.match(run.stdout, /^queued flagless: CPU 90% idle \(gate 25%\), memory 10% free \(gate 20%\), 0 ahead\n/);
 	const id = startedJob(run);
 	await writeFile(reading, "{}");
-	// The wake goes whole through the Herdr socket this test process serves, while the wrapper still runs: the wait
-	// keeps this process's event loop free, where `waitJob` would block it until the wrapper exits.
+	// The wait keeps this process's event loop free, where `waitJob` would block it until the wrapper exits.
 	await until(jobDir(p, id), () => jobState(p, id) === "done");
 	assert.equal(jobFile(p, id, "herdr/mode"), "watch", "a log-tail tab");
-	const receipts = ["herdr-start", "herdr-prompt"].map((name) => () => jobFile(p, id, `notify/${name}`));
-	await until(jobDir(p, id), () => receipts.every((receipt) => receipt().startsWith("attempt 1: delivered to")));
-	const sent = [...named("agent", "prompt").map((args) => args[3] ?? ""), ...asked].filter((text) => text.includes(id));
-	assert.equal(sent.map((text) => text.includes(") started after ")).join(), "true,false", "each sent once");
-	assert.ok(asked.at(-1)?.includes(`Final message:\n${FINAL.text.repeat(12)}\n\n`), "whole, by socket");
+	// The job's end closes its tab after its terminal record, from a scope of its own; once the close is in, the end
+	// has run every step that once prompted the pane.
+	const tab = jobFile(p, id, "herdr/tab");
+	await until(herdr, () => named("tab", "close").some((args) => args[2] === tab));
+	const prompted = [...named("agent", "prompt").map((args) => args[3] ?? ""), ...asked].filter((text) =>
+		text.includes(id),
+	);
+	assert.deepEqual(
+		{
+			prompted,
+			receipts: ["herdr-start", "herdr-prompt"].filter((name) => existsSync(join(jobDir(p, id), "notify", name))),
+			origin: jobRecord(p, id)?.origin,
+		},
+		{ prompted: [], receipts: [], origin: { tab: null, pane: null, session: null } },
+	);
 });
 
 // A-029: the job's end starts the tab's closer and then ends the job's systemd user scope; the closer runs in a scope

@@ -22,19 +22,15 @@ A good request names the outcome and the first artifact. It does not describe th
 
 ### Wakes
 
-The type of coordinator controls how the wake comes:
+Every job of a project belongs to the project's coordinator, the one that root's start tool registered in `.limen/coordinator.json`, whichever session, Herdr tab or pane spawned the job (A-033):
 
-| Coordinator | How the wake comes |
+| Who | How the wake comes |
 |---|---|
-| **Pi** | The coordinator subscribes its session at spawn. The wake hook then puts the completion into that session. |
-| **Herdr, without a Pi session** | The job's record holds the coordinator pane in `origin.pane`. When the job ends, Limen runs `herdr agent prompt` on that pane. Then Limen waits until Herdr sees the pane at work. |
+| **The registered coordinator** | The wake hook runs in each Pi session of the coordinator's process, a `/new` one too. It puts the completion of each finished job into that session, and the start notice and the advisories of each running job; each is heard once by the coordinator, in whichever of its sessions runs then. At a session's start the hook first lets the context message go, then delivers the wakes no coordinator heard, oldest first; more than three come as one summary that names each job's id, state and record path, and each record holds the job's whole ending. A session that does not descend from the registered process, such as a Pi started by hand in the project, gets no wake. |
+| **No live coordinator** | The wake waits in the job's folder, with no delivery receipt in its `notify/`, until a coordinator starts and delivers it; a job the coordinator landed or abandoned meanwhile owes none. Once the oldest waiting wake is older than the grace (`wakeGrace` in the project's limits file, 15 minutes when unset) the alerts send one `no-coordinator` line with that job's id, and send it again only after a coordinator has started ([Seat notifications](#seat-notifications)). |
 | **Group lead** | A team coordinator's finish reaches the lead as a group event through `hook/group-peer.ts`, which a coordinator loads only with the group module on ([Modules](setup.md#modules)). When that hook is not live for the lead session, Limen prompts the lead pane through Herdr instead, with the group status and the reload hint. Workers inside a team never wake the lead. |
 
-For a Herdr wake, `limen show <id>` shows the result as `herdr-wake`: `turn observed`, `delivered …, turn not seen` (Herdr sent the text; a busy pane may queue it), `may have reached …; not resent` (Herdr timed out after it may have sent the text), or `not sent …` (Herdr refused before it sent input). Limen sends the wake again only after `not sent`, and stops after two attempts; text that may have reached the pane is never sent twice. A wake up to 96 KiB goes as one `herdr agent prompt` argument, below Linux's 128 KiB limit for one argument. A longer wake goes whole as the same `agent.prompt` request on the Herdr socket that `herdr status --json` names. Herdr 0.9.5 reads at most 1 MiB in one request, and only while the request arrives within 5 seconds. No Herdr request can carry a longer wake, so it is `not sent …: prompt_too_large`; the job record keeps the whole final message.
-
-`limen continue` from a shell with no wake route (no Pi session and no Herdr pane), for example a remote executor, keeps the parent's route: the parent's coordinator gets the continuation's wake.
-
-Both routes carry the same completion facts: the task, branch and repository, stop reason, at most ten commits, the whole final message, and undelivered steers when present. The final message is never cut: the coordinator decides the next step from it. The group lead's result carries it whole too. A job with zero recorded tool calls and no commits says that it produced nothing. Missing evidence files remain absent from the wake; the route-specific next-step instruction may differ.
+A lead's prompt through Herdr goes up to 96 KiB as one `herdr agent prompt` argument, below Linux's 128 KiB limit for one argument; a longer one goes whole as the same `agent.prompt` request on the Herdr socket that `herdr status --json` names. Herdr 0.9.5 reads at most 1 MiB in one request, and only while the request arrives within 5 seconds. `limen show <id>` still shows the result of the Herdr wake an older Limen sent for a job as `herdr-wake`.
 
 ### Job states
 
@@ -96,8 +92,7 @@ limen spawn --engine <engine> --provider <provider> --model <model> --thinking <
   --branch limen/<job-id> --label "session handler repair 1 · F001" 'Focused resume instruction'
 limen continue <id> 'Follow-up instruction'
 
-# Follow and land
-limen watch <id|token>
+# Land
 # When the work changed a ticket, fix its links on a keeper branch first, then land the keeper job
 limen keeper spec/features/active/F001-auth/ticket.md --job <id> \
   --engine <engine> --provider <provider> --model <model> --thinking <level>
@@ -119,9 +114,8 @@ Use these steps in this order:
 2. **Stop.** Stop a job only after it ignores a steer, or when it is clearly dead. Stop writes its reason into the job's record as the stop request, sends TERM to the job's process group, then KILL when it still runs after a grace of 10 seconds, and then stops the job's scope, which ends every process the job left, a detached one included. Stop a job with `limen stop <id>`, never with a manual `kill` of its pid: the wrapper forwards a TERM to the engine either way, but only `limen stop` records the request, so a TERM without it ends the job `failed`, kind `signal`.
 3. **Resume.** A resume uses the same branch and worktree, with the uncommitted files, so the coordinator reads that state first.
 
-### Watch and land
+### Land
 
-- **Watch:** To take over a job that another coordinator started, watch that job by name. `watch --running` subscribes to every running job, but it is not a takeover.
 - **Land:** `limen land` merges a `done` job onto the current branch, closes its active tickets and then deletes its branch and closes its Herdr tabs, each a step its record keeps; a land that stopped goes on from the first step not recorded when it runs again. Read [Job states](#job-states) first.
 - **Ticket check on land:** before it merges, `limen land` checks every ticket the branch adds, moves or changes, at the branch tip, against the plant map's place ids. An error refuses the land and prints the `limen keeper` command that fixes it. A warning prints and does not block. Without a map, land skips the place ids and says so. `limen ticket check <branch>` runs the same check before an ordinary `git merge`.
 
@@ -192,7 +186,7 @@ Every plant on the seat shares one machine, so detached jobs wait in one queue f
 - **Gate.** Only the first job in the queue reads the load: CPU idle across all cores over about two seconds, and free memory: MemAvailable over MemTotal in `/proc/meminfo`. The job starts when CPU is at least 25% idle and memory at least 20% free. A value the machine cannot report does not hold a job back.
 - **Settle.** After one start, the next start waits a settle interval of 60 seconds, so the new job's load shows in the next reading.
 - **Values.** The seat's file `~/.limen/start-gate.json` of the agents' account changes them for the whole seat: `{ "cpuIdle": 25, "memoryFree": 20, "settle": "60s", "diagnoseAfter": "30m", "failAfter": "2h" }`, and the JSON string `"off"` turns the gate off, so a detached job starts at once. A `failAfter` that is not longer than `diagnoseAfter` is ignored with it, and both keep their defaults. The file is the only source: `LIMEN_START_GATE` is no longer read, and `limen status` names it when its environment holds it. A waiting job reads the file again on each poll, so an edit reaches jobs already in the queue. The job log names each value that Limen ignores. `LIMEN_START_READING` names a file that holds the reading instead of the machine (`{ "cpuIdle": 10, "memoryFree": 80 }`); tests and manual checks use it, in test mode only ([A job's environment](#a-jobs-environment)).
-- **What a coordinator sees.** A job that the gate admits at once and that has nobody ahead starts as before; its log says `start gate: open`. A job that must wait makes spawn print `queued`, shows the pulse `queued` in `limen status` and `limen show`, and logs `queued: …`. When it starts, its log says `start queue: started after …`, and its coordinator gets one start notice on the route its finish uses: the Pi wake hook for a subscribed session, or `herdr agent prompt` to the origin pane in the job's record. The notice says no action is needed. Its receipt is its own (`notify/delivered/_start.<session>`, `notify/herdr-start`) and never counts as the completion wake. The Pi "started" toast waits until the job leaves the queue. A start notice is news only while the job runs: when the job ends before the Pi hook delivers it, no late notice follows, and the session's completion wake carries the notice's line instead. The Herdr route starts its notice as the job leaves the queue, before prune, `--prepare` and the engine; the job does not wait for the pane's answer.
+- **What a coordinator sees.** A job that the gate admits at once and that has nobody ahead starts as before; its log says `start gate: open`. A job that must wait makes spawn print `queued`, shows the pulse `queued` in `limen status` and `limen show`, and logs `queued: …`. When it starts, its log says `start queue: started after …`, and the project's coordinator gets one start notice from the Pi wake hook ([Wakes](#wakes)). The notice says no action is needed. Its receipt is its own (`notify/delivered/_start.<session>`) and never counts as the completion wake. The Pi "started" toast waits until the job leaves the queue. A start notice is news only while the job runs: when the job ends before the Pi hook delivers it, no late notice follows, and the completion wake carries the notice's line instead.
 - **Stop and loss.** `limen stop` ends a queued job `stopped` with the stop reason. A queue entry whose wrapper is gone, whose job ended, or whose folder is no job of a registered project (`<root>/.limen/jobs/<id>` of a root in `~/.limen/projects`, compared as real paths) does not block the queue: a waiting wrapper and `limen seat sweep` remove it, and `limen seat queue` leaves it out without removing it. A waiting wrapper judges its own entry by its wrapper and its job alone, so a job of a project the seat does not register can still start, but its entry holds no other job's start; another waiting wrapper or the sweep removes that entry as foreign, and the job's wrapper writes it again at its next poll, so such a job may wait past its turn. A recycled pid can keep a lost entry until the reaper ends its job. A queued job whose folder is removed ends at its next poll: its wrapper leaves the queue and exits, no engine starts, and no terminal record is left, since the folder that would hold it is gone. A queued job whose record the queue cannot check (an error other than a missing file, such as no permission) ends its wait: its wrapper leaves the queue and exits 1, no engine starts, and the job's log holds the cause in a `start queue:` line, when the log can take it.
 - **A long wait.** A wait counts from the time the job entered the queue, whatever holds it: the gate, the settle interval or the jobs ahead. At its first poll after `diagnoseAfter` (30 minutes by default) the job gets one diagnosis: the gate reading, sampled then, the three largest units of the agents' user manager by current memory and the three largest by CPU over the reading's window, each named by its unit, in quotes as data, since a job can name a unit, and its class (`job <id>` for `limen-job-<id>.scope`, `unattributed` for any other unit). The diagnosis goes into the record's `queueWait` and into its advisory, source `queue`, which wakes the job's coordinator once with `queued for <wait> without a start: <diagnosis>`, and into the job's log; the alerts send one line, `<project> queue <job id>`, and the job keeps waiting. At its first poll after `failAfter` (2 hours by default) the wrapper leaves the queue and ends the job `failed`, kind `queue`, with the detail `queued for <wait> without a start: <the last reading>`; no engine starts, and the job is a finished job like any other, with its worktree for `limen continue` or `limen abandon`. The record's `queueWait` (`since`, `diagnosedAt`, `diagnosis`, `leftAt`) keeps the wait after the job leaves the queue, whether it starts, is stopped or fails.
 - **Limits.** The job timeout and a group deadline count from engine start; time in the queue never counts against them. Group launches start at once.
@@ -205,6 +199,7 @@ Every plant on the seat shares one machine, so detached jobs wait in one queue f
 | Tool-start events | 900 (`toolCalls` in the plant limits file) |
 | `--prepare` command | 5 minutes (`prepare` in the plant limits file) |
 | Stalled tool | 3 minutes of an idle scope and no tool progress (`toolStall` in the plant limits file) |
+| Wake grace | 15 minutes a finished job's wake waits with no live coordinator before the alerts send `no-coordinator` (`wakeGrace` in the plant limits file; [Wakes](#wakes)) |
 
 A prepare command that runs out of time is stopped, and the job log records `prepare failed: timed out`. The job still starts.
 
@@ -218,17 +213,17 @@ A TERM to the job's wrapper disarms none of these limits. The wrapper forwards t
 { "prepare": "20m", "toolStall": "15m" }
 ```
 
-- `prepare` and `toolStall` use the `--timeout` form: `90s`, `20m`, `2h`.
+- `prepare`, `toolStall` and `wakeGrace` use the `--timeout` form: `90s`, `20m`, `2h`.
 - `toolCalls` is a positive integer: the job ends after that many tool starts.
 - The file is the only source of these limits. `LIMEN_PREPARE_MS`, `LIMEN_TOOL_STALL_MS` and `LIMEN_MAX_TOOL_CALLS` are no longer read, and `limen status` names each one its environment holds.
-- A plant with no file keeps 5 minutes, 3 minutes and 900 tool starts.
+- A plant with no file keeps 5 minutes, 3 minutes, 900 tool starts and a wake grace of 15 minutes; a file written before `wakeGrace` existed keeps its other limits and the 15 minutes.
 - A file that is there but cannot be read, such as a folder at its path, is no missing file: a command that reads it ends with `LIMITS_UNREADABLE` (exit 4) naming the file, and a running job that reads a limit ends failed, kind `internal`, with every event it got recorded.
 - Limen reads the file in the project root each time it uses a limit, so an edit applies to running jobs too.
 - `modules` holds one boolean per module; a module it does not set `true` is off ([Modules](setup.md#modules)).
 - The job log names each entry that Limen ignores, such as an unknown key or a value without a unit.
-- The file does not change the job time limit.
+- The file does not change the job time limit. The alerts read `wakeGrace` of each project's file on their own account.
 
-**Job notes.** A running job's record holds one note, `advisory`, with its text, its time and its source: `queue`, the start queue's diagnosis of a long wait, or `stall`, which the wrapper sets when it cannot read the scope's CPU time while a tool runs, for example `tool stall observation uncertain: scope CPU unavailable: <folder>/cpu.stat is missing`; such a read never ends the job. A record without a source holds the wrapper's note. A running row in `limen status` and `limen show` names that note `advisory`. A healthy running job shows no note. Each coordinator that follows the job gets one wake about a note of each source, so a stall note still reaches a session that heard the job's queue diagnosis. The wrapper's note clears when it can read the scope's CPU time again or no tool runs; the queue's clears when the job leaves the queue.
+**Job notes.** A running job's record holds one note, `advisory`, with its text, its time and its source: `queue`, the start queue's diagnosis of a long wait, or `stall`, which the wrapper sets when it cannot read the scope's CPU time while a tool runs, for example `tool stall observation uncertain: scope CPU unavailable: <folder>/cpu.stat is missing`; such a read never ends the job. A record without a source holds the wrapper's note. A running row in `limen status` and `limen show` names that note `advisory`. A healthy running job shows no note. The project's coordinator gets one wake about a note of each source, so a stall note still reaches it after it heard the job's queue diagnosis. The wrapper's note clears when it can read the scope's CPU time again or no tool runs; the queue's clears when the job leaves the queue.
 
 ### A job's environment
 

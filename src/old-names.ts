@@ -193,6 +193,22 @@ export const OLD_NAMES: readonly OldName[] = [
 		instead: "Limen itself resumes a job the subscription limit stopped, 5 minutes after the reset (limen seat sweep)",
 		next: null,
 	},
+	// A-033: every job of a project wakes its registered coordinator, whichever session or shell spawned it, so no
+	// session subscribes to a job or leaves one, and no command replaces these (D-046 (1)).
+	{
+		name: "watch",
+		feature: "per-session wake subscriptions",
+		ticket: "R-132",
+		instead: "every job of the project wakes the project's registered coordinator",
+		next: null,
+	},
+	{
+		name: "unwatch",
+		feature: "per-session wake subscriptions",
+		ticket: "R-132",
+		instead: "every job of the project wakes the project's registered coordinator",
+		next: null,
+	},
 	// T-18, D-184 (3): "publish" names only the owner channel's publication of main, so a group's finding is shared. The
 	// old words are those of `group share`, so they build the same call under the new name; with no finding they do not
 	// parse, and `next` names the new command's help.
@@ -276,6 +292,16 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 		feature: "the Picture viewer",
 		ticket: "R-007",
 		instead: "picture build writes no page; --json F writes the model",
+		next: null,
+	},
+	// A-033: `--running` steered every running job whose wake the caller's session subscribed to; the jobs are the
+	// project's coordinator's, so each is steered by its id, which no fixed command gives (D-046 (1)).
+	{
+		command: "steer",
+		name: "--running",
+		feature: "per-session wake subscriptions",
+		ticket: "R-132",
+		instead: 'steer each job by its id: limen steer <job> "text"',
 		next: null,
 	},
 	{

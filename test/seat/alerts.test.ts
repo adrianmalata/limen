@@ -10,7 +10,9 @@ import { type AlertsInput, alertLine, runAlerts } from "../../seat/alerts.ts";
 import type { Ran } from "../../seat/program.ts";
 import { ALERTS_SERVICE, ALERTS_TIMER, alertsUnitFiles } from "../../seat/units.ts";
 import type { JobRecord } from "../../src/job/record.ts";
+import { platform } from "../../src/platform/platform.ts";
 import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../../src/project/published-copy.ts";
+import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, writeForeignWork } from "../../src/runtime/foreign-work.ts";
 import { writeRecord } from "../plant.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
@@ -656,6 +658,95 @@ test("a quota-exhausted job sends failed:quota-exhausted", async (t) => {
 		failure: { kind: "quota-exhausted", detail: LIMIT_TEXT, resetAt: fromNow(-10) },
 	});
 	assert.deepEqual(await twoRuns(f, server), [`ledger failed:quota-exhausted ${QUOTA_ID}`]);
+});
+
+/** A done job of `project` finished at `finishedAt`, routable, whose wake no coordinator heard (A-033). */
+async function owedJob(project: string, id: string, finishedAt: string): Promise<string> {
+	const dir = job(project, id);
+	await writeRecord(dir, { state: "done", finishedAt });
+	await mkdir(join(dir, "notify"), { recursive: true });
+	await writeFile(join(dir, "notify", "ready"), "1\n");
+	return dir;
+}
+
+/** A pid no process holds, under this boot, as a coordinator that ended leaves its registration. */
+const GONE_PID = 2_147_483_646;
+
+/** The registration of the coordinator `pid` of `project`, started at `startedAt`, as the start tool writes it. */
+async function registered(project: string, pid: number, startedAt: string): Promise<void> {
+	const info = await platform.processInfo(pid);
+	const born = info.kind === "present" ? { born: info.process.born } : {};
+	const bootId = platform.bootId();
+	const registration = { root: project, pid, ...born, ...(bootId ? { bootId } : {}), startedAt };
+	await writeFile(registrationFile(project), `${JSON.stringify(registration)}\n`);
+}
+
+// A-033, A-066: with no coordinator a finished job's wake waits in its record, and nobody learned that it waits.
+test("no-coordinator: a project with no live coordinator whose oldest owed wake is past the grace sends one line naming that job, and nothing more", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await registered(f.synchronizer, GONE_PID, "2026-11-16T09:00:00.000Z");
+	await owedJob(f.synchronizer, FAILED_ID, fromNow(-20));
+	await owedJob(f.synchronizer, OTHER_ID, fromNow(-40));
+	assert.deepEqual(await twoRuns(f, server), [`synchronizer no-coordinator ${OTHER_ID}`]);
+});
+
+// A-033: a live coordinator delivers the wake at its start or at once; inside the grace one may still start; a wake
+// delivered or stopped after its attempts is owed to no one; `wakeGrace` of the project's limits file sets the grace.
+test("no-coordinator: a live coordinator, a wake inside the grace, a delivered wake and the limits file's longer grace each send nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	const patient = join(f.home, "patient");
+	await mkdir(join(patient, ".limen", "jobs"), { recursive: true });
+	await mkdir(join(patient, ".agents", "limen"), { recursive: true });
+	await writeFile(join(patient, ".agents", "limen", "limits.json"), '{ "wakeGrace": "2h" }\n');
+	await writeFile(f.registry, `${f.synchronizer}\n${f.ledger}\n${patient}\n`);
+	await firstRun(f);
+	await registered(f.ledger, process.pid, "2026-11-16T09:00:00.000Z");
+	await owedJob(f.ledger, OTHER_ID, fromNow(-60));
+	await owedJob(f.synchronizer, FAILED_ID, fromNow(-10));
+	const delivered = await owedJob(f.synchronizer, OTHER_ID, fromNow(-60));
+	await mkdir(join(delivered, "notify", "delivered", "s1"), { recursive: true });
+	await owedJob(patient, QUOTA_ID, fromNow(-60));
+	assert.deepEqual(await twoRuns(f, server), []);
+});
+
+// T-01, R-132 Decision 10 (F4): a notify/delivered the alerts' account could not read counted as no delivery, so a
+// heard wake rang no-coordinator.
+test("no-coordinator: a finished job whose notify/delivered cannot be read is named, the run exits 4, and nothing rings", async (t) => {
+	if (isRoot) {
+		t.skip("root reads every folder");
+		return;
+	}
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await registered(f.synchronizer, GONE_PID, "2026-11-16T09:00:00.000Z");
+	const heard = await owedJob(f.synchronizer, OTHER_ID, fromNow(-40));
+	const delivered = join(heard, "notify", "delivered");
+	await mkdir(join(delivered, "s1"), { recursive: true });
+	const ran = await withMode(delivered, 0o000, () => run(f));
+	assert.deepEqual(
+		[ran.code, ran.stderr.includes(`cannot tell whether the wakes of ${f.synchronizer} wait`), server.posts],
+		[4, true, []],
+		ran.stderr,
+	);
+});
+
+// A-033: one line until a coordinator starts, so an owed wake that a coordinator started and ended without hearing
+// rings once more.
+test("no-coordinator: an owed wake rings once again after a coordinator started and ended", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await registered(f.synchronizer, GONE_PID, "2026-11-16T09:00:00.000Z");
+	await owedJob(f.synchronizer, OTHER_ID, fromNow(-40));
+	const first = await twoRuns(f, server);
+	await registered(f.synchronizer, GONE_PID, "2026-11-16T11:00:00.000Z");
+	assert.deepEqual(
+		[first, await twoRuns(f, server)],
+		[
+			[`synchronizer no-coordinator ${OTHER_ID}`],
+			[`synchronizer no-coordinator ${OTHER_ID}`, `synchronizer no-coordinator ${OTHER_ID}`],
+		],
+	);
 });
 
 /** A bare remote whose `main` holds one commit, and the watch entry of `synchronizer` that names it; both. */

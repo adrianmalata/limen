@@ -299,28 +299,19 @@ test("TASK_FILE_UNREADABLE: a spawn whose --task-file cannot be read exits 4 and
 	assert.deepEqual([run.status, readOutcome(run).code, after], [4, "TASK_FILE_UNREADABLE", before], run.stderr);
 });
 
-// T-02: Pi and Herdr set these, so an unsafe value is the environment's failure; before R-092 a plain Error, UNTYPED.
-test("UNSAFE_PI_SESSION_ID: a spawn whose PI_SESSION_ID is not safe to route by exits 4 and leaves the snapshot identical", async (t) => {
+// A-033, R-132 Decision 5: spawn subscribed its shell's Pi session and recorded its Herdr tab and pane to route the
+// job's wake, and refused a value not safe to route by; a job's wake is the project's coordinator's, so it routes
+// nothing, writes no subscriber file, and the spawner line leaves out what is not safe to name.
+test("a spawn from a shell whose Pi session and Herdr pane are not safe to route by starts its job with no origin and no subscriber", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", ...routed([]), "work"], { env: { PI_SESSION_ID: "no good/../id" } });
+	const env = { PI_SESSION_ID: "no good/../id", HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf", HERDR_TAB_ID: "w1:t1" };
+	const run = limen(p, ["spawn", ...routed([]), "say routed nowhere"], { env });
+	assert.equal(run.status, 0, run.stderr);
+	const id = startedJob(run);
 	assert.deepEqual(
-		[run.status, readOutcome(run).code, snapshot(p.root)],
-		[4, "UNSAFE_PI_SESSION_ID", before],
-		run.stderr,
-	);
-});
-
-test("UNSAFE_HERDR_PANE_ID: a spawn whose HERDR_PANE_ID is not safe to route by exits 4 and leaves the snapshot identical", async (t) => {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", ...routed([]), "work"], { env: { HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf" } });
-	assert.deepEqual(
-		[run.status, readOutcome(run).code, snapshot(p.root)],
-		[4, "UNSAFE_HERDR_PANE_ID", before],
-		run.stderr,
+		[jobRecord(p, id)?.origin, existsSync(join(jobDir(p, id), "notify", "subscribers")), waitJob(p, id)],
+		[{ tab: null, pane: null, session: null }, false, "done"],
 	);
 });
 

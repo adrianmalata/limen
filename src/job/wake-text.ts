@@ -5,8 +5,8 @@ import { readOptional } from "../project/inherit.ts";
 import { ticketPointers } from "../project/planning.ts";
 import { producedNothing } from "./job.ts";
 import { QUOTA_RESUMES, quotaResume } from "./quota.ts";
-import { type JobRecord, type Progress, readProgressSync, readRecordSync } from "./record.ts";
-import { claimSlots, deliveryExists } from "./wake-delivery.ts";
+import { type JobRecord, type Progress, readProgressSync, readRecordSync, recordPath } from "./record.ts";
+import { claimSlots, deliveredSlots, receiptFamily } from "./wake-delivery.ts";
 
 /** A content file of the job (`task.md`, `result`, `start-notice`), trimmed; "" when it is missing. */
 function text(path: string): string {
@@ -49,12 +49,6 @@ export function jobEnding(job: string, record = readRecordSync(job)): string {
 	}
 	return sections.join("\n\n");
 }
-/**
- * How a completion wake travels. `fallback`: a busy coordinator's wake reaches another session. `instruction`: a route's
- * own landing words (the Herdr prompt to a coordinator without a Pi session). `session`: the Pi session that receives
- * the wake.
- */
-type CompletionRoute = { readonly fallback?: boolean; readonly instruction?: string; readonly session?: string };
 /** A read of the job folder's progress; the hook passes its damage guard, so a damaged file reads as none there. */
 type ProgressRead = (job: string) => Progress | undefined;
 export function completionWake(
@@ -64,17 +58,15 @@ export function completionWake(
 	id: string,
 	branch: string,
 	repo: string,
-	route: CompletionRoute = {},
 	progressOf: ProgressRead = readProgressSync,
 ): string {
-	const { fallback = false, instruction: routeInstruction } = route;
 	const record = readRecordSync(job);
 	const location = repo ? ` in repository ${repo}` : "";
 	const task = firstSentence(text(join(job, "task.md")));
 	const said = task
 		? `Limen job ${JSON.stringify(label)}: ${task}\nis ${state} (${id}) on branch ${branch}${location}.`
 		: `Limen job ${JSON.stringify(label)} is ${state} (${id}) on branch ${branch}${location}.`;
-	const waited = missedStartNotice(job, route.session);
+	const waited = missedStartNotice(job);
 	// A start notice the session never got is its own paragraph after the lead, word for word.
 	const lead = [said, waited].filter(Boolean).join("\n\n");
 	const empty = jobProducedNothing(record, progressOf(job));
@@ -87,11 +79,7 @@ export function completionWake(
 	let instruction =
 		"Inspect the job record, failure and log/session. A repair handoff states the observed failure with its evidence and names a cause only when you verified it. Resume focused fixes and re-review if appropriate; do not treat this failure as a new-spawn or release signal. Keep the user informed; ask only when genuine product ambiguity, a scope or risk tradeoff, or an irreversible action needs a human decision.";
 	if (state === "done") {
-		// A route's own wording (the Herdr prompt to a coordinator without a Pi session) replaces only the landing
-		// instruction.
-		instruction =
-			routeInstruction ??
-			`Inspect the job record, branch diff and commits, log/session, and relevant checks. Then land the work at the verified commit. If a check blocks landing, name that check and resume a focused fix. ${keeperHint(job, id, record)} After it lands, continue with the next item on the board. Keep the user informed; ask only when genuine product ambiguity, a scope or risk tradeoff, or an irreversible action needs a human decision.`;
+		instruction = `Inspect the job record, branch diff and commits, log/session, and relevant checks. Then land the work at the verified commit. If a check blocks landing, name that check and resume a focused fix. ${keeperHint(job, id, record)} After it lands, continue with the next item on the board. Keep the user informed; ask only when genuine product ambiguity, a scope or risk tradeoff, or an irreversible action needs a human decision.`;
 	}
 	if (empty) {
 		instruction =
@@ -102,11 +90,21 @@ export function completionWake(
 		handoff = "Limen resumes this job by itself; it needs nothing from you now.";
 		instruction = `Go on with other work, and do not continue this job yourself: Limen resumes it. Only when the owner asks to resume it at once, run limen continue ${id} "<instruction>"; Limen then leaves it to that continuation.`;
 	}
-	if (fallback) {
-		instruction =
-			"The subscribed coordinator is busy. Do not spawn, stop, steer, or land on behalf of another coordinator unless the human asks.";
-	}
 	return joinWake(lead, jobEnding(job, record), [facts, handoff].filter(Boolean).join("\n\n"), instruction);
+}
+/** A finished job a summary wake lists: its folder, its id and its terminal state. */
+export type SummaryEntry = { readonly job: string; readonly id: string; readonly state: string };
+/**
+ * The one wake of the finished jobs `entries`, oldest first, whose wakes no coordinator heard, when a coordinator starts
+ * with more of them than one start's context should hold as separate wakes (A-033, R-132 Decision 1): each job's id,
+ * state and record, whose fields hold the job's ending. It opens with "Limen job", as every wake does.
+ */
+export function summaryWake(entries: readonly SummaryEntry[]): string {
+	return [
+		`Limen jobs: ${entries.length} finished jobs have wakes no coordinator heard, oldest first. Each record holds the job's ending.`,
+		...entries.map(({ job, id, state }) => `- ${id} · ${state} · ${recordPath(job)}`),
+		"Read each job with limen show <id> before you land it, continue it or leave it.",
+	].join("\n");
 }
 /**
  * Whether Limen resumes the job of `record` after the subscription limit; never a group member's, which `continue`
@@ -141,13 +139,14 @@ function limitStop(record: JobRecord): string | undefined {
 	return `${limit} Limen resumes the job ${when}, resume ${resume.attempt} of ${QUOTA_RESUMES}.`;
 }
 /**
- * The first line of the job's start notice, when the job waited in the start queue and `session` never got that
- * notice: the job ended before the Pi hook delivered it. A start notice is news only while the job runs, so the
- * completion wake carries this line instead. A notice in flight (claimed) may have reached the session; it counts.
+ * The first line of the job's start notice, when the job waited in the start queue and no session of the project's
+ * coordinator got that notice: the job ended before the Pi hook delivered it. A start notice is news only while the
+ * job runs, so the completion wake carries this line instead. A notice in flight (claimed) may have reached the
+ * session; it counts.
  */
-function missedStartNotice(job: string, session: string | undefined): string {
-	const slot = `_start.${session}`;
-	if (!session || deliveryExists(job, slot) || claimSlots(job).includes(slot)) {
+function missedStartNotice(job: string): string {
+	const started = (names: readonly string[]) => names.some((name) => receiptFamily(name) === "_start");
+	if (started(deliveredSlots(job)) || started(claimSlots(job))) {
 		return "";
 	}
 	return text(join(job, "start-notice")).split("\n", 1)[0] ?? "";
@@ -172,7 +171,6 @@ export function advisoryWake(
 	branch: string,
 	repo: string,
 	advisory: string,
-	fallback: boolean,
 	record: JobRecord,
 ): string {
 	const location = repo ? ` in repository ${repo}` : "";
@@ -180,9 +178,8 @@ export function advisoryWake(
 	const lead = task
 		? `Limen job ${JSON.stringify(label)}: ${task}\nis still running (${id}) on branch ${branch}${location}: ${advisory}.`
 		: `Limen job ${JSON.stringify(label)} is still running (${id}) on branch ${branch}${location}: ${advisory}.`;
-	const instruction = fallback
-		? "The subscribed coordinator is busy. Do not spawn, stop, or steer on this wake unless the human asks."
-		: "Inspect the job record and continue the loop; steer; or open the tab and exit if you mean the session to end.";
+	const instruction =
+		"Inspect the job record and continue the loop; steer; or open the tab and exit if you mean the session to end.";
 	return joinWake(lead, jobEnding(job, record), "", instruction);
 }
 function joinWake(lead: string, ending: string, facts: string, instruction: string): string {

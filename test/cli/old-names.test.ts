@@ -66,6 +66,15 @@ const R007_REFUSALS = {
 		"limen picture serve --dir was removed with the Picture viewer (R-007); picture serve serves the jobs of the project it runs in, at /activity.json and /events",
 	"role picture": "role picture was removed with the map jobs (R-007); no role maintains the map",
 };
+// Each name R-132 removed with its refusal, written out so that a change of wording fails here.
+const R132_REFUSALS = {
+	watch:
+		"limen watch was removed with per-session wake subscriptions (R-132); every job of the project wakes the project's registered coordinator",
+	unwatch:
+		"limen unwatch was removed with per-session wake subscriptions (R-132); every job of the project wakes the project's registered coordinator",
+	"steer --running":
+		'limen steer --running was removed with per-session wake subscriptions (R-132); steer each job by its id: limen steer <job> "text"',
+};
 // The role R-009 removed with its refusal, written out so that a change of wording fails here.
 const SCOUT_REFUSAL =
 	"role scout was removed with the scout role (R-009); the coordinator answers a short question itself; a long one is a survey job, whose deliverable is a notes file";
@@ -180,6 +189,29 @@ test("limen planning, highlight, ticket-author and wait refuse with one removal 
 	assert.deepEqual(
 		refused,
 		commands.map(([name]) => [name, true, `${R006_REFUSALS[name]}\n`]),
+	);
+	assert.deepEqual(snapshot(p.root), before);
+});
+
+// A-033: a job's wake belongs to the project's coordinator, so no session subscribes to a job or leaves one.
+test("limen watch, limen unwatch and limen steer --running refuse with one removal line each, exit 2 and leave .limen/ unchanged", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const commands = [
+		["watch", ["watch", NO_JOB]],
+		["watch", ["watch", "--running"]],
+		["unwatch", ["unwatch", NO_JOB]],
+		["unwatch", ["unwatch", "--all"]],
+		["steer --running", ["steer", "--running", "fix the test first"]],
+	] as const;
+	const refused = commands.map(([name, args]) => {
+		const run = limen(p, args);
+		return [name, run.status, outputText(run)];
+	});
+	assert.deepEqual(
+		refused,
+		commands.map(([name]) => [name, 2, `${R132_REFUSALS[name]}\n`]),
 	);
 	assert.deepEqual(snapshot(p.root), before);
 });

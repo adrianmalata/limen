@@ -2,8 +2,10 @@
 sesji: hook przy `session_start` po wiadomości kontekstowej (D-156) dostarcza niedostarczone budzenia od najstarszego,
 powyżej kilku jako jedno podsumowanie; bez żywego koordynatora budzenie idzie na listę zaległych, a po 15 minutach
 (`limits.json`) dzwonek wysyła jedno powiadomienie `no-coordinator`. Wycięte: `watch`, `unwatch`, `--running`,
-`origin-tab`, budzenie zastępcze i jego tekst. Napisany 1.12 w dzień (`limen-rebuild-60`) z inwentarza
-`evidence/inventories/R-050.md` §3; odczytania sesji w `## Decisions`. Stan: `ready` (D-179), za R-050. -->
+`origin-tab`, budzenie zastępcze i jego tekst, a także trasa przez panel Herdra (`origin.pane`), bo od R-131 każdy
+koordynator ma sesję Pi; `limen status` przestaje czytać kartę joba, a nieudany zapis sesji do rejestracji trafia do
+`limen status` (uwagi R-131). Napisany 1.12 w dzień (`limen-rebuild-60`) z inwentarza `evidence/inventories/R-050.md`
+§3; 2.12 (`limen-rebuild-65`) sprawdzony przy `e03635c`, Decisions 4–9. Stan: `done` (2.12, dwie rundy recenzji, poprawki F1–F6 w Decyzji 10). -->
 # R-132 Wakes belong to the project's coordinator
 
 ## Problem
@@ -60,6 +62,27 @@ Facts at `62ee979` (from `evidence/inventories/R-050.md` §3, checked by the mai
    function does not hold for gets none), `test/u4-wake-claims.test.ts`, `test/s3-finish-wake.test.ts`,
    `test/integrations/coordinator-wake.test.ts`, `test/seat/alerts.test.ts` (the alert after the grace, once),
    `test/registry.test.ts` (the old forms exit 2), `test/config.test.ts`, `test/cli/migrate.test.ts`.
+7. The pane route goes with the subscriptions (Decision 5): spawn and continue write the record's `origin` as
+   `{tab: null, pane: null, session: null}` and no subscriber file; finalize's `promptCoordinator`
+   (`src/integrations/coordinator-wake.ts:30`, called at `src/job/finalize.ts:240`) and the queued job's start notice
+   through Herdr (`promptStartNotice`, `:34`, called at `src/runtime/wrapper.ts:203`) go, with their receipts
+   `notify/herdr-prompt` and `notify/herdr-start` and the slots `_herdr` and `_start._herdr`; `promptPane` and
+   `herdrPrompt` stay for groups and the doorbell; the group lead's pane (`src/job/group-control.ts:371`) reads
+   `HERDR_PANE_ID` through a function in `src/integrations/herdr.ts`. `src/commands/watch.ts` and `src/job/watching.ts`
+   are deleted; `limen steer` keeps one named job (`src/job/steer-delivery.ts`).
+8. `limen status` stops reading `origin.tab` (`src/project/summary.ts:113-114`, `:331`, `:398-403`, and the fallback
+   `recordedOriginLines`): its coordinator lines come from Herdr's agent list alone, and a list that fails is one line
+   saying so (Decision 7).
+9. R-131's round-2 notes 1 and 2 (`plan.md` → `## Tickets` notes, D-092; Decision 8): a failed
+   `addCoordinatorSession` at `session_start` (`hook/wake.ts:101-117`) is also written with `writeCoordinatorRefusal`
+   (`src/integrations/coordinator-refusals.ts:45`), which `limen status` lists and the sweep removes; the start tool's
+   command `node /opt/limen/seat/coordinator.ts start` is one exported constant of
+   `src/runtime/coordinator-registration.ts` (its private copy at `:42`), used by `seat/coordinator.ts` (its copy at
+   `:48`), `src/integrations/github-claims.ts:113`, `src/integrations/github-doctor.ts:639`,
+   `src/job/group-control.ts:165`, `:269`, `:275` and `src/job/spawning.ts:818`.
+10. Tests also, as Changes 7–9 need: `test/s2-herdr.test.ts`, `test/cli/old-names.test.ts`, `test/help.test.ts`,
+   `test/integrations/coordinator-refusals.test.ts` and the manual's snapshot
+   `test/runtime/context-message/owner-facing-coordinator.md`.
 
 ## Out of scope
 
@@ -78,8 +101,12 @@ Facts at `62ee979` (from `evidence/inventories/R-050.md` §3, checked by the mai
 - AC-6: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-132.gate` → exit 0.
 - AC-7: `npx biome check --error-on-warnings .` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0.
 - AC-8: `git grep -n 'LIMEN_WAKE_FALLBACK_MS\|Do not spawn, stop, steer' -- src hook templates docs test` → exit 1.
-- AC-9 (judgment): no wake depends on which session or tab spawned a job; a coordinator started late gets every
+- AC-9 (judgment): no wake depends on which session, tab or pane spawned a job; a coordinator started late gets every
   undelivered wake after its context message; a project without a coordinator raises one alert, not one per wake.
+- AC-10: `git grep -n 'promptStartNotice\|notificationSession\|subscribeSession' -- src hook` → exit 1.
+- AC-11: `git grep -n 'seat/coordinator.ts start' -- src/integrations src/job` → exit 1.
+- AC-12: `node --test test/s2-herdr.test.ts test/cli/old-names.test.ts test/help.test.ts
+  test/integrations/coordinator-refusals.test.ts` → exit 0.
 
 ## Migration
 
@@ -107,3 +134,56 @@ taste):
 2. The owed list is R-034's `owedWake` in the record, not a new file: A-033 names A-016's owed list, which R-034 built.
 3. The alert is the sweep's, which already runs every minute outside any session; a hook cannot raise it, since no
    coordinator runs.
+
+Added 2026-12-02 by day (`limen-rebuild-65`), when the ticket became `active` (protocol step 2); settled by the session
+under D-183 and D-186 (technical, no taste):
+4. The facts' places at `e03635c` (R-050, R-055, R-060, R-125, R-130 and R-131 moved them; what they say holds):
+   `session_start` is `hook/wake.ts:963-1052`, its subscription loop `:1019-1036`; the fallback in the sweep `:342-357`,
+   `sendCompletion` `:504`, `sendAdvisory` `:594`, the job-is-own check `:1375`; the tab tail `:388-391`;
+   `deliveryLeft` `src/job/wake-delivery.ts:15-35`, the grace `:9`, `fallbackDueAt` `:308`, the knob read `:313`,
+   `LIMEN_WAKE_FALLBACK_MS` `src/config.ts:92`; the text `src/job/wake-text.ts:107`; `owedWake`
+   `src/job/record.ts:257`, its writer `:856-871`; `watch` and `unwatch` `src/registry.ts:528-556`, `steer --running`
+   `:396-397`, the jobs header `:98`; the manual's "Watched jobs" `templates/manual.md:66-71`;
+   `docs/seat/coordinator-handoff.ts:14`, `:58`; `docs/commands.md:52-53`, `:217-218`; `docs/jobs.md:100`; the alert
+   events `seat/alerts.ts:145-205`; the fake coordinators `test/hook/wake.test.ts:656`, `test/s3-finish-wake.test.ts:39`.
+   AC-8 finds 5 lines at `HEAD`, AC-10 23 and AC-11 6, each one the ticket removes.
+5. The pane route goes (Change 7): it serves a coordinator without a Pi session (`herdrWakePane`,
+   `src/job/watching.ts:29-43`), and since R-131 only the registered coordinator runs spawn and continue, a Pi session
+   whose shells carry `PI_SESSION_ID` (`## Engine facts`, step 3.10), so it never applies; without the subscriptions
+   it would prompt every job's pane besides the hook's wake. Pros: one wake route, no double wake, the audit's "cut"
+   for the Herdr-typed wake (`audit.md` → the keep/cut table, `coordinator-wake.ts`). Cons: more files in an L ticket;
+   a coordinator outside the start tool gets no wake, which R-131 already refuses. Keeping it behind `PI_SESSION_ID`
+   was rejected: dead code that stays a second route.
+6. Decision 2 read again: with no live coordinator a finished job's wake is owed by having no delivery receipt in its
+   `notify/` folder, the same condition Change 2 reads at the next start; the record gains no field. `owedWake` stays
+   R-034's hold for the subscription limit, which the sweep releases after the reset (`src/runtime/resuming.ts:198-222`);
+   writing it for a missing coordinator would let that release fire on a reset that does not apply. The alert reads
+   the project's oldest finished, routable job with no delivered wake, its `finishedAt` past the grace, and no live
+   registration (`liveRegistration`).
+7. `limen status` (Change 8): records keep `origin.tab` unread, so the status's fallback that lists recorded tabs when
+   Herdr's agent list fails loses its input; the coordinator section keeps Herdr's list and says when it cannot be read.
+8. R-131's notes (Change 9): the refusal file is the existing channel for a coordinator hook's failure that Pi shows
+   only in its chat (T-01, T-32 (4), R-102), so no new file or reader; the constant lives beside the registration,
+   which is the start tool's record (T-25 (2)).
+9. The ticket creates no TypeScript file; a file the implementer adds has a basename no tracked file has (D-189's rule,
+   `test/structure.test.ts`).
+10. Review round 1 (`review.md`), the findings to fix (2026-12-02, `limen-rebuild-65`), each with a test that fails
+   before its fix:
+   F1: a failure of the coordinator's `startDeliveries` at `session_start` is also written with
+   `writeCoordinatorRefusal`, as Change 9 writes a failed registration read, so `limen status` lists it (T-01).
+   F2: the start summary lists only jobs whose completion no other session's claim holds in flight (the rule
+   `onlyClaimOf` applies to single wakes); a job claimed elsewhere is left to that claim.
+   F3: `completionOwed` leaves out a job whose record holds `landed` or `abandoned`: the coordinator acted on it, so
+   neither the start summary nor the `no-coordinator` alert names it.
+   F4: the reads behind `completionOwed` (`deliveredSlots`, `claimSlots`) take only a missing folder (`ENOENT`) as
+   empty; any other error throws, so the alerts name the project and fail the run with exit 4, as for a record that
+   does not read, and the hook names the damage once, as for a damaged record (T-01). The alerts' test reads a
+   `notify/delivered` it cannot read.
+   F5: `limen status` shows the matches of a leftover entry with a `*` segment as one line, the entry's path and the
+   number of matches; `limen init --drop-leftovers` still lists and removes each.
+   F6: tests and outcome: the s3 test "a job spawned from another session's shell or from no session wakes the
+   registered coordinator's session once" is split into the wake and the null origin (T-29 (3)); `outcome.md` names
+   every removed or replaced test (among them "limen watch: watch and unwatch move a job's wake to another session",
+   "an idle owner hears a job whose session is gone through one fallback wake once its grace passes" and "the end of
+   a record the migration wrote prompts no coordinator pane through Herdr") and gains an open point: the D-156 order
+   rests on the registration read settling after Pi's next `session_start` handler; step 5.11 checks it on the seat.

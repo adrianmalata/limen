@@ -709,7 +709,6 @@ const WITHOUT_SUCCESS_TEST: readonly string[] = [
 	"steer",
 	"stop",
 	"ticket check",
-	"unwatch",
 	"workspace init",
 ];
 

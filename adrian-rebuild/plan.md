@@ -338,7 +338,10 @@ kroki 5.5 i 5.18 poprawione; noc zakończona powodem `end-time`, bez pytań do A
 `LIMEN_PACKAGE` usunięty; recenzja PASS w rundzie 1); D-192: pierwszy commit R-130 wypchnięty tylko z usunięciami,
 więc R-130 ma dwa commity `R-130:` (wyjątek w `changes-entries.mjs`, commit `Tools:`). R-131 zrobiony w dzień
 (funkcja „wywołujący jest zarejestrowanym koordynatorem”, `LIMEN_COORDINATOR` usunięty; dwie rundy recenzji);
-przekazanie do `limen-rebuild-65` przy 42 %. -->
+przekazanie do `limen-rebuild-65` przy 42 %.
+`limen-rebuild-65`: R-132 zrobiony w dzień (budzenia należą do zarejestrowanego koordynatora projektu; wycięte
+subskrypcje sesji, budzenie zastępcze i trasa przez panel Herdra, która od R-131 nie ma zastosowania; zaległe budzenie
+to brak potwierdzenia dostarczenia; alert `no-coordinator` po 15 minutach; dwie rundy recenzji, poprawki F1–F6). -->
 
 
 
@@ -2869,7 +2872,7 @@ Columns:
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | done |
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | ready (D-185) |
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | ready (D-185) |
-| R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | ready (D-179) |
+| R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -9453,3 +9456,26 @@ The next session's acts:
    D-105 before M-05's runs after step 5.4) and 3; R-131 → 2–4.
 8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-66`.
+
+`limen-rebuild-65` (2026-12-02, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-64", "stopped claude 3944877", exit 0;
+`HEAD` = `origin/adrian-rebuild` = `e03635c`, the tree clean.
+- R-132 `active` at `e03635c` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): of its
+  cited files 14 changed since `62ee979`, moving places without changing what the facts say (its `ticket.md` →
+  Decision 4). R-131's round-2 notes became Change 9 (Decision 8). Checked against the tree, two routes the ticket did
+  not name: the Herdr pane route for a coordinator without a Pi session, which since R-131 never applies and would wake
+  every job a second time once the subscriptions go, joins the cut (Change 7, Decision 5); `limen status` stops reading
+  `origin.tab` (Change 8, Decision 7). Decision 2 read again: the no-coordinator owed wake is a missing delivery
+  receipt, not R-034's quota hold `owedWake` (Decision 6). AC-10–AC-12 added; AC-8, AC-10 and AC-11 find 5, 23 and 6
+  lines at `HEAD`, each one the ticket removes. All settled by the session under D-183 and D-186.
+- R-132 `done` (delegated): implementer `DONE`; `compare --git` exit 0 after each of two runs; gate 2211/2211
+  (444.0 s), `fails-before` exit 0 (46 tests in 21 files); review round 1 `PASS` with eight notes → F1–F6 (Decision 10:
+  a failed start of deliveries in the refusal file, the summary without a job another session's claim holds, landed
+  and abandoned jobs owe no wake, only `ENOENT` reads as no receipt, a `*` leftover as one status line, the s3 test
+  split and every removed test named), two no change (R-082's split; D-156's order is seat step 5.11's); gate
+  2219/2219 (487.0 s), `fails-before` exit 0 (53 tests in 22 files); round 2 `PASS` with two notes, no change
+  (`outcome.md` → Open points 8 and 9). The implementer's chained `git stash list` was refused by the permissions;
+  nothing ran.
+- Next by day: R-133, R-135, R-053 by protocol step 1 (R-051 now: R-132 `done`); then R-052, R-058, R-134, R-122 and
+  R-137 as their dependencies end. For gate 5.5 also: R-132 `outcome.md` → Open points 2, 3, 4, 6, 7 and the seat
+  facts under `## Unmeasured` (the alerts' account reading `notify/` and `limits.json`).

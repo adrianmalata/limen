@@ -8,14 +8,13 @@
 // state in `sideFailures`. A read-only role's `done` end becomes `failed`, kind `read-only-violation`, when its
 // worktree or its own branch changed since its start state, or when that cannot be proven (src/job/read-only.ts,
 // A-081); any other end keeps its cause and logs the difference. The
-// transition is the commit point: a finisher that loses it writes nothing, and the group's events, the coordinator's
-// Herdr wake, the next round of its group and the job's tab, which read the terminal record, follow only the winner;
+// transition is the commit point: a finisher that loses it writes nothing, and the group's events, the next round of
+// its group and the job's tab, which read the terminal record, follow only the winner;
 // their failures go to the job's log, since nothing writes the record after a terminal state. The winner's last step,
 // also after a step before it failed, ends the job's systemd user scope (A-029), so no process of the job outlives its
 // end, a detached one included; what the steps before it start runs in a scope of its own (src/runtime/launcher.ts).
 import { readdir, rm } from "node:fs/promises";
 import { TEMPORARY_NAME, temporaryWriter } from "../atomic-write.ts";
-import { promptCoordinator } from "../integrations/coordinator-wake.ts";
 import { settleJobTab } from "../integrations/herdr.ts";
 import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
@@ -57,9 +56,8 @@ export function requestedEnd(reason: string): JobEnd {
 	return { state: requestedTerminal(reason), detail: reason };
 }
 
-/** When the wrapper's Herdr wake must give up, and the states the job may end from (starting or running by default). */
+/** The states the job may end from (starting or running by default), and what the winner does around its scope's end. */
 export type FinalizeOptions = {
-	readonly shutdownDeadline?: number | undefined;
 	readonly from?: readonly ("starting" | "running")[];
 	/**
 	 * What the winner waits for after the steps that follow the transition and before it ends the job's scope: the grace
@@ -157,7 +155,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	}
 	// Any terminal transition stops the whole scope, also when a step after it rejects; the rejection goes on.
 	try {
-		await afterEnd(jobDir, ended, options.shutdownDeadline);
+		await afterEnd(jobDir, ended);
 		await options.beforeScopeEnd?.();
 	} finally {
 		await endJobScope(jobDir, ended, options.onScopeNotEnded);
@@ -214,8 +212,8 @@ async function endJobScope(jobDir: string, ended: JobRecord, notEnded: (() => vo
 	}
 }
 
-/** What follows the terminal record: the group, leftover temps, the coordinator's Herdr wake, the job's tab. */
-async function afterEnd(jobDir: string, ended: JobRecord, shutdownDeadline: number | undefined): Promise<void> {
+/** What follows the terminal record: the group, leftover temps, the job's tab. */
+async function afterEnd(jobDir: string, ended: JobRecord): Promise<void> {
 	if (ended.group) {
 		const membership = await jobMembership(jobDir);
 		if (membership) {
@@ -236,13 +234,7 @@ async function afterEnd(jobDir: string, ended: JobRecord, shutdownDeadline: numb
 			await rm(`${jobDir}/${name}`, { force: true });
 		}
 	}
-	// The Herdr prompt is the coordinator's wake. A group member's wake decides there whether group events carry it.
-	await promptCoordinator(jobDir, shutdownDeadline).catch((error: unknown) =>
-		appendLimenLog(
-			jobDir,
-			`coordinator wake via Herdr: could not be recorded (${message(error)}); inspect notify/herdr-prompt`,
-		),
-	);
+	// No Herdr prompt follows: the job's end is the project's coordinator's wake, which the wake hook delivers (A-033).
 	await settleJobTab(jobDir);
 }
 

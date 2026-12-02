@@ -8,7 +8,7 @@ import { testKnob } from "../config.ts";
 import { type LockHolder, readHolder } from "../lock.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
-import { liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
+import { COORDINATOR_START, liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
 import { hasCode } from "../system-error.ts";
 import {
 	bindingPath,
@@ -636,6 +636,6 @@ export async function checkRegisteredCoordinator(
 		registration?.pane !== undefined,
 		`${label} live registered coordinator in a Herdr pane`,
 		damaged ??
-			`in a Herdr pane of this seat run node /opt/limen/seat/coordinator.ts start ${project}; the doorbell prompts the pane its registration names`,
+			`in a Herdr pane of this seat run ${COORDINATOR_START} ${project}; the doorbell prompts the pane its registration names`,
 	);
 }

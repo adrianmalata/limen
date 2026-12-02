@@ -1,8 +1,9 @@
-// S3 · finish and wake. Every way a job ends records one terminal state, and the coordinator session that should hear
-// it is woken exactly once. The coordinator is the fake engine running the real hook/wake.ts under PI_SESSION_ID; its
-// fake-events.jsonl holds every wake it received. Absence is proved by order, never by waiting: a session confirms a
-// wake by moving its claim to notify/delivered/<session>, and no listener injects that wake again afterwards, so once
-// the delivered record exists every wake the job will cause for that session is already recorded.
+// S3 · finish and wake. Every way a job ends records one terminal state, and the project's coordinator is woken exactly
+// once (A-033). The coordinator is the fake engine running the real hook/wake.ts under PI_SESSION_ID, a child of this
+// process, which the project's registration names; its fake-events.jsonl holds every wake it received. Absence is
+// proved by order, never by waiting: a session confirms a wake by moving its claim to notify/delivered/<session>, and
+// no listener injects that wake again afterwards, so once the delivered record exists every wake the job will cause is
+// already recorded.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,6 +23,7 @@ import {
 	loggedAt,
 	type Plant,
 	plant,
+	registerThisProcess,
 	release,
 	spawnJob,
 	startedJob,
@@ -35,23 +37,21 @@ let p: Plant;
 let coord = "";
 const sessions: ChildProcess[] = [];
 
-/** A coordinator session: the fake engine with the real wake hook, running `script` as PI_SESSION_ID `session`. */
-function coordinator(name: string, session: string, script: string, env: Record<string, string> = {}): string {
+/**
+ * A session of the project's coordinator: the fake engine with the real wake hook, a child of this process, which the
+ * registration names, running `script` as PI_SESSION_ID `session`.
+ */
+function coordinator(name: string, session: string, script: string): string {
 	const dir = join(p.parent, name);
 	mkdirSync(dir);
 	writeFileSync(join(dir, "task.md"), script);
 	const args = ["--session-dir", join(dir, "session"), "--extension", WAKE_HOOK, `@${join(dir, "task.md")}`];
-	const options = { cwd: p.root, env: { ...p.env, ...env, PI_SESSION_ID: session }, stdio: "ignore" } as const;
+	const options = { cwd: p.root, env: { ...p.env, PI_SESSION_ID: session }, stdio: "ignore" } as const;
 	sessions.push(spawn(p.pi, args, options));
 	return dir;
 }
-/** A detached job running the fake-engine `script`, spawned from the `coord` session unless `env` says otherwise. */
-function job(
-	script: string,
-	label: string,
-	flags: readonly string[] = [],
-	env: Record<string, string> = { PI_SESSION_ID: "coord" },
-): string {
+/** A detached job running the fake-engine `script`, spawned from a shell whose environment holds `env`. */
+function job(script: string, label: string, flags: readonly string[] = [], env: Record<string, string> = {}): string {
 	return spawnJob(p, script, [...ROUTE, "--label", label, ...flags], { env });
 }
 /** The wakes a session received for job `id`, with their position in its event record. */
@@ -76,6 +76,7 @@ function wokeOnce(ids: Readonly<Record<string, string>>, listeners: readonly str
 
 before(async () => {
 	p = await plant();
+	await registerThisProcess(p.root);
 	coord = coordinator("coord", "coord", "block\n/limen off\nblock\n/limen on\nblock\n");
 });
 after(async () => {
@@ -156,7 +157,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	);
 	assert.match(
 		jobFile(p, ids.stall, "log"),
-		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls or modules, got "2h"\n.*timed out after 1 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 2s/s,
+		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace or modules, got "2h"\n.*timed out after 1 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 2s/s,
 	);
 	// One terminal line each; a stop logs two until F928 lands (stop.ts's 25 ms grace races the finalize).
 	for (const id of [ids.timeout, ids.stall]) {
@@ -208,19 +209,29 @@ test("wakes of jobs that end while muted arrive after /limen on, in one turn, ea
 	assert.equal(heard.map(([wake]) => wake?.event).join(), "user,followUp");
 });
 
-test("limen watch: watch and unwatch move a job's wake to another session", async () => {
-	const other = coordinator("other", "other", "block\n");
-	const moved = job("block", "w moved");
-	assert.equal(limen(p, ["watch", moved]).status, 1, "watch needs a session to route the wake to");
-	assert.equal(limen(p, ["watch", moved], { env: { PI_SESSION_ID: "other" } }).status, 0);
-	assert.equal(limen(p, ["unwatch", moved], { env: { PI_SESSION_ID: "coord" } }).status, 0);
-	await release(jobDir(p, moved));
-	assert.equal(waitJob(p, moved), "done");
-	await delivered([moved], "other");
-	// The coord session visits jobs in id order in one sweep; a misrouted wake for `moved` lands before the barrier's.
-	const barrier = job("say ok", "y barrier");
-	await delivered([barrier]);
-	assert.deepEqual([wakes(other, moved).length, wakes(coord, moved).length], [1, 0]);
+// A-033: a job's wake went to the session its spawn's shell named (PI_SESSION_ID), and a job of another session or of
+// none reached this one only as a fallback after a grace, with a text that told it not to act.
+test("a job spawned from another session's shell or from no session wakes the registered coordinator's session once", async () => {
+	const ids = { other: job("say other", "o other", [], { PI_SESSION_ID: "other" }), none: job("say none", "o none") };
+	for (const id of Object.values(ids)) {
+		assert.equal(waitJob(p, id), "done");
+	}
+	await delivered(Object.values(ids));
+	wokeOnce(ids, [coord]);
+});
+
+// A-033: spawn recorded its shell's Pi session, Herdr tab and pane as the job's wake route; no record names one now.
+test("a job spawned from another session's shell or from no session records no origin", async () => {
+	const ids = [job("say other", "r other", [], { PI_SESSION_ID: "other" }), job("say none", "r none")];
+	for (const id of ids) {
+		assert.equal(waitJob(p, id), "done");
+	}
+	// Every wake is in before the assertion, so the coord session is idle for the next test.
+	await delivered(ids);
+	assert.deepEqual(
+		ids.map((id) => jobRecord(p, id)?.origin),
+		Array(2).fill({ tab: null, pane: null, session: null }),
+	);
 });
 
 /** The seat's start reading of the plant, which holds the gate at 10% CPU idle and opens it at 90%. */
@@ -276,12 +287,4 @@ test("a queued job that ends before its session hears that it started carries th
 	await delivered([ended]);
 	const wokeWith = wakes(coord, ended).map((wake) => wake.text?.includes(") started after "));
 	assert.deepEqual(wokeWith, [true]);
-});
-
-test("an idle owner hears a job whose session is gone through one fallback wake once its grace passes", async () => {
-	const owner = coordinator("owner", "owner", "block\n", { LIMEN_WAKE_FALLBACK_MS: "1500" });
-	await delivered([job("say mine", "f owned", [], { PI_SESSION_ID: "owner" })], "owner");
-	const orphan = job("say gone", "f orphan", [], { PI_SESSION_ID: "gone" });
-	await delivered([orphan], "_fallback");
-	wokeOnce({ orphan }, [owner]);
 });

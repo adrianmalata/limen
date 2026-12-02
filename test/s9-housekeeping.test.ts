@@ -18,6 +18,7 @@ import {
 	type Plant,
 	plant,
 	type Run,
+	registerThisProcess,
 	release,
 	spawnJob,
 	start,
@@ -32,6 +33,8 @@ const SESSION = "s9-coordinator";
 let p: Plant;
 before(async () => {
 	p = await plant();
+	// A coordinator session a test starts is this process's child, so its hook is the registered coordinator's.
+	await registerThisProcess(p.root);
 });
 after(() => p.cleanup());
 

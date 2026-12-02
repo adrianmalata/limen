@@ -37,7 +37,12 @@ import {
 	usageError,
 } from "../outcome.ts";
 import { repoRoot } from "../project/git.ts";
-import { liveRegistration, type Registration, registeredCoordinator } from "../runtime/coordinator-registration.ts";
+import {
+	COORDINATOR_START,
+	liveRegistration,
+	type Registration,
+	registeredCoordinator,
+} from "../runtime/coordinator-registration.ts";
 import { hasCode } from "../system-error.ts";
 import {
 	bindingPath,
@@ -110,7 +115,7 @@ type Doorbell = { readonly binding: GithubBinding; readonly registration: Regist
 async function doorbellCoordinator(root: string): Promise<Doorbell> {
 	const binding = await currentBinding(root);
 	const registration = await liveRegistration(root);
-	const start = `node /opt/limen/seat/coordinator.ts start ${root}`;
+	const start = `${COORDINATOR_START} ${root}`;
 	if (registration === undefined) {
 		throw refused(
 			"GITHUB_NO_COORDINATOR",

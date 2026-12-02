@@ -1,11 +1,9 @@
+// The prompt of one Herdr pane, which starts a turn of the agent in it: a group's lead hears its group's result this
+// way (src/job/group-rounds.ts). A job's wake goes no longer by Herdr: every job's end is the project's coordinator's,
+// which the wake hook delivers in its Pi session (A-033, R-132 Decision 5).
 import { execFile } from "node:child_process";
-import { mkdir } from "node:fs/promises";
 import { connect } from "node:net";
 import { atomicWrite } from "../atomic-write.ts";
-import { jobMembership } from "../job/group-cabinet.ts";
-import { appendLimenLog, readRecord } from "../job/record.ts";
-import { completionWake, keeperHint } from "../job/wake-text.ts";
-import { herdrBinary } from "./herdr.ts";
 
 const PROMPT_MS = 15_000;
 const ATTEMPTS = 2;
@@ -19,53 +17,6 @@ const REQUEST_BYTES = 1024 * 1024;
 // follow a submission.
 const UNSENT =
 	/\b(agent_blocked|agent_not_found|target_not_found|pane_not_found|herdr not started|socket unavailable|prompt_too_large|request not taken)\b/;
-
-/**
- * Start a turn on the Herdr pane that spawned this job. Only jobs whose coordinator had no Pi session record
- * `origin-pane`; Pi coordinators keep their in-process wake. A group member never wakes anyone: the group tells its
- * lead once, after its last round (`limen group advance`).
- * Claimed once per job by `notify/herdr-prompt`, which keeps one line per attempt (see `promptPane`), so a coordinator
- * hears its wake once. `notify/delivered/_herdr` is written only when Herdr observed the pane working after submission.
- */
-export async function promptCoordinator(jobDir: string, shutdownDeadline = Number.POSITIVE_INFINITY): Promise<void> {
-	await promptOriginPane(jobDir, await wakeMessage(jobDir), COMPLETION, shutdownDeadline);
-}
-/** A job that waited in the start queue tells its pane once that it started: `notify/herdr-start`, never the wake's receipt. */
-export async function promptStartNotice(jobDir: string, message: string): Promise<void> {
-	await promptOriginPane(jobDir, message, START, Number.POSITIVE_INFINITY);
-}
-type PaneRoute = { readonly receipt: string; readonly delivered: string; readonly name: string };
-const COMPLETION: PaneRoute = { receipt: "herdr-prompt", delivered: "_herdr", name: "coordinator wake via Herdr" };
-const START: PaneRoute = { receipt: "herdr-start", delivered: "_start._herdr", name: "start notice via Herdr" };
-/** Claims the route's receipt once per job, prompts the job's `origin-pane`, and records a delivery Herdr observed. */
-async function promptOriginPane(
-	jobDir: string,
-	message: string | undefined,
-	route: PaneRoute,
-	deadline: number,
-): Promise<void> {
-	const pane = (await readRecord(jobDir))?.origin.pane;
-	const herdr = herdrBinary();
-	if (!message || !pane || !herdr || deadline - Date.now() < 1_000) {
-		return;
-	}
-	await mkdir(`${jobDir}/notify`, { recursive: true });
-	const receipt = `${jobDir}/notify/${route.receipt}`;
-	try {
-		await atomicWrite(receipt, `attempting ${pane} ${new Date().toISOString()}\n`, { exclusive: true });
-	} catch {
-		return; // Another finalizer already owns this wake.
-	}
-	const ok = await promptPane(herdr, pane, message, deadline, receipt, (line) =>
-		appendLimenLog(jobDir, `${route.name}: ${line}`),
-	);
-	if (ok) {
-		await mkdir(`${jobDir}/notify/delivered`, { recursive: true });
-		await atomicWrite(`${jobDir}/notify/delivered/${route.delivered}`, `${new Date().toISOString()}\n`, {
-			exclusive: true,
-		}).catch(() => {});
-	}
-}
 
 /**
  * Prompt one Herdr pane after the caller claimed `receipt`, and keep one receipt line per attempt; `note` hears each
@@ -115,30 +66,6 @@ export async function promptPane(
 	}
 	await atomicWrite(receipt, `${lines.join("\n")}\n`);
 	return ok;
-}
-
-/** The completion wake of the job; none for a record the migration wrote, whose Limen owed its wakes (D-057 (4)). */
-async function wakeMessage(jobDir: string): Promise<string | undefined> {
-	const record = await readRecord(jobDir);
-	if (record?.migrated) {
-		return undefined;
-	}
-	const label = record?.label ?? "";
-	const state = record?.state ?? "";
-	const branch = record?.branch ?? "";
-	const repo = record?.repo ?? "";
-	const id = jobDir.split("/").at(-1) ?? "";
-	const membership = await jobMembership(jobDir);
-	if (!membership) {
-		const keeper = state === "done" ? ` ${keeperHint(jobDir, id)}` : "";
-		const instruction = `Start with \`limen show ${id}\`. Inspect its diff, commits, final message, and checks before landing. If a check blocks landing, name that check and resume a focused fix.${keeper} Keep the user informed; ask only when a genuine product decision needs them.`;
-		return completionWake(jobDir, label || id, state, id, branch, repo, { instruction });
-	}
-	await appendLimenLog(
-		jobDir,
-		`coordinator wake via Herdr: not sent; group ${membership.run.id} tells its lead once, after its last round`,
-	);
-	return;
 }
 
 type Outcome = { readonly ok: boolean; readonly detail: string };

@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readSessionFile } from "../src/job/usage.ts";
-import { engineEvents, engineLines, engineViews, plant, until, writeRecord } from "./plant.ts";
+import { engineEvents, engineLines, engineViews, plant, registerThisProcess, until, writeRecord } from "./plant.ts";
 
 const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url));
 /** Pi's agent directory of the fake engine in these tests, below each test's own folder. */
@@ -489,13 +489,15 @@ export default function hold(pi) {
 `;
 }
 
-/** A done job of the session, written by hand: routable and subscribed first, so its done record wakes the session. */
+/**
+ * A done job of the project, written by hand: its record, then its ready mark, so its done record wakes the project's
+ * registered coordinator (A-033).
+ */
 async function finished(jobs: string, id: string): Promise<void> {
 	const job = join(jobs, id);
-	await mkdir(join(job, "notify", "subscribers"), { recursive: true });
-	await writeFile(join(job, "notify", "ready"), "1\n");
-	await writeFile(join(job, "notify", "subscribers", SESSION), `${new Date().toISOString()}\n`);
 	await writeRecord(job, { state: "done", label: id, finishedAt: new Date().toISOString() });
+	await mkdir(join(job, "notify"), { recursive: true });
+	await writeFile(join(job, "notify", "ready"), "1\n");
 }
 
 // A run that settled before the follow-up queued during its turn entered made the wake hook count that wake as
@@ -503,6 +505,8 @@ async function finished(jobs: string, id: string): Promise<void> {
 test("a wake sent while a coordinator's turn runs enters the same run before the run settles, so the session hears it once", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	// The engine below is this process's child, so its hook is the project's registered coordinator's.
+	await registerThisProcess(p.root);
 	const dir = join(p.parent, SESSION);
 	mkdirSync(dir);
 	execFileSync("mkfifo", [join(dir, "hold-gate")]);

@@ -239,6 +239,30 @@ test("listLeftovers names an edited .pi/extensions/limen.ts as a leftover of the
 	assert.deepEqual(listLeftovers(root), [{ path: ".pi/extensions/limen.ts", feature: "the project stub (R-130)" }]);
 });
 
+// A-033, R-132: every job's wake is the project's coordinator's, so the subscriber folder each spawn made in its job's
+// notify/ is read by nothing; the job's other receipts stay.
+test("listLeftovers names the subscriber folder of each job folder as a leftover of the cut subscriptions, and the drop keeps the other receipts", () => {
+	const root = project();
+	write(root, ".limen/jobs/2026-11-30-b-2b3c4d5e/notify/subscribers/session-1", "2026-11-30T10:00:00.000Z\n");
+	mkdirSync(join(root, ".limen/jobs/2026-11-30-a-1a2b3c4d/notify/subscribers"), { recursive: true });
+	write(root, ".limen/jobs/2026-11-30-a-1a2b3c4d/notify/delivered/session-1", "");
+	write(root, ".limen/jobs/2026-11-30-c-3c4d5e6f/notify/ready", "1\n");
+	const [feature, of] = ["per-session wake subscriptions (R-132)", ".limen/jobs/*/notify/subscribers"];
+	const found = [
+		{ path: ".limen/jobs/2026-11-30-a-1a2b3c4d/notify/subscribers", feature, of },
+		{ path: ".limen/jobs/2026-11-30-b-2b3c4d5e/notify/subscribers", feature, of },
+	];
+	assert.deepEqual(listLeftovers(root), found);
+	assert.deepEqual([dropLeftovers(root), listLeftovers(root)], [found, []]);
+	assert.deepEqual(
+		[
+			".limen/jobs/2026-11-30-a-1a2b3c4d/notify/delivered/session-1",
+			".limen/jobs/2026-11-30-c-3c4d5e6f/notify/ready",
+		].map((path) => existsSync(join(root, path))),
+		[true, true],
+	);
+});
+
 test("dropLeftovers removes .pi/extensions/limen.ts and keeps the project's other files under .pi/", () => {
 	const root = project();
 	const kept = [".pi/extensions/own.ts", ".pi/settings.json"];

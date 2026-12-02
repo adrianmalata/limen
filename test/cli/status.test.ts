@@ -177,6 +177,46 @@ test("limen status does not list a reference-transaction hook without the map wa
 	);
 });
 
+// R-132 Decision 7: when Herdr's agent list failed, status listed the tabs that running jobs recorded as their origin,
+// which no record names any more; it says that the list failed, on one line.
+test("limen status says on one line under Coordinator tabs that Herdr's agent list failed, and lists no recorded origin tab", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const herdr = join(p.parent, "herdr");
+	writeFileSync(herdr, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+	const origin = { tab: "w1:t1", pane: "w1:p1", session: null };
+	await writeRecord(jobDir(p, "2026-11-30-older-1a2b3c4d"), { state: "running", label: "older", origin });
+	const run = limen(p, ["status"], { env: { LIMEN_HERDR: herdr } });
+	assert.equal(run.status, 0, run.stderr);
+	const lines = outputText(run).split("\n");
+	const at = lines.indexOf("Coordinator tabs:");
+	assert.deepEqual(
+		[lines.slice(at + 1).filter((line) => line.startsWith("  ")), lines.filter((line) => /origin/i.test(line))],
+		[["  unknown (Herdr's agent list failed: it exited 1)"], []],
+		run.stdout,
+	);
+});
+
+// R-132 Decision 10 (F5): every job folder an older Limen made holds notify/subscribers, so status listed one leftover
+// line per job folder.
+test("limen status lists the subscriber folders of all job folders as one leftover line with their number", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	for (const id of ["2026-11-30-a-1a2b3c4d", "2026-11-30-b-2b3c4d5e", "2026-11-30-c-3c4d5e6f"]) {
+		await writeRecord(jobDir(p, id), { state: "done", label: id });
+		mkdirSync(join(jobDir(p, id), "notify", "subscribers"), { recursive: true });
+	}
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = run.stdout.split("\n");
+	const at = lines.findIndex((line) => line.startsWith("Leftover files"));
+	assert.deepEqual(lines.slice(at, at + 2), [
+		"Leftover files (3); check them, then run limen init --drop-leftovers:",
+		"  .limen/jobs/*/notify/subscribers (3 matches; per-session wake subscriptions (R-132))",
+	]);
+	assert.ok(!lines[at + 2]?.includes("notify/subscribers"), run.stdout);
+});
+
 test("limen status prints no Leftover files section when the project has no leftover", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());

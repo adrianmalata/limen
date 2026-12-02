@@ -63,13 +63,6 @@ Leave worktrees, job folders and leftover tabs to `limen seat sweep`, which remo
 
 Spawn requires the four route flags; `LIMEN_WORKER_MODEL` names only the model of a `continue` without `--model`. Pass provider, model, and reasoning separately on spawn and continuation; Limen forwards them unchanged. Do not rely on legacy built-in or global model defaults. Use Policy precedence to choose those flags and whether a review job is authorized; environment and runtime defaults do not override an explicit project choice. Different models can make review priors more independent, but model cost and capability remain the owner's judgment.
 
-## Watched jobs
-<!-- source: AU-106, removed by R-132 (A-033), removed by R-073 (T-15) -->
-
-Spawn automatically routes its job wakes to this conversation: Pi subscribes its session. When the owner asks this conversation to follow or take over another job, run `limen watch <id|token>` for that named job yourself through the Bash tool. Do not take over with `limen watch --running`: it subscribes every job running at that moment, including jobs another coordinator owns. Do not make the owner type routing commands. `limen steer --running "correction"` delivers that text to every live job this conversation watches: the jobs that subscribe this Pi session.
-
-The optional Pi extension keeps a compact static footer for every local live job, marking jobs this conversation does not watch as `unwatched`. `unwatched` means visible, not owned: another coordinator likely spawned it. Do not stop, resume, review, merge, or reassign an unwatched job unless the owner asks this conversation to take it — then `limen watch <id|token>` first. Start notices and completion wakes remain subscription-scoped. A routed wake says the subscribed coordinator is busy: a session started for research or a tool task never spawns, stops, or steers on it, and acts only if the owner asks.
-
 ## Tabs
 <!-- source: AU-128, removed by R-067 (T-24) -->
 

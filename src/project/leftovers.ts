@@ -1,15 +1,25 @@
 // The one owner of leftover files: what cut features leave in a project. `limen status` lists them and
 // `limen init --drop-leftovers` removes them (A-042), so the owner checks the list before anything goes.
-import { lstatSync, readFileSync, rmSync, statSync } from "node:fs";
+import { type Dirent, lstatSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { hasCode } from "../system-error.ts";
 import { packageRoot } from "./inherit.ts";
 
 /**
  * A file or directory that a cut feature left in a project; `path` is relative to the project root. With a `marker`,
  * the entry is found only as a regular file whose text holds the marker, so a file Limen did not write is never
- * listed or dropped.
+ * listed or dropped. A `*` segment of `path` stands for each folder in its place, as each job folder of `.limen/jobs`,
+ * and the list names each such path it finds, with that registry path as its `of`, by which `limen status` counts
+ * them on one line (R-132 Decision 10, F5).
  */
-export type Leftover = { readonly path: string; readonly feature: string; readonly marker?: string };
+export type Leftover = {
+	readonly path: string;
+	readonly feature: string;
+	readonly marker?: string;
+	readonly of?: string;
+};
+/** The segment of a registry path that stands for each folder in its place. */
+const EACH_FOLDER = "*";
 
 /**
  * The project file that is a leftover only while it is byte-identical to the package file it copies: an `AGENTS.md`
@@ -86,6 +96,9 @@ export const LEFTOVERS: readonly Leftover[] = [
 	// The poller's copies of its claims and its poll lock, which it now keeps in its own state only (A-062, D-164).
 	{ path: ".limen/github/claims", feature: "the claim mirror (R-057)" },
 	{ path: ".limen/github/poll.lock", feature: "the claim mirror (R-057)" },
+	// The Pi sessions a job's wake went to, which each spawn made in its job's folder; every job's wake is the project's
+	// registered coordinator's now (A-033), and the job's other receipts in notify/ stay.
+	{ path: `.limen/jobs/${EACH_FOLDER}/notify/subscribers`, feature: "per-session wake subscriptions (R-132)" },
 ];
 
 /**
@@ -94,7 +107,7 @@ export const LEFTOVERS: readonly Leftover[] = [
  * `throwIfNoEntry: false` makes a missing path the one expected absence; any other error propagates.
  */
 export function listLeftovers(root: string, registry: readonly Leftover[] = LEFTOVERS): readonly Leftover[] {
-	const found = registry.filter((entry) => present(root, entry));
+	const found = registry.flatMap((entry) => eachPath(root, entry)).filter((entry) => present(root, entry));
 	const packaged = packageRoot();
 	for (const [path, source] of IDENTICAL_COPIES) {
 		if (identicalCopy(join(root, path), join(packaged, source))) {
@@ -119,6 +132,40 @@ export function dropLeftovers(
 		dropped?.(entry);
 	}
 	return found;
+}
+
+/**
+ * The entries `entry` stands for under `root`: itself, or, for a path with a `*` segment, one for each folder in that
+ * place, sorted, with the segment replaced by its name and the registry path kept as `of`. A folder above it that is
+ * missing, or no folder, holds none,
+ * the expected absences; any other error propagates.
+ */
+function eachPath(root: string, entry: Leftover): Leftover[] {
+	const segments = entry.path.split("/");
+	const at = segments.indexOf(EACH_FOLDER);
+	if (at === -1) {
+		return [entry];
+	}
+	let names: Dirent[];
+	try {
+		names = readdirSync(join(root, ...segments.slice(0, at)), { withFileTypes: true });
+	} catch (error) {
+		if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR")) {
+			return [];
+		}
+		throw error;
+	}
+	return names
+		.filter((name) => name.isDirectory())
+		.map((name) => name.name)
+		.sort()
+		.flatMap((name) =>
+			eachPath(root, {
+				...entry,
+				path: [...segments.slice(0, at), name, ...segments.slice(at + 1)].join("/"),
+				of: entry.of ?? entry.path,
+			}),
+		);
 }
 
 /**

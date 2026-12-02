@@ -86,9 +86,6 @@ type NewJob = {
 	readonly thinking?: string;
 	readonly extensions?: readonly string[];
 	readonly repo?: string;
-	readonly notificationSession?: string;
-	readonly originTab?: string;
-	readonly originPane?: string;
 	readonly group?: { readonly id: string; readonly team: string };
 	/** The continued job: `limen continue` records it as `parent`. */
 	readonly parent?: string;
@@ -130,13 +127,10 @@ export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 			[CONTEXT_FILE]: job.context,
 			log: "",
 		};
-		if (job.notificationSession) {
-			files[`notify/subscribers/${job.notificationSession}`] = `${startedAt}\n`;
-		}
 		if (job.startState) {
 			files[START_STATE_FILE] = job.startState;
 		}
-		await mkdir(`${creating}/notify/subscribers`, { recursive: true });
+		await mkdir(`${creating}/notify`, { recursive: true });
 		const attempt = job.quotaAttempt === undefined ? {} : { quotaAttempt: job.quotaAttempt };
 		await createRecord(creating, basename(jobDir), { ...startingFacts(job, startedAt), ...attempt });
 		await writeProgress(creating, { activity: "think", lastTool: "", toolCalls: 0 });
@@ -173,7 +167,9 @@ function startingFacts(job: NewJob, startedAt: string): Facts {
 		base: job.base,
 		role: job.role,
 		repo: job.repo ?? null,
-		origin: { tab: job.originTab ?? null, pane: job.originPane ?? null, session: job.notificationSession ?? null },
+		// A job's wake is the project's coordinator's, whichever session, tab or pane spawned it (A-033), so a new record
+		// names none; an older record keeps its origin, which nothing reads.
+		origin: { tab: null, pane: null, session: null },
 		group: job.group?.id ?? null,
 		team: job.group?.team ?? null,
 		parent: job.parent ?? null,

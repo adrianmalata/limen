@@ -6,7 +6,7 @@ R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-0
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
-R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055. -->
+R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132. -->
 
 # Changes
 
@@ -834,3 +834,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers who the coordinator is: `## Deployment` 5.4 runs `limen github resolve` in the registered coordinator and outside it, and reads the registration as the poller's account)
 - Commit: R-131
 - Rollback: git revert $(git log --format=%H --grep='^R-131:' adrian-rebuild --) (a binding written meanwhile has no pane, so the reverted code needs one `github connect` in the coordinator's pane)
+
+## 2026-12-02 R-132 Wakes belong to the project's coordinator
+- What: `hook/wake.ts` (wakes only in a session `registeredCoordinator` holds for, every job of the project, owed wakes after the context message oldest first, more than three as one summary, the tab tail of the project's jobs, a failed start kept in the refusal file), `src/job/wake-delivery.ts` (`completionOwed`, family receipts, `wakeGraceMs`; the fallback wake and `LIMEN_WAKE_FALLBACK_MS` removed; only `ENOENT` reads as no receipt), `src/job/wake-text.ts` (`summaryWake`; the fallback text removed), `seat/alerts.ts` (`no-coordinator`, once per registration), `src/runtime/coordinator-registration.ts` (`lastRegistration`, `COORDINATOR_START`), `src/commands/watch.ts` and `src/job/watching.ts` (removed), `src/old-names.ts`, `src/registry.ts`, `src/commands/steer.ts`, `src/job/steer-delivery.ts` (`watch`, `unwatch`, `steer --running` exit 2), `src/job/creation.ts`, `spawning.ts`, `continuation.ts` (no subscriber, `origin` all null), `src/job/finalize.ts`, `src/runtime/wrapper.ts`, `src/integrations/coordinator-wake.ts` (the Herdr pane route removed), `src/integrations/herdr.ts` (`herdrPane`), `src/job/group-control.ts`, `src/integrations/github-claims.ts`, `github-doctor.ts`, `seat/coordinator.ts` (the start command once), `src/project/summary.ts` (coordinators from Herdr's agent list alone, a `*` leftover as one line), `src/project/leftovers.ts` (the subscriber folders a leftover), `src/project/limits.ts`, `src/config.ts`; `templates/manual.md` ("Watched jobs" removed); `docs/commands.md`, `docs/jobs.md`, `docs/herdr-status.md`, `docs/remote.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`, `docs/seat/coordinator-handoff.ts`; 23 test files
+- Why: A-033, A-016, A-066, D-156, D-179
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-132.gate` → exit 0 (2219/2219); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-132.fails` → exit 0; `node --test test/hook/wake.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01, M-13, M-08; `## Deployment` 5.11 checks the context message before the owed wake after a reboot)
+- Commit: R-132
+- Rollback: git revert $(git log --format=%H --grep='^R-132:' adrian-rebuild --) (records written meanwhile have `origin` all null and no subscriber, so the reverted code wakes their jobs only through its fallback wake; `wakeGrace` in a limits file is then an unknown field)

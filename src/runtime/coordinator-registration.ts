@@ -38,8 +38,12 @@ const REGISTRATION = "coordinator.json";
 const FIELDS = ["root", "pid", "born", "bootId", "startedAt", "pane", "sessions"];
 /** What a session id of the registration is, as a BAD_DATA message says it expected one. */
 const SESSION_EXPECTED = "a Pi session id";
-/** The start tool's command, which a refusal names with the project root, since only it registers a coordinator. */
-const START = "node /opt/limen/seat/coordinator.ts start";
+/**
+ * The start tool's command (seat/coordinator.ts), which every text that tells how to start a coordinator names with
+ * the project root, since only it registers one: written once, beside the registration it writes (T-25 (2); R-131
+ * review round 2, note 2).
+ */
+export const COORDINATOR_START = "node /opt/limen/seat/coordinator.ts start";
 
 /** A project's registered coordinator: its root, its process, when it started, its pane in Herdr and its sessions. */
 export type Registration = ProcessOwner & {
@@ -101,11 +105,24 @@ async function readRegistration(file: string): Promise<Registration | BadData | 
  * no registration throws its typed error, BAD_DATA (T-01). It reads only, and waits for no lock (T-04).
  */
 export async function liveRegistration(root: string): Promise<Registration | undefined> {
+	const last = await lastRegistration(root);
+	return last?.live ? last.registration : undefined;
+}
+
+/**
+ * The registration of the project at `root`, live or gone, and whether its process is live; undefined when it has none.
+ * The alerts read the start of the last coordinator, so a project whose wakes wait rings once until a coordinator
+ * starts (A-033, R-132). A file that is no registration throws its typed error, BAD_DATA (T-01). It reads only, and
+ * waits for no lock (T-04).
+ */
+export async function lastRegistration(
+	root: string,
+): Promise<{ readonly registration: Registration; readonly live: boolean } | undefined> {
 	const found = await readRegistration(registrationFile(root));
 	if (found instanceof LimenError) {
 		throw found;
 	}
-	return found !== undefined && !(await ownerGoneNow(found)) ? found : undefined;
+	return found === undefined ? undefined : { registration: found, live: !(await ownerGoneNow(found)) };
 }
 
 /**
@@ -153,7 +170,7 @@ export async function registeredCoordinator(root: string): Promise<Registration 
 	if (registration === undefined) {
 		return refused(
 			"NOT_COORDINATOR",
-			`the project ${root} has no live registered coordinator, whose session alone may run this; start one with ${START} ${root}`,
+			`the project ${root} has no live registered coordinator, whose session alone may run this; start one with ${COORDINATOR_START} ${root}`,
 		);
 	}
 	const scope = ownJobScope();

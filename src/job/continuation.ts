@@ -56,7 +56,6 @@ import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
 import { normalizeLabel, recordVersions, waitForHandshake } from "./spawning.ts";
 import { worktreeJobs } from "./unlanded.ts";
-import { currentNotificationSession, herdrWakePane } from "./watching.ts";
 
 /**
  * A continuation as its flags give it, before any check: the handler reads it from the command line, and the group
@@ -197,9 +196,7 @@ type ContinuationRecord = {
 	readonly thinking: string | undefined;
 	readonly extensions: readonly string[];
 	readonly priority: number;
-	readonly membership: GroupIdentity | undefined;
 	readonly group: ContinuationGroup | undefined;
-	readonly route: WakeRouting;
 	readonly quotaAttempt: number | undefined;
 	readonly startState: Uint8Array | undefined;
 };
@@ -243,16 +240,6 @@ type ContinuePlan = {
 	 */
 	readonly startState: Uint8Array | undefined;
 	readonly repository: string;
-	readonly route: WakeRouting;
-};
-/**
- * Where the continuation's finish is reported, read in validate (T-38 (1)): an unsafe `PI_SESSION_ID` or
- * `HERDR_PANE_ID` refuses before any write, a group member's slot included.
- */
-type WakeRouting = {
-	readonly notificationSession: string | undefined;
-	readonly coordinatorTab: string;
-	readonly coordinatorPane: string | undefined;
 };
 /** What continue's apply created: the job's id and folder, and its place in a group. */
 type ContinuedRecord = { readonly id: string; readonly jobDir: string; readonly group: ContinuationGroup | undefined };
@@ -324,7 +311,6 @@ async function validateContinue(
 		spawner: await spawnerLine(root),
 		startState: carriedStartState(parentDir),
 		repository,
-		route: wakeRouting(parent, membership),
 	};
 }
 /**
@@ -335,20 +321,6 @@ async function validateContinue(
 function carriedContext(parentDir: string, root: string, audience: ContextAudience): string | Uint8Array {
 	const saved = join(parentDir, CONTEXT_FILE);
 	return existsSync(saved) ? readFileSync(saved) : contextMessage(root, audience);
-}
-/**
- * The continuation's wake route. A continuation started from a shell with no wake route (a remote executor, a plain
- * terminal) keeps the parent's coordinator; otherwise its finish reaches nobody.
- */
-function wakeRouting(parent: ParentJob, membership: GroupIdentity | undefined): WakeRouting {
-	const callerSession = currentNotificationSession();
-	const callerPane = herdrWakePane(membership ? undefined : callerSession);
-	const routed = Boolean(callerSession || callerPane);
-	const { origin } = parent.record;
-	const coordinatorTab = process.env.HERDR_TAB_ID?.trim() || (routed ? "" : (origin.tab ?? ""));
-	const coordinatorPane = routed ? callerPane : (origin.pane ?? "");
-	const notificationSession = routed ? callerSession : coordinatorPane ? undefined : origin.session || undefined;
-	return { notificationSession, coordinatorTab, coordinatorPane };
 }
 /**
  * The apply of a continuation, under the jobs lock after the re-check (T-38 (2)): the job's id, its member slot in a
@@ -381,9 +353,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		extensions: plan.extensions,
 		// A continuation keeps its parent's place in the start-queue order unless it names its own.
 		priority: plan.options.priority ?? jobPriority(parent.record),
-		membership,
 		group,
-		route: plan.route,
 		quotaAttempt: plan.options.quotaAttempt,
 		startState: plan.startState,
 	});
@@ -572,10 +542,9 @@ async function continuationExtensions(
 	}
 	return extensions;
 }
-/** Writes the starting record: the parent's session, branch and worktree, and where its finish is reported. */
+/** Writes the starting record: the parent's session, branch and worktree; its finish is the project's coordinator's. */
 async function createContinuation(record: ContinuationRecord): Promise<void> {
-	const { jobDir, parent, repository, membership } = record;
-	const { notificationSession, coordinatorTab, coordinatorPane } = record.route;
+	const { jobDir, parent, repository } = record;
 	await createJob(jobDir, {
 		task: `${record.task}\n`,
 		spawner: record.spawner,
@@ -594,9 +563,6 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 		parent: parent.id,
 		session: { source: `${parent.dir}/session/${parent.session}`, name: parent.session ?? "" },
 		...(parent.repo ? { repo: parent.repo } : {}),
-		...(!membership && notificationSession ? { notificationSession } : {}),
-		...(coordinatorTab ? { originTab: coordinatorTab } : {}),
-		...(coordinatorPane ? { originPane: coordinatorPane } : {}),
 		...(record.group ? { group: { id: record.group.id, team: record.group.team } } : {}),
 		...(record.quotaAttempt === undefined ? {} : { quotaAttempt: record.quotaAttempt }),
 		...(record.startState === undefined ? {} : { startState: record.startState }),

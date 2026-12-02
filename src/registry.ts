@@ -42,7 +42,6 @@ import { steerCommand } from "./commands/steer.ts";
 import { stopCommand } from "./commands/stop.ts";
 import { seatSweepCommand } from "./commands/sweep.ts";
 import { ticketCheckCommand, ticketDoneCommand, ticketNewCommand } from "./commands/ticket.ts";
-import { unwatchCommand, watchCommand } from "./commands/watch.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
 import type { Command, Flag, Parsed, Positional } from "./parser.ts";
 
@@ -95,7 +94,7 @@ export type Group =
 export const GROUPS: readonly Group[] = [
 	{
 		object: "job",
-		header: "Jobs: spawn starts a job; the others act on one job, or on several with --running or --all",
+		header: "Jobs: spawn starts a job; the others act on one job",
 	},
 	{ object: "project", header: "This project" },
 	{ object: "ticket", header: "Tickets: files under spec/features/" },
@@ -393,9 +392,9 @@ const JOBS: readonly Entry[] = [
 		visibility: "public",
 		summary: "send a correction to a running job",
 		schema: [
-			{ ...JOB, replacedBy: "running" },
-			{ flag: "running", about: "every running job that wakes this coordinator" },
+			JOB,
 			{ positional: "text", type: "text", about: "the correction; the job reads it at its next turn" },
+			{ removed: "running" },
 		],
 		ids: [],
 		// A group member is refused before its job is resolved, so no team or group context of a member reaches it.
@@ -523,36 +522,6 @@ const JOBS: readonly Entry[] = [
 		refuses: refusals(IN_PROJECT, JOB_WORD, ["HERDR_UNAVAILABLE"]),
 		example: "limen open a1b2c3d4",
 		handler: openCommand,
-	},
-	{
-		name: "watch",
-		object: "job",
-		kind: "change",
-		visibility: "public",
-		summary: "wake this coordinator when the job ends",
-		schema: [
-			{ ...JOB, replacedBy: "running" },
-			{ flag: "running", about: "every job of this project that runs now" },
-		],
-		ids: [],
-		refuses: refusals(IN_PROJECT, OWN_JOB),
-		example: "limen watch a1b2c3d4",
-		handler: watchCommand,
-	},
-	{
-		name: "unwatch",
-		object: "job",
-		kind: "change",
-		visibility: "public",
-		summary: "stop waking this coordinator for the job",
-		schema: [
-			{ ...JOB, replacedBy: "all" },
-			{ flag: "all", about: "every job of this project" },
-		],
-		ids: [],
-		refuses: refusals(IN_PROJECT, OWN_JOB),
-		example: "limen unwatch a1b2c3d4",
-		handler: unwatchCommand,
 	},
 ];
 

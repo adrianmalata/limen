@@ -145,8 +145,9 @@ test("T-26 (4): only src/outcome.ts builds the final line in src/, hook/ and bin
 // counts at R-013's parent commit, which a change may only lower; R-026 lowered `.catch(() => {})` to its own count, 19,
 // when the starts of the group's next round and of a rule's timer stopped swallowing a failure, and R-029 to 18, when
 // an exhaustion's TERM stopped swallowing the failure of its log line (the D-092 note). R-102 removed six `catch {` and
-// one `.catch(() => {})` with the seat rules and the coordinator registration.
-const SWALLOWED = { "catch {": 81 - 6, ".catch(() => {})": 18 - 1 } as const;
+// one `.catch(() => {})` with the seat rules and the coordinator registration; R-132 removed eight `catch {` and two
+// `.catch(() => {})` with the subscriptions, the fallback wake and the Herdr wake of a job.
+const SWALLOWED = { "catch {": 81 - 6 - 8, ".catch(() => {})": 18 - 1 - 2 } as const;
 test("T-01: the catch-all sites in src/ and hook/ stay at most their baseline count, and src/outcome.ts has none", async () => {
 	for (const [literal, most] of Object.entries(SWALLOWED)) {
 		const [all, inOutcome] = await occurrences(["src", "hook"], literal, "src/outcome.ts");
@@ -158,8 +159,9 @@ test("T-01: the catch-all sites in src/ and hook/ stay at most their baseline co
 // The author's untyped refusals, which `failureOf` maps to UNTYPED (exit code 1) until R-082 types them. The count
 // measured at R-092, which typed the refusals on the paths of the nine change commands it moved onto the runner of
 // src/operation.ts and git's failures; a change may only lower it. R-102 removed the four of `limen rule`, and R-103
-// typed the eleven of `limen land` and the six on the paths of `limen open` and `limen diff`.
-const UNTYPED_THROWS = 106 - 4 - 17;
+// typed the eleven of `limen land` and the six on the paths of `limen open` and `limen diff`; R-132 removed the one of
+// `limen watch`.
+const UNTYPED_THROWS = 106 - 4 - 17 - 1;
 test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most their baseline count, less the typed ones", async () => {
 	const [all] = await occurrences(["src", "hook"], "throw new Error(", "src/outcome.ts");
 	assert.ok(all <= UNTYPED_THROWS, `${all} sites of throw new Error(, at most ${UNTYPED_THROWS}`);
@@ -185,8 +187,6 @@ const OUTSIDE_RUNNER = [
 	"migrate",
 	"steer",
 	"ticket new",
-	"unwatch",
-	"watch",
 	"workspace init",
 ];
 // The mark is read from the code: a handler goes through the runner when `operationHandler` made it, and that handler
@@ -1159,8 +1159,8 @@ test("T-20 (4): the module of every handler that takes an argument of type job, 
 	}
 	assert.deepEqual(
 		{ count: typed.length, unresolved },
-		{ count: 11, unresolved: [] },
-		"continue, steer, stop, abandon, land, diff, show, open, watch, unwatch and keeper take a job",
+		{ count: 9, unresolved: [] },
+		"continue, steer, stop, abandon, land, diff, show, open and keeper take a job",
 	);
 });
 

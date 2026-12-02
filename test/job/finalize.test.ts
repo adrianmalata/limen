@@ -1,8 +1,9 @@
 // src/job/finalize.ts: the end of a job through its terminal transition: the log line and the failure it writes, no
-// open checks read from a done job's result while an older record's still read, the readings of the job's systemd
-// user scope it writes with them, the start of its group's next round, and the end of that scope after them.
+// open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
+// of the job's systemd user scope it writes with them, the start of its group's next round, and the end of that scope
+// after them.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -76,6 +77,31 @@ test("finalizeJob counts each steer left in the inbox in its log line, but not t
 	assert.match(
 		readFileSync(join(job, "log"), "utf8"),
 		/\] stopped: stopped by request; 1 steer\(s\) never delivered\n$/,
+	);
+});
+
+// A-033, R-132 Decision 5: the end prompted the Herdr pane a record named, a second wake beside the wake hook's.
+test("finalizeJob prompts no Herdr pane, also of an older record that names one, and claims no Herdr receipt", async (t) => {
+	const { folder, job } = await jobFolder(t);
+	const calls = join(folder, "herdr-calls");
+	const herdr = join(folder, "herdr");
+	writeFileSync(herdr, `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\n`, { mode: 0o755 });
+	withEnvironment(t, { LIMEN_HERDR: herdr });
+	await writeRecord(job, {
+		state: "running",
+		identity: IDENTITY,
+		label: "older work",
+		origin: { tab: "w1:t1", pane: "w1:p1", session: null },
+	});
+	await finalizeJob(job, { state: "done", detail: "done: finished" });
+	const prompted = existsSync(calls)
+		? readFileSync(calls, "utf8")
+				.split("\n")
+				.filter((line) => line.startsWith("agent prompt"))
+		: [];
+	assert.deepEqual(
+		[(await readRecord(job))?.state, prompted, existsSync(join(job, "notify", "herdr-prompt"))],
+		["done", [], false],
 	);
 });
 

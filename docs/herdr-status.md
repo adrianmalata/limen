@@ -20,10 +20,10 @@ rest, and `limen status --all` lists them under the same headings.
 Open groups appear once with their member-branch count and `limen group status <id>`;
 the lead decides what lands. Closed groups leave the inbox.
 The status command also lists agent tabs whose working directory is the plant or one of its
-repositories. If global Herdr agent discovery fails, `status` checks recent
-recorded origin tabs directly and labels them incomplete: a visible tab is not
-proof of its coordinator role, and other tabs may be missing. If neither query
-works, coordinator status is unknown. A missing repository leaves landing
+repositories, from Herdr's agent list alone, since a job's record names no tab that
+spawned it. If that list fails, `status` says so on one line, and coordinator
+status is unknown; the project's registered coordinator is the one that root's
+start tool registered. A missing repository leaves landing
 status unconfirmed. A `done` Herdr tab does not prove a merge. `status` does
 not judge review acceptance or choose the next lane.
 
@@ -52,7 +52,7 @@ recorded tabs. If several spaces have the same qualified label, Limen logs an
 | `unknown` | Herdr cannot confidently classify the agent. It does not prove completion. |
 
 Limen adds labels to native `idle` and `done`, without changing Herdr's lifecycle.
-For example, `2 RUNNING · 1 watched · 1 unwatched` means there are two unfinished
+For example, `2 RUNNING` means there are two unfinished
 job records visible here even though the coordinator can take input. The job
 names and activity follow, with useful words before the feature number:
 `team-2 coordinator · F773 tool`, or `session repair · F012 done`.
@@ -74,13 +74,12 @@ commits cannot land, so it stays until it closes. Limen checks lands and closes
 after each coordinator turn and every 30 seconds. When no running or finished
 job remains, the overlay clears. That is not a merge verdict.
 
-**Watched** means this session is subscribed to the job's wakes. **Unwatched**
-means the job is visible but this session is not subscribed; another session may
-be watching it. Visibility neither claims ownership nor adds a subscription.
-The tab's suffix counts only jobs spawned from that tab, so it need not match the
-pane's project-wide count or this session's watched count. `· 2 running` counts
-live jobs. `· 1 finished` counts finished jobs that have not landed or closed and
-that finished after the owner's last message. A Limen wake message does not
+Every job of the project is its registered coordinator's, whichever session or tab
+spawned it ([Wakes](jobs.md#wakes)), so the job line names no job as watched or
+unwatched. Only the registered coordinator's session gets the project's wakes and
+writes the tab's suffix, which counts the project's jobs: `· 2 running` counts
+live jobs, and `· 1 finished` counts finished jobs that have not landed or closed
+and that finished after the owner's last message. A Limen wake message does not
 reset it.
 
 A job tab's label ends in `· running` while the job runs. The tab follows the
@@ -103,8 +102,8 @@ all closed.
 ## Activity is evidence, not a human blocker
 
 `think` is the last recorded thinking activity, not proof that tokens are arriving
-now. `think · unwatched` can persist through a long silent turn: the job
-remains RUNNING and this session is not watching it. `tool` names tool activity;
+now. `think` can persist through a long silent turn while the job remains
+RUNNING. `tool` names tool activity;
 `wait` records a turn boundary or waiting activity. Neither silence nor `wait`
 says the owner needs to answer a question.
 
