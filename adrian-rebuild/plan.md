@@ -11134,3 +11134,12 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   43/43; review `PASS` in round 1 with four notes (one fixed in `outcome.md`, two to its Open points 4–5, one
   confirming). Adrian chose option 1 for the evening (2026-12-03): this change, then 5.15 on the seat with him; stage 6
   starts in a new session.
+- 5.15 at a0.5.3 (Adrian, 2026-12-03, about 20:05–20:20 UTC): a hand commit `75d214e` ("Seat check 5.15: a hand commit
+  no rule covers", `notes/uncovered.md`) on the scratch project's `main`, then the coordinator's ticket commit of F006
+  `4b3ea5d` after it; the alert `limen-scratch uncovered-commit 75d214eaf709 uncovered`. `hold` as `limen-owner` from
+  Windows → "limen-scratch: held 75d214eaf709 (uncovered); the next sweep with no job running moves it and every commit
+  after it onto limen/held/75d214eaf709"; the same from the Mac → "75d214eaf709 is held already; …" (idempotent). The
+  sweep moved both onto `limen/held/75d214eaf709` and woke the coordinator with `hold`; its `limen replay` exit 0:
+  F006's commit recreated as `91bc3ea` on `main` (the same diff), `75d214e` left, "uncovered: publication would stop at
+  it again"; `main` at `91bc3ea` on `5b74b8e`. The held branch stays for block `publish` (it checks the hold record and
+  the held branch), and so does the pack hook; F006 stays in `planned/` (a scratch ticket).
