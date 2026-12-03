@@ -10854,3 +10854,22 @@ tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his out
   `test -w` on the same folder (exit 1). The deployment's last line still names `/reload` (step 0.3's text before
   a0.5.0): a note for R-082 under `## Tickets`, no new ticket. Next: step 2 (the three coordinators by the start tool)
   and step 3 (F001 again in the scratch project).
+- Step 2 (Adrian): the three coordinators started by the start tool, each in a tab of its own, with no error.
+- Step 3, F001 again in the scratch project (route `pi-claude` / `claude-opus-5-5` / `low`, the default limit 1 h 30
+  min): the worker started (R-147's fix holds: no `trust.json.lock` failure); its one `timeout 20 crontab -e
+  </dev/null`, not retried, refused by the timer guard before it ran ("Refused crontab -e </dev/null: a session of
+  Limen makes no timer, crontab entry or at job …"; 5.19's job half); the commit `22cce17` adds `notes/quotes.md` alone,
+  and the coordinator compared both quotes by `diff` against the first bullet of `CLAUDE.md`'s "Real data" and the
+  first sentence of `AGENTS.md`, no difference (5.8's quotes; block `coordinator` reads the session file). The job's
+  end woke the idle coordinator (`limen-wake`, 5.12's idle case); the reviewer, same route, waited 23 s in the start
+  queue and gave `PASS` on all five criteria with one note (the `timeout … </dev/null` form); the coordinator saved it
+  as `review-1.md`, landed F001 by fast-forward onto `main` (ticket in `spec/features/done/2026-12/F001-quotes/`, the
+  board `🟢 PROVEN`) and committed `outcome.md` as `9131e22` (a ticket-folder file, covered by D-182 (1)'s temporary
+  rule). Seen: the coordinator answered the first wake in English and returned to Polish in its next reply, naming
+  the slip (T-13; M-05 counts the reply language at 9.1; no ticket); it renamed its tab "quotes check" (R-067's note).
+- Next, settled under D-183: 5.20's removal now (a coordinator and a job have run from root's tree), the owner
+  channel's install again (the scratch project's `.limen/archive` from F001's land), then in the scratch coordinator
+  5.14's `STEER_REVIEWER` at F001's ended review job (the record's role refuses before liveness), F002 (a worker that
+  appends a line to `AGENTS.md`; its land without review refused `OWNER_FILES`, 5.23 part 2, then `abandon`), and F003
+  (15 steps of `sleep 55`, about 15 min, steered once it runs: 5.14's worker half), during which block `coordinator`
+  runs (5.9, 5.20's scope check).
