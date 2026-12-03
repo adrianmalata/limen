@@ -426,6 +426,13 @@ export const JOB_SETS = {
 		value: () => "1",
 		carries: "1, so Claude Code does not update itself (D-017); the boundary is the owner of its binary",
 	},
+	// Claude Code's settings key of auto memory would reach a job's Claude Code only from the project's own settings, an
+	// owner file, since its bridge loads that source alone (A-095); the environment reaches it from Limen.
+	CLAUDE_CODE_DISABLE_AUTO_MEMORY: {
+		value: () => "1",
+		carries:
+			"1, so Claude Code keeps no notes of a model in the account's ~/.claude/projects/<folder>/memory/ and loads none into the next session of the job's worktree, which limen continue reuses; such a note is an instruction outside the owner files and the published copy (D-208)",
+	},
 	GIT_CONFIG_COUNT: {
 		value: () => "1",
 		carries: "one git configuration entry, which git reads after every configuration file",
@@ -513,6 +520,13 @@ export const COORDINATOR_SETS = {
 	DISABLE_UPDATES: {
 		value: () => "1",
 		carries: "1, so Claude Code does not update itself (D-017); the boundary is the owner of its binary",
+	},
+	// Claude Code's settings key of auto memory reaches no coordinator's Claude Code, whose bridge loads no settings
+	// source (A-096); the environment does.
+	CLAUDE_CODE_DISABLE_AUTO_MEMORY: {
+		value: () => "1",
+		carries:
+			"1, so Claude Code keeps no notes of a model in the account's ~/.claude/projects/<folder>/memory/ and loads none into the coordinator's next session; such a note is an instruction outside the owner files and the published copy (D-208)",
 	},
 	PATH: {
 		value: (facts) => facts.path,

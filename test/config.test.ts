@@ -416,9 +416,10 @@ const PASSED = {
 const AGENT_FOLDER = "/engine/pi-agent";
 /** What a job on a route that does not run the bridge isolated gets from its engine's side (R-048). */
 const UNISOLATED = { agentFolder: AGENT_FOLDER, bridgeIsolated: false } as const;
-/** What Limen sets in every job's environment (R-087 (a), R-048), for the job folder `jobDir`. */
+/** What Limen sets in every job's environment (R-087 (a), R-048, D-208), for the job folder `jobDir`. */
 const limenSets = (jobDir: string) => ({
 	DISABLE_UPDATES: "1",
+	CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
 	GIT_CONFIG_COUNT: "1",
 	GIT_CONFIG_KEY_0: "credential.helper",
 	GIT_CONFIG_VALUE_0: "",
@@ -546,6 +547,27 @@ test("D-005: a job's environment holds CLAUDE_BRIDGE_ISOLATED=1 exactly when its
 	assert.deepEqual([isolated(true), isolated(false)], ["1", undefined]);
 });
 
+// D-208: Claude Code keeps a model's notes below the account's ~/.claude/projects/<cwd>/memory/ and loads them into the
+// next session of that folder, outside the owner files; only the environment reaches a job's Claude Code (E-15). A
+// job's role reaches its environment only through its route's isolation, so the two routes stand for every role.
+test("D-208: a job's wrapper and engine hold CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 on either route, in and out of test mode, whatever its spawner holds", () => {
+	const held = (spawner: Readonly<Record<string, string>>) =>
+		[false, true].flatMap((bridgeIsolated) => {
+			const { environment } = wrapperEnvironment(PASSED, { agentFolder: AGENT_FOLDER, bridgeIsolated }, spawner);
+			const engine = engineEnvironment(environment, { LIMEN_JOB: "1", LIMEN_JOB_ID: "job-a" });
+			return [environment.CLAUDE_CODE_DISABLE_AUTO_MEMORY, engine.CLAUDE_CODE_DISABLE_AUTO_MEMORY];
+		});
+	const spawners = [
+		SPAWNER,
+		{ ...SPAWNER, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" },
+		{ ...SPAWNER, LIMEN_TEST_MODE: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "" },
+	];
+	assert.deepEqual(
+		spawners.map(held),
+		spawners.map(() => ["1", "1", "1", "1"]),
+	);
+});
+
 /** The proxy names of the agents' profile (R-056), with the egress proxy's values, as seat step 5.16 sets them. */
 const PROXY = {
 	HTTPS_PROXY: "http://127.0.0.1:3128",
@@ -580,9 +602,10 @@ test("the seven proxy names pass from the spawner into a job's wrapper and its e
 
 /** What the coordinator's environment depends on beyond the shell: its agent folder and the declared PATH. */
 const COORDINATOR_FACTS = { agentFolder: "/engine/coordinator-agent", path: "/usr/sbin:/usr/bin" } as const;
-/** What Limen sets in the coordinator's environment (D-017, D-179 (4), E-4, E-15). */
+/** What Limen sets in the coordinator's environment (D-017, D-179 (4), E-4, E-15, D-208). */
 const COORDINATOR_VALUES = {
 	DISABLE_UPDATES: "1",
+	CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
 	PATH: COORDINATOR_FACTS.path,
 	PI_CODING_AGENT_DIR: COORDINATOR_FACTS.agentFolder,
 	CLAUDE_BRIDGE_ISOLATED: "1",
@@ -613,6 +636,20 @@ test("T-03: the coordinator's environment holds no LIMEN_ name, of the shell or 
 		name.startsWith("LIMEN_"),
 	);
 	assert.deepEqual(limen, []);
+});
+
+// D-208: the coordinator's bridge loads no settings source (A-096), so the settings key of auto memory never reaches
+// its Claude Code; only the environment does.
+test("D-208: the coordinator's environment holds CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 whatever its shell holds", () => {
+	const shells = [
+		SPAWNER,
+		{ ...SPAWNER, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" },
+		{ ...SPAWNER, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "" },
+	];
+	assert.deepEqual(
+		shells.map((shell) => coordinatorEnvironment(shell, COORDINATOR_FACTS).CLAUDE_CODE_DISABLE_AUTO_MEMORY),
+		["1", "1", "1"],
+	);
 });
 
 test("the coordinator's PATH, agent folder and bridge isolation are Limen's values, whatever the shell holds", () => {

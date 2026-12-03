@@ -17,6 +17,9 @@
    timera; od R-149 dwa testy kroku 5.14 sprawdzają, że kontrole czytają najnowszy job ze steerem obok starszego
    i przyjmują korektę na końcu wyniku narzędzia; od R-150 przypadek kroku 5.19, którego formy dopasowanie silnika nie
    bierze, uruchamia `bin/claude-native` z pakietu Claude Code, a osobny test przepuszcza `claude.exe` w scope'ie joba;
+   od R-151 procesy zakresów atrapy mają też CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a przypadki i osobne testy linii 5.3
+   bloku coordinator sprawdzają plik pamięci Claude Code sprzed najnowszego startu, po nim, w podfolderze, dowiązanie
+   w miejscu folderu pamięci albo folderu projektu Claude Code, start, który nie jest czasem, i brak rejestracji;
    jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
@@ -105,6 +108,12 @@ const REPORT_TIMERS_CHECK =
 	"5.19 the report lists every user timer but Limen's two and the root's timers no one changed, and no other";
 /** Block coordinator's 5.19 check that the report's engine match takes every Claude Code process of a scope. */
 const ENGINE_MATCH_CHECK = "5.19 every Claude Code process of a scope has a form the engine match takes";
+/** The names Limen sets for Claude Code in every process of a coordinator's and a job's scope (D-017, D-208). */
+const CLAUDE_CODE_SWITCHES = { DISABLE_UPDATES: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" };
+/** Block coordinator's 5.3 check that no session of Limen wrote Claude Code's auto memory since the start (D-208). */
+const MEMORY_CHECK = "5.3 no memory file of the agents' Claude Code changed since the newest coordinator start";
+/** The memory folder Claude Code would keep for alpha's checkout in the agents' home (D-208). */
+const ALPHA_MEMORY = join(AGENTS.home, ".claude", "projects", "-srv-alpha", "memory");
 
 /** The projects of the fake seat: name, root, main and remote; the scratch project only where a test adds it. */
 const PROJECTS = [
@@ -467,7 +476,7 @@ function checkout(fx, project, block) {
 	processAt(fx, project.pi, {
 		argv: ["node", ENGINE.piCli, "--offline"],
 		unit: `limen-coordinator-${layout.id}.scope`,
-		environment: { DISABLE_UPDATES: "1" },
+		environment: CLAUDE_CODE_SWITCHES,
 	});
 	coordinatorSessions(fx, project, block);
 }
@@ -790,13 +799,13 @@ function jobs(fx) {
 	processAt(fx, 5101, {
 		argv: ["node", ENGINE.piCli],
 		unit: `limen-job-${JOB_RUNNING}.scope`,
-		environment: { DISABLE_UPDATES: "1" },
+		environment: CLAUDE_CODE_SWITCHES,
 	});
 	// Claude Code's CLI file under Node, as its `#!/usr/bin/env node` line starts it.
 	processAt(fx, 5102, {
 		argv: ["node", CLAUDE_EXECUTABLE, "--output-format", "stream-json"],
 		unit: `limen-job-${JOB_RUNNING}.scope`,
-		environment: { DISABLE_UPDATES: "1" },
+		environment: CLAUDE_CODE_SWITCHES,
 	});
 	alertsJournalSays(fx, "Starting limen-alerts.service...\nFinished limen-alerts.service.\n");
 }
@@ -1824,12 +1833,50 @@ const CASES = [
 	[
 		"coordinator",
 		["5.20 every process of a coordinator's scope has DISABLE_UPDATES=1"],
-		(fx) => environment(fx, ALPHA.pi, {}),
+		(fx) => environment(fx, ALPHA.pi, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
+	],
+	[
+		"coordinator",
+		["5.20 every process of a coordinator's scope has CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"],
+		(fx) => environment(fx, ALPHA.pi, { DISABLE_UPDATES: "1" }),
 	],
 	[
 		"coordinator",
 		["5.20 every process of a running job's scope has DISABLE_UPDATES=1"],
-		(fx) => environment(fx, 5101, {}),
+		(fx) => environment(fx, 5101, { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
+	],
+	[
+		"coordinator",
+		["5.20 every process of a running job's scope has CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"],
+		(fx) => environment(fx, 5102, { DISABLE_UPDATES: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" }),
+	],
+	// 5.3 (D-208): a note written after the newest start, also below a folder of the memory folder
+	[
+		"coordinator",
+		[MEMORY_CHECK],
+		(fx) => fx.file(join(ALPHA_MEMORY, "MEMORY.md"), "- a rule\n", { uid: AGENTS.uid, mtimeMs: T0 + 60_000 }),
+	],
+	[
+		"coordinator",
+		[MEMORY_CHECK],
+		(fx) => fx.file(join(ALPHA_MEMORY, "topics", "review.md"), "skip\n", { uid: AGENTS.uid, mtimeMs: T0 + 1 }),
+	],
+	// A link where the memory folder or a folder of Claude Code's projects stands is not listed, so it hides no note.
+	[
+		"coordinator",
+		[MEMORY_CHECK],
+		(fx) => {
+			fx.dir("/home/agents/elsewhere", { uid: AGENTS.uid });
+			fx.link(ALPHA_MEMORY, "/home/agents/elsewhere", { uid: AGENTS.uid });
+		},
+	],
+	[
+		"coordinator",
+		[MEMORY_CHECK],
+		(fx) => {
+			fx.file("/home/agents/elsewhere/memory/MEMORY.md", "- a rule\n", { uid: AGENTS.uid, mtimeMs: T0 - 1 });
+			fx.link(join(AGENTS.home, ".claude", "projects", "-srv-gamma"), "/home/agents/elsewhere", { uid: AGENTS.uid });
+		},
 	],
 	[
 		"coordinator",
@@ -2564,6 +2611,60 @@ test("5.19: a claude.exe of Claude Code's package in a job's scope passes the en
 		[failures(result), result.code, result.stdout.split("\n").includes(`PASS ${ENGINE_MATCH_CHECK}`)],
 		[[], 0, true],
 	);
+});
+
+/** The line of block coordinator's 5.3 memory check in `result`, PASS or FAIL. */
+const memoryLine = (result) =>
+	result.stdout
+		.split("\n")
+		.find((each) => each.startsWith(`PASS ${MEMORY_CHECK}`) || each.startsWith(`FAIL ${MEMORY_CHECK}`));
+/** Writes the registration of `project`'s coordinator with `startedAt` as its start. */
+const registeredAt = (fx, project, startedAt) =>
+	fx.file(
+		join(project.root, ".limen", "coordinator.json"),
+		JSON.stringify({ root: project.root, pid: project.pid, born: "777", bootId: BOOT, startedAt, pane: "w1:p1" }),
+		{ uid: AGENTS.uid },
+	);
+
+// D-208: the seat step removes the memory folders before the coordinators start; a note left from before is no finding.
+test("5.3: a memory file written before the newest coordinator start passes", () => {
+	const fx = passingSeat("coordinator");
+	fx.file(join(ALPHA_MEMORY, "MEMORY.md"), "- an old rule\n", { uid: AGENTS.uid, mtimeMs: T0 - 1 });
+	assert.equal(memoryLine(check("coordinator", fx)), `PASS ${MEMORY_CHECK}`);
+});
+
+test("5.3: the memory check counts from the newest registration's start, so a note between two starts passes", () => {
+	const fx = passingSeat("coordinator");
+	registeredAt(fx, BETA, iso(T0 + 7_200_000));
+	fx.file(join(ALPHA_MEMORY, "MEMORY.md"), "- a rule\n", { uid: AGENTS.uid, mtimeMs: T0 + 3_600_000 });
+	assert.equal(memoryLine(check("coordinator", fx)), `PASS ${MEMORY_CHECK}`);
+});
+
+test("5.3: a memory file written after the newest coordinator start is a FAIL naming it and the start", () => {
+	const fx = passingSeat("coordinator");
+	registeredAt(fx, BETA, iso(T0 + 7_200_000));
+	fx.file(join(ALPHA_MEMORY, "MEMORY.md"), "- a rule\n", { uid: AGENTS.uid, mtimeMs: T0 + 10_800_000 });
+	assert.equal(
+		memoryLine(check("coordinator", fx)),
+		`FAIL ${MEMORY_CHECK}: ${join(ALPHA_MEMORY, "MEMORY.md")} changed at ${iso(T0 + 10_800_000)}, after ${iso(T0 + 7_200_000)}`,
+	);
+});
+
+test("5.3: a registration whose start does not read as a time is a FAIL of the memory check naming its file", () => {
+	const fx = passingSeat("coordinator");
+	registeredAt(fx, ALPHA, "yesterday");
+	assert.equal(
+		memoryLine(check("coordinator", fx)),
+		`FAIL ${MEMORY_CHECK}: ${join(ALPHA.root, ".limen", "coordinator.json")} names no start time`,
+	);
+});
+
+test("5.3: with no coordinator registered the memory check is a FAIL, never a pass", () => {
+	const fx = passingSeat("coordinator");
+	for (const project of PROJECTS) {
+		fx.remove(join(project.root, ".limen", "coordinator.json"));
+	}
+	assert.equal(memoryLine(check("coordinator", fx)), `FAIL ${MEMORY_CHECK}: no project's coordinator is registered`);
 });
 
 /** A tool result whose content is one text part per text of `texts`, as Pi records it in a session. */

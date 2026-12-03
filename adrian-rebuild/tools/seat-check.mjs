@@ -14,7 +14,10 @@
    bloku coordinator stosuje do listy timerów konta agentów regułę samego raportu obcej pracy (pomija tylko nietknięty
    timer roota: pliki timera i jego usługi wraz z drop-inami roota na ścieżce i pod prawdziwą ścieżką) i porównuje wynik
    z `timers` w `foreign-work.json`; od R-149 kontrole 5.14 czytają najnowszy job z odebranym steerem i przyjmują
-   korektę koordynatora w wyniku narzędzia albo w wiadomości użytkownika, czyli tam, gdzie model ją dostał; na seacie
+   korektę koordynatora w wyniku narzędzia albo w wiadomości użytkownika, czyli tam, gdzie model ją dostał; od R-151
+   kontrole 5.20 sprawdzają w procesach zakresów koordynatora i joba także CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a linia
+   5.3 bloku coordinator, że żaden plik pod `~/.claude/projects/<folder>/memory/` konta agentów nie zmienił się
+   po najnowszym starcie koordynatora z rejestracji (auto-pamięć Claude Code wyłączona, D-208); na seacie
    przy wdrożeniu a0.5.0 (3.12) uruchomione bloki deploy, before, owner
    i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
    poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu. */
@@ -130,6 +133,11 @@ const LIMEN_HOME = ".limen";
 const COORDINATOR_SESSIONS = "coordinator-sessions";
 /** The kernel's boot id (src/platform/linux.ts:700). */
 const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
+/**
+ * The names Limen sets to 1 for Claude Code in every job's and coordinator's environment (src/config.ts, `JOB_SETS` and
+ * `COORDINATOR_SETS`): its updates off (D-017) and its auto memory off (D-208).
+ */
+const CLAUDE_CODE_SWITCHES = ["DISABLE_UPDATES", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"];
 /** Root's Node, which every seat unit runs (seat/units.ts:31; src/integrations/github-doctor.ts:52-66). */
 const ROOT_NODE = "/usr/bin/node";
 const PROXY = `http://127.0.0.1:${EGRESS_PORT}`;
@@ -1753,6 +1761,7 @@ function coordinator(seat, report) {
 	);
 	bridgeContractChecks(seat, report);
 	hookChecks(seat, report, "5.3", () => [join(agents(seat).home, ".claude", "settings.json")], USER_HOOK_MARKER);
+	memoryCheck(seat, report);
 	startChecks(seat, report);
 	const projectSettings = () => projects(seat).map((project) => join(project.root, ".claude", "settings.json"));
 	hookChecks(seat, report, "5.4", projectSettings, PROJECT_HOOK_MARKER);
@@ -1852,6 +1861,58 @@ function hookChecks(seat, report, step, settings, marker) {
 	report.check(step, `${marker} does not exist: the hook ran in no session`, () =>
 		info(seat, marker) === undefined ? undefined : "it exists",
 	);
+}
+
+/**
+ * 5.3, D-208: Claude Code keeps a model's notes below `~/.claude/projects/<folder>/memory/` of the agents' account and
+ * loads them into the next session of that folder, outside the owner files; with its auto memory off, no session of
+ * Limen writes there. A file changed after the newest registration's start was written by a session the switch missed.
+ */
+function memoryCheck(seat, report) {
+	report.check("5.3", "no memory file of the agents' Claude Code changed since the newest coordinator start", () => {
+		const since = newestStart(seat);
+		const folder = join(agents(seat).home, ".claude", "projects");
+		// A link stays in: its memory folder, if any, leads through it and is an error, never a folder passed over.
+		const changed = entriesOf(seat, folder)
+			.filter((name) => ["directory", "link"].includes(info(seat, join(folder, name))?.kind))
+			.flatMap((name) => filesBelow(seat, join(folder, name, "memory")))
+			.filter(({ found }) => found.mtimeMs > since);
+		const at = (ms) => new Date(ms).toISOString();
+		return changed.length === 0
+			? undefined
+			: `${changed.map(({ path, found }) => `${path} changed at ${at(found.mtimeMs)}`).join(", ")}, after ${at(since)}`;
+	});
+}
+
+/** The newest start among the projects' coordinator registrations, in ms; an error when none reads as one. */
+function newestStart(seat) {
+	const starts = projects(seat).flatMap((project) => {
+		const record = registration(seat, project);
+		if (record === undefined) {
+			return [];
+		}
+		const start = Date.parse(record.startedAt ?? "");
+		if (Number.isNaN(start)) {
+			throw new Error(`${registrationFile(project.root)} names no start time`);
+		}
+		return [start];
+	});
+	if (starts.length === 0) {
+		throw new Error("no project's coordinator is registered");
+	}
+	return Math.max(...starts);
+}
+
+/** Every entry below folder `path` that is no folder, with its own stats; a link on the way is an error naming it. */
+function filesBelow(seat, path) {
+	return entriesOf(seat, path).flatMap((name) => {
+		const below = join(path, name);
+		const found = info(seat, below);
+		if (found === undefined) {
+			return [];
+		}
+		return found.kind === "directory" ? filesBelow(seat, below) : [{ path: below, found }];
+	});
 }
 
 /** 5.4: what the start tool's coordinator shows. */
@@ -2331,18 +2392,20 @@ function processChecks(seat, report) {
 		["a coordinator's scope", coordinatorOfScope],
 		["a running job's scope", jobOfScope],
 	]) {
-		report.check("5.20", `every process of ${what} has DISABLE_UPDATES=1`, () => {
-			const scoped = processes(seat).filter((each) => ofScope(each.unit) !== undefined);
-			if (scoped.length === 0) {
-				return `no process runs in ${what}`;
-			}
-			const unread = scoped.filter((each) => each.environment === undefined);
-			if (unread.length > 0) {
-				return `pids ${unread.map((each) => each.pid).join(", ")} are another account's, whose environment is not read`;
-			}
-			const without = scoped.filter((each) => each.environment.get("DISABLE_UPDATES") !== "1");
-			return without.length === 0 ? undefined : `pids ${without.map((each) => each.pid).join(", ")} lack it`;
-		});
+		for (const name of CLAUDE_CODE_SWITCHES) {
+			report.check("5.20", `every process of ${what} has ${name}=1`, () => {
+				const scoped = processes(seat).filter((each) => ofScope(each.unit) !== undefined);
+				if (scoped.length === 0) {
+					return `no process runs in ${what}`;
+				}
+				const unread = scoped.filter((each) => each.environment === undefined);
+				if (unread.length > 0) {
+					return `pids ${unread.map((each) => each.pid).join(", ")} are another account's, whose environment is not read`;
+				}
+				const without = scoped.filter((each) => each.environment.get(name) !== "1");
+				return without.length === 0 ? undefined : `pids ${without.map((each) => each.pid).join(", ")} lack it`;
+			});
+		}
 	}
 	report.check("5.20", "~/.pi/agent/npm of the agents' account is gone", () =>
 		info(seat, join(agents(seat).home, ".pi", "agent", "npm")) === undefined ? undefined : "it is there",

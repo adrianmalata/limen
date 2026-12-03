@@ -3160,7 +3160,7 @@ Columns:
 | R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | done |
 | R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | done |
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
-| R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | ready |
+| R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -11067,3 +11067,7 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   within its limits; `fails-before.mjs` exit 0 (81 tests at `HEAD`, the two new ones fail); the gate 2586/2586
   (549.2 s); review `PASS` in round 1 with two notes: `outcome.md`'s `## Fails before` fixed by the session (D-053
   (2)), one to `outcome.md` → Open point 2 (D-092). Next: R-151, then the `Tools:` fix, then the PATCH close of a0.5.3.
+- R-151 `done` (delegated, by day): one implementer run, no `BLOCKED`; `compare --git` within its limits;
+  `fails-before.mjs` exit 0 (81 tests at `HEAD`, 12 fail on the missing name); the gate 2589/2589 (535.4 s); review
+  `PASS` in round 1 with three notes: one to `outcome.md` → Open point 4 (D-092), one already Open point 2, one already
+  Deviation 1. Next: the `Tools:` fix `evidence/seat-check-a0.5.2/ticket.md`, then the PATCH close of a0.5.3.

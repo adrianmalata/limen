@@ -971,3 +971,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the change touches; block `coordinator`'s 5.19 engine-match line on the seat after a0.5.3 shows the match)
 - Commit: R-150
 - Rollback: git revert $(git log --format=%H --grep='^R-150:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.2's deployment)
+
+## 2026-12-03 R-151 Claude Code's auto memory is off in every session of Limen
+- What: `src/config.ts` (`CLAUDE_CODE_DISABLE_AUTO_MEMORY` "1" in `JOB_SETS` and `COORDINATOR_SETS`), `adrian-rebuild/tools/seat-check.mjs` (block `coordinator`: 5.20's lines for both switches, 5.3's memory-file line), `docs/jobs.md`, `docs/seat/README.md`, `docs/setup.md`; the config, coordinator, s1-spawn and seat-check tests
+- Why: A-094, A-096, D-181, D-208
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-151.gate` → exit 0 (2589/2589); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-151.fails` → exit 0; `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the change touches; block `coordinator`'s 5.20 and 5.3 lines on the seat after a0.5.3 show that Claude Code under the bridge honours the switch)
+- Commit: R-151
+- Rollback: git revert $(git log --format=%H --grep='^R-151:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.2's deployment)

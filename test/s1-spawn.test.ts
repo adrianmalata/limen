@@ -196,10 +196,11 @@ const PLANT_NAMES = [
 ];
 /**
  * What Limen sets in the environment of a job whose route does not run the bridge isolated, and the transport names a
- * job's engine gets (R-087 (a), R-048).
+ * job's engine gets (R-087 (a), R-048, D-208).
  */
 const LIMEN_NAMES = [
 	"DISABLE_UPDATES",
+	"CLAUDE_CODE_DISABLE_AUTO_MEMORY",
 	"GIT_CONFIG_COUNT",
 	"GIT_CONFIG_KEY_0",
 	"GIT_CONFIG_VALUE_0",

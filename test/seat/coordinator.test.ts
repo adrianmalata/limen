@@ -250,12 +250,23 @@ test("the coordinator's environment holds the allow-list's names of the shell an
 		HTTPS_PROXY: "http://127.0.0.1:3128",
 		NO_PROXY: "localhost,127.0.0.1",
 		DISABLE_UPDATES: "1",
+		CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
 		PATH: DECLARED_PATH,
 		PI_CODING_AGENT_DIR: engineInstallAt(f.engine).coordinatorAgentFolder,
 		CLAUDE_BRIDGE_ISOLATED: "1",
 		JITI_FS_CACHE: "0",
 		NODE_DISABLE_COMPILE_CACHE: "1",
 	});
+});
+
+// D-208: a memory note that a coordinator's model writes would load into its next session, outside the owner files; the
+// start sets the switch over the shell's own value, since the coordinator's bridge loads no settings file (A-096).
+test("D-208: the coordinator's Pi runs with CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 from a shell that holds 0", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const shell = { ...SHELL_ENVIRONMENT, CLAUDE_CODE_DISABLE_AUTO_MEMORY: "0" };
+	assert.equal((await runCoordinator({ ...input(f, runner.run), environment: shell })).code, 0);
+	assert.equal(scopeRun(runner.calls).options?.env?.CLAUDE_CODE_DISABLE_AUTO_MEMORY, "1");
 });
 
 test("the tool ends with Pi's exit code", async (t) => {
