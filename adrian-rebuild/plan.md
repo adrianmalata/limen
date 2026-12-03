@@ -2913,7 +2913,7 @@ Columns:
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | done |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | done |
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | done |
-| R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | ready (D-185) |
+| R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | active |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
@@ -9829,4 +9829,10 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   s), `fails-before` exit 0 (the same 15 of 175). Round 2 `PASS` with two notes, no change (the owner step after a
   failed hold step heals by the record staying due; the 16 MiB bound to R-063's notes, D-092). For gate 5.5: R-135
   `outcome.md` → Open points and `## Unmeasured` (step 5.24).
-- Next in this night: R-137 by protocol step 1.
+- R-135 committed (`7c66f7d`) and pushed.
+- R-137 `active` at `7c66f7d` (protocol step 1; step 2, M, the facts gathered by the main session): its `ticket.md`
+  rewritten with Decisions 3–9, settled by the session under D-183 and D-186: one reader (`limitsText` through
+  `promptRoot`) serves every caller, three more since `6b8f598`; the migration report compares with the checkout's
+  `HEAD` while no copy exists, since step 5.1 runs it before the install makes the copies; the test-line cap reads the
+  copy's vision as a file; the poller's three rights on the checkout go; AC-2 leaves `test/cli/github.test.ts` to the
+  gate (R-058's Open point 1). AC-6's grep finds three lines at `7c66f7d`, each one the ticket removes.
