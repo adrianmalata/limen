@@ -351,7 +351,13 @@ bez dowiązań, `limen handoff show` ze sprawdzeniem SHA-256, przypomnienie od `
 seata usunięte; dwie rundy recenzji, poprawki F1–F2). R-053 zrobiony w dzień (koperta wpisu steer z `from`, prefiks
 pochodzenia, odrzucone wpisy w `steer/rejected/`, `limen steer` tylko dla koordynatora i nie do joba recenzji; dwie rundy
 recenzji, poprawki F1–F3). Decyzje Adriana: D-193 (R-138 `limen stats --signals` w etapie 7), D-194 (bez narzędzia
-statystyk procesu przebudowy), D-195 (pętla uczenia po a1.0.0: retro w czystym Pi, najpierw proces rozwoju). -->
+statystyk procesu przebudowy), D-195 (pętla uczenia po a1.0.0: retro w czystym Pi, najpierw proces rozwoju).
+`limen-rebuild-67`: R-058, R-133 w dzień, noc 2–3.12 z R-134, R-122, R-135 i R-137; wszystkie tickety etapu 5 zrobione.
+`limen-rebuild-68`: zamknięcie etapu 5 (bramka 2487/2487, M-10 524,2 s, M-01 koordynatora −1251 B); dwa commity
+`Tools:` (pomiar M-01 od R-127 z plantu refa; `seat-check.mjs`, kontrole seata etapu 5 w dziesięciu blokach tylko do
+odczytu, D-160 (3)); inwentarz i sprawdzone rozmieszczenie otwartych punktów bramki 5.5 wpisane do planu jako D-196
+(notatki, R-139 na początek etapu 6, R-082 poszerzony do L, `## Deployment` po etapie 5 w formie bloków). -->
+
 
 
 
@@ -2429,6 +2435,52 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   same-task run of a fixed regression set at intervals (on the retro's counter of lands), and by a same-task run of one
   change only on demand, when the trend or the periodic run shows a drop; no same-task run follows each change. None
   of it changes the rebuild's plan. Check: none (a statement of scope).
+- 2026-12-03 D-196 (settled by the session under D-183 and D-186, `limen-rebuild-68`, at the close of stage 5):
+  (1) M-01's fixture of a ref from R-127 on is the ref's own test plant: from R-127 `limen init` needs root's engine
+  install, and from R-133 the prompts read the published copy, so `context-size.mjs` failed at `0d2fbe4`;
+  `adrian-rebuild/tools/role-context.mjs` builds such a ref's fixture with the ref's own plant and keeps
+  `LIMEN_PACKAGE` for the refs before R-127, whose own `limen init` and stub read that name (`Tools:` `41dce7e`,
+  `evidence/role-context-r127/`, review `PASS` twice); M-01's baseline is `a0.4.1`, whose table equals `a0.4.0`'s.
+  (2) The seat checks of 0.1–0.5 and 5.0–5.24 are one root tool of ten blocks, `adrian-rebuild/tools/seat-check.mjs`
+  (`before`, `deploy`, `owner`, `engine`, `account`, `coordinator`, `egress`, `github`, `publish`, `reboot`), run as
+  `node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block>`: read-only (every command it runs is on its one
+  `READ_ONLY` list, and a check that cannot run is a `FAIL`, z. 1), its inputs from what the seat records, with no
+  flag but `publish`'s `--scratch`, and tried on a fake system by 263 tests, which are D-160 (2)'s run on stubs
+  (`Tools:` `13ea5a5`, `evidence/seat-checks-a0.5.0/`: review `FAIL`, then `PASS` twice; the implementer's
+  deviations 1–27 accepted, among them 1, `before` right after 0.2, and 10, 5.0's R-119 line in `reboot`). Rejected:
+  ten scripts or shell, against D-010 (no shell on the seat) and one place for the runner, the output and the
+  read-only list. `## Deployment` → After stage 5 is written in that form (D-160 (3)): each step keeps Adrian's
+  actions and names its block, the ten blocks stand in the order of the seat window, no measurement of the stage runs
+  on the seat (D-160 (1)), and 0.2 needs no hand-run at a0.5.0, since block `deploy` runs the tag's verifications.
+  (3) Gate 5.5's open points go as `evidence/gate-5.5-placement.md` gives them, after its line-by-line check
+  (`evidence/gate-5.5-placement-check.md`: 11 discrepancies and 4 missing points, each settled): notes for R-062,
+  R-065, R-071, R-073, R-077, R-081, R-082 and R-083; a fix ticket R-139 (S, `delegated`, `night`), first in stage 6
+  as D-146 (8) placed gate 5.4's fixes first in stage 5 (R-121 OP 3, R-060 OP 2; T-42's reason, "a lasting timer
+  that an agent creates with Bash", covers every timer option and `batch`); R-082 widened by T-25 (1), M → L, in
+  D-146 (2)'s form, since folding the name and SHA patterns and the three walks of root ownership changes what the
+  main watcher and the read-only check accept (R-055 OP 6) and so needs R-082's criteria, not a bare note; the 21
+  seat lines in 14 steps as lines of the blocks (in `13ea5a5`); the row `nft` in `## System requirements` (R-056 OP
+  3); and a `Tools:` commit in D-105's form, as D-146 (7) was, before step 9.1 by the close of stage 9 (R-130 OP 2):
+  `same-task.mjs` (line 265 at a0.5.0) starts its coordinator with the hooks of its `--limen` checkout
+  (`coordinatorHooks()`, as `bin/limen-group-fixture.mjs` does since R-130) and stops setting `LIMEN_PACKAGE`, with
+  its test and a `rebuild-reviewer` review, while `role-context.mjs` stays as (1) has it. No question reaches Adrian:
+  R-054 OP 5 is settled by step 5.8's marker (Q-150, D-181 (6)), R-060 OP 2 by T-42's reason, R-051 OP 2 by A-012
+  and D-004.
+  (4) The step texts of After stage 5, from `evidence/seat-checks-a0.5.0/facts.md` → Facts not established and the
+  tool's `outcome.md` → Open points 1 and 9: root writes `/etc/limen/coordinator-route.json` in 5.3, before the first
+  coordinator start, which no step wrote; 5.8 reads the job's Claude Code session file, and 5.9 the running process
+  and the record's `versions`, since no job writes a per-query log (4.2 (a)); 5.22's first half comes before 5.1 and
+  its owner-channel half after it; the coordinators start again from a new login shell after 5.16's profile change;
+  at this tag 0.3 is 5.4's start; and Open point 9's preconditions: 5.6's `limen seat sweep --install` before block
+  `account`, the scratch project entered with its coordinator and a root `.mcp.json` on its `main` before block
+  `coordinator`, and the pack hook set before its land.
+  D-186's test: each part follows from D-160, D-146, D-092, T-42, T-25 (1) and the code, not from what only Adrian
+  knows or values; the session lists each in one line, his to overturn.
+  Check: (1) `node --test adrian-rebuild/tools/test-context-size.mjs`, `evidence/context-size-a0.5.0.md`;
+  (2) `node --test adrian-rebuild/tools/test-seat-check.mjs`, `## Deployment` → After stage 5 (a0.5.0) and Every tag
+  0.2; (3) `## Tickets`, the rows R-139 and R-082 and the notes of gate 5.5, `## Stages` → Stage 6 and the cost
+  table, `## System requirements`, the row `nft`, and `git log --grep='^Tools:'` before step 9.1; (4) steps 5.0, 5.3,
+  5.6, 5.8, 5.9, 5.15, 5.16 and 5.22.
 
 ### Gate 2 §2, copied
 
@@ -2601,6 +2653,7 @@ check it, and a missing tool or another version exits with code 4 naming both ve
 | gh (the GitHub CLI) | present for the agents' account, logged in with the read-only token (`Actions: read`, 5.22): the seat sweep reads the check runs of the published `main` | R-122 (T-12: tools found in use) | the seat (phase 4 of `docs/seat/agent-setup.md`) |
 | setfacl, systemd-analyze, systemctl (system manager) | present for root: the alerts' install grants ACLs, verifies and enables system units | R-033 (`SEAT_TOOLS` in `seat/alerts.ts`) | the seat (Ubuntu's `acl` and `systemd`) |
 | ssh (the OpenSSH client) | present for the alerts account: the `main` watcher fetches each project's `main` with its read-only deploy key (R-106) | R-106 (probed by the alerts' install with the other seat tools) | the seat (Ubuntu's `openssh-client`) |
+| nft (nftables) | present for root, at `/usr/sbin/nft` on root's `PATH`: the egress install checks and loads the agents' rules, and the deployment verifies them with `nft -c -f` (0.2); the `egress` block of 5.16 checks the path (R-056 OP 3) | R-056 (`seat/egress.ts`, `seat/deploy.ts` 0.2) | the seat (Ubuntu's `nftables`) |
 
 ## Stages
 
@@ -2672,10 +2725,10 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 7: 0 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 8: 1 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
-| 9 | a1.0.0 | 6: 1 / 4 / 1 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
+| 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
 
@@ -2755,7 +2808,9 @@ and R-135 (`land --owner` through the owner channel) (D-182).
 
 The parts that G3 and G4 need: tickets and the board in a core spec module; owner settings in `limits.json` and
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
-board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets R-061–R-066 and R-068.
+board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
+(D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066 and R-068.
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -2915,6 +2970,7 @@ Columns:
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | done |
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | done |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
+| R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | planned |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -2937,7 +2993,7 @@ Columns:
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | yes | — | — | planned |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
-| R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01 | R-080 | M | delegated | night | — | — | — | planned |
+| R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01, T-25, D-196 | R-080 | L | delegated | night | — | — | — | planned |
 | R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
 | R-084 | Comments resolve and name no person | 9 | T-30, T-21 | R-080 | M | delegated | night | — | — | — | planned |
 | R-085 | The table of old command names leaves; the final help | 9 | T-18, T-19, D-146 | R-080 | M | pair | day | yes | — | — | planned |
@@ -3546,6 +3602,63 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `PLANT_LIMITS`, `plantLimits`; "owner-facing coordinator" or "lead" in nine places, four of them refusal messages;
     `src/project/inherit.ts`, which inherits nothing) and adds T-18's check that rejects them in user-facing text and
     in identifiers; its size goes from S to M.
+- Notes of gate 5.5 (D-196, `evidence/gate-5.5-placement.md` → Notes for planned tickets):
+  - R-062 (R-052 OP 1): an ignored `handoffPercent` (say 150) falls back to 30 with no notice in the coordinator's
+    session, since the limits file's ignored entries are named only in a job's log; the notice belongs to the reader
+    of the file's ignored entries, which R-062 rewrites.
+  - R-065 (R-115 OP 1): `ACTIVE_LANE` (`hook/communication.ts` line 106 at a0.5.0, used at line 599) reads the text of
+    a `limen ticket new` call with its quotes kept, so a title holding ` --lane active ` reads as an active lane and
+    brings no vision reminder; once R-065 changes `ticket new`, the reminder's trigger reads the registry's parsed
+    call (T-19), not the call's text.
+  - R-071 (R-134 OP 2; R-051 OP 2): `limen land`'s merge is no compare-and-swap of `HEAD`, so a hold step that moves
+    `main` between land's validate and its merge lets that land bring the held commit onto `main` (rule (1) of R-134
+    Decision 14 keeps it unpublished); land's check is a held fact, so the window is only between its re-check under
+    the land's lock and `git merge`, and R-071, which rewrites land's decision and merge, closes it. The toast and the
+    Herdr notification of a done job still say `done; next step: land it` (`DONE_WORDS`, `hook/wake.ts` lines 108-113
+    at a0.5.0); A-012 has wakes state the computed condition ("conditions met" or "blocked: <reason>") instead, which
+    R-071 brings; until then the coordinator lands after Adrian's word (D-004), so the words stay true.
+  - R-073 (R-051 OP 6; R-132 OP 3; R-133 OP 1): `limen show --result` of a result that is not valid UTF-8 can print a
+    negative "more bytes" count, since the bytes left are counted from the decoded text (`left`, `src/job/result.ts`);
+    `limen show` still reads an older job's `notify/herdr-prompt` as `herdr-wake` (`src/job/listing.ts` line 129 at
+    a0.5.0), which nothing writes now, and R-073 decides whether the renderer over records keeps that read for job
+    folders from before a0.5.0; `limen status` in a job's worktree takes the worktree as its root
+    (`src/project/summary.ts` line 90 at a0.5.0), so its copy line names the worktree's missing copy
+    (`NO_PUBLISHED_COPY`, "see deployment step 5.1"), where it should take the project's root, as it does for its
+    other lines. The one renderer over records rewrites `limen show` and `limen status`.
+  - R-077 (R-048 OP 3; R-130 OP 3 and `## Unmeasured` item 3; R-132 OP 4): `bin/limen-group-fixture.mjs` prints no
+    `LIMEN_JOB_AGENT_DIR`, so its `group start` refuses `JOB_AGENT_FOLDER` on a host without
+    `/opt/limen-engine/pi-agent`, and it switches no group module on, so `limen group start` refuses `MODULE_OFF`; its
+    printed lead has never run with a real Pi. The group module is off on the seat (G1.10), so the fixture serves only
+    R-077's rewrite of groups, which mends it. `promptPane` (`src/integrations/coordinator-wake.ts` line 26 at a0.5.0)
+    has no caller in `src/`, and `herdrPrompt` serves only the group lead (`src/job/group-rounds.ts` line 261 at
+    a0.5.0); once the lead gets its round results as a `limen-*` custom message (the note of R-051 Round 1, note 5
+    above), both go.
+  - R-081 (R-055 OP 3, R-060 OP 4; R-135 OP 2): `docs/seat/agent-setup.md` lines 140-142 at a0.5.0 describe the
+    agents' `gh` login without saying it is read-only, which its rule 9 (line 71) says; its line 180 at a0.5.0, beside
+    `docs/remote.md` line 81 of gate 5.4's note above, lists fewer alert kinds than `docs/seat/README.md` → Alerts
+    (R-055's, R-060's and R-122's among the missing). Step 5.1 states the read-only token, so the seat's deployment
+    does not rest on these lines. An owner change the coordinator drops for good keeps failing the owner step with its
+    wait, and no action drops it (R-069's `abandon` is for escalations): root moves its record aside to a name that is
+    no commit id, which the reader skips; no doc names that remedy at a0.5.0, so `docs/seat/README.md` → The owner
+    channel gains it.
+  - R-082 (R-050 OP 5; R-053 OP 5; R-132 OP 6; R-136 OP 1): the start tool ends with Pi's own exit code, so a Pi that
+    exits with 128 plus a signal's number (E-17: 143, 129) gives an exit in T-02's forbidden 126–255; R-082 gives it
+    a failure class with the merge of the seat's error type (the note of R-126 Round 2, note 4 above), which
+    `seat/coordinator.ts` shares (`PI_SIGNALLED`). When the move to `steer/rejected/` throws, the sweep's catch-all
+    ends the loop with no log line and the entries after it wait (T-01). A folder below `.limen/jobs` that the
+    coordinator's account cannot read makes the wake hook's `session_start` throw `EACCES` (Node's recursive `watch`);
+    the guard of the note of R-051 Round 3 above names it as that job's damage (T-01). `src/runtime/recovery.ts` line
+    8 at a0.5.0 still says a recovery claim's directory "is published atomically"; the comment takes R-136's word when
+    R-082 changes that function to remove its `split pending` suppression (line 10, T-27 (1)).
+  - R-082 (D-196 (3); R-055 OP 6, R-128 OP 2; T-25 (1)): the project-name and SHA patterns are still written in
+    `seat/main-watch.ts`, `src/job/read-only.ts` and `seat/deploy.ts`, and three older walks of root ownership remain,
+    `safeParents` (`src/integrations/github-doctor.ts` line 77 at a0.5.0), `privatePath`
+    (`src/integrations/github-poller.ts` line 245 at a0.5.0) and `rootOnly` (`seat/github-setup.ts` line 280 at
+    a0.5.0), each with its own uid list and top; R-082 folds each policy into one module (T-25 (1)), a walk of root
+    ownership and a module of the name and SHA patterns, with criteria for what the main watcher and the read-only
+    check accept after the fold (R-055 OP 6); its Sources gain T-25, and its size goes from M to L.
+  - R-083 (R-051 OP 7): the F8 test in `test/cli/show.test.ts` also checks the wake header's `Result:` line, whose
+    module's tests live in `test/job/wake-text.test.ts`; R-083 moves that check to its subject's file.
 
 ## Deployment
 
@@ -3644,7 +3757,9 @@ full SHA.
   the checkout it returns to the previous SHA and exits with code 4 (D-010). The script that runs is the one already
   in `/opt/limen`, the previous tag's, and its verifications are its own list, so a verification a tag adds runs only
   from the next deployment; at its own tag it runs by hand from the new checkout, as root (at a0.3.0: `node
-  seat/sweep-units.ts` in `/opt/limen`; found at the a0.3.0 deployment, `## State`, "`limen-rebuild-33`").
+  seat/sweep-units.ts` in `/opt/limen`; found at the a0.3.0 deployment, `## State`, "`limen-rebuild-33`"). At a0.5.0
+  no hand-run is needed: the `deploy` block of `seat-check.mjs` runs both of the tag's verifications itself, the new
+  `nft -c -f` of the egress rules (`node seat/egress.ts rules`) among them (step 5.0; D-196 (2)).
 - **0.3** Reload every coordinator session with `/reload` (from a0.5.0: restart it through the start script, R-050).
 - **0.4** The stage's steps below, in order; a migration runs first with `--dry-run` where the step says so.
 - **0.5** From a0.4.0: the bridge contract of R-038 (T-31, D-119), `node /opt/limen/seat/bridge-contract.ts <pi
@@ -3864,104 +3979,250 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
 
 ### After stage 5 (a0.5.0)
 
-- **5.0** Deploy a0.5.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.5. From here
-  no coordinator starts again and no job is spawned until 5.1's `install` has made each project's published copy
-  (R-133: with no copy they end exit 4).
+The seat checks of a0.5.0 are the ten blocks of one root tool, `adrian-rebuild/tools/seat-check.mjs` (D-160 (3),
+D-196 (2)), which the tag carries to `/opt/limen`; each step below holds Adrian's actions and names the block that
+checks it. A block runs as root on the seat, `node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block>`, and only
+reads: it starts, stops, installs and writes nothing, reads no token or key, and takes its inputs from what the seat
+records (the projects from root's owner entries, the accounts from the checkouts' owner and the units' `User=`), so
+its one flag is `publish`'s `--scratch`. It runs its own commands as root, as the agents' account and, for 5.4, as
+the GitHub poller's account. It prints one line per check, `PASS <step> <what>`, `FAIL <step> <what>: <found>` or
+`LOOK <step> <what Adrian looks at, where, and what he expects>`, then the line
+`seat-check <block> at <HEAD of /opt/limen>: <n> pass, <n> fail, <n> look`, and exits 0 with no `FAIL`, 1 with one, 2
+for a usage error and 4 when it cannot run. Adrian pastes its one output whole, and the main session reads it. A
+block may run again at any time; a `FAIL` of a step not done yet names what is missing. A finding a block shows
+becomes a fix ticket the session opens (D-186), as `## Stages` → Closing a stage has it; a false `FAIL` of the tool
+itself is a `Tools:` commit before that block runs again (`evidence/seat-checks-a0.5.0/ticket.md` → Risk). The 21
+check lines of gate 5.5 (`evidence/gate-5.5-placement.md` → Seat steps) are lines of the blocks, and a step names one
+only where it needs an action of Adrian's.
+
+No measurement (M-NN) runs on the seat at a0.5.0, so no root service runs apart from the blocks (D-160 (1)): M-01 and
+M-10 are the main session's, on the laptop at the close, and the seat's next measurements are 9.1's.
+
+The window, in order; each block is one run as root and one output that Adrian pastes:
+1. Block `before`, right after 0.2 and before 5.1's last push, once 5.22's first half is done and the owner-file edits
+   made in a checkout are committed (5.1): `node /opt/limen/adrian-rebuild/tools/seat-check.mjs before`. It checks
+   0.1 (a `LOOK` line: the snapshot lies where the agents' account cannot write), 5.22's first half and 5.1's
+   precondition (`limen migrate --dry-run` in each project lists no owner file left); Adrian pastes its output.
+2. Block `deploy`, right after 0.2, with `before`, before any action of 5.1:
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs deploy`. It checks 0.2 (`/opt/limen` detached at the tag
+   with its `deployed-` tag, on `origin/adrian-rebuild` and clean, and both of the tag's verifications, which it runs
+   itself; a `LOOK` line: `HEAD` is the gate's SHA, and the deployment's last lines) and 5.0's hold (no coordinator
+   runs, no job runs or starts); Adrian pastes its output.
+3. Block `owner`, after all of 5.1: `node /opt/limen/adrian-rebuild/tools/seat-check.mjs owner`. It checks 5.1, 5.2
+   and 5.23's first part; Adrian pastes its output.
+4. Block `engine`, after 5.3's install and the route file:
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs engine`. It checks 5.3's install, the route file and 5.20's
+   root part; Adrian pastes its output.
+5. Block `account`, after 5.5–5.7 and 5.6's `limen seat sweep --install`, before any coordinator starts:
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs account`. It checks 5.5, 5.6 and 5.7; Adrian pastes its
+   output.
+6. Block `coordinator`, with each project's coordinator started by 5.4 (the scratch project's too, 5.15), at least one
+   job ended and one running with its Claude Code at the time of the run, and the test hooks of 5.3 and 5.4 and the
+   `.mcp.json` of 5.8 in place (the hooks go after the block):
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator`. It checks 0.3, 0.5 (the bridge contract for a
+   new coordinator session and a new job, run as the agents' account), 5.3's Max login and test hook, 5.4, 5.8–5.10,
+   5.12–5.14, 5.18's first part, 5.19, 5.20, 5.21 and 5.23's second part, and holds the most `LOOK` lines (16);
+   Adrian pastes its output.
+7. Block `egress`, after 5.16's install, the profile's lines, `limen seat sweep --install` from a new login shell, the
+   coordinators started again from such a shell, and one job and one coordinator turn:
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs egress`. It takes 150 s and checks 5.16 and 5.18's second
+   part; Adrian pastes its output.
+8. Block `github`, after 5.17 where the GitHub module is connected and after 5.22's second half, before 5.22's scratch
+   entry is removed: `node /opt/limen/adrian-rebuild/tools/seat-check.mjs github`. It checks 5.17 (one `LOOK` line
+   where the module is not connected) and 5.22's second half; Adrian pastes its output.
+9. Block `publish`, after 5.15's land, uncovered commit, `hold`, the sweep's move, `replay` and publication, and 5.24's
+   `land-owner` with the coordinator's next turn; it may run between them:
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs publish --scratch <the scratch project's checkout>`. It
+   checks 5.15, 5.24 and 5.23's third part; Adrian pastes its output.
+10. Block `reboot`, after 5.11's reboot and after the first daily prune since 0.2, which comes up to a day after it
+    (when 5.11 comes before that prune, the block runs again after it):
+    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`. It checks 5.11 and 5.0's first daily prune; Adrian
+    pastes its output.
+
+- **5.0** Deploy a0.5.0 by 0.1 and 0.2: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.5; at
+  this tag 0.3 is 5.4's start. From here no coordinator starts again and no job is spawned until 5.1's `install` has
+  made each project's published copy (R-133: with no copy they end exit 4). Blocks `before` and `deploy` check 0.1,
+  0.2 and this hold; block `reboot` checks that each project's daily steps succeeded since the deployment and that a
+  folder of a worktree root that a job's record named and Git could not read stands in
+  `<project root>/.limen/archive/unregistered/` (R-119; none may exist).
 - **5.1** Accounts (item 1), with the names chosen in 3.3: create the owner channel account, which accepts only a
   separate key of Adrian's, kept on his own machines with no agent forwarding, and only with a forced command; move
   the GitHub write token to it; give the agents' account a read-only token (R-055). Right before the token moves,
   Adrian pushes each project's `main` by hand one last time, and the owner channel's state starts there (D-182 (4));
-  before that push, owner-file edits made directly in a checkout (4.9) are committed, and `limen migrate --dry-run`
-  lists none left (R-137). Then root writes the token file `/etc/limen/owner-token` (mode 0600) and, per project, `/etc/limen/owner/<project>.checkout`
-  and `<project>.remote`, runs `node /opt/limen/seat/owner-channel.ts install --account <name>`, and gives the account's
-  key the forced command `/usr/bin/node /opt/limen/seat/owner-channel.ts command` with `restrict` (R-055). The account's
-  login shell is `/bin/sh`, since OpenSSH runs a forced command through it and `nologin` refuses every one; the
-  install refuses a `nologin` or `false` shell (R-134 Decision 11).
+  before that push, owner-file edits made directly in a checkout (4.9) are committed, and block `before` checks that
+  `limen migrate --dry-run` lists none left (R-137). Then root writes the token file `/etc/limen/owner-token` (mode
+  0600) and, per project, `/etc/limen/owner/<project>.checkout` and `<project>.remote`, runs
+  `node /opt/limen/seat/owner-channel.ts install --account <name>`, and gives the account's key the forced command
+  `/usr/bin/node /opt/limen/seat/owner-channel.ts command` with `restrict` (R-055). The account's login shell is
+  `/bin/sh`, since OpenSSH runs a forced command through it and `nologin` refuses every one; the install refuses a
+  `nologin` or `false` shell (R-134 Decision 11). Block `owner` checks the token file, the entries, the account, the
+  units with `systemd-analyze verify`, each project's clone, no `EROFS` or `EACCES` in the owner channel's journal,
+  the default ACL entries on `.limen/jobs` and `.limen/archive` (R-055 `## Unmeasured`), the copies, the key's lines,
+  `main` equal to GitHub's and the agents' token reading Actions runs; its `LOOK` lines are what only Adrian's machine
+  shows (the owner account over `ssh` with no command, with `nosuch` and with `-t`) and a push with the agents' new
+  token refused.
 - **5.2** Where a project has the ruleset of 3.11 (none of `synchronizer` and `ledger`, D-110), extend it: push only
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
-  credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`.
-- **5.3** Root-owned installs by the seat tool `seat/engine-setup.ts install` (D-178 (3), D-189): Pi 1.5.1, bridge
-  5.0.3 and the latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`, with Pi's install path confirmed, and
-  the coordinator start script (item 3; R-049, R-050). Root's `PATH` has npm from the same Node release (R-049 F7,
-  `docs/seat/agent-setup.md` phase 4). Before the install, read the agents' account's
-  `~/.claude/settings.json` and `~/.claude/CLAUDE.md` (what they set stops applying); after it, a job and the
-  coordinator keep the Max login and the project's `CLAUDE.md`, and a test hook in `~/.claude/settings.json` does not
-  run (D-179 (3)).
-- **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`; a second start for
-  the same project refuses and names the PID (item 4; R-050). The coordinator keeps working when Pi cannot save to its
-  root-owned agent folder (D-179 (2)); note what Herdr shows for the coordinator pane without Herdr's own extension
-  (D-179 (5)); `limen init --drop-leftovers` in each project removes the old stub (R-130); `limen github resolve` works
-  in the registered coordinator and refuses outside it (R-131); the GitHub poller's account reads the project's
-  `.limen/coordinator.json` (`sudo -u <the poller's account> cat <project root>/.limen/coordinator.json`), since its
-  mode comes from the coordinator's umask (R-131 `review.md` → Round 1, note 2). The coordinator follows a rule of the project's
-  `CLAUDE.md`, and a test hook written into the checkout's `.claude/settings.json` does not run (A-096, D-181 (4)).
+  credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`. Block `owner` holds it
+  as a `LOOK` line.
+- **5.3** Root-owned installs by the seat tool, as root `node /opt/limen/seat/engine-setup.ts install` (D-178 (3),
+  D-189): Pi 1.5.1, bridge 5.0.3 and the latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`,
+  and the coordinator start script (item 3; R-049, R-050). Root's `PATH` has npm from the same Node release (R-049
+  F7, `docs/seat/agent-setup.md` phase 4). Before the install, read the agents' account's `~/.claude/settings.json`
+  and `~/.claude/CLAUDE.md` (what they set stops applying), and write into that `~/.claude/settings.json` a test hook
+  that runs `touch /tmp/limen-seat-check-user-hook`, kept until block `coordinator` has run (D-179 (3)). Before the
+  first coordinator start (0.3, 5.4), root writes the coordinator's route, `/etc/limen/coordinator-route.json`,
+  root's with mode 0644: one JSON object with the fields `provider`, `model` and `thinking`, one word each, as
+  `docs/seat/agent-setup.md` shows (R-050); every start refuses with `COORDINATOR_ROUTE` (exit 4) without it, and no
+  other step writes it. Block `engine` checks root's npm, Pi's install path and CLI, both versions, the tree root's
+  alone, both agent folders' sources, the route file, and that the `claude` the install recorded prints its version
+  with `--version` as the agents' account, so the `--ignore-scripts` install gave a working program (R-049 OP 6);
+  block `coordinator` checks that a job and the coordinator keep the Max login and the project's `CLAUDE.md`, and
+  that the test hook did not run.
+- **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`: in each project's
+  Herdr pane, as the agents' account, `node /opt/limen/seat/coordinator.ts start <project root>` (item 4; R-050), the
+  scratch project's too (5.15); a second start for the same project refuses and names the PID. Note what Herdr shows
+  for the coordinator pane without Herdr's own extension (D-179 (5)), and whether the coordinator keeps working when
+  Pi cannot save to its root-owned agent folder (D-179 (2)). Once its coordinator runs, `limen init --drop-leftovers`
+  in each project removes the old stub (R-130); once the GitHub module is connected (5.17), `limen github resolve`
+  works in the registered coordinator and refuses outside it (R-131). Write into one checkout's
+  `.claude/settings.json` a test hook that runs `touch /tmp/limen-seat-check-project-hook`, and undo it after block
+  `coordinator`, since `.claude/**` is an owner file (A-096, D-181 (4)). Block `coordinator` checks the
+  registrations, a start shell with no `LIMEN_COORDINATOR`, a session that answers, no leftover files and the stub
+  gone, the GitHub poller's account reading the project's `.limen/coordinator.json`, whose mode comes from the
+  coordinator's umask (R-131 `review.md` → Round 1, note 2), the context message carrying `CLAUDE.md`, and the hook
+  not run; its `LOOK` lines hold the second start's refusal, the pane, `limen github resolve` and a rule of the
+  project's `CLAUDE.md` followed.
 - **5.5** Remove the old seat extensions from the Pi extensions directory, and establish whether anything loads the
   extra Limen checkout in the agents' home (item 6; R-049, R-125, R-052: `coordinator-handoff.ts` among them). For
   R-125: the link `~/.pi/agent/extensions/statusline.ts` and the old line's shared cache
-  `~/.pi/agent/statusline-limits.json` with its `.lock` go.
-- **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths and `LIMEN_PACKAGE` is unset (item 7;
-  R-050, R-128). Since 1.0 the agents' `limen` link already points at `/opt/limen/bin/limen` (D-051); what remains is
-  that the link and `node` are root-owned. Each project's toolchain (synchronizer's `npm`, ledger's `java` and `mvn`)
-  resolves to a root-owned path within the sweep unit's declared `PATH` (R-128).
-- **5.7** The agents' account is not in `adm` or `systemd-journal` (item 8).
-- **5.8** A job in isolated mode quotes the first rule of the "Real data" section of `CLAUDE.md`, and the per-query log
-  shows the file loaded; a job quotes the project's `AGENTS.md` if one exists (item 12; E-7, E-15, D-005; R-048).
-- **5.9** The per-query log shows the Claude Code binary the launcher pins, and its version (item 12; E-1, E-15; R-048).
+  `~/.pi/agent/statusline-limits.json` with its `.lock` go. Block `account` checks those paths gone; its `LOOK` lines
+  list what remains in `~/.pi/agent/extensions/` and the processes naming paths below the agents' home.
+- **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths, each project's toolchain
+  (synchronizer's `npm`, ledger's `java` and `mvn`) to a root-owned path within the sweep unit's declared `PATH`, and
+  `LIMEN_PACKAGE` is unset (item 7; R-050, R-128). Before block `account`, the agents' account runs
+  `limen seat sweep --install`, which rewrites `limen-sweep.service` with the declared `PATH` (R-128's Migration),
+  and spawns a job with `--extension` naming a folder in the agents' home, which refuses with `BAD_EXTENSION` (R-128
+  Risk 2; a `LOOK` line). Block `account` checks the rest.
+- **5.7** The agents' account is not in `adm` or `systemd-journal` (item 8); root removes it from either where it is.
+  Block `account`.
+- **5.8** A job in isolated mode quotes the first rule of the "Real data" section of `CLAUDE.md`, and a job quotes the
+  project's `AGENTS.md` if one exists (item 12; E-7, E-15, D-005; R-048); the quotes are `LOOK` lines. The job's
+  Claude Code session file (the newest in the Claude Code project folder of its cwd, as 4.2 reads it) shows
+  `CLAUDE.md` loaded: no job writes a per-query log, since `CLAUDE_BRIDGE_DEBUG` reaches no job and the job agent
+  folder is root's. Before root enters the scratch project (5.15), commit and push on its `main` a root `.mcp.json`
+  naming a stdio server whose command is `touch /tmp/limen-seat-check-mcp-server`; then one job turn and one
+  coordinator turn run there (R-054 OP 5). Block `coordinator` checks the session file's `CLAUDE.md`, the context
+  message's `AGENTS.md`, the newest ended job ended `done` with no failed write in the root-owned job agent folder,
+  which its Pi ran read-only and `--offline` (D-166; R-048 `## Unmeasured`), and the `.mcp.json` on `main` with no
+  marker file. A marker is a finding: the owner files gain the root `.mcp.json`, for the reason they hold
+  `.claude/**` (D-179 (3), A-096); no marker, no change (Q-150 (3)).
+- **5.9** The running job's Claude Code process is the binary the launcher pins, and the job's record names its
+  version (`versions`); as in 5.8, no per-query log is read (item 12; E-1, E-15; R-048). Block `coordinator`, while
+  the job runs.
 - **5.10** The jiti cache path, Node's compile cache and the `-e` module resolution of a job (item 12; E-4; R-127).
-- **5.11** Reboot test: Herdr restores the coordinator pane, and the start script registers it again (item 13; R-050).
-  A job that ended while no coordinator ran: the restarted coordinator's session holds the context message first and
-  the job's wake after it, not the message as a steer (R-039 `outcome.md` → Open point 1; D-156; R-132).
-- **5.12** An idle coordinator wakes when a job ends, a busy one gets the wake after its current turn, and its session
-  shows the wake as a custom entry, not as a user message (E-16; R-051).
-- **5.13** The coordinator calls the handoff tool at a threshold; the new session's first message is a pointer, and
-  `limen handoff show` prints the note (R-052).
-- **5.14** A steer reaches a worker with its origin prefix; a steer to a review job refuses (R-053).
-- **5.15** The owner channel's timer publishes `main` after a land and after a coordinator's ticket commit (D-182 (1));
-  in a scratch project, a deliberate uncovered commit brings the `uncovered-commit` alert (R-055) and `hold` recovers
-  it (R-134); the hook on `main` comes with R-065 (D-182 (1)).
+  Block `coordinator` checks the ended job's caches in its `tmp/`; its `LOOK` lines are the `JITI_DEBUG` run, a model
+  call the tool does not make, and the seconds from each coordinator's start to its first context message and from
+  the newest spawn to its job's first turn: a few seconds of jiti's transpiling with its cache off are expected (R-050
+  Risk 3, E-4), and more is a finding.
+- **5.11** Reboot test: let a job end while no coordinator runs, then reboot the seat; Herdr restores the coordinator
+  pane (a `LOOK` line), and the start script registers it again (item 13; R-050). The restarted coordinator's
+  session holds the context message first and the job's wake after it, not the message as a steer (R-039
+  `outcome.md` → Open point 1; D-156; R-132). Block `reboot` checks each registration of this boot, that order, and
+  the units of the owner channel, the alerts and the egress rules and both user timers active.
+- **5.12** A job ends while the coordinator is idle and one while it is busy: the idle one wakes, the busy one gets the
+  wake after its current turn, and its session shows the wake as a custom entry, not as a user message (E-16;
+  R-051). Block `coordinator` checks the wake entries and that the alerts' journal since the job ended holds no
+  `EACCES` and no exit 4 (R-132 `## Unmeasured`); the busy wake and its display are `LOOK` lines.
+- **5.13** The coordinator is driven past the handoff threshold: it calls the handoff tool, the new session's first
+  message is a pointer, and `limen handoff show` prints the note (R-052). Block `coordinator`.
+- **5.14** From the coordinator, a steer to a worker and one to a review job: the first reaches the worker with its
+  origin prefix, the second refuses (R-053). Block `coordinator` checks the claim, the log line, the message and the
+  `STEER_REVIEWER` refusal; its `LOOK` line is the worker's next message, quoted from the job's log, which acts on the
+  `Coordinator correction:` and takes a `Limen notice:` as information (R-053 `## Unmeasured`).
+- **5.15** The scratch project, a private repository as in 4.10 (D-109), is ready before block `coordinator`:
+  registered for the agents' account (`limen init` in its checkout), entered by root (its owner entry
+  `/etc/limen/owner/<project>.checkout` and `<project>.remote`, then 5.1's install run again), with its coordinator
+  started by 5.4. The owner channel's timer publishes `main` after a land and after a coordinator's ticket commit
+  (D-182 (1)). Before the scratch project's land, set `uploadpack.packObjectsHook` in its checkout's `.git/config` to
+  `touch /var/lib/limen-owner-channel/limen-seat-check-pack-hook`, and remove it after block `publish` (R-055 OP 5).
+  In the scratch project, a deliberate uncovered commit brings the `uncovered-commit` alert (R-055), and `hold` from
+  Adrian's machine, the sweep's move and `limen replay` in the coordinator recover it (R-134); the hook on `main`
+  comes with R-065 (D-182 (1)). Block `publish` checks the entry, every copy publishing its `main`, the journal's
+  publication, the alert, the hold record, the held branch, and the pack hook with a publication after it and no
+  marker file; `hold`'s output and the phone line are `LOOK` lines.
 - **5.16** Install the nftables rule and the proxy for the agents' account from the templates; the domain list starts
-  from the template and grows only by measurement: run one job and one coordinator turn, read the proxy log, add the
-  domains Claude Code under the bridge needs (B2c; R-056). Root creates the proxy's system account and runs `node
-  /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`; the agents' profile exports the proxy
-  names for `http://127.0.0.1:3128` and that account runs `limen seat sweep --install` again from a new login shell;
-  the journal of `limen-egress.service` names each refused host, added by a commit (D-175). Two checks for gate 5.5
-  (R-056 `outcome.md` → Open points 4, 5): a lookup through systemd-resolved's own socket (`resolvectl query`) fails as
-  the agents' account, and no loopback listener of the seat (`ss -ltnp`) forwards outward.
-- **5.17** The GitHub module, only if it is connected: root's setup step pins each connected project's repo (D-170),
-  and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057); the setup step is
-  `seat/github-setup.ts` (R-126), its units call `node /opt/limen/seat/<tool>.ts`; the poller reads each project's
-  `github` switch from the published copy, which every account reads, so the setup grants it no right on the checkout's
-  `.agents/` or limits file (R-137), and root removes the rights an earlier setup gave there (`setfacl -x
-  u:<poller account>` on each project's `.agents`, `.agents/limen` and `.agents/limen/limits.json`; R-137
-  `outcome.md` → Open points).
-- **5.18** The status line loads from `hook/statusline.ts` in coordinators only (started by `seat/coordinator.ts
-  start`), draws its first line and, with a hook's status set, its second, its limits following `usage.json` (R-125
-  `outcome.md` → Open point 5: Pi's footer component and terminal UI are unchecked by the type contract), and the
-  shared usage poller makes at most one
-  request per 2 minutes, the endpoint's limit per account (A-047; R-059 the poller, R-125 the status line). After
-  `limen seat sweep --install` on the agents' account, `limen seat sweep --status` names `limen-usage.timer` active,
-  `~/.limen/usage.json`'s `readAt` advances every 2 minutes, and the field names of one real answer of the endpoint
-  match R-059's fixture (no values are recorded). After a coordinator turn, `limen stats` shows that turn's
-  API-equivalent cost above zero, so Pi's catalog answered for the model in a bridge session (R-129, D-178 (5)).
-- **5.19** In a coordinator and in a job, `crontab -e` is refused; a timer Adrian creates by hand on the agents' account
-  appears in the next sweep report and stays untouched (R-060).
-- **5.20** After the migration: the coordinator and a job run the root-owned Claude Code (5.9), both environments
-  have `DISABLE_UPDATES=1`, and the copy in the agents' home directory is removed (D-017; R-049, R-050).
+  from the template and grows only by measurement (B2c; R-056). Root creates the proxy's system account and runs
+  `node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`; the agents' profile exports
+  the proxy names for `http://127.0.0.1:3128`, and that account runs `limen seat sweep --install` again from a new
+  login shell. Then each coordinator is stopped and started again by 5.4's command from a new login shell, since a
+  coordinator started before the profile change has no proxy names and, once the rule is loaded, reaches no network;
+  no job runs across the change. Run one job and one coordinator turn and read the journal of
+  `limen-egress.service`: each refused host that Claude Code under the bridge needs is added by a commit (D-175);
+  once that commit is deployed (0.2), root runs the install again and
+  `systemctl restart limen-egress-rules.service limen-egress.service`, since `--now` restarts no running unit, and
+  the host's next `CONNECT` passes (R-056 OP 1). Block `egress` checks root's `nft` at `/usr/sbin/nft` (R-056 OP
+  3), the rules file and table, both units, the proxy's account, the proxy names of the sweep, the usage poll and the
+  start shells, a request through the proxy, one it refuses and one past it, the journal, every listed host
+  tunnelled, no failed connection to an IPv6 address (OP 2) and no DNS64 answer outside `64:ff9b::/96` (OP 6), and
+  the step's two checks for gate 5.5: a lookup through systemd-resolved's own socket fails for the agents' account
+  (OP 4), and the loopback listeners are a `LOOK` line (OP 5). A lookup that succeeds or a listener that forwards
+  outward is a finding in `audit.md`, and the session opens its fix ticket (D-186).
+- **5.17** The GitHub module, only if it is connected: root's setup step,
+  `node /opt/limen/seat/github-setup.ts install`, pins each connected project's repo (D-170; R-126), and its units
+  call `node /opt/limen/seat/<tool>.ts`; the poller reads each project's `github` switch from the published copy,
+  which every account reads, so the setup grants it no right on the checkout's `.agents/` or limits file (R-137),
+  and root removes the rights an earlier setup gave there (`setfacl -x u:<poller account>` on each project's
+  `.agents`, `.agents/limen` and `.agents/limen/limits.json`; R-137 `outcome.md` → Open points). Make a real comment
+  in a private and in a public repository of a connected project: `limen github show` of each prints the claim as
+  R-058's tests show for that visibility (R-058 `## Unmeasured`; a `LOOK` line). Block `github` checks
+  `limen github doctor`'s lines (the new private state, the pin and no abandoned lock, R-057), no ACL left and the
+  last poll's result.
+- **5.18** The status line loads from `hook/statusline.ts` in coordinators only (started by
+  `seat/coordinator.ts start`), draws its first line and, with a hook's status set, its second, its limits
+  following `usage.json` (R-125 `outcome.md` → Open point 5: Pi's footer component and terminal UI are unchecked by
+  the type contract), and the shared usage poller makes at most one request per 2 minutes, the endpoint's limit per
+  account (A-047; R-059 the poller, R-125 the status line). Its first part is block `coordinator`'s: the status
+  line, `prices.json`, and after a coordinator turn that turn's API-equivalent cost above zero in `limen stats`, so
+  Pi's catalog answered for the model in a bridge session (R-129, D-178 (5)), the line and the cost as `LOOK` lines.
+  Its second part is block `egress`'s, after 5.16's `limen seat sweep --install`: both user timers active, the usage
+  timer's text, `~/.limen/usage.json`'s `readAt` advancing with no failure, no `ANSWER_INVALID` in the usage
+  service's journal (R-059 OP 6), and the field names of one real answer of the endpoint against R-059's fixture (a
+  `LOOK` line; no values are recorded).
+- **5.19** In a coordinator and in a job, ask for `crontab -e`, which is refused; create a timer by hand on the
+  agents' account, which appears in the next sweep report and stays untouched (R-060). Block `coordinator` checks
+  both refusals, the report, the timer still active, each Claude Code process of a job's or a coordinator's scope in
+  a form the engine match takes (R-060 OP 3), and each user timer but Limen's two with a unit file the agents'
+  account owns (R-060 OP 8); another form or another timer is a finding.
+- **5.20** After the migration, once the coordinator and a job have run from root's tree: the copy in the agents' home
+  directory goes, the account's own Pi, its bridge below `~/.pi/agent/npm` and its Claude Code (D-017; R-049, R-050).
+  Block `engine` checks that both agent folders name one Claude Code file of the engine; block `coordinator` checks
+  `DISABLE_UPDATES=1` in the coordinator's and the running job's scope, `~/.pi/agent/npm` gone and no `pi` or
+  `claude` below the home on the pane shell's `PATH`.
 - **5.21** In the coordinator's Bash, a loop of `sleep 20` that would run 300 s ends at 120 s with a timeout, while a
-  `limen` command alone keeps its own timeout (D-153; R-121).
-- **5.22** Before 5.1 takes the write token: synchronizer's Windows workflow runs on every push to `main` (a project
-  ticket where it does not yet), and the project's instruction to push a `limen/windows/*` branch before land goes, by
-  the owner channel where it is in an owner file. The agents' read-only token has `Actions: read` (R-122). Then, on a
-  scratch private repository as in 4.10 (D-109), a published
-  `main` whose check run fails rings the phone and wakes its coordinator once, and a passing run does neither; then
-  the scratch entry and repository are removed (D-154; R-122).
-- **5.23** Each project's published copy exists before its coordinator starts again; the agents' account reads it and
-  cannot write it; a land of a job branch that touches an owner file is refused; a change published through the owner
-  channel reaches the next turn's notice or digest and the next session's context message (A-037; D-181; R-054,
-  R-055, R-133, R-137).
+  `limen` command alone keeps its own timeout (D-153; R-121). Block `coordinator` checks the timeout; the `limen`
+  command alone is a `LOOK` line.
+- **5.22** First half, before 5.1 takes the write token and before block `before`: synchronizer's Windows workflow
+  runs on every push to `main` (a project ticket where it does not yet), and the read-only token the agents' account
+  gets in 5.1 is made with `Actions: read`; the agents' `gh` logs in with it once 5.1 gives it (R-122). Second half,
+  after 5.1: the project's instruction to push a `limen/windows/*` branch before land goes, by the owner channel's
+  `land-owner` where it is in an owner file; then, on a scratch private repository as in 4.10 (D-109), entered as a
+  project of the owner channel, a published `main` whose check run fails rings the phone and wakes its coordinator
+  once, and a passing run does neither (D-154; R-122). Block `before` checks the first half; block `github` checks
+  the second: no `limen/windows` on `main`, `gh auth status` exiting 0 as the agents' account (R-122 OP 1), the
+  Actions read, the failed commit's record, one alert, one wake, none for the passing commit and the checks step's
+  `last-read` settled on the passing commit, with the phone ringing once as a `LOOK` line. After block `github`, and
+  after block `publish` where 5.15 uses the same scratch project, the scratch entry and repository are removed.
+- **5.23** Each project's published copy exists before its coordinator starts again, and the agents' account reads it
+  and cannot write it (block `owner`); a land of a job branch that touches an owner file is refused with
+  `OWNER_FILES` (block `coordinator`, a `LOOK` line); a change published through the owner channel (5.24's
+  `land-owner`) reaches the next turn's notice or digest and the next session's context message (block `publish`,
+  the next session's text a `LOOK` line) (A-037; D-181; R-054, R-055, R-133, R-137).
 - **5.24** In a scratch project, Adrian runs the owner channel's `land-owner` action on a commit alone on a branch
-  `limen/owner/<name>` that changes only an owner file (after the owner channel's next run has fetched it): the next sweep with no job running merges it and the owner channel publishes it; a branch that also
-  changes another file and an owner file too large are refused at the action (D-182 (3); R-135).
+  `limen/owner/<name>` that changes only an owner file (after the owner channel's next run has fetched it): the next
+  sweep with no job running merges it and the owner channel publishes it; a branch that also changes another file and
+  an owner file too large are refused at the action (D-182 (3); R-135). Block `publish` checks the records and `main`
+  holding them; the outputs and the refusals are `LOOK` lines.
 
 ### After stage 6 (a0.6.0)
 
@@ -9885,7 +10146,7 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
     root remove the old ones (`setfacl -x`).
   - R-137 Decision 10 (F1): a workspace is told from a Git project by its entries, with no git run as another account.
 
-Gate 5.5 summary, draft (stage 5's tickets are all `done`; the close and the gate are by day, with Adrian):
+Gate 5.5 summary, draft (stage 5's tickets are all `done`; replaced at the close by "Gate 5.5 summary" below):
 - Verdict: the 35 tickets of stage 5 are `done` (`## Stages`: 35, 8 / 22 / 5), each with a green gate of the main
   session and a review `PASS`; the gate grew from 1613 tests at `a0.4.0` to 2487 at the `R-137:` commit (525.3 s on
   the laptop, against 388.4 s at `a0.4.0`: the margin to the 600 s tool limit is about 75 s, so the gate as a
@@ -9981,3 +10242,34 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-67", 
   of ten blocks in `adrian-rebuild/tools/`, read-only, inputs from the seat; the implementers' deviations 1–27 of
   `evidence/seat-checks-a0.5.0/outcome.md` (above all 1: `before` runs right after 0.2; 10: 5.0's R-119 line in
   `reboot`); the placement's destinations, R-139 and R-082's widening.
+
+Close of stage 5 (2026-12-03, `limen-rebuild-68`, by day, `## Stages` → Closing a stage, steps 1–3):
+- At `404bf91` (the tree clean, `HEAD` pushed, no night running) the gate exits 0 with 2487/2487 through the gate-time
+  tool: M-10 524.2 s (`evidence/gate-time-a0.5.0.md`; 388.4 s at a0.4.0 with 1613 tests; about 76 s below the 600 s
+  tool limit, so the gate by day stays a background task, D-176); the gate at `0d2fbe4`, whose code is the same,
+  2487/2487 (565.7 s under load); `check.mjs` 0 errors; Biome clean inside the gate.
+- M-01, D-160 (2) and (3), the inventory and the placement: the entry above, written into the plan as D-196 (the notes
+  of gate 5.5 under `## Tickets`, R-139, R-082 widened, `## System requirements` → `nft`, `## Deployment` → After
+  stage 5 in blocks, Every tag 0.2).
+- The commit `Stage 5: close`. Step 4, the tag `a0.5.0` on it, and step 5, gate 5.5, wait for Adrian at the terminal.
+
+Gate 5.5 summary (at the close; it replaces the draft above):
+- Verdict: stage 5 is complete at the commit `Stage 5: close`: its 35 tickets are `done`, each with a green gate of the
+  main session and a review `PASS`; the gate grew from 1613 tests at a0.4.0 to 2487. Coordinators start only through
+  root's start script; jobs run the bridge isolated and reach only listed hosts; the owner channel publishes `main` by
+  the coverage rule, with `hold`, `replay` and `land-owner`; prompts and settings come from the published copy; agents
+  create no timers; GitHub text reaches the coordinator only as a tool result; a failed check run on the published
+  `main` rings and wakes.
+- Decisions for Adrian (none is a question under D-186; each is his to overturn): the 146 points settled by the
+  sessions in 21 tickets' `## Decisions` (`evidence/gate-5.5-inventory.md` → section 1), among them the night of
+  2026-12-02/03's 14 lines above; D-184, D-185, D-188, D-189, D-191; and D-196 (1)–(4).
+- Findings closed (inventory section 6): A-003, A-004, A-006, A-007, A-008, A-009, A-011, A-016, A-018, A-025, A-026,
+  A-028, A-029, A-033, A-034, A-041, A-047, A-051, A-061, A-062, A-063, A-066, A-067, A-078, A-093, A-094, A-095,
+  A-096.
+- Unmeasured: 59 items in 32 tickets (inventory section 4), checked by the blocks of `## Deployment` → After stage 5
+  and by M-02 at 9.1.
+- Fixed context (M-01, `evidence/context-size-a0.4.1.md` → `evidence/context-size-a0.5.0.md`): the coordinator's
+  context message 39,239 B ≈9,810 → 37,988 B ≈9,497; each job role's 9 B smaller; the cue 192 B and 215 B unchanged.
+- Deployment: `## Deployment` → Every tag and After stage 5 (a0.5.0), the ten blocks of `seat-check.mjs` in the order
+  of the seat window, each one command whose one output Adrian pastes (D-160 (3)); `node /opt/limen/seat/deploy.ts
+  <sha>` with the full SHA of `a0.5.0`.
