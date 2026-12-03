@@ -10802,9 +10802,10 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   `.limen` added), `node /opt/limen/seat/deploy.ts 5e29e16d020bc0868b8c406c36a03439db8d6d3c`, blocks `deploy` and
   `before` (expected: `deploy exit 0`; `before`'s 5.1 may fail for the scratch project alone on its untracked
   `.claude/settings.json`, 5.4's test hook, an expected artefact); no engine install (neither ticket touches it);
-  (2) as the agents' account, `/reload` in the scratch coordinator's pane and in ledger's (0.3), and the synchronizer
-  coordinator started again in a tab of its own (`/usr/bin/node /opt/limen/seat/coordinator.ts start <synchronizer
-  root>`); (3) the scratch coordinator asked to spawn F001 again on its recorded route, then review and land.
+  (0) first `/quit` in the scratch coordinator's and ledger's panes, since block `deploy`'s 5.0 checks that no
+  coordinator runs; (2) as the agents' account, each of the three coordinators started again by the start tool in a tab
+  of its own (0.3 by a new start, not `/reload`); (3) the scratch coordinator's new session asked to spawn F001 again on
+  the route Adrian gave (`pi-claude`, `claude-opus-5-5`, `low`), then review and land.
 
 Handover of 2026-12-03 (D-047, D-167, at 42 % of context, after the tag `a0.5.2`, with the tree clean and pushed at
 this commit, no subagent and no night running; five-hour window 37 %, weekly 45 %): `limen-rebuild-71` starts
