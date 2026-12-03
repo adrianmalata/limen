@@ -3159,7 +3159,7 @@ Columns:
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
 | R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | done |
 | R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | done |
-| R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | ready |
+| R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | ready |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -11056,3 +11056,14 @@ this commit, no subagent and no night running; five-hour window 15 %, weekly 48 
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-74`.
+
+`limen-rebuild-73` (2026-12-03, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", "stopped claude 1898578 (claude
+--remote-control Limen rebuild 72 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `20d9a4d`, the tree clean.
+- R-150 `done` (delegated, by day): the implementer's `BLOCKED` (the change made `test-seat-check.mjs`'s 5.19 case
+  fail, 279 of 280, since its example of an unmatched form was `bin/claude.exe`) settled as `ticket.md` → Decision 1
+  (the case in the same commit with `bin/claude-native`, a passing `claude.exe` case, `docs/commands.md`, and
+  `treeProcess` moved into `test/plant.ts` by T-25 (2)), a new `snapshot --git` before the resumption; `compare --git`
+  within its limits; `fails-before.mjs` exit 0 (81 tests at `HEAD`, the two new ones fail); the gate 2586/2586
+  (549.2 s); review `PASS` in round 1 with two notes: `outcome.md`'s `## Fails before` fixed by the session (D-053
+  (2)), one to `outcome.md` → Open point 2 (D-092). Next: R-151, then the `Tools:` fix, then the PATCH close of a0.5.3.

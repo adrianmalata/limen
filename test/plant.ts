@@ -4,15 +4,16 @@
 // engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the engine's install
 // declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on PATH, the tests'
 // systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh that fails every
-// call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, a fetch sink that
-// records every request a Limen process makes, a seat with its start queue for the queue's tests (`queueSeat`), this
-// process's identity as a job's live owner (`own`), and the folder of an in-process test's copies (`testCopyRoot`).
+// call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, with the writer
+// of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen process makes, a
+// seat with its start queue for the queue's tests (`queueSeat`), this process's identity as a job's live owner
+// (`own`), and the folder of an in-process test's copies (`testCopyRoot`).
 // Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event,
 // is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, readFileSync, watch } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import {
 	chmod,
 	cp,
@@ -1014,6 +1015,30 @@ export async function foreignQueueEntry(home: string): Promise<string> {
 	const entry = { id: foreign, jobDir: dir, label: foreign, priority: 1, queuedAt: 1, pid: process.pid };
 	await writeFile(join(entries, `${foreign}.json`), JSON.stringify(entry));
 	return `${foreign}.json`;
+}
+
+/** The boot time of a process tree the tests write, in seconds since the epoch, from which a process's start counts. */
+export const BOOT_SECONDS = 1_764_662_400;
+/** The start of each process the tests write into a process tree, in clock ticks since boot: 123.45 s. */
+export const BORN = "12345";
+/** That start as an ISO time: the kernel counts 100 ticks a second, so 12345 ticks are 123,450 ms. */
+export const STARTED_AT = new Date(BOOT_SECONDS * 1000 + 123_450).toISOString();
+/** The cgroup of a login session of the test's account, a scope that is neither a job's nor a coordinator's. */
+export const SESSION = `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-3.scope`;
+
+/**
+ * A process of the test's account in the process tree `tree`, the folder of LIMEN_PROC_ROOT (a plant's, or an
+ * in-process test's), as the kernel shows it: its argv, its cgroup and its stat, which names it after its program and
+ * starts it `BORN` ticks after the boot the tree's stat names.
+ */
+export function treeProcess(tree: string, pid: number, argv: readonly string[], cgroup: string): void {
+	const folder = join(tree, String(pid));
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(tree, "stat"), `cpu  1 2 3 4 5\nbtime ${BOOT_SECONDS}\n`);
+	writeFileSync(join(folder, "cmdline"), `${argv.join("\0")}\0`);
+	writeFileSync(join(folder, "cgroup"), `0::${cgroup}\n`);
+	const fields = `S 1 ${pid} ${pid} 0 -1 4194560 120 0 0 0 3 1 0 0 20 0 1 0 ${BORN} 1234 56`;
+	writeFileSync(join(folder, "stat"), `${pid} (${basename(argv[0] ?? "")}) ${fields}\n`);
 }
 
 /** The state of the job's record, or "" while it has none. */

@@ -15,7 +15,9 @@
    roota, który raport pomija także z drop-inem roota, a przypadki kroku 5.19 dają jego usłudze drop-in konta agentów
    albo dowiązanie do pliku tego konta, dopisują go do raportu, zabierają z raportu timer konta i psują odczyt plików
    timera; od R-149 dwa testy kroku 5.14 sprawdzają, że kontrole czytają najnowszy job ze steerem obok starszego
-   i przyjmują korektę na końcu wyniku narzędzia; jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
+   i przyjmują korektę na końcu wyniku narzędzia; od R-150 przypadek kroku 5.19, którego formy dopasowanie silnika nie
+   bierze, uruchamia `bin/claude-native` z pakietu Claude Code, a osobny test przepuszcza `claude.exe` w scope'ie joba;
+   jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -101,6 +103,8 @@ const TRANSIENT_TIMER = `/run/user/${AGENTS.uid}/systemd/transient/hand.timer`;
 /** Block coordinator's 5.19 check of the report's timers (R-148). */
 const REPORT_TIMERS_CHECK =
 	"5.19 the report lists every user timer but Limen's two and the root's timers no one changed, and no other";
+/** Block coordinator's 5.19 check that the report's engine match takes every Claude Code process of a scope. */
+const ENGINE_MATCH_CHECK = "5.19 every Claude Code process of a scope has a form the engine match takes";
 
 /** The projects of the fake seat: name, root, main and remote; the scratch project only where a test adds it. */
 const PROJECTS = [
@@ -1712,10 +1716,7 @@ const CASES = [
 	],
 	[
 		"coordinator",
-		[
-			"5.9 a running job's claude is the Claude Code its agent folder names",
-			"5.19 every Claude Code process of a scope has a form the engine match takes",
-		],
+		["5.9 a running job's claude is the Claude Code its agent folder names", ENGINE_MATCH_CHECK],
 		(fx) => fx.remove("/proc/5102"),
 	],
 	[
@@ -2210,8 +2211,19 @@ const CASES = [
 	],
 ];
 
-/** An executable of Claude Code's package that is neither named `claude` nor a CLI file under Node (R-060 OP 3). */
+/**
+ * A program of Claude Code's package that the engine match does not take: named neither `claude` nor `claude.exe`, and
+ * no CLI file under Node (R-060 OP 3, R-150 Decision 1).
+ */
+const UNMATCHED_CLAUDE = join(ENGINE.claudeCode, "bin", "claude-native");
+/** Claude Code's native program as the engine's install names it since R-141, which the match takes (D-207 (2)). */
 const NATIVE_CLAUDE = join(ENGINE.claudeCode, "bin", "claude.exe");
+
+/** The running job's Claude Code runs as `program`, the executable the bridge settings of its agent folder name. */
+function claudeRunsAs(fx, program) {
+	setText(fx, join(ENGINE.agentFolder, "claude-bridge.json"), bridgeSettings(program, ["project"]));
+	setText(fx, "/proc/5102/cmdline", `${program}\0--output-format\0`);
+}
 const egressJournal = ["journalctl", "-u", EGRESS_SERVICE, "-b", "--no-pager", "-o", "cat"];
 const ownerJournal = ["journalctl", "-u", OWNER_SERVICE, "-b", "--no-pager", "-o", "cat"];
 const ACL_ENTRY = "5.1 alpha: its .limen/jobs and .limen/archive hold the owner channel's default ACL entry";
@@ -2331,15 +2343,8 @@ const PLACED = [
 		(fx) => alertsJournalSays(fx, "limen-alerts.service: Main process exited, code=exited, status=4/NOPERMISSION\n"),
 	],
 	["coordinator", [ALERTS_CHECK], (fx) => alertsJournalSays(fx, "")],
-	// 5.19 (R-060 Open points 3 and 8)
-	[
-		"coordinator",
-		["5.19 every Claude Code process of a scope has a form the engine match takes"],
-		(fx) => {
-			setText(fx, join(ENGINE.agentFolder, "claude-bridge.json"), bridgeSettings(NATIVE_CLAUDE, ["project"]));
-			setText(fx, "/proc/5102/cmdline", `${NATIVE_CLAUDE}\0--output-format\0`);
-		},
-	],
+	// 5.19 (R-060 Open points 3 and 8): a program of Claude Code's package that the match does not take (R-150)
+	["coordinator", [ENGINE_MATCH_CHECK], (fx) => claudeRunsAs(fx, UNMATCHED_CLAUDE)],
 	// 5.19 (R-148, D-206): the report's rule, applied to the listing, against the report's timers
 	["coordinator", [REPORT_TIMERS_CHECK], (fx) => serviceDropIn(fx, ACCOUNT_DROP_IN, AGENTS.uid)],
 	[
@@ -2546,6 +2551,17 @@ test("5.19: a root's timer whose service has a root's drop-in passes when the re
 	const result = check("coordinator", fx);
 	assert.deepEqual(
 		[failures(result), result.code, result.stdout.split("\n").includes(`PASS ${REPORT_TIMERS_CHECK}`)],
+		[[], 0, true],
+	);
+});
+
+// R-150, D-207 (2): since R-141 the engine's Claude Code runs as its package's `bin/claude.exe`, which the match takes.
+test("5.19: a claude.exe of Claude Code's package in a job's scope passes the engine match", () => {
+	const fx = passingSeat("coordinator");
+	claudeRunsAs(fx, NATIVE_CLAUDE);
+	const result = check("coordinator", fx);
+	assert.deepEqual(
+		[failures(result), result.code, result.stdout.split("\n").includes(`PASS ${ENGINE_MATCH_CHECK}`)],
 		[[], 0, true],
 	);
 });

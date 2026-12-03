@@ -37,6 +37,7 @@ import { processIdentity } from "../../src/runtime/reap.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	BORN,
 	editRecord,
 	failingSystemctl,
 	fakeCgroup,
@@ -50,9 +51,12 @@ import {
 	plant,
 	type RunOptions,
 	recordTab,
+	SESSION,
+	STARTED_AT,
 	scopeCalls,
 	scopeProcess,
 	spawnJob,
+	treeProcess,
 	waitJob,
 	writeRecord,
 } from "../plant.ts";
@@ -1347,14 +1351,6 @@ test("--status says both timers are active once they run, and before that names 
 
 /** The line of `--status` before any run wrote the report of foreign work. */
 const NO_REPORT = "No report of foreign work yet; the next run of the sweep writes it";
-/** The boot time of the plant's process tree, in seconds since the epoch, from which a process's start counts. */
-const BOOT_SECONDS = 1_764_662_400;
-/** The start of each process the tests write into the plant's process tree, in clock ticks since boot: 123.45 s. */
-const BORN = "12345";
-/** That start as an ISO time: the kernel counts 100 ticks a second, so 12345 ticks are 123,450 ms. */
-const STARTED_AT = new Date(BOOT_SECONDS * 1000 + 123_450).toISOString();
-/** The cgroup of a login session of the test's account, a scope that is neither a job's nor a coordinator's. */
-const SESSION = `/user.slice/user-${process.getuid?.() ?? 0}.slice/session-3.scope`;
 
 /** The plant's file of `name`, which the tests' crontab or atq prints, and the log of its calls beside it. */
 const scheduleFile = (p: Plant, name: "crontab" | "atq") => join(p.parent, name);
@@ -1378,20 +1374,8 @@ async function report(p: Plant): Promise<ForeignWork> {
 	return read;
 }
 
-/**
- * A process of the agents' account in the plant's process tree (LIMEN_PROC_ROOT), as the kernel shows it: its argv,
- * its cgroup and its stat, which starts it `BORN` ticks after the boot the tree's stat names.
- */
-function treeProcess(p: Plant, pid: number, argv: readonly string[], cgroup: string): void {
-	const tree = p.env.LIMEN_PROC_ROOT ?? "";
-	const folder = join(tree, String(pid));
-	mkdirSync(folder, { recursive: true });
-	writeFileSync(join(tree, "stat"), `cpu  1 2 3 4 5\nbtime ${BOOT_SECONDS}\n`);
-	writeFileSync(join(folder, "cmdline"), `${argv.join("\0")}\0`);
-	writeFileSync(join(folder, "cgroup"), `0::${cgroup}\n`);
-	const fields = `S 1 ${pid} ${pid} 0 -1 4194560 120 0 0 0 3 1 0 0 20 0 1 0 ${BORN} 1234 56`;
-	writeFileSync(join(folder, "stat"), `${pid} (${basename(argv[0] ?? "")}) ${fields}\n`);
-}
+/** The plant's process tree (LIMEN_PROC_ROOT), into which `treeProcess` writes the account's processes. */
+const plantTree = (p: Plant) => p.env.LIMEN_PROC_ROOT ?? "";
 
 /** Writes the registration of the coordinator of the project at `root`, whose process is `owner`. */
 function registered(root: string, owner: { readonly pid: number; readonly born?: string; readonly bootId?: string }) {
@@ -1427,7 +1411,7 @@ test("a run that finds foreign work says in one line how many timers, crontab en
 	const p = await fresh(t);
 	userTimers(p, ["limen-sweep.timer", "backup.timer", "cleanup.timer"]);
 	writeFileSync(scheduleFile(p, "crontab"), "*/5 * * * * /home/agents/run.sh\n@daily /home/agents/clean.sh\n");
-	treeProcess(p, 103, ["pi", "--mode", "json"], SESSION);
+	treeProcess(plantTree(p), 103, ["pi", "--mode", "json"], SESSION);
 	const run = sweep(p);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
@@ -1473,11 +1457,12 @@ test("the sweep reports each engine in no job's scope and in no live coordinator
 	const other = await secondProject(p);
 	registered(p.root, await ownIdentity());
 	registered(other, { pid: 2_147_483_646, born: "1" });
-	treeProcess(p, 101, [process.execPath, p.pi, "--mode", "json"], fakeCgroup(jobScope("2026-11-24-work-1a2b3c4d")));
-	treeProcess(p, 102, ["claude", "--print"], fakeCgroup(coordinatorScope(coordinatorId(p.root))));
-	treeProcess(p, 103, ["pi", "--mode", "json"], SESSION);
-	treeProcess(p, 104, ["claude"], fakeCgroup(coordinatorScope(coordinatorId(other))));
-	treeProcess(p, 105, ["bash", "-l"], SESSION);
+	const tree = plantTree(p);
+	treeProcess(tree, 101, [process.execPath, p.pi, "--mode", "json"], fakeCgroup(jobScope("2026-11-24-work-1a2b3c4d")));
+	treeProcess(tree, 102, ["claude", "--print"], fakeCgroup(coordinatorScope(coordinatorId(p.root))));
+	treeProcess(tree, 103, ["pi", "--mode", "json"], SESSION);
+	treeProcess(tree, 104, ["claude"], fakeCgroup(coordinatorScope(coordinatorId(other))));
+	treeProcess(tree, 105, ["bash", "-l"], SESSION);
 	const run = sweep(p);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual((await report(p)).engines, [
@@ -1517,7 +1502,7 @@ test("--status prints the foreign work of the last run's report after the timers
 	assert.equal(sweep(p, ["--install"], { env: manager.env }).status, 0);
 	userTimers(p, ["backup.timer"]);
 	writeFileSync(scheduleFile(p, "crontab"), `*/5 * * * * /home/agents/${"long/".repeat(30)}run.sh\n`);
-	treeProcess(p, 103, ["pi", "--mode", "json"], SESSION);
+	treeProcess(plantTree(p), 103, ["pi", "--mode", "json"], SESSION);
 	assert.equal(sweep(p, [], { env: manager.env }).status, 0);
 	const { at } = await report(p);
 	const lines = outputText(sweep(p, ["--status"], { env: manager.env }))

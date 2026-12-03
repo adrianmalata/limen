@@ -1,6 +1,6 @@
-// src/runtime/foreign-work.ts: which command line is an engine's, which user timer the report lists and the owners of a
-// unit file it reads, the report's file and format as its reader takes it, and the lines `limen seat sweep --status`
-// shows of it.
+// src/runtime/foreign-work.ts: which command line is an engine's and which engine process the report lists, which user
+// timer it lists and the owners of a unit file it reads, the report's file and format as its reader takes it, and the
+// lines `limen seat sweep --status` shows of it.
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,11 +15,15 @@ import {
 	fileOwners,
 	foreignWorkFile,
 	foreignWorkLines,
+	gatherForeignWork,
 	readForeignWork,
 	reportedTimers,
 	type TimerReadings,
 	writeForeignWork,
 } from "../../src/runtime/foreign-work.ts";
+import { jobScope } from "../../src/runtime/launcher.ts";
+import { withEnvironment } from "../environment.ts";
+import { BORN, fakeCgroup, fakeSystemd, SESSION, STARTED_AT, treeProcess, writeScheduleFakes } from "../plant.ts";
 
 /** A report with nothing in it, of the time `at`. */
 const EMPTY = {
@@ -68,6 +72,37 @@ test("a program whose name only starts with pi or claude, Node running another f
 		lines.map((argv) => engineOf(argv)),
 		lines.map(() => undefined),
 	);
+});
+
+/** The engine's Claude Code as the bridge runs it since R-141, the native program of its npm package (D-207 (2)). */
+const CLAUDE_EXE_RUN = [
+	"/opt/limen-engine/node_modules/@anthropic-ai/claude-code/bin/claude.exe",
+	"--output-format",
+	"stream-json",
+] as const;
+
+// D-207 (2), R-150: since R-141 the engine's Claude Code runs as its package's `bin/claude.exe`, which block
+// coordinator's check of step 5.19 found on the seat at a0.5.2.
+test("Claude Code's native program claude.exe, as the engine's install names it, is Claude Code", () => {
+	assert.equal(engineOf(CLAUDE_EXE_RUN), "claude");
+});
+
+// D-207 (2), R-060 Open point 3: such an engine started outside every scope is foreign work, and one in a job's scope
+// is Limen's, read through the tests' systemd, crontab and atq, so that no reading reaches the machine's own.
+test("the report lists a claude.exe in no job's or coordinator's scope and leaves out one in a job's scope", async (t) => {
+	const dir = await folder(t);
+	const systemd = await fakeSystemd(dir);
+	const schedule = join(dir, "schedule-bin");
+	await mkdir(schedule);
+	await writeScheduleFakes(schedule, dir);
+	const tree = join(dir, "proc");
+	treeProcess(tree, 201, CLAUDE_EXE_RUN, fakeCgroup(jobScope("2026-12-03-work-1a2b3c4d")));
+	treeProcess(tree, 202, CLAUDE_EXE_RUN, SESSION);
+	withEnvironment(t, { ...systemd, PATH: `${schedule}:${systemd.PATH}`, LIMEN_PROC_ROOT: tree });
+	const { report } = await gatherForeignWork([], new Date(EMPTY.at));
+	assert.deepEqual(report.engines, [
+		{ pid: 202, engine: "claude", born: BORN, startedAt: STARTED_AT, command: CLAUDE_EXE_RUN.join(" ") },
+	]);
 });
 
 /** The uid of the agents' account in the rule's readings below, which owns its home and its runtime folder. */

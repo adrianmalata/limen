@@ -963,3 +963,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, each job role's context message about 1 ≈token longer, measured at a0.5.3's close; the seat's 5.14 worker half after a0.5.3 shows the delivery)
 - Commit: R-149
 - Rollback: git revert $(git log --format=%H --grep='^R-149:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.2's deployment)
+
+## 2026-12-03 R-150 The foreign-work report's engine match takes Claude Code's `claude.exe`
+- What: `src/runtime/foreign-work.ts` (`ENGINE_PROGRAMS` takes `claude.exe`), `docs/commands.md` (Foreign work), `test/plant.ts` (the process-tree writer `treeProcess` and its constants, moved from `test/cli/sweep.test.ts`), `test/runtime/foreign-work.test.ts`, `test/cli/sweep.test.ts`, `adrian-rebuild/tools/test-seat-check.mjs` (5.19's case of a form the match does not take, a case that passes `claude.exe`)
+- Why: A-029, T-42, T-25, D-207
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-150.gate` → exit 0 (2586/2586); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-150.fails` → exit 0; `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the change touches; block `coordinator`'s 5.19 engine-match line on the seat after a0.5.3 shows the match)
+- Commit: R-150
+- Rollback: git revert $(git log --format=%H --grep='^R-150:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.2's deployment)

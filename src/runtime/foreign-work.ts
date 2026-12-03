@@ -107,10 +107,14 @@ type Finding =
 	| { readonly kind: "other" }
 	| ({ readonly kind: "unread" } & Unread);
 
-/** A program that is an engine by its own name: `pi`, the title Pi gives its process, or Claude Code's `claude`. */
+/**
+ * A program that is an engine by its own name: `pi`, the title Pi gives its process, or Claude Code's `claude`, or its
+ * native program `claude.exe`, the name its npm package gives it (D-207 (2)).
+ */
 const ENGINE_PROGRAMS: ReadonlyMap<string, Engine> = new Map([
 	["pi", "pi"],
 	["claude", "claude"],
+	["claude.exe", "claude"],
 ]);
 /** Node's program names, under which an engine runs as its CLI file before it gives itself a title. */
 const NODE_PROGRAMS: ReadonlySet<string> = new Set(["node", "nodejs"]);
@@ -121,9 +125,11 @@ const CLI_FILES: ReadonlyArray<readonly [RegExp, Engine]> = [
 ];
 
 /**
- * The engine the command line `argv` runs (R-060 Decision 6): a program named `pi` or `claude` by any path, or Node
- * with Pi's or Claude Code's CLI file among its words, wherever installed, so an engine the account started from its
- * own PATH counts as one Limen started; undefined for any other command line.
+ * The engine the command line `argv` runs (R-060 Decision 6): a program named `pi`, `claude` or `claude.exe` by any
+ * path (`claude.exe` is Claude Code's native program, which the bridge runs from the `bin/` folder of the engine's
+ * `@anthropic-ai/claude-code` since R-141, D-207 (2)), or Node with Pi's or Claude Code's CLI file among its words,
+ * wherever installed, so an engine the account started from its own PATH counts as one Limen started; undefined for
+ * any other command line.
  */
 export function engineOf(argv: readonly string[]): Engine | undefined {
 	const [program = "", ...words] = argv;
