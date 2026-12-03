@@ -10639,3 +10639,30 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   holds for a turn. Both name the uncommitted deletion of `.pi/extensions/limen.ts` (5.4's leftovers, as recorded).
   Next: 5.4's second start for synchronizer outside its pane (`COORDINATOR_LIVE`, exit 1, naming the PID) and D-179
   (5)'s note on what Herdr shows for a coordinator pane; then the scratch project (5.15).
+- 0.1's `LOOK`, run: the agents' `test -w` on root's snapshot folder exits 1. 5.4's second start, first try (as root,
+  `runuser -u <agents> -- /usr/bin/node /opt/limen/seat/coordinator.ts start <synchronizer root>`): `MISSING_FEATURE`
+  exit 4, "systemd-run --user --scope --quiet true failed: Failed to connect to user scope bus via local transport:
+  Operation not permitted". The session's command was wrong, not the tool: `runuser` keeps root's user-bus variables,
+  and the start checks the system requirements (`src/platform/linux.ts`, `probeUserScope`) before the registration,
+  so it never reached the live check. Settled under D-183: no ticket, since the start's place is the agents' pane
+  (5.4) and the message names the usual cause. Next try with the agents' runtime folder and no root bus address.
+- D-179 (5), Adrian: he does not know where Herdr shows an agent's state; the synchronizer pane shows Limen's own
+  status (`hook/wake.ts`: running count and the unretired finished jobs, here stage 4's seat trials), ledger's none
+  (no unretired finished job); both tabs carry the project's name (D-179 (6)). Settled under D-183: nothing he uses is
+  missed, so no ticket for a root copy of `herdr-agent-state.ts`; the wake hook still reports to Herdr itself.
+- 5.4's second start, second try (as root, the same command with the agents' runtime folder and no root bus
+  address): "COORDINATOR_LIVE: the coordinator of <synchronizer root> runs: pid 3061786, started at
+  2026-12-03T13:07:33.243Z in the Herdr pane w5F:p1; a project has one coordinator", `next` naming the session, exit
+  1, as expected (block `coordinator`'s `LOOK` line, read).
+- 5.15's scratch project, settled under D-183 (Adrian may overturn): a private repository `limen-scratch`, checkout
+  `<agents' home>/limen-scratch`. Its one first commit holds every file `limen init` would create (from
+  `/opt/limen/templates`, a short scratch `spec/vision.md`), so `init` only keeps them and no commit on the seat's
+  `main` precedes the owner entry; `.gitignore` with `/.limen/`, `CLAUDE.md` with a "Real data" section, `AGENTS.md`,
+  5.8's root `.mcp.json` and a check workflow on `ubuntu-latest` that fails while a file `FAIL` exists (5.22's second
+  half). Root makes and pushes that commit with the owner channel's token through a shell credential helper that
+  reads the token file, so the token reaches no argument, address or environment; GitHub's web pages (4.10's way)
+  would mean thirteen files by hand. Both fine-grained tokens get the repository by edit (the write token with
+  Contents and Workflows write); the agents' `gh` clones it; root's entry and the install again; its coordinator in a
+  Herdr tab; 5.4's project test hook in its checkout's `.claude/settings.json`, uncommitted. Jobs run only in the
+  scratch project, so synchronizer and ledger stay paused (D-113). The seed folder in root's home and the repository
+  go after blocks `github` and `publish` (D-109).
