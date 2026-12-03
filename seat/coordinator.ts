@@ -8,7 +8,8 @@
  * project's published copy, from which its hooks read every project file of its prompts, so a start with none refuses
  * before it registers anything (A-011 (a), D-181 (3)); Pi's CLI file and the bridge of root's install, checked as
  * spawn checks them (A-025); the coordinator agent folder, root's alone with what it holds and every folder above it
- * (A-094, R-128); the route of root's seat file (T-03, A-030); the
+ * but for root's link to the coordinator's store of logins (A-094, R-128, D-202); the route of root's seat file (T-03,
+ * A-030); the
  * registration, which refuses a second live coordinator of the project and replaces a gone one (A-033); in a Herdr
  * pane, the tab's name, the project folder's name (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope
  * (A-029) on this terminal, in the project root, with the coordinator's argv (src/runtime/coordinator-session.ts) and
@@ -27,6 +28,7 @@ import { at, matching, object, parseJson } from "../src/boundary.ts";
 import { coordinatorEnvironment } from "../src/config.ts";
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { ENGINE_SETUP, type EngineInstall, engineInstall } from "../src/platform/engine-install.ts";
+import { storeLinks } from "../src/platform/job-agent-folder.ts";
 import { platform } from "../src/platform/platform.ts";
 import { checkRequirements } from "../src/platform/requirements.ts";
 import { rootOwnedProblem, rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
@@ -122,7 +124,7 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 		() => checkEngine(install),
 		() => `as root: ${ENGINE_SETUP}, then run ${retry}`,
 	);
-	checkAgentFolder(install.coordinatorAgentFolder, retry);
+	checkAgentFolder(install, retry);
 	const route = readRoute(input.routeFile, retry);
 	const pane = input.environment.HERDR_ENV === "1" ? input.environment.HERDR_PANE_ID || undefined : undefined;
 	await asSeatFailure(
@@ -259,12 +261,15 @@ function checkEngine(install: EngineInstall): void {
 }
 
 /**
- * Refuses with COORDINATOR_AGENT_FOLDER (exit code 4) while the coordinator agent folder `folder` is missing, or it, an
- * entry below it or a folder above it is not root's alone, by the root-owned check (R-128): Pi and the bridge read
- * their settings there, so a part another account could write would let a job choose what the coordinator runs.
+ * Refuses with COORDINATOR_AGENT_FOLDER (exit code 4) while the coordinator agent folder of `install` is missing, or it,
+ * an entry below it or a folder above it is not root's alone, by the root-owned check (R-128): Pi and the bridge read
+ * their settings there, so a part another account could write would let a job choose what the coordinator runs. The
+ * one entry accepted as it is, `auth.json` as root's link to the coordinator's store of logins, comes from the agent
+ * folder module (`storeLinks`, D-202); any other link is checked at its target.
  */
-function checkAgentFolder(folder: string, retry: string): void {
-	const problem = rootOwnedTreeProblem(folder, rootOwnedTop());
+function checkAgentFolder(install: EngineInstall, retry: string): void {
+	const folder = install.coordinatorAgentFolder;
+	const problem = rootOwnedTreeProblem(folder, rootOwnedTop(), storeLinks(install));
 	if (problem === undefined) {
 		return;
 	}

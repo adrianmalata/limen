@@ -1,19 +1,19 @@
-// src/platform/engine-install.ts: the packages of root's install of the engine, the paths below it at the constant and
-// under the test knob, and the version an installed package's package.json names.
+// src/platform/engine-install.ts: the packages of root's install of the engine, the paths below it and of the agents'
+// stores of logins at the constants and under the test knob, and the version an installed package's package.json names.
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
-import { BRIDGE, engineInstall, installedVersion, PI } from "../../src/platform/engine-install.ts";
+import { BRIDGE, engineInstall, engineInstallAt, installedVersion, PI } from "../../src/platform/engine-install.ts";
 import { withEnvironment } from "../environment.ts";
 
 /**
  * The paths below the install root `root`, written out with the package names, so a renamed package shows as a moved
- * path here (T-25 (1)).
+ * path here (T-25 (1)), and the agents' stores of logins in the folder `stores`, each named after its agent folder.
  */
-function pathsBelow(root: string) {
+function pathsBelow(root: string, stores: string) {
 	return {
 		root,
 		pi: `${root}/node_modules/@earendil-works/pi-coding-agent`,
@@ -22,18 +22,29 @@ function pathsBelow(root: string) {
 		claudeCode: `${root}/node_modules/@anthropic-ai/claude-code`,
 		agentFolder: `${root}/pi-agent`,
 		coordinatorAgentFolder: `${root}/coordinator-agent`,
+		stores,
+		agentStore: `${stores}/pi-agent.json`,
+		coordinatorAgentStore: `${stores}/coordinator-agent.json`,
 	};
 }
 
 // T-03: a test knob is read only in test mode, so a spawner's environment that holds one changes nothing on the seat.
-test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job's and the coordinator's agent folders below it, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
+// D-202: Pi locks its store of logins beside it at every read, so the stores lie outside root's tree.
+test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job's and the coordinator's agent folders below it, and their stores of logins in /var/lib/limen-engine-auth, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
 	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_ENGINE_DIR: "/elsewhere" });
-	assert.deepEqual(engineInstall(), pathsBelow("/opt/limen-engine"));
+	assert.deepEqual(engineInstall(), pathsBelow("/opt/limen-engine", "/var/lib/limen-engine-auth"));
 });
 
-test("in test mode LIMEN_ENGINE_DIR names the folder in place of /opt/limen-engine, with the same paths below it", (t) => {
+test("in test mode LIMEN_ENGINE_DIR names the folder in place of /opt/limen-engine, with the same paths below it and the stores of logins in the folder beside it", (t) => {
 	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
-	assert.deepEqual(engineInstall(), pathsBelow("/fixture/engine"));
+	assert.deepEqual(engineInstall(), pathsBelow("/fixture/engine", "/fixture/engine-auth"));
+});
+
+test("an install laid out below another root, as the staging tree, keeps the stores of logins in the folder it is given", () => {
+	assert.deepEqual(
+		engineInstallAt("/opt/limen-engine.new", "/var/lib/limen-engine-auth"),
+		pathsBelow("/opt/limen-engine.new", "/var/lib/limen-engine-auth"),
+	);
 });
 
 // T-32 (3), D-178 (3): the seat tool checks each tarball against the hash npm's registry gave for the declared version.

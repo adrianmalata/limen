@@ -1,12 +1,14 @@
 // The one module of the engine's install (R-127, D-178 (3)): root installs Pi, the bridge and Claude Code by npm into
 // one root-owned folder, so their packages lie below its `node_modules`, and makes the job agent folder beside them
-// (R-048, D-166) and the coordinator's agent folder beside that (A-094, D-179 (2)). The packages are declared here
-// once, with the versions and the integrity of Pi and the bridge that Limen supports (T-32 (3)), and every path below
-// the folder is built from their names (T-25 (1)): the system requirements (src/platform/requirements.ts) check what
-// they declare, and the seat tool (seat/engine-setup.ts) installs it. A job and the coordinator run only this code,
-// found by these absolute paths, never a `pi` on PATH or a bridge in the agents' home, which the agents' account can
-// replace (A-025). The tests give their own install root through one test knob, read only in test mode (T-03). A path
-// a package of another version moves is a change of this module, checked with that version (R-127 Risk).
+// (R-048, D-166) and the coordinator's agent folder beside that (A-094, D-179 (2)); Pi's store of logins of each agent
+// folder lies outside that folder, in a folder of the agents' account, since Pi locks it at every read (D-202). The
+// packages are declared here once, with the versions and the integrity of Pi and the bridge that Limen supports
+// (T-32 (3)), and every path below the folder is built from their names (T-25 (1)): the system requirements
+// (src/platform/requirements.ts) check what they declare, and the seat tool (seat/engine-setup.ts) installs it. A job
+// and the coordinator run only this code, found by these absolute paths, never a `pi` on PATH or a bridge in the agents'
+// home, which the agents' account can replace (A-025). The tests give their own install root through one test knob,
+// read only in test mode, and its stores lie beside it (T-03). A path a package of another version moves is a change
+// of this module, checked with that version (R-127 Risk).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { at, type BadData, object, parseJson, string } from "../boundary.ts";
@@ -39,6 +41,17 @@ export const CLAUDE_CODE = { package: "@anthropic-ai/claude-code" } as const;
 
 /** The folder of root's install of the engine on the seat. */
 const INSTALL_ROOT = "/opt/limen-engine";
+/**
+ * The folder of the agents' stores of logins on the seat, the agents' account's, outside the engine's tree, which stays
+ * root's alone, and outside the agents' home, so its place does not hang on the home's layout: Pi locks its store at
+ * every read with a folder beside the file (src/platform/job-agent-folder.ts, `AUTH_STORE`), which only a folder the
+ * account writes allows (D-202).
+ */
+const STORES = "/var/lib/limen-engine-auth";
+/** What a test's install root takes after its name for the folder of its stores, which lies beside it. */
+const BESIDE_ROOT = "-auth";
+/** What an agent folder's name takes for the name of its store, so each agent folder locks a store of its own. */
+const STORE_SUFFIX = ".json";
 /** Pi's CLI file in its package: the `pi` binary that Pi 1.5.1's package declares (`bin` of its package.json). */
 const PI_CLI = "dist/bundle/cli.js";
 /** The job agent folder below the root: Pi's agent folder in every job (src/platform/job-agent-folder.ts). */
@@ -51,12 +64,16 @@ const COORDINATOR_AGENT_FOLDER = "coordinator-agent";
 /** The file of an installed package that names its version. */
 const MANIFEST = "package.json";
 
-/** The command of the seat step that installs the engine into these paths, which a refusal names. */
-export const ENGINE_SETUP = "node /opt/limen/seat/engine-setup.ts install";
+/**
+ * The command of the seat step that installs the engine into these paths, which a refusal names, with the account that
+ * runs the engine, whose stores of logins the install makes (D-202).
+ */
+export const ENGINE_SETUP = "node /opt/limen/seat/engine-setup.ts install --account <agents>";
 
 /**
  * The engine's install: its root folder, the package folders and Pi's CLI file below it, the job agent folder and the
- * coordinator agent folder.
+ * coordinator agent folder, and outside it the folder of the agents' stores of logins with the store of each agent
+ * folder, which that folder's `auth.json` links to (D-202).
  */
 export type EngineInstall = {
 	readonly root: string;
@@ -66,6 +83,9 @@ export type EngineInstall = {
 	readonly claudeCode: string;
 	readonly agentFolder: string;
 	readonly coordinatorAgentFolder: string;
+	readonly stores: string;
+	readonly agentStore: string;
+	readonly coordinatorAgentStore: string;
 };
 
 /** The folder npm installs the package `name` into, below the install root `root`. */
@@ -73,8 +93,12 @@ function packageFolder(root: string, name: string): string {
 	return join(root, "node_modules", name);
 }
 
-/** The install below the folder `root`, as root's install lays it out. */
-export function engineInstallAt(root: string): EngineInstall {
+/**
+ * The install below the folder `root`, as root's install lays it out, with the stores of logins in the folder `stores`:
+ * by default the folder beside the root, `<root>-auth`, where a test's install has them. The seat's install has them in
+ * `STORES` (`engineInstall`), and the seat tool lays its staging tree out with the folder it installs them in.
+ */
+export function engineInstallAt(root: string, stores = `${root}${BESIDE_ROOT}`): EngineInstall {
 	const pi = packageFolder(root, PI.package);
 	return {
 		root,
@@ -84,12 +108,19 @@ export function engineInstallAt(root: string): EngineInstall {
 		claudeCode: packageFolder(root, CLAUDE_CODE.package),
 		agentFolder: join(root, AGENT_FOLDER),
 		coordinatorAgentFolder: join(root, COORDINATOR_AGENT_FOLDER),
+		stores,
+		agentStore: join(stores, `${AGENT_FOLDER}${STORE_SUFFIX}`),
+		coordinatorAgentStore: join(stores, `${COORDINATOR_AGENT_FOLDER}${STORE_SUFFIX}`),
 	};
 }
 
-/** The install in use: `INSTALL_ROOT`, or in test mode the test knob LIMEN_ENGINE_DIR's folder. */
+/**
+ * The install in use: `INSTALL_ROOT` with its stores in `STORES`, or in test mode the test knob LIMEN_ENGINE_DIR's
+ * folder with its stores beside it.
+ */
 export function engineInstall(): EngineInstall {
-	return engineInstallAt(testKnob("LIMEN_ENGINE_DIR") ?? INSTALL_ROOT);
+	const root = testKnob("LIMEN_ENGINE_DIR");
+	return root === undefined ? engineInstallAt(INSTALL_ROOT, STORES) : engineInstallAt(root);
 }
 
 /** A package.json's version field, which is all a version read needs of it. */

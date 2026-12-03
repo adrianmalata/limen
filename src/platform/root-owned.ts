@@ -4,16 +4,18 @@
 // opens. A folder whose contents a reader loads is root's alone with what it holds when, besides, every entry below it
 // is owned by root and writable by neither group nor others, a link below it checked at its target as the folder
 // itself is, since root copies such a folder by hand and a copy that keeps owners leaves files that another account
-// can rewrite in place (A-025). A part that is missing, also one removed between a caller's read and the walk, is an
-// answer of its own, apart from a part another account can change, since on the seat it is a real state (a removed
-// extension, an install not made yet or one half swapped), which each caller refuses in its own words, never exit 5
-// (T-01). The selected extensions of a job (src/runtime/worker-extensions.ts), the job agent folder and the engine's
+// can rewrite in place (A-025). The one exception is a link the caller gives with its exact target, root's own link of
+// an agent folder to its store of logins, which the agents' account owns, since Pi locks the store at every read
+// (D-202); which links those are, the agent folder module alone says. A part that is missing, also one removed between
+// a caller's read and the walk, is an answer of its own, apart from a part another account can change, since on the
+// seat it is a real state (a removed extension, an install not made yet or one half swapped), which each caller refuses
+// in its own words, never exit 5 (T-01). The selected extensions of a job (src/runtime/worker-extensions.ts), the job agent folder and the engine's
 // install (src/platform/job-agent-folder.ts, src/runtime/engine.ts) walk up to `/`, and so do root's seat tools that
 // install the engine and deploy the release (seat/engine-setup.ts, seat/deploy.ts). No fixture can pass a walk up to
 // `/`, which is uid 0's, while tests run as an ordinary user, so the tests give the uid that stands for root's and the
 // folder where a walk to `/` stops through two test knobs, read only in test mode (T-03, R-128 Decision 4).
-import { lstatSync, readdirSync, realpathSync, type Stats, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { lstatSync, readdirSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { testKnob } from "../config.ts";
 import { missingPath } from "../system-error.ts";
 
@@ -124,19 +126,56 @@ export function rootOwnedProblem(path: string, top: string): RootOwnedProblem | 
 }
 
 /**
+ * Links a tree's walk accepts as they are, each path to the one target its link must name: the link of each agent
+ * folder to its store of logins, which the agents' account owns (`storeLinks`, src/platform/job-agent-folder.ts, D-202),
+ * the one place that says which they are, so no caller of the walk has an exception of its own.
+ */
+export type AcceptedLinks = ReadonlyMap<string, string>;
+
+/** No link accepted: every link below a folder is checked at its target. */
+const NO_LINKS: AcceptedLinks = new Map();
+
+/** The walk's state: the top, the uid of root's, the links it accepts by their real paths, the real folders walked. */
+type Walk = {
+	readonly top: string;
+	readonly root: number;
+	readonly accepted: AcceptedLinks;
+	readonly walked: Set<string>;
+};
+
+/**
  * Why the folder `folder` with what it holds is not root's alone: the answer of `rootOwnedProblem` for the folder,
  * else the first entry below it, in the order of a walk by name, that is missing by the time it is read, that root
  * does not own or that its group or others can write; a link below it is checked at its target as the folder itself
  * is, the target's folders above it and, for a folder, every entry below it, each real folder walked once, so a link
- * back up ends. Undefined when every part is root's alone (A-025).
+ * back up ends. A link of `accepted` is not followed when root owns it and it names exactly the target given with it:
+ * the file it names is another account's by design. Undefined when every part is root's alone (A-025).
  */
-export function rootOwnedTreeProblem(folder: string, top: string): RootOwnedProblem | undefined {
-	return treeProblem(folder, top, rootUid(), new Set());
+export function rootOwnedTreeProblem(
+	folder: string,
+	top: string,
+	accepted: AcceptedLinks = NO_LINKS,
+): RootOwnedProblem | undefined {
+	const walk = { top, root: rootUid(), accepted: byRealPath(accepted), walked: new Set<string>() };
+	return treeProblem(folder, walk);
 }
 
-/** `rootOwnedTreeProblem` for the path `path`, below which the real folders of `walked` are already walked. */
-function treeProblem(path: string, top: string, root: number, walked: Set<string>): RootOwnedProblem | undefined {
-	const above = rootOwnedProblem(path, top);
+/**
+ * `accepted` with each link's folder by its real path, as the walk names the entries it reads; a link whose folder is
+ * missing keeps its path, which no entry then has.
+ */
+function byRealPath(accepted: AcceptedLinks): AcceptedLinks {
+	return new Map(
+		[...accepted].map(([link, target]) => {
+			const folder = present(() => realpathSync(dirname(link))) ?? dirname(link);
+			return [join(folder, basename(link)), target];
+		}),
+	);
+}
+
+/** `rootOwnedTreeProblem` for the path `path`, below which the real folders of the walk's `walked` are walked. */
+function treeProblem(path: string, walk: Walk): RootOwnedProblem | undefined {
+	const above = rootOwnedProblem(path, walk.top);
 	if (above !== undefined) {
 		return above;
 	}
@@ -144,15 +183,21 @@ function treeProblem(path: string, top: string, root: number, walked: Set<string
 	if (real === undefined) {
 		return missing(path);
 	}
-	return present(() => statSync(real))?.isDirectory() === true ? entriesProblem(real, top, root, walked) : undefined;
+	return present(() => statSync(real))?.isDirectory() === true ? entriesProblem(real, walk) : undefined;
 }
 
-/** The first entry below the real folder `folder` that is not root's alone, unless `walked` holds the folder. */
-function entriesProblem(folder: string, top: string, root: number, walked: Set<string>): RootOwnedProblem | undefined {
-	if (walked.has(folder)) {
+/** Whether the entry `entry`, whose own stats are `stats`, is a link the walk accepts as it is. */
+function acceptedLink(entry: string, stats: Stats, walk: Walk): boolean {
+	const target = walk.accepted.get(entry);
+	return target !== undefined && stats.uid === walk.root && present(() => readlinkSync(entry)) === target;
+}
+
+/** The first entry below the real folder `folder` that is not root's alone, unless the walk has walked the folder. */
+function entriesProblem(folder: string, walk: Walk): RootOwnedProblem | undefined {
+	if (walk.walked.has(folder)) {
 		return undefined;
 	}
-	walked.add(folder);
+	walk.walked.add(folder);
 	const names = present(() => readdirSync(folder));
 	if (names === undefined) {
 		return missing(folder);
@@ -163,9 +208,12 @@ function entriesProblem(folder: string, top: string, root: number, walked: Set<s
 		if (stats === undefined) {
 			return missing(entry);
 		}
+		if (stats.isSymbolicLink() && acceptedLink(entry, stats, walk)) {
+			continue;
+		}
 		const problem = stats.isSymbolicLink()
-			? treeProblem(entry, top, root, walked)
-			: (writer(entry, stats, root) ?? (stats.isDirectory() ? entriesProblem(entry, top, root, walked) : undefined));
+			? treeProblem(entry, walk)
+			: (writer(entry, stats, walk.root) ?? (stats.isDirectory() ? entriesProblem(entry, walk) : undefined));
 		if (problem !== undefined) {
 			return problem;
 		}

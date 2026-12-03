@@ -3047,7 +3047,7 @@ Columns:
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
-| R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | active |
+| R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -10519,5 +10519,16 @@ tree clean.
   pi-claude" with the same `EACCES`, so no turn ran → D-202: R-143 (`active`, `delegated`, by day) and a0.5.1. Adrian
   ends both coordinators (`/quit`) and runs `limen init --drop-leftovers` in each project (the tracked stub's deletion
   stays uncommitted, which the owner channel does not publish; a project ticket commits it after the resumption).
+- 5.4's leftovers (as the agents' account): `limen init --drop-leftovers` dropped the `notify/subscribers` files and
+  `.pi/extensions/limen.ts` in both projects; `git status` shows ` D .pi/extensions/limen.ts` in each, uncommitted.
+- R-143 `done` (delegated, by day): the implementer's run within its limits; `fails-before.mjs` exit 0 (42 of 97 at
+  `HEAD`); the gate 2556/2556 (556.6 s); review `PASS` in round 1 with five notes: the stale docs (`docs/setup.md`,
+  `docs/jobs.md`) fixed by the session with no further round (D-053 (2)), two code notes to `outcome.md` → Open points
+  7 and 8 (D-092). Next: the PATCH close and the tag `a0.5.1` with Adrian, then its deployment: 0.1, 0.2 with
+  a0.5.1's full SHA, blocks `deploy` and `before`, 5.3's `engine-setup.ts install --account adrian` and D-199 (1)'s
+  hand link, block `engine`, and 5.4 again.
+- Adrian on executing the vendored engine's modules in tests (D-203, the commit after R-143's): "jestem dużym zwolennikiem powiedzenia
+  »lepiej zapobiegać niż leczyć«, ale zależy mi na tym, żeby testy nie zużywały dodatkowo tokenów jeśli to nie jest
+  konieczne".
 
 Handover: none yet; the handover after this session is `limen-rebuild-71`.

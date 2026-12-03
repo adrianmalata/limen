@@ -1,8 +1,17 @@
 // seat/engine-setup.ts on fixtures: root's install of Pi, the bridge and Claude Code into a staging tree beside the
 // install root, through a fake npm that the injected runner stands for, with the job's and the coordinator's agent
-// folders, then the swap that keeps the tree before it.
+// folders and the agents' stores of logins outside the tree, then the swap that keeps the tree before it.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	readlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -19,6 +28,11 @@ import { writeRecord } from "../plant.ts";
 /** The user and group ids the tests run with; the fixtures count them as root's, so the files they make are root's. */
 const UID = process.getuid?.() ?? 1000;
 const GID = process.getgid?.() ?? 1000;
+/**
+ * The uid of the fixtures' agents' account: the test's own, the one other owner an ordinary account may give a file,
+ * or nobody's when the tests run as root, so the account is never root's.
+ */
+const AGENTS_UID = UID === 0 ? 65_534 : UID;
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 const JOB = "2026-12-01-demo-1a2b3c4d";
 
@@ -26,6 +40,8 @@ type Fixture = {
 	readonly dir: string;
 	/** The install root the tool installs into, in place of /opt/limen-engine. */
 	readonly root: string;
+	/** The folder of the agents' stores of logins, in place of /var/lib/limen-engine-auth. */
+	readonly stores: string;
 	readonly passwd: string;
 	/** A project of the agents' registry, with no running job until a test gives it one. */
 	readonly project: string;
@@ -33,8 +49,9 @@ type Fixture = {
 
 /**
  * A folder of the test, root's alone as far as the root-owned check goes (LIMEN_ROOT_UID, LIMEN_ROOT_TOP), holding a
- * password file whose one home has a registry that names one project, or with `registry` false none, as on a seat
- * where no project is registered yet, and no install root yet.
+ * password file with root's account and the agents' account, whose home has a registry that names one project, or with
+ * `registry` false none, as on a seat where no project is registered yet, the folder that holds the stores of logins
+ * in place of /var/lib, and no install root yet.
  */
 async function fixture(t: TestContext, { registry = true } = {}): Promise<Fixture> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-engine-tool-")));
@@ -47,8 +64,13 @@ async function fixture(t: TestContext, { registry = true } = {}): Promise<Fixtur
 		await writeFile(join(home, ".limen", "projects"), `${project}\n`);
 	}
 	const passwd = join(dir, "passwd");
-	await writeFile(passwd, `agents:x:1000:1000::${home}:/bin/sh\n`);
-	return { dir, root: join(dir, "engine"), passwd, project };
+	// Root's home lies in the fixture, with no registry, since the running-job check reads every home's.
+	const accounts = [`root:x:0:0:root:${join(dir, "root")}:/bin/sh`, `agents:x:${AGENTS_UID}:${GID}::${home}:/bin/sh`];
+	await writeFile(passwd, `${accounts.join("\n")}\n`);
+	const lib = join(dir, "lib");
+	await mkdir(lib);
+	await chmod(lib, 0o755);
+	return { dir, root: join(dir, "engine"), stores: join(lib, "limen-engine-auth"), passwd, project };
 }
 
 /** What the fake npm did, and what it answers: the latest Claude Code, and the integrity it gives each package. */
@@ -182,8 +204,8 @@ function fakeNpm(npm: Npm): Runner {
 	};
 }
 
-/** The tool's input for the fixture `f`, run by root, with the fake npm `npm`. */
-function input(f: Fixture, npm: Npm, args: readonly string[] = ["install"]): EngineInput {
+/** The tool's input for the fixture `f`, run by root for the agents' account, with the fake npm `npm`. */
+function input(f: Fixture, npm: Npm, args: readonly string[] = ["install", "--account", "agents"]): EngineInput {
 	return {
 		args,
 		uid: UID,
@@ -194,6 +216,7 @@ function input(f: Fixture, npm: Npm, args: readonly string[] = ["install"]): Eng
 		run: fakeNpm(npm),
 		move: atomicRename,
 		root: f.root,
+		stores: f.stores,
 	};
 }
 
@@ -553,14 +576,15 @@ test("BAD_DATA: a Claude Code package whose package.json names no version ends t
 	);
 });
 
-// A-025: what a job runs is root's alone; the tool is the tree's only writer, so it sets and checks every entry.
+// A-025: what a job runs is root's alone; the tool is the tree's only writer, so it sets and checks every entry. A link
+// has no mode of its own, so only its owner counts.
 test("every entry of the installed tree is owned by root, writable by neither group nor others and readable by everyone, the folders and files npm left open or closed included", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
 	const open = treeOf(f.root).filter((line) => {
 		const path = line.endsWith("/") ? line.slice(0, -1) : (line.split(" ")[0] ?? "");
 		const info = lstatSync(path);
-		return info.uid !== UID || (info.mode & 0o022) !== 0;
+		return info.uid !== UID || (!info.isSymbolicLink() && (info.mode & 0o022) !== 0);
 	});
 	const install = engineInstallAt(f.root);
 	assert.deepEqual(
@@ -611,16 +635,133 @@ test("an install by another account than root is refused with exit 1 before npm 
 	assert.match(run.stderr, /runs only as root/);
 });
 
-test("any other words than install exit 2 with the usage", async (t) => {
+// D-202: the install makes the stores of logins for the account that runs the engine, which only root names.
+test("any other words than install --account <name> exit 2 with the usage", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
-	const runs = [await runEngine(input(f, npm, [])), await runEngine(input(f, npm, ["install", "--now"]))];
+	const words = [
+		[],
+		["install"],
+		["install", "--now"],
+		["install", "--account"],
+		["install", "--account", "agents", "--now"],
+		["install", "--account", "Agents!"],
+	];
+	const runs = await Promise.all(words.map((args) => runEngine(input(f, npm, args))));
+	const usage = "usage: node /opt/limen/seat/engine-setup.ts install --account <agents>";
 	assert.deepEqual(
-		runs.map((run) => [run.code, run.stderr.includes("usage: node /opt/limen/seat/engine-setup.ts install")]),
+		runs.map((run) => [run.code, run.stderr.includes(usage)]),
+		words.map(() => [2, true]),
+	);
+	assert.deepEqual([npm.calls, existsSync(f.root), existsSync(f.stores)], [[], false, false]);
+});
+
+test("an --account that names no account of the password file is refused with exit 1 before npm runs", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	const run = await runEngine(input(f, npm, ["install", "--account", "nobody-here"]));
+	assert.deepEqual([run.code, npm.calls, existsSync(f.root), existsSync(f.stores)], [1, [], false, false]);
+	assert.ok(run.stderr.includes("the account nobody-here does not exist"), run.stderr);
+});
+
+test("an --account that names root's account is refused with exit 1 before npm runs", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	const run = await runEngine(input(f, npm, ["install", "--account", "root"]));
+	assert.deepEqual([run.code, npm.calls, existsSync(f.root), existsSync(f.stores)], [1, [], false, false]);
+	assert.match(run.stderr, /refused: root has uid 0, root's/);
+});
+
+// D-202: Pi 1.5.1 locks its store of logins at every read with a folder beside the file a link names, so the store
+// lies where the agents' account writes, outside root's tree, which stays root's alone.
+test("D-202: in each agent folder auth.json is a link, root's, to that folder's store of logins outside the tree", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
+	const install = engineInstallAt(f.root, f.stores);
+	const link = (folder: string) => {
+		const path = join(folder, "auth.json");
+		return [lstatSync(path).isSymbolicLink(), lstatSync(path).uid, readlinkSync(path)];
+	};
+	assert.deepEqual(
+		[link(install.agentFolder), link(install.coordinatorAgentFolder)],
 		[
-			[2, true],
-			[2, true],
+			[true, UID, join(f.stores, "pi-agent.json")],
+			[true, UID, join(f.stores, "coordinator-agent.json")],
 		],
 	);
-	assert.deepEqual([npm.calls, existsSync(dirname(f.root)) && existsSync(f.root)], [[], false]);
+});
+
+test("D-202: the folder of the stores of logins is the agents' account's with mode 0700, and each store is the account's with mode 0600, holding {}", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
+	const shape = (path: string) => [lstatSync(path).uid, lstatSync(path).mode & 0o7777];
+	assert.deepEqual(
+		[
+			shape(f.stores),
+			readdirSync(f.stores).sort(),
+			shape(join(f.stores, "pi-agent.json")),
+			shape(join(f.stores, "coordinator-agent.json")),
+			readFileSync(join(f.stores, "pi-agent.json"), "utf8"),
+			readFileSync(join(f.stores, "coordinator-agent.json"), "utf8"),
+		],
+		[
+			[AGENTS_UID, 0o700],
+			["coordinator-agent.json", "pi-agent.json"],
+			[AGENTS_UID, 0o600],
+			[AGENTS_UID, 0o600],
+			"{}\n",
+			"{}\n",
+		],
+	);
+});
+
+// D-202: a store holds the logins Pi saved, which a next install must not lose.
+test("a store of logins that is there already is kept as it is by the next install", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm))).code, 0);
+	const store = join(f.stores, "coordinator-agent.json");
+	writeFileSync(store, '{"other":{"type":"api_key","key":"dummy-not-a-secret"}}');
+	chmodSync(store, 0o640);
+	npm.latest = "2.2.0";
+	const run = await runEngine(input(f, npm));
+	assert.deepEqual(
+		[run.code, readFileSync(store, "utf8"), lstatSync(store).mode & 0o7777],
+		[0, '{"other":{"type":"api_key","key":"dummy-not-a-secret"}}', 0o640],
+		run.stderr,
+	);
+});
+
+test("a file where the folder of the stores of logins belongs ends the install with exit 4 naming it, before the swap", async (t) => {
+	const f = await fixture(t);
+	await writeFile(f.stores, "not a folder\n");
+	const run = await runEngine(input(f, npmWith("2.1.0")));
+	assert.deepEqual(
+		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), readFileSync(f.stores, "utf8")],
+		[4, false, false, "not a folder\n"],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes(`${f.stores}, the folder of the stores of logins, is a file`), run.stderr);
+});
+
+test("an --account whose line in the password file holds no uid ends the install with exit 4 naming the file, before npm runs", async (t) => {
+	const f = await fixture(t);
+	await writeFile(f.passwd, `broken:x:none:0::${join(f.dir, "broken")}:/bin/sh\n`);
+	const npm = npmWith("2.1.0");
+	const run = await runEngine(input(f, npm, ["install", "--account", "broken"]));
+	assert.deepEqual([run.code, npm.calls, existsSync(f.root)], [4, [], false], run.stderr);
+	assert.ok(run.stderr.includes(`the line of broken in ${f.passwd} holds no uid`), run.stderr);
+});
+
+test("a folder above the stores of logins that others can write ends the install with exit 4 naming it, before the swap", async (t) => {
+	const f = await fixture(t);
+	const lib = dirname(f.stores);
+	await chmod(lib, 0o777);
+	const run = await runEngine(input(f, npmWith("2.1.0")));
+	assert.deepEqual(
+		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), existsSync(f.stores)],
+		[4, false, false, false],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes(`${lib} is writable by its group or by others (mode 777)`), run.stderr);
 });

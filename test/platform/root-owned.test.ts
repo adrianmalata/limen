@@ -1,6 +1,7 @@
 // src/platform/root-owned.ts: a path is root's alone when it and every folder above it up to the walk's top are owned
-// by root and writable by neither group nor others, and a folder with what it holds when every entry below it is too;
-// a missing part is an answer of its own; under the test knobs the test's uid stands for root's.
+// by root and writable by neither group nor others, and a folder with what it holds when every entry below it is too,
+// but for the links the walk is given with their targets; a missing part is an answer of its own; under the test knobs
+// the test's uid stands for root's.
 import assert from "node:assert/strict";
 import { statSync } from "node:fs";
 import { chmod, chown, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -246,4 +247,56 @@ test("a folder that is missing is the part named as missing by the walk of its t
 	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
 	const top = await testFolder(t);
 	assert.deepEqual(rootOwnedTreeProblem(join(top, "gone"), top), missing(join(top, "gone")));
+});
+
+/**
+ * An agent folder below `top` and, beside it, a folder of stores that others can write, with a store in it that others
+ * can write, as the agents' account's store of logins stands to the check: not root's alone.
+ */
+async function agentAndStore(top: string): Promise<{ readonly folder: string; readonly store: string }> {
+	const folder = await folderIn(top, "agent");
+	const store = await fileIn(await folderIn(top, "stores", 0o777), "agent.json", 0o666);
+	return { folder, store };
+}
+
+// D-202: Pi locks its store of logins beside the file a link names at every read, so that one link leads outside.
+test("D-202: a link below the folder at a path the check is given, naming exactly the target given with it, is accepted as it is, though its target is not root's alone", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const { folder, store } = await agentAndStore(top);
+	await symlink(store, join(folder, "auth.json"));
+	assert.equal(rootOwnedTreeProblem(folder, top, new Map([[join(folder, "auth.json"), store]])), undefined);
+});
+
+test("a link of another name than the given one, to the given target, is checked at its target", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const { folder, store } = await agentAndStore(top);
+	await symlink(store, join(folder, "logins.json"));
+	assert.deepEqual(
+		rootOwnedTreeProblem(folder, top, new Map([[join(folder, "auth.json"), store]])),
+		writable(store, "is writable by its group or by others (mode 666)"),
+	);
+});
+
+test("a link at the given path that names another target than the given one is checked at its target", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const { folder, store } = await agentAndStore(top);
+	const other = await fileIn(await folderIn(top, "other"), "other.json", 0o646);
+	await symlink(other, join(folder, "auth.json"));
+	assert.deepEqual(
+		rootOwnedTreeProblem(folder, top, new Map([[join(folder, "auth.json"), store]])),
+		writable(other, "is writable by its group or by others (mode 646)"),
+	);
+});
+
+test("a link given by a path through a link to its folder is accepted where the walk finds it, below the folder's real path", async (t) => {
+	withEnvironment(t, { LIMEN_ROOT_UID: String(uid) });
+	const top = await testFolder(t);
+	const { folder, store } = await agentAndStore(top);
+	await symlink(store, join(folder, "auth.json"));
+	const alias = join(top, "alias");
+	await symlink(folder, alias);
+	assert.equal(rootOwnedTreeProblem(alias, top, new Map([[join(alias, "auth.json"), store]])), undefined);
 });

@@ -8,7 +8,9 @@
    o jednej nazwie w folderze, do którego nie prowadzi żadne dowiązanie, i nie listuje folderu za dowiązaniem,
    środowisko procesu czyta tylko konta agentów albo zakresu joba, zapisuje znaki sterujące jako \xNN, uruchamia
    Claude Code i kontrakt bridge'a tylko jako konto agentów, a kontrola czekająca na porażkę polecenia przyjmuje tylko
-   jego własną odmowę i podaje kod wyjścia. Stan: działa na atrapach w test-seat-check.mjs; na seacie przy wdrożeniu
+   jego własną odmowę i podaje kod wyjścia. Stan: działa na atrapach w test-seat-check.mjs; od R-143 blok engine
+   przyjmuje w drzewie silnika tylko dowiązanie roota `auth.json` każdego folderu agenta do jego magazynu logowań
+   i sprawdza te dowiązania oraz folder magazynów (konta agentów, 0700, foldery nad nim roota); na seacie przy wdrożeniu
    a0.5.0 (3.12) uruchomione bloki deploy, before, owner i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find`
    konta agentów dziedziczył katalog roota `/root`) usuwa poprawka, po której runWith uruchamia polecenie innego konta
    w `/`, gdy kontrola nie podaje folderu. */
@@ -63,6 +65,7 @@ import {
 	BRIDGE_SETTINGS,
 	COORDINATOR_SETTING_SOURCES,
 	JOB_SETTING_SOURCES,
+	storeLinks,
 } from "../../src/platform/job-agent-folder.ts";
 import { parseBootId, parseCmdline, parseStat } from "../../src/platform/linux.ts";
 import {
@@ -101,6 +104,8 @@ import { callTimeout, timerRefusal } from "../../src/runtime/mistake-guard.ts";
 /** The release checkout, the folder above the CLI's `bin/`. */
 const RELEASE = dirname(dirname(RELEASE_CLI));
 const ENGINE = engineInstall();
+/** Root's link of each agent folder to its store of logins, the one link that leads outside the tree (D-202). */
+const STORE_LINKS = storeLinks(ENGINE);
 const TOOL = `node ${RELEASE}/adrian-rebuild/tools/seat-check.mjs`;
 /** Where root's installs put the seat services' units (seat/deploy.ts:96, `SYSTEM_UNITS`). */
 const SYSTEM_UNITS = "/etc/systemd/system";
@@ -914,7 +919,19 @@ function notRootAlone(seat, path) {
 	}
 }
 
-/** Why the tree at `folder` holds an entry that is not root's alone (src/platform/root-owned.ts:133). */
+/**
+ * Whether the link `path`, whose own stats are `found`, is root's link of an agent folder to its store of logins with
+ * exactly its target (src/platform/job-agent-folder.ts, `storeLinks`; src/platform/root-owned.ts, `acceptedLink`).
+ */
+function storeLink(seat, path, found) {
+	const store = STORE_LINKS.get(path);
+	return store !== undefined && found.uid === ROOT_UID && seat.system.readlink(path) === store;
+}
+
+/**
+ * Why the tree at `folder` holds an entry that is not root's alone (src/platform/root-owned.ts:133), but for root's link
+ * of each agent folder to its store of logins, which the agents' account owns (D-202).
+ */
 function treeNotRootAlone(seat, folder) {
 	const pending = [folder];
 	while (pending.length > 0) {
@@ -922,6 +939,9 @@ function treeNotRootAlone(seat, folder) {
 		for (const name of seat.system.readdir(current)) {
 			const path = join(current, name);
 			const found = info(seat, path);
+			if (found.kind === "link" && storeLink(seat, path, found)) {
+				continue;
+			}
 			if (found.kind === "link") {
 				const problem = notRootAlone(seat, path);
 				if (problem !== undefined) {
@@ -1558,6 +1578,7 @@ function engine(seat, report) {
 		`${ENGINE.root} and everything in it is root's alone`,
 		() => notRootAlone(seat, ENGINE.root) ?? treeNotRootAlone(seat, ENGINE.root),
 	);
+	storeChecks(seat, report);
 	for (const [what, folder, sources] of [
 		["job", ENGINE.agentFolder, JOB_SETTING_SOURCES],
 		["coordinator", ENGINE.coordinatorAgentFolder, COORDINATOR_SETTING_SOURCES],
@@ -1579,6 +1600,34 @@ function engine(seat, report) {
 		return info(seat, paths[0])?.kind === "file" ? undefined : `${paths[0]} is missing`;
 	});
 	routeChecks(seat, report);
+}
+
+/**
+ * D-202: Pi locks its store of logins at every read beside the file a link names, so each agent folder's `auth.json`
+ * is root's link to a store in the agents' account's folder outside the engine's tree, which no other account can
+ * replace.
+ */
+function storeChecks(seat, report) {
+	for (const [link, store] of STORE_LINKS) {
+		report.check("5.3", `${link} is root's link to ${store}`, () => {
+			const found = info(seat, link);
+			if (found === undefined) {
+				return `${link} is missing`;
+			}
+			if (found.kind !== "link" || found.uid !== ROOT_UID) {
+				return `it is ${shapeOf(found)}`;
+			}
+			const target = seat.system.readlink(link);
+			return target === store ? undefined : `it leads to ${target}`;
+		});
+	}
+	const what = `${ENGINE.stores} is the agents' account's with mode 0700, below folders root's alone`;
+	const above = dirname(ENGINE.stores);
+	report.check(
+		"5.3",
+		what,
+		() => shape(seat, ENGINE.stores, "directory", agents(seat).uid, 0o700) ?? notRootAlone(seat, above),
+	);
 }
 
 function routeChecks(seat, report) {

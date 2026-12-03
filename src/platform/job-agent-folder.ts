@@ -4,7 +4,9 @@
 // project's alone, so Claude Code reads no `~/.claude/settings*.json` of the agents' account, which any job can write
 // (A-095, D-179 (3)). Root's seat tool (`ENGINE_SETUP`, seat/engine-setup.ts) makes it in root's install of the engine
 // (D-178 (3)), and writes the settings file with `bridgeSettings`, the one shape both use; it writes the coordinator's
-// agent folder beside it in that shape too, with no source of settings (A-096, D-181 (4)). Its place comes from the one
+// agent folder beside it in that shape too, with no source of settings (A-096, D-181 (4)). In each folder Pi's store of
+// logins is root's link to the agents' account's store outside the tree, the one link that may lead outside root's
+// alone (`AUTH_STORE`, `storeLinks`, D-202). Its place comes from the one
 // module of that install (src/platform/engine-install.ts), never from a file or a variable the agents' account can set,
 // since either would let a job point the bridge at another program (R-048 Decision 1); the tests give their own install
 // root through a test knob, read only in test mode (T-03). The folder, its settings file and every folder above them
@@ -20,12 +22,19 @@ import { isAbsolute, join } from "node:path";
 import { arrayOf, at, object, optional, parseJson, string } from "../boundary.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { missingPath } from "../system-error.ts";
-import { ENGINE_SETUP, engineInstall } from "./engine-install.ts";
-import { type RootOwnedProblem, rootOwnedProblem, rootOwnedTop } from "./root-owned.ts";
+import { ENGINE_SETUP, type EngineInstall, engineInstall } from "./engine-install.ts";
+import { type AcceptedLinks, type RootOwnedProblem, rootOwnedProblem, rootOwnedTop } from "./root-owned.ts";
 
 /** The bridge's settings file in Pi's agent directory, which names Claude Code's executable (D-017, D-166). */
 export const BRIDGE_SETTINGS = "claude-bridge.json";
-/** Pi's store of logins in its agent directory, which Pi writes when it is missing (D-166). */
+/**
+ * Pi's store of logins in its agent directory. Pi 1.5.1 locks it at every read, also one that writes nothing, with a
+ * folder `<file>.lock` made beside the file a link names (`pi@1.5.1/dist/core/auth-storage.js`, `withLock`), so in each
+ * agent folder it is root's link to a store of the agents' account outside the engine's tree (`storeLinks`, D-202): a
+ * store in the root-owned folder would refuse every model call with EACCES, and only the store moves, since the bridge
+ * reads its settings file from the folder at every query (A-094). The bridge's provider does not use the store's
+ * logins (`bridge@5.0.3/src/native-provider.ts`).
+ */
 export const AUTH_STORE = "auth.json";
 /**
  * The sources of settings that Claude Code under the bridge loads in a job: the project's alone, so neither the
@@ -54,6 +63,20 @@ export function bridgeSettings(executable: string, sources: readonly string[]): 
 /** The job agent folder of the engine's install in use: `/opt/limen-engine/pi-agent` on the seat. */
 export function jobAgentFolder(): string {
 	return engineInstall().agentFolder;
+}
+
+/**
+ * The links of the agent folders of `install` that may lead outside root's alone, each to the one target it must name:
+ * in each agent folder only `auth.json`, to that folder's own store of logins (D-202). The one place that says which
+ * they are: root's install makes them (seat/engine-setup.ts), and its tree check and the coordinator's start
+ * (seat/coordinator.ts) accept exactly these through the root-owned check (src/platform/root-owned.ts), so none of them
+ * has an exception of its own. A job's check reads only the folder and its settings file, not each entry.
+ */
+export function storeLinks(install: EngineInstall): AcceptedLinks {
+	return new Map([
+		[join(install.agentFolder, AUTH_STORE), install.agentStore],
+		[join(install.coordinatorAgentFolder, AUTH_STORE), install.coordinatorAgentStore],
+	]);
 }
 
 /** What a bridged job reads of the bridge's settings file: Claude Code's executable and its setting sources. */

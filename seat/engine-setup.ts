@@ -5,18 +5,21 @@
  * installs from it with `npm ci`, then takes the latest Claude Code, so nothing else moves (D-178 (3)). The tool checks
  * the lockfile's integrity of Pi and the bridge against the hashes declared with their versions
  * (src/platform/engine-install.ts) and that Claude Code names its version, makes the job agent folder and the
- * coordinator agent folder, each with the bridge's settings and Pi's empty store of logins
- * (src/platform/job-agent-folder.ts, D-166, D-179 (3), D-181 (4)), sets the whole tree to root's, writable by no one
- * else, and checks it with the root-owned check (src/platform/root-owned.ts); then it swaps the tree in by rename and
- * keeps the one tree before it beside it. A failure before the swap removes the staging tree and leaves the installed
- * tree as it was. It refuses unless root runs it, and while a job runs (seat/running-jobs.ts), since a job loads Pi's
- * files as it runs (D-008 (1)).
+ * coordinator agent folder, each with the bridge's settings (src/platform/job-agent-folder.ts, D-166, D-179 (3),
+ * D-181 (4)) and Pi's store of logins as root's link to a store of the agents' account outside the tree, since Pi
+ * locks its store at every read (D-202), sets the whole tree to root's, writable by no one else, and checks it with
+ * the root-owned check (src/platform/root-owned.ts), which accepts exactly those links. It makes the folder of the
+ * stores the agents' account's, with each store `{}` when it is missing and kept when it is there; then it swaps the
+ * tree in by rename and keeps the one tree before it beside it. A failure before the swap removes the staging tree and
+ * leaves the installed tree as it was. It refuses unless root runs it, for an account that does not exist or is root's,
+ * and while a job runs (seat/running-jobs.ts), since a job loads Pi's files as it runs (D-008 (1)).
  *
- *   node /opt/limen/seat/engine-setup.ts install   root: deployment step 5.3, then for a newer Claude Code
+ *   node /opt/limen/seat/engine-setup.ts install --account <agents>   root: deployment step 5.3, then for a newer
+ *                                                                    Claude Code; <agents> runs the engine
  */
 import { chmodSync, existsSync, lchownSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { mkdir, readFile, rm } from "node:fs/promises";
-import { isAbsolute, join, relative } from "node:path";
+import { mkdir, readFile, rm, symlink } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { atomicRename, atomicWrite } from "../src/atomic-write.ts";
@@ -27,23 +30,26 @@ import {
 	BRIDGE,
 	CLAUDE_CODE,
 	ENGINE_SETUP,
+	type EngineInstall,
 	engineInstall,
 	engineInstallAt,
 	installedVersion,
 	PI,
 } from "../src/platform/engine-install.ts";
 import {
-	AUTH_STORE,
 	BRIDGE_SETTINGS,
 	bridgeSettings,
 	COORDINATOR_SETTING_SOURCES,
 	JOB_SETTING_SOURCES,
+	storeLinks,
 } from "../src/platform/job-agent-folder.ts";
-import { rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
-import { missingPath } from "../src/system-error.ts";
+import { rootOwnedProblem, rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
+import { hasCode, missingPath } from "../src/system-error.ts";
+import { accountEntry } from "./accounts.ts";
 import { failed, type Runner, runProgram, why } from "./program.ts";
 import { refuseWhileJobsRun } from "./running-jobs.ts";
-import { printable, reason, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { printable, reason, requiredText, SeatFailure, type SeatOutcome, shapeOf } from "./tool-outcome.ts";
+import { accountName } from "./units.ts";
 
 /** npm's lockfile, which the tree keeps from its first install (D-178 (3)). */
 const LOCKFILE = "package-lock.json";
@@ -66,12 +72,18 @@ const LOCK_MODE = 0o644;
 const READ = 0o444;
 /** The permission bits that let everyone list a folder and enter it. */
 const READ_AND_ENTER = 0o555;
+/** The permission bits of the folder of the agents' stores of logins: the account's alone, as Pi makes its agent folder. */
+const STORES_MODE = 0o700;
+/** The permission bits of a store of logins, as Pi 1.5.1 writes one (`pi@1.5.1/dist/core/auth-storage.js`). */
+const STORE_MODE = 0o600;
+/** Pi's empty store of logins: the object Pi writes when the file is missing. */
+const EMPTY_STORE = "{}\n";
 /** Why the install waits for every running job, the end of the running-job check's refusal. */
 const UNDER_A_JOB =
 	"an install now would change the files of Pi, the bridge or Claude Code under a job that loads them";
 
 export type EngineInput = {
-	/** The command-line arguments: `install`, alone. */
+	/** The command-line arguments: `install --account <name>`, the account that runs the engine. */
 	readonly args: readonly string[];
 	/** The user id this runs as, and the user and group ids that count as root's: 0 on the seat; a test gives its own. */
 	readonly uid: number;
@@ -86,10 +98,15 @@ export type EngineInput = {
 	readonly move: (from: string, to: string) => Promise<void>;
 	/** The install root: /opt/limen-engine on the seat (src/platform/engine-install.ts). */
 	readonly root: string;
+	/** The folder of the agents' stores of logins: /var/lib/limen-engine-auth on the seat (the same module). */
+	readonly stores: string;
 };
 
 /** The install root, the staging tree beside it that a run builds, and the place of the tree before it. */
 type Trees = { readonly root: string; readonly staging: string; readonly previous: string };
+
+/** The account that runs the engine, named by `--account`, whose stores of logins the install makes. */
+type Account = { readonly name: string; readonly uid: number };
 
 /** The tool's exit code and its text, with every control character escaped; only the entry point sets the code. */
 export async function runEngine(input: EngineInput): Promise<SeatOutcome> {
@@ -108,11 +125,7 @@ export async function runEngine(input: EngineInput): Promise<SeatOutcome> {
 }
 
 async function perform(input: EngineInput, said: string[]): Promise<void> {
-	const [command, ...rest] = input.args;
-	if (command !== "install" || rest.length > 0) {
-		const given = input.args.length === 0 ? "nothing" : input.args.join(" ");
-		throw new SeatFailure(2, `usage: ${ENGINE_SETUP} (given: ${given})`, `as root: ${ENGINE_SETUP}`);
-	}
+	const name = accountArgument(input.args);
 	if (input.uid !== input.rootUid) {
 		throw new SeatFailure(
 			1,
@@ -120,10 +133,11 @@ async function perform(input: EngineInput, said: string[]): Promise<void> {
 			`as root: ${ENGINE_SETUP}`,
 		);
 	}
+	const account = await agentsAccount(input, name);
 	// One run at a time holds the install, by the one lock module (A-018), beside the install root: a second run would
 	// remove the staging tree the first one builds.
 	const guarded = { file: input.root };
-	const done = await withLock(guarded, () => install(input, said), { mode: "skip", fileMode: LOCK_MODE });
+	const done = await withLock(guarded, () => install(input, account, said), { mode: "skip", fileMode: LOCK_MODE });
 	if (done === undefined) {
 		const holder = await readHolder(guarded);
 		const run = holder.kind === "free" || holder.pid === undefined ? "another run" : `another run (pid ${holder.pid})`;
@@ -136,12 +150,57 @@ async function perform(input: EngineInput, said: string[]): Promise<void> {
 }
 
 /**
- * The install, while this run holds the install's lock: the running-job check when a tree is installed, npm's build
- * of the staging tree, the check again just before the swap, and the swap. Without an installed tree no job runs,
- * since a spawn refuses without root's install (R-127), and `limen init`, which registers a project, refuses without
- * root's Pi, so a first install checks no job. Returns once the new tree is in place.
+ * The account `install --account <name>` names, the one form of the tool's words, as the owner channel's and the
+ * egress installs take the account they serve; any other words, or a name that is no system account's name, are a
+ * usage error (exit 2), since only root knows which account runs the engine (D-202).
  */
-async function install(input: EngineInput, said: string[]): Promise<"installed"> {
+function accountArgument(args: readonly string[]): string {
+	const [command, flag, name, ...rest] = args;
+	const given = args.length === 0 ? "nothing" : args.join(" ");
+	if (command !== "install" || flag !== "--account" || name === undefined || rest.length > 0) {
+		throw new SeatFailure(2, `usage: ${ENGINE_SETUP} (given: ${given})`, `as root: ${ENGINE_SETUP}`);
+	}
+	if (!accountName(name)) {
+		throw new SeatFailure(
+			2,
+			`usage: ${ENGINE_SETUP}: ${JSON.stringify(name)} is not a system account name (lower-case letters, digits, - and _)`,
+			`as root: ${ENGINE_SETUP}`,
+		);
+	}
+	return name;
+}
+
+/**
+ * The account `name` of the password file, by the seat's one lookup (seat/accounts.ts): one that does not exist, or
+ * root's, is refused (exit 1), since its stores of logins are the account's to write and a job's to lock, never root's.
+ */
+async function agentsAccount(input: EngineInput, name: string): Promise<Account> {
+	const again = `node /opt/limen/seat/engine-setup.ts install --account ${name}`;
+	const passwd = await requiredText(input.passwd, again);
+	const next = `as root, name the account that runs the engine, the owner of the project checkouts: ${ENGINE_SETUP}`;
+	const field = accountEntry(passwd, name, input.passwd, next).uid;
+	const uid = Number(field);
+	if (!/^\d+$/.test(field) || !Number.isSafeInteger(uid)) {
+		throw new SeatFailure(4, `the line of ${name} in ${input.passwd} holds no uid`, `check ${input.passwd}`);
+	}
+	if (uid === 0) {
+		throw new SeatFailure(
+			1,
+			`refused: ${name} has uid 0, root's; the stores of logins are written by the account that runs the engine`,
+			next,
+		);
+	}
+	return { name, uid };
+}
+
+/**
+ * The install, while this run holds the install's lock: the running-job check when a tree is installed, npm's build
+ * of the staging tree, the check again just before the swap, the stores of logins of `account`, and the swap. Without
+ * an installed tree no job runs, since a spawn refuses without root's install (R-127), and `limen init`, which
+ * registers a project, refuses without root's Pi, so a first install checks no job. Returns once the new tree is in
+ * place.
+ */
+async function install(input: EngineInput, account: Account, said: string[]): Promise<"installed"> {
 	const trees = { root: input.root, staging: `${input.root}.new`, previous: `${input.root}.previous` };
 	const installed = existsSync(trees.root);
 	const check = () =>
@@ -175,6 +234,8 @@ async function install(input: EngineInput, said: string[]): Promise<"installed">
 		if (installed) {
 			await check();
 		}
+		// The stores outlive every tree, so they are made last, and a refusal before leaves none behind.
+		await makeStores(input, account, said);
 	} catch (error) {
 		await rm(trees.staging, { recursive: true, force: true });
 		throw error;
@@ -191,7 +252,7 @@ async function install(input: EngineInput, said: string[]): Promise<"installed">
 
 /**
  * Builds the staging tree: its package.json, npm's install with the lockfile of the installed tree when it has one,
- * the integrity check, the job agent folder, and the owner and modes of every entry, checked.
+ * the integrity check, the agent folders, and the owner and modes of every entry, checked.
  */
 async function build(input: EngineInput, trees: Trees, said: string[]): Promise<void> {
 	const { root, staging } = trees;
@@ -213,9 +274,10 @@ async function build(input: EngineInput, trees: Trees, said: string[]): Promise<
 	checkIntegrity(staging, root);
 	const executable = claudeCodeExecutable(staging, root);
 	checkClaudeCodeVersion(staging, root);
-	await makeAgentFolders(staging, executable);
+	const laidOut = engineInstallAt(staging, input.stores);
+	await makeAgentFolders(laidOut, executable);
 	makeRootsAlone(staging, input.rootUid, input.rootGid);
-	const problem = rootOwnedTreeProblem(staging, rootOwnedTop());
+	const problem = rootOwnedTreeProblem(staging, rootOwnedTop(), storeLinks(laidOut));
 	if (problem !== undefined) {
 		throw new SeatFailure(
 			4,
@@ -390,20 +452,72 @@ function readText(file: string, root: string): string {
 }
 
 /**
- * The two agent folders of the staging tree, each with the bridge's settings file naming Claude Code's `executable`
- * and Pi's store of logins as the empty object Pi itself writes when the file is missing, so Pi writes nothing there
- * (D-166): the job agent folder, with the project as the one source of Claude Code's settings (D-179 (3)), and the
- * coordinator agent folder, with none (A-094, A-096, D-181 (4)).
+ * The two agent folders of the staging tree laid out as `install`, each with the bridge's settings file naming Claude
+ * Code's `executable`: the job agent folder, with the project as the one source of Claude Code's settings
+ * (D-179 (3)), and the coordinator agent folder, with none (A-094, A-096, D-181 (4)). In each, Pi's store of logins is a
+ * link to that folder's store outside the tree (`storeLinks`), which Pi can lock (D-202).
  */
-async function makeAgentFolders(staging: string, executable: string): Promise<void> {
-	const install = engineInstallAt(staging);
+async function makeAgentFolders(install: EngineInstall, executable: string): Promise<void> {
 	for (const [folder, sources] of [
 		[install.agentFolder, JOB_SETTING_SOURCES],
 		[install.coordinatorAgentFolder, COORDINATOR_SETTING_SOURCES],
 	] as const) {
 		await mkdir(folder, { mode: ROOTS_ALONE });
 		await atomicWrite(join(folder, BRIDGE_SETTINGS), bridgeSettings(executable, sources));
-		await atomicWrite(join(folder, AUTH_STORE), "{}\n");
+	}
+	for (const [link, store] of storeLinks(install)) {
+		await symlink(store, link);
+	}
+}
+
+/**
+ * The agents' stores of logins (D-202): the folder `input.stores`, made the account's with mode 0700, as Pi makes its
+ * own agent folder, below folders that are root's alone, so only root can put something else at its path, which root
+ * then changes by that path; and in it the store of each agent folder, made when it is missing as `{}`, the account's
+ * with mode 0600, as Pi writes it, and kept as it is when it is there, since it holds the logins Pi saved. A store is
+ * written as a temp linked to its name, which follows no link the account may have put in the folder and fails on a
+ * name that is there (src/atomic-write.ts, `exclusive`), so root never writes through a name the account controls. The
+ * group stays root's: with these modes no group reads either.
+ */
+async function makeStores(input: EngineInput, account: Account, said: string[]): Promise<void> {
+	const install = engineInstallAt(input.root, input.stores);
+	const above = rootOwnedProblem(dirname(install.stores), rootOwnedTop());
+	if (above !== undefined) {
+		throw new SeatFailure(
+			4,
+			`the folder above the stores of logins ${install.stores} is not root's alone: ${above.text}; ${input.root} stays as it was`,
+			`make the folders above ${install.stores} root's and writable by no one else, then run ${ENGINE_SETUP}`,
+		);
+	}
+	const found = lstatSync(install.stores, { throwIfNoEntry: false });
+	if (found === undefined) {
+		await mkdir(install.stores, { mode: STORES_MODE });
+	} else if (!found.isDirectory()) {
+		throw new SeatFailure(
+			4,
+			`${install.stores}, the folder of the stores of logins, is ${shapeOf(found, input.rootUid)}; ${input.root} stays as it was`,
+			`as root, move ${install.stores} aside, then run ${ENGINE_SETUP}`,
+		);
+	}
+	lchownSync(install.stores, account.uid, input.rootGid);
+	chmodSync(install.stores, STORES_MODE);
+	said.push(`the stores of logins: ${install.stores}, ${account.name}'s with mode 0700`);
+	const owner = { uid: account.uid, gid: input.rootGid };
+	for (const store of [install.agentStore, install.coordinatorAgentStore]) {
+		said.push((await madeStore(store, owner)) ? `made ${store}, {} with mode 0600` : `kept ${store} as it was`);
+	}
+}
+
+/** Whether the store `store` was made, as `{}` given to `owner` with mode 0600; false when a file has its name. */
+async function madeStore(store: string, owner: { readonly uid: number; readonly gid: number }): Promise<boolean> {
+	try {
+		await atomicWrite(store, EMPTY_STORE, { mode: STORE_MODE, exclusive: true, owner });
+		return true;
+	} catch (error) {
+		if (hasCode(error, "EEXIST")) {
+			return false;
+		}
+		throw error;
 	}
 }
 
@@ -411,7 +525,8 @@ async function makeAgentFolders(staging: string, executable: string): Promise<vo
  * Gives `path` and every entry below it the owner `uid` and group `gid` and, but for a link, which has no mode of its
  * own, the mode bits of `ROOTS_ALONE` it has, plus read for everyone and, for a folder, the right to enter it: no write
  * by group or others, whatever npm unpacked, and every file readable by the agents' account, which runs the engine,
- * whatever root's umask.
+ * whatever root's umask. A link stays as it is but for its owner, so the link of an agent folder to its store of
+ * logins is root's and leads where it led (D-202).
  */
 function makeRootsAlone(path: string, uid: number, gid: number): void {
 	const stats = lstatSync(path);
@@ -497,6 +612,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		run: runProgram,
 		move: atomicRename,
 		root: engineInstall().root,
+		stores: engineInstall().stores,
 	});
 	process.stdout.write(outcome.stdout);
 	process.stderr.write(outcome.stderr);

@@ -9,7 +9,10 @@
    uruchomień, cytowane linie źródeł, kod wyjścia `test -r`). Atrapa odpowiada według konta, folderu i argumentów;
    fikstura innego konta bez folderu odpowiada w `/`, gdzie runWith uruchamia takie polecenie, a osobny test sprawdza
    na bloku owner, z `find` kroku 5.23, że każde polecenie innego konta, którego kontrola nie podaje folderu, biegnie
-   w `/`. Jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
+   w `/`. Od R-143 atrapa ma w obu folderach agentów dowiązanie roota `auth.json` do magazynu logowań konta agentów
+   poza drzewem silnika, a przypadki bloku engine psują to dowiązanie (inna nazwa, inny cel, inny właściciel, zwykły
+   plik) i folder magazynów (tryb, właściciel, folder nad nim); jeden test sprawdza jeden mechanizm (T-29); stan:
+   działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -567,6 +570,15 @@ function engineTree(fx) {
 	fx.on(AGENTS.name, CLAUDE_VERSION, { stdout: "2.1.9 (Claude Code)\n" });
 	fx.file(join(ENGINE.agentFolder, "claude-bridge.json"), bridgeSettings(CLAUDE_EXECUTABLE, ["project"]));
 	fx.file(join(ENGINE.coordinatorAgentFolder, "claude-bridge.json"), bridgeSettings(CLAUDE_EXECUTABLE, []));
+	// D-202: each agent folder's store of logins is root's link to the agents' account's store outside the tree.
+	fx.dir(ENGINE.stores, { uid: AGENTS.uid, mode: 0o700 });
+	for (const [folder, store] of [
+		[ENGINE.agentFolder, ENGINE.agentStore],
+		[ENGINE.coordinatorAgentFolder, ENGINE.coordinatorAgentStore],
+	]) {
+		fx.file(store, "{}", { uid: AGENTS.uid, mode: 0o600 });
+		fx.link(join(folder, "auth.json"), store);
+	}
 	fx.link(join(ENGINE.root, "node_modules", ".bin", "pi"), "../@earendil-works/pi-coding-agent/dist/bundle/cli.js");
 	fx.file(
 		COORDINATOR_ROUTE_FILE,
@@ -1114,6 +1126,13 @@ const OLD = [
 const COPY_FOLDER_CHECK = "5.23 the agents' account reads /var/lib/limen/published and cannot write it";
 const STATE_FILE_CHECK = "5.23 alpha: the agents' account reads its state file and cannot write it";
 const CLAUDE_VERSION_CHECK = "5.3 the Claude Code the install recorded prints its version as the agents' account";
+/** Block engine's check of the tree, of each agent folder's link to its store of logins, and of the stores (D-202). */
+const TREE_CHECK = `5.3 ${ENGINE.root} and everything in it is root's alone`;
+const JOB_LINK = join(ENGINE.agentFolder, "auth.json");
+const COORDINATOR_LINK = join(ENGINE.coordinatorAgentFolder, "auth.json");
+const JOB_LINK_CHECK = `5.3 ${JOB_LINK} is root's link to ${ENGINE.agentStore}`;
+const COORDINATOR_LINK_CHECK = `5.3 ${COORDINATOR_LINK} is root's link to ${ENGINE.coordinatorAgentStore}`;
+const STORES_CHECK = `5.3 ${ENGINE.stores} is the agents' account's with mode 0700, below folders root's alone`;
 const LAST_READ_CHECK =
 	"5.22 the checks step's state last-read settled each such project's published main with no failed read";
 const SCRATCH_CHECKS = [
@@ -1404,6 +1423,43 @@ const CASES = [
 		(fx) => {
 			fx.link(join(ENGINE.root, "node_modules", ".bin", "pi"), "/home/agents/pi");
 			fx.file("/home/agents/pi", "", { uid: AGENTS.uid });
+		},
+	],
+	// D-202: the tree accepts exactly root's link of each agent folder to its own store of logins.
+	["engine", [TREE_CHECK], (fx) => fx.link(join(ENGINE.agentFolder, "logins.json"), ENGINE.agentStore)],
+	["engine", [TREE_CHECK, JOB_LINK_CHECK], (fx) => fx.link(JOB_LINK, ENGINE.coordinatorAgentStore)],
+	[
+		"engine",
+		[TREE_CHECK, COORDINATOR_LINK_CHECK],
+		(fx) => fx.link(COORDINATOR_LINK, ENGINE.coordinatorAgentStore, { uid: AGENTS.uid }),
+	],
+	[
+		"engine",
+		[JOB_LINK_CHECK],
+		(fx) => {
+			fx.remove(JOB_LINK);
+			fx.file(JOB_LINK, "{}");
+		},
+	],
+	[
+		"engine",
+		[STORES_CHECK],
+		(fx) => {
+			node(fx, ENGINE.stores).mode = 0o755;
+		},
+	],
+	[
+		"engine",
+		[STORES_CHECK],
+		(fx) => {
+			node(fx, ENGINE.stores).uid = 0;
+		},
+	],
+	[
+		"engine",
+		[STORES_CHECK],
+		(fx) => {
+			node(fx, dirname(ENGINE.stores)).mode = 0o777;
 		},
 	],
 	[

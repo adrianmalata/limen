@@ -931,3 +931,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the move touches; what the seat's tickets hold that the narrow parser refuses shows in R-140's dry run at `## Deployment` 6.2)
 - Commit: R-061
 - Rollback: git revert $(git log --format=%H --grep='^R-061:' adrian-rebuild --) (no file on disk changed)
+
+## 2026-12-03 R-143 Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it
+- What: `seat/engine-setup.ts` (`install --account <agents>`, the stores' folder and the links), `seat/coordinator.ts`, `src/platform/engine-install.ts`, `src/platform/root-owned.ts` (accepted links), `src/platform/job-agent-folder.ts` (`storeLinks`), `adrian-rebuild/tools/seat-check.mjs` (block `engine`); `docs/seat/agent-setup.md`, `docs/seat/README.md`, `docs/setup.md`, `docs/jobs.md`; the tests of engine-setup, the coordinator start, root-owned, engine-install, the job agent folder and the seat check
+- Why: A-094, D-166, D-202
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-143.gate` → exit 0 (2556/2556); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-143.fails` → exit 0; `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-02, one raw request per role, which needs a coordinator turn and a job turn that Pi can run once it locks its store through the link; `## Deployment` 5.3, block `engine` and 5.4 at a0.5.1 show it first)
+- Commit: R-143
+- Rollback: git revert $(git log --format=%H --grep='^R-143:' adrian-rebuild --) (on the seat: `/opt/limen-engine.previous` renamed back and a0.5.0's deployment; `/var/lib/limen-engine-auth` may stay)

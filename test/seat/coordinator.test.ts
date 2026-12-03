@@ -519,6 +519,75 @@ test("COORDINATOR_AGENT_FOLDER: a bridge settings file of the coordinator agent 
 	);
 });
 
+/**
+ * The store of logins `which` of the fixture `f`, in the folder of stores beside the engine as root's install lays it
+ * out, holding `{}`, which its group and others can write, so the root-owned check finds it not root's alone, as it
+ * finds the agents' account's store on the seat.
+ */
+async function storeOf(f: Fixture, which: "agentStore" | "coordinatorAgentStore"): Promise<string> {
+	const install = engineInstallAt(f.engine);
+	await mkdir(install.stores, { recursive: true });
+	await chmod(install.stores, 0o700);
+	await writeFile(install[which], "{}\n");
+	await chmod(install[which], 0o666);
+	return install[which];
+}
+
+/** Replaces the entry `name` of the fixture's coordinator agent folder with a link to `target`. */
+async function linkIn(f: Fixture, name: string, target: string): Promise<void> {
+	const link = join(engineInstallAt(f.engine).coordinatorAgentFolder, name);
+	await rm(link, { force: true });
+	await symlink(target, link);
+}
+
+// D-202: Pi locks its store of logins beside it at every read, so the store is the agents' account's file outside
+// root's tree, and the start accepts the one link to it that root's install makes.
+test("D-202: a coordinator agent folder whose auth.json links to the coordinator's store of logins, which the agents' account may write, starts the coordinator", async (t) => {
+	const f = await fixture(t);
+	await linkIn(f, "auth.json", await storeOf(f, "coordinatorAgentStore"));
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual([run.code, runner.calls.length], [0, 1], run.stderr);
+});
+
+test("COORDINATOR_AGENT_FOLDER: a link of another name than auth.json to the coordinator's store of logins exits 4 naming the store", async (t) => {
+	const f = await fixture(t);
+	const store = await storeOf(f, "coordinatorAgentStore");
+	await linkIn(f, "auth.json", store);
+	await linkIn(f, "logins.json", store);
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("COORDINATOR_AGENT_FOLDER: "),
+			run.stderr.includes(`${store} is writable by its group or by others (mode 666)`),
+			runner.calls,
+		],
+		[4, true, true, []],
+		run.stderr,
+	);
+});
+
+test("COORDINATOR_AGENT_FOLDER: an auth.json that links to another store of logins than the coordinator's exits 4 naming that store", async (t) => {
+	const f = await fixture(t);
+	await storeOf(f, "coordinatorAgentStore");
+	const jobs = await storeOf(f, "agentStore");
+	await linkIn(f, "auth.json", jobs);
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith("COORDINATOR_AGENT_FOLDER: "),
+			run.stderr.includes(`${jobs} is writable by its group or by others (mode 666)`),
+			runner.calls,
+		],
+		[4, true, true, []],
+		run.stderr,
+	);
+});
+
 test("COORDINATOR_AGENT_FOLDER: a missing coordinator agent folder exits 4 naming it and the seat step", async (t) => {
 	const f = await fixture(t);
 	const folder = engineInstallAt(f.engine).coordinatorAgentFolder;
