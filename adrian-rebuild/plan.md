@@ -11143,3 +11143,38 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   F006's commit recreated as `91bc3ea` on `main` (the same diff), `75d214e` left, "uncovered: publication would stop at
   it again"; `main` at `91bc3ea` on `5b74b8e`. The held branch stays for block `publish` (it checks the hold record and
   the held branch), and so does the pack hook; F006 stays in `planned/` (a scratch ticket).
+- The owner channel published F006's recreated commit: its journal (as root) "main of limen-scratch: main stays at
+  91bc3ea39b9c" in the last 30 minutes, beside ledger's `daa91d1f9fd8` and synchronizer's `feae6ce56d24`.
+- Adrian on the night (2026-12-03, about 20:25 UTC, after the session's question on stage 6): "puść przebieg nocny do
+  08:30, ale najpierw zrób tyle ticketów ready, żeby noc była w dużej części wykorzystana, potem sam możesz uruchomić
+  przebieg". So D-024's word is given for this night: the next session, which starts stage 6, makes enough stage-6
+  `night` tickets `ready` and then starts `night.mjs --until 08:30` itself.
+
+Handover of 2026-12-03 (D-047, D-167, at 37 % of context, after a0.5.3's close and deployment and the two `Tools:`
+commits, with the tree clean and pushed at this commit, no subagent and no night running; five-hour window 30 %,
+weekly 50 %): `limen-rebuild-73` starts `limen-rebuild-74` with `node adrian-rebuild/tools/handover.mjs start 74` and
+ends its turn, since a stage starts in a new session (rebuild prompt, stage 5). The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over stage 6 and prepares the night; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before; seat commands paste-ready with real names (the project memory note on intervention info).
+2. Stage 6 starts: by protocol step 1, write the `ticket.md` of the stage's `night` tickets in protocol order (the
+   lowest ID whose dependencies are `done`, or `ready` behind them by their `ticket.md`): R-140, R-141, R-142, R-144,
+   R-062, R-063, R-064 are `delegated`/`night`; R-065, R-066, R-068 are `pair`/`day-after` and wait for the day. Facts
+   with `git grep` and `sed -n` for S and M, a read-only inventory at effort `high` for L (D-161 (b), D-177); a ticket
+   whose API names `pi` or `bridge` quotes its vendored source, which `check.mjs` now checks (D-209 (1), `561c0fd`).
+   Make `ready` as many as fill most of the night (earlier nights closed about four tickets), each with `check.mjs`
+   exit 0, and commit them.
+3. The night by Adrian's word above: at the latest at 03:30, by D-024's preflight (`node --test
+   adrian-rebuild/tools/test-night.mjs`, the pushed SHA, a clean tree, a new `claude -p` session listing
+   `rebuild-implementer` and `rebuild-reviewer`), then `mkdir -p adrian-rebuild/.night` and `nohup node
+   adrian-rebuild/tools/night.mjs --until 08:30` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`
+   as a background task (D-102 (2)); tell Adrian it runs, then end the turn.
+4. For the day of 2026-12-04, on the seat with Adrian (paste-ready): after about 16:10 UTC the scratch project's daily
+   retire makes `.limen/archive` (F001's land), then the owner channel's install again (5.1's ACL on it), block
+   `publish` (the hold record and `limen/held/75d214eaf709`, the pack hook with a publication after it), then the pack
+   hook removed from the scratch checkout's `.git/config` and the held branch deleted by Adrian; blocks `egress`,
+   `github`, `reboot` by the window's order. A real `FAIL` is a fix ticket (D-186), a false one a `Tools:` commit.
+5. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-75`.
