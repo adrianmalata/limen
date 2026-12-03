@@ -362,7 +362,8 @@ przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdroż
 koordynator startuje tylko na Node roota); D-202: ticket naprawczy R-143 i tag a0.5.1, bo Pi blokuje swój magazyn
 logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. D-203: testy mogą wykonywać
 wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). D-204: prognozy czasu z historii projektu
-(dane R-145 w etapie 7, `limen forecast` R-146 w etapie 9). -->
+(dane R-145 w etapie 7, `limen forecast` R-146 w etapie 9). D-205: ticket naprawczy R-147 i tag a0.5.2, bo job
+startuje Pi bez `--no-approve`, a Pi czyta wtedy magazyn zaufania z blokadą w folderze agenta roota. -->
 
 
 
@@ -2577,6 +2578,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   missing. (2) R-146 (stage 9): `limen forecast` over a ticket, a series, a milestone or the project: a Monte Carlo of
   past throughput and lead times, with percentiles and the owner's waits apart (M-06), and the estimates' error where
   tickets have one. Check: `## Tickets` rows R-145 and R-146.
+- 2026-12-03 D-205 (settled by the session under D-183 and D-186, `limen-rebuild-71`, at a0.5.1's first job on the
+  seat; Adrian may overturn it): the scratch project's first job failed 3 s after its start, with no tool call, on
+  `EACCES … mkdir '/opt/limen-engine/pi-agent/trust.json.lock'`: with neither `--approve` nor `--no-approve`, Pi 1.5.1
+  reads its trust store, and every read takes `proper-lockfile`'s lock, a folder in the agent folder (Pi's `main.js`, line
+  652; `core/trust-manager.js`, lines 112-140 and 177-187), which is root's alone (D-166). The coordinator passes
+  `--no-approve` (`coordinatorArgv`) and runs; a job does not (`argvFor` of `src/runtime/engine.ts`). A fix, as D-202's:
+  a stage-5 fix ticket R-147 (`S`, `delegated`; a job's argv carries `--no-approve`, with an inventory of Pi's other
+  writes below the agent folder on a job's path), the PATCH tag a0.5.2, its deployment, `/reload` in each coordinator
+  pane, and the scratch job again. E-3 is amended; R-144's contract test covers the trust store too. Check: `## Tickets`
+  row R-147; `## State` → "`limen-rebuild-71`".
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2680,7 +2691,7 @@ the sources itself.
 |---|---|---|---|---|
 | E-1 | How the bridge maps the system prompt and messages (Q9, cost 2) | One SDK `query()` per Pi prompt, continuing Claude Code's own session file with `resume`; when Pi's history diverges (compaction, a `system` entry after the cursor, an abort) the bridge rewrites that file from Pi's history. The system prompt is Claude Code's `claude_code` preset plus an append of exactly three parts: the nearest `AGENTS.override.md`/`AGENTS.md`/`AGENTS.MD` walking up from the cwd, Pi's skills block, and four opt-in blocks that are off by default. **Pi's system prompt is not forwarded**, so Limen's role preamble (`--append-system-prompt`, `src/runtime/engine.ts:248` at `rebuild-base`) and the hook's system block (`hook/communication.ts:104`) never reach the model on the `pi-claude` route. Pi user messages (the task, and at `rebuild-base` the wakes and steers sent with `pi.sendUserMessage`) and Pi custom messages (the per-turn cue, reminders) all arrive as `user`; Pi's `role: "system"` patch entries are dropped. So the per-turn cue, with its register lines, reaches the model every turn (gate 2 §1, revision 4). | A-037, A-042, A-051, A-079, A-008, A-038, A-040, A-043, A-077; new finding (below) | yes (code and the bridge README); seat B.1 (2026-11-17): a Pi turn resumes the same Claude Code session (turns 2 and 3), and a job starts in a new one |
 | E-2 | Cache breakpoints and TTL (Q9, cost 2) | The bridge sets no `cache_control`, breakpoint, TTL or caching variable; Claude Code decides all three. It reports `cacheRead` and `cacheWrite` per Pi turn (summed over the child's API calls; cost 0, no 5m/1h split). Claude Code's auto-compaction is switched off (`DISABLE_AUTO_COMPACT=1`); Pi compaction forces a session rewrite. | A-037, A-078, A-079, Measurement | yes; seat B.1 (2026-11-17): cache TTL 1 h for the coordinator and for a job (`ephemeral_5m` = 0 everywhere); a Pi compaction rewrites the session (next turn: cache read 3,272, cache write 27,578 tokens) |
-| E-3 | What `--approve` enables (Q6, security 1) | Only project trust for the run: Pi then reads `<cwd>/.pi/settings.json` (which can install packages and change `npmCommand`, `shellPath`, `shellCommandPrefix`), `.pi/skills`, `.agents/skills` and `.pi/SYSTEM.md`, and the bridge reads `.pi/claude-bridge.json` (which can set the Claude Code executable path). Pi has no tool-call approvals and no `--auto-approve` (OMP had it). Without `--approve`, JSON mode resolves trust to "untrusted". | A-004, A-025, A-003 | yes |
+| E-3 | What `--approve` enables (Q6, security 1) | Only project trust for the run: Pi then reads `<cwd>/.pi/settings.json` (which can install packages and change `npmCommand`, `shellPath`, `shellCommandPrefix`), `.pi/skills`, `.agents/skills` and `.pi/SYSTEM.md`, and the bridge reads `.pi/claude-bridge.json` (which can set the Claude Code executable path). Pi has no tool-call approvals and no `--auto-approve` (OMP had it). Without `--approve`, JSON mode resolves trust to "untrusted", but Pi 1.5.1 first reads its trust store under a lock in the agent folder unless `--approve` or `--no-approve` is given (Pi's `main.js`, line 652), so every session passes `--no-approve` (D-205). | A-004, A-025, A-003 | yes |
 | E-4 | What a job loads from its worktree (Q5) | Pi: context files (`AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`, case variants) from the cwd up to `/` and from `~/.pi/agent`, never trust-gated (off only with `--no-context-files`); under the bridge these sit in Pi's prompt and do not reach Claude. Bridge: the nearest `AGENTS*` file, re-read every query (none in isolated mode, E-15). Claude Code: `CLAUDE.md` and `.claude/settings*.json` per its default setting sources (E-7). `--no-extensions` keeps the project stub `.pi/extensions/limen.ts` out of jobs but does not stop settings-listed package installs (`--offline` does). Extensions given with `-e` go through jiti's transpile cache in the OS temp directory, shared by every process of the account (`JITI_FS_CACHE=0` or a private `TMPDIR` avoids it). The whole Pi environment is forwarded to Claude Code. | A-025, A-004 (T1), A-003 | partly: jiti cache path, `-e` module resolution and Node's compile cache are seat checks |
 | E-5 | Tool restrictions and the subagent tool (A-081, A-029) | Claude Code's built-in tools are disabled; Pi's tools are served to it as `mcp__custom-tools__<name>` under `bypassPermissions`, so Pi's `--tools` allowlist (e.g. `read,grep,find,ls`) reaches Claude exactly. `Agent`, `Task`, `Skill`, `AskUserQuestion` and other Claude Code tools are always denied; Pi's `tool_call` event sees only Pi tool names. Exception: a session with zero Pi tools gets Claude Code's own Bash/Read/Write back, so no role may run with an empty tool list. | A-081, A-029 | yes for the bridge; seat B.1 (2026-11-17): the coordinator has 4 tools and a job 5; tools loaded on demand: step 4.3 |
 | E-6 | Skills (Q10, H-11) | Pi lists every loaded skill (name, description, path) when `read` or `bash` is active; `disable-model-invocation: true` hides one; `--no-skills` plus `--skill <path>` restricts a session. The bridge forwards that block into Claude's append. | A-081 | yes |
@@ -2900,7 +2911,7 @@ API-equivalent cost, D-178 (5)); from the split of R-050, R-130–R-132 (D-179);
 (prompts and settings come from the published copy, D-181); and from the split of R-055, R-134 (`hold` and `replay`)
 and R-135 (`land --owner` through the owner channel) (D-182). From D-202, after the seat step 5.4 of a0.5.0,
 the PATCH R-143 (Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it,
-a0.5.1).
+a0.5.1). From D-205, after the seat's first job at a0.5.1, the PATCH R-147 (a job starts Pi with `--no-approve`, a0.5.2).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -3074,10 +3085,11 @@ Columns:
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
-| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-055 | R-143 | S | delegated | night | — | — | — | planned |
+| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
+| R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | active |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -4237,7 +4249,8 @@ The window, in order; each block is one run as root and one output that Adrian p
   message's `AGENTS.md`, the newest ended job ended `done` with no failed write in the root-owned job agent folder,
   which its Pi ran read-only and `--offline` (D-166; R-048 `## Unmeasured`), and the `.mcp.json` on `main` with no
   marker file. A marker is a finding: the owner files gain the root `.mcp.json`, for the reason they hold
-  `.claude/**` (D-179 (3), A-096); no marker, no change (Q-150 (3)).
+  `.claude/**` (D-179 (3), A-096); no marker, no change (Q-150 (3)). From a0.5.2 a job's Pi runs with `--no-approve`,
+  so it reads no trust store in the root-owned job agent folder (R-147, D-205).
 - **5.9** The running job's Claude Code process is the binary the launcher pins, and the job's record names its
   version (`versions`); as in 5.8, no per-query log is read (item 12; E-1, E-15; R-048). Block `coordinator`, while
   the job runs.
@@ -10699,3 +10712,16 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   Next: the first job in the scratch project (5.8's quotes, 5.19's `crontab -e` in a job and in the coordinator, 5.12's
   idle wake, a review job and a land, 5.15's land and the pack hook), and a read-only look at the account's own Pi,
   bridge and Claude Code for 5.20.
+- The scratch coordinator's first job (F001 "quotes", worker, route `pi-claude` / `claude-opus-5-5` / `low`): the
+  coordinator's own `crontab -e` and `crontab -l` refused by the timer guard ("Refused crontab -e: a session of Limen
+  makes no timer, crontab entry or at job …"; 5.19's coordinator half); the ticket committed on the checkout's `main`
+  as `1256447` (a ticket commit, covered); the job `2026-12-03-f001-notes-quote-two-project-rul-93096835` failed after 3
+  s with 0 tool calls: `EACCES: permission denied, mkdir '/opt/limen-engine/pi-agent/trust.json.lock'`. The coordinator
+  did not respawn and asked for the seat's fix; its wake for the failed job came after its turn (5.12's busy case, its
+  session file for block `coordinator`). → D-205: R-147 (`active`, `delegated`, by day) and a0.5.2.
+- 5.20's read-only look (as the agents' account; `command -v -a` is not bash's, so `pi` and `claude` were not
+  resolved): the pane shell's `PATH` holds `~/.local/bin`, `~/.pi/agent/bin`, `~/.local/node/bin` and `~/.local/jdk/bin`
+  before the system's; `~/.pi/agent/npm/node_modules` holds 104 packages; `~/.local/node/lib/node_modules` only `npm`;
+  `~/.local/bin` holds `claude` → `~/.local/share/claude/versions/2.1.311`, `limen` → `/opt/limen/bin/limen` and the
+  old launcher `pi-limen-koordynator`. Owed: `type -a pi claude`, `~/.pi/agent/bin` and the launcher's text before the
+  removal commands.
