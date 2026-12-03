@@ -10517,7 +10517,7 @@ tree clean.
     whether anything loads it). The home also holds earlier trial checkouts (`same-task/`, `coord-gates/`, `b3/`).
   - 5.6: `limen seat sweep --install` exit 0 (the four user units written and verified, both timers enabled); a spawn
     in synchronizer with `--extension ~/.pi/agent/extensions` (and `--repo`, refused after it, so no job could start)
-    → `BAD_EXTENSION` naming the folder "owned by uid 1001, not by root", exit 2. In the agents' login shell `node`,
+    → `BAD_EXTENSION` naming the folder "owned by uid <the agents' uid>, not by root", exit 2. In the agents' login shell `node`,
     `npm` and `java` are the account's own (`~/.local/node/bin`, `~/.local/jdk/bin`) and `mvn` is missing; on the
     declared PATH `limen`, `node`, `npm`, `git`, `gh` and `herdr` are root's.
   - Block `account`, first run: 11 pass, 2 fail (`java` and `mvn`: none on the declared PATH), 3 look → D-200: root
@@ -10555,7 +10555,7 @@ tree clean.
   `HEAD`); the gate 2556/2556 (556.6 s); review `PASS` in round 1 with five notes: the stale docs (`docs/setup.md`,
   `docs/jobs.md`) fixed by the session with no further round (D-053 (2)), two code notes to `outcome.md` → Open points
   7 and 8 (D-092). Next: the PATCH close and the tag `a0.5.1` with Adrian, then its deployment: 0.1, 0.2 with
-  a0.5.1's full SHA, blocks `deploy` and `before`, 5.3's `engine-setup.ts install --account adrian` and D-199 (1)'s
+  a0.5.1's full SHA, blocks `deploy` and `before`, 5.3's `engine-setup.ts install --account <agents>` and D-199 (1)'s
   hand link, block `engine`, and 5.4 again.
 - Adrian on executing the vendored engine's modules in tests (D-203, the commit after R-143's): "jestem dużym zwolennikiem powiedzenia
   »lepiej zapobiegać niż leczyć«, ale zależy mi na tym, żeby testy nie zużywały dodatkowo tokenów jeśli to nie jest
@@ -10568,7 +10568,7 @@ tree clean.
   gate exits 0 with 2556/2556 through the gate-time tool, M-10 543.6 s (`evidence/gate-time-a0.5.1.md`); M-01 does not
   run, since R-143 changes no role text, hook text or context message; `check.mjs` 0 errors. Next: the tag `a0.5.1`
   on `6c94a221f99216c82ee274515fef0ed5d0193372` with Adrian, then its deployment (D-202): 0.1; 0.2 with that SHA;
-  blocks `deploy` and `before`; `node /opt/limen/seat/engine-setup.ts install --account adrian`, then D-199 (1)'s
+  blocks `deploy` and `before`; `node /opt/limen/seat/engine-setup.ts install --account <agents>`, then D-199 (1)'s
   hand link; block `engine`; 5.4 again with `/usr/bin/node` (D-201), the second start's refusal, and the window from
   "Next in the window" above.
 - Adrian asked whether Limen can say how long a ticket, a series, a milestone or a project takes: it cannot (`limen
@@ -10578,6 +10578,38 @@ tree clean.
   R-146 (stage 9: `limen forecast`, a Monte Carlo of the project's own history, no model).
 - Waiting for Adrian: his consent to the tag `a0.5.1` on `4226546b734697a92b596b53c4b30e50ab038eec` (the gated code of
   `6c94a22`); then the deployment's three steps as the session gave them (0.1, 0.2, blocks `deploy` and `before`; 5.3's
-  install with `--account adrian`, the hand link, block `engine`; 5.4 in both panes).
+  install with `--account <agents>`, the hand link, block `engine`; 5.4 in both panes).
+- Adrian: "zgoda" → the local tag `a0.5.1` is on `4226546b734697a92b596b53c4b30e50ab038eec` (`git rev-parse
+  'a0.5.1^{commit}'`). The session gave him the deployment's three steps in the conversation, each paste-ready with the
+  seat's real names: (1) as root, 0.1's snapshot to root's snapshot folder (stamp `%Y%m%dT%H%M%SZ`), `node
+  /opt/limen/seat/deploy.ts 4226546b734697a92b596b53c4b30e50ab038eec`, blocks `deploy` and `before`; (2) as root,
+  `node /opt/limen/seat/engine-setup.ts install --account <agents>`, D-199 (1)'s hand link and the agents' `claude.exe
+  --version`, a listing of `/var/lib/limen-engine-auth` and `/opt/limen-engine/coordinator-agent`, block `engine`
+  (expected: the stores' folder the agents' with mode 0700, `auth.json` a link to its store, `0 fail`); (3) as the
+  agents' account in each Herdr pane, `/usr/bin/node /opt/limen/seat/coordinator.ts start <project root>` and one
+  question to each coordinator, watching for any `EACCES` or other write into `/opt/limen-engine`.
+- A slip of this session: four lines of this section named the agents' account in `--account` and one its uid, in the
+  commits from `cd70581` to `f7d4b4b`, which are pushed; this commit puts `<agents>` in their place. The pushed history
+  keeps them, since no history is rewritten without Adrian (the rebuild prompt's git rules).
 
-Handover: none yet; the handover after this session is `limen-rebuild-71`.
+Handover of 2026-12-03 (D-047, D-167, at 43 % of context, after the tag `a0.5.1`, with the tree clean and pushed at
+this commit, no subagent and no night running; five-hour window 18 %, weekly 42 %): `limen-rebuild-70` starts
+`limen-rebuild-71` with `node adrian-rebuild/tools/handover.mjs start 71` and ends its turn. Adrian is at the seat,
+about to run a0.5.1's three steps. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over a0.5.1's deployment; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before. Seat commands paste-ready with real names (the project memory note on intervention info
+   holds the seat's accounts and paths); a0.5.1's tool runs another account's commands in `/`, so `cd /` is no longer
+   needed once 0.2 has deployed it.
+2. Read Adrian's outputs of the three steps above against their expectations and record each in this section. A
+   further write Pi tries in a root-owned agent folder is a fix of its own (R-143 Risk 2, D-179 (2)); a real `FAIL` is
+   a fix ticket (D-186), a false one a `Tools:` commit. Once both coordinators answer: 5.4's second start outside the
+   pane (`COORDINATOR_LIVE`, exit 1), then the window from "Next in the window" above (the scratch project, the test
+   hook of 5.4, jobs, block `coordinator`, then `egress`, `github`, `publish`, `reboot`; the pending kernel 7.0.0-44
+   loads at 5.11's reboot). The projects stay paused otherwise (D-113).
+3. Stage 6 by protocol order: R-062 (L, its inventory first), then R-063, R-064, R-140, R-141, R-142, R-144 and the
+   pair tickets R-065, R-066, R-068 (`day-after`). Read the notes under `## Tickets` for each ticket before writing it.
+4. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-72`.
