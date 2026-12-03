@@ -10834,3 +10834,8 @@ about to run a0.5.2's three steps. The next session's acts:
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-73`.
+
+`limen-rebuild-72` (2026-12-03, by day, Adrian at the terminal and at the seat): the push notification was not sent
+(the terminal is active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-71", "stopped claude
+1580509 (claude --remote-control Limen rebuild 71 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `dd082cf`, the
+tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his outputs.
