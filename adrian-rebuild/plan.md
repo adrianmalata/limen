@@ -10686,3 +10686,16 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   `e00648f6d190deb44f8c621085b29c50aac6177c` (the same plus `notes/mixed.md`), `limen/owner/seat-check-large`
   `146c1f22d7ff9060df8a8148beba099149b2fbbb` (`AGENTS.md` at 1203 lines). Next: `land-owner` of each from Adrian's
   machine, the refused two first.
+- 5.24 from both of Adrian's machines (`ssh -i <his owner key> limen-owner@<seat> land-owner limen-scratch <sha>`):
+  `e00648f6d190` refused, exit 1, "changes files that are no owner files: notes/mixed.md"; `146c1f22d7ff` refused, exit
+  1, "makes owner files longer than 1000 lines: AGENTS.md (1203 lines)"; `a38a28284f51` exit 0, "recorded the owner
+  change …", and from the second machine "is recorded already …", exit 0. The sweep at 14:05:05: "brought the owner
+  change a38a28284f51 into main of <scratch> by fast-forward"; the owner channel at 14:05:43: "published a38a28284f51
+  on main, from 31e49af96045"; the land-owner folder `<id>.owner` mode 0755. The scratch coordinator's next turn named
+  the change, its time and the two refused branches (5.23 part 3; its session file is block `publish`'s to read).
+- Settled under D-183: `limen steer` refuses a review job by its record's role before any liveness check
+  (`src/job/steer-delivery.ts`), so 5.14's refusal takes any review job; 5.15's uncovered commit is a hand commit of a
+  non-ticket file followed by a covered ticket commit, so `replay` recreates the second and leaves the first.
+  Next: the first job in the scratch project (5.8's quotes, 5.19's `crontab -e` in a job and in the coordinator, 5.12's
+  idle wake, a review job and a land, 5.15's land and the pack hook), and a read-only look at the account's own Pi,
+  bridge and Claude Code for 5.20.
