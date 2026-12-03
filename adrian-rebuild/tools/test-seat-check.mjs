@@ -6,8 +6,10 @@
    też polecenia odrzucone. Osobne tabele obejmują 21 linii kontroli z rozmieszczenia bramki 5.5 oraz poprawki F2, F8
    i F9 rundy 1 recenzji, a osobne testy linie LOOK, dwie granice kroku 5.16 i pozostałe poprawki obu rund (dowiązanie
    do pliku roota, folder zastąpiony dowiązaniem do folderu roota, środowisko procesów, znaki sterujące, konto
-   uruchomień, cytowane linie źródeł, kod wyjścia `test -r`). Jeden test sprawdza jeden mechanizm (T-29). Stan:
-   działa. */
+   uruchomień, cytowane linie źródeł, kod wyjścia `test -r`). Atrapa odpowiada według konta, folderu i argumentów;
+   fikstura innego konta bez folderu odpowiada w `/`, gdzie runWith uruchamia takie polecenie, a osobny test sprawdza
+   na bloku owner, z `find` kroku 5.23, że każde polecenie innego konta, którego kontrola nie podaje folderu, biegnie
+   w `/`. Jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -111,6 +113,7 @@ function fakeSeat() {
 	const nodes = new Map();
 	const answers = new Map();
 	const calls = [];
+	const ran = [];
 	const asked = [];
 	const reads = [];
 	const listed = [];
@@ -119,6 +122,7 @@ function fakeSeat() {
 		nodes,
 		answers,
 		calls,
+		ran,
 		asked,
 		reads,
 		listed,
@@ -151,7 +155,11 @@ function fakeSeat() {
 			}
 		}
 	};
-	fx.key = (who, argv, cwd) => `${who}@${cwd ?? "-"} ${argv.join(" ")}`;
+	/**
+	 * A fixture that names no folder means root's own working directory (`-`) for root, and `/` for another account,
+	 * where the tool's runWith() runs a command whose check names none; the fake's run() keys an unnamed folder `-`.
+	 */
+	fx.key = (who, argv, cwd = who === "root" ? "-" : "/") => `${who}@${cwd} ${argv.join(" ")}`;
 	fx.on = (who, argv, { status = 0, stdout = "", stderr = "", cwd, elapse = 0 } = {}) => {
 		answers.set(fx.key(who, argv, cwd), { status, stdout, stderr, elapse });
 	};
@@ -269,7 +277,9 @@ function fakeSystem(fx) {
 				argv[0] === "runuser"
 					? [argv[2], argv.slice(argv.findIndex((w, at) => at > 5 && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)))]
 					: ["root", argv];
-			const key = fx.key(who, inner, cwd);
+			fx.ran.push({ who, argv: inner, cwd });
+			// A command asked with no folder is keyed `-` for every account, so no fixture of another account answers it.
+			const key = fx.key(who, inner, cwd ?? "-");
 			const answer = fx.answers.get(key);
 			fx.clock.now += answer?.elapse ?? 0;
 			return answer ?? { status: 127, stdout: "", stderr: `fake: no answer for ${key}` };
@@ -984,6 +994,19 @@ test("a command as the agents' account gets the profile's proxy names only once 
 	open.remove(EGRESS_RULES_FILE);
 	check("before", open);
 	assert.equal(proxied(open), 0);
+});
+
+test("a command as another account whose check names no folder runs in /, not in root's working directory", () => {
+	const fx = passingSeat("owner");
+	check("owner", fx);
+	const asAccount = fx.ran.filter(({ who }) => who !== "root");
+	const finds = asAccount.filter(({ argv }) => argv[0] === "find");
+	assert.equal(finds.length, PROJECTS.length);
+	assert.ok(asAccount.length > finds.length);
+	assert.deepEqual(
+		asAccount.filter(({ cwd }) => cwd !== "/").map(({ who, argv, cwd }) => `${who}@${cwd} ${argv.join(" ")}`),
+		[],
+	);
 });
 
 test("5.0: a registration whose process has ended is no running coordinator", () => {

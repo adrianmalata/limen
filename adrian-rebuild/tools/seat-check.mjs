@@ -8,8 +8,10 @@
    o jednej nazwie w folderze, do którego nie prowadzi żadne dowiązanie, i nie listuje folderu za dowiązaniem,
    środowisko procesu czyta tylko konta agentów albo zakresu joba, zapisuje znaki sterujące jako \xNN, uruchamia
    Claude Code i kontrakt bridge'a tylko jako konto agentów, a kontrola czekająca na porażkę polecenia przyjmuje tylko
-   jego własną odmowę i podaje kod wyjścia. Stan: działa na atrapach w test-seat-check.mjs; na seacie jeszcze nie
-   uruchomione. */
+   jego własną odmowę i podaje kod wyjścia. Stan: działa na atrapach w test-seat-check.mjs; na seacie przy wdrożeniu
+   a0.5.0 (3.12) uruchomione bloki deploy, before, owner i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find`
+   konta agentów dziedziczył katalog roota `/root`) usuwa poprawka, po której runWith uruchamia polecenie innego konta
+   w `/`, gdy kontrola nie podaje folderu. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -613,8 +615,12 @@ function runAs(seat, account, argv, cwd) {
 	return runWith(seat, account, environment, argv, cwd);
 }
 
-/** Runs `argv` as `account` through `runuser`, under `env -i` with only `environment`. */
-const runWith = (seat, account, environment, argv, cwd) =>
+/**
+ * Runs `argv` as `account` through `runuser`, under `env -i` with only `environment`, in `cwd`, or in `/` when the
+ * caller names no folder: runuser keeps root's working directory, which the account may not enter, and a program that
+ * goes back to it then fails, as GNU find of 5.23 did from `/root` (z. 1). Every account may enter `/`.
+ */
+const runWith = (seat, account, environment, argv, cwd = "/") =>
 	run(seat, ["runuser", "-u", account.name, "--", "env", "-i", ...environment, ...argv], cwd);
 
 const asAgents = (seat, argv, cwd) => runAs(seat, agents(seat), argv, cwd);
