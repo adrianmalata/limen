@@ -9906,3 +9906,33 @@ Gate 5.5 summary, draft (stage 5's tickets are all `done`; the close and the gat
   `## Unmeasured` (5.1, 5.17, 5.23).
 - For the seat, beyond the steps as written: the owner account with `/bin/sh` and its key with `restrict` (5.1); the
   agents' token with `Actions: read` and `gh` logged in (5.22); root's `setfacl -x` of the poller's old rights (5.17).
+
+`limen-rebuild-67`, after the night (2026-12-03, by day): the runner's end woke the session at 07:16 (`status.json`:
+`no-ticket`; `HEAD` = `origin/adrian-rebuild` = `50f5b92`, the tree clean, no `.night/lock`). During the night Adrian
+asked how `limen-adrian` will be started: the session answered from the code (from a0.5.0 one command in the Herdr
+pane, `node /opt/limen/seat/coordinator.ts start <folder>`, the route from root's `/etc/limen/coordinator-route.json`,
+no variable; R-050) and offered a shorter `limen start` as a new `pair` ticket of CLI UX, which is not in the plan;
+Adrian has not answered.
+
+Handover of 2026-12-03 (D-047, D-167, at 40 % of context, after the night, with the tree clean and pushed at this
+commit, no subagent and no night running; five-hour window 7 %, weekly 28 %): `limen-rebuild-67` starts
+`limen-rebuild-68` with `node adrian-rebuild/tools/handover.mjs start 68` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at the close of stage 5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only.
+   D-186: a question reaches Adrian only when its answer turns on what only he knows or values and no source settles
+   it, with the line `Zależy od Ciebie:` (D-187); every other point the session settles after weighing pros and cons,
+   records as "settled by the session under D-183", and lists in one line each in its next message.
+2. The close of stage 5 by `## Stages` → Closing a stage, steps 1–3, by day and without waiting for Adrian: the gate
+   and `check.mjs` on the last commit (the gate as a background task, D-176: it took 525 s at `06b2243`), M-10 and
+   M-01 (`context-size.mjs` at `a0.4.0` and at the closing commit) in `evidence/`, every seat tool the stage's checks
+   or measurements run on the fake engine (D-160 (2)), `## State`, the commit `Stage 5: close`, push. Then step 4, the
+   tag `a0.5.0`, with Adrian, and step 5, the gate 5.5 summary from the draft above, with the seat steps 5.0–5.24 as
+   one script per block (D-160 (1), (3)).
+3. At the gate Adrian decides on the points settled by the sessions since `a0.4.0`: the night's list above (14 lines)
+   and the day sessions' (each ticket's `## Decisions`, "settled by the session under D-183"); this session told him
+   R-058's Decisions 4–13 and R-133's 5–12 as they came.
+4. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+5. Stage 6 starts in a new session after the gate (`## Stages` → Closing a stage).
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-69`.
