@@ -1,5 +1,7 @@
 /* PL: Moduł pomiaru kontekstu ról Limena, używany przez context-size.mjs. Rozpakowuje drzewo danego refa do katalogu
    tymczasowego, tworzy fiksturę projektu prawdziwym `limen init` (z atrapą `pi` na PATH, bo od R-020 init jej wymaga;
+   od R-127, gdy init wymaga instalacji silnika roota, fiksturę robi `plant` z `test/plant.ts` refa: instalacja na jej
+   miejscu, init z atrapami testów i od R-133 kopia opublikowana, z której czytają prompty;
    opcjonalnie z plikami prawdziwego projektu, kopiowanymi tylko do odczytu) i bierze listę ról z szablonów refa (bez
    podręcznika, także `templates/manual.md` od R-040, i bez rejestrów z `templates/registers/`). Dla refa
    z `src/runtime/context-message.ts` (od R-039) mierzy wiadomość kontekstową każdej roli z tego modułu, z preambułą
@@ -32,6 +34,14 @@ const ENGINE_MODULE = "src/runtime/engine.ts";
 // The route of the seat's jobs, all on the Claude bridge (R-048 Decision 3), whose isolation a job's message is
 // built with.
 const JOB_ROUTE = { provider: "pi-claude", model: "claude-opus-5-5" };
+// The module of root's install of the engine, from R-127 on, whose `limen init` refuses without that install; the
+// fixture of such a ref is the ref's own test plant (`plantFixture`).
+const ENGINE_INSTALL_MODULE = "src/platform/engine-install.ts";
+const PLANT_MODULE = "test/plant.ts";
+// The published copy's module; from R-133 on its `promptRoot` is where every prompt reader finds the project's text.
+const COPY_MODULE = "src/project/published-copy.ts";
+// The plant's variables that only its child processes use: their PATH of fakes and the import of the fetch sink.
+const CHILD_ONLY = new Set(["PATH", "NODE_OPTIONS"]);
 // The task note's module, up to R-042, which cut it; a later ref has none.
 const NOTE_MODULE = "src/job/task-note.ts";
 const JOB_ID = "2026-01-01-size-probe-00000000";
@@ -48,11 +58,15 @@ function run(command, args, options) {
 	return result.stdout;
 }
 
-/** The code paths a role's context depends on, extracted from `ref` into `dir/pkg`. */
+/**
+ * The code paths a role's context depends on, extracted from `ref` into `dir/pkg`; `test` for the ref's own plant,
+ * which makes the fixture of a ref from R-127 on (`plantFixture`).
+ */
 function extract(ref, dir) {
 	const pkg = join(dir, "pkg");
 	mkdirSync(pkg);
-	const tar = run("git", ["archive", "--format=tar", ref, "--", "bin", "src", "hook", "templates", "package.json"]);
+	const paths = ["bin", "src", "hook", "templates", "test", "package.json"];
+	const tar = run("git", ["archive", "--format=tar", ref, "--", ...paths]);
 	run("tar", ["-x", "-C", pkg], { input: tar });
 	return pkg;
 }
@@ -78,34 +92,86 @@ function stubPi(dir) {
 	return bin;
 }
 
-/** A fresh project made by the ref's own `limen init`, overlaid with copies of a real project's guidance files. */
+/** Copies a real project's guidance files over the fixture at `root`, when `project` is given; never writes `project`. */
+function copyProject(project, root) {
+	for (const path of project ? PROJECT_FILES : []) {
+		if (existsSync(join(project, path))) {
+			cpSync(join(project, path), join(root, path), { recursive: true, force: true });
+		}
+	}
+}
+
+/** The folder of the probe job at `root`, with its task, which the hooks of a job session read. */
+function probeJob(root) {
+	const jobDir = join(root, ".limen/jobs", JOB_ID);
+	mkdirSync(jobDir, { recursive: true });
+	writeFileSync(join(jobDir, "task.md"), `Implement the ticket.\n\nTicket: ${TICKET}\n`);
+	return jobDir;
+}
+
+/**
+ * A fresh project made by the ref's own `limen init`, overlaid with copies of a real project's guidance files, for a
+ * ref before R-127. `env` is the test mode the measurement runs in, in which alone Limen reads LIMEN_HOME and
+ * LIMEN_HERDR (R-087); an older ref reads them without it.
+ */
 function fixture(pkg, dir, project) {
 	const root = join(dir, "project");
 	const home = join(dir, "home");
 	mkdirSync(root);
 	mkdirSync(home);
 	run("git", ["init", "-q"], { cwd: root });
-	// Test mode, in which alone Limen reads LIMEN_HOME and LIMEN_HERDR (R-087); an older ref reads them without it.
-	const env = {
-		...process.env,
-		PATH: `${stubPi(dir)}:${process.env.PATH ?? ""}`,
-		HOME: home,
-		HERDR_ENV: "",
-		LIMEN_TEST_MODE: "1",
-		LIMEN_HOME: home,
-		LIMEN_HERDR: "0",
-		LIMEN_PACKAGE: pkg,
-	};
-	run(process.execPath, [join(pkg, "bin/limen"), "init"], { cwd: root, env });
-	for (const path of project ? PROJECT_FILES : []) {
-		if (existsSync(join(project, path))) {
-			cpSync(join(project, path), join(root, path), { recursive: true, force: true });
+	const env = { HOME: home, LIMEN_TEST_MODE: "1", LIMEN_HOME: home, LIMEN_HERDR: "0" };
+	const init = { ...process.env, ...env, PATH: `${stubPi(dir)}:${process.env.PATH ?? ""}`, HERDR_ENV: "" };
+	run(process.execPath, [join(pkg, "bin/limen"), "init"], { cwd: root, env: { ...init, LIMEN_PACKAGE: pkg } });
+	copyProject(project, root);
+	return { root, jobDir: probeJob(root), env, cleanup: async () => undefined };
+}
+
+/**
+ * The fixture of a ref from R-127 on, whose `limen init` refuses without root's install of the engine: the ref's own
+ * test plant (`plant` of `test/plant.ts`), which lays out an install in its place, runs `limen init` with the tests'
+ * fakes, commits it and, from R-133 on, writes the published copy that the prompts read. A real project's guidance
+ * files are copied over the plant and published again (`republish`), so the copy holds them. `env` is the plant's
+ * environment, which the in-process reads of the ref's modules need (the install, root's account, the folder of the
+ * copies), without its PATH and NODE_OPTIONS, which only the plant's child processes use.
+ */
+async function plantFixture(pkg, project) {
+	const plants = await import(pathToFileURL(join(pkg, PLANT_MODULE)).href);
+	const made = await plants.plant();
+	const { root } = made;
+	const env = Object.fromEntries(Object.entries(made.env).filter(([name]) => !CHILD_ONLY.has(name)));
+	try {
+		copyProject(project, root);
+		if (project && (await promptsReadCopy(pkg))) {
+			await publishAgain(plants, root, env.LIMEN_COPY_ROOT);
 		}
+		return { root, jobDir: probeJob(root), env, cleanup: made.cleanup };
+	} catch (error) {
+		await made.cleanup();
+		throw error;
 	}
-	const jobDir = join(root, ".limen/jobs", JOB_ID);
-	mkdirSync(jobDir, { recursive: true });
-	writeFileSync(join(jobDir, "task.md"), `Implement the ticket.\n\nTicket: ${TICKET}\n`);
-	return { root, home, jobDir };
+}
+
+/** Whether the ref's prompts read the published copy, by its `promptRoot` (from R-133 on). */
+async function promptsReadCopy(pkg) {
+	if (!existsSync(join(pkg, COPY_MODULE))) {
+		return false;
+	}
+	const { promptRoot } = await import(pathToFileURL(join(pkg, COPY_MODULE)).href);
+	return typeof promptRoot === "function";
+}
+
+/**
+ * Publishes the plant's copy again with the ref's `republish`, so it holds the project's files; a plant without it
+ * ends the measurement, which would otherwise report every message without them (z. 1).
+ */
+async function publishAgain(plants, root, folder) {
+	if (typeof plants.republish !== "function") {
+		throw new Error(
+			`${PLANT_MODULE} exports no republish, so the copy the prompts read would lack the project's files`,
+		);
+	}
+	await plants.republish(root, folder);
 }
 
 function setEnv(values) {
@@ -246,12 +312,14 @@ async function contextMessages(pkg, root, roles) {
  */
 export async function measureRoles(ref, project) {
 	const dir = mkdtempSync(join(tmpdir(), "limen-size-"));
+	let made;
 	try {
 		const pkg = extract(ref, dir);
 		const roles = rolesOf(pkg);
-		const { root, home, jobDir } = fixture(pkg, dir, project);
-		const base = { HOME: home, LIMEN_TEST_MODE: "1", LIMEN_HOME: home, LIMEN_HERDR: "0", LIMEN_PACKAGE: pkg };
-		setEnv({ ...base, ...Object.fromEntries(JOB_ENV.map((name) => [name, undefined])) });
+		const planted = existsSync(join(pkg, ENGINE_INSTALL_MODULE));
+		made = planted ? await plantFixture(pkg, project) : fixture(pkg, dir, project);
+		const { root, jobDir } = made;
+		setEnv({ ...made.env, LIMEN_PACKAGE: pkg, ...Object.fromEntries(JOB_ENV.map((name) => [name, undefined])) });
 		const form = existsSync(join(pkg, CONTEXT_MODULE)) ? "message" : "system";
 		const messages = form === "message" ? await contextMessages(pkg, root, roles) : undefined;
 		const coordinator = await session(pkg, root, "Hello.");
@@ -265,6 +333,10 @@ export async function measureRoles(ref, project) {
 		return { form, roles, messages, coordinator, wake, job, tool, events, preambles, search };
 	} finally {
 		setEnv({ ...Object.fromEntries(JOB_ENV.map((name) => [name, undefined])) });
-		rmSync(dir, { recursive: true, force: true });
+		try {
+			await made?.cleanup();
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	}
 }

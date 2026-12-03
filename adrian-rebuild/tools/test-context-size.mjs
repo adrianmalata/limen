@@ -3,12 +3,13 @@
    o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz niepuste cue (także cue budzenia
    koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts` (od R-042) żadnej linii
    o notatce zadania. Forma stara: ref a0.3.0, gdzie zostają kolumny promptu systemowego i rozmiary notatki. Oba
-   przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę, a raport trafia do katalogu tymczasowego systemu. Stan:
-   działa. */
+   przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi plant testów refu z instalacją
+   silnika i kopią opublikowaną, więc repozytorium tymczasowe ma też `test/`), a raport trafia do katalogu
+   tymczasowego systemu. Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-context-size.mjs   (from the repo root)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -17,8 +18,8 @@ import { fileURLToPath } from "node:url";
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const REPO = join(TOOLS, "..", "..");
 const SIZE = join(TOOLS, "context-size.mjs");
-/** The paths of the code that context-size.mjs extracts at a ref (role-context.mjs). */
-const CODE = ["bin", "src", "hook", "templates", "package.json"];
+/** The paths of the code that context-size.mjs extracts at a ref (role-context.mjs), the test plant's among them. */
+const CODE = ["bin", "src", "hook", "templates", "test", "package.json"];
 /** The older ref: the tag of stage 3, whose hooks appended Limen's text to Pi's system prompt. */
 const OLDER = "a0.3.0";
 const IDENTITY = ["-c", "user.name=context-size", "-c", "user.email=context-size@example.invalid"];
@@ -68,10 +69,14 @@ function pathWithoutPi() {
 		.join(":");
 }
 
-/** The report of context-size.mjs at `ref`, run in the repository `cwd`, written to a temporary file. */
-function measure(t, cwd, ref) {
+/**
+ * The report of context-size.mjs at `ref`, run in the repository `cwd`, written to a temporary file; `args` adds
+ * options such as `--project`.
+ */
+function measure(t, cwd, ref, args = []) {
 	const out = join(temporary(t, "limen-size-report-"), "sizes.md");
-	run(process.execPath, [SIZE, ref, "--out", out], { cwd, env: { ...process.env, PATH: pathWithoutPi() } });
+	const command = [SIZE, ref, ...args, "--out", out];
+	run(process.execPath, command, { cwd, env: { ...process.env, PATH: pathWithoutPi() } });
 	return readFileSync(out, "utf8");
 }
 
@@ -119,6 +124,22 @@ test("for a ref with the context message module, the report has a row for each r
 	assert.deepEqual(
 		table.map((line) => line.split(" | ")[0]?.slice(2)),
 		ROWS.map(([name]) => name),
+	);
+});
+
+// From R-133 on a job's message reads the published copy, and from R-048 on it holds the project's AGENTS.md, so a
+// project's file reaches the measured message only when the fixture publishes the copy again after copying it.
+test("with --project, a project's AGENTS.md reaches the worker's context message through the published copy", (t) => {
+	const dir = scratch(t);
+	const project = temporary(t, "limen-size-project-");
+	const rules = "# Project rules\n\nKeep the probe's line in every job's message.\n";
+	writeFileSync(join(project, "AGENTS.md"), rules);
+	const bytes = (report) => Number(row(report, "worker")?.split(" | ")[1]?.match(/^\d+/)?.[0]);
+	const without = bytes(measure(t, dir, "HEAD"));
+	const withProject = bytes(measure(t, dir, "HEAD", ["--project", project]));
+	assert.ok(
+		withProject >= without + rules.length,
+		`worker: ${without} B without the project, ${withProject} B with it`,
 	);
 });
 
