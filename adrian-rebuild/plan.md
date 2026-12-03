@@ -10613,3 +10613,29 @@ about to run a0.5.1's three steps. The next session's acts:
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-72`.
+
+`limen-rebuild-71` (2026-12-03, by day, Adrian at the terminal and at the seat): the push notification was not sent
+(the terminal is active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-70", "stopped claude
+1359141 (claude --remote-control Limen rebuild 70 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `aab2c12`, the
+tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
+- a0.5.1's step 1 (as root): the snapshot `<UTC stamp>.tgz` (147 MB) in root's snapshot folder; `deploy.ts` exit 0,
+  "deployed 4226546b734697a92b596b53c4b30e50ab038eec in /opt/limen (previous 841ffb4…), tag deployed-2026-12-03-130556",
+  alerts and owner-channel units unchanged and reloaded, the GitHub module not installed. Block `deploy`: 10 pass,
+  0 fail, 1 look (read: the full SHA and the last line as expected). Block `before`: 5 pass, 0 fail, 1 look (0.1:
+  the snapshot folder lies in root's home, which the agents' account cannot enter; the `test -w` was not run).
+- Step 2 (as root): `engine-setup.ts install --account <agents>` exit 0: Pi 1.5.1, bridge 5.0.3, Claude Code
+  2.1.335; the stores' folder `/var/lib/limen-engine-auth` the agents' with mode 0700, both stores `{}` with mode
+  0600; `coordinator-agent/auth.json` root's link to its store. D-199 (1)'s hand link: both Claude Code files share
+  one inode (link count 2); the agents' `claude.exe --version` prints "2.1.335 (Claude Code)". Block `engine`: 16
+  pass, 0 fail, 1 look (5.3: the agents' `~/.claude/settings.json` is 662 B, a0.5.0's 498 B plus 5.3's test hook,
+  which stays until block `coordinator`; no `CLAUDE.md`; the bridge settings load `[]` for the coordinator and
+  `["project"]` for jobs, so the user scope applies to neither).
+- Step 3, 5.4 again (as the agents' account, `/usr/bin/node /opt/limen/seat/coordinator.ts start <project root>` in
+  each Herdr pane): both coordinators start with the warnings `fd not found` and `ripgrep not found` and "This project
+  is not trusted …" (as on a0.5.0), with no `models.json` error and no `EACCES`, and each answers the question about
+  its project's state in Polish (synchronizer: M1 closed, 24 landed, F023 planned, M2 not split; ledger: M1 in
+  progress, 15 landed, F013–F017 planned, held until Adrian's signal, D-113). R-143's fix holds: Pi locks its store of
+  logins outside root's tree, and D-179 (2)'s "keeps working when it cannot save to its root-owned agent folder"
+  holds for a turn. Both name the uncommitted deletion of `.pi/extensions/limen.ts` (5.4's leftovers, as recorded).
+  Next: 5.4's second start for synchronizer outside its pane (`COORDINATOR_LIVE`, exit 1, naming the PID) and D-179
+  (5)'s note on what Herdr shows for a coordinator pane; then the scratch project (5.15).
