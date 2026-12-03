@@ -2,7 +2,8 @@
 (D-207 (3)): odmowa `crontab -e` w jobie jest dopasowywana tylko w gołej postaci, więc prawdziwa odmowa `timeout 20
 crontab -e </dev/null` dała fałszywy FAIL, a checki „najnowszej sesji koordynatora” czytały sesję sprzed jego startu,
 więc dały fałszywy PASS. Kształt ticket.md dla recenzji rebuild-reviewer (forma D-105), bez numeru R-NNN. Stan:
-napisany 3.12 przez `limen-rebuild-72`; recenzja w review.md, wynik w outcome.md. -->
+napisany 3.12 przez `limen-rebuild-72`, uzupełniony przez `limen-rebuild-73` (Decision 1: pełne ścieżki, start od
+`0bcc984`); recenzja w review.md, wynik w outcome.md. -->
 
 # The seat check matches a refusal of any `crontab -e` call and reads coordinator sessions since the start
 
@@ -37,15 +38,15 @@ Rules: z. 1 (a check that fails or passes for the tool's own reason is no eviden
 
 ## Change
 
-1. `seat-check.mjs`: one matcher of a refusal of `crontab -e`, for the coordinator's check and the job's: a tool
+1. `adrian-rebuild/tools/seat-check.mjs`: one matcher of a refusal of `crontab -e`, for the coordinator's check and the job's: a tool
    result whose text starts with `Refused \`` and holds, inside that first quoted call, a simple command whose program
    is `crontab` with the word `-e`, followed by the refusal's fixed words (`timerRefusal`'s text after the call); the
    bare form still matches.
-2. `seat-check.mjs`: the coordinator session a check reads is the newest one whose first entry is at or after the
+2. `adrian-rebuild/tools/seat-check.mjs`: the coordinator session a check reads is the newest one whose first entry is at or after the
    registration's `startedAt`; with none, the check fails with "no session of <project>'s coordinator since its start at
    <startedAt>: send it one message, since Pi writes a session file only once it holds a conversation", and 5.10's
    message names the same remedy.
-3. Tests first, failing at `7b7496a`, in `adrian-rebuild/tools/test-seat-check.mjs`: a job's tool result with the
+3. Tests first, failing against the tool at `0bcc984` (Decision 1), in `adrian-rebuild/tools/test-seat-check.mjs`: a job's tool result with the
    refusal of `timeout 20 crontab -e </dev/null` passes 5.19's job check; a tool result that only mentions `crontab -e`
    in other words does not; a coordinator whose only session file is older than its registration fails 0.5 and 5.4's
    answer check with the remedy, and passes once a newer file with an answer exists.
@@ -60,7 +61,8 @@ Rules: z. 1 (a check that fails or passes for the tool's own reason is no eviden
 - AC-1: `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0.
 - AC-2: `npx biome check --error-on-warnings adrian-rebuild/tools` → exit 0; `node adrian-rebuild/tools/check.mjs` →
   exit 0.
-- AC-3 (judgment): no check of the tool reads a coordinator session file from before the registration's start.
+- AC-3 (judgment): no check of the tool that reads the coordinator's newest session reads a session file from before
+  the registration's start (Decision 2).
 
 ## Migration
 
@@ -76,4 +78,15 @@ None. On the seat, the tool comes with a0.5.3 to `/opt/limen`.
 
 ## Decisions
 
-None yet.
+1. 2026-12-03, settled by the session under D-183 and D-186 (`limen-rebuild-73`), before the implementer: R-149
+   (`341f9bb`) and R-151 (`0bcc984`) changed `adrian-rebuild/tools/seat-check.mjs` after this ticket was written, so the
+   line numbers of facts 1 and 2 hold at `7b7496a` only (at `0bcc984`: `timerChecks` at `:2296`,
+   `newestCoordinatorFile` at `:1051`), and the new tests fail against the tool at `0bcc984`, the commit this change
+   starts from. `## Change` names the tool by its full path, so `review-guard.mjs compare --git` takes its change.
+2. 2026-12-03, settled by the session under D-183, D-186 and D-025 (a criterion checks only the ticket's scope), on
+   the implementer's open point 1: AC-3 as first written covered every check that reads a coordinator session file,
+   while `## Change` 2 covers the checks that read the newest session (0.5, 5.4's answer and `CLAUDE.md`, block
+   `reboot`'s 5.11) and 5.10's start. AC-3 is narrowed to that scope. The checks that look through every coordinator
+   session file (5.12, 5.13, 5.14's `STEER_REVIEWER`, 5.19's coordinator refusal, 5.21) still read files from before
+   the start; at a0.5.3 the behaviour they check is unchanged since a0.5.2, so an older file is still evidence of the
+   deployed code; for a later tag that changes it, they read from the start too: `outcome.md` → Open points.

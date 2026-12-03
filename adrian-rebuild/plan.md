@@ -11071,3 +11071,9 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   `fails-before.mjs` exit 0 (81 tests at `HEAD`, 12 fail on the missing name); the gate 2589/2589 (535.4 s); review
   `PASS` in round 1 with three notes: one to `outcome.md` → Open point 4 (D-092), one already Open point 2, one already
   Deviation 1. Next: the `Tools:` fix `evidence/seat-check-a0.5.2/ticket.md`, then the PATCH close of a0.5.3.
+- The `Tools:` fix `evidence/seat-check-a0.5.2/` (D-207 (3)): `ticket.md` → Decision 1 (full paths in `## Change`, the
+  tests fail against the tool at `0bcc984`, since R-149 and R-151 changed it) before the implementer; one run, `compare
+  --git` within its limits; Decision 2 (AC-3 confined to `## Change` 2's scope, D-025) on its open point; the new test
+  file against `0bcc984`'s tool: 5 of 301 fail, the five new ones; AC-1 301/301; review `PASS` in round 1 with three
+  notes, all to `outcome.md` → Open points 3–5 (D-092). Adrian's "no zgadzam się" (2026-12-03) to the tag `a0.5.3` on the
+  PATCH close's commit, once its gate is green.

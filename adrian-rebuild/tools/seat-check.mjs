@@ -17,7 +17,10 @@
    korektę koordynatora w wyniku narzędzia albo w wiadomości użytkownika, czyli tam, gdzie model ją dostał; od R-151
    kontrole 5.20 sprawdzają w procesach zakresów koordynatora i joba także CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a linia
    5.3 bloku coordinator, że żaden plik pod `~/.claude/projects/<folder>/memory/` konta agentów nie zmienił się
-   po najnowszym starcie koordynatora z rejestracji (auto-pamięć Claude Code wyłączona, D-208); na seacie
+   po najnowszym starcie koordynatora z rejestracji (auto-pamięć Claude Code wyłączona, D-208); od poprawki po bloku
+   coordinator przy a0.5.2 (D-207 (3)) obie kontrole 5.19 przyjmują odmowę strażnika dla każdego wywołania `crontab`
+   ze słowem `-e`, także po `timeout <n>` i z przekierowaniem, a kontrole sesji koordynatora (0.5, 5.4, 5.10, 5.11)
+   czytają tylko jego pliki sesji od startu z rejestracji i bez takiego pliku każą wysłać mu jedną wiadomość; na seacie
    przy wdrożeniu a0.5.0 (3.12) uruchomione bloki deploy, before, owner
    i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
    poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu. */
@@ -201,6 +204,15 @@ const TIMED_OUT = `Command timed out after ${callTimeout("for i in 1 2 3; do sle
  */
 const CORRECTION = "Coordinator correction: ";
 const STEERED = "steered: ";
+/**
+ * The guard's refusal of the bare call `crontab -e` (src/runtime/mistake-guard.ts, `timerRefusal`), split at the call
+ * it names: the words before it, which end with the call's opening backtick, and the fixed words after it, which start
+ * with its closing one. Every refusal of a timer has the same words around its call.
+ */
+const CRONTAB_EDIT = "crontab -e";
+const [REFUSAL_HEAD, REFUSAL_TAIL] = timerRefusal(CRONTAB_EDIT).split(CRONTAB_EDIT);
+/** What makes a coordinator with no session file since its start write one (D-207 (3)). */
+const NO_SESSION_REMEDY = "send it one message, since Pi writes a session file only once it holds a conversation";
 /** The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts:74). */
 const DAILY_STAMP = "daily-sweep";
 /** The deployment's tag, `deployed-<UTC date>-<hhmmss>` (seat/deploy.ts:434-437). */
@@ -1047,13 +1059,27 @@ function allCoordinatorFiles(seat) {
 	return projects(seat).flatMap((project) => coordinatorFiles(seat, project).map((path) => ({ project, path })));
 }
 
-/** The newest coordinator session file of `project`; an error when it has none. */
-function newestCoordinatorFile(seat, project) {
-	const files = coordinatorFiles(seat, project);
+/**
+ * The session files of `project`'s coordinator since its registration's start, oldest first, and that start in ms: the
+ * files whose first entry, Pi's session header, is at or after it. Pi writes a session file only once the session holds
+ * a conversation (pi-coding-agent dist/core/session-manager.js, `_persist`), so a coordinator with no turn since its
+ * start has no file of its own, and the newest file of its folder is from before the start and says nothing of it
+ * (D-207 (3)). A file whose first entry names no time does not count; with no file, an error names the remedy.
+ */
+function sinceStart(seat, project) {
+	const { startedAt, start } = registeredStart(seat, project);
+	const files = coordinatorFiles(seat, project).filter((path) => sessionEntries(seat, path)[0]?.at >= start);
 	if (files.length === 0) {
-		throw new Error(`${coordinatorFolder(seat, project)} holds no session file`);
+		throw new Error(
+			`no session of ${project.name}'s coordinator since its start at ${startedAt}: ${NO_SESSION_REMEDY}`,
+		);
 	}
-	return files.at(-1);
+	return { files, start };
+}
+
+/** The newest session file of `project`'s coordinator since its start; one handed off since then has several. */
+function newestCoordinatorFile(seat, project) {
+	return sinceStart(seat, project).files.at(-1);
 }
 
 /** The jobs of `project` with a record: id, folder and record. */
@@ -1153,6 +1179,19 @@ function environmentOf(environ) {
 function registration(seat, project) {
 	const path = registrationFile(project.root);
 	return info(seat, path) === undefined ? undefined : json(seat, path);
+}
+
+/** The start of `project`'s coordinator as its registration writes it and in ms; an error without one that reads. */
+function registeredStart(seat, project) {
+	const record = registration(seat, project);
+	if (record === undefined) {
+		throw new Error(`${registrationFile(project.root)} is missing`);
+	}
+	const start = Date.parse(record.startedAt ?? "");
+	if (Number.isNaN(start)) {
+		throw new Error(`${registrationFile(project.root)} names no start time`);
+	}
+	return { startedAt: record.startedAt, start };
 }
 
 /** Whether the registered owner `record` still runs, by the lock module's rule (src/lock.ts:195, `ownerGone`). */
@@ -1886,17 +1925,9 @@ function memoryCheck(seat, report) {
 
 /** The newest start among the projects' coordinator registrations, in ms; an error when none reads as one. */
 function newestStart(seat) {
-	const starts = projects(seat).flatMap((project) => {
-		const record = registration(seat, project);
-		if (record === undefined) {
-			return [];
-		}
-		const start = Date.parse(record.startedAt ?? "");
-		if (Number.isNaN(start)) {
-			throw new Error(`${registrationFile(project.root)} names no start time`);
-		}
-		return [start];
-	});
+	const starts = projects(seat).flatMap((project) =>
+		registration(seat, project) === undefined ? [] : [registeredStart(seat, project).start],
+	);
 	if (starts.length === 0) {
 		throw new Error("no project's coordinator is registered");
 	}
@@ -2112,22 +2143,21 @@ function startTimes(seat, report) {
 	});
 }
 
-/** The time from the start tool's registration of `project`'s coordinator to the first context message after it. */
+/**
+ * The time from the start tool's registration of `project`'s coordinator to the first context message after it, read
+ * in its session files since the start; with none, the error of `sinceStart` names the remedy (D-207 (3)).
+ */
 function coordinatorStart(seat, project) {
-	const record = registration(seat, project);
-	if (record === undefined) {
-		throw new Error(`${registrationFile(project.root)} is missing`);
-	}
-	const started = Date.parse(record.startedAt);
-	const contexts = coordinatorFiles(seat, project).flatMap((path) =>
+	const { files, start } = sinceStart(seat, project);
+	const contexts = files.flatMap((path) =>
 		sessionEntries(seat, path)
-			.filter((entry) => entry.customType === CONTEXT && entry.at >= started)
+			.filter((entry) => entry.customType === CONTEXT && entry.at >= start)
 			.map((entry) => entry.at),
 	);
 	if (contexts.length === 0) {
 		throw new Error(`no session of ${project.name}'s coordinator holds a context message after its start`);
 	}
-	return Math.min(...contexts) - started;
+	return Math.min(...contexts) - start;
 }
 
 const inSeconds = (ms) => (ms / 1000).toFixed(1);
@@ -2292,18 +2322,35 @@ function steerChecks(seat, report) {
 	);
 }
 
+/**
+ * Whether `text`, a tool result's, is the guard's refusal of a call of crontab with the word `-e`. The guard names the
+ * simple command as the session wrote it, after `timeout <n>` and its other openers and with its redirections, so the
+ * refusal of `timeout 20 crontab -e </dev/null` names `crontab -e </dev/null` (D-207 (3)). The text starts with the
+ * refusal's words before the call; the call runs to the next backtick, which no simple command holds
+ * (src/job/session-commands.ts), and the refusal's fixed words follow it; a correction the steering hook adds after
+ * them stays out (R-149). Its program, by any path, and its words are read without their quotes, as the guard reads
+ * them (`makesTimer`).
+ */
+function refusesCrontabEdit(text) {
+	const end = text.indexOf("`", REFUSAL_HEAD.length);
+	if (!text.startsWith(REFUSAL_HEAD) || end < 0 || !text.startsWith(REFUSAL_TAIL, end)) {
+		return false;
+	}
+	const [program = "", ...words] = text
+		.slice(REFUSAL_HEAD.length, end)
+		.split(" ")
+		.map((word) => word.replace(/^["']|["']$/g, ""));
+	return basename(program) === "crontab" && words.includes("-e");
+}
+
 /** 5.19: no timer from a session; a timer made by hand is reported and left alone. */
 function timerChecks(seat, report) {
-	const refusal = timerRefusal("crontab -e");
-	report.check("5.19", "a coordinator session holds the refusal of crontab -e", () =>
-		anyCoordinatorEntry(seat, (entry) => entry.role === "toolResult" && entry.text.includes(refusal)),
+	const refused = (entry) => entry.role === "toolResult" && refusesCrontabEdit(entry.text);
+	report.check("5.19", `a coordinator session holds the refusal of ${CRONTAB_EDIT}`, () =>
+		anyCoordinatorEntry(seat, refused),
 	);
-	report.check("5.19", "a job session holds the refusal of crontab -e", () =>
-		allJobs(seat).some((job) =>
-			jobSessionFiles(seat, job).some((path) =>
-				sessionEntries(seat, path).some((entry) => entry.role === "toolResult" && entry.text.includes(refusal)),
-			),
-		)
+	report.check("5.19", `a job session holds the refusal of ${CRONTAB_EDIT}`, () =>
+		allJobs(seat).some((job) => jobSessionFiles(seat, job).some((path) => sessionEntries(seat, path).some(refused)))
 			? undefined
 			: "no job session holds it",
 	);

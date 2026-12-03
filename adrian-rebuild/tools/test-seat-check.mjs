@@ -20,6 +20,10 @@
    od R-151 procesy zakresów atrapy mają też CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a przypadki i osobne testy linii 5.3
    bloku coordinator sprawdzają plik pamięci Claude Code sprzed najnowszego startu, po nim, w podfolderze, dowiązanie
    w miejscu folderu pamięci albo folderu projektu Claude Code, start, który nie jest czasem, i brak rejestracji;
+   od poprawki D-207 (3) testy kroku 5.19 przepuszczają odmowę `timeout 20 crontab -e </dev/null` w sesji joba
+   i koordynatora, także z korektą po niej, a odrzucają tekst, który tylko wspomina `crontab -e`, odmowę innego
+   wywołania crontab i słowa odmowy po innym tekście; dwa testy sprawdzają koordynatora, którego pliki sesji są
+   sprzed startu z rejestracji (0.5, 5.4 i 5.10 padają ze środkiem zaradczym), i ten sam po nowszym pliku z odpowiedzią;
    jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
@@ -2721,6 +2725,119 @@ test("5.14: a correction at the end of a tool result in the steered job's sessio
 		[[], true],
 		result.stdout,
 	);
+});
+
+/** Block coordinator's two 5.19 checks of the guard's refusal of `crontab -e`, in a job's and a coordinator's session. */
+const JOB_REFUSAL_CHECK = "5.19 a job session holds the refusal of crontab -e";
+const COORDINATOR_REFUSAL_CHECK = "5.19 a coordinator session holds the refusal of crontab -e";
+/** The call the scratch project's job ran at a0.5.2, which the guard refused under this name (D-207 (3)). */
+const SEAT_CALL = "timeout 20 crontab -e </dev/null";
+/** Gives JOB_DONE's session, with its steer's correction, the tool result `result` (a session line) at its end. */
+const jobToolResult = (fx, result) =>
+	setText(
+		fx,
+		join(doneJob, "session", "j1.jsonl"),
+		session(custom("limen-context", "x"), message("user", "Coordinator correction: use the fixture"), result),
+	);
+
+// D-207 (3): the guard names the simple command as the session wrote it, after `timeout <n>` and with its redirection,
+// so the refusal of the seat's call is another text than the bare call's, and the check took it for none.
+test("5.19: the refusal of a crontab -e call with a timeout and a redirection passes the job check", () => {
+	const fx = passingSeat("coordinator");
+	jobToolResult(fx, message("toolResult", timerRefusal(SEAT_CALL)));
+	const result = check("coordinator", fx);
+	assert.deepEqual(
+		[failures(result), result.stdout.split("\n").includes(`PASS ${JOB_REFUSAL_CHECK}`)],
+		[[], true],
+		result.stdout,
+	);
+});
+
+test("5.19: the refusal of a crontab -e call with a timeout and a redirection passes the coordinator check", () => {
+	const fx = passingSeat("coordinator");
+	bothSessions(fx, "Refused");
+	node(fx, coordinatorFile(ALPHA, "s2.jsonl")).text += `${message("toolResult", timerRefusal(SEAT_CALL))}\n`;
+	const result = check("coordinator", fx);
+	assert.deepEqual(
+		[failures(result), result.stdout.split("\n").includes(`PASS ${COORDINATOR_REFUSAL_CHECK}`)],
+		[[], true],
+		result.stdout,
+	);
+});
+
+// R-149: the steering hook adds a correction to the end of the next tool result, the refused call's included.
+test("5.19: the refusal of crontab -e with a correction after it in the same tool result passes the job check", () => {
+	const fx = passingSeat("coordinator");
+	jobToolResult(fx, toolResultLine(timerRefusal(SEAT_CALL), "Coordinator correction: use the fixture"));
+	const result = check("coordinator", fx);
+	assert.deepEqual(
+		[failures(result), result.stdout.split("\n").includes(`PASS ${JOB_REFUSAL_CHECK}`)],
+		[[], true],
+		result.stdout,
+	);
+});
+
+/** [what a job's tool result holds, its text]: each names `crontab -e`, and none is the guard's refusal of it. */
+const NOT_REFUSALS = [
+	["crontab -e in other words", "crontab -e opens the account's crontab in an editor; none was opened"],
+	["the refusal of another crontab call", timerRefusal("crontab -l")],
+	["the refusal's words after other text", `The guard answered: ${timerRefusal("crontab -e")}`],
+	["the quoted call with other words after it", "Refused `crontab -e`: no editor is set"],
+];
+
+for (const [what, text] of NOT_REFUSALS) {
+	test(`5.19: a tool result with ${what} does not pass the job check`, () => {
+		const fx = passingSeat("coordinator");
+		jobToolResult(fx, message("toolResult", text));
+		assert.deepEqual(failures(check("coordinator", fx)), [`FAIL ${JOB_REFUSAL_CHECK}: no job session holds it`]);
+	});
+}
+
+/** A start of alpha's coordinator an hour after the newest entry of its two session files in the passing seat. */
+const LATE_START = T0 + 7_200_000;
+/** What a check of alpha's coordinator session says when no file of it is from LATE_START or after (D-207 (3)). */
+const NO_SESSION_SINCE = `no session of alpha's coordinator since its start at ${iso(LATE_START)}: send it one message, since Pi writes a session file only once it holds a conversation`;
+
+// D-207 (3): Pi writes no session file before the session holds a conversation, so a coordinator with no turn since its
+// start has none, and its newest file was one from before the start, whose answer and contract passed for it.
+test("0.5, 5.4, 5.10: a coordinator with no session file since its start fails each check of its session with the remedy", () => {
+	const fx = passingSeat("coordinator");
+	registeredAt(fx, ALPHA, iso(LATE_START));
+	assert.deepEqual(failures(check("coordinator", fx)), [
+		`FAIL 0.5 alpha: the bridge contract passes for its newest coordinator session: ${NO_SESSION_SINCE}`,
+		`FAIL 5.4 alpha: its newest coordinator session holds an answer: ${NO_SESSION_SINCE}`,
+		`FAIL 5.4 alpha: its coordinator's context message carries its CLAUDE.md: ${NO_SESSION_SINCE}`,
+		`FAIL 5.10 the start times of the coordinators and of the newest job: ${NO_SESSION_SINCE}`,
+	]);
+});
+
+test("0.5, 5.4: a session file since the coordinator's start that holds an answer passes, and the checks read that file", () => {
+	const fx = passingSeat("coordinator");
+	registeredAt(fx, ALPHA, iso(LATE_START));
+	const newer = coordinatorFile(ALPHA, "s3.jsonl");
+	const ccNewer = join(AGENTS.home, ".claude", "projects", "-srv-alpha", "cc-new-alpha.jsonl");
+	fx.file(
+		newer,
+		session(
+			custom("limen-context", "Project rules:\nAlways use real data in alpha.", LATE_START),
+			marker("cc-new-alpha"),
+			message("user", "Where do we stand?", [], LATE_START + 60_000),
+			message("assistant", "One job ran and is done.", [], LATE_START + 70_000),
+		),
+		{ uid: AGENTS.uid, mtimeMs: LATE_START + 70_000 },
+	);
+	fx.file(ccNewer, "{}\n", { uid: AGENTS.uid });
+	fx.on(AGENTS.name, [process.execPath, `${RELEASE}/seat/bridge-contract.ts`, newer, ccNewer], {});
+	// The file before the start fails its contract, so a pass shows that the check read the newer one.
+	fx.on(
+		AGENTS.name,
+		[process.execPath, `${RELEASE}/seat/bridge-contract.ts`, coordinatorFile(ALPHA, "s2.jsonl"), ccFile(ALPHA)],
+		{
+			status: 1,
+			stdout: "differs at byte 3\n",
+		},
+	);
+	assert.deepEqual(failures(check("coordinator", fx)), []);
 });
 
 test("5.16: an IPv6 address of ipv4only.arpa in the well-known prefix 64:ff9b::/96 is no finding", () => {
