@@ -10787,3 +10787,8 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   (517.1 s); review `PASS` in round 1 with six notes: two text fixes by the session (D-053 (2)), four to `outcome.md`
   → Open points 5–8 (D-092). Next: the PATCH close of a0.5.2 (M-10 by the gate-time tool; M-01 does not run, since
   neither ticket changes a role text, a hook text or a context message), the tag with Adrian, then its deployment.
+- The PATCH close of a0.5.2 (as a0.5.1's): at `04d8015` (the tree clean, `HEAD` pushed, no night running) the gate
+  exits 0 with 2572/2572 through the gate-time tool, M-10 553.4 s (`evidence/gate-time-a0.5.2.md`); M-01 does not
+  run, since neither R-147 nor R-148 changes a role text, a hook text or a context message; `check.mjs` 0 errors.
+  Adrian's "zgoda" to the tag came before the gate ended, on the session's word that the tag goes on this close's
+  commit only once the gate is green.
