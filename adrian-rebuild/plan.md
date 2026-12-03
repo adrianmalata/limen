@@ -3881,6 +3881,14 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `uncovered-commit 66e10855159c diverged`, which names no remedy: the block gets an event of its own, and
     `docs/seat/README.md` → The owner channel the repair (a backup branch, `main` back to the published commit, the
     commits after it again on top).
+- Notes seen on the seat at a0.5.3 (settled by the session under D-183, `limen-rebuild-73`):
+  - R-073: the abandoned F003 is listed under "Candidates to inspect" too, by the same cause as F002 above.
+  - R-065: after F004's and F005's lands the scratch coordinator told the owner "local `main` is 15 commits ahead of
+    `origin/main`, since you did not ask for a push", while the owner channel publishes `main` by the coverage rule
+    and the checkout's `origin/main` is a tracking ref no session updates; the agents' memory note
+    `main-published-by-owner-channel.md`, removed at a0.5.3 (D-208), had held that fact. The manual says that the owner
+    channel publishes `main` and that no session pushes, and the coordinator reports publication from the channel's
+    state, not from `origin/main`, with R-065's hook on `main`.
 
 ## Deployment
 
@@ -11109,3 +11117,12 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   (R-151). Waiting: the coordinator's report of the step that acted on the correction (5.14's `LOOK`), then the removal
   of 5.3's and 5.4's test hooks and of 5.8's `.mcp.json` by a landed job (a hand commit of it is uncovered:
   `docs/seat/README.md` → A run).
+- 5.14's worker half at a0.5.3 (the scratch coordinator's report from F004's session file): the steer sent at
+  19:28:20 UTC, during step 3's `sleep 55`, reached the model at 19:29:12 inside that step's Bash result, under "(no
+  output)", as `Coordinator correction: …`; the worker applied it from step 4 (lines 1–3 unchanged), so a steer reaches a
+  running worker under bridge 5.0.3 (R-149; F003 at a0.5.2 got it only after `finish`). The worker ran steps 4–6 in
+  parallel and rewrote the file in order with an amend on its branch (model behaviour, no ticket); review `PASS`, land by
+  fast-forward. The memory note `seat-github-token.md` (in the snapshot) holds no token-shaped string (root's `grep -c`
+  → 0). 5.3's user hook restored from `settings.json.before-5.3` (the diff only the test entry; `grep -c` → 0), 5.4's
+  project hook file removed, 5.8's `.mcp.json` removed by F005, a landed job (review `PASS`, fast-forward), not by a
+  hand commit. Two notes under `## Tickets` → "Notes seen on the seat at a0.5.3" (R-073, R-065).
