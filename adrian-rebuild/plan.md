@@ -11097,8 +11097,8 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   `deploy`: 12 pass, 0 fail, 1 look (read); block `before`: 6 pass, 1 fail, 1 look, the `FAIL` 5.1 for `limen-scratch`
   on its untracked `.claude/settings.json` (5.4's test hook, expected); 0.1's `LOOK` holds as at a0.5.2. The memory
   folders in the snapshot, then removed (D-208): synchronizer (10 files), ledger (10, one named
-  `seat-github-token.md`), limen-scratch (4, `never-rewrite-main.md` among them), the agents' home folder (3), five
-  same-task clones (5 files) and four empty ones; `ls -d …/memory` → none left. The deployment's last line still names
+  `seat-github-token.md`), limen-scratch (4, `never-rewrite-main.md` among them), the agents' home folder (3), two
+  same-task clones (4 files) and six empty folders; `ls -d …/memory` → none left. The deployment's last line still names
   `/reload` (R-082's note).
 - Step 2: the three coordinators started by the start tool in new tabs, each sent one message. Step 3: the scratch
   coordinator made F004 (`1e44b60`, 15 steps of `sleep 55`, each a line in `notes/steps.md`), its worker started
