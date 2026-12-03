@@ -360,7 +360,8 @@ odczytu, D-160 (3)); inwentarz i sprawdzone rozmieszczenie otwartych punktów br
 przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdrożenie a0.5.0 na seacie w toku: D-199
 (R-141, natywny plik Claude Code), D-200 (JDK 21 i Maven roota w zadeklarowanym PATH, krok 5.6) i D-201 (R-142,
 koordynator startuje tylko na Node roota); D-202: ticket naprawczy R-143 i tag a0.5.1, bo Pi blokuje swój magazyn
-logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. -->
+logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. D-203: testy mogą wykonywać
+wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). -->
 
 
 
@@ -2551,6 +2552,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   steps 5.3 (the install again, then D-199 (1)'s hand link until R-141) and 5.4 again. Only the store moves, since the
   bridge reads its settings file from the agent folder at every query. Check: `## Tickets` row R-143; `## State` →
   "`limen-rebuild-70`".
+- 2026-12-03 D-203 (Adrian, asked whether tests may execute the vendored engine's modules: "jestem dużym zwolennikiem
+  powiedzenia »lepiej zapobiegać niż leczyć«, ale zależy mi na tym, żeby testy nie zużywały dodatkowo tokenów jeśli to
+  nie jest konieczne"; the session's reading, option 1 with no model call in any such test, told to him and not
+  corrected; amends the rebuild prompt's "nie uruchamiasz ich jako silnika" and D-055 (1)): tests in the repository may
+  execute chosen modules of the Pi and bridge packages in `adrian-rebuild/input/vendor/` under `node --test`, with no
+  CLI, no model call, no login and no network, so no test spends tokens; a module's npm dependencies come by `npm
+  pack` into that folder, each checked by its integrity hash as D-055 checks Pi's. The aim is the engine's behaviour on
+  files and folders, which the fake engine does not show and which cost D-202's PATCH. R-144 (stage 6, S,
+  `delegated`, `night`): a contract test runs Pi 1.5.1's own store of logins on the layout of the agent folders that
+  the install makes (root's folder read-only, the link to the agents' store) and fails if Pi needs a write outside the
+  store's folder. Check: `## Tickets` row R-144.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2882,7 +2894,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3047,6 +3059,7 @@ Columns:
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
+| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
