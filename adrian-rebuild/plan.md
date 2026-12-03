@@ -10543,5 +10543,16 @@ tree clean.
 - Adrian on executing the vendored engine's modules in tests (D-203, the commit after R-143's): "jestem dużym zwolennikiem powiedzenia
   »lepiej zapobiegać niż leczyć«, ale zależy mi na tym, żeby testy nie zużywały dodatkowo tokenów jeśli to nie jest
   konieczne".
+- D-203 and R-144 (`6c94a22`): tests may execute chosen modules of the vendored engine with no model call; R-144 in
+  stage 6. Adrian asked whether the session logs its estimates against the actual times: it does not; the session
+  advised against a log (none of his four priorities, the data would come near the rebuild's end, KISS), and keeps
+  giving each time with its basis and assumption.
+- The PATCH close of a0.5.1 (as D-148's a0.4.1): at `6c94a22` (the tree clean, `HEAD` pushed, no night running) the
+  gate exits 0 with 2556/2556 through the gate-time tool, M-10 543.6 s (`evidence/gate-time-a0.5.1.md`); M-01 does not
+  run, since R-143 changes no role text, hook text or context message; `check.mjs` 0 errors. Next: the tag `a0.5.1`
+  on `6c94a221f99216c82ee274515fef0ed5d0193372` with Adrian, then its deployment (D-202): 0.1; 0.2 with that SHA;
+  blocks `deploy` and `before`; `node /opt/limen/seat/engine-setup.ts install --account adrian`, then D-199 (1)'s
+  hand link; block `engine`; 5.4 again with `/usr/bin/node` (D-201), the second start's refusal, and the window from
+  "Next in the window" above.
 
 Handover: none yet; the handover after this session is `limen-rebuild-71`.
