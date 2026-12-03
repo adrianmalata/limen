@@ -3,7 +3,7 @@
 a nieudany przebieg zapisuje w `.limen/checks/`, skąd alerty dzwonią raz na SHA, i zostawia koordynatorowi wake projektu
 z R-134, po którym koordynator otwiera ticket naprawczy; nieudane odczyty z rzędu dzwonią osobno. Repozytorium zapisuje
 kanał właściciela w osobnym pliku obok kopii, z wpisu roota. Napisany 1.12 w dzień, fakty odświeżone 3.12 w nocy na
-`1ae66fd` (decyzje 4–10). Stan: `active`. -->
+`1ae66fd` (decyzje 4–10); decyzja 11 po recenzji: `gh` w zadeklarowanych wymaganiach systemu. Stan: `done`. -->
 # R-122 A failed check run on the published `main` rings the phone and wakes the coordinator
 
 ## Problem
@@ -94,7 +94,7 @@ Facts at `1ae66fd`:
 ## Acceptance
 
 - AC-1: `node --test test/runtime/checks-step.test.ts test/seat/alerts.test.ts test/seat/owner-channel.test.ts` → exit 0.
-- AC-2: `node --test test/cli/sweep.test.ts test/project/project-wake.test.ts test/project/published-copy.test.ts` → exit 0.
+- AC-2: `node --test test/cli/sweep.test.ts test/project/project-wake.test.ts test/project/published-copy.test.ts test/platform/requirements.test.ts` → exit 0.
 - AC-3: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-122.fails` → exit 0, its run in
   `outcome.md` → `## Fails before`.
 - AC-4: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-122.gate` → exit 0.
@@ -118,7 +118,8 @@ the alerts read `.limen/checks/` through the passage their install already grant
 ## Rollback
 
 `git revert $(git log --format=%H --grep='^R-122:' adrian-rebuild --)`; `.limen/checks/` and `<id>.repository` can
-stay, since the older version reads neither.
+stay, since the older version reads neither; a `.limen/project-wakes/check-<sha12>/` folder left meanwhile is named
+once in the coordinator's chat as no project's wake by R-134's hook, which refuses nothing.
 
 ## Decisions
 
@@ -151,3 +152,13 @@ Settled at protocol step 2 (2026-12-03, in the night, at `1ae66fd`), each by the
 10. New TypeScript files have free basenames (D-189; `git ls-files` at `1ae66fd`): `src/runtime/checks-step.ts`,
     `test/runtime/checks-step.test.ts`; any other new file gets a basename no tracked file has. No job record or claim
     gains a field.
+
+Review round 1 (2026-12-03, in the night): `PASS` with four notes (`review.md`); the implementer's deviations 1–8
+accepted (among them `src/project/check-records.ts`, a free basename, and one line of `hook/wake.ts`); the fixes, by the
+session under D-183 and D-186:
+11. F1: `gh` joins the declared system requirements (T-12 (2)): `src/platform/requirements.ts` probes that it is
+    present, naming why (the seat sweep reads the check runs of the published `main` with it) and how to get it, so
+    `limen init` and the coordinator's start refuse a seat without it (exit 4) instead of the check failing silently
+    for 75 minutes; tested in `test/platform/requirements.test.ts`; `plan.md` → `## System requirements` gains its row
+    (the main session). The seat already has it: phase 4 of `docs/seat/agent-setup.md` requires `gh auth status`. F2:
+    the Rollback names the check wake folders (the main session). Notes 2 and 4 no change (`review.md`).

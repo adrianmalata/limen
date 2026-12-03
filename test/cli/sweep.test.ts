@@ -199,6 +199,31 @@ test("a sweep while a job of the project runs keeps the hold for the next sweep 
 	);
 });
 
+// D-154, R-122 Change 2: the sweep reads the check runs of the published commit and wakes the coordinator for a failed
+// one; the plant's `gh` answers as GitHub's Actions API does.
+test("the sweep's checks step reads the check runs of the published commit and leaves the check wake of a failed one", async (t) => {
+	const p = await fresh(t);
+	const folder = p.env.LIMEN_COPY_ROOT ?? "";
+	const layout = copyLayout(p.root, folder);
+	const sha = readlinkSync(layout.link).slice(`.${layout.id}-`.length);
+	const file = { version: 1, project: basename(p.root), repository: "example/repo" };
+	writeFileSync(layout.state.replace(/\.state$/, ".repository"), `${JSON.stringify(file)}\n`);
+	const answer = { total_count: 1, workflow_runs: [{ status: "completed", conclusion: "failure", head_sha: sha }] };
+	writeFileSync(join(p.parent, "gh.json"), JSON.stringify(answer));
+	writeFileSync(join(p.bin, "gh"), `#!/bin/sh\nexec cat ${JSON.stringify(join(p.parent, "gh.json"))}\n`, {
+		mode: 0o755,
+	});
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			existsSync(join(p.root, ".limen", "checks", sha)),
+			readFileSync(join(p.root, ".limen", "project-wakes", `check-${sha.slice(0, 12)}`, "wake"), "utf8"),
+		],
+		[true, `check ${sha}\n`],
+	);
+});
+
 // R-027 Out of scope, R-032 (a) 2: a finished job whose scope end failed keeps its processes until the sweep ends them.
 test("the sweep ends the live scope a finished job left, by TERM, and the job stays as it ended", async (t) => {
 	const p = await fresh(t);

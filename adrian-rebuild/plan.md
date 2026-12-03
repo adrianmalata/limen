@@ -2598,6 +2598,7 @@ check it, and a missing tool or another version exits with code 4 naming both ve
 | Claude Code | no declared version (D-178 (4)): the latest at each run of the seat tool; each job's record keeps the version it ran | R-049 (D-017, D-178): present and root's; the bridge gets its path (R-048) | root, in a root directory by the seat tool (5.3); the agents' copy removed (5.20) |
 | systemd user instance with lingering | scopes and timers work (`systemd-run --user --scope true`); `systemd-analyze` present, which verifies the sweep's units at `--install` (R-032 F9) | R-026, R-032 | root enables lingering (3.1) |
 | Herdr | 0.9.3 on the seat | R-020 (T-12: tools found in use) | the seat |
+| gh (the GitHub CLI) | present for the agents' account, logged in with the read-only token (`Actions: read`, 5.22): the seat sweep reads the check runs of the published `main` | R-122 (T-12: tools found in use) | the seat (phase 4 of `docs/seat/agent-setup.md`) |
 | setfacl, systemd-analyze, systemctl (system manager) | present for root: the alerts' install grants ACLs, verifies and enables system units | R-033 (`SEAT_TOOLS` in `seat/alerts.ts`) | the seat (Ubuntu's `acl` and `systemd`) |
 | ssh (the OpenSSH client) | present for the alerts account: the `main` watcher fetches each project's `main` with its read-only deploy key (R-106) | R-106 (probed by the alerts' install with the other seat tools) | the seat (Ubuntu's `openssh-client`) |
 
@@ -2901,7 +2902,7 @@ Columns:
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | done |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | done |
-| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | active |
+| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | done |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | done |
@@ -9799,4 +9800,13 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   would make a reverted owner channel refuse every state file); the wake's header only from validated fields and a
   URL Limen builds; `.limen/checks/` by explicit modes through the alerts' existing passage, so no new grant; 15
   failed reads in a row ring `check:unread` (T-01); only the copy's current SHA, settled once its runs completed.
-- Next in this night: R-135, R-137 by protocol step 1, after R-122.
+  Committed as `48af454` and pushed.
+- R-122 `done` (delegated): implementer `DONE` (its deviations accepted: `src/project/check-records.ts`, a free
+  basename, against an import cycle; one line of `hook/wake.ts` for an undelivered check wake's reason); `compare --git`
+  exit 0 after each of two runs; gate 2425/2425 (507.4 s), `fails-before` exit 0 (14 of 240 tests in 7 files). Review
+  round 1 `PASS` with four notes → F1 (Decision 11: `gh` declared in `src/platform/requirements.ts` and `## System
+  requirements`, T-12) and F2 (the Rollback names the check wake folders, the main session's text), two no change
+  (Decision 8's unsettled SHAs; the hook's line); gate 2426/2426 (514.2 s), `fails-before` exit 0 (15 of 250). Round 2
+  `PASS` with three notes, no change. For gate 5.5: R-122 `outcome.md` → Open points and `## Unmeasured` (step 5.22;
+  M-02).
+- Next in this night: R-135, R-137 by protocol step 1.

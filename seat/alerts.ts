@@ -4,15 +4,16 @@
  * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, and one for a project whose
  * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), sent from their
  * own account, which reads the job records and the registrations read-only and keeps the events it reported and the
- * projects it has read in its own state folder (D-090). After the job records, each run watches `main` of each
- * repository root's entries name, and
- * sends its forced update, its deletion, or 15 runs in a row that could not reach it (seat/main-watch.ts, D-117); then
- * it reads the owner channel's state files beside the copies, which need no grant, and sends each commit that a second
- * run still found holding publication and each run of 15 failed runs (R-055); then it reads the seat sweep's report of
- * foreign work in the agents' Limen home and sends each engine it names once, as `seat unattributed-engine <pid>`
- * (R-060). An alert holds only the project folder's base name, or `seat`, the event and the job id, the tip, the held
- * commit or the pid: it leaves the seat through a public relay, so it carries no path, label, job text or command, and
- * the topic comes only from the systemd credential.
+ * projects it has read in its own state folder (D-090). With each project's records it reads the project's
+ * `.limen/checks/`, which the seat sweep's checks step writes, and sends each published commit whose check runs failed
+ * once and each run of 15 failed reads of them (R-122). After the job records, each run watches `main` of each
+ * repository root's entries name, and sends its forced update, its deletion, or 15 runs in a row that could not reach
+ * it (seat/main-watch.ts, D-117); then it reads the owner channel's state files beside the copies, which need no
+ * grant, and sends each commit that a second run still found holding publication and each run of 15 failed runs
+ * (R-055); then it reads the seat sweep's report of foreign work in the agents' Limen home and sends each engine it
+ * names once, as `seat unattributed-engine <pid>` (R-060). An alert holds only the project folder's base name, or
+ * `seat`, the event and the job id, the tip, the held or checked commit or the pid: it leaves the seat through a public
+ * relay, so it carries no path, label, job text or command, and the topic comes only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -32,6 +33,13 @@ import { completionOwed, wakeGraceMs } from "../src/job/wake-delivery.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
+import {
+	type CheckRecord,
+	type ChecksState,
+	checkRecordShas,
+	readCheckRecord,
+	readChecksState,
+} from "../src/project/check-records.ts";
 import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../src/project/published-copy.ts";
 import { lastRegistration } from "../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, readForeignWork } from "../src/runtime/foreign-work.ts";
@@ -146,9 +154,21 @@ type CopyEvent = {
 type ReportEvent = { readonly from: "report"; readonly kind: "engine"; readonly event: string };
 /** An event of a project as a whole, read from its job records and its coordinator's registration: its kind and word. */
 type ProjectEvent = { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
+/** What a project's `.limen/checks/` holds (src/project/check-records.ts): its records and the checks step's state. */
+type Checks = { readonly records: readonly CheckRecord[]; readonly state: ChecksState | undefined };
+/**
+ * An event of a project's `.limen/checks/` (src/runtime/checks-step.ts): its kind, its word in the alert, and the
+ * subject and the key of each of its occurrences there.
+ */
+type CheckEvent = {
+	readonly from: "checks";
+	readonly kind: "check-failed" | "check-unread";
+	readonly event: string;
+	readonly of: (checks: Checks) => ReadonlyArray<{ readonly subject: string | undefined; readonly at: string }>;
+};
 
 /** The events an alert reports, in one list (T-25). A plain `done` is no event. R-069 adds its own here. */
-const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent> = [
+const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent | CheckEvent> = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
 	{
@@ -211,9 +231,31 @@ const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent |
 	// A project whose finished jobs' wakes wait with no live coordinator rings once its oldest waits past the grace,
 	// naming that job, and once more only after a coordinator started (A-033, R-132 Decision 6).
 	{ from: "project", kind: "no-coordinator", event: "no-coordinator" },
+	// A published commit whose check runs failed rings once per record the seat sweep's checks step wrote, keyed by the
+	// commit, with its first 12 characters (D-154, R-122); a commit that passed has no record.
+	{
+		from: "checks",
+		kind: "check-failed",
+		event: "check:failed",
+		of: ({ records }) => records.map(({ sha }) => ({ subject: sha.slice(0, TIP_CHARACTERS), at: sha })),
+	},
+	// The checks step's failed reads of GitHub ring once per run of 15 in a row, keyed by the first of them, as the owner
+	// channel's failed runs do, so a token that lost `Actions: read` does not stop the check silently (R-122 Decision 7).
+	{
+		from: "checks",
+		kind: "check-unread",
+		event: "check:unread",
+		of: ({ state }) => {
+			const failures = state?.failures ?? null;
+			return failures === null || failures.reads < UNWATCHED_AFTER
+				? []
+				: [{ subject: undefined, at: `unread/${failures.since}` }];
+		},
+	},
 ];
 const RECORD_EVENTS = EVENTS.filter((each): each is RecordEvent => each.from === "record");
 const COPY_EVENTS = EVENTS.filter((each): each is CopyEvent => each.from === "copy");
+const CHECK_EVENTS = EVENTS.filter((each): each is CheckEvent => each.from === "checks");
 /** The project an alert of the seat sweep's report names: the seat, as the report is the account's, not a project's. */
 const SEAT_PROJECT = "seat";
 
@@ -713,6 +755,36 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
 		scan.alerts.push(...(waiting === undefined ? [] : [waiting]));
 	} catch (error) {
 		scan.problems.push(`cannot tell whether the wakes of ${root} wait for a coordinator: ${reason(error)}`);
+	}
+	checkAlerts(root, scan);
+}
+
+/**
+ * The alerts of the project's `.limen/checks/` (R-122): each event of `CHECK_EVENTS` it holds, keyed by the project and
+ * the commit or the first failed read. The account reads the folder and its files by their own modes, 0755 and 0644,
+ * through the passage the install grants to `.limen` (Decision 6). A project with no folder holds none; a record or a
+ * state that does not read is named and fails the run, and the other alerts still go.
+ */
+function checkAlerts(root: string, scan: Scan): void {
+	const records: CheckRecord[] = [];
+	let state: ChecksState | undefined;
+	try {
+		for (const sha of checkRecordShas(root)) {
+			try {
+				const record = readCheckRecord(root, sha);
+				records.push(...(record === undefined ? [] : [record]));
+			} catch (error) {
+				scan.problems.push(`cannot read the check record ${sha} of ${root}: ${reason(error)}`);
+			}
+		}
+		state = readChecksState(root);
+	} catch (error) {
+		scan.problems.push(`cannot read the checks of ${root}: ${reason(error)}`);
+	}
+	for (const { kind, event, of } of CHECK_EVENTS) {
+		for (const { subject, at } of of({ records, state })) {
+			scan.alerts.push({ root, kind, key: `${root}/checks/${at}/${event}`, line: alertLine(root, event, subject) });
+		}
 	}
 }
 

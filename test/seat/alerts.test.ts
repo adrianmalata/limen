@@ -951,6 +951,60 @@ test("R-055: an owner channel state that cannot be read is named, and the run ex
 	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
 
+/** A published commit of the fixture's synchronizer whose check runs failed (R-122). */
+const CHECKED = "89abcdef0123456789abcdef0123456789abcdef";
+
+/**
+ * Writes `text` as the file `name` of the synchronizer's `.limen/checks/`, as the seat sweep's checks step writes its
+ * record of a failed commit (`<sha>`) and its state (`last-read`) (src/project/check-records.ts).
+ */
+async function checksFile(f: Fixture, name: string, text: string): Promise<string> {
+	const folder = join(f.synchronizer, ".limen", "checks");
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, name), text);
+	return join(folder, name);
+}
+
+const checkedRecord = `${JSON.stringify({ version: 1, sha: CHECKED, at: HELD_SINCE, failed: 2 })}\n`;
+
+// D-154, R-122 Change 4: a failed check run on the published main rings the phone once per commit.
+test("R-122: a published commit whose check runs failed sends one check:failed line with its commit, and a second run sends nothing more", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await checksFile(f, CHECKED, checkedRecord);
+	for (const _ of [1, 2]) {
+		const ran = await run(f);
+		assert.equal(ran.code, 0, ran.stderr);
+	}
+	assert.deepEqual(bodies(server), [`synchronizer check:failed ${CHECKED.slice(0, 12)}`]);
+});
+
+// R-122 Decision 7: reads that keep failing ring once per run of 15, as the owner channel's failed runs do.
+test("R-122: 15 failed reads in a row of the checks step send one check:unread line, and 14 send none", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const codes: number[] = [];
+	for (const reads of [14, 15, 16]) {
+		const state = { version: 1, sha: CHECKED, at: HELD_SINCE, settled: false, failures: { reads, since: HELD_SINCE } };
+		await checksFile(f, "last-read", `${JSON.stringify(state)}\n`);
+		codes.push((await run(f)).code);
+	}
+	assert.deepEqual([codes, bodies(server)], [[0, 0, 0], ["synchronizer check:unread"]]);
+});
+
+test("R-122: a check record that does not read is named, and the run exits 4 after its other alerts", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await checksFile(f, CHECKED, "not json");
+	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
+	const ran = await run(f);
+	assert.deepEqual(
+		[ran.code, ran.stderr.includes(`cannot read the check record ${CHECKED} of ${f.synchronizer}: `), bodies(server)],
+		[4, true, [`synchronizer failed:quota ${FAILED_ID}`]],
+		ran.stderr,
+	);
+});
+
 /** The seat sweep's report of foreign work in the agents' Limen home, with the engines `pids` and nothing else. */
 async function foreignReport(f: Fixture, pids: readonly number[]): Promise<string> {
 	const path = foreignWorkFile(join(f.home, ".limen"));

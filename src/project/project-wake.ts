@@ -6,15 +6,21 @@
 // write `.limen/`, so the writer and the reader take the folders only as folders, by the one folder rule of
 // src/job/record.ts (`folderThere`), and the file only as a regular file with one name, never through a link (R-052
 // Decision 8), as src/job/wake-delivery.ts appends the folder's log; the file holds no text a model reads: the
-// coordinator's hook computes the header at delivery from git alone, by the table of kinds, so a forged file names at
-// most a hold whose branch exists. R-122 adds the kind `check`; no step removes a delivered wake's folder.
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
+// coordinator's hook computes the header at delivery, by the table of kinds, from what Limen itself validated, so a
+// forged file names at most a hold whose branch exists or a check whose record is there. The kind `check` (R-122 Change
+// 3) is the seat sweep's checks step's (src/runtime/checks-step.ts): its header holds only the record's commit and count
+// and the URL Limen builds from the repository file beside the copy, never a name, URL or text read from GitHub or from
+// `.limen/` (Decision 5, R-134 Decision 9). No step removes a delivered wake's folder.
+import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicRename, atomicWrite, TEMPORARY_NAME, temporaryPath } from "../atomic-write.ts";
 import { COMMIT, folderThere } from "../job/record.ts";
+import { LimenError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
+import { readCheckRecord } from "./check-records.ts";
 import { branchTip, commitsNotIn, holdsCommit, isAncestor } from "./git.ts";
+import { copyLayout, readRepositoryFile, repositoryFilePath } from "./published-copy.ts";
 import { heldBranch } from "./replaying.ts";
 
 /** The folder of a project's wakes below its `.limen/`, and the file of each wake. */
@@ -28,12 +34,15 @@ const WAKE_BYTES = 256;
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /**
- * The kinds of a project's wake, each with its header, which the hook computes from git when it delivers the wake, or
- * undefined when git no longer holds what the wake names, and then the wake is not delivered.
+ * The kinds of a project's wake, each with its header, which the hook computes when it delivers the wake, or undefined
+ * when what the wake names is gone, and then the wake is not delivered and its folder's log says why (`gone`).
  */
 const KINDS = {
-	hold: holdHeader,
-} as const satisfies Readonly<Record<string, (root: string, sha: string) => string | undefined>>;
+	hold: { header: holdHeader, gone: "git no longer holds its branch" },
+	check: { header: checkHeader, gone: "its check record or the project's repository file does not read" },
+} as const satisfies Readonly<
+	Record<string, { readonly header: (root: string, sha: string) => string | undefined; readonly gone: string }>
+>;
 
 /** A kind of a project's wake. */
 export type ProjectWakeKind = keyof typeof KINDS;
@@ -158,11 +167,16 @@ function wakeText(path: string): string | undefined {
 }
 
 /**
- * The header of `wake` in the project at `root`, computed from git alone by its kind's builder, or undefined when git
- * no longer holds what it names, as when a person deleted its branch.
+ * The header of `wake` in the project at `root`, computed by its kind's builder, or undefined when what it names is
+ * gone, as when a person deleted its branch.
  */
 export function projectWakeHeader(root: string, wake: ProjectWake): string | undefined {
-	return KINDS[wake.kind](root, wake.sha);
+	return KINDS[wake.kind].header(root, wake.sha);
+}
+
+/** Why a wake of `kind` whose header is undefined is not delivered, for its folder's log. */
+export function projectWakeGone(kind: ProjectWakeKind): string {
+	return KINDS[kind].gone;
 }
 
 /**
@@ -181,4 +195,36 @@ function holdHeader(root: string, sha: string): string | undefined {
 		`Limen held commit ${sha.slice(0, KEY_DIGITS)}, which held the publication of main: main went back to the published commit, and ${branch} holds ${count === 1 ? "1 commit" : `${count} commits`} that main does not.`,
 		`Run limen replay ${branch} to put its covered commits back on main; the uncovered change becomes a ticket or is dropped.`,
 	].join("\n");
+}
+
+/**
+ * The header of the check of `sha` (R-122 Change 3, Decision 5): the published commit, the count of its failed check
+ * runs from the record the checks step wrote, and the commit's checks page on GitHub, whose URL Limen builds from the
+ * repository file beside the copy, which only root's entry decides; undefined while the record or the repository file
+ * is missing or does not read, as for a hold whose branch is gone.
+ */
+function checkHeader(root: string, sha: string): string | undefined {
+	const real = realpathSync(root);
+	const record = unlessDamaged(() => readCheckRecord(real, sha));
+	if (record === undefined) {
+		return undefined;
+	}
+	const file = unlessDamaged(() => readRepositoryFile(repositoryFilePath(copyLayout(real).state)));
+	if (file === undefined) {
+		return undefined;
+	}
+	const page = `https://github.com/${file.repository}/commit/${sha}/checks`;
+	return `check runs failed on the published main ${sha.slice(0, KEY_DIGITS)}: ${record.failed} failed; ${page}; open a fix ticket`;
+}
+
+/** What `read` gives, or undefined when what it reads is damaged data (BAD_DATA); any other failure goes on. */
+function unlessDamaged<T>(read: () => T | undefined): T | undefined {
+	try {
+		return read();
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "BAD_DATA") {
+			return undefined;
+		}
+		throw error;
+	}
 }

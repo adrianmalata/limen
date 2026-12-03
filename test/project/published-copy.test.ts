@@ -1,6 +1,6 @@
 // src/project/published-copy.ts: the layout of a project's copy and its knob, the reader of the copy's link, the state
-// file's writer, its listing and its parse at the boundary (R-055, Change 4), and the prompt readers' path to a
-// project's copy, which refuses while there is none (R-133).
+// file's writer, its listing and its parse at the boundary (R-055, Change 4), the prompt readers' path to a project's
+// copy, which refuses while there is none (R-133), and the repository file, its address and its parse (R-122 Change 1).
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,11 +14,16 @@ import {
 	copyStateFiles,
 	copyTrees,
 	firstCopyState,
+	githubRepository,
 	promptRoot,
 	readCopy,
 	readCopyState,
+	readRepositoryFile,
+	repositoryFile,
+	repositoryFilePath,
 	treeName,
 	writeCopyState,
+	writeRepositoryFile,
 } from "../../src/project/published-copy.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
@@ -245,6 +250,62 @@ test("BAD_DATA: the prompt root refuses a link that names no tree of the project
 	await symlink("/etc", layout.link);
 	const error = thrown(() => promptRoot(project));
 	assert.deepEqual([error.code, error.message.startsWith(`${layout.link}: expected a link to .`)], ["BAD_DATA", true]);
+});
+
+// R-122 Change 1: the repository file sits beside the state file, which a reader of state files leaves out.
+test("the repository file is <folder>/<id>.repository, reads back as written with mode 0644, and is no state file", async (t) => {
+	const layout = copyLayout(ROOT, await folder(t));
+	const path = repositoryFilePath(layout.state);
+	const none = readRepositoryFile(path);
+	await writeRepositoryFile(path, repositoryFile("synchronizer", "example/synchronizer"));
+	assert.deepEqual(
+		[path, none, readRepositoryFile(path), (await stat(path)).mode & 0o777, await copyStateFiles(layout.folder)],
+		[
+			`${layout.folder}/${layout.id}.repository`,
+			undefined,
+			{ version: 1, project: "synchronizer", repository: "example/synchronizer" },
+			0o644,
+			[],
+		],
+	);
+});
+
+test("a GitHub address names its repository with or without .git, and another address or a path in it names none", () => {
+	assert.deepEqual(
+		[
+			"https://github.com/example/synchronizer.git",
+			"https://github.com/example-org/my.repo",
+			"https://example.test/example/synchronizer.git",
+			"https://github.com/example/synchronizer/extra",
+			"https://github.com/example/..",
+			"https://github.com/-example/synchronizer",
+			"/srv/git/synchronizer.git",
+		].map(githubRepository),
+		["example/synchronizer", "example-org/my.repo", undefined, undefined, undefined, undefined, undefined],
+	);
+});
+
+test("BAD_DATA: a malformed repository file is refused at the boundary, naming the file and the field", async (t) => {
+	const path = repositoryFilePath(copyLayout(ROOT, await folder(t)).state);
+	const file = repositoryFile("synchronizer", "example/synchronizer");
+	const cases: ReadonlyArray<readonly [string, string]> = [
+		["not json", ""],
+		[JSON.stringify({ ...file, repository: "example/synchronizer?head_sha=x" }), "repository"],
+		[JSON.stringify({ ...file, repository: "https://github.com/example/synchronizer" }), "repository"],
+		[JSON.stringify({ ...file, project: "../etc" }), "project"],
+		[JSON.stringify({ ...file, version: 2 }), "version"],
+		[JSON.stringify({ ...file, url: "https://example.test" }), "url"],
+	];
+	const found: string[] = [];
+	for (const [text] of cases) {
+		await writeFile(path, text);
+		const error = thrown(() => readRepositoryFile(path));
+		found.push(`${error.code} ${"field" in error ? String(error.field) : ""}`);
+	}
+	assert.deepEqual(
+		found,
+		cases.map(([, field]) => `BAD_DATA ${field}`),
+	);
 });
 
 test("the listing of state files names each <id>.state of the folder, and none when the folder does not exist", async (t) => {

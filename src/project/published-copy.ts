@@ -5,11 +5,13 @@
 // writes none of it. Each project has an id, the function of its root that its coordinator's unit takes (R-050), and
 // these names there: `<id>`, a symbolic link to the tree `.<id>-<sha>` of the published commit, swapped in by one
 // rename; `<id>.state`, the state of its publication, a JSON file that the alerts read without a grant (Decision 4);
-// and, once the owner holds a blocked commit, `<id>.hold`, the hold record that the owner channel's forced command
-// writes and the seat sweep's hold step reads (R-134). A prompt reader finds the copy of its project root through
-// `promptRoot`, which refuses with exit code 4 while there is none or its link names no folder, since no reader falls
-// back to the checkout that every job can write (D-181 (3)).
-import { readlinkSync, realpathSync, statSync } from "node:fs";
+// `<id>.repository`, the GitHub repository root's entry names, which the owner channel's run writes and the seat sweep's
+// checks step reads the check runs of (R-122 Decision 4); and, once the owner holds a blocked commit, `<id>.hold`, the
+// hold record that the owner channel's forced command writes and the seat sweep's hold step reads (R-134). The readers
+// of the state files take only `<id>.state`, so an older Limen ignores the other files. A prompt reader finds the copy
+// of its project root through `promptRoot`, which refuses with exit code 4 while there is none or its link names no
+// folder, since no reader falls back to the checkout that every job can write (D-181 (3)).
+import { readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
@@ -345,8 +347,11 @@ export function copiedCommit(projectRoot: string): string {
 /** The version of the hold record's schema (R-134 Change 1). */
 const HOLD_VERSION = 1;
 const HOLD_SUFFIX = ".hold";
-/** The umask of the hold record's writer: the owner channel's service's, whatever umask the ssh session gives. */
-const HOLD_UMASK = 0o022;
+/**
+ * The umask of the writer of the hold record and the repository file: the owner channel's service's, whatever umask the
+ * ssh session of the forced command gives.
+ */
+const WRITER_UMASK = 0o022;
 /** The largest hold record a read takes; a larger one is damaged data. */
 const HOLD_BYTES = 4 * 1024;
 
@@ -412,10 +417,110 @@ export async function readHoldRecord(path: string): Promise<HoldRecord | undefin
  * whatever umask the forced command's ssh session started with, so every account reads it and no other writes it.
  */
 export async function writeHoldRecord(path: string, record: HoldRecord): Promise<void> {
-	const mask = process.umask(HOLD_UMASK);
+	await writeBesideCopy(path, record);
+}
+
+/**
+ * Writes `value` as JSON at `path` beside the copies, atomically, with mode 0644 under the umask 0022 of the copy's
+ * writer, so every account reads it and no other writes it. The owner channel's run and its forced command each write
+ * one file at a time, so the umask they set for it reaches no other write.
+ */
+async function writeBesideCopy(path: string, value: HoldRecord | RepositoryFile): Promise<void> {
+	const mask = process.umask(WRITER_UMASK);
 	try {
-		await atomicWrite(path, `${JSON.stringify(record, null, "\t")}\n`, { mode: 0o644 });
+		await atomicWrite(path, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o644 });
 	} finally {
 		process.umask(mask);
 	}
+}
+
+/** The version of the repository file's schema (R-122 Change 1). */
+const REPOSITORY_VERSION = 1;
+const REPOSITORY_SUFFIX = ".repository";
+/** The largest repository file a read takes; a larger one is damaged data. */
+const REPOSITORY_BYTES = 4 * 1024;
+/** The address every remote of root's entries names (B1″): GitHub over HTTPS, which the write token opens. */
+export const GITHUB_ADDRESS = "https://github.com/";
+/**
+ * A GitHub repository as `<owner>/<name>`: an owner of letters, digits and inner hyphens, at most 39 characters, and a
+ * name of letters, digits, `.`, `_` and `-`, at most 100, neither `.` nor `..`, as GitHub names them; the checks step
+ * puts it into an API path and Limen into a URL, so nothing else may stand there (z. 15).
+ */
+const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.\.?$)[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * The GitHub repository of a project (R-122 Change 1, Decision 4): the project's name and the repository, `<owner>/
+ * <name>`, that its remote in root's entry names. Only the owner channel's account writes it, `<id>.repository` beside
+ * the state file, from root's entry, and the seat sweep's checks step and the coordinator's hook read it.
+ */
+export type RepositoryFile = {
+	readonly version: typeof REPOSITORY_VERSION;
+	readonly project: string;
+	readonly repository: string;
+};
+
+/** The validator of the repository file (T-27 (2)): each field of this version, and none other. */
+const repositoryFileOf: Validator<RepositoryFile> = (value, field) => {
+	const fields = object(["version", "project", "repository"])(value, field);
+	return {
+		version: oneOf([REPOSITORY_VERSION])(fields.get("version"), at(field, "version")),
+		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
+		repository: matching(REPOSITORY, "a GitHub repository, <owner>/<name>")(
+			fields.get("repository"),
+			at(field, "repository"),
+		),
+	};
+};
+
+/** The path of the repository file beside the state file `state`: `<folder>/<id>.repository`. */
+export function repositoryFilePath(state: string): string {
+	return `${state.slice(0, -STATE_SUFFIX.length)}${REPOSITORY_SUFFIX}`;
+}
+
+/** The repository file of `project` naming the repository `repository`, `<owner>/<name>`. */
+export function repositoryFile(project: string, repository: string): RepositoryFile {
+	return { version: REPOSITORY_VERSION, project, repository };
+}
+
+/**
+ * The repository, `<owner>/<name>`, of a GitHub address `https://github.com/<owner>/<name>`, with or without `.git` at
+ * its end; undefined for any other address.
+ */
+export function githubRepository(address: string): string | undefined {
+	if (!address.startsWith(GITHUB_ADDRESS)) {
+		return undefined;
+	}
+	const path = address.slice(GITHUB_ADDRESS.length);
+	const repository = path.endsWith(".git") ? path.slice(0, -".git".length) : path;
+	return REPOSITORY.test(repository) ? repository : undefined;
+}
+
+/**
+ * The repository file at `path`, parsed at the boundary: undefined when there is none; BAD_DATA, naming the file and
+ * the field, for one that is too large or damaged; any other failed read is the file system's. Synchronous, as the
+ * coordinator's hook computes a wake's header (src/project/project-wake.ts).
+ */
+export function readRepositoryFile(path: string): RepositoryFile | undefined {
+	let text: string;
+	try {
+		text = readFileSync(path, "utf8");
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
+	if (text.length > REPOSITORY_BYTES) {
+		throw refusedValue(path, { field: "", expected: `a file of at most ${REPOSITORY_BYTES} bytes`, got: text });
+	}
+	const file = parseJson(path, text, repositoryFileOf);
+	if (file instanceof LimenError) {
+		throw file;
+	}
+	return file;
+}
+
+/** Writes `file` as the repository file at `path`, as the hold record is written (`writeBesideCopy`). */
+export async function writeRepositoryFile(path: string, file: RepositoryFile): Promise<void> {
+	await writeBesideCopy(path, file);
 }

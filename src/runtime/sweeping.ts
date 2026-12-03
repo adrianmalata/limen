@@ -5,10 +5,12 @@
 // (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, the owner's hold of a
 // commit that holds publication, when no job of the project runs (src/runtime/hold-step.ts), the resume of each
 // job the subscription limit stopped and the release of the wakes the limit kept from a coordinator
-// (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, and one Herdr
-// ring for an end nobody heard of; after these, once a day per project, the daily steps: prune
-// (src/runtime/pruning.ts), retire (src/runtime/retiring.ts) and the close of leftover Herdr tabs, so the sweep is the
-// one caller of prune and retire besides land and abandon (D-097 (4), T-26 (2)); then, once, the removal of the start
+// (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, one Herdr ring
+// for an end nobody heard of, and the read of the check runs of the published commit on GitHub, at most every 5
+// minutes, which wakes the coordinator for a failed one (src/runtime/checks-step.ts); after these, once a day per
+// project, the daily steps: prune (src/runtime/pruning.ts), retire (src/runtime/retiring.ts) and the close of leftover
+// Herdr tabs, so the sweep is the one caller of prune and retire besides land and abandon (D-097 (4), T-26 (2)); then,
+// once, the removal of the start
 // queue's dead entries and the report of the account's foreign work (T-42, A-029, R-060), which `--status` shows and
 // the alerts read. A job record that does not read and a step that fails are named with their reasons once every
 // other job, step and project is done (z. 10), and the run ends with the worst class among them (T-02). It refuses to
@@ -40,6 +42,7 @@ import { installSweepUnits, SWEEP_TIMER, USAGE_TIMER, uninstallSweepUnits } from
 import { updateRegisteredProjects } from "../project/seat.ts";
 import { sweepLines, usagePollLines } from "../project/summary.ts";
 import { hasCode } from "../system-error.ts";
+import { checksStep } from "./checks-step.ts";
 import {
 	foreignWorkFile,
 	foreignWorkLines,
@@ -275,9 +278,9 @@ const counted = (steps: number) => (steps === 1 ? "one step" : `${steps} steps`)
  * The steps of one project: its dead running jobs reaped, the scopes its finished jobs left in `live` ended (none when
  * the units could not be listed), the owner's hold done, its jobs due after the subscription limit resumed and its
  * owed wakes released, the refusal files of its coordinator processes that are gone removed, its unheard ends rung
- * for, and then its daily steps when they are due (`dailySteps`). A job that fails to read, to end or to resume, and a
- * step that fails, are returned with where they failed and the project's root, and stop neither the project's other
- * jobs nor its other steps (z. 10, R-032 review round 1, note 8).
+ * for, the check runs of its published commit read, and then its daily steps when they are due (`dailySteps`). A job
+ * that fails to read, to end or to resume, and a step that fails, are returned with where they failed and the
+ * project's root, and stop neither the project's other jobs nor its other steps (z. 10, R-032 review round 1, note 8).
  */
 async function sweepProject(
 	root: string,
@@ -310,6 +313,11 @@ async function sweepProject(
 		return undefined;
 	});
 	await step(() => ringUnheard(root, jobs, out));
+	// Last of the minute steps, since it moves nothing and only reads GitHub (R-122 Decision 9).
+	await step(async () => {
+		await checksStep(root, out);
+		return undefined;
+	});
 	// After the minute steps, so that a job the reap finalized is pruned and retired as a finished one (D-097 (4) (a)).
 	failed.push(...(await dailySteps(root, out)));
 	return failed.map((each) => ({ ...each, project: root }));

@@ -5,7 +5,8 @@
  * checkout, as data, into a bare clone of its own (no checkout, so no hook of the agents' repository runs), reads the
  * `landed` markers of the checkout's job records read-only, pushes the newest covered commit to GitHub's `main`
  * without force, writes the copy of the published tree and the state beside it (src/project/published-copy.ts), which
- * the agents read and the alerts ring from. What is published, and where, comes only from root's entries (D-117 (3)):
+ * the agents read and the alerts ring from, and the repository file of each entry, whose check runs the seat sweep
+ * reads (R-122). What is published, and where, comes only from root's entries (D-117 (3)):
  * `/etc/limen/owner`, loaded as the credential `owner`; the agents' registries only name a registered project with no
  * entry. The token reaches git only through this tool's credential helper, which reads the service's credential, never
  * through an address, an argument or an environment. The account's key gets the forced command, whose actions are
@@ -37,16 +38,23 @@ import {
 	copyStateFiles,
 	copyTrees,
 	firstCopyState,
+	GITHUB_ADDRESS,
+	githubRepository,
 	holdRecord,
 	holdRecordPath,
 	missingOf,
 	PROJECT_NAME,
+	type RepositoryFile,
 	readCopy,
 	readCopyState,
 	readHoldRecord,
+	readRepositoryFile,
+	repositoryFile,
+	repositoryFilePath,
 	treeName,
 	writeCopyState,
 	writeHoldRecord,
+	writeRepositoryFile,
 } from "../src/project/published-copy.ts";
 import { heldBranch } from "../src/project/replaying.ts";
 import { missingPath } from "../src/system-error.ts";
@@ -90,8 +98,6 @@ const PREFIX = `${OWNER_CREDENTIAL}_`;
 const TOKEN = "token";
 /** A token as GitHub gives one: one word of printable characters, which the helper alone prints. */
 const TOKEN_TEXT = /^[\x21-\x7e]+$/;
-/** The address of every remote root's entries name (B1″): GitHub over HTTPS, which the token opens. */
-const GITHUB_ADDRESS = "https://github.com/";
 /** `main` on both sides (Decision 12 (8)), and the refs of the clone that hold each side's tip. */
 const REMOTE_MAIN = "refs/heads/main";
 const GITHUB_REF = "refs/owner/github";
@@ -420,9 +426,10 @@ type RunContext = {
 };
 
 /**
- * One run of the service: every entry, each in turn, so a project whose run fails counts one more failed run in its
- * state file and the next one still publishes; a commit the rule holds is no failure (T-02). The run exits 4 when any
- * project failed or an entry is malformed, 0 otherwise. A registered project with no entry is named, never published.
+ * One run of the service: every entry, each in turn, its repository file kept and then its `main` published, so a
+ * project whose run fails counts one more failed run in its state file and the next one still publishes; a commit the
+ * rule holds is no failure (T-02). The run exits 4 when any project failed, its repository file could not be kept, or an
+ * entry is malformed, 0 otherwise. A registered project with no entry is named, never published.
  */
 async function channelRun(input: OwnerChannelInput, said: string[]): Promise<void> {
 	const credentials = serviceFolder(input.env, "CREDENTIALS_DIRECTORY");
@@ -433,8 +440,9 @@ async function channelRun(input: OwnerChannelInput, said: string[]): Promise<voi
 	const problems = [...found.problems];
 	const run: RunContext = { input, credentials, state, said };
 	for (const entry of found.entries) {
+		const kept = await keepRepositoryFile(entry, run);
 		const failure = await publishProject(entry, run);
-		problems.push(...(failure === undefined ? [] : [failure]));
+		problems.push(...[kept, failure].filter((problem) => problem !== undefined));
 	}
 	if (problems.length > 0) {
 		throw new SeatFailure(
@@ -536,6 +544,43 @@ async function unentered(passwd: string, entries: readonly Entry[]): Promise<str
 		}
 	}
 	return [...lines];
+}
+
+/**
+ * The repository file of `entry` beside its copy (R-122 Change 1, Decision 4): `<id>.repository`, the GitHub repository
+ * its remote names, whose check runs the seat sweep's checks step reads; written when it is missing, names another
+ * repository or project, or is damaged, so root's entry alone decides it, before the publication and whatever becomes
+ * of it, since it needs no network. A remote that is no GitHub address, which root's install refuses, gets no file, and
+ * the run says so; a file that cannot be read or written is returned as the run's problem.
+ */
+async function keepRepositoryFile(entry: Entry, run: RunContext): Promise<string | undefined> {
+	const repository = githubRepository(entry.remote);
+	if (repository === undefined) {
+		run.said.push(
+			`main of ${entry.project}: no repository file, since its remote is no ${GITHUB_ADDRESS}<owner>/<name> address; the seat sweep reads no check runs of it`,
+		);
+		return undefined;
+	}
+	const path = repositoryFilePath(copyLayout(entry.checkout, run.input.copyFolder).state);
+	let present: RepositoryFile | undefined;
+	try {
+		present = readRepositoryFile(path);
+	} catch (error) {
+		// A damaged file is written anew below, which mends it; any other failed read is the run's problem.
+		if (!(error instanceof LimenError && error.code === "BAD_DATA")) {
+			return `cannot read the repository file ${path} of ${entry.project}: ${reason(error)}`;
+		}
+	}
+	if (present?.project === entry.project && present.repository === repository) {
+		return undefined;
+	}
+	try {
+		await writeRepositoryFile(path, repositoryFile(entry.project, repository));
+	} catch (error) {
+		return `cannot write the repository file ${path} of ${entry.project}: ${reason(error)}`;
+	}
+	run.said.push(`main of ${entry.project}: wrote ${path}, naming ${repository}`);
+	return undefined;
 }
 
 /**

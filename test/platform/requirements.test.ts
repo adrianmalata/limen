@@ -1,6 +1,6 @@
 // The system requirements that the platform adapter declares (src/platform/requirements.ts).
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -92,6 +92,29 @@ test("MISSING_TOOL: the requirements declare systemd-analyze, and its probe refu
 			missing?.message.startsWith("systemd-analyze is not on PATH"),
 		],
 		[["environment", "MISSING_TOOL"], true],
+	);
+});
+
+// T-12 (2), R-122 review round 1, note 1: the seat sweep reads the check runs of the published main with gh, so a seat
+// without it is refused at init and at coordinator start instead of ringing only check:unread after 15 failed reads.
+test("MISSING_TOOL: the requirements declare gh, and its probe passes with gh on PATH and refuses without it, naming the check runs and the GitHub CLI", async (t) => {
+	const probe = probeOf("gh");
+	const [empty, withGh] = [await folder(t), await folder(t)];
+	await writeFile(join(withGh, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	withEnvironment(t, { PATH: withGh });
+	const passed = probe();
+	process.env.PATH = empty;
+	const missing = probe();
+	assert.deepEqual(
+		[
+			passed,
+			missing instanceof LimenError && [missing.class, missing.code],
+			missing?.message.startsWith("gh is not on PATH"),
+			missing?.message.includes("check runs of the published main"),
+			missing?.message.includes("GitHub CLI"),
+		],
+		[undefined, ["environment", "MISSING_TOOL"], true, true, true],
+		missing?.message ?? "the probe found no failure",
 	);
 });
 

@@ -308,6 +308,72 @@ test("a run that publishes again after failed runs ends their count", async (t) 
 	assert.equal((await readCopyState(layoutOf(f, project).state))?.failures, null);
 });
 
+/**
+ * Sets the remote of the fixture's only project in its entry to the GitHub address `address`, and gives a runner that
+ * answers each call naming that address as an unreachable GitHub does and runs every other call, so no test reaches
+ * the network; the run then fails its publication, after the repository file.
+ */
+async function githubRemote(f: Fixture, address: string) {
+	await writeFile(join(f.credentials, `owner_${only(f).name}.remote`), `${address}\n`);
+	return recording([], (argv) =>
+		argv.includes(address)
+			? { status: 128, stdout: "", stderr: "fatal: unable to access GitHub: the tests' runner\n" }
+			: undefined,
+	);
+}
+
+/** The path of the repository file of the fixture's only project, `<id>.repository` beside its state file. */
+const repositoryPath = (f: Fixture) => layoutOf(f, only(f)).state.replace(/\.state$/, ".repository");
+
+/** The repository file of the fixture's only project, as JSON text, and its mode. */
+async function repositoryFileOf(f: Fixture): Promise<readonly [string, number]> {
+	const path = repositoryPath(f);
+	return [await readFile(path, "utf8"), (await lstat(path)).mode & 0o777];
+}
+
+// R-122 Change 1, Decision 4: the repository whose check runs the seat sweep reads comes from root's entry alone.
+test("R-122: a run writes the repository file of its entry's GitHub address beside the copy, mode 0644, whatever the publication does", async (t) => {
+	const f = await fixture(t);
+	const runner = await githubRemote(f, "https://github.com/example/synchronizer.git");
+	const ran = await run(f, { run: runner });
+	assert.deepEqual(
+		[ran.code, await repositoryFileOf(f)],
+		[
+			4,
+			[
+				`${JSON.stringify({ version: 1, project: "synchronizer", repository: "example/synchronizer" }, null, "\t")}\n`,
+				0o644,
+			],
+		],
+	);
+});
+
+test("R-122: a run writes the repository file again once the entry's remote names another repository", async (t) => {
+	const f = await fixture(t);
+	await run(f, { run: await githubRemote(f, "https://github.com/example/synchronizer.git") });
+	await run(f, { run: await githubRemote(f, "https://github.com/example/synchronizer-moved") });
+	const [text] = await repositoryFileOf(f);
+	assert.equal(
+		text,
+		`${JSON.stringify({ version: 1, project: "synchronizer", repository: "example/synchronizer-moved" }, null, "\t")}\n`,
+	);
+});
+
+test("R-122: a run whose entry's remote is no GitHub address writes no repository file and says so", async (t) => {
+	const f = await fixture(t);
+	const ran = await run(f);
+	assert.deepEqual(
+		[
+			ran.code,
+			existsSync(repositoryPath(f)),
+			ran.stdout.includes(
+				"main of synchronizer: no repository file, since its remote is no https://github.com/<owner>/<name> address",
+			),
+		],
+		[0, false, true],
+	);
+});
+
 /** The names of the trees beside the project's link, in its folder of copies. */
 const trees = async (f: Fixture, project: Project) =>
 	(await readdir(f.copies)).filter((name) => name.startsWith(`.${layoutOf(f, project).id}-`)).sort();

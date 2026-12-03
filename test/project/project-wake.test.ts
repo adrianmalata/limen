@@ -1,6 +1,7 @@
 // src/project/project-wake.ts on fixture projects: the writer of a project's wake, once per kind and commit, its
 // folders taken only as folders and its file only as a regular file (R-052 Decision 8), the reader the coordinator's
-// hook lists them with, and the header of the hold wake, computed from git alone (R-134 Change 4).
+// hook lists them with, the header of the hold wake, computed from git alone (R-134 Change 4), and the header of the
+// check wake, from the check's record and the repository file beside the copy (R-122 Change 3).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -14,6 +15,8 @@ import {
 	projectWakes,
 	projectWakesFolder,
 } from "../../src/project/project-wake.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
+import { withEnvironment } from "../environment.ts";
 import { git, repository } from "../plant.ts";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -104,4 +107,59 @@ test("the hold wake has no header once a person deleted its held branch", async 
 	const held = git(root, "rev-parse", "HEAD");
 	const folder = join(projectWakesFolder(root), `hold-${held.slice(0, 12)}`);
 	assert.equal(projectWakeHeader(root, { folder, kind: "hold", sha: held }), undefined);
+});
+
+/** The record of `SHA` in the project at `root`, where the seat sweep's checks step writes it (R-122 Change 2). */
+const recordPath = (root: string) => join(root, ".limen", "checks", SHA);
+
+/**
+ * The project at `root` as the seat sweep's checks step leaves a failed commit: the record of `SHA` with two failed
+ * runs, the owner channel's repository file `example/repo` beside its copy in a folder of copies of the test; the
+ * repository file's path and the wake's folder.
+ */
+async function failedCheck(t: TestContext, root: string): Promise<{ readonly file: string; readonly folder: string }> {
+	const copies = join(root, "..", "copies");
+	await mkdir(copies);
+	withEnvironment(t, { LIMEN_COPY_ROOT: copies });
+	const file = copyLayout(root, copies).state.replace(/\.state$/, ".repository");
+	await writeFile(file, `${JSON.stringify({ version: 1, project: "repo", repository: "example/repo" })}\n`);
+	await mkdir(join(root, ".limen", "checks"));
+	const record = { version: 1, sha: SHA, at: "2026-12-03T01:00:00.000Z", failed: 2 };
+	await writeFile(recordPath(root), `${JSON.stringify(record)}\n`);
+	return { file, folder: join(projectWakesFolder(root), `check-${SHA.slice(0, 12)}`) };
+}
+
+// R-122 Change 3, Decision 5: the header holds Limen's validated fields alone and the URL Limen builds.
+test("the check wake's header names the commit, its failed runs, its checks page from the repository file, and a fix ticket", async (t) => {
+	const root = await project(t);
+	const { folder } = await failedCheck(t, root);
+	assert.equal(
+		projectWakeHeader(root, { folder, kind: "check", sha: SHA }),
+		`check runs failed on the published main ${SHA.slice(0, 12)}: 2 failed; https://github.com/example/repo/commit/${SHA}/checks; open a fix ticket`,
+	);
+});
+
+test("the check wake has no header while its record is damaged", async (t) => {
+	const root = await project(t);
+	const { folder } = await failedCheck(t, root);
+	await writeFile(recordPath(root), '{"version":1}\n');
+	assert.equal(projectWakeHeader(root, { folder, kind: "check", sha: SHA }), undefined);
+});
+
+test("the check wake has no header while the repository file beside the copy is damaged", async (t) => {
+	const root = await project(t);
+	const { file, folder } = await failedCheck(t, root);
+	await writeFile(file, "not json\n");
+	assert.equal(projectWakeHeader(root, { folder, kind: "check", sha: SHA }), undefined);
+});
+
+// R-052 Decision 8: a job can write `.limen/`, so a link in place of the record is no record.
+test("the check wake has no header while its record is a symbolic link to a record elsewhere", async (t) => {
+	const root = await project(t);
+	const { folder } = await failedCheck(t, root);
+	const elsewhere = join(root, "..", "elsewhere");
+	await writeFile(elsewhere, await readFile(recordPath(root), "utf8"));
+	await rm(recordPath(root));
+	await symlink(elsewhere, recordPath(root));
+	assert.equal(projectWakeHeader(root, { folder, kind: "check", sha: SHA }), undefined);
 });

@@ -51,7 +51,7 @@ import {
 import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
-import { type ProjectWake, projectWakeHeader, projectWakes } from "../src/project/project-wake.ts";
+import { type ProjectWake, projectWakeGone, projectWakeHeader, projectWakes } from "../src/project/project-wake.ts";
 import { registerProject } from "../src/project/seat.ts";
 import { addCoordinatorSession, registeredCoordinator } from "../src/runtime/coordinator-registration.ts";
 import { ownerState } from "../src/runtime/liveness.ts";
@@ -918,8 +918,9 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 	/**
 	 * Sends the project's wake `wake` of the project at `root` as this session's (R-134 Change 4), as a job's completion
 	 * goes: once in all the coordinator's sessions, by the receipts of its folder (R-132), with its header computed from
-	 * git now, and none while the session is muted or holds the project's wakes after a limit end. A wake whose branch
-	 * git no longer holds is not sent and is named once in its folder's log.
+	 * git now, or from the check's record (R-122), and none while the session is muted or holds the project's wakes after
+	 * a limit end. A wake whose branch git no longer holds, or whose check record does not read, is not sent and is named
+	 * once in its folder's log with its kind's reason.
 	 */
 	const sendProjectWake = (root: string, wake: ProjectWake): boolean => {
 		const { folder } = wake;
@@ -938,7 +939,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		const short = wake.sha.slice(0, 12);
 		if (message === undefined) {
 			settledProjectWakes.add(folder);
-			const line = `the ${wake.kind} wake of ${short} is not delivered: git no longer holds its branch`;
+			const line = `the ${wake.kind} wake of ${short} is not delivered: ${projectWakeGone(wake.kind)}`;
 			nameProjectWake(folder, line, folder);
 			return false;
 		}

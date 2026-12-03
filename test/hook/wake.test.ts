@@ -942,6 +942,26 @@ test("a project's hold wake whose held branch is gone is not delivered, and its 
 	);
 });
 
+// R-122 Change 3: a check wake whose record is gone is not delivered, as a hold wake whose branch is gone, and its
+// folder's log gives the check's own reason, not the hold's.
+test("a project's check wake whose record is gone is not delivered, and its folder's log names the record", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-check-gone-");
+	const sha = "0123456789abcdef0123456789abcdef01234567";
+	const folder = join(root, ".limen", "project-wakes", `check-${sha.slice(0, 12)}`);
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, "wake"), `check ${sha}\n`);
+	const coordinator = startCoordinator("wake-check-gone-session");
+	await until(() => existsSync(join(folder, "log")));
+	await sweeps(coordinator, 2);
+	assert.deepEqual(
+		[coordinator.wakes, readFileSync(join(folder, "log"), "utf8").replace(/^\[limen \S+\] /, "")],
+		[
+			[],
+			`the check wake of ${sha.slice(0, 12)} is not delivered: its check record or the project's repository file does not read\n`,
+		],
+	);
+});
+
 /** A file outside the wake's folder at `root` and a link to it as the folder's log, as a job could plant one. */
 async function logLink(root: string, folder: string): Promise<{ readonly target: string; readonly text: string }> {
 	const target = join(root, "not-a-log");

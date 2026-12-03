@@ -3,11 +3,12 @@
 // of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs the scripted fake engine
 // (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the engine's install declares
 // and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on PATH, the tests' systemd-run,
-// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), crontab and atq (`scheduleFakes`), an
-// empty process tree for the seat sweep's report, a fetch sink that records every request a Limen process makes, a
-// seat with its start queue for the queue's tests (`queueSeat`), and this process's identity as a job's live owner
-// (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no
-// file event, is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
+// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh that fails every call (`GH`),
+// crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, a fetch sink that records every
+// request a Limen process makes, a seat with its start queue for the queue's tests (`queueSeat`), and this process's
+// identity as a job's live owner (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
+// process's exit, which raises no file event, is read again on a short interval (`waitJob`, and cleanup's listing of the
+// plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -303,6 +304,17 @@ export async function writeScheduleFakes(bin: string, folder: string): Promise<v
 		await writeFile(join(bin, name), `${script}\n`, { mode: 0o755 });
 	}
 }
+
+/**
+ * The tests' gh, a declared requirement (src/platform/requirements.ts), so that a plant's `limen init` passes on a host
+ * without the GitHub CLI and no test reaches the machine's own, which would call GitHub with the account's login. Every
+ * call fails; a test that reads check runs writes its own gh over it.
+ */
+const GH = [
+	"#!/bin/sh",
+	'echo "gh (tests): no call is emulated; a test that reads GitHub writes its own gh" >&2',
+	"exit 1",
+];
 
 /** Writes the tests' systemd-run, systemctl and systemd-analyze into `bin`. */
 async function writeSystemd(bin: string): Promise<void> {
@@ -620,6 +632,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	await writeFile(join(parent, ".limen", "start-gate.json"), '{"settle":"1ms"}\n');
 	await writeSystemd(bin);
 	await writeScheduleFakes(bin, parent);
+	await writeFile(join(bin, "gh"), `${GH.join("\n")}\n`, { mode: 0o755 });
 	await writeFile(join(parent, "sink.mjs"), sinkSource(parent));
 	const engine = await engineInstallRoot(parent, "engine");
 	const nodeFolder = dirname(process.execPath);

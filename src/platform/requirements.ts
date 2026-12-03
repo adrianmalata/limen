@@ -8,7 +8,9 @@
 // (`preflightEngine`, src/runtime/engine.ts). Pi is the CLI file of root's install, never a `pi` on PATH (R-127); the
 // other tools are found on PATH, and Herdr's version is data.
 // Every job runs in its own systemd user scope (A-029), so a host where no user scope starts is refused here, before
-// a spawn would fail on it; the seat sweep's install verifies its units with systemd-analyze (R-032).
+// a spawn would fail on it; the seat sweep's install verifies its units with systemd-analyze (R-032), and the sweep
+// reads the check runs of the published main with gh (R-122), so a seat without gh is refused here rather than its
+// check runs going unread until the alerts ring check:unread.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -192,6 +194,13 @@ export const REQUIREMENTS: readonly Requirement[] = [
 		probe: present(
 			"systemd-analyze",
 			"limen seat sweep --install verifies the sweep's units with it. Install systemd.",
+		),
+	},
+	{
+		tool: "gh",
+		probe: present(
+			"gh",
+			"the seat sweep reads the check runs of the published main with it. Install the GitHub CLI (Ubuntu's gh) and log in with it on the agents' account (gh auth login).",
 		),
 	},
 	{ tool: "pi", probe: piFailure },
