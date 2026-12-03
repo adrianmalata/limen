@@ -11025,3 +11025,34 @@ tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his out
   gate 2584/2584 (808.9 s); review `PASS` in round 1 with five notes: the plan's wrap fixed by the session (D-053 (2)),
   four to `outcome.md` → Open points 3, 5-7 (D-092). Next: R-150, R-151 (`ticket.md` written, `ready`), the `Tools:`
   fix, then the PATCH close of a0.5.3 with Adrian; `check.mjs`'s D-209 (1) test is a `Tools:` change after a0.5.3.
+
+Handover of 2026-12-03 (D-047, D-167, at 42 % of context, after R-149's commit, with the tree clean and pushed at
+this commit, no subagent and no night running; five-hour window 15 %, weekly 48 %): `limen-rebuild-72` starts
+`limen-rebuild-73` with `node adrian-rebuild/tools/handover.mjs start 73` and ends its turn. Adrian waits for a0.5.3
+(he agreed to R-150 in it; the session's estimate: ready about 18:30–19:00 UTC). The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over a0.5.3; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before; seat commands paste-ready with real names (the project memory note on intervention info).
+2. R-150 (`ready`), then R-151 (`ready`), each by the protocol of `## Agents` (`snapshot --git`, the implementer,
+   `compare --git`, `fails-before.mjs`, the gate in the background, the review with `snapshot`/`diff`/`compare`,
+   `review-verdict.mjs`, `review.md`, `outcome.md`, `changes.md`, the status, one commit, the push).
+3. The `Tools:` fix `evidence/seat-check-a0.5.2/ticket.md` by D-105's form (its test first, a review), after R-151,
+   since both change `adrian-rebuild/tools/seat-check.mjs`; commit `Tools: …`.
+4. The PATCH close of a0.5.3: the gate through the gate-time tool (M-10), M-01 with `context-size.mjs` (R-149 changed
+   the job register, one ≈token per job role), `check.mjs`; the tag `a0.5.3` once Adrian says yes and the gate is
+   green. Its deployment, paste-ready: (0) `/quit` in all three coordinator tabs; (1) as root the snapshot of 0.1 with
+   `limen-scratch/.limen` and the agents' `.claude/projects/*/memory` folders added, `node /opt/limen/seat/deploy.ts
+   <full SHA>`, blocks `deploy` and `before` (5.1's `FAIL` for `limen-scratch` on its untracked `.claude/settings.json`
+   is expected), then the memory folders removed (D-208); (2) the three coordinators started by the start tool, each
+   in a new tab (a clean shell, `env | grep '^LIMEN_'` empty); (3) in the scratch project a worker steered while it
+   runs (5.14's worker half: the correction quoted from its next step, inside a tool result) and a job running during
+   (4) block `coordinator`; then the test hooks of 5.3 and 5.4 removed, and the `.mcp.json` of 5.8 by a covered commit.
+5. The rest of the window: 5.15's uncovered hand commit, `hold`, the sweep's move and `limen replay`; the owner
+   channel's install again once the scratch project's `.limen/archive` exists (the daily retire after 2026-12-04
+   ~16:00 UTC); blocks `egress`, `github`, `publish`, `reboot` by the window's order. A real `FAIL` is a fix ticket
+   (D-186), a false one a `Tools:` commit. The projects stay paused otherwise (D-113).
+6. After a0.5.3: the `Tools:` change of `check.mjs` for D-209 (1), then stage 6 by protocol order (R-062 first).
+7. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-74`.
