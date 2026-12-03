@@ -1,3 +1,8 @@
+// The lanes of the ticket folders (T-26 (2)): the close that `limen land` and `limen ticket done` make, one commit that
+// moves each ticket to its month in `done/` with its `landed` date and regenerates the board's NOW and PROVEN, and the
+// tickets that count as closed. A close reads its tickets through the narrow front matter and refuses one that does
+// not parse before it rewrites anything (R-061 Decision 14); its `landed` date goes through the one writer
+// (src/spec/front-matter.ts), and the board's sections through the one section reader (src/spec/sections.ts).
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -5,7 +10,6 @@ import { basename, dirname, join } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import { type Operation, type StateView, stateChanged } from "../operation.ts";
 import { environmentError, failureOf, isRefusal, type LimenError, type Refusal, refused } from "../outcome.ts";
-import { readTickets, type TicketRecord } from "../picture/tickets.ts";
 import {
 	blobText,
 	changedInCheckout,
@@ -27,8 +31,11 @@ import {
 	runHook,
 	shortCommit,
 	storeBlob,
-} from "./git.ts";
+} from "../project/git.ts";
+import { frontMatterText, parseFrontMatter } from "./front-matter.ts";
+import { sectionNamed, sections } from "./sections.ts";
 import { ARCHIVE, type ArchiveRow, archiveRows } from "./series.ts";
+import { laneFolders, readTickets, type TicketRecord } from "./tickets.ts";
 
 /** PROVEN names this many landed features; every month folder keeps a count line below them. */
 const PROVEN_SHOWN = 10;
@@ -139,6 +146,20 @@ async function boardOf(root: string, text: string, moves: readonly Move[]): Prom
 		return move ? { ...ticket, lane: "done" as const, path: `${move.to}/ticket.md`, landed: move.day } : ticket;
 	});
 	return renderBoard(text, tickets, archiveRows(root));
+}
+
+/**
+ * The tickets that are closed in the project at `root`: those whose folder is in a month of `done/` or `dropped/`
+ * (src/spec/tickets.ts), and those the archive register lists (src/spec/series.ts).
+ */
+export function closedFeatures(root: string): ReadonlySet<string> {
+	const closed = new Set(archiveRows(root).flatMap((row) => (row.code ? [row.code] : [])));
+	for (const { lane, code } of laneFolders(root)) {
+		if (lane === "done" || lane === "dropped") {
+			closed.add(code);
+		}
+	}
+	return closed;
 }
 
 /** The reason `limen land` gives the close of the job `id`'s tickets, which its closing commit's subject ends with. */
@@ -282,10 +303,10 @@ export async function planTicketClose(
 	const tickets = (await readTickets(root)).tickets.filter(
 		(ticket) => ticket.lane === "active" && wanted.has(ticket.code.toUpperCase()),
 	);
+	const again = retry ?? `limen ticket done ${tickets.map((ticket) => ticket.code).join(" ")}`;
 	const committed = tickets.length > 0 && isGitRepository(root);
 	if (committed) {
 		const folders = tickets.map((ticket) => dirname(ticket.path));
-		const again = retry ?? `limen ticket done ${tickets.map((ticket) => ticket.code).join(" ")}`;
 		const busy = dirtyPaths(root).paths.filter(
 			(path) => path === BOARD || folders.some((from) => path.startsWith(`${from}/`)),
 		);
@@ -305,7 +326,33 @@ export async function planTicketClose(
 			);
 		}
 	}
+	const unparsed = unparsedRefusal(tickets, again);
+	if (unparsed !== undefined) {
+		throw unparsed;
+	}
 	return { root, tickets, committed, head: committed ? headCommit(root) : null, reason, today };
+}
+
+/**
+ * The refusal of a close of `tickets` when the front matter of any of them does not parse (R-061 Decision 14):
+ * TICKET_CHECK_FAILED with each line the grammar refuses, before the close rewrites any ticket, with `next` the command
+ * that runs it again once they are fixed; undefined when every one parses.
+ */
+export function unparsedRefusal(tickets: readonly TicketRecord[], next: string | null): Refusal | undefined {
+	const faults = tickets.flatMap((ticket) => ticket.unparsed);
+	if (faults.length === 0) {
+		return undefined;
+	}
+	const named = tickets.filter((ticket) => ticket.unparsed.length > 0).map((ticket) => ticket.code);
+	return refused(
+		"TICKET_CHECK_FAILED",
+		[
+			`the front matter of ${named.join(", ")} does not parse, so no ticket is closed:`,
+			...faults.map((fault) => `error ${fault.source}:${fault.line ?? 1}: ${fault.message}`),
+			"fix the lines listed above",
+		].join("\n"),
+		next,
+	);
 }
 
 /**
@@ -401,11 +448,14 @@ export async function applyTicketClose(
 	if (close.head !== null) {
 		return commitClose(close, close.head, moves, options);
 	}
-	for (const { from, to } of moves) {
+	// Every ticket's new text first, so a ticket the writer refuses stops the close before any folder moves.
+	const texts = await Promise.all(
+		moves.map(async ({ from }) => withLanded(await readFile(join(root, from, "ticket.md"), "utf8"), today, from)),
+	);
+	for (const [index, { from, to }] of moves.entries()) {
 		await mkdir(join(root, dirname(to)), { recursive: true });
 		await atomicRename(join(root, from), join(root, to));
-		const file = join(root, to, "ticket.md");
-		await atomicWrite(file, withLanded(await readFile(file, "utf8"), today));
+		await atomicWrite(join(root, to, "ticket.md"), texts[index] ?? "");
 	}
 	await writeBoard(root);
 	return { moved: moves.map(({ to }) => to), day: today, stayed: [] };
@@ -471,8 +521,8 @@ async function closingCommit(
 	for (const { from, to } of moves) {
 		for (const entry of indexEntries(root, index, `${from}/`)) {
 			const path = `${to}${entry.path.slice(from.length)}`;
-			const oid =
-				entry.path === `${from}/ticket.md` ? storeBlob(root, withLanded(blobText(root, entry.oid), today)) : entry.oid;
+			const ticket = entry.path === `${from}/ticket.md`;
+			const oid = ticket ? storeBlob(root, withLanded(blobText(root, entry.oid), today, from)) : entry.oid;
 			entries.push({ mode: "0", oid: "0".repeat(entry.oid.length), path: entry.path }, { ...entry, oid, path });
 		}
 	}
@@ -567,31 +617,41 @@ function filesBelow(root: string, folder: string): string[] {
 		.sort();
 }
 
+/**
+ * The board `text` with its section `heading` (src/spec/sections.ts) holding `body`; a board without the section gets
+ * it before the first section named in `before`, or at its end.
+ */
 function replaceSection(text: string, heading: string, body: readonly string[], before: readonly string[]): string {
 	const lines = text.split("\n");
 	const block = [`## ${heading}`, "", ...body, ""];
-	const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
-	if (start < 0) {
-		// A board without the section gets it before the first named neighbour, or at its end.
-		const at = lines.findIndex((line) => before.some((name) => line.trim() === `## ${name}`));
-		if (at < 0) {
+	const section = sectionNamed(lines, heading);
+	if (section === undefined) {
+		const at = sections(lines).find(({ name }) => before.includes(name))?.start;
+		if (at === undefined) {
 			return `${text.trimEnd()}\n\n${block.join("\n")}`;
 		}
 		return [...lines.slice(0, at), ...block, ...lines.slice(at)].join("\n");
 	}
-	const next = lines.findIndex((line, index) => index > start && /^#{1,2}\s/.test(line));
-	const rest = next < 0 ? [] : lines.slice(next);
-	return [...lines.slice(0, start), ...block, ...rest].join("\n");
+	return [...lines.slice(0, section.start), ...block, ...lines.slice(section.end)].join("\n");
 }
 
-/** Sets `landed` in the ticket's front matter, adding the front matter when the ticket has none. */
-function withLanded(text: string, date: string): string {
-	const close = text.startsWith("---\n") ? text.indexOf("\n---", 3) : -1;
-	if (close < 0) {
-		return `---\nlanded: ${date}\n---\n\n${text}`;
+/**
+ * The `text` of the ticket in `folder` with `date` as its `landed` date, written through the one writer of front
+ * matter after the fields it holds; a ticket with none gets one. A ticket whose front matter does not parse is no text
+ * to rewrite: it refuses, TICKET_CHECK_FAILED, which the close's validate makes first (`unparsedRefusal`).
+ */
+function withLanded(text: string, date: string, folder: string): string {
+	const front = parseFrontMatter(text);
+	if (front.errors.length > 0) {
+		const path = `${folder}/ticket.md`;
+		const lines = front.errors.map((error) => `error ${path}:${error.line}: ${error.problem}; fix: ${error.fix}`);
+		throw refused("TICKET_CHECK_FAILED", [`the front matter of ${path} does not parse:`, ...lines].join("\n"));
 	}
-	const head = text.slice(0, close).replace(/\nlanded:.*$/m, "");
-	return `${head}\nlanded: ${date}${text.slice(close)}`;
+	if (!front.present) {
+		return `${frontMatterText([["landed", date]])}\n${text}`;
+	}
+	const kept = [...front.fields].filter(([key]) => key !== "landed");
+	return `${frontMatterText([...kept, ["landed", date]])}${front.body}`;
 }
 
 function folder(ticket: TicketRecord): string {

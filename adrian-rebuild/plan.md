@@ -2501,6 +2501,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   D-183's own example of what the session settles. Check: `## Tickets` rows R-061 and R-140; `## Deployment` 6.2;
   `R-061-spec-module-narrow-parsers/ticket.md` → `## Decisions`.
 
+- 2026-12-03 D-199 (settled by the session under D-183 and D-186, `limen-rebuild-69`, at a0.5.0's step 5.3 on the seat;
+  Adrian may overturn it): block `engine` failed `the Claude Code the install recorded prints its version as the agents'
+  account`: npm's `@anthropic-ai/claude-code` 2.1.335 installed with `--ignore-scripts` (`seat/engine-setup.ts`,
+  `NPM_FLAGS`) keeps its 500-byte placeholder `bin/claude.exe`, which exits 1 with "reinstall without --ignore-scripts /
+  --omit=optional", since its `postinstall` (`install.cjs`) is what copies or hard-links the platform package's native
+  binary over it; npm did install `@anthropic-ai/claude-code-linux-x64` with its `claude` (420 MB), an optional
+  dependency (R-049 Open point 6 left this unmeasured). (1) The one-off step: root hard-linked
+  `claude-code-linux-x64/claude` over `claude-code/bin/claude.exe` in `/opt/limen-engine/node_modules/@anthropic-ai/`,
+  running no script, so R-049's guarantee (no package script runs as root) holds; `--version` as the agents' account
+  printed `2.1.335 (Claude Code)`, and block `engine` passed 13 of 13. (2) R-141 (stage 6, S, `delegated`, `night`, seat
+  step 5.3) does the same in code: after npm, `engine-setup.ts` finds the platform package of the host (as `install.cjs`
+  maps platform and architecture), links or copies its binary over the placeholder `bin.claude` names, and ends with
+  exit 4 when there is none; still `--ignore-scripts`. Until R-141 is deployed, `engine-setup.ts install` (a newer
+  Claude Code, `docs/seat/agent-setup.md` step 4) brings the placeholder back, so it runs only with step (1) after it.
+  Check: `## Tickets` row R-141; `## Deployment` 5.3; block `engine`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2744,7 +2759,7 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 9: 1 / 2 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 10: 2 / 2 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
@@ -2829,7 +2844,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -2990,8 +3005,9 @@ Columns:
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | done |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
-| R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | active |
+| R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
+| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -3679,6 +3695,18 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     check accept after the fold (R-055 OP 6); its Sources gain T-25, and its size goes from M to L.
   - R-083 (R-051 OP 7): the F8 test in `test/cli/show.test.ts` also checks the wake header's `Result:` line, whose
     module's tests live in `test/job/wake-text.test.ts`; R-083 moves that check to its subject's file.
+- Notes of R-061's review (D-092, `R-061-spec-module-narrow-parsers/review.md` → Round 1):
+  - R-065 (notes 2 and 4): two comments in `src/spec/ticket-folders.ts` (lines 102 and 187 at R-061) still name
+    `src/project/lanes.ts`, which R-061 moved to `src/spec/lanes.ts`; `src/spec/series.ts` drops the last `-` or `/` part
+    of each branch name and job id before it reads ticket numbers, so a job token such as `f1234567` does not raise
+    `ticket new`'s next number, and no test covers it. R-065 rewrites `ticket new` and fixes both, with that test.
+  - R-067 (note 5): hand-written ticket-number patterns remain in `src/job/spawning.ts` (line 616 at R-061),
+    `src/job/group-rounds.ts` (33), `src/job/job.ts` (119-120) and `hook/wake.ts` (1645, 1649); R-067 builds the task and
+    the label from the ticket number and reads them through `src/spec/ticket-number.ts`. Picture's (`activity.ts`) is
+    R-080's.
+  - R-140 (note 9): `src/spec/front-matter.ts` (line 39 at R-061), `test/spec/front-matter.test.ts` (84) and
+    `test/cli/ticket.test.ts` (243) hold a literal U+FEFF where the old code wrote the `\uFEFF` escape, invisible in a
+    diff; R-140, which handles the BOM in its migration, writes the escape.
 
 ## Deployment
 
@@ -4096,7 +4124,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   `docs/seat/agent-setup.md` shows (R-050); every start refuses with `COORDINATOR_ROUTE` (exit 4) without it, and no
   other step writes it. Block `engine` checks root's npm, Pi's install path and CLI, both versions, the tree root's
   alone, both agent folders' sources, the route file, and that the `claude` the install recorded prints its version
-  with `--version` as the agents' account, so the `--ignore-scripts` install gave a working program (R-049 OP 6);
+  with `--version` as the agents' account, so the `--ignore-scripts` install gave a working program (R-049 OP 6; at a0.5.0 it did not, and root hard-linked the platform package's `claude` over the placeholder `bin/claude.exe`, which R-141 does in code, D-199);
   block `coordinator` checks that a job and the coordinator keep the Max login and the project's `CLAUDE.md`, and
   that the test hook did not run.
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`: in each project's
@@ -10339,3 +10367,61 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-68", 
   on behalf of another coordinator", and took no action: a0.4.1 sends a finished job's fallback wake only to a session
   that owns a job (`hook/wake.ts:318`, `:496`, `:523` at a0.4.1), which R-132 replaces at a0.5.0 (step 5.11 checks the
   order of context message and owed wakes).
+- R-061 `done` (delegated, by day): `evidence/inventories/R-061.md` (read-only agent at effort `high`; `compare` named
+  only its file), the `ticket.md` with Decisions 1–15 settled under D-183 and D-198 (the split: R-140 carries step
+  6.2's migration); the implementer's run within its limits; `fails-before.mjs` exit 0 (15 of 152 at `HEAD`); the gate
+  2539/2539 (560.7 s); review `PASS` in round 1 with ten notes: Decision 16 (the one gated `import()` against gate 2
+  §7 D3), the rest to the notes of R-065, R-067, R-140 (D-092), and to R-080, R-082, R-083 as their rows have them.
+- The seat deployment of a0.5.0, with Adrian, by `## Deployment` → After stage 5 (each block run from `/`, see below):
+  - Done: the synchronizer ticket F024 (`.github/workflows/windows-gate.yml` on every push to `main`) and F025 (npm audit
+    fixes, `docs/`), landed on Adrian's word and pushed by hand; `main` `feae6ce`, its `windows-gate` run green
+    (17 m 16 s). Both coordinators ended with `/quit`; no job runs.
+  - 0.1: `/root/limen-snapshots/2026-12-03T104415Z.tgz` (146,847,588 B; the session's `date` format with dashes, unlike
+    the earlier `%Y%m%dT%H%M%SZ`); the agents' `test -w` on the folder exits 1.
+  - 0.2: `deploy.ts 841ffb40eb50c2214574ed597ccfb1d03b27f900` → `deployed … (previous 1a0d12e…), tag
+    deployed-2026-12-03-104507`. Block `deploy`: 10 pass, 0 fail, 1 look (read: `HEAD` is gate 5.5's SHA). Block
+    `before`: 5 pass, 0 fail, 1 look (0.1, read as above).
+  - 5.1: the account `limen-owner` (system, `/bin/sh`, home `/home/limen-owner` root's 0755 with `.ssh/authorized_keys`
+    root's 0644: two key lines, Adrian's Windows and Mac keys, each with the forced command and `restrict`); the old
+    write token moved to `/etc/limen/owner-token`; the entries of both projects; `owner-channel.ts install --account
+    limen-owner` granted the ACLs, wrote the units and made both copies; sshd's `AllowUsers` gained the account from
+    the tailnet's two ranges in a second drop-in; the agents' `gh` logged in with a new fine-grained read-only token
+    (Contents and Actions read, both repositories). Block `owner`: 36 pass, 0 fail, 5 look, each read: ssh with no
+    command and with `nosuch` exit 2 with the expected lines from both machines, `-t` gets no terminal, a push with the
+    agents' token gets 403, no ruleset (D-110). 5.2 holds as `LOOK`.
+  - 5.3: the agents' `~/.claude/settings.json` (498 B; `autoUpdatesChannel`, `theme`, `hooks` with Herdr's
+    `SessionStart` hook, `statusLine`; no `CLAUDE.md`) got the test hook `touch /tmp/limen-seat-check-user-hook` as a
+    second `SessionStart` entry (a copy `settings.json.before-5.3` beside it); it stays until block `coordinator`.
+    `engine-setup.ts install`: Pi 1.5.1, bridge 5.0.3, Claude Code 2.1.335. The route file
+    `/etc/limen/coordinator-route.json` = `{"provider": "pi-claude", "model": "claude-opus-5-5", "thinking": "xhigh"}`
+    (Adrian's earlier coordinator flags). Block `engine` failed once on Claude Code's placeholder (D-199), then after
+    the hand-run hard link: 13 pass, 0 fail, 1 look.
+  - A false `FAIL` of `seat-check.mjs` (D-196 (2)): block `owner`'s 5.23 `find` as the agents' account inherits root's
+    working directory and exits 1 ("Failed to restore initial working directory: /root"), since `runAs` passes no `cwd`
+    (`runAs` and `asAgents` in `adrian-rebuild/tools/seat-check.mjs`); run from `/`, it passes. A `Tools:` commit is owed: `runAs` runs
+    in the account's home (or `/`) when no `cwd` is given, with its test and a review, before the tool's next use that
+    Adrian does not start from `/`.
+  - Next in the window: 5.5–5.7 and 5.6's `limen seat sweep --install` (as the agents' account), then block
+    `account`; then 5.4 (each coordinator through `node /opt/limen/seat/coordinator.ts start <project root>` in its
+    Herdr pane), 5.8's `.mcp.json` in the scratch project, 5.15's scratch project, the project test hook of 5.4, and
+    block `coordinator`; the rest by the window's order. The projects stay stopped until 5.4.
+
+Handover of 2026-12-03 (D-047, D-167, at 43 % of context, after the commit of R-061, with the tree clean and pushed,
+no subagent and no night running; five-hour window 5 %, weekly 40 %): `limen-rebuild-69` starts `limen-rebuild-70` with
+`node adrian-rebuild/tools/handover.mjs start 70` and ends its turn. Adrian is at the seat in the middle of a0.5.0's
+deployment. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over the deployment at 5.5; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before. Seat commands paste-ready with real names (the project memory note on intervention
+   info holds the seat's tailnet address and the accounts); every block from `/` until the `Tools:` fix.
+2. Lead the deployment from "Next in the window" above: read `## Deployment` → After stage 5, steps 5.4–5.24 and the
+   window's ten blocks, and `evidence/seat-checks-a0.5.0/outcome.md` → `## Blocks for the plan`; give Adrian each step's
+   commands, read each block's output, and record each result in this section. A real `FAIL` is a fix ticket (D-186);
+   a false one a `Tools:` commit.
+3. The `Tools:` fix of `seat-check.mjs`'s working directory (above), by D-105's form.
+4. Stage 6 by protocol order: R-062 (L, its inventory first), then R-063, R-064, R-140, R-141 and the pair tickets
+   R-065, R-066, R-068 (`day-after`). Read the notes under `## Tickets` for each ticket before writing it.
+5. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-71`.

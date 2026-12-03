@@ -12,6 +12,7 @@
 // it through the caller's git, so the owner channel's own clone and environment serve it, and so does the agents'
 // checkout for `limen replay`.
 import type { Landed } from "../job/record.ts";
+import { TICKET_FORM } from "../spec/ticket-number.ts";
 import { isOwnerPath } from "./owner-files.ts";
 
 /** The trailer by which a Limen command covers its own commit: `Limen-Command: <command> <argument>` (D-182 (2)). */
@@ -38,8 +39,10 @@ const REPLAY_DEPTH = 8;
 export const HELD_DIGITS = 12;
 /** The board, which `limen land` and `limen ticket done` regenerate in their closing commits. */
 const BOARD = "spec/build.md";
-/** A path inside a ticket folder, `spec/features/<lane>/[<month>/]FNNN-slug/…` (src/project/series.ts). */
-const TICKET_FOLDER = /^spec\/features\/(?:planned|active|done|dropped)\/(?:\d{4}-\d{2}\/)?F\d+-[^/]+\/./;
+/** A path inside a ticket folder, `spec/features/<lane>/[<month>/]FNNN-slug/…` (src/spec/tickets.ts). */
+const TICKET_FOLDER = new RegExp(
+	`^spec/features/(?:planned|active|done|dropped)/(?:\\d{4}-\\d{2}/)?${TICKET_FORM}-[^/]+/.`,
+);
 
 /** Whether `path` is one a ticket's close changes: a file in a ticket folder, or the board. */
 function isClosePath(path: string): boolean {

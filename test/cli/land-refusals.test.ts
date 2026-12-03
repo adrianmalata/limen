@@ -199,8 +199,10 @@ test("UNCOMMITTED_OVERLAP: land whose merge would change a file with uncommitted
 	);
 });
 
+// The ticket fails on a place id the map lacks, which land checks only with the picture module on (A-048).
 test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the keeper command and leaves the snapshot identical", async (t) => {
-	const p = await fresh(t);
+	const p = await plant({ modules: ["picture"] });
+	t.after(() => p.cleanup());
 	const id = done(p);
 	// The job files a ticket that touches no known place.
 	const ticket = TICKET.replace("F001-demo", "F002-bad");

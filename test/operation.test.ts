@@ -21,7 +21,7 @@ import {
 	validated,
 } from "../src/operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError, refused } from "../src/outcome.ts";
-import { ticketDoneOperation } from "../src/project/ticket-folders.ts";
+import { ticketDoneOperation } from "../src/spec/ticket-folders.ts";
 import { withEnvironment } from "./environment.ts";
 import { git, plant, TICKET } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";

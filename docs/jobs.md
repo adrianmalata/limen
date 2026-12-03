@@ -119,7 +119,7 @@ Use these steps in this order:
 ### Land
 
 - **Land:** `limen land` merges a `done` job onto the current branch, closes its active tickets and then deletes its branch and closes its Herdr tabs, each a step its record keeps; a land that stopped goes on from the first step not recorded when it runs again. Read [Job states](#job-states) first.
-- **Ticket check on land:** before it merges, `limen land` checks every ticket the branch adds, moves or changes, at the branch tip, against the plant map's place ids. An error refuses the land and prints the `limen keeper` command that fixes it. A warning prints and does not block. Without a map, land skips the place ids and says so. `limen ticket check <branch>` runs the same check before an ordinary `git merge`.
+- **Ticket check on land:** before it merges, `limen land` checks every ticket the branch adds, moves or changes, at the branch tip: its front matter, which must parse in the narrow form `limen ticket new` writes, the fields in it, and its F number. With the picture module on, it also checks the place ids of each ticket's `touches:` against the plant map's; without a map it skips them and says so. With the module off it checks only that each one is a place id and never reads the map. An error refuses the land and prints the `limen keeper` command that fixes it. A warning prints and does not block. `limen ticket check <branch>` runs the same check before an ordinary `git merge`.
 
 ### Spec keeper
 

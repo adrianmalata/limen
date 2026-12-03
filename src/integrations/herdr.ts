@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { atomicWrite } from "../atomic-write.ts";
 import { shownField } from "../boundary.ts";
 import { testKnob } from "../config.ts";
-import { closedFeatures, closedJobFeatures, isTerminal } from "../job/job.ts";
+import { closedJobFeatures, isTerminal } from "../job/job.ts";
 import { type JobRecord, jobFolders, readRecord } from "../job/record.ts";
 import { type JobReference, resolveJob } from "../job/reference.ts";
 import { runOperation } from "../operation.ts";
@@ -17,6 +17,7 @@ import { environmentError, refused } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { limenRoot } from "../project/git.ts";
 import { startOutsideJob } from "../runtime/launcher.ts";
+import { closedFeatures } from "../spec/lanes.ts";
 import { hasCode } from "../system-error.ts";
 
 export type HerdrPlace = {

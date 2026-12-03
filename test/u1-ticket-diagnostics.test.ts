@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checkTickets, readTickets } from "../src/picture/tickets.ts";
+import { checkTickets, withOutcome } from "../src/picture/picture-model.ts";
+import { readTickets } from "../src/spec/tickets.ts";
 
 const tickets: Record<string, string> = {
 	"active/F780-place":
@@ -78,7 +79,9 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 
 	const byId = new Map(read.tickets.map((ticket) => [ticket.id, ticket]));
 	assert.equal(byId.get("f778")?.path, "spec/features/active/F778-finish-signal/ticket.md");
-	assert.equal(byId.get("f780")?.purpose, "Adam reads one page.");
+	// R-061 Decision 11: Picture computes the purpose from the ticket's `## Outcome` itself.
+	const f780 = byId.get("f780");
+	assert.equal(f780 && withOutcome(f780).purpose, "Adam reads one page.");
 	assert.deepEqual(byId.get("f780")?.touches, ["plant.viewer", "plant.misspelled"]);
 	assert.deepEqual(byId.get("f781")?.wrong, { problem: "This is wrong.", on: "2026-10-06" });
 	assert.deepEqual([byId.get("f781")?.needsAdam, byId.get("f783")?.title], [null, "Legacy ticket"]);

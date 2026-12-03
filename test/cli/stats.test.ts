@@ -589,7 +589,7 @@ test("limen stats leaves a land outside the coordinator sessions' span out of th
 });
 
 // D-098 (2), (5) (d): a land by `limen ticket done` holds its day at midnight UTC, not the time of its call, so it lies
-// in the sessions' span by its day, as `ticket done` takes it, the local one (src/project/lanes.ts). The sessions run
+// in the sessions' span by its day, as `ticket done` takes it, the local one (src/spec/lanes.ts). The sessions run
 // from 09:00 to 18:00 UTC of that day, so in every time zone, from UTC-12 to UTC+14, the day lies from the local day of
 // their first entry to that of their last.
 test("limen stats counts a land by limen ticket done on the first day of the coordinator sessions in the cache read per land", async (t) => {

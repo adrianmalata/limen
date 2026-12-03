@@ -1,8 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
 import { refused, usageError } from "../outcome.ts";
-import { archiveRows } from "../project/series.ts";
+import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
 
 type JobIdentity = { readonly id: string; readonly label: string; readonly branch: string };
 export type Job = JobIdentity &
@@ -148,34 +146,13 @@ export function parseDuration(value: string): number {
 export function producedNothing(toolCalls: number | undefined, commits: string | undefined): boolean {
 	return toolCalls === 0 && commits === "";
 }
-/** Features whose folder is in spec/features/done/ or dropped/, or that the archive register lists. */
-export function closedFeatures(root: string): ReadonlySet<string> {
-	const closed = new Set(archiveRows(root).flatMap((row) => (row.code ? [row.code] : [])));
-	for (const lane of ["done", "dropped"]) {
-		const laneDir = join(root, "spec", "features", lane);
-		if (!existsSync(laneDir)) {
-			continue;
-		}
-		for (const month of readdirSync(laneDir, { withFileTypes: true })) {
-			if (!month.isDirectory()) {
-				continue;
-			}
-			for (const entry of readdirSync(join(laneDir, month.name), { withFileTypes: true })) {
-				const feature = /^(F\d+)-/i.exec(entry.name)?.[1];
-				if (entry.isDirectory() && feature) {
-					closed.add(feature.toUpperCase());
-				}
-			}
-		}
-	}
-	return closed;
-}
 /**
- * The features a job names in its label or ID when every one is closed; none while any is open.
- * A label can name two features (`F100 follow-up for F099`); the job belongs to both, so closing one leaves it in place.
+ * The features a job names in its label or ID when every one is closed (`closedFeatures`, src/spec/lanes.ts); none
+ * while any is open. A label can name two features (`F100 follow-up for F099`); the job belongs to both, so closing one
+ * leaves it in place.
  */
 export function closedJobFeatures(label: string, id: string, closed: ReadonlySet<string>): readonly string[] {
-	const named = [...new Set(`${label}\n${id}`.match(/\bF\d+\b/gi)?.map((feature) => feature.toUpperCase()))];
+	const named = [...new Set(ticketNumbersIn(`${label}\n${id}`))];
 	return named.every((feature) => closed.has(feature)) ? named : [];
 }
 /**
@@ -202,9 +179,11 @@ export function recordedBranch(
  * feature wins. `limen land` closes these tickets and `limen board` lists the job under them.
  */
 export function jobFeatures(label: string, id: string, task: string, subjects: readonly string[]): ReadonlySet<string> {
-	const pointers = [...task.matchAll(/\bTicket:\s+\S*?\b(F\d+)-/g)].map((match) => match[1] ?? "");
-	const named = [...(`${label}\n${id}`.match(/\bF\d+\b/gi) ?? []), ...pointers];
-	const features = named.length ? named : subjects.map((subject) => /^(F\d+)\b/i.exec(subject)?.[1] ?? "");
+	const pointer = new RegExp(`\\bTicket:\\s+\\S*?\\b(${TICKET_FORM})-`, "g");
+	const pointers = [...task.matchAll(pointer)].map((match) => match[1] ?? "");
+	const named = [...ticketNumbersIn(`${label}\n${id}`), ...pointers];
+	const subject = new RegExp(`^(${TICKET_FORM})\\b`, "i");
+	const features = named.length ? named : subjects.map((line) => subject.exec(line)?.[1] ?? "");
 	return new Set(features.filter(Boolean).map((feature) => feature.toUpperCase()));
 }
 export function renderJob(job: Job, view: JobView): string {

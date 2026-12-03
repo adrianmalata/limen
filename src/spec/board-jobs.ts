@@ -1,16 +1,21 @@
 // `limen board`: the board with each active ticket's running or last job; with `--write` it rewrites NOW and PROVEN in
-// spec/build.md from the ticket folders.
+// spec/build.md from the ticket folders. Its NOW section is the one section reader's (src/spec/sections.ts).
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { jobFeatures } from "../job/job.ts";
 import { shownState } from "../job/listing.ts";
 import { jobFolders, readRecord } from "../job/record.ts";
 import { formatAge } from "../job/view.ts";
-import { readTickets } from "../picture/tickets.ts";
-import { commitList, limenRoot, unlandedBranches, workspaceRepository } from "./git.ts";
-import { readOptional } from "./inherit.ts";
+import { commitList, limenRoot, unlandedBranches, workspaceRepository } from "../project/git.ts";
+import { readOptional } from "../project/inherit.ts";
 import { renderBoard, writeBoard } from "./lanes.ts";
+import { sectionNamed } from "./sections.ts";
 import { archiveRows } from "./series.ts";
+import { TICKET_FORM } from "./ticket-number.ts";
+import { readTickets } from "./tickets.ts";
+
+/** A NOW line's ticket: `` - `FNNN-slug` ``, as `nowLines` (src/spec/lanes.ts) writes it. */
+const NOW_TICKET = new RegExp(`^- \`(${TICKET_FORM})-`);
 
 interface BoardJob {
 	readonly id: string;
@@ -52,14 +57,13 @@ export async function projectBoard(cwd: string, write: boolean): Promise<string>
 function withJobs(board: string, jobs: readonly BoardJob[]): string {
 	const now = Date.now();
 	const lines = board.split("\n");
-	const start = lines.indexOf("## NOW");
-	const next = lines.findIndex((line, index) => index > start && /^#{1,2}\s/.test(line));
-	const end = next < 0 ? lines.length : next;
-	const codes = lines.slice(start, end).flatMap((line) => /^- `(F\d+)-/.exec(line)?.[1] ?? []);
+	// `renderBoard` writes a NOW section into every board it renders.
+	const { start, end } = sectionNamed(lines, "NOW") ?? { start: lines.length, end: lines.length };
+	const codes = lines.slice(start, end).flatMap((line) => NOW_TICKET.exec(line)?.[1] ?? []);
 	const shown = new Map(codes.map((code) => [code, ticketJobs(jobs.filter((job) => job.features.has(code)))]));
 	const landed = landedJobs([...shown.values()].flatMap((show) => (show.last?.state === "done" ? [show.last] : [])));
 	const section = lines.slice(start, end).flatMap((line) => {
-		const code = /^- `(F\d+)-/.exec(line)?.[1] ?? "";
+		const code = NOW_TICKET.exec(line)?.[1] ?? "";
 		const show = shown.get(code);
 		if (show?.running.length) {
 			return [

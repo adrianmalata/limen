@@ -585,7 +585,7 @@ function isCodePath(path: string): boolean {
 
 /**
  * `limen ticket new` writes spec/features/planned/FNNN-…/ticket.md unless the ticket starts active
- * (src/project/ticket-folders.ts); a command that makes, copies or moves a file names that folder itself. The command
+ * (src/spec/ticket-folders.ts); a command that makes, copies or moves a file names that folder itself. The command
  * is read as its simple commands through `simpleCommands`, the one reader of a shell call (T-25 (1)), and one whose
  * first word is `limen` or a path ending in `/limen` is a limen call (`runsLimen`), so a folder named limen in an
  * argument is none.

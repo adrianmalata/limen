@@ -39,8 +39,9 @@ async function badBranch(p: Plant): Promise<void> {
 }
 
 // R-103: land's strict ticket check refuses with this code too, so its tests compare the shared snapshot (T-38 (4)).
+// The ticket fails on a place id the map lacks, which only the picture module checks (A-048).
 test("TICKET_CHECK_FAILED: ticket check of a branch with a failing ticket exits 1, lists it, names the check again in next and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await badBranch(p);
 	const before = snapshot(p.root);
@@ -60,7 +61,7 @@ test("TICKET_CHECK_FAILED: ticket check of a branch with a failing ticket exits 
 
 // D-045 (5.1): the fix is prose, so it leaves `next` for the stderr line after the refusal's own.
 test("TICKET_CHECK_FAILED: ticket check of a failing ticket says on stderr to fix the tickets listed above, and leaves the snapshot identical", async (t) => {
-	const p = await plant();
+	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	await badBranch(p);
 	const before = snapshot(p.root);
@@ -69,6 +70,29 @@ test("TICKET_CHECK_FAILED: ticket check of a failing ticket says on stderr to fi
 		[outputText(run).trimEnd().split("\n").slice(-2), snapshot(p.root)],
 		[["ticket check: changed tickets on bad fail against main", "fix the tickets listed above"], before],
 	);
+});
+
+// A-048: `touches:` is checked against the map only with Picture on; with it off the core never reads .limen/picture.
+test("A-048: ticket check with the picture module off passes a ticket that touches a place id the map lacks", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await badBranch(p);
+	const run = limen(p, ["ticket", "check", "bad"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).trimEnd().split("\n").at(-1)],
+		[0, { class: "ok", code: null, next: null }, "ticket check: 1 changed ticket on bad pass against main"],
+		run.stderr,
+	);
+});
+
+// A-048: `ticket new --touches` follows the same switch: with Picture off it checks only that each id is a place id.
+test("A-048: ticket new --touches with the picture module off writes a ticket whose place id the map lacks", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", "A place outside the map", "--touches", "nope"]);
+	assert.equal(run.status, 0, run.stderr);
+	const text = await readFile(join(p.root, run.stdout.split("\n")[0] ?? ""), "utf8");
+	assert.match(text, /^---\ntouches:\n {2}- nope\nopened: \d{4}-\d\d-\d\d\n---\n\n# F002 · A place outside the map\n/);
 });
 
 // A-055: two `ticket new` runs at once took one number, since the number was read with no lock.
@@ -206,6 +230,28 @@ test("ticket done run again on a ticket its own close closed, with no job left t
 	assert.deepEqual(
 		[again.status, outputText(again), snapshot(p.root)],
 		[0, `F001 was closed in ${short} already; no job of it was left to mark\n`, before],
+		again.stderr,
+	);
+});
+
+// R-061 Decision 14: a run again read the closed ticket's `landed` date with no regard to its parse errors.
+test("TICKET_CHECK_FAILED: ticket done run again on a closed ticket whose front matter does not parse exits 1, names the line, and changes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	const done = "spec/features/done/2026-11/F001-demo/ticket.md";
+	await writeFile(join(p.root, done), `﻿${await readFile(join(p.root, done), "utf8")}`);
+	git(p.root, "commit", "-qam", "F001: the closed ticket with a byte-order mark");
+	const before = snapshot(p.root);
+	const again = limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]);
+	assert.deepEqual(
+		[again.status, readOutcome(again), outputText(again).includes(`error ${done}:1: `), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket done F001 --on 2026-11-21" },
+			true,
+			before,
+		],
 		again.stderr,
 	);
 });

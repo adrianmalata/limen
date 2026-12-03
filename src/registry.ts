@@ -665,7 +665,7 @@ const TICKETS: readonly Entry[] = [
 			{ flag: "touches", value: "ids", about: "the map places it changes, as module ids joined by commas" },
 		],
 		ids: ["ticket"],
-		// --touches reads the map its places come from.
+		// --touches reads the map its places come from, only while the picture module is on (A-048).
 		refuses: refusals(MAP_FOLDER, ["NOT_A_PROJECT"]),
 		example: 'limen ticket new "Spawn names every missing route flag" --lane active',
 		handler: ticketNewCommand,
@@ -685,7 +685,7 @@ const TICKETS: readonly Entry[] = [
 			},
 		],
 		ids: [],
-		// The map is read only where it exists, so a missing one gives no refusal.
+		// The map is read only while the picture module is on and where it exists, so a missing one gives no refusal.
 		refuses: refusals(IN_PROJECT, ["PICTURE_NOT_A_FOLDER", "TICKET_CHECK_FAILED"]),
 		example: "limen ticket check limen/2026-11-19-f012-a1b2c3d4",
 		handler: ticketCheckCommand,
@@ -701,7 +701,8 @@ const TICKETS: readonly Entry[] = [
 			{ flag: "on", value: "date", about: "the landed date, YYYY-MM-DD; default today" },
 		],
 		ids: [],
-		refuses: refusals(IN_PROJECT, ["BAD_DATE", "NO_ACTIVE_TICKET", "TICKETS_UNCOMMITTED"]),
+		// A ticket whose front matter does not parse is no ticket it rewrites (R-061 Decision 14).
+		refuses: refusals(IN_PROJECT, ["BAD_DATE", "NO_ACTIVE_TICKET", "TICKETS_UNCOMMITTED", "TICKET_CHECK_FAILED"]),
 		example: "limen ticket done F012",
 		handler: ticketDoneCommand,
 	},

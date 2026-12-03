@@ -923,3 +923,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's `sleep` calls, which a loop after a here-string no longer hides from the 120 s bound; no metric covers the timer guard itself: `## Deployment` 5.19 and 5.21 run the same two hook paths with `crontab -e` and a `sleep 20` loop)
 - Commit: R-139
 - Rollback: git revert $(git log --format=%H --grep='^R-139:' adrian-rebuild --) (nothing on disk changes)
+
+## 2026-12-03 R-061 Tickets and the board are a core spec module with narrow parsers
+- What: `src/spec/` (new: `front-matter.ts`, `sections.ts`, `ticket-number.ts`, `map-check.ts`; moved: `tickets.ts` and `board.ts` from `src/picture/`, `ticket-check.ts`, `ticket-folders.ts`, `lanes.ts`, `series.ts`, `board-jobs.ts` from `src/project/`), `src/picture/ticket-map.ts` (new), `src/picture/picture-model.ts`, `picture-build.ts`, `src/job/job.ts`, `landing.ts`, `migration.ts`, `statistics.ts`, `src/commands/ticket.ts`, `board-view.ts`, `keeper.ts`, `hook/wake.ts`, `hook/communication.ts`, `src/integrations/herdr.ts`, `src/project/coverage-rule.ts`, `src/parser.ts`, `src/outcome.ts`, `src/runtime/context-message.ts`, `src/registry.ts`, `src/lock.ts`; `docs/jobs.md`, `docs/commands.md`; `test/spec/` (new), the tests of tickets, lanes, land, keeper and structure
+- Why: A-048, T-12, D-198
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-061.gate` → exit 0 (2539/2539); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-061.fails` → exit 0; `node --test test/spec/front-matter.test.ts test/spec/sections.test.ts test/spec/imports.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the move touches; what the seat's tickets hold that the narrow parser refuses shows in R-140's dry run at `## Deployment` 6.2)
+- Commit: R-061
+- Rollback: git revert $(git log --format=%H --grep='^R-061:' adrian-rebuild --) (no file on disk changed)

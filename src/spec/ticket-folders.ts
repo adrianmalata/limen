@@ -1,6 +1,8 @@
-// The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one with the next free number, and
-// `limen ticket done` closes active ones as `limen land` does. Ticket operations stay in src/project/ until R-061.
-import { existsSync, mkdirSync } from "node:fs";
+// The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one with the next free number, its
+// front matter through the one writer (src/spec/front-matter.ts), and `limen ticket done` closes active ones as `limen
+// land` does. `--touches` names map places, which the Picture module checks against its map only while it is on
+// (src/spec/map-check.ts, A-048).
+import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,11 +21,9 @@ import {
 	type Success,
 	usageError,
 } from "../outcome.ts";
-import { readPicture } from "../picture/picture-build.ts";
-import { ID_PATTERN } from "../picture/picture-model.ts";
-import { readTickets } from "../picture/tickets.ts";
-import { commandTrailer } from "./coverage-rule.ts";
-import { limenRoot, repoRoot, shortCommit } from "./git.ts";
+import { commandTrailer } from "../project/coverage-rule.ts";
+import { limenRoot, repoRoot, shortCommit } from "../project/git.ts";
+import { frontMatterText } from "./front-matter.ts";
 import {
 	closeOperation,
 	localDay,
@@ -31,10 +31,11 @@ import {
 	type TicketClose,
 	type TicketsClosed,
 	ticketDoneClosings,
+	unparsedRefusal,
 } from "./lanes.ts";
+import { pictureMapCheck } from "./map-check.ts";
 import { withNextTicketCode } from "./series.ts";
-
-const PLACE_ID = ID_PATTERN;
+import { ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
 
 /** What `limen ticket new` was asked: the title, the lane it starts in, and the map places it touches. */
 export type NewTicket = { readonly title: string; readonly lane: string; readonly touches: readonly string[] };
@@ -59,7 +60,7 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 	const root = repoRoot(cwd);
 	const plant = transport("LIMEN_CONTEXT_ROOT") ?? root;
 	if (touches.length) {
-		await checkTouches(root, plant, touches);
+		await (await pictureMapCheck(plant))?.checkTouches(root, plant, touches);
 	}
 	const base = join(root, "spec", "features");
 	const now = new Date();
@@ -81,34 +82,16 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 	if (start < 0) {
 		throw new Error("ticket template needs an ## Outcome section");
 	}
+	const front = frontMatterText([...(touches.length ? [["touches", touches] as const] : []), ["opened", opened]]);
 	const written = await withNextTicketCode(root, plant, async (code) => {
 		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
-		const text = `---\n${touches.length ? `touches:\n${touches.map((id) => `  - ${id}\n`).join("")}` : ""}opened: ${opened}\n---\n\n# ${code} · ${normalizedTitle}\n\n${template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`)}`;
+		const text = `${front}\n# ${code} · ${normalizedTitle}\n\n${template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`)}`;
 		mkdirSync(join(base, lane), { recursive: true });
 		mkdirSync(join(root, dirname(path)));
 		atomicWriteSync(join(root, path), text, { exclusive: true });
 		return { path, code };
 	});
 	return { next: null, ids: { ticket: written.code }, text: written.path };
-}
-
-/** The map places `touches` names exist: the modules and the plant of the map the strict check and the land read. */
-async function checkTouches(root: string, plant: string, touches: readonly string[]): Promise<void> {
-	const local = join(root, ".limen", "picture");
-	const dir = existsSync(local) ? local : join(plant, ".limen", "picture");
-	const map = await readPicture(dir);
-	if (map.diagnostics.some((item) => item.level === "error")) {
-		throw new Error(`the map at ${dir} has errors; run limen picture build --dir ${dir} --strict to see them`);
-	}
-	// The same places the strict check and the land gate accept: modules and the plant.
-	const places = new Set(map.nodes.filter((node) => node.kind === "module").map((node) => node.id));
-	if (map.project.rootId) {
-		places.add(map.project.rootId);
-	}
-	const unknown = touches.find((id) => !places.has(id));
-	if (unknown) {
-		throw new Error(`unknown map place id "${unknown}"; choose the id: of a module or plant file in ${dir}/nodes/`);
-	}
 }
 
 /**
@@ -229,7 +212,7 @@ export function ticketDoneOperation(
 		trailer: (closing) => commandTrailer("ticket done", closing.join(",")),
 		added: async (view, close) => {
 			const missing = codes.filter((code) => !close.tickets.some((ticket) => sameCode(ticket.code, code)));
-			const earlier = await earlierCloses(view, close.root, missing);
+			const earlier = await earlierCloses(view, close.root, missing, again);
 			if (isRefusal(earlier)) {
 				return earlier;
 			}
@@ -249,12 +232,15 @@ export function ticketDoneOperation(
 /**
  * The earlier closes of `codes`, numbers with no active ticket: each one's ticket must be in `done/` with the closing
  * commit of an earlier `ticket done` that names it in the history of HEAD (`ticketDoneClosings`), whose finished jobs
- * it reads as the close reads them; any other number refuses, NO_ACTIVE_TICKET, before anything is written.
+ * it reads as the close reads them; any other number refuses, NO_ACTIVE_TICKET, before anything is written. A ticket
+ * whose front matter does not parse refuses too, TICKET_CHECK_FAILED with `again` in `next`, since its `landed` date is
+ * no date to read (R-061 Decision 14).
  */
 async function earlierCloses(
 	view: StateView,
 	root: string,
 	codes: readonly string[],
+	again: string | null,
 ): Promise<readonly EarlierClose[] | Refusal> {
 	if (codes.length === 0) {
 		return [];
@@ -263,11 +249,16 @@ async function earlierCloses(
 	const closings = ticketDoneClosings(root);
 	const found: EarlierClose[] = [];
 	const missing: string[] = [];
+	const unparsed: TicketRecord[] = [];
 	for (const code of codes) {
 		const ticket = done.find((candidate) => sameCode(candidate.code, code));
 		const closing = closings.get(code.toUpperCase());
 		if (ticket === undefined || closing === undefined) {
 			missing.push(code);
+			continue;
+		}
+		if (ticket.unparsed.length > 0) {
+			unparsed.push(ticket);
 			continue;
 		}
 		const day = ticket.landed ?? localDay(new Date(closing.time * 1000));
@@ -279,7 +270,7 @@ async function earlierCloses(
 	if (missing.length) {
 		return refused("NO_ACTIVE_TICKET", `no active ticket for ${missing.join(", ")} in ${root}/spec/features/active/`);
 	}
-	return found;
+	return unparsedRefusal(unparsed, again) ?? found;
 }
 
 /** Whether two ticket numbers name one ticket, whatever their case. */

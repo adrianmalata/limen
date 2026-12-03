@@ -1,8 +1,8 @@
 import { operationHandler } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
 import type { Parsed } from "../parser.ts";
-import { checkBranchTickets } from "../project/ticket-check.ts";
-import { closeDoneTickets, newTicket } from "../project/ticket-folders.ts";
+import { checkBranchTickets } from "../spec/ticket-check.ts";
+import { closeDoneTickets, newTicket } from "../spec/ticket-folders.ts";
 
 /** `limen ticket new`: writes a ticket with the next free number; its success names it in `ids.ticket`. */
 export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {

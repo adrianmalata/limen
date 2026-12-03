@@ -4,6 +4,7 @@
 // exports only inside functions, never while it loads: either module can then load first.
 import { at, checkValue, matching, nullOr, object, oneOf, optional, parseJson } from "./boundary.ts";
 import { JOB_ID } from "./job/id.ts";
+import { TICKET_NUMBER } from "./spec/ticket-number.ts";
 
 /** The exit code of each class (T-02): the exit code is the class, and the final line carries the detail. */
 export const EXIT_CODES = { ok: 0, refused: 1, usage: 2, transient: 3, environment: 4, internal: 5 } as const;
@@ -58,7 +59,7 @@ const NEXT = /^limen \S/;
  */
 const ID_FORMATS = {
 	job: JOB_ID,
-	ticket: /^F\d{3,}$/,
+	ticket: TICKET_NUMBER,
 	question: /^Q-\d{3}$/,
 } as const;
 /** The keys of the final line in their order; `ids` is the one a line may leave out (D-022). The help names them. */

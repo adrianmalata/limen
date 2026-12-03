@@ -10,7 +10,7 @@ import test from "node:test";
 import { worktreeGuard } from "../../src/job/creation.ts";
 import type { Landed } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
-import { doneFolder, localDay } from "../../src/project/lanes.ts";
+import { doneFolder, localDay } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	git,

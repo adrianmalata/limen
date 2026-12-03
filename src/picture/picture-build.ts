@@ -2,10 +2,10 @@ import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
-import { readBoard } from "./board.ts";
+import { readBoard } from "../spec/board.ts";
+import { readTickets } from "../spec/tickets.ts";
 import { readDataset } from "./dataset.ts";
-import { buildModel, type PictureModel } from "./picture-model.ts";
-import { readTickets } from "./tickets.ts";
+import { buildModel, type PictureModel, withOutcome } from "./picture-model.ts";
 
 /** With `root`, every cited source is checked against the project root and a missing path warns. */
 export async function readPicture(dir: string, root?: string): Promise<PictureModel> {
@@ -17,7 +17,7 @@ export async function readPicture(dir: string, root?: string): Promise<PictureMo
 	return buildModel({
 		files: dataset.files,
 		diagnostics: [...dataset.diagnostics, ...tickets.diagnostics],
-		tickets: tickets.tickets,
+		tickets: tickets.tickets.map(withOutcome),
 		board,
 		exists: (path) => existsSync(join(root, path)),
 	});

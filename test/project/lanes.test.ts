@@ -1,4 +1,4 @@
-// src/project/lanes.ts: the closing commit of a ticket close, built in a temporary index from the commit validate
+// src/spec/lanes.ts: the closing commit of a ticket close, built in a temporary index from the commit validate
 // read, through the project's hooks, with the branch moved by compare-and-swap before the checkout follows (R-037);
 // and the reading of a job's land closing commit in the history of HEAD (R-103).
 import assert from "node:assert/strict";
@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runOperation, type StateView } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { closeOperation, landClosingCommitOf, type TicketClose, writeBoard } from "../../src/project/lanes.ts";
+import { closeOperation, landClosingCommitOf, type TicketClose, writeBoard } from "../../src/spec/lanes.ts";
 import { git, installHook, plant, repository, TICKET } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -146,6 +146,22 @@ test("TICKETS_UNCOMMITTED: a file in the close's destination folder refuses the 
 	assert.deepEqual(
 		[failure.class, failure.code, failure.next, snapshot(p.root)],
 		["refused", "TICKETS_UNCOMMITTED", "limen ticket done F001", before],
+		failure.message,
+	);
+});
+
+// R-061 Decision 14: the close read the ticket with no regard to its parse errors, and on a CRLF or BOM ticket it put a
+// second front matter before the first.
+test("TICKET_CHECK_FAILED: a close of a ticket whose front matter does not parse refuses before it writes, names the line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeFile(join(p.root, TICKET), (await readFile(join(p.root, TICKET), "utf8")).replaceAll("\n", "\r\n"));
+	git(p.root, "commit", "-qam", "F001: the ticket with CRLF line endings");
+	const before = snapshot(p.root);
+	const failure = await rejection(closeF001(p.root));
+	assert.deepEqual(
+		[failure.class, failure.code, failure.next, failure.message.includes(`${TICKET}:1: `), snapshot(p.root)],
+		["refused", "TICKET_CHECK_FAILED", "limen ticket done F001", true, before],
 		failure.message,
 	);
 });

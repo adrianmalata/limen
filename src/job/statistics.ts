@@ -15,7 +15,6 @@
 import { join } from "node:path";
 import { LimenError, usageError } from "../outcome.ts";
 import { limenRoot } from "../project/git.ts";
-import { localDay } from "../project/lanes.ts";
 import {
 	type Cost,
 	costOfEntries,
@@ -26,6 +25,7 @@ import {
 	sumCosts,
 	unpricedText,
 } from "../project/model-prices.ts";
+import { localDay } from "../spec/lanes.ts";
 import { everRan, isTerminal } from "./job.ts";
 import {
 	archivedJobs,
@@ -382,7 +382,7 @@ function elapsed(ms: number): number | undefined {
 /**
  * The number of `lands` whose time lies within `span`; none without a span. A land by `limen ticket done` holds only
  * its day (`isDayOnly`), so it lies within when that day lies from the day of the span's first entry to the day of its
- * last, each taken as `ticket done` takes the ticket's day, the local one (src/project/lanes.ts). Any other land lies
+ * last, each taken as `ticket done` takes the ticket's day, the local one (src/spec/lanes.ts). Any other land lies
  * within by its time.
  */
 function landsWithin(lands: readonly Land[], span: Span | undefined): number {

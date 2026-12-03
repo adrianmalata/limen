@@ -19,6 +19,7 @@ import { basename, join } from "node:path";
 import { packageRoot, readOptional } from "../project/inherit.ts";
 import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules.ts";
 import { promptRoot } from "../project/published-copy.ts";
+import { sectionNamed } from "../spec/sections.ts";
 
 /** The file of a job's folder that holds the context message its session opens with (A-079). */
 export const CONTEXT_FILE = "context.md";
@@ -302,21 +303,14 @@ export function capabilitySection(heading: string): string {
 	return markdownSection(packageText(CAPABILITY_FILE), heading).split("\n").slice(1).join("\n").trim();
 }
 
-/** The section of `text` under the level-two heading `heading`, up to the next one; "" when there is none. */
+/**
+ * The section of `text` under the level-two heading `heading`, up to the next heading of level one or two, as the one
+ * section reader reads it (src/spec/sections.ts); "" when there is none.
+ */
 export function markdownSection(text: string, heading: string): string {
 	const lines = text.replaceAll("\r\n", "\n").split("\n");
-	const start = lines.findIndex((line) => /^##\s+/.test(line) && line.replace(/^##\s+/, "").trim() === heading);
-	if (start < 0) {
-		return "";
-	}
-	let end = lines.length;
-	for (let index = start + 1; index < lines.length; index++) {
-		if (/^##\s+/.test(lines[index] ?? "")) {
-			end = index;
-			break;
-		}
-	}
-	return lines.slice(start, end).join("\n").trim();
+	const section = sectionNamed(lines, heading);
+	return section === undefined ? "" : lines.slice(section.start, section.end).join("\n").trim();
 }
 
 /** The lines of `text` without the blank lines before the first and after the last. */

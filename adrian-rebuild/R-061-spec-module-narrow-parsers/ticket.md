@@ -211,3 +211,12 @@ points; each Adrian's to overturn):
 14. The close reads through the narrow parser and refuses a ticket it cannot parse (open point 14, T-01); a land whose
     unchanged ticket is malformed now refuses at its close, where today it closes a broken file.
 15. Untyped throws the move only carries stay for R-082 (open point 15, D-061).
+
+After the implementer's hand-back (2026-12-03, by day, `limen-rebuild-69`, settled by the session under D-183; Adrian
+may overturn it):
+16. The implementer's Deviation 1 and review note 6: Decision 2's one gated `import()` stands in
+    `src/spec/map-check.ts`, and the structure test's dynamic-import scan allows that one file, with a guard test that
+    `src/job/finalize.ts` reaches it through none of its imports. Gate 2 §7 D3 asks for "no dynamic `import(` on the
+    job-finalize path (no mixed versions inside one job)"; the seam runs in `limen ticket check`, `limen land` and
+    `limen ticket new`, never at a job's end, and the deployment script waits until no job runs (D3's other half), so
+    D3's intent holds. The alternative, a static import of a Picture file, breaks A-048's import rule.

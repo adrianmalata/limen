@@ -1,10 +1,11 @@
 // Ticket numbers. A plant has taken a number when a ticket folder in any lane, a row of its archive register, a local
-// `limen/*` branch or a job label names it.
+// `limen/*` branch or a job label names it, in the one form of a ticket number (src/spec/ticket-number.ts).
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { jobFoldersSync, readRecordSync } from "../job/record.ts";
 import { withLock } from "../lock.ts";
+import { TICKET_FOLDER_NAME, ticketCode, ticketNumbersIn } from "./ticket-number.ts";
 
 /** One row of the register of tickets a plant moved out of its lanes. */
 export type ArchiveRow = {
@@ -23,8 +24,6 @@ export type ArchiveRow = {
 /** The plant's tracked archive register: a header line, then one tab-separated row per archived ticket. */
 export const ARCHIVE = "spec/features/archive.tsv";
 const COLUMNS = ["path", "number", "title", "close_month", "archive_date", "last_commit", "manifest_digest"];
-
-const ticketCode = (number: number) => `F${String(number).padStart(3, "0")}`;
 
 /**
  * Calls `create` with the next code, above every number the checkout and the plant have taken, and returns its result.
@@ -73,7 +72,7 @@ export function archiveRows(root: string): ArchiveRow[] {
 		const cells = line.split("\t");
 		const cell = (name: string) => cells[names.indexOf(name)]?.trim() ?? "";
 		const path = cell("path").replace(/\/+$/, "");
-		const code = /^(F\d+)-/.exec(basename(path))?.[1] ?? "";
+		const code = TICKET_FOLDER_NAME.exec(basename(path))?.[1] ?? "";
 		const number = Number(/^F?(\d+)$/i.exec(cell("number"))?.[1] ?? code.slice(1));
 		const folders = path.split("/");
 		const dated = /^\d{4}-\d\d$/.test(folders.at(-2) ?? "");
@@ -89,7 +88,7 @@ function ticketFolders(root: string): { readonly code: string; readonly path: st
 	const found: { code: string; path: string }[] = [];
 	const visit = (path: string, depth: number) => {
 		for (const name of subdirectories(join(root, path))) {
-			const code = /^(F\d+)-/.exec(name)?.[1];
+			const code = TICKET_FOLDER_NAME.exec(name)?.[1];
 			if (code) {
 				found.push({ code, path: `${path}/${name}` });
 			} else if (depth < 2) {
@@ -111,12 +110,16 @@ function highestTaken(plants: readonly string[]): number {
 			encoding: "utf8",
 		});
 		const jobs = join(plant, ".limen", "jobs");
-		const labels = jobFoldersSync(jobs).map((id) => `${id}\n${readRecordSync(join(jobs, id))?.label ?? ""}`);
-		const named = `${branches.stdout ?? ""}\n${labels.join("\n")}`.matchAll(/\bf(\d{3,4})\b/gi);
+		const ids = jobFoldersSync(jobs);
+		const labels = ids.map((id) => readRecordSync(join(jobs, id))?.label ?? "");
+		// A job's id and its branch end in the job's token (src/job/id.ts), and a keeper's branch in a short commit, whose
+		// hex digits can read as F and digits; their last part is no ticket number, so it is left out.
+		const names = [...(branches.stdout ?? "").split("\n"), ...ids].map((name) => name.replace(/[-/][^-/]*$/, ""));
+		const named = ticketNumbersIn([...names, ...labels].join("\n"));
 		for (const number of [
 			...ticketFolders(plant).map((folder) => folder.code.slice(1)),
 			...archiveRows(plant).map((row) => row.number),
-			...[...named].map((match) => match[1]),
+			...named.map((code) => code.slice(1)),
 		]) {
 			highest = Math.max(highest, Number(number));
 		}

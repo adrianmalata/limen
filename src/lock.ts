@@ -507,8 +507,7 @@ function recordOf(value: unknown, field: string): LockRecord {
 
 /**
  * A lock's content: a record of this module, or the bare pid an older Limen wrote, which JSON reads as a number. A
- * function, not a value built at load: src/boundary.ts reaches this module through src/job/job.ts and
- * src/project/series.ts, so either can load first.
+ * function, not a value built at load, so it holds whichever of src/boundary.ts and this module loads first.
  */
 function ownerOf(value: unknown, field: string): LockRecord | number {
 	return either(recordOf, numberIn({ integer: true, min: 1, max: MAX_PID }))(value, field);

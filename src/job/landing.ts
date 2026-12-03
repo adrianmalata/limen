@@ -42,6 +42,10 @@ import {
 	unlandedBranches,
 	workspaceRepository,
 } from "../project/git.ts";
+import { isOwnerPath } from "../project/owner-files.ts";
+import { heldBranch, heldNames } from "../project/replaying.ts";
+import { projectText } from "../runtime/context-message.ts";
+import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
 import {
 	checkoutBehind,
 	closeOperation,
@@ -53,12 +57,8 @@ import {
 	stayedLine,
 	type TicketClose,
 	type TicketsClosed,
-} from "../project/lanes.ts";
-import { isOwnerPath } from "../project/owner-files.ts";
-import { heldBranch, heldNames } from "../project/replaying.ts";
-import { landTicketCheck } from "../project/ticket-check.ts";
-import { projectText } from "../runtime/context-message.ts";
-import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
+} from "../spec/lanes.ts";
+import { landTicketCheck } from "../spec/ticket-check.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
 import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";

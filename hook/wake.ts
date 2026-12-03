@@ -5,7 +5,7 @@ import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../src/integrations/herdr.ts";
-import { closedFeatures, closedJobFeatures, derivePulse, isTerminal, type Pulse, SESSION_ID } from "../src/job/job.ts";
+import { closedJobFeatures, derivePulse, isTerminal, type Pulse, SESSION_ID } from "../src/job/job.ts";
 import { owedWakeDue } from "../src/job/quota.ts";
 import {
 	advisorySource,
@@ -68,6 +68,7 @@ import {
 	recorded,
 	setBashTimeout,
 } from "../src/runtime/pi-api.ts";
+import { closedFeatures } from "../src/spec/lanes.ts";
 
 const CACHE_REFRESH_MS = 30_000;
 const SWEEP_MS = 500;

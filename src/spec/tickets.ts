@@ -1,0 +1,294 @@
+// The ticket record (A-048, R-061): the core reader of the ticket folders in exactly the lanes Limen writes,
+// `planned/` and `active/`, and `done/` and `dropped/` by `<YYYY-MM>/` month (R-061 Decision 3), each `FNNN-slug`
+// folder's `ticket.md` read through the narrow front matter of src/spec/front-matter.ts. A fault in a ticket is a
+// diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing file
+// throws (T-01). It checks only the syntax of `touches:`; the Picture module checks its places against the map while it
+// is on (src/spec/map-check.ts), and reads the same records for its model.
+import { readdirSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { hasCode, missingPath } from "../system-error.ts";
+import { type FrontMatter, parseFrontMatter } from "./front-matter.ts";
+import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
+
+/** A problem a reader of tickets, the board or the map reports at its file and line; Picture reports its own in it. */
+export interface Diagnostic {
+	level: "error" | "warn" | "info";
+	code: string;
+	message: string;
+	source: string | null;
+	id: string | null;
+	line: number | null;
+}
+
+/** The syntax of an id of the map, a place a ticket's `touches:` names among them. */
+export const ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$/;
+
+/** The lanes of the ticket folders, in the order the reader reads them. */
+export const LANES = ["planned", "active", "done", "dropped"] as const;
+export type Lane = (typeof LANES)[number];
+
+export interface TicketRecord {
+	id: string;
+	code: string;
+	slug: string;
+	title: string;
+	lane: Lane;
+	path: string;
+	/** The text after the front matter, the whole text when it has none; Picture reads its `## Outcome` from it. */
+	body: string;
+	touches: string[];
+	touchLines: Record<string, number>;
+	opened: string | null;
+	landed: string | null;
+	needsAdam: { ask: string; on: string } | null;
+	wrong: { problem: string; on: string } | null;
+	/**
+	 * The errors of the front matter's lines the narrow grammar refuses, each one also among the reader's diagnostics:
+	 * a close rewrites no ticket that has one (R-061 Decision 14).
+	 */
+	unparsed: readonly Diagnostic[];
+}
+
+/** A ticket folder of a lane: its lane, its path from the project's root, its number and its slug. */
+export type TicketFolder = { readonly lane: Lane; readonly path: string; readonly code: string; readonly slug: string };
+
+/** The month folder of a done or dropped ticket. */
+const MONTH = /^\d{4}-\d{2}$/;
+/** The title in a ticket's first `# FNNN · title` heading; a `·`, `:`, `—` or `-` after the number is no part of it. */
+const TITLE = new RegExp(`^#\\s+${TICKET_FORM}\\s*(?:[·:—-]\\s*)?(.+)\\s*$`, "m");
+
+/**
+ * Each ticket folder in the lanes of the project at `root`, the lanes in their order and the folders of each by name:
+ * `spec/features/<lane>/FNNN-slug` for `planned` and `active`, `spec/features/<lane>/<YYYY-MM>/FNNN-slug` for `done`
+ * and `dropped`. Any other folder is no ticket to the reader; src/spec/series.ts still counts its number.
+ */
+export function laneFolders(root: string): TicketFolder[] {
+	const found: TicketFolder[] = [];
+	for (const lane of LANES) {
+		const base = `spec/features/${lane}`;
+		const months = lane === "done" || lane === "dropped";
+		const parents = months ? folderNames(root, base).filter((name) => MONTH.test(name)) : [""];
+		for (const parent of parents.map((month) => (month ? `${base}/${month}` : base))) {
+			for (const name of folderNames(root, parent)) {
+				const [, code, slug] = TICKET_FOLDER_NAME.exec(name) ?? [];
+				if (code !== undefined && slug !== undefined) {
+					found.push({ lane, path: `${parent}/${name}`, code, slug });
+				}
+			}
+		}
+	}
+	return found;
+}
+
+/** The names of the folders in the folder `path` of the project at `root`, sorted; none when it is missing. */
+function folderNames(root: string, path: string): string[] {
+	try {
+		return readdirSync(join(root, path), { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => entry.name)
+			.sort();
+	} catch (error) {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	}
+}
+
+/** Read ticket files in the four feature lanes, without deriving dates or state from the clock. */
+export async function readTickets(root: string): Promise<{ tickets: TicketRecord[]; diagnostics: Diagnostic[] }> {
+	const tickets: TicketRecord[] = [];
+	const diagnostics: Diagnostic[] = [];
+	for (const folder of laneFolders(root)) {
+		const path = `${folder.path}/ticket.md`;
+		const text = await readFile(join(root, path), "utf8").catch((error: unknown) => {
+			if (hasCode(error, "ENOENT")) {
+				return null;
+			}
+			throw error;
+		});
+		if (text === null) {
+			continue;
+		}
+		const ticket = parseTicket(text, path, folder, diagnostics);
+		// One feature number is one work item; a second folder with the same number stays out and warns.
+		const first = tickets.find((other) => other.id === ticket.id);
+		if (first) {
+			diagnostics.push({
+				level: "warn",
+				code: "ticket.duplicate-id",
+				message: `${ticket.code} is also used by ${first.path}, so this ticket is left out; fix: give this folder and its heading an unused F number (limen ticket new picks one)`,
+				source: path,
+				id: ticket.id,
+				line: 1,
+			});
+			continue;
+		}
+		tickets.push(ticket);
+	}
+	return { tickets, diagnostics };
+}
+
+/** Reports a fault of one ticket: its level, code, problem, fix and line. */
+type Report = (level: Diagnostic["level"], code: string, problem: string, fix: string, line: number) => void;
+
+/** The record of the ticket `text` at `path` in `folder`, each fault in `diagnostics`. */
+function parseTicket(text: string, path: string, folder: TicketFolder, diagnostics: Diagnostic[]): TicketRecord {
+	const { lane, code, slug } = folder;
+	const id = code.toLowerCase();
+	const report: Report = (level, kind, problem, fix, line) => {
+		diagnostics.push({ level, code: kind, message: `${problem}; fix: ${fix}`, source: path, id, line });
+	};
+	const front = parseFrontMatter(text);
+	const unparsed = front.errors.map((error): Diagnostic => {
+		const message = `${error.problem}; fix: ${error.fix}`;
+		return { level: "error", code: "ticket.bad-field", message, source: path, id, line: error.line };
+	});
+	diagnostics.push(...unparsed);
+	const title = TITLE.exec(front.body)?.[1]?.trim() ?? slug.replaceAll("-", " ");
+	const ticket: TicketRecord = {
+		id,
+		code,
+		slug,
+		title,
+		lane,
+		path,
+		body: front.body,
+		touches: [],
+		touchLines: {},
+		opened: null,
+		landed: null,
+		needsAdam: null,
+		wrong: null,
+		unparsed,
+	};
+	if (!front.present) {
+		if (lane === "active") {
+			const fix = 'add a fenced block with "opened: YYYY-MM-DD" before the heading';
+			report("error", "ticket.no-front-matter", "active ticket has no front matter", fix, 1);
+		}
+		return ticket;
+	}
+	if (!front.closed) {
+		return ticket;
+	}
+	readDates(ticket, front, report);
+	readTouches(ticket, front, report);
+	for (const pair of PAIRS) {
+		readPair(ticket, front, pair, report);
+	}
+	if (lane === "active" && ticket.touches.length === 0) {
+		const fix = 'add a "touches:" block with verified map place ids when known';
+		report("warn", "ticket.no-touches", "active ticket has no touches", fix, front.keyLines.get("touches") ?? 1);
+	}
+	return ticket;
+}
+
+/** The date `key` of `front` when it is a real `YYYY-MM-DD` day; an error and null when it is another value. */
+function dateOf(front: FrontMatter, key: "opened" | "landed" | "needs-adam-on" | "wrong-on", report: Report) {
+	const value = front.fields.get(key);
+	if (value === undefined) {
+		return null;
+	}
+	if (typeof value !== "string" || !validDate(value)) {
+		const line = front.keyLines.get(key) ?? 1;
+		report(
+			"error",
+			"ticket.bad-field",
+			`${key} must be a real YYYY-MM-DD date`,
+			`set "${key}" to a real YYYY-MM-DD date`,
+			line,
+		);
+		return null;
+	}
+	return value;
+}
+
+/** Sets the ticket's `opened` and `landed` dates; a `landed` date outside `done/` is an error. */
+function readDates(ticket: TicketRecord, front: FrontMatter, report: Report): void {
+	ticket.opened = dateOf(front, "opened", report);
+	ticket.landed = dateOf(front, "landed", report);
+	if (ticket.landed && ticket.lane !== "done") {
+		const fix = 'remove "landed" until the ticket moves to done/';
+		report("error", "ticket.bad-field", "landed is only for done tickets", fix, front.keyLines.get("landed") ?? 1);
+	}
+}
+
+/** Sets the place ids the ticket touches: a block list of map ids, each once (A-048: the syntax only). */
+function readTouches(ticket: TicketRecord, front: FrontMatter, report: Report): void {
+	const touches = front.fields.get("touches");
+	if (touches === undefined) {
+		return;
+	}
+	const fix = 'put each place id on its own indented "- id" line';
+	const first = front.keyLines.get("touches") ?? 1;
+	if (typeof touches === "string") {
+		report("error", "ticket.bad-field", "touches must be a block list of place ids", fix, first);
+		return;
+	}
+	const lines = front.itemLines.get("touches") ?? [];
+	for (const [index, place] of touches.entries()) {
+		const line = lines[index] ?? first;
+		if (!ID_PATTERN.test(place)) {
+			const replace = "replace this entry with one place id, with no spaces around it";
+			report("error", "ticket.bad-field", "touches entries must be place ids", replace, line);
+		} else if (Object.hasOwn(ticket.touchLines, place)) {
+			report("error", "ticket.bad-field", `duplicate place id "${place}"`, "remove this repeated list item", line);
+		} else {
+			ticket.touches.push(place);
+			ticket.touchLines[place] = line;
+		}
+	}
+}
+
+/** The fields that come in pairs: a one-line text and the date it was written. */
+const PAIRS = [
+	{ key: "needs-adam", on: "needs-adam-on" },
+	{ key: "wrong", on: "wrong-on" },
+] as const;
+
+/** Sets the ticket's `needsAdam` or `wrong` from `pair`, when both of its fields are there and valid. */
+function readPair(ticket: TicketRecord, front: FrontMatter, pair: (typeof PAIRS)[number], report: Report): void {
+	const { key, on: dateKey } = pair;
+	const value = front.fields.get(key);
+	const on = dateOf(front, dateKey, report);
+	if (value === undefined) {
+		if (front.fields.has(dateKey)) {
+			const fix = `add "${key}" as one nonempty line`;
+			report("error", "ticket.bad-field", `${dateKey} needs ${key}`, fix, front.keyLines.get(dateKey) ?? 1);
+		}
+		return;
+	}
+	const line = front.keyLines.get(key) ?? 1;
+	if (typeof value !== "string" || !value.trim() || value !== value.trim()) {
+		report(
+			"error",
+			"ticket.bad-field",
+			`${key} must be one nonempty line`,
+			`write "${key}" as one nonempty line`,
+			line,
+		);
+		return;
+	}
+	if (!on) {
+		if (!front.fields.has(dateKey)) {
+			const fix = `add "${dateKey}: YYYY-MM-DD" with a real date`;
+			report("error", "ticket.bad-field", `${key} needs ${dateKey}`, fix, line);
+		}
+		return;
+	}
+	if (key === "needs-adam") {
+		ticket.needsAdam = { ask: value, on };
+	} else {
+		ticket.wrong = { problem: value, on };
+	}
+}
+
+function validDate(value: string): boolean {
+	if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+		return false;
+	}
+	const timestamp = Date.parse(`${value}T00:00:00Z`);
+	return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value;
+}

@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { closedFeatures } from "../src/job/job.ts";
+import { closedFeatures } from "../src/spec/lanes.ts";
 import { outputText, readOutcome } from "./final-line.ts";
 import {
 	git,

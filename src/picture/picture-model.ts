@@ -2,14 +2,6 @@ export interface PictureFile {
 	source: string;
 	text: string;
 }
-export interface Diagnostic {
-	level: "error" | "warn" | "info";
-	code: string;
-	message: string;
-	source: string | null;
-	id: string | null;
-	line: number | null;
-}
 type Report = (
 	level: Diagnostic["level"],
 	code: string,
@@ -154,17 +146,20 @@ export interface PictureModel {
 // A missing child file is a gap; nothing is invented.
 
 import { basename } from "node:path";
-import type { BoardEntry } from "./board.ts";
+import type { BoardEntry } from "../spec/board.ts";
+import { sectionNamed } from "../spec/sections.ts";
+import { type Diagnostic, ID_PATTERN, type TicketRecord } from "../spec/tickets.ts";
 import { parseFrontmatter } from "./frontmatter.ts";
 import { inlineText, proseBlocks, renderMarkdown } from "./markdown.ts";
-import { checkTickets, type TicketRecord } from "./tickets.ts";
+
+/** The diagnostic of the core's ticket reader (src/spec/tickets.ts), which the map's checks report too. */
+export type { Diagnostic };
 
 export const INPUT_SCHEMA = "architecture-map/1";
 export const MODEL_SCHEMA = "architecture-map-model/3";
 export const KINDS = ["plant", "module", "edge", "feature", "journey"];
 export const RELATIONS = ["depends-on", "hosts", "calls", "implements", "generates", "reads", "writes", "composes"];
 export const STATUSES = ["ready", "partial", "stub"];
-export const ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$/;
 
 const COMMON_KEYS: Record<string, true> = {
 	schema: true,
@@ -190,6 +185,45 @@ const SUMMARY_MAX = 200;
 const LEVEL_RANK = { error: 0, warn: 1, info: 2 };
 const KIND_RANK: Record<string, number> = { module: 0 };
 
+/**
+ * A ticket as the model's work items show it: the core's record (src/spec/tickets.ts) with what Picture computes from
+ * its `## Outcome` section itself, its first prose block as `outcome` and that block's first sentence as `purpose`
+ * (R-061 Decision 11), so the core reader parses no Markdown beyond its headings.
+ */
+export type PictureTicket = TicketRecord & { readonly outcome: string; readonly purpose: string };
+
+/** `ticket` with the `outcome` and `purpose` of its `## Outcome` section; both empty without one. */
+export function withOutcome(ticket: TicketRecord): PictureTicket {
+	const lines = ticket.body.split("\n");
+	const section = sectionNamed(lines, "Outcome");
+	const text = section === undefined ? "" : lines.slice(section.start + 1, section.end).join("\n");
+	const outcome = inlineText(proseBlocks(text)[0]?.text ?? "")
+		.replace(/\s+/g, " ")
+		.trim();
+	const purpose = /^(.+?[.!?])(?:\s|$)/.exec(outcome)?.[1] ?? outcome;
+	return { ...ticket, outcome, purpose };
+}
+
+/** Unknown map place ids are errors at the YAML list item, never silent links. */
+export function checkTickets(tickets: readonly TicketRecord[], placeIds: ReadonlySet<string>): Diagnostic[] {
+	const diagnostics: Diagnostic[] = [];
+	for (const ticket of tickets) {
+		for (const place of ticket.touches) {
+			if (!placeIds.has(place)) {
+				diagnostics.push({
+					level: "error",
+					code: "ticket.unknown-touch",
+					message: `unknown place id "${place}"; fix: replace it with the id: of a module or plant file in the map's nodes/ folder`,
+					source: ticket.path,
+					id: ticket.id,
+					line: ticket.touchLines[place] ?? 1,
+				});
+			}
+		}
+	}
+	return diagnostics;
+}
+
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: picture model builder
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: same split as the line above
 export function buildModel({
@@ -203,7 +237,7 @@ export function buildModel({
 	files: readonly PictureFile[];
 	diagnostics?: readonly Diagnostic[];
 	now?: Date;
-	tickets?: readonly TicketRecord[];
+	tickets?: readonly PictureTicket[];
 	board?: ReadonlyMap<string, BoardEntry>;
 	/** Answers whether a cited path exists under the project root; when omitted, sources are not checked. */
 	exists?: ((path: string) => boolean) | undefined;

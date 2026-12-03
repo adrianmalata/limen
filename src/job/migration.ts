@@ -17,13 +17,13 @@ import { arrayOf, isIsoTime, nullOr, numberIn, object, parseJson, string } from 
 import { LimenError, type Success } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { branchTip, committerTime, isGitRepository, limenRoot } from "../project/git.ts";
-import { landClosingCommits } from "../project/lanes.ts";
 import { PLANT_LIMITS } from "../project/limits.ts";
 import { MODULES, type Module } from "../project/modules.ts";
 import { driftLines, type OwnerDrift, ownerDrift } from "../project/owner-drift.ts";
 import { startingJob } from "../runtime/liveness.ts";
 import { holdsProcesses, STARTUP_GRACE_MS } from "../runtime/reap.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
+import { landClosingCommits } from "../spec/lanes.ts";
 import { hasCode } from "../system-error.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";

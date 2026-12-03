@@ -4,6 +4,7 @@
 // command, removed name or help the first words name (D-044), so no other module reads the words of a command line.
 import { OLD_FLAGS, OLD_NAMES, type OldName, removedCommand, removedFlag, removedRefusal } from "./old-names.ts";
 import { LimenError } from "./outcome.ts";
+import { TICKET_FORM } from "./spec/ticket-number.ts";
 
 /** A job reference, a ticket number (`FNNN`), free text, a path, a branch, or one word. */
 export type PositionalType = "job" | "ticket" | "text" | "path" | "branch" | "word";
@@ -151,7 +152,8 @@ const isFlag = (part: Part): part is Flag => "flag" in part;
 const replacedIn = (part: Positional, flags: ReadonlyMap<string, Value>): boolean =>
 	part.replacedBy !== undefined && flags.has(part.replacedBy);
 const isPositional = (part: Part): part is Positional => "positional" in part;
-const TICKET = /^F\d+$/i;
+/** A ticket number as a command takes it, in any case (src/spec/ticket-number.ts). */
+const TICKET = new RegExp(`^${TICKET_FORM}$`, "i");
 
 /** A positional as the usage line shows it: `<job>`, `<FNNN>`, `"task"`, `<branch>`. */
 export function positionalTerm(part: Positional): string {

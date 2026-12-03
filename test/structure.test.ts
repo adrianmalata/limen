@@ -83,15 +83,32 @@ test("D-010: no file in seat/ or bin/ is a shell script ending in .sh", async ()
 // runs one version of the code. A job's finalize path can start a new `bin/limen` (`src/job/record.ts:53`,
 // `src/job/group-cabinet.ts:306-307`), which loads what `/opt/limen` holds then, so the guard against a job that runs
 // across a deployment is the running-job refusal of `seat/deploy.ts`, not this scan. `bin/limen` imports `src/main.ts`
-// dynamically before any job code runs, and is outside the scan.
-test("no TypeScript file in src/ or hook/ loads a module with a dynamic import", async () => {
+// dynamically before any job code runs, and is outside the scan. The one exception is the seam of the core's ticket
+// checks to the Picture module (A-048, R-061 Decision 2), which a job's end never reaches (the test below).
+const DYNAMIC_IMPORT = "src/spec/map-check.ts";
+test("no TypeScript file in src/ or hook/ loads a module with a dynamic import, but the Picture seam of the ticket checks", async () => {
 	const dynamic: string[] = [];
 	for (const path of (await filesIn(["src", "hook"])).filter((file) => file.endsWith(".ts"))) {
 		if (/\bimport\s*\(/.test(await readFile(path, "utf8"))) {
 			dynamic.push(relative(root, path));
 		}
 	}
-	assert.deepEqual(dynamic, []);
+	assert.deepEqual(dynamic, [DYNAMIC_IMPORT]);
+});
+
+// Gate 2 §7 D3 holds for the exception: the code a job's end runs (src/job/finalize.ts) never imports it.
+test("a job's end reaches the Picture seam of the ticket checks through none of its imports", async () => {
+	const sources = new Map((await knownSources(["src"])).map(({ path, text }) => [path, text]));
+	const seen = new Set(["src/job/finalize.ts"]);
+	for (const file of seen) {
+		for (const { module, typeOnly } of importsOf(file, sources.get(file) ?? "")) {
+			const target = module === undefined || typeOnly ? undefined : importedFile(file, module);
+			if (target !== undefined && sources.has(target)) {
+				seen.add(target);
+			}
+		}
+	}
+	assert.deepEqual([seen.size > 1, seen.has(DYNAMIC_IMPORT)], [true, false]);
 });
 
 /** The text of each file below `folders` that git knows and the working tree holds, by its path from the root. */
@@ -1379,7 +1396,7 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	["src/operation.ts", "the lock under which a change command's `apply` checks its facts again and writes (T-38 (2))"],
 	["src/platform/linux.ts", "the poll until a command it starts in a new user scope runs (`startInScope`)"],
 	["src/project/seat.ts", "the registry's lock of `updateRegisteredProjects`: `limen init`, the wake hook, the sweep"],
-	["src/project/series.ts", "the ticket-number lock under which `limen ticket new` takes its number (A-055)"],
+	["src/spec/series.ts", "the ticket-number lock under which `limen ticket new` takes its number (A-055)"],
 	[
 		"src/runtime/coordinator-registration.ts",
 		"the registration's lock of `registerCoordinator` and `addCoordinatorSession`: the start tool and the wake hook",
@@ -1749,29 +1766,17 @@ const ERRNO_TYPED: readonly ListedLine[] = [
 	{ path: "src/integrations/github-review.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
 	{ path: "src/job/group-cabinet.ts", text: 'if ((error as NodeJS.ErrnoException).code !== "ENOENT") {' },
 	{
-		path: "src/picture/board.ts",
-		text: 'const text = await readFile(join(root, "spec", "build.md"), "utf8").catch((error: NodeJS.ErrnoException) => {',
-	},
-	{
 		path: "src/picture/dataset.ts",
 		text: "const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",
 	},
 	{ path: "src/picture/picture-serve.ts", text: 'server.once("error", (error: NodeJS.ErrnoException) =>' },
 	{
-		path: "src/picture/tickets.ts",
-		text: 'const text = await readFile(join(root, path), "utf8").catch((error: NodeJS.ErrnoException) => {',
-	},
-	{
-		path: "src/picture/tickets.ts",
-		text: "const entries = await readdir(path, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",
-	},
-	{
-		path: "src/project/board-jobs.ts",
+		path: "src/spec/board-jobs.ts",
 		text: 'const text = await readFile(join(root, "spec/build.md"), "utf8").catch((error: NodeJS.ErrnoException) => {',
 	},
-	{ path: "src/project/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
-	{ path: "src/project/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
-	{ path: "src/project/ticket-folders.ts", text: "(error: NodeJS.ErrnoException) => {" },
+	{ path: "src/spec/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
+	{ path: "src/spec/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
+	{ path: "src/spec/ticket-folders.ts", text: "(error: NodeJS.ErrnoException) => {" },
 ];
 
 /**
