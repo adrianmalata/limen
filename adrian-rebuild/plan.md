@@ -369,7 +369,7 @@ a0.5.3, bo bridge w trakcie zapytania przekazuje modelowi tylko wyniki narzędzi
 pracy nie rozpoznaje `claude.exe`. D-208: R-151 wyłącza auto-pamięć Claude Code w każdej sesji Limena. D-209: ticket
 dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. D-210: R-062 podzielony
 na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
-3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc. -->
+3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30 zaczęła od R-062 (aktywny). -->
 
 
 
@@ -3180,7 +3180,7 @@ Columns:
 | R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | done |
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
-| R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | ready |
+| R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | active |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | planned |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -11242,6 +11242,13 @@ starts (rebuild stage 5 in plan stage 6).
   `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no `night.mjs` running (the old `status.json`
   counts only when written after the run's start). Use at 21:31 CET: five-hour window 35 %, weekly 51 %; context of
   `limen-rebuild-74` 31 %. While the runner's `.night/lock` is held, `limen-rebuild-74` only reads (D-102 (1)).
+
+Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEAD` = `origin/adrian-rebuild` =
+`4bed8f9`, the tree clean):
+- R-062 `active` at `4bed8f9` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): its
+  `ticket.md` as written at `3cb3e0a`, since no file below `src`, `test`, `templates`, `docs`, `hook`, `seat` or `bin`
+  changed after it (`git diff --stat 3cb3e0a HEAD` over them is empty); AC-6's grep at `4bed8f9` finds two lines, both
+  ones the ticket removes; `check.mjs` 0 errors.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each
