@@ -356,7 +356,10 @@ statystyk procesu przebudowy), D-195 (pętla uczenia po a1.0.0: retro w czystym 
 `limen-rebuild-68`: zamknięcie etapu 5 (bramka 2487/2487, M-10 524,2 s, M-01 koordynatora −1251 B); dwa commity
 `Tools:` (pomiar M-01 od R-127 z plantu refa; `seat-check.mjs`, kontrole seata etapu 5 w dziesięciu blokach tylko do
 odczytu, D-160 (3)); inwentarz i sprawdzone rozmieszczenie otwartych punktów bramki 5.5 wpisane do planu jako D-196
-(notatki, R-139 na początek etapu 6, R-082 poszerzony do L, `## Deployment` po etapie 5 w formie bloków). -->
+(notatki, R-139 na początek etapu 6, R-082 poszerzony do L, `## Deployment` po etapie 5 w formie bloków). Bramka 5.5
+przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdrożenie a0.5.0 na seacie w toku: D-199
+(R-141, natywny plik Claude Code), D-200 (JDK 21 i Maven roota w zadeklarowanym PATH, krok 5.6) i D-201 (R-142,
+koordynator startuje tylko na Node roota). -->
 
 
 
@@ -2516,6 +2519,26 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   exit 4 when there is none; still `--ignore-scripts`. Until R-141 is deployed, `engine-setup.ts install` (a newer
   Claude Code, `docs/seat/agent-setup.md` step 4) brings the placeholder back, so it runs only with step (1) after it.
   Check: `## Tickets` row R-141; `## Deployment` 5.3; block `engine`.
+- 2026-12-03 D-200 (settled by the session under D-183 and D-186, `limen-rebuild-70`, at a0.5.0's step 5.6 on the seat;
+  Adrian may overturn it): block `account` failed `java` and `mvn` on the declared PATH (`SWEEP_PATH`): the agents'
+  account had its own JDK 21.0.13 in its home and no Maven, and no step of the plan installed ledger's toolchain as
+  root's, though the coordinator's start tool runs Pi with exactly that PATH (`seat/coordinator.ts`, `path: SWEEP_PATH`), every job
+  inherits it, and `JAVA_HOME` is not among the names a coordinator keeps (`src/config.ts`, `COORDINATOR_PASSES`),
+  so ledger's `./mvnw verify` would find no `java`. Root installed Ubuntu's `openjdk-21-jdk-headless` (21.0.13.1) and
+  then `maven` (3.9.12), each with `--no-install-recommends`, so Maven's `default-jre-headless` (OpenJDK 25) did not
+  come and take `/usr/bin/java`; block `account` then passed 13 of 13. Distribution packages over a root-owned copy of
+  the home JDK: both are root's alone, but the packages get the distribution's security updates and the copy would be
+  updated by hand. Step 5.6 and `## System requirements` hold the install. Check: block `account`.
+- 2026-12-03 D-201 (settled by the session under D-183 and D-186, `limen-rebuild-70`, before a0.5.0's step 5.4 on the
+  seat; Adrian may overturn it): the coordinator's start tool runs Pi with the Node that runs the tool
+  (`coordinatorArgv` → `engineCommand` in `src/runtime/engine.ts`, `process.execPath`) and checks only Pi, the bridge,
+  the agent folder and the route as root's, so `node /opt/limen/seat/coordinator.ts start …` typed in the agents'
+  shell, whose `node` is the account's own (`~/.local/node/bin/node` on the seat), runs the coordinator on a Node any
+  job can replace, which A-025 forbids for code a coming session loads. (1) Until R-142 is deployed, step 5.4 starts
+  each coordinator with root's Node by its absolute path, `/usr/bin/node /opt/limen/seat/coordinator.ts start …`. (2)
+  R-142 (stage 6, S, `delegated`, `night`, seat step 5.4): the start tool, and a spawn or continuation, refuse to start
+  Pi on a Node that is not root's alone, naming root's, as an extension that is not root's is refused (R-128 Decision 3),
+  never replaced in silence. Check: `## Tickets` row R-142; `## Deployment` 5.4.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2687,6 +2710,7 @@ check it, and a missing tool or another version exits with code 4 naming both ve
 | gh (the GitHub CLI) | present for the agents' account, logged in with the read-only token (`Actions: read`, 5.22): the seat sweep reads the check runs of the published `main` | R-122 (T-12: tools found in use) | the seat (phase 4 of `docs/seat/agent-setup.md`) |
 | setfacl, systemd-analyze, systemctl (system manager) | present for root: the alerts' install grants ACLs, verifies and enables system units | R-033 (`SEAT_TOOLS` in `seat/alerts.ts`) | the seat (Ubuntu's `acl` and `systemd`) |
 | ssh (the OpenSSH client) | present for the alerts account: the `main` watcher fetches each project's `main` with its read-only deploy key (R-106) | R-106 (probed by the alerts' install with the other seat tools) | the seat (Ubuntu's `openssh-client`) |
+| Each project's toolchain | root's alone on the declared PATH (`SWEEP_PATH`), which coordinators and jobs run with: synchronizer's npm (root's Node), ledger's JDK 21 and Maven | R-128 (block `account` of 5.6) | root, from the distribution's packages (D-200; Ubuntu's `openjdk-21-jdk-headless` and `maven`) |
 | nft (nftables) | present for root, at `/usr/sbin/nft` on root's `PATH`: the egress install checks and loads the agents' rules, and the deployment verifies them with `nft -c -f` (0.2); the `egress` block of 5.16 checks the path (R-056 OP 3) | R-056 (`seat/egress.ts`, `seat/deploy.ts` 0.2) | the seat (Ubuntu's `nftables`) |
 
 ## Stages
@@ -2844,7 +2868,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3008,6 +3032,7 @@ Columns:
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
+| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -4128,7 +4153,8 @@ The window, in order; each block is one run as root and one output that Adrian p
   block `coordinator` checks that a job and the coordinator keep the Max login and the project's `CLAUDE.md`, and
   that the test hook did not run.
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`: in each project's
-  Herdr pane, as the agents' account, `node /opt/limen/seat/coordinator.ts start <project root>` (item 4; R-050), the
+  Herdr pane, as the agents' account, `node /opt/limen/seat/coordinator.ts start <project root>` with root's Node by its
+  absolute path, `/usr/bin/node`, until R-142 refuses any other (D-201) (item 4; R-050), the
   scratch project's too (5.15); a second start for the same project refuses and names the PID. Note what Herdr shows
   for the coordinator pane without Herdr's own extension (D-179 (5)), and whether the coordinator keeps working when
   Pi cannot save to its root-owned agent folder (D-179 (2)). Once its coordinator runs, `limen init --drop-leftovers`
@@ -4148,7 +4174,9 @@ The window, in order; each block is one run as root and one output that Adrian p
   list what remains in `~/.pi/agent/extensions/` and the processes naming paths below the agents' home.
 - **5.6** In the coordinator pane, `limen` and `node` resolve to root-owned paths, each project's toolchain
   (synchronizer's `npm`, ledger's `java` and `mvn`) to a root-owned path within the sweep unit's declared `PATH`, and
-  `LIMEN_PACKAGE` is unset (item 7; R-050, R-128). Before block `account`, the agents' account runs
+  `LIMEN_PACKAGE` is unset (item 7; R-050, R-128). Root installs a toolchain missing there from the distribution's
+  packages, ledger's as `openjdk-21-jdk-headless` and then `maven`, each with `--no-install-recommends`, and checks that
+  `/usr/bin/java` leads to JDK 21 (D-200). Before block `account`, the agents' account runs
   `limen seat sweep --install`, which rewrites `limen-sweep.service` with the declared `PATH` (R-128's Migration),
   and spawns a job with `--extension` naming a folder in the agents' home, which refuses with `BAD_EXTENSION` (R-128
   Risk 2; a `LOOK` line). Block `account` checks the rest.
@@ -10425,3 +10453,45 @@ deployment. The next session's acts:
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-71`.
+
+`limen-rebuild-70` (2026-12-03, by day, Adrian at the terminal and at the seat): the push notification was not sent
+(the terminal is active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-69", "stopped claude
+1112224 (claude --remote-control Limen rebuild 69 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `bca9775`, the
+tree clean.
+- The `Tools:` fix of `seat-check.mjs`'s working directory (`897483f`, `evidence/seat-check-cwd/`): `runWith` runs
+  another account's command in `/` when its check names no folder; the implementer's run within its limits; the new
+  test fails on the tool of `bca9775` (the main session's extract: 1 of 1; the whole file 201 of 264); 264/264 after;
+  review `PASS` in round 1 with three notes, none needing a change. `/opt/limen` holds a0.5.0's tool until the next
+  deployment, so the blocks still run from `/`.
+- The seat deployment of a0.5.0, by `## Deployment` → After stage 5:
+  - 5.5 (as the agents' account): `~/.pi/agent/extensions/` held `herdr-agent-state.ts` (a file) and the links
+    `coordinator-handoff.ts` and `statusline.ts` into the extra checkout `~/limen/docs/seat/`; both links and
+    `~/.pi/agent/statusline-limits.json` removed (`quota-resume.ts` and the `.lock` were gone). Nothing loads the
+    extra checkout: no process names a path below the home, and no profile file, Pi settings file or user unit names
+    it (`grep` exit 1); `~/.local/bin/limen` leads to `/opt/limen/bin/limen`. The checkout stays (5.5 asks only
+    whether anything loads it). The home also holds earlier trial checkouts (`same-task/`, `coord-gates/`, `b3/`).
+  - 5.6: `limen seat sweep --install` exit 0 (the four user units written and verified, both timers enabled); a spawn
+    in synchronizer with `--extension ~/.pi/agent/extensions` (and `--repo`, refused after it, so no job could start)
+    → `BAD_EXTENSION` naming the folder "owned by uid 1001, not by root", exit 2. In the agents' login shell `node`,
+    `npm` and `java` are the account's own (`~/.local/node/bin`, `~/.local/jdk/bin`) and `mvn` is missing; on the
+    declared PATH `limen`, `node`, `npm`, `git`, `gh` and `herdr` are root's.
+  - Block `account`, first run: 11 pass, 2 fail (`java` and `mvn`: none on the declared PATH), 3 look → D-200: root
+    installed `openjdk-21-jdk-headless` (21.0.13.1; the account's JDK was 21.0.13) and then `maven` (3.9.12), each
+    `--no-install-recommends`; `/usr/bin/java` leads to `/usr/lib/jvm/java-21-openjdk-amd64/bin/java`, no OpenJDK 25
+    or `default-jre-headless` installed, `mvn -version` on Java 21. needrestart then reported a pending kernel
+    (running 7.0.0-43, installed 7.0.0-44) and service restarts it put off; 5.11's reboot loads it.
+  - 5.7: the agents' account is in its own group only; nothing removed.
+  - Block `account`, second run: 13 pass, 0 fail, 3 look, each read: `herdr-agent-state.ts` alone in the extensions
+    folder, no path below the home in the account's processes, and the `BAD_EXTENSION` refusal above.
+  - D-201 before 5.4: the start tool runs Pi on the Node that runs it, so each coordinator starts with
+    `/usr/bin/node` by its absolute path until R-142 (stage 6).
+  - Next in the window: 5.4 for synchronizer and ledger (`/usr/bin/node /opt/limen/seat/coordinator.ts start
+    <project root>` in each Herdr pane; first a read-only look at each checkout's tracked `.pi` files and `limen
+    status`'s leftover list, since `limen init --drop-leftovers` of a tracked file leaves a deletion a commit must
+    carry through the coverage rule); then the scratch project of 5.15 (a private repository whose first commits on
+    GitHub hold `CLAUDE.md`, `.gitignore` with `/.limen/`, the root `.mcp.json` of 5.8 and a workflow for 5.22, so
+    no commit on the seat's `main` precedes its owner entry; both fine-grained tokens extended to it; cloned and
+    `limen init` as the agents' account; its owner entry and the install again; its coordinator), the test hook of
+    5.4 in its checkout, jobs, and block `coordinator`.
+
+Handover: none yet; the handover after this session is `limen-rebuild-71`.
