@@ -359,7 +359,8 @@ odczytu, D-160 (3)); inwentarz i sprawdzone rozmieszczenie otwartych punktów br
 (notatki, R-139 na początek etapu 6, R-082 poszerzony do L, `## Deployment` po etapie 5 w formie bloków). Bramka 5.5
 przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdrożenie a0.5.0 na seacie w toku: D-199
 (R-141, natywny plik Claude Code), D-200 (JDK 21 i Maven roota w zadeklarowanym PATH, krok 5.6) i D-201 (R-142,
-koordynator startuje tylko na Node roota). -->
+koordynator startuje tylko na Node roota); D-202: ticket naprawczy R-143 i tag a0.5.1, bo Pi blokuje swój magazyn
+logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. -->
 
 
 
@@ -2539,6 +2540,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   R-142 (stage 6, S, `delegated`, `night`, seat step 5.4): the start tool, and a spawn or continuation, refuse to start
   Pi on a Node that is not root's alone, naming root's, as an extension that is not root's is refused (R-128 Decision 3),
   never replaced in silence. Check: `## Tickets` row R-142; `## Deployment` 5.4.
+- 2026-12-03 D-202 (settled by the session under D-183 and D-186, `limen-rebuild-70`, at a0.5.0's step 5.4 on the seat;
+  Adrian may overturn it): both coordinators started by the start tool could run no turn: Pi 1.5.1 takes
+  `proper-lockfile`'s lock on its store of logins at every read, a folder `auth.json.lock` beside the file, and the
+  coordinator agent folder is root's alone (A-094), so `mkdir` fails with `EACCES` ("Credential store read failed for
+  pi-claude"); the job agent folder is made the same way (D-166), so jobs would fail too. A fix, not the rollback of
+  0.7, as D-148 had it for a0.4.0, since the projects stay paused (D-113): a stage-5 fix ticket R-143 (in each agent
+  folder `auth.json` becomes root's link to a store of the agents' account outside the engine's tree; the tree checks
+  accept exactly that link; `engine-setup.ts install --account <agents>`), the PATCH tag a0.5.1, its deployment, and
+  steps 5.3 (the install again, then D-199 (1)'s hand link until R-141) and 5.4 again. Only the store moves, since the
+  bridge reads its settings file from the agent folder at every query. Check: `## Tickets` row R-143; `## State` →
+  "`limen-rebuild-70`".
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2860,7 +2872,9 @@ coordinator, D-154); from R-119's Open point 1, R-123 (the prune of a workspace 
 folders, D-162); from the splits of R-059 and R-049, R-125–R-128 (D-174, D-178); R-129 (Limen knows each run's
 API-equivalent cost, D-178 (5)); from the split of R-050, R-130–R-132 (D-179); from the split of R-054, R-133
 (prompts and settings come from the published copy, D-181); and from the split of R-055, R-134 (`hold` and `replay`)
-and R-135 (`land --owner` through the owner channel) (D-182).
+and R-135 (`land --owner` through the owner channel) (D-182). From D-202, after the seat step 5.4 of a0.5.0,
+the PATCH R-143 (Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it,
+a0.5.1).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -3033,6 +3047,7 @@ Columns:
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
+| R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | active |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -4138,7 +4153,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   from the owner channel's identity (item 2; §7 D1; R-055). Elsewhere the owner channel's token is the only write
   credential (5.1), and the watcher of 4.10 alerts on any forced update or deletion of `main`. Block `owner` holds it
   as a `LOOK` line.
-- **5.3** Root-owned installs by the seat tool, as root `node /opt/limen/seat/engine-setup.ts install` (D-178 (3),
+- **5.3** Root-owned installs by the seat tool, as root `node /opt/limen/seat/engine-setup.ts install` (from a0.5.1 `install --account <agents>`, R-143: in each agent folder Pi's store of logins `auth.json` is root's link to a store of that account outside the engine's tree, which Pi can lock) (D-178 (3),
   D-189): Pi 1.5.1, bridge 5.0.3 and the latest Claude Code (D-178 (4): no declared version) in `/opt/limen-engine`,
   and the coordinator start script (item 3; R-049, R-050). Root's `PATH` has npm from the same Node release (R-049
   F7, `docs/seat/agent-setup.md` phase 4). Before the install, read the agents' account's `~/.claude/settings.json`
@@ -10493,5 +10508,16 @@ tree clean.
     no commit on the seat's `main` precedes its owner entry; both fine-grained tokens extended to it; cloned and
     `limen init` as the agents' account; its owner entry and the install again; its coordinator), the test hook of
     5.4 in its checkout, jobs, and block `coordinator`.
+- 5.4 on a0.5.0 (as the agents' account): `limen status` in each project listed leftovers (synchronizer 79: 78
+  `.limen/jobs/*/notify/subscribers` and `.pi/extensions/limen.ts`; ledger 87: 86 and the stub), and the stub is
+  tracked in both; each coordinator, started with `/usr/bin/node /opt/limen/seat/coordinator.ts start <project root>`
+  in its Herdr pane, showed `[Context] CLAUDE.md`, the six hooks (`bundle`, `communication.ts`, `group-peer.ts`,
+  `handoff.ts`, `statusline.ts`, `wake.ts`), the warnings `fd not found` and `ripgrep not found` (harmless: neither
+  role has Pi's `grep` or `find`, `src/runtime/roles.ts`), "This project is not trusted. Project .pi resources and
+  packages are ignored." (as meant), and `models.json error: Availability refresh: EACCES … mkdir
+  '/opt/limen-engine/coordinator-agent/auth.json.lock'`; every message ended with "Credential store read failed for
+  pi-claude" with the same `EACCES`, so no turn ran → D-202: R-143 (`active`, `delegated`, by day) and a0.5.1. Adrian
+  ends both coordinators (`/quit`) and runs `limen init --drop-leftovers` in each project (the tracked stub's deletion
+  stays uncommitted, which the owner channel does not publish; a project ticket commits it after the resumption).
 
 Handover: none yet; the handover after this session is `limen-rebuild-71`.
