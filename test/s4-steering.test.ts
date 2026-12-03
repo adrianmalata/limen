@@ -1,5 +1,6 @@
 // S4 · Steering and context injection. A running worker gets each coordinator steer once, in order, with its origin
-// first, never an inbox entry without a valid envelope, and an ended one refuses a late steer; the model gets the
+// first, at the end of its next tool result or as a steer when a turn ends with no tool call, never an inbox entry
+// without a valid envelope, and an ended one refuses a late steer; the model gets the
 // project's guidance once, in the session's context message and never in the system prompt, also after a second
 // `limen init` over old hook copies, and the package's register, never the project's; `limen continue` resumes the old
 // session with the parent's extensions or a replacement.
@@ -146,16 +147,15 @@ async function asCoordinator(t: TestContext): Promise<void> {
 	t.after(() => rm(registrationFile(p.root), { force: true }));
 }
 
-// A-028: the hook names a steer's origin first, so the worker reads the coordinator's text as its correction.
+// A-028: the hook names a steer's origin first, so the worker reads the coordinator's text as its correction. The fake's
+// task makes no tool call, so its one turn ends with none, where the hook sends each pending steer (R-149).
 test("a running worker gets each coordinator steer once, in order, as a coordinator correction; an ended one refuses a late steer and writes nothing", async (t) => {
 	parent = spawnJob(p, "block", [...FLAGS, "--extension", first, "--priority", "3"]);
 	const dir = jobDir(p, parent);
 	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
 	await asCoordinator(t);
-	for (const [index, text] of ["one", "two"].entries()) {
+	for (const text of ["one", "two"]) {
 		assert.equal(limen(p, ["steer", parent, text]).status, 0);
-		// The hook has taken the file: a delivery (right or wrong) arrived, or the inbox emptied without one.
-		await until(dir, () => steers(dir).length > index || readdirSync(join(dir, "steer/inbox")).length === 0);
 	}
 	await release(dir);
 	assert.equal(waitJob(p, parent), "done");
@@ -183,11 +183,11 @@ test("an inbox entry without a valid envelope never reaches a running worker's m
 	const moved = await within(dir, () => existsSync(join(dir, "steer", "rejected", "0001")), 10_000);
 	assert.equal(moved, true, "the entry is in steer/rejected");
 	assert.equal(limen(p, ["steer", id, "after"]).status, 0);
-	await until(dir, () => steers(dir).length > 0 || readdirSync(join(dir, "steer/inbox")).length === 0);
 	await release(dir);
 	assert.equal(waitJob(p, id), "done");
 	const line = 'steer rejected: steer/inbox/0001: expected JSON, got "check the logs"; moved to steer/rejected/0001';
-	// One steer reached the engine, and the hook delivered entry 0002, the one `limen steer` wrote.
+	// One steer reached the engine, at the end of its turn with no tool call, and the hook delivered entry 0002, the one
+	// `limen steer` wrote.
 	assert.deepEqual(
 		{
 			steers: steers(dir).length,
@@ -196,6 +196,32 @@ test("an inbox entry without a valid envelope never reaches a running worker's m
 			logged: jobFile(p, id, "log").includes(`] ${line}\n`),
 		},
 		{ steers: 1, delivered: ["0002"], rejected: "check the logs\n", logged: true },
+	);
+});
+
+// R-149, D-207 (1): the bridge 5.0.3 hands a running query only the tool results after the model's last message and
+// holds a user message to the query's end, so a steer sent while the worker works ends its next tool result, after the
+// tool's own output, and the model reads it in the same query (T-31 (1): the fake's view under the bridge).
+test("a steer sent while a worker works reaches its model at the end of its next tool result, with no message", async (t) => {
+	const id = spawnJob(p, "tool true\nblock\ntool true");
+	const dir = jobDir(p, id);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await asCoordinator(t);
+	assert.equal(limen(p, ["steer", id, "one"]).status, 0);
+	await release(dir);
+	assert.equal(waitJob(p, id), "done");
+	// The model's last call answers the second tool call, so its view ends with that call's result.
+	const result = engineViews(dir).at(-1)?.messages.at(-1);
+	assert.deepEqual(
+		{ result, steers: steers(dir) },
+		{
+			result: {
+				role: "tool",
+				text: ["(no output)", "Coordinator correction: one"],
+				tools: ["mcp__custom-tools__bash"],
+			},
+			steers: [],
+		},
 	);
 });
 

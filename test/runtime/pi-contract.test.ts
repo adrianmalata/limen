@@ -57,7 +57,7 @@ export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhi
  * terminal UI comes from @earendil-works/pi-tui, which the fixture holds no more than the vendor copy does.
  */
 const PI_CODING_AGENT = `import type { AgentMessage, ThinkingLevel } from "@earendil-works/pi-agent-core";
-import type { ImageContent, JsonValue, Model, TextContent } from "@earendil-works/pi-ai";
+import type { ImageContent, JsonValue, Model, TextContent, ToolResultMessage } from "@earendil-works/pi-ai";
 import type { Component, TUI } from "@earendil-works/pi-tui";
 export declare class Theme {
 	fg(color: "accent" | "dim" | "muted", text: string): string;
@@ -110,9 +110,10 @@ export interface ToolResultEventResult {
 	isError?: boolean;
 }
 export interface AgentSettledEvent { type: "agent_settled"; aborted: boolean }
+export interface TurnEndEvent { type: "turn_end"; turnIndex: number; message: AgentMessage; toolResults: ToolResultMessage[] }
 export type ExtensionEvent = SessionStartEvent | SessionShutdownEvent | SessionCompactEvent | BeforeAgentStartUserEvent
 	| BeforeAgentStartCustomEvent | MessageStartEvent | MessageEndEvent | ContextEvent | ToolCallEvent | ToolResultEvent
-	| AgentStartEvent | AgentEndEvent | AgentSettledEvent;
+	| AgentStartEvent | AgentEndEvent | AgentSettledEvent | TurnEndEvent;
 export interface SessionMessageEntry { type: "message"; id: string; timestamp: string; message: AgentMessage }
 export interface CustomMessageEntry {
 	type: "custom_message";
@@ -166,6 +167,7 @@ export interface ExtensionAPI {
 	on(event: "agent_start", handler: ExtensionHandler<AgentStartEvent>): () => void;
 	on(event: "agent_end", handler: ExtensionHandler<AgentEndEvent>): () => void;
 	on(event: "agent_settled", handler: ExtensionHandler<AgentSettledEvent>): () => void;
+	on(event: "turn_end", handler: ExtensionHandler<TurnEndEvent, { continue?: boolean }>): () => void;
 	registerTool(tool: {
 		name: string;
 		label: string;
@@ -311,6 +313,18 @@ test("the contract fails Pi types whose tool_result handler result lacks structu
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("ToolResultEventResult.structuredContent checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-149: the steering hook sends a steer at the end of a turn only when the turn gave no tool result.
+test("the contract fails Pi types whose turn_end lacks toolResults, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("; toolResults: ToolResultMessage[] }", " }"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("turn_end.toolResults checks nothing")),
 		diagnostics.join("\n\n"),
 	);
 });

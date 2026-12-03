@@ -40,11 +40,11 @@ Explicit owner instructions outrank package fallbacks. `spec/build.md` owns dura
 Read those choices before every spawn, repair, resume, re-review, or recovery action. They survive a failed job, a quota limit, a new coordinator, and a resumed branch until the owner changes them. Package models and review rituals below apply only where the owner and board leave the choice open; example commands are not overrides. Pass the chosen engine, provider, model, and reasoning flags explicitly on each launch, including continuation, rather than relying on inherited settings; abbreviated examples below do not waive this rule. If the chosen model cannot run for another reason, preserve the work and ask; never silently substitute a model. Carry the same review ownership and proof requirements through recovery; transport acceptance or a clean exit does not replace the evidence the owner required. This is coordinator judgment in prose, not runtime model resolution or a board parser.
 
 ## Jobs
-<!-- source: AU-102, A-019, A-020, A-024, A-001, A-036, A-028, T-20, A-008 -->
+<!-- source: AU-102, A-019, A-020, A-024, A-001, A-036, A-028, T-20, A-008, D-207 -->
 
 A job's record, which `limen show <id>` reads, and Git hold the truth about a job; its Herdr tab only shows its log, and `limen open <id>` opens that tab again after it was closed. Never change a job's record by hand, because Limen changes a record only through its own transitions, and a hand edit can race with them.
 
-Every job runs detached: in the background, in a systemd scope of its own whose processes all end when the job ends. Nobody types into a job, so correct a running job with `limen steer <id> "<correction>"`, which arrives between its tool calls, and give a finished job more work with `limen continue`.
+Every job runs detached: in the background, in a systemd scope of its own whose processes all end when the job ends. Nobody types into a job, so correct a running job with `limen steer <id> "<correction>"`, which the job reads at the end of its next tool result, and give a finished job more work with `limen continue`.
 
 Spawn when the work is ready, and never check the seat's load or hold a spawn back for it, because Limen keeps a job in the seat's start queue until CPU and memory allow it to start. A queued job sends you one notice when it starts, which needs no action, and wakes you once if it waits past the seat's `diagnoseAfter`, with its diagnosis in `limen show <id>`; at the seat's `failAfter` it ends `failed`, with the kind `queue`. `--priority 1` puts urgent work first, and `limen seat queue` shows the queue and the current reading.
 

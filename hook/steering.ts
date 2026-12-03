@@ -17,7 +17,7 @@ import { readRecordSync } from "../src/job/record.ts";
 import { type SteerEnvelope, type SteerOrigin, steerEnvelope } from "../src/job/steer-inbox.ts";
 import { LimenError } from "../src/outcome.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
-import { type PiApi, recorded } from "../src/runtime/pi-api.ts";
+import { type PiApi, type PiPart, type PiToolResultPatch, piEvent, recorded } from "../src/runtime/pi-api.ts";
 import { codeOf, missingPath } from "../src/system-error.ts";
 
 const CLAIM_STALE_MS = 30_000;
@@ -32,13 +32,37 @@ const ORIGIN_PREFIX: Readonly<Record<SteerOrigin, string>> = {
 
 /** An inbox entry as the hook reads it: its envelope, or why it is not delivered. */
 type Entry = { readonly envelope: SteerEnvelope } | { readonly rejected: string };
+/**
+ * The tool whose call ends the job (hook/finish.ts): a correction in its result would reach a session that ends after
+ * that turn, so an entry stays in the inbox, which the job's wake counts as never delivered (R-149 Decision 3).
+ */
+const FINISH_TOOL = "finish";
+/**
+ * The stop reasons of a turn after which Pi's loop ends the run and polls no steering queue
+ * (pi-agent-core@1.5.1/dist/agent-loop.js#L148-L158), so a steer sent then would never reach the model (R-149
+ * Decision 4 (2)).
+ */
+const ENDING_STOPS: readonly string[] = ["error", "aborted"];
+/**
+ * The hand-over of an entry that ends a tool result: the handler returns it with the result's content, which Pi takes
+ * as it is, so nothing is sent.
+ */
+const inToolResult = (): void => {};
 
 /**
- * Steering delivers a job's steers between its tool calls, each with its origin first; an inbox entry without a valid
- * envelope (src/job/steer-inbox.ts), and in a review job any entry but Limen's notice, is not delivered: it moves to
- * `steer/rejected/` with a line in the job's log, and the entries after it still go (A-028). Only a job's session holds
- * it (src/runtime/hook-set.ts, A-082), whatever the switches say, so in a coordinator's the factory returns before it
- * reads any switch or registers a handler (R-044 Decision 19 F3).
+ * Steering delivers a job's steers to its model, each with its origin first and in the inbox's order, at one of two
+ * points (R-149, D-207 (1)). While a query runs, the bridge 5.0.3 hands it only the tool results after the model's
+ * last message, and holds a user message, a steer included, until the query ends, while a tool result's content
+ * reaches the model at once: so an entry pending when a tool result comes ends that result, after the tool's own parts,
+ * as hook/group-peer.ts adds a group's progress. A turn whose message made no tool call has no tool result to carry
+ * one, and Pi's loop takes its steering queue after that turn's end, before the run would end, and the bridge, whose
+ * query ended with that message, starts a new one with it: so an entry pending then goes as a steer. The watcher and
+ * the timer deliver nothing: they move the entries that are not delivered and recover stale claims, and an entry that
+ * arrives after the last turn's end stays in the inbox, which the job's wake counts as never delivered. An inbox entry
+ * without a valid envelope (src/job/steer-inbox.ts), and in a review job any entry but Limen's notice, is not
+ * delivered: it moves to `steer/rejected/` with a line in the job's log, and the entries after it still go (A-028).
+ * Only a job's session holds it (src/runtime/hook-set.ts, A-082), whatever the switches say, so in a coordinator's the
+ * factory returns before it reads any switch or registers a handler (R-044 Decision 19 F3).
  */
 export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">): void {
 	if (transport("LIMEN_JOB") !== "1" || !ownHooks(process.cwd()).includes("steering")) {
@@ -63,17 +87,8 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 		jobDir = undefined;
 	};
 	const sweep = () => {
-		if (!jobDir) {
-			return;
-		}
-		try {
-			for (const name of pendingNames(jobDir)) {
-				if (!deliver(pi, jobDir, name, role)) {
-					break;
-				}
-			}
-		} catch {
-			// Delivery is advisory; inbox files remain until a later sweep.
+		if (jobDir) {
+			walkInbox(jobDir, role);
 		}
 	};
 	const scheduleSweep = () => {
@@ -120,22 +135,97 @@ export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">)
 					watcher = undefined;
 				});
 			} catch {
-				// Polling still delivers.
+				// Polling still moves the entries that are not delivered.
 			}
 			sweepTimer = setInterval(sweep, 500);
 			sweepTimer.unref();
 			sweep();
 		}),
 	);
+	pi.on(
+		"tool_result",
+		recorded((raw: unknown) => (jobDir ? resultWithSteers(raw, jobDir, role) : undefined)),
+	);
+	pi.on(
+		"turn_end",
+		recorded((raw: unknown) => {
+			if (jobDir) {
+				steerAtTurnEnd(pi, raw, jobDir, role);
+			}
+		}),
+	);
 	pi.on("session_shutdown", recorded(stop));
 }
 
 /**
- * Delivers the inbox entry `name` of `job`, whose record names `role`, or moves it to `steer/rejected/` when it is not
- * to be delivered; whether the sweep goes on to the next entry. A rejected entry does not stop it (R-053 Decision 5),
- * a failed claim or send does, and the entry stays for a later sweep.
+ * The patch of the tool result `raw` in the session of `job`, whose record names `role`: its content with each pending
+ * entry after the tool's own parts, one text part each; none when no entry was handed over, and none for `finish`.
  */
-function deliver(pi: Pick<PiApi, "sendUserMessage">, job: string, name: string, role: string | null): boolean {
+function resultWithSteers(raw: unknown, job: string, role: string | null): PiToolResultPatch | undefined {
+	// The guard reads the event before an entry is claimed, so a refused event drops none.
+	const event = piEvent("tool_result", raw);
+	if (event.toolName === FINISH_TOOL) {
+		return undefined;
+	}
+	const handed = walkInbox(job, role, inToolResult);
+	if (handed.length === 0) {
+		return undefined;
+	}
+	const content = [...event.content, ...handed.map((text): PiPart => ({ type: "text", text }))];
+	// Pi drops the structured content of a result whose content a handler replaced alone (Pi 1.5.1's
+	// core/extensions/types.d.ts:1129-1140), so the handler returns it beside the new content (R-043 Decision 10).
+	const { structuredContent } = event;
+	return structuredContent === undefined ? { content } : { content, structuredContent };
+}
+
+/**
+ * Sends each pending entry of `job`, whose record names `role`, as a steer at the end of the turn `raw` when its
+ * message made no tool call and Pi's loop goes on after it; a turn with tool results goes on to the model, whose next
+ * tool result carries the entry.
+ */
+function steerAtTurnEnd(pi: Pick<PiApi, "sendUserMessage">, raw: unknown, job: string, role: string | null): void {
+	const { message, toolResults } = piEvent("turn_end", raw);
+	if (toolResults.length > 0 || ENDING_STOPS.includes(message.stopReason ?? "")) {
+		return;
+	}
+	walkInbox(job, role, (sent) => pi.sendUserMessage(sent, { deliverAs: "steer" }));
+}
+
+/**
+ * Walks the inbox of `job`, whose record names `role`, in its order, and gives the texts it handed over, in that order:
+ * an entry a claim shows delivered leaves the inbox, an entry not to be delivered moves to `steer/rejected/`, and with
+ * `handOver` every other entry is claimed, handed over and recorded delivered; without it such an entry stays for the
+ * next tool result or turn's end. The walk stops at an entry it could not claim or hand over, so no later entry
+ * overtakes it.
+ */
+function walkInbox(job: string, role: string | null, handOver?: (sent: string) => void): string[] {
+	const handed: string[] = [];
+	try {
+		for (const name of pendingNames(job)) {
+			if (!settle(job, name, role, handOver, handed)) {
+				break;
+			}
+		}
+	} catch {
+		// Delivery is advisory: the entry whose step failed stays for a later point, and each text handed over before it
+		// is accepted already, so it stays in `handed`.
+	}
+	return handed;
+}
+
+/**
+ * Settles the inbox entry `name` of `job`, whose record names `role`: it leaves the inbox when a claim shows it
+ * delivered, moves to `steer/rejected/` when it is not to be delivered, and with `handOver` it is claimed, handed over,
+ * accepted, added to `handed` and recorded delivered; whether the walk goes on to the next entry. A rejected entry does
+ * not stop it (R-053 Decision 5), a failed claim or hand-over does, and the entry stays for a later point.
+ */
+function settle(
+	job: string,
+	name: string,
+	role: string | null,
+	handOver: ((sent: string) => void) | undefined,
+	handed: string[],
+): boolean {
 	const inbox = join(job, "steer", "inbox", name);
 	const claim = join(job, "steer", "claims", name);
 	const delivered = join(job, "steer", "delivered", name);
@@ -154,6 +244,9 @@ function deliver(pi: Pick<PiApi, "sendUserMessage">, job: string, name: string, 
 		reject(job, name, entry.rejected);
 		return true;
 	}
+	if (handOver === undefined) {
+		return true;
+	}
 	const { from, text } = entry.envelope;
 	const sent = `${ORIGIN_PREFIX[from]} ${text}`;
 	try {
@@ -164,16 +257,19 @@ function deliver(pi: Pick<PiApi, "sendUserMessage">, job: string, name: string, 
 		return false;
 	}
 	try {
-		pi.sendUserMessage(sent, { deliverAs: "steer" });
+		handOver(sent);
 		atomicWriteSync(join(claim, "accepted"), "1\n");
-		atomicRenameSync(claim, delivered);
-		rmSync(inbox, { force: true });
-		logLine(job, `steered: ${preview(text)}`);
-		return true;
 	} catch {
 		rmSync(claim, { recursive: true, force: true });
 		return false;
 	}
+	// Handed over and accepted: a claim with `accepted` counts as delivered (`recoverClaim`), so a step below that fails
+	// leaves the text handed over and the claim to be recovered, and the entry is delivered once.
+	handed.push(sent);
+	atomicRenameSync(claim, delivered);
+	rmSync(inbox, { force: true });
+	logLine(job, `steered: ${preview(text)}`);
+	return true;
 }
 
 /**
@@ -200,7 +296,7 @@ function inboxEntry(job: string, name: string, role: string | null): Entry | und
 		if (missingPath(error)) {
 			return undefined;
 		}
-		// A read that throws would end the sweep and hold every later entry (R-053 Decision 7): the entry is refused,
+		// A read that throws would end the walk and hold every later entry (R-053 Decision 7): the entry is refused,
 		// with the read's error in its log line.
 		return { rejected: `${shown}: expected a readable file, got ${codeOf(error) ?? String(error)}` };
 	}

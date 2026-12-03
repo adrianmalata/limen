@@ -366,7 +366,8 @@ wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). D-204: prognozy czas
 startuje Pi bez `--no-approve`, a Pi czyta wtedy magazyn zaufania z blokadą w folderze agenta roota, a raport obcej
 pracy wymienia timer dystrybucji, którego konto nie utworzyło. D-207: tickety naprawcze R-149 i R-150 oraz tag
 a0.5.3, bo bridge w trakcie zapytania przekazuje modelowi tylko wyniki narzędzi (steer nie dociera), a raport obcej
-pracy nie rozpoznaje `claude.exe`. -->
+pracy nie rozpoznaje `claude.exe`. D-208: R-151 wyłącza auto-pamięć Claude Code w każdej sesji Limena. D-209: ticket
+dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. -->
 
 
 
@@ -2610,11 +2611,11 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `planDeferredUserReplay`), so `limen steer` exits 0 and the job's log says `steered:` while the correction reaches
   the worker only after the work it corrects (F003 in the scratch project: two steers, no step after them acted on
   either, and the job's Claude Code session held neither while the job ran); a review job's `Limen notice:` takes the
-  same way. E-1 is amended. A stage-5 fix ticket R-149 (`M`, `delegated`): the steering hook
-  delivers each claimed entry inside the content of the next tool result, as `hook/group-peer.ts` delivers a group's
-  progress, and an entry still pending when the model's message ends with no tool call as a follow-up of the same run
-  (E-16), one way on every route; block `coordinator`'s 5.14 checks read the newest steered job and find the
-  correction in what the model received. Rejected: a follow-up alone (the correction would reach the worker only after
+  same way. E-1 is amended. A stage-5 fix ticket R-149 (`M`, `delegated`): the steering hook delivers each claimed
+  entry inside the content of the next tool result, as `hook/group-peer.ts` delivers a group's progress, and an entry
+  still pending when the model's message ends with no tool call as a steer, which Pi takes in the same run (fact 2 of
+  R-149), one way on every route; no entry goes into the result of `finish` (R-149 Decision 3); block `coordinator`'s
+  5.14 checks read the newest steered job and find the correction in what the model received. Rejected: a follow-up alone (the correction would reach the worker only after
   its work), and ending the bridge's query to send it again (a new Claude Code session per steer). (2) Block
   `coordinator`'s 5.19 check finds the engine's Claude Code running as
   `/opt/limen-engine/node_modules/@anthropic-ai/claude-code/bin/claude.exe` (D-199, R-141), a program name
@@ -2627,6 +2628,30 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   ledger's coordinator, which had no turn since its start, while 5.10 failed on the same fact and named no remedy.
   (4) The PATCH tag a0.5.3 with R-149, R-150 and that `Tools:` commit, its deployment, then block `coordinator` again
   with 5.14's worker half. Check: `## Tickets` rows R-149 and R-150; `## State` → "`limen-rebuild-72`".
+- 2026-12-03 D-208 (settled by the session under D-183 and D-186, `limen-rebuild-72`, at a0.5.2 on the seat; Adrian
+  may overturn it): Claude Code's auto memory runs in every session of Limen: the agents' account's
+  `~/.claude/projects/<cwd>/memory/` holds notes since 2026-11-10 (synchronizer 10, ledger 11, the home 3, the
+  same-task clones, and the scratch project's 3 of that afternoon, one of them a rule to skip a planned review), and
+  Claude Code loads `MEMORY.md` into each new session of the same working directory, so a model writes lasting
+  instructions outside the owner files and the published copy (A-094, A-096, D-181). Claude Code's documentation
+  (Memory): "To disable auto memory via environment variable, set `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`"; the settings key
+  reaches neither the coordinator's bridge, which loads no settings source, nor a job's (E-15). A stage-5 fix ticket
+  R-151 (`S`, `delegated`) sets it in `JOB_SETS` and `COORDINATOR_SETS` (`src/config.ts`) beside `DISABLE_UPDATES`,
+  with block `coordinator` checking the variable and no memory file written since the start; at a0.5.3's deployment
+  root puts the agents' memory folders into the snapshot of 0.1 and removes them, and after the resumption each
+  project's coordinator may propose the notes worth keeping as an owner-file change through `land-owner`, which Adrian
+  decides. Rejected: keeping the memory (instructions with no owner and no review), and an inventory of what Claude
+  Code reads and writes in the agents' home (D-209 (2)). Check: `## Tickets` row R-151.
+- 2026-12-03 D-209 (Adrian, on the session's proposal after a0.5.2's seat findings: "1 zgoda na rekomendację, 2 do
+  mnie nie przemawia w tej formie, bo jakoś nie widzi mi się robić examine claude code za każdym razem, bo to jest
+  jakieś ściganie niedoścignionego"): (1) a ticket whose API column is not `—` leaves no engine behaviour
+  `unmeasured` that a vendored source shows: its `ticket.md` quotes the Pi or bridge code it relies on from
+  `adrian-rebuild/input/vendor/` (the bridge's tarball while its unpacked copy is missing), and the reviewer checks the
+  quote; `check.mjs` checks that such a `ready` or `active` ticket names a path under `adrian-rebuild/input/vendor/`
+  (a `Tools:` change); the reason: the bridge's deferral of a steer (D-207 (1)) stood in its vendored source since
+  stage 2, while R-053 left the delivery to the seat. (2) Rejected: an inventory of what Claude Code reads and writes
+  in the agents' home, since Claude Code changes daily and such an inventory chases it. Check: `## Agents` → protocol
+  step 2.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3133,8 +3158,9 @@ Columns:
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
 | R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | done |
-| R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | active |
+| R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | done |
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | ready |
+| R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | ready |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -3848,6 +3874,13 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `sortUnlandedBranches` (`src/project/summary.ts`) reads only whether the job's own branch, which abandon leaves,
     holds commits HEAD lacks, not the marker; the one renderer over records lists an abandoned job with its marker and
     no longer as a candidate (until its daily retire).
+  - R-065: T-22 (3)'s hook on `main` also refuses a rewrite of `main` (amend, reset, rebase: a non-fast-forward of
+    `refs/heads/main` outside the sweep's hold step), since the scratch coordinator's `git commit --amend`, 3 s after
+    its ticket commit `9ab9da3`, which the owner channel had fetched and published meanwhile, left the agents' `main`
+    without the published commit and held publication as `diverged` for 31 minutes; the block rang as
+    `uncovered-commit 66e10855159c diverged`, which names no remedy: the block gets an event of its own, and
+    `docs/seat/README.md` → The owner channel the repair (a backup branch, `main` back to the published commit, the
+    commits after it again on top).
 
 ## Deployment
 
@@ -4267,7 +4300,10 @@ The window, in order; each block is one run as root and one output that Adrian p
   alone, both agent folders' sources, the route file, and that the `claude` the install recorded prints its version
   with `--version` as the agents' account, so the `--ignore-scripts` install gave a working program (R-049 OP 6; at a0.5.0 it did not, and root hard-linked the platform package's `claude` over the placeholder `bin/claude.exe`, which R-141 does in code, D-199);
   block `coordinator` checks that a job and the coordinator keep the Max login and the project's `CLAUDE.md`, and
-  that the test hook did not run.
+  that the test hook did not run. From a0.5.3 Claude Code's auto memory is off in every session (R-151, D-208): with the
+  coordinators ended for 0.2, root puts the agents' `~/.claude/projects/*/memory` folders into the snapshot of 0.1 and
+  removes them, and block `coordinator` checks that no memory file of the agents' Claude Code changed since the newest
+  coordinator start.
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`: in each project's
   Herdr pane, as the agents' account, `node /opt/limen/seat/coordinator.ts start <project root>` with root's Node by its
   absolute path, `/usr/bin/node`, until R-142 refuses any other (D-201) (item 4; R-050), the
@@ -4332,7 +4368,10 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **5.14** From the coordinator, a steer to a worker and one to a review job: the first reaches the worker with its
   origin prefix, the second refuses (R-053). Block `coordinator` checks the claim, the log line, the message and the
   `STEER_REVIEWER` refusal; its `LOOK` line is the worker's next message, quoted from the job's log, which acts on the
-  `Coordinator correction:` and takes a `Limen notice:` as information (R-053 `## Unmeasured`). From a0.5.3 the correction reaches the model inside the next tool result, since the bridge forwards no steer while a query runs, and the checks read the newest steered job (R-149, D-207).
+  `Coordinator correction:` and takes a `Limen notice:` as information (R-053 `## Unmeasured`). From a0.5.3 the
+  correction reaches the model at the end of its next tool result, since the bridge forwards no steer while a query
+  runs, and block `coordinator` reads the newest steered job and checks "that job's session holds the correction
+  `Coordinator correction: …` in what the model received" (R-149, D-207).
 - **5.15** The scratch project, a private repository as in 4.10 (D-109), is ready before block `coordinator`:
   registered for the agents' account (`limen init` in its checkout), entered by root (its owner entry
   `/etc/limen/owner/<project>.checkout` and `<project>.remote`, then 5.1's install run again), with its coordinator
@@ -4392,7 +4431,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   directory goes, the account's own Pi, its bridge below `~/.pi/agent/npm` and its Claude Code (D-017; R-049, R-050).
   Block `engine` checks that both agent folders name one Claude Code file of the engine; block `coordinator` checks
   `DISABLE_UPDATES=1` in the coordinator's and the running job's scope, `~/.pi/agent/npm` gone and no `pi` or
-  `claude` below the home on the pane shell's `PATH`.
+  `claude` below the home on the pane shell's `PATH`. From a0.5.3 it also checks `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` in both scopes (R-151, D-208).
 - **5.21** In the coordinator's Bash, a loop of `sleep 20` that would run 300 s ends at 120 s with a timeout, while a
   `limen` command alone keeps its own timeout (D-153; R-121). Block `coordinator` checks the timeout; the `limen`
   command alone is a `LOOK` line.
@@ -4555,7 +4594,10 @@ Protocol per ticket (rebuild stage 5):
    checked through its tests (D-036). Every file a criterion's test run or `git grep` pathspec names exists, or
    `## Change` names it alone in backticks as one the ticket creates; `check.mjs` checks it (D-105 (2)). The main
    session delegates a read-only inventory of the ticket's facts only for an L ticket, at effort `high` (D-177),
-   as the reviewer; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)).
+   as the reviewer; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)). A ticket whose API
+   column is not `—` quotes the Pi or bridge code each engine behaviour it relies on comes from, from
+   `adrian-rebuild/input/vendor/`, and leaves `unmeasured` only what no vendored source shows; the reviewer checks
+   the quote (D-209 (1)).
 3. `delegated`: the main session runs `node adrian-rebuild/tools/review-guard.mjs snapshot --git --out
    node_modules/.rebuild-review/R-NNN.git`, starts
    `rebuild-implementer` by its name (not a fork) with the ticket folder's path and the sentence "D-161 (a): run the
@@ -10959,3 +11001,27 @@ tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his out
   the bridge, which a0.4.0's step 4.5 showed on the seat), `R-150-engine-match-claude-exe/ticket.md` (`ready`) and the
   `Tools:` fix `evidence/seat-check-a0.5.2/ticket.md`. Next: R-149's implementer, then R-150's, then the `Tools:` fix,
   each with the gate and a review; then the PATCH close of a0.5.3 with Adrian.
+- F003's end (the scratch coordinator's report): both steers reached the model at 16:29:15 and 16:29:23 UTC, after the
+  last step (16:29:06) and after the worker's `finish`, through the bridge's replay; the worker then added the word to
+  every line with one `sed` and amended its commit (`b4a3f90` → `6628a82`), and the job's `result` holds its first final
+  message; the coordinator abandoned F003 with no review (its own call, since a review could pass a result changed
+  after the fact; Adrian had given the word to abandon). → R-149 Decision 3 (no entry into `finish`'s result).
+- Publication `diverged` (as root): the coordinator committed "Drop F002" `9ab9da3` at 16:14:07, the owner channel's
+  run published it at 16:14:12, and the coordinator amended it at 16:14:10 into `deb7f42` (both with parent
+  `ad51cf2`; the amend added 4 lines to `spec/build.md`); `123e662` and `66e1085` followed, and from 16:30:15 the state
+  held `66e10855159c` as `diverged`; the alert rang at 16:31 UTC as `limen-scratch uncovered-commit 66e10855159c
+  diverged`. Repair as the agents' account: the branch `limen/diverged-66e1085`, `git reset --keep 9ab9da3`, the
+  amend's diff as `6c58ff2`, `123e662` and `66e1085` cherry-picked as `2a2e5c9` and `71cbfc6`; the owner channel at
+  17:01:36: "published 71cbfc6e1acc on main, from 9ab9da39bd79". The coordinator was told never to rewrite `main`. A
+  note for R-065 under `## Tickets` (the hook refuses a rewrite of `main`; the block's own event and repair), no new
+  ticket.
+- Claude Code's auto memory (as root): memory folders below the agents' `~/.claude/projects/` since 2026-11-10 → D-208,
+  R-151. The coordinators "saved to memory" twice more in the afternoon. Adrian on the session's proposal of a
+  protocol rule and a Claude Code inventory → D-209 (the rule yes, the inventory no).
+- R-149 `done` (delegated, by day): the implementer's `BLOCKED` on T-09's budgets settled as `ticket.md` → Decision 2
+  (the budgets stay; the register's line 6 rewritten whole, one ≈token longer), Decision 3 (no entry into `finish`'s
+  result) and Decision 4 (its open points), a new `snapshot --git` before the resumption; `compare --git` within its
+  limits; Decision 5 accepts its Deviations 1 and 2; `fails-before.mjs` exit 0 (19 tests at `HEAD` in six files); the
+  gate 2584/2584 (808.9 s); review `PASS` in round 1 with five notes: the plan's wrap fixed by the session (D-053 (2)),
+  four to `outcome.md` → Open points 3, 5-7 (D-092). Next: R-150, R-151 (`ticket.md` written, `ready`), the `Tools:`
+  fix, then the PATCH close of a0.5.3 with Adrian; `check.mjs`'s D-209 (1) test is a `Tools:` change after a0.5.3.

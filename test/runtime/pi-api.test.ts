@@ -249,6 +249,18 @@ test("piEvent refuses a tool_result whose input is not an object", () => {
 	assert.equal(refusal(() => piEvent("tool_result", { ...toolResult, input: "a.md" })).field, "input");
 });
 
+// R-149: the steering hook sends a steer at the end of a turn only when its message made no tool call and Pi's loop
+// goes on after it, so it reads the turn's tool results and its message's stop reason.
+test("piEvent returns a turn_end with its message and tool results, and refuses one whose tool results are no list", () => {
+	const result = { role: "toolResult", toolCallId: "call-1", toolName: "read", content: toolResult.content };
+	const event = { type: "turn_end", turnIndex: 0, message, toolResults: [result] };
+	assert.equal(piEvent("turn_end", event), event);
+	assert.deepEqual(where(refusal(() => piEvent("turn_end", { ...event, toolResults: "none" }))), [
+		"Pi event turn_end",
+		"toolResults",
+	]);
+});
+
 test("piEvent refuses an event that is not an object", () => {
 	const error = refusal(() => piEvent("tool_call", "bash"));
 	assert.deepEqual(where(error), ["Pi event tool_call", ""]);

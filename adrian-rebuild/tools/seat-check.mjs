@@ -13,7 +13,9 @@
    i sprawdza te dowiązania oraz folder magazynów (konta agentów, 0700, foldery nad nim roota); od R-148 kontrola 5.19
    bloku coordinator stosuje do listy timerów konta agentów regułę samego raportu obcej pracy (pomija tylko nietknięty
    timer roota: pliki timera i jego usługi wraz z drop-inami roota na ścieżce i pod prawdziwą ścieżką) i porównuje wynik
-   z `timers` w `foreign-work.json`; na seacie przy wdrożeniu a0.5.0 (3.12) uruchomione bloki deploy, before, owner
+   z `timers` w `foreign-work.json`; od R-149 kontrole 5.14 czytają najnowszy job z odebranym steerem i przyjmują
+   korektę koordynatora w wyniku narzędzia albo w wiadomości użytkownika, czyli tam, gdzie model ją dostał; na seacie
+   przy wdrożeniu a0.5.0 (3.12) uruchomione bloki deploy, before, owner
    i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
    poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
@@ -185,7 +187,10 @@ const NOTICES = ["limen-notice", "limen-board"];
 const BRIDGE_MARKER = "claude-bridge-session";
 /** The text Pi 1.5.1's bash tool ends a call with at its timeout (pi-coding-agent dist/core/tools/bash.js:297-299). */
 const TIMED_OUT = `Command timed out after ${callTimeout("for i in 1 2 3; do sleep 20; done", undefined)} seconds`;
-/** A steer's prefix in the job's session (hook/steering.ts:29-30), and its line in the job's log (:138-167). */
+/**
+ * A steer's prefix in the job's session, at the end of a tool result or in a steer (hook/steering.ts:29-30), and its
+ * line in the job's log (:222-273).
+ */
 const CORRECTION = "Coordinator correction: ";
 const STEERED = "steered: ";
 /** The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts:74). */
@@ -2185,10 +2190,13 @@ function handoffChecks(seat, report) {
 	});
 }
 
-/** 5.14: a steer reached a worker with its origin; a steer to a reviewer was refused. */
+/**
+ * 5.14: a steer reached a worker with its origin; a steer to a reviewer was refused. The checks read the newest job
+ * with a delivered claim, the one the step steered, since an older one of the seat would pass them for it (R-149).
+ */
 function steerChecks(seat, report) {
 	const steered = () => {
-		const job = allJobs(seat).find((each) => entriesOf(seat, join(each.dir, "steer", "delivered")).length > 0);
+		const job = allJobs(seat).findLast((each) => entriesOf(seat, join(each.dir, "steer", "delivered")).length > 0);
 		if (job === undefined) {
 			throw new Error("no job's steer/delivered/ holds a claim");
 		}
@@ -2203,12 +2211,16 @@ function steerChecks(seat, report) {
 			? undefined
 			: "its log has no such line",
 	);
-	report.check("5.14", `that job's session holds a user message "${CORRECTION}…"`, () =>
+	// The hook puts a correction at the end of the next tool result, or sends it as a steer after a turn with no tool
+	// call, so the model received it in a tool result or a user message (R-149, D-207 (1)).
+	report.check("5.14", `that job's session holds the correction "${CORRECTION}…" in what the model received`, () =>
 		jobSessionFiles(seat, steered()).some((path) =>
-			sessionEntries(seat, path).some((entry) => entry.role === "user" && entry.text.startsWith(CORRECTION)),
+			sessionEntries(seat, path).some(
+				(entry) => (entry.role === "toolResult" || entry.role === "user") && entry.text.includes(CORRECTION),
+			),
 		)
 			? undefined
-			: "its session holds none",
+			: "its session holds none in a tool result or a user message",
 	);
 	report.check("5.14", "a coordinator session holds the refusal STEER_REVIEWER", () =>
 		anyCoordinatorEntry(seat, (entry) => entry.role === "toolResult" && entry.text.includes("STEER_REVIEWER")),

@@ -14,7 +14,8 @@
    plik) i folder magazynów (tryb, właściciel, folder nad nim); od R-148 atrapa ma też timer dystrybucji z plikami
    roota, który raport pomija także z drop-inem roota, a przypadki kroku 5.19 dają jego usłudze drop-in konta agentów
    albo dowiązanie do pliku tego konta, dopisują go do raportu, zabierają z raportu timer konta i psują odczyt plików
-   timera; jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
+   timera; od R-149 dwa testy kroku 5.14 sprawdzają, że kontrole czytają najnowszy job ze steerem obok starszego
+   i przyjmują korektę na końcu wyniku narzędzia; jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -86,6 +87,8 @@ const HANDOFF_SHA256 = "a".repeat(64);
 const TIMED_OUT = "Command timed out after 120 seconds";
 const JOB_DONE = "2026-12-03-fix-a1b2c3d4";
 const JOB_RUNNING = "2026-12-03-add-e5f6a7b8";
+/** A job of alpha that ended a day before JOB_DONE started, after a steer of its own (R-149). */
+const JOB_OLDER = "2026-12-02-old-0a1b2c3d";
 const FAILED_CHECK = sha("e");
 const HELD = sha("f");
 const OWNER_CHANGE = sha("9");
@@ -1103,6 +1106,9 @@ const ccFile = (project) =>
 	join(AGENTS.home, ".claude", "projects", `-srv-${project.name}`, `cc-${project.name}.jsonl`);
 const doneJob = join(PROJECTS[0].root, ".limen", "jobs", JOB_DONE);
 const runningJob = join(PROJECTS[1].root, ".limen", "jobs", JOB_RUNNING);
+/** 5.14's check that the steered job's model received the correction, in a tool result or a user message (R-149). */
+const CORRECTION_CHECK =
+	'5.14 that job\'s session holds the correction "Coordinator correction: …" in what the model received';
 const ccJob = join(AGENTS.home, ".claude", "projects", "-srv-beta-job", "cc-job.jsonl");
 const userUnits = join(AGENTS.home, ".config", "systemd", "user");
 const records = () => ownerRecordFolder(layout(SCRATCH).state);
@@ -1770,17 +1776,13 @@ const CASES = [
 	],
 	[
 		"coordinator",
-		[
-			"5.14 a job's steer/delivered/ holds a claim",
-			'5.14 that job\'s log says "steered: …"',
-			'5.14 that job\'s session holds a user message "Coordinator correction: …"',
-		],
+		["5.14 a job's steer/delivered/ holds a claim", '5.14 that job\'s log says "steered: …"', CORRECTION_CHECK],
 		(fx) => fx.remove(join(doneJob, "steer")),
 	],
 	["coordinator", ['5.14 that job\'s log says "steered: …"'], (fx) => setText(fx, join(doneJob, "log"), "started\n")],
 	[
 		"coordinator",
-		['5.14 that job\'s session holds a user message "Coordinator correction: …"'],
+		[CORRECTION_CHECK],
 		(fx) => dropLines(fx, join(doneJob, "session", "j1.jsonl"), "Coordinator correction"),
 	],
 	[
@@ -2545,6 +2547,62 @@ test("5.19: a root's timer whose service has a root's drop-in passes when the re
 	assert.deepEqual(
 		[failures(result), result.code, result.stdout.split("\n").includes(`PASS ${REPORT_TIMERS_CHECK}`)],
 		[[], 0, true],
+	);
+});
+
+/** A tool result whose content is one text part per text of `texts`, as Pi records it in a session. */
+const toolResultLine = (...texts) =>
+	line({
+		type: "message",
+		timestamp: iso(T0),
+		message: { role: "toolResult", content: texts.map((text) => ({ type: "text", text })) },
+	});
+
+/** JOB_OLDER in alpha: it ended a day before JOB_DONE started, with a claim, its log line and the correction. */
+function olderSteeredJob(fx) {
+	const dir = join(ALPHA.root, ".limen", "jobs", JOB_OLDER);
+	const startedAt = iso(T0 - 86_400_000);
+	fx.file(join(dir, "record.json"), recordText({ state: "done", startedAt, finishedAt: iso(T0 - 85_800_000) }), {
+		uid: AGENTS.uid,
+	});
+	fx.file(join(dir, "log"), "started\nsteered: use the older fixture\n", { uid: AGENTS.uid });
+	fx.file(join(dir, "steer", "delivered", "claim-1"), "{}", { uid: AGENTS.uid });
+	fx.file(
+		join(dir, "session", "o1.jsonl"),
+		session(custom("limen-context", "x"), message("user", "Coordinator correction: use the older fixture")),
+		{ uid: AGENTS.uid },
+	);
+}
+
+// R-149, D-207 (1): `allJobs` lists the oldest job first, so 5.14 read the oldest steered job of every project, and a
+// seat's older steer passed the checks of the one the step had just made.
+test("5.14: the checks read the newest steered job, so an older steered job's log line does not pass it", () => {
+	const fx = passingSeat("coordinator");
+	olderSteeredJob(fx);
+	setText(fx, join(doneJob, "log"), "started\n");
+	assert.deepEqual(failures(check("coordinator", fx)), [
+		'FAIL 5.14 that job\'s log says "steered: …": its log has no such line',
+	]);
+});
+
+// R-149, D-207 (1): the steering hook puts a correction at the end of the next tool result, which reaches the model
+// under the bridge while its query runs, so a tool result that holds it counts as well as a user message.
+test("5.14: a correction at the end of a tool result in the steered job's session passes", () => {
+	const fx = passingSeat("coordinator");
+	setText(
+		fx,
+		join(doneJob, "session", "j1.jsonl"),
+		session(
+			custom("limen-context", "x"),
+			toolResultLine("(no output)", "Coordinator correction: use the fixture"),
+			message("toolResult", timerRefusal("crontab -e")),
+		),
+	);
+	const result = check("coordinator", fx);
+	assert.deepEqual(
+		[failures(result), result.stdout.split("\n").includes(`PASS ${CORRECTION_CHECK}`)],
+		[[], true],
+		result.stdout,
 	);
 });
 

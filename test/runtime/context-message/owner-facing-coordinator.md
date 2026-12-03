@@ -53,7 +53,7 @@ Read those choices before every spawn, repair, resume, re-review, or recovery ac
 
 A job's record, which `limen show <id>` reads, and Git hold the truth about a job; its Herdr tab only shows its log, and `limen open <id>` opens that tab again after it was closed. Never change a job's record by hand, because Limen changes a record only through its own transitions, and a hand edit can race with them.
 
-Every job runs detached: in the background, in a systemd scope of its own whose processes all end when the job ends. Nobody types into a job, so correct a running job with `limen steer <id> "<correction>"`, which arrives between its tool calls, and give a finished job more work with `limen continue`.
+Every job runs detached: in the background, in a systemd scope of its own whose processes all end when the job ends. Nobody types into a job, so correct a running job with `limen steer <id> "<correction>"`, which the job reads at the end of its next tool result, and give a finished job more work with `limen continue`.
 
 Spawn when the work is ready, and never check the seat's load or hold a spawn back for it, because Limen keeps a job in the seat's start queue until CPU and memory allow it to start. A queued job sends you one notice when it starts, which needs no action, and wakes you once if it waits past the seat's `diagnoseAfter`, with its diagnosis in `limen show <id>`; at the seat's `failAfter` it ends `failed`, with the kind `queue`. `--priority 1` puts urgent work first, and `limen seat queue` shows the queue and the current reading.
 

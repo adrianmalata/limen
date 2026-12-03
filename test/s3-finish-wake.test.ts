@@ -6,7 +6,7 @@
 // already recorded.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -152,10 +152,13 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 		["timeout", "stall"],
 	);
 	// D-121: the wrapper takes the steer's text from the job's record.role; a reviewer's differs from the commit text of
-	// a record with no role, so a wrapper that dropped the role fails here.
-	assert.equal(
-		jobFile(p, ids.timeout, "log").match(/steered: 1 min left before the timeout: write your verdict now\.\n/g)?.length,
-		1,
+	// a record with no role, so a wrapper that dropped the role fails here. The fake's job makes no tool call before its
+	// timeout, and the hook delivers an entry only at a tool result or a turn's end (R-149), so the notice stays in the
+	// job's inbox, once.
+	const inbox = join(jobDir(p, ids.timeout), "steer", "inbox");
+	assert.deepEqual(
+		readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")),
+		['{"from":"limen-deadline","text":"1 min left before the timeout: write your verdict now."}\n'],
 	);
 	assert.match(
 		jobFile(p, ids.stall, "log"),

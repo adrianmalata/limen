@@ -93,6 +93,11 @@ export type PiToolResultEvent = {
 	readonly structuredContent?: PiJson;
 	readonly isError: boolean;
 };
+/**
+ * `turn_end`: a turn's model message and the results of its tool calls, none when the message made no tool call
+ * (`core/extensions/types.d.ts:848-855`).
+ */
+export type PiTurnEndEvent = { readonly message: PiMessage; readonly toolResults: readonly PiMessage[] };
 
 /** The payload of each event whose fields a hook reads, by the event's name. */
 export type PiEvents = {
@@ -104,6 +109,7 @@ export type PiEvents = {
 	readonly context: PiContextEvent;
 	readonly tool_call: PiToolCallEvent;
 	readonly tool_result: PiToolResultEvent;
+	readonly turn_end: PiTurnEndEvent;
 };
 
 /** The events a hook handles, those whose payload it does not read included. */
@@ -300,6 +306,7 @@ export interface PiApi {
 	on(event: "context", handler: PiHandler): void;
 	on(event: "tool_call", handler: PiHandler<PiBlock | undefined>): void;
 	on(event: "tool_result", handler: PiHandler<PiToolResultPatch | undefined>): void;
+	on(event: "turn_end", handler: PiHandler): void;
 	on(event: "agent_start", handler: PiHandler): void;
 	on(event: "agent_end", handler: PiHandler): void;
 	on(event: "agent_settled", handler: PiHandler): void;
@@ -516,6 +523,7 @@ const EVENTS: { readonly [K in keyof PiEvents]: Check } = {
 		structuredContent: maybe(json),
 		isError: flag,
 	}),
+	turn_end: shape<PiTurnEndEvent>({ message, toolResults: listOf(message) }),
 };
 
 /** The check of each context field. */

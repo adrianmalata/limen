@@ -955,3 +955,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the change touches; the seat's next sweep report after a0.5.2 and block `coordinator`'s 5.19 show the rule)
 - Commit: R-148
 - Rollback: git revert $(git log --format=%H --grep='^R-148:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.1's deployment)
+
+## 2026-12-03 R-149 A steer reaches the model inside the next tool result
+- What: `hook/steering.ts` (delivery in a `tool_result` handler, the steer kept for a `turn_end` with no tool call, none into `finish`'s result), `src/runtime/pi-api.ts` (`turn_end`), `templates/registers/job.md`, `templates/manual.md`, `docs/jobs.md`, `docs/commands.md`, `adrian-rebuild/tools/seat-check.mjs` (block `coordinator`, 5.14); the steering, s4, s3, spawn, pi-api, pi-contract and seat-check tests and the 16 reference context messages
+- Why: A-028, E-1, E-16, D-207
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-149.gate` → exit 0 (2584/2584); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-149.fails` → exit 0; `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01, each job role's context message about 1 ≈token longer, measured at a0.5.3's close; the seat's 5.14 worker half after a0.5.3 shows the delivery)
+- Commit: R-149
+- Rollback: git revert $(git log --format=%H --grep='^R-149:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.2's deployment)

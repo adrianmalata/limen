@@ -128,3 +128,37 @@ correction quoted from its next step) and block `coordinator`.
   work it corrects, fact 3), ending the bridge's query to resend the history (a new Claude Code session and a cache
   write of the whole context per steer, and a job's run may end with the abort), and a pointer in the tool result
   that the job reads with a command (one more tool call and one more command for the same text).
+- Decision 2 (2026-12-03, settled by the main session under D-183 on the implementer's `BLOCKED`: each wording of
+  Change 2 takes every job role over its T-09 budget, which leaves 2-3 ≈tokens; Adrian may overturn it): the budgets
+  stay (T-09: "a sentence over the budget enters only when another one leaves"; D-142 V-5 (a): no headroom until
+  R-086), and Change 2 rewrites the whole line 6 of `templates/registers/job.md`, which it changes anyway, to exactly:
+  "A steer ends a tool result or comes as a message. A `Coordinator correction:` corrects the current work, not a new
+  task, because your task and ticket still set the asked outcome; a `Limen notice:` is information." (212 bytes
+  against 208, so one ≈token more; the main session measured both). No other role text changes. Rejected: raising
+  the seven budgets (T-09 and D-142 V-5 (a) say no), and shortening another sentence (a role-text choice outside the
+  ticket). The Risk's argument rests on "ends a tool result".
+- Decision 3 (2026-12-03, the main session, after F003's end on the seat; Adrian may overturn it): no entry is
+  delivered into the result of `finish` (`hook/finish.ts`), the tool that ends the job: it stays in the inbox, where
+  the wake counts it as not delivered (`src/job/wake-text.ts:116`), so `limen steer` does not log `steered:` for a
+  correction the job can no longer act on. Reason: F003's two steers reached the model after its `finish`, through
+  the bridge's replay, and the worker changed its branch after its handoff (`plan.md` → `## State` →
+  "`limen-rebuild-72`"); a correction inside `finish`'s result would reach a session that ends after that turn. A test
+  covers it. A correction delivered into another tool's result of the same batch as `finish` stays possible and is
+  named in `outcome.md` as a risk.
+- Decision 4 (2026-12-03, the main session, on the implementer's open points of its first run): (1) the ticket's
+  `sendUserMessage(…, { deliverAs: "steer" })` at `turn_end` stands, and D-207's "follow-up" is corrected to it in
+  `plan.md`, since Pi takes both in the same run; (2) `turn_end` delivers only when `toolResults` is empty and
+  `message.stopReason` is neither `error` nor `aborted`, since Pi's loop polls no steering after such a turn; (3) the
+  `turn_end` event in `PiEvents`, its guard and its `on` overload in `src/runtime/pi-api.ts`, the contract fixture of
+  `test/runtime/pi-contract.test.ts` and a guard test in `test/runtime/pi-api.test.ts` are in scope (T-32 (1)); (4)
+  the patch returns `structuredContent` with the new content when the event has one (R-043 Decision 10); (5) the job
+  roles' reference files in `test/runtime/context-message/` are rewritten with `node --test
+  test/rewrite-references.ts`; (6) `templates/manual.md:47` says the same: "which arrives between its tool calls"
+  becomes "which the job reads at the end of its next tool result"; (7) the 5.14 check's new name is the main
+  session's to carry into `plan.md` → `## Deployment`.
+- Decision 5 (2026-12-03, the main session on the implementer's report; Adrian may overturn it): its Deviations 1 and
+  2 are accepted, since both follow from Decision 1's delivery at a tool call: `test/s3-finish-wake.test.ts` checks
+  that the wrapper wrote the one `limen-deadline` entry with the reviewer's text into the job's inbox, since the fake
+  review job makes no tool call before its timeout (D-121 is still proven by the text); `test/cli/spawn.test.ts`'s
+  helper `twoRuns` starts its second run with a test extension's command that sends a user message, since a steer no
+  longer starts a run of an idle job. Its Open points 1-3 stay in `outcome.md`.

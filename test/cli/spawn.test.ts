@@ -28,7 +28,6 @@ import {
 	type Plant,
 	pathWithFailingScope,
 	plant,
-	registerThisProcess,
 	release,
 	repository,
 	republish,
@@ -635,17 +634,26 @@ function held(view: BridgeView | undefined, text: string): number {
 }
 
 /**
- * A worker of `p` on `script`, which starts with `block`, steered while it waits, so its session has two runs: the
- * steer's, while the job's task waits, then the task's, once the test releases it. Only the registered coordinator
- * steers (gate 2 §2), so this process registers as it once the job runs, and the steer it starts descends from it.
+ * A test extension of `p` whose command `again` sends its argument as a user message, which starts a run of its own
+ * while the job's task waits, as Pi runs a message a hook sends while the session is idle. A steer took that part until
+ * R-149, which delivers it only at a tool result or at the end of a turn of a run, never while the session is idle.
+ */
+async function againExtension(p: Plant): Promise<string> {
+	const path = join(p.parent, "again.ts");
+	const source = `export default (pi) => pi.registerCommand("again", { description: "send again", handler: async (args) => pi.sendUserMessage(args) });\n`;
+	// The mode is given, so no umask makes the selected extension group-writable, which spawn refuses (R-128).
+	await writeFile(path, source, { mode: 0o644 });
+	return path;
+}
+
+/**
+ * A worker of `p` on `script`, which starts with `block`, after a message sent while its task waits, so its session
+ * has two runs: the message's, while the job's task waits, then the task's, once the test releases it.
  */
 async function twoRuns(p: Plant, script: string): Promise<string> {
-	const id = spawnJob(p, script);
+	const id = spawnJob(p, `/again steered\n${script}`, ["--extension", await againExtension(p)]);
 	const dir = jobDir(p, id);
-	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
-	await registerThisProcess(p.root);
-	assert.equal(limen(p, ["steer", id, "steered"]).status, 0);
-	await until(dir, () => engineViews(dir).length === 1);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")) && engineViews(dir).length === 1);
 	await release(dir);
 	assert.equal(waitJob(p, id), "done");
 	return dir;
