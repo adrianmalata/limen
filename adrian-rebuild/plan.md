@@ -10679,3 +10679,10 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   about 300,000 tokens; the scratch project's first owner change (5.24) adds `.agents/limen/limits.json` with
   `handoffPercent` 5 and a second "Real data" rule in `CLAUDE.md` (5.23 part 3's new text), and two more branches give
   5.24's refusals (a non-owner file beside an owner file; `AGENTS.md` over 1000 lines). The pack hook goes in first.
+- 5.15's pack hook set in the scratch checkout's `.git/config` (as the agents' account, read back). The scratch
+  coordinator at `Sesja: 2%` prepared three one-commit branches from `main` `31e49af` in temporary worktrees, removed
+  after, the checkout left on `main`: `limen/owner/seat-check` `a38a28284f51f0ff1077614e876f442d8b97062d` (the second
+  "Real data" rule and `limits.json` with `handoffPercent` 5), `limen/owner/seat-check-mixed`
+  `e00648f6d190deb44f8c621085b29c50aac6177c` (the same plus `notes/mixed.md`), `limen/owner/seat-check-large`
+  `146c1f22d7ff9060df8a8148beba099149b2fbbb` (`AGENTS.md` at 1203 lines). Next: `land-owner` of each from Adrian's
+  machine, the refused two first.
