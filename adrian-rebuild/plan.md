@@ -367,7 +367,9 @@ startuje Pi bez `--no-approve`, a Pi czyta wtedy magazyn zaufania z blokadą w f
 pracy wymienia timer dystrybucji, którego konto nie utworzyło. D-207: tickety naprawcze R-149 i R-150 oraz tag
 a0.5.3, bo bridge w trakcie zapytania przekazuje modelowi tylko wyniki narzędzi (steer nie dociera), a raport obcej
 pracy nie rozpoznaje `claude.exe`. D-208: R-151 wyłącza auto-pamięć Claude Code w każdej sesji Limena. D-209: ticket
-dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. -->
+dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. D-210: R-062 podzielony
+na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
+3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc. -->
 
 
 
@@ -2652,6 +2654,23 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   stage 2, while R-053 left the delivery to the seat. (2) Rejected: an inventory of what Claude Code reads and writes
   in the agents' home, since Claude Code changes daily and such an inventory chases it. Check: `## Agents` → protocol
   step 2.
+- 2026-12-03 D-210 (settled by the session under D-183 and D-186, `limen-rebuild-74`, while writing R-062's
+  `ticket.md` from `evidence/inventories/R-062.md`, open point 27; Adrian may overturn it): R-062 (L) is split in three,
+  as D-185 and D-198 split R-133 and R-061. The inventory found nine parts (limits, the cap, the notice of ignored
+  entries, the routes file, the route flags, `continue` and resume, the coordinator's route, `limen init`, the docs) and
+  28 open points, most of them on routes. (1) R-062 (M, `delegated`, `night`): `maxJobs` (required, enforced at every
+  start, A-014) and `testLineCap` (`{lines, path}`, T-11) in `limits.json`, the ignored entries named to the
+  coordinator, and `limen migrate`'s report of what the owner must set. (2) R-152 (L, `delegated`, `night`, after
+  R-062): routes per role from `routes.json` (A-030, A-059), route flags refused, `continue` and resume on the parent's
+  recorded route, the record's effective route, the coordinator's route from the file in place of
+  `/etc/limen/coordinator-route.json`, `LIMEN_WORKER_MODEL` removed; its `ticket.md` settles the inventory's open points
+  7–14 and 28. (3) R-153 (M, `pair`, `day-after`, after R-062 and R-152): `limen init` asks for the settings and writes
+  both files (with flags when no terminal answers), keeps the registry's ACL (D-107), the help header of D-122 (1) and
+  `templates/spec/vision.md` line 3 (R-114 OP 2); `pair`, since its substance is CLI UX (`## Agents` → mode
+  criterion). R-063 and R-068 keep their dependency on R-062. Why: the limits are settled by the sources and fit one
+  night; the routes need their own decisions; init's questions are taste. Cost: two more tickets in stage 6 (14: 4 S,
+  4 M, 6 L; 4 pair). Check: `## Tickets` rows R-062, R-152, R-153; `R-062-owner-limits-max-jobs-test-cap/ticket.md` →
+  `## Decisions`; `## Deployment` 6.1.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2896,7 +2915,7 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 10: 2 / 2 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 14: 4 / 4 / 6 | 4: R-065, R-066, R-068, R-153 (day-after) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); `limen init`'s questions (R-153); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
@@ -2986,7 +3005,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3149,9 +3168,9 @@ Columns:
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
-| R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
-| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
-| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
+| R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | ready |
+| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | ready |
+| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | ready |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
@@ -3161,7 +3180,9 @@ Columns:
 | R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | done |
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
-| R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
+| R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | ready |
+| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | planned |
+| R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
@@ -3889,6 +3910,19 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `main-published-by-owner-channel.md`, removed at a0.5.3 (D-208), had held that fact. The manual says that the owner
     channel publishes `main` and that no session pushes, and the coordinator reports publication from the channel's
     state, not from `origin/main`, with R-065's hook on `main`.
+- Notes of stage 6's start (settled by the session under D-183, `limen-rebuild-74`):
+  - R-152 (D-210): its `ticket.md` starts from `evidence/inventories/R-062.md` (§2, §4, §7 and open points 7–14, 25,
+    26 and 28: the coordinator's route file and `COORDINATOR_ROUTE`, the role keys against `JOB_ROLES`'s group
+    `coordinator`, required roles, the engine field, the flags of keeper, GitHub jobs and `group start --team`, a parent
+    route with null fields, the timeout in the record, the claim text of `src/integrations/github-claims.ts`).
+  - R-153 (D-210): from the same inventory, §3 and open points 1, 4–6 and 20–24; its variants sheet (D-054 (3)) goes to
+    Adrian once R-062 and R-152 are `done`.
+  - R-144: its contract test runs `core/auth-storage.js`, `core/trust-manager.js` and `core/models-store.js` of the
+    vendored Pi, which import `proper-lockfile` (4.1.2 in Pi's `package.json`) and, through `utils/child-process.js`,
+    `cross-spawn` (7.0.6), with their own dependencies; D-203 brings them by `npm pack` into
+    `adrian-rebuild/input/vendor/`, each checked by its integrity hash, which no stage-6 row of `## Commands` allows and
+    no night can do. By day the session lists the exact packages and their hashes, Adrian adds the command to the
+    allow-list, and only then is R-144 `ready`.
 
 ## Deployment
 
@@ -4468,9 +4502,11 @@ The window, in order; each block is one run as root and one output that Adrian p
 ### After stage 6 (a0.6.0)
 
 - **6.0** Deploy a0.6.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.6.
-- **6.1** `limen init` in each project: `maxJobs`, the round limit, the routes with reasoning levels, the project gate
-  command, the module switches (all off) and the test-line cap (item 9; D-004; R-062); then remove
-  `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` from the environment (item 5).
+- **6.1** `limen migrate --dry-run` in each project names a missing `maxJobs` and an old cap sentence of
+  `spec/vision.md` (R-062); then `limen init` in each project (R-153): `maxJobs`, the routes with reasoning levels
+  (R-152), the project gate command (R-063), the module switches (all off) and the test-line cap (item 9; D-004; R-062;
+  D-210), its two files reaching the copy through the owner channel's `land-owner`; the round limit comes with R-069
+  (stage 7). Then remove `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` from the environment (item 5).
 - **6.2** The front-matter migration of R-140 (a step of `limen migrate`) with `--dry-run`, then for real; open tickets get a typed
   `## Acceptance` at their next spawn (item 10; R-063).
 - **6.3** A review job's final message starts with `PASS <sha>` or `FAIL <sha>`, and its record holds the verdict and
@@ -11178,3 +11214,42 @@ ends its turn, since a stage starts in a new session (rebuild prompt, stage 5). 
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-75`.
+
+`limen-rebuild-74` (2026-12-03, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-73", "stopped claude 2058444 (claude
+--remote-control Limen rebuild 73 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `3cb3e0a`, the tree clean. Stage 6
+starts (rebuild stage 5 in plan stage 6).
+- R-062's read-only inventory at `3cb3e0a` (a `general-purpose` agent at effort `high`, D-177; `review-guard.mjs
+  compare` against a snapshot taken before it named only its file): `evidence/inventories/R-062.md`, 452 lines, 28
+  open points, none Adrian's by the agent; nine parts, most open points on routes.
+- D-210 (settled by the session under D-183): R-062 is split into R-062 (M: `maxJobs`, `testLineCap`, the ignored
+  entries named to the coordinator, `limen migrate`'s report), R-152 (L: routes from `routes.json`) and R-153 (M,
+  `pair`, `day-after`: `limen init` asks); rows, `## Stages` (stage 6: 14 tickets, 4 / 4 / 6, 4 pair), step 6.1 and
+  the notes of stage 6's start under `## Tickets`.
+- `ticket.md` of R-062 (from the inventory; Decisions 1–7), R-140 (Decision 1: all or nothing, `opened:` from git, the
+  step in `src/spec/ticket-migration.ts`), R-141 and R-142 (Decision 1: the test knob `LIMEN_NODE_TOP`), the facts of
+  the S and M tickets gathered with `git grep` and `sed -n` (D-161 (b)); all four `ready`, settled under D-183, each
+  Adrian's to overturn.
+- Not `ready` tonight: R-144 (Pi's npm dependencies by `npm pack` first, a stage-6 command that only Adrian adds; the
+  note under `## Tickets`), R-152 (its `ticket.md` by day), R-063 (after R-062, its own inventory first), R-064 (after
+  R-063); R-065, R-066, R-068 and R-153 are `pair`.
+- The night's queue in protocol order (`## Agents`, step 1): R-062, R-140, R-141, R-142; none depends on another, so a
+  stop of one leaves the others.
+
+Next (for the day of 2026-12-04):
+1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each
+   `ticket.md` → `## Decisions` (D-163's form); a blocked ticket goes on by day.
+2. R-152's `ticket.md` (L: from `evidence/inventories/R-062.md`, settling the open points its note names), then R-063's
+   inventory and `ticket.md`; R-144's list of packages with their integrity hashes for Adrian's allow-list.
+3. R-153's variants sheet (D-054 (3)) once R-062 and R-152 are `done`; the variants sheets of R-065, R-066, R-068 once
+   their dependencies are `done`.
+4. On the seat with Adrian (paste-ready, the project memory note on intervention info): after about 16:10 UTC the
+   scratch project's daily retire makes `.limen/archive` (F001's land), then the owner channel's install again (5.1's
+   ACL on it), block `publish` (the hold record and `limen/held/75d214eaf709`, the pack hook with a publication after
+   it), then the pack hook removed from the scratch checkout's `.git/config` and the held branch deleted by Adrian;
+   blocks `egress`, `github`, `reboot` by the window's order. A real `FAIL` is a fix ticket (D-186), a false one a
+   `Tools:` commit.
+5. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167). The
+   handover after this session is `limen-rebuild-75`.
