@@ -11077,3 +11077,8 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   file against `0bcc984`'s tool: 5 of 301 fail, the five new ones; AC-1 301/301; review `PASS` in round 1 with three
   notes, all to `outcome.md` → Open points 3–5 (D-092). Adrian's "no zgadzam się" (2026-12-03) to the tag `a0.5.3` on the
   PATCH close's commit, once its gate is green.
+- The PATCH close of a0.5.3 (as a0.5.2's): at `c6504cf` (the tree clean, `HEAD` pushed, no night running) the gate
+  exits 0 with 2589/2589 through the gate-time tool, M-10 557.9 s (`evidence/gate-time-a0.5.3.md`); M-01 at `c6504cf`
+  (`evidence/context-size-a0.5.3.md`) against a0.5.0's: each job role's context message 4 B ≈1 token longer (R-149's
+  register line), the coordinator's 37,988 B ≈9,497 → 38,006 B ≈9,502, the cues unchanged; `check.mjs` 0 errors. The tag
+  `a0.5.3` goes on this close's commit (Adrian's consent above).
