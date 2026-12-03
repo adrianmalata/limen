@@ -3,7 +3,8 @@ R-061 czyta rdzeniowy moduł `src/spec/`. Nowy krok `limen migrate` (z `--dry-ru
 dodaje front matter z `opened` w `planned`, usuwa BOM i CR, zdejmuje cudzysłowy i zamienia listy inline na blokowe;
 kształty, których nie umie bezpiecznie zamienić, wymienia i wtedy niczego nie pisze. Zmiany commituje z trailerem
 `Limen-Command: migrate tickets`, który reguła pokrycia przyjmuje. Kontrakt front matter przechodzi z Picture do
-tekstu rdzenia. Stan: napisany 3.12 przez `limen-rebuild-74`, gotowy na noc dla `rebuild-implementer`. -->
+tekstu rdzenia. Stan: napisany 3.12 przez `limen-rebuild-74`; w nocy 3–4.12 aktywny, miejsca faktów odświeżone
+przy `1137dc4` po R-062 (Decyzja 2), dla `rebuild-implementer`. -->
 
 # R-140 Existing tickets reach the narrow form: the front-matter migration and the core ticket contract
 
@@ -32,10 +33,11 @@ Facts at `3cb3e0a` (gathered by the main session, D-161 (b); the corpus from `ev
    `opened`, `landed`, `needs-adam`, `needs-adam-on`, `wrong`, `wrong-on` (R-061 Change 2); one writer renders a front
    matter from a record.
 2. `src/spec/tickets.ts:167-169`: only an `active` ticket without front matter is an error (`ticket.no-front-matter`).
-3. `limen migrate` (`src/job/migration.ts`, 858 lines; `migrateProjectAt`, `:180-184`; `migrateProject`, `:187-219`)
-   refuses while a job runs (`MIGRATE_JOBS_RUNNING`, `:167-171`), plans the same steps with `--dry-run` and writes
-   nothing then, and a second run has nothing to do; it writes only `.limen/` today; its report is text lines
-   (`reportLines`). Tests: `test/cli/migrate.test.ts`.
+3. `limen migrate` (`src/job/migration.ts`, 865 lines at `1137dc4`; `migrateProjectAt`, `:183-187`;
+   `migrateProject`, `:195-228`) refuses while a job runs (`MIGRATE_JOBS_RUNNING`, `jobsRunning`, `:169-176`), plans
+   the same steps with `--dry-run` and writes nothing then, and a second run has nothing to do; it writes only
+   `.limen/` today; its report is text lines (`reportLines`, `:778`), which since R-062 end with the owner settings the
+   copy lacks (`settingLines`, read before the first write beside `ownerDrift`). Tests: `test/cli/migrate.test.ts`.
 4. The coverage rule (`src/project/coverage-rule.ts`): rule (2) covers a commit with exactly one `Limen-Command:`
    trailer naming a command of `COMMANDS` (`:59-62`: `land` and `ticket done`, both `isClosePath`) when every path it
    changes is one that command may change (`coveredByTrailer`, `:381-390`); `commandTrailer` builds the trailer
@@ -146,3 +148,9 @@ the trailer `Limen-Command: migrate tickets`, which the owner channel then publi
   writes nothing, rather than migrating the rest and naming the leftovers, so a project is never half migrated and the
   dry run already shows what to fix; the dated `opened:` comes from git, not from today, so a migrated ticket keeps the
   age it has; the step lives in `src/spec/`, since `src/job/migration.ts` is the job folders' module (858 lines).
+- Decision 2 (2026-12-04, in the night, at `1137dc4`, protocol step 2, settled by the session under D-183 and D-186):
+  the facts are `1137dc4`'s. Of the files the ticket names, only `src/job/migration.ts`, `test/cli/migrate.test.ts`,
+  `docs/jobs.md` and `docs/commands.md` changed after `3cb3e0a`, all by R-062 (the migrate report's owner-setting
+  lines); fact 3's places are rewritten, the rest hold. AC-6's grep at `1137dc4` finds line 7 of the template and
+  AC-7's the three literal U+FEFF lines, each one the ticket changes. The tickets step's lines join the report after
+  R-062's setting lines, and its tests keep R-062's migrate tests green.
