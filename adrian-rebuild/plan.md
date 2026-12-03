@@ -4605,7 +4605,8 @@ Protocol per ticket (rebuild stage 5):
    as the reviewer; for S and M it gathers them itself with `git grep` and `sed -n` (D-161 (b)). A ticket whose API
    column is not `—` quotes the Pi or bridge code each engine behaviour it relies on comes from, from
    `adrian-rebuild/input/vendor/`, and leaves `unmeasured` only what no vendored source shows; the reviewer checks
-   the quote (D-209 (1)).
+   the quote, and `check.mjs` checks that a `ready` or `active` ticket whose API names `pi` or `bridge` names an
+   existing path there, alone in backticks (D-209 (1)).
 3. `delegated`: the main session runs `node adrian-rebuild/tools/review-guard.mjs snapshot --git --out
    node_modules/.rebuild-review/R-NNN.git`, starts
    `rebuild-implementer` by its name (not a fork) with the ticket folder's path and the sentence "D-161 (a): run the
@@ -11126,3 +11127,10 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   → 0). 5.3's user hook restored from `settings.json.before-5.3` (the diff only the test entry; `grep -c` → 0), 5.4's
   project hook file removed, 5.8's `.mcp.json` removed by F005, a landed job (review `PASS`, fast-forward), not by a
   hand commit. Two notes under `## Tickets` → "Notes seen on the seat at a0.5.3" (R-073, R-065).
+- The `Tools:` change `evidence/check-vendor-quote/` (D-209 (1), the handover's act 6): `check.mjs`, through
+  `ticket-rules.mjs`, refuses a `ready` or `active` ticket whose API names `pi` or `bridge` unless it names an existing
+  path under `adrian-rebuild/input/vendor/` alone in backticks; `## Agents` step 2 says so. One implementer run,
+  `compare --git` within its limits; the new test file against `HEAD`'s tool: 5 of 43 fail, the five new ones; AC-1
+  43/43; review `PASS` in round 1 with four notes (one fixed in `outcome.md`, two to its Open points 4–5, one
+  confirming). Adrian chose option 1 for the evening (2026-12-03): this change, then 5.15 on the seat with him; stage 6
+  starts in a new session.

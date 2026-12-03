@@ -5,8 +5,9 @@
    `$`, przekierowanie i reguła deny odrzucają; ścieżka w jednym spanie z `git rm` albo `git mv` w `## Change`
    ticketu `ready` lub `active` jest błędem (D-099), tak jak plik testu albo pathspec `git grep` z kryterium, który
    nie istnieje i nie stoi sam w spanie `## Change` (D-105); wzorzec grepa, magia pathspeca, opcje, plik po `--out`
-   (D-146 (7)) i globy nie są sprawdzane.
-   Stan: działa. */
+   (D-146 (7)) i globy nie są sprawdzane. Ticket `ready` albo `active` z `pi` albo `bridge` w kolumnie API bez
+   istniejącej ścieżki pod `adrian-rebuild/input/vendor/` w osobnym spanie jest błędem; ścieżka z numerem linii jest
+   sprawdzana bez niego, a sam katalog vendor ani polecenie z taką ścieżką się nie liczą (D-209 (1)). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-ticket-rules.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -32,6 +33,7 @@ const row = (fields) => ({
 	Depends: "—",
 	Mode: "delegated",
 	Run: "night",
+	API: "—",
 	Status: "planned",
 	...fields,
 });
@@ -326,4 +328,61 @@ test("D-146 (7): a criterion's fails-before run with --out names its tests, not 
 	};
 	assert.deepEqual(checkReady([row({ Status: "active" })], { files: file(text), decisions, exists }), []);
 	assert.deepEqual(asked, ["test/e.test.ts"]);
+});
+
+const BRIDGE_TARBALL = "adrian-rebuild/input/vendor/vanillagreen-pi-claude-bridge-5.0.3.tgz";
+const quoting = (problem) =>
+	file(ticketText("- AC-1: `ls` → exit 0").replace("## Problem\n", `## Problem\n${problem}\n`));
+
+test("D-209 (1): a ready ticket whose API names the bridge needs a path under adrian-rebuild/input/vendor/", () => {
+	const tickets = [row({ Status: "ready", API: "bridge" })];
+	const errors = checkReady(tickets, { files: quoting("The bridge defers a steer."), decisions });
+	assert.deepEqual(errors.length, 1);
+	assert.match(errors[0], /^adrian-rebuild\/R-017-x\/ticket\.md: API "bridge": .*no path under .*D-209 \(1\)/);
+	const named = quoting(`The bridge defers a steer (\`${BRIDGE_TARBALL}\`).`);
+	assert.deepEqual(checkReady(tickets, { files: named, decisions }), []);
+});
+
+test("D-209 (1): a vendored path counts only when it exists, once exists is given", () => {
+	const tickets = [row({ Status: "ready", API: "bridge" })];
+	const files = quoting("`adrian-rebuild/input/vendor/pi-claude-bridge/src/index.ts` defers a steer.");
+	const errors = checkReady(tickets, { files, decisions, exists: () => false });
+	assert.deepEqual(errors.length, 1);
+	assert.match(errors[0], /API "bridge": .*vendor\/pi-claude-bridge\/src\/index\.ts.*D-209 \(1\)/);
+	assert.deepEqual(checkReady(tickets, { files, decisions, exists: () => true }), []);
+});
+
+test("D-209 (1): a vendored path with a line reference is looked up without it", () => {
+	const source = "adrian-rebuild/input/vendor/pi-coding-agent/package/dist/core/agent-session.js";
+	const asked = [];
+	const exists = (path) => {
+		asked.push(path);
+		return path === source;
+	};
+	const files = quoting(`Pi queues a steer (\`${source}:120-134\`).`);
+	assert.deepEqual(checkReady([row({ Status: "ready", API: "pi" })], { files, decisions, exists }), []);
+	assert.deepEqual(asked, [source]);
+});
+
+test("D-209 (1): the vendor folder itself, or a command that holds a vendored path, names no vendored path", () => {
+	const files = quoting(`Quoted from \`adrian-rebuild/input/vendor/\` (\`tar -xzf ${BRIDGE_TARBALL}\`).`);
+	const errors = checkReady([row({ Status: "ready", API: "bridge" })], { files, decisions, exists: () => true });
+	assert.deepEqual(errors.length, 1);
+	assert.match(errors[0], /no path under/);
+});
+
+test("D-209 (1): an active ticket whose API names Pi with systemd is checked", () => {
+	const errors = checkReady([row({ Status: "active", API: "pi, systemd" })], { files: quoting(""), decisions });
+	assert.deepEqual(errors.length, 1);
+	assert.match(errors[0], /API "pi, systemd": .*D-209 \(1\)/);
+});
+
+test("D-209 (1): a ticket with no Pi or bridge in its API, or not ready or active, needs no vendored path", () => {
+	const context = { files: quoting(""), decisions, exists: () => false };
+	for (const API of ["—", "herdr", "herdr, systemd"]) {
+		assert.deepEqual(checkReady([row({ Status: "ready", API })], context), []);
+	}
+	for (const Status of ["done", "planned"]) {
+		assert.deepEqual(checkReady([row({ Status, API: "pi" })], context), []);
+	}
 });

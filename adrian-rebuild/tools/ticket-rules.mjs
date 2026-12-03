@@ -4,8 +4,9 @@
    `## Decisions`; polecenia kryteriów ticketów `ready` i `active` są dopasowywane do allow-listy Claude Code, a ich
    `## Change` nie może trzymać ścieżki w jednym spanie z `git rm` albo `git mv` (D-099); każdy plik, który uruchamia
    test ich kryterium albo nazywa pathspec `git grep`, istnieje albo stoi sam w spanie `## Change` (D-105); plik po
-   `--out` narzędzia jest zapisywany, nie czytany, więc nie musi istnieć (D-146 (7)).
-   Stan: działa; test w tools/test-ticket-rules.mjs. */
+   `--out` narzędzia jest zapisywany, nie czytany, więc nie musi istnieć (D-146 (7)). Ticket, którego kolumna API
+   wymienia `pi` albo `bridge`, nazywa sam w spanie istniejącą ścieżkę pod `adrian-rebuild/input/vendor/`, z której
+   cytuje kod silnika (D-209 (1)). Stan: działa; test w tools/test-ticket-rules.mjs. */
 
 import { changePaths, covered } from "./review-guard.mjs";
 
@@ -22,6 +23,9 @@ const EXPANSION = "holds a variable or command expansion ($ or `) outside single
 // pathspecs after a `git grep`'s `--`, since a pathspec that matches no file makes the grep exit 1 whatever the text,
 // so a criterion `→ exit 1` on a removed file would pass without checking anything. A grep's pattern is no file.
 const FILE_LISTS = [/^node --test\s+/, /^node \S*fails-before\.mjs\s+/, /^sh\s+/, /^git grep\s.*?\s--\s+/];
+// D-209 (1): the engines of the `API` column whose code is vendored; Herdr and systemd have no vendored source.
+const VENDORED = new Set(["pi", "bridge"]);
+const VENDOR = "adrian-rebuild/input/vendor/";
 
 /** The body of the level-2 section `## <name>`, up to the next level-2 heading. */
 export function section(text, name) {
@@ -334,10 +338,36 @@ function namedFileErrors({ path, text }, exists) {
 }
 
 /**
+ * D-209 (1): a ticket whose `API` names Pi or the bridge quotes the code it relies on from their vendored copy, so it
+ * names a path under VENDOR alone in backticks, one that exists when `exists` is given; a `path:line` is looked up as
+ * its path. Whether the quote is right is the reviewer's check.
+ */
+function vendorErrors({ path, text }, api, exists) {
+	if (!api.split(", ").some((name) => VENDORED.has(name))) {
+		return [];
+	}
+	// The reading of a backticked path that `changePaths` uses: a span without spaces.
+	const named = [...text.matchAll(/`([^`\s]+)`/g)]
+		.map(([, span]) => span.replace(/:\d+(-\d+)?$/, ""))
+		.filter((span) => span.startsWith(VENDOR) && span.length > VENDOR.length);
+	if (named.length === 0) {
+		return [
+			`${path}: API "${api}": names no path under ${VENDOR} alone in backticks; quote the Pi or bridge code the change relies on and name the vendored file it comes from (D-209 (1))`,
+		];
+	}
+	if (exists === undefined || named.some((vendored) => exists(vendored))) {
+		return [];
+	}
+	return [
+		`${path}: API "${api}": no path it names under ${VENDOR} exists (${[...new Set(named)].join(", ")}); name the vendored file the quote comes from, the bridge's tarball while its unpacked copy is missing (D-209 (1))`,
+	];
+}
+
+/**
  * D-054 (1): the record a ready ticket needs, and the criteria and the `## Change` form of every ready or active
- * ticket. Other statuses are not checked, so a blocked ticket keeps the criterion that blocked it, and a done one its
- * history. `permissions` is absent without a settings file; `exists` (whether a path of the checkout exists) is absent
- * in the string tests of the other rules.
+ * ticket, and the vendored source of one that relies on Pi or the bridge (D-209 (1)). Other statuses are not checked,
+ * so a blocked ticket keeps the criterion that blocked it, and a done one its history. `permissions` is absent without
+ * a settings file; `exists` (whether a path of the checkout exists) is absent in the string tests of the other rules.
  */
 export function checkReady(tickets, { files, decisions, permissions, exists }) {
 	const done = new Set(tickets.filter(({ Status }) => Status === "done").map(({ ID }) => ID));
@@ -350,6 +380,7 @@ export function checkReady(tickets, { files, decisions, permissions, exists }) {
 		if (file !== undefined && /^(ready|active)\b/.test(ticket.Status)) {
 			errors.push(...criterionErrors(file, permissions), ...changeFormErrors(file));
 			errors.push(...(exists === undefined ? [] : namedFileErrors(file, exists)));
+			errors.push(...vendorErrors(file, ticket.API, exists));
 		}
 	}
 	return errors;
