@@ -10666,3 +10666,16 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   Herdr tab; 5.4's project test hook in its checkout's `.claude/settings.json`, uncommitted. Jobs run only in the
   scratch project, so synchronizer and ledger stay paused (D-113). The seed folder in root's home and the repository
   go after blocks `github` and `publish` (D-109).
+- 5.15, done: root's seed commit `31e49af` (14 files) pushed to `limen-scratch`, `seed exit 0`; the agents' `gh repo
+  clone` and `limen init` kept all nine files and `ready .limen/jobs`; `git status` shows only `?? .claude/` (5.4's
+  project test hook) and the ignored `.limen/`. Root's entry (two files, mode 0600) and `owner-channel.ts install
+  --account limen-owner` exit 0, with "…/limen-scratch/.limen/archive does not exist yet: run the install again once it
+  does" (owed: the install again after the scratch project's first retire, before block `publish`); the journal: the
+  run before the entry named the scratch project "registered, but no entry", the next wrote its repository file and
+  "main stays at 31e49af96045", no `EACCES`. The scratch coordinator started in its Herdr tab (named `limen-scratch`),
+  Pi's `[Context]` showing `AGENTS.md` (Pi's own pick when both files exist; Limen's context message carries both,
+  `src/runtime/coordinator-session.ts`), the same two warnings, and answered in Polish (one seed commit, no ticket).
+- Settled under D-183: Pi's catalog gives Opus 5.5 a window of 1,000,000 tokens, so 5.13's default threshold (30 %) is
+  about 300,000 tokens; the scratch project's first owner change (5.24) adds `.agents/limen/limits.json` with
+  `handoffPercent` 5 and a second "Real data" rule in `CLAUDE.md` (5.23 part 3's new text), and two more branches give
+  5.24's refusals (a non-owner file beside an owner file; `AGENTS.md` over 1000 lines). The pack hook goes in first.
