@@ -10873,3 +10873,13 @@ tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his out
   appends a line to `AGENTS.md`; its land without review refused `OWNER_FILES`, 5.23 part 2, then `abandon`), and F003
   (15 steps of `sleep 55`, about 15 min, steered once it runs: 5.14's worker half), during which block `coordinator`
   runs (5.9, 5.20's scope check).
+- 5.20's removal (as the agents' account): no process used the old engine; removed `~/.pi/agent/bin/pi`,
+  `~/.local/bin/claude`, `~/.local/bin/pi-limen-koordynator`, `~/.pi/agent/npm` and `~/.local/share/claude`; `type -a
+  pi claude` finds neither; `~/.pi/agent/bin` holds `fd` and `rg`, `~/.local/bin` `limen` and `__pycache__`;
+  `~/.claude/` untouched.
+- The owner channel's install again did not run: the scratch project has no `.limen/archive` yet. The session's
+  expectation was wrong, not the seat: only the sweep's daily retire makes the archive, for a job marked `landed` at
+  least 24 h before (`docs/jobs.md` → The job archive), so it comes after 2026-12-04 ~16:10 UTC (F001's land), before
+  block `publish`, as recorded at a0.5.1. The owner channel's journal: "main of limen-scratch: main stays at
+  9131e22e90be" from 16:08 on (F001's land and `outcome.md` published; the publication lines are before the tail,
+  block `publish` reads them); no pack-hook marker file.
