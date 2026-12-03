@@ -60,17 +60,26 @@ export function sleepRefusal(command: string): string | undefined {
 	return undefined;
 }
 
-/** The programs that put work into cron's table and into at's queue (T-42), each refused whatever its arguments. */
-const SCHEDULERS: ReadonlySet<string> = new Set(["crontab", "at"]);
 /**
- * systemd's runner of transient units, refused only with `ON_CALENDAR`, the timer option T-42 names; a timer its other
- * `--on-*` options make passes here, and the seat sweep reports it as it reports every user timer but Limen's. The one
- * place of its name in src/ and hook/ outside the platform adapter, which the A-083 scan exempts
+ * The programs that put work into cron's table and into at's queue (T-42), each refused whatever its arguments: crontab,
+ * at, and batch, which queues an at job that runs when the load allows (R-139). atq and atrm list and remove at's jobs
+ * and schedule nothing, so they pass.
+ */
+const SCHEDULERS: ReadonlySet<string> = new Set(["crontab", "at", "batch"]);
+/**
+ * systemd's runner of transient units, refused with any of its timer options (`TIMER_OPTION`): T-42 names
+ * `--on-calendar`, and every other one is about the same lasting timer (R-139); with none it runs its unit now and
+ * passes. The one place of its name in src/ and hook/ outside the platform adapter, which the A-083 scan exempts
  * (test/structure.test.ts).
  */
 const TIMER_RUNNER = "systemd-run";
-/** The runner's option that gives its unit a calendar timer, alone or with its value after `=`. */
-const ON_CALENDAR = /^--on-calendar(?:=|$)/;
+/**
+ * A timer option of the runner, alone or with its value after `=` or as the next word, tested on a word without its
+ * quotes: any option that starts `--on-`, since each gives its unit a timer, those a newer systemd adds included, and
+ * `--timer-property`, which sets a property of that timer. A prefix rather than a list of names, since a guard fails
+ * closed (R-139 Decisions 1 and 2).
+ */
+const TIMER_OPTION = /^--(?:on-|timer-property(?:=|$))/;
 /**
  * The words before a call's program that open a body, a group or a test, or that run the rest, in any order:
  * `simpleCommands` takes the assignments and wrappers off a call's start, and a reserved word such as `do` or `then`
@@ -81,9 +90,9 @@ const OPENERS =
 
 /**
  * The reason every session refuses the Bash command `command` (T-42): its first simple command whose program is
- * crontab or at, or systemd's runner with a calendar timer, by the command word at the call's start only, so `echo at
- * noon` and `git log --at` pass; undefined when it holds none. The reason names the call as the reader gives it and why
- * no session schedules work, then what to do instead (z. 12).
+ * crontab, at or batch, or systemd's runner with a timer option, by the command word at the call's start only, so
+ * `echo at noon`, `git log --at` and `mvn --batch-mode` pass; undefined when it holds none. The reason names the call as
+ * the reader gives it and why no session schedules work, then what to do instead (z. 12).
  */
 export function timerRefusal(command: string): string | undefined {
 	const call = simpleCommands(command)
@@ -94,16 +103,19 @@ export function timerRefusal(command: string): string | undefined {
 		: `Refused \`${call}\`: a session of Limen makes no timer, crontab entry or at job, since the work it schedules would run later, outside every check of Limen. Do the work now, or name what should run later in your reply.`;
 }
 
-/** Whether the simple command `call` runs crontab or at, or the runner with a calendar timer, by any path or quote. */
+/**
+ * Whether the simple command `call` runs crontab, at or batch, or the runner with a timer option among its words, the
+ * program by any path and each word in quotes or not: bash takes the quotes off a word before the program reads it, so
+ * `"--on-active=30"` is the same option (R-139 Decision 6).
+ */
 function makesTimer(call: string): boolean {
-	const [program = "", ...words] = call.split(" ");
-	const name =
-		program
-			.replace(/^["']|["']$/g, "")
-			.split("/")
-			.at(-1) ?? "";
-	return SCHEDULERS.has(name) || (name === TIMER_RUNNER && words.some((word) => ON_CALENDAR.test(word)));
+	const [program = "", ...words] = call.split(" ").map(unquoted);
+	const name = program.split("/").at(-1) ?? "";
+	return SCHEDULERS.has(name) || (name === TIMER_RUNNER && words.some((word) => TIMER_OPTION.test(word)));
 }
+
+/** The word `word` without a quote at its start or its end. */
+const unquoted = (word: string): string => word.replace(/^["']|["']$/g, "");
 
 /**
  * The timeout, in seconds, that the coordinator's Bash call `command` runs with, given its own `timeout` (D-153). A call

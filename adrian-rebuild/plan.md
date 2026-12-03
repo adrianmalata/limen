@@ -2974,7 +2974,7 @@ Columns:
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | done |
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | done |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
-| R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | planned |
+| R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -10300,3 +10300,26 @@ commit, no subagent and no night running; five-hour window 60 %, weekly 37 %): `
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-70`.
+
+`limen-rebuild-69` (2026-12-03, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-68", "stopped claude 891351 (claude
+--remote-control Limen rebuild 68 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `39c4877`, the tree clean.
+- R-139 `done` (delegated, by day): its `ticket.md` (Decisions 1–5 settled by the session under D-183; 6 after the
+  implementer's first hand-back, a quoted timer option refused too; 7 Adrian's "uznaję": the second run stands though
+  `compare --git` exited 1, only for the main session's own Decision 6 in `ticket.md` without a new `snapshot --git`
+  (D-035), proven by the file's hash without those lines); `fails-before.mjs` exit 0 (7 of 29 at `HEAD`); the gate
+  2495/2495 (565.7 s); review `PASS` in round 1 (three notes; the outdated `## Fails before` fixed by the session).
+- The deployment of a0.5.0 on the seat started (Adrian: "wdrażamy teraz"), with this session reading each output.
+  Step 1 (as the agents' account): synchronizer's `main` (`8907ba7`) holds no `.github/workflows/`, and `gh run list
+  --branch main` finds no run, so 5.22's first half was not met; both projects `Running (0)`, no coordinator tab, both
+  checkouts clean. By 5.22 ("a project ticket where it does not yet") the session had Adrian start synchronizer's
+  coordinator on a0.4.1 before 0.2: its ticket F024 (`6c9ae4a`, `.github/workflows/windows-gate.yml` on every push to
+  `main` and `workflow_dispatch`, `contents: read`, no secrets; LF for `.github/` in `.gitattributes`; the run does not
+  judge the gate's time limit) runs as a worker; then review, land on Adrian's word, his hand push of `main`, a run
+  listed for the new `main`. Next: step 2, `/quit` of the coordinators, 0.1's snapshot to `/root/limen-snapshots/`, 0.2
+  with `841ffb40eb50c2214574ed597ccfb1d03b27f900`, blocks `deploy` and `before`.
+- Observed on the seat (a0.4.1): once synchronizer's new coordinator session spawned F024's worker, it got the
+  fallback wake of the trial job `2026-11-30-trial-contract-seat-4-1-37f002fb` (owed since 2026-11-30) with "Do not …
+  on behalf of another coordinator", and took no action: a0.4.1 sends a finished job's fallback wake only to a session
+  that owns a job (`hook/wake.ts:318`, `:496`, `:523` at a0.4.1), which R-132 replaces at a0.5.0 (step 5.11 checks the
+  order of context message and owed wakes).

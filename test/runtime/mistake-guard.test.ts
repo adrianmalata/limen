@@ -140,6 +140,16 @@ test("D-153: a limen call whose text holds a command or process substitution run
 	);
 });
 
+// R-139 (R-121 Open point 3): a here-string ends on its line, so the loop on the next line is a command of its own and
+// the call is no longer one limen command.
+test("D-153: a limen call with a here-string and a loop on its next line runs at most 120 s", () => {
+	assert.equal(callTimeout("limen status <<<EOF\nwhile true; do sleep 20; done", undefined), 120);
+});
+
+test("D-153: a limen call with a here-string on its one line keeps its own timeout, none included", () => {
+	assert.equal(callTimeout("limen status <<<word", undefined), undefined);
+});
+
 // T-42, z. 12: the reason is what the model reads in the call's error result, so it names the call and why it is
 // refused.
 test("T-42: crontab -e is refused with a reason that names the call and why no session makes a timer", () => {
@@ -168,13 +178,53 @@ test("T-42: crontab, at, and systemd-run with --on-calendar are refused in the f
 	assert.deepEqual(timersRefused(commands), commands);
 });
 
-// The ticket's Risk: the guard reads the command word at a call's start only, so `at` as a plain word is no call of at.
-test("T-42: a command that names crontab, at or --on-calendar only as an argument, in quotes or in a longer word passes", () => {
+// R-139 (R-060 Open point 2): batch queues an at job, which runs when the load allows.
+test("T-42: batch is refused as at is, alone and at the end of a pipe", () => {
+	const commands = ["batch", "echo make | batch"];
+	assert.deepEqual(timersRefused(commands), commands);
+});
+
+// R-139 Decisions 1 and 2: every option of the runner that starts --on- makes its unit a timer's, and --timer-property
+// sets a property of that timer, so each is refused, alone or with its value after = or as the next word.
+test("T-42: systemd-run is refused with each of its timer options, any that starts --on- and --timer-property", () => {
+	const options = [
+		"--on-active=30",
+		"--on-active 30",
+		"--on-boot=5m",
+		"--on-startup=5m",
+		"--on-unit-active=1h",
+		"--on-unit-inactive=1h",
+		"--on-clock-change",
+		"--on-timezone-change",
+		"--timer-property=AccuracySec=1s",
+	];
+	const commands = options.map((option) => `systemd-run --user ${option} make`);
+	assert.deepEqual(timersRefused(commands), commands);
+});
+
+// R-139 Decision 6: bash takes the quotes off a word before the runner reads it, so a quoted timer option is the same
+// option.
+test("T-42: systemd-run is refused with a timer option in double or single quotes", () => {
+	const commands = ['systemd-run --user "--on-active=30" make', "systemd-run --user '--on-calendar=daily' make"];
+	assert.deepEqual(timersRefused(commands), commands);
+});
+
+// R-139 (R-121 Open point 3): the guard reads a call through the one reader, which ends a here-string on its line.
+test("T-42: crontab on the line after a here-string is refused", () => {
+	assert.deepEqual(timersRefused(["cat <<<x\ncrontab -l"]), ["cat <<<x\ncrontab -l"]);
+});
+
+// The ticket's Risk: the guard reads the command word at a call's start only, so `at` as a plain word is no call of at;
+// atq and atrm list and remove at's jobs and schedule nothing (R-139 Decision 4).
+test("T-42: a command that names crontab, at, batch or a timer option only as an argument, in quotes or in a longer word passes", () => {
 	const commands = [
 		"git log --at",
 		"echo at noon",
 		"grep -r crontab docs",
 		"atq",
+		"atrm 3",
+		"echo batch",
+		"mvn -B --batch-mode verify",
 		"cat at.txt crontab.txt",
 		'git commit -m "run at 5; crontab later"',
 		"systemd-run --user --scope true",

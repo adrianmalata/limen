@@ -915,3 +915,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-02, one raw request per role shows the module parts from the copy; `## Deployment` 5.1 runs the report on the real projects, 5.17 the poller without its old rights, 5.23 a published change reaching the next reads)
 - Commit: R-137
 - Rollback: git revert $(git log --format=%H --grep='^R-137:' adrian-rebuild --) (nothing on disk changes; the reverted readers take the checkout again, and the poller then needs its right on the limits file back from `seat/github-setup.ts`)
+
+## 2026-12-03 R-139 The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes
+- What: `src/job/session-commands.ts` (`HEREDOC` matches no `<<` right after a `<`, so a here-string ends on its line), `src/runtime/mistake-guard.ts` (`batch` beside `crontab` and `at`; `systemd-run` refused with any `--on-` option or `--timer-property`, quoted or not); `docs/setup.md` (Hooks), `docs/seat/README.md`; `test/job/session-commands.test.ts`, `test/runtime/mistake-guard.test.ts`
+- Why: T-42, T-34, D-153, D-092, D-196 (R-121 Open point 3, R-060 Open point 2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-139.gate` → exit 0 (2495/2495); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-139.fails` → exit 0; `node --test test/job/session-commands.test.ts test/runtime/mistake-guard.test.ts` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's `sleep` calls, which a loop after a here-string no longer hides from the 120 s bound; no metric covers the timer guard itself: `## Deployment` 5.19 and 5.21 run the same two hook paths with `crontab -e` and a `sleep 20` loop)
+- Commit: R-139
+- Rollback: git revert $(git log --format=%H --grep='^R-139:' adrian-rebuild --) (nothing on disk changes)

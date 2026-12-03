@@ -4,8 +4,9 @@
 // timeout (src/runtime/mistake-guard.ts). Limen reads the call's text; it never runs or replays it.
 
 // A heredoc body is data, not commands: `<<'EOF'` up to the line that ends it, or to the end of an unfinished one.
-// The rest of the opening line stays.
-const HEREDOC = /<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g;
+// The rest of the opening line stays. A here-string (`<<<word`) is no heredoc: the pattern takes no `<<` that a `<`
+// stands right before, so its word ends on its line and the next line holds commands, as bash runs them (R-139).
+const HEREDOC = /(?<!<)<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1([^\n]*)\n[\s\S]*?(?:\n[ \t]*\2[ \t]*(?=\n|$)|$)/g;
 // Leading assignments, `!` and wrappers that run the rest: `CI=1 timeout 60 npm test` runs `npm test`.
 const PREFIX = /^(?:[A-Za-z_]\w*=(?:'[^']*'|"[^"]*"|[^\s'"])*\s+|!\s+|(?:time|nohup|env|command)\s+|timeout\s+\S+\s+)+/;
 // A simple command that runs Limen: its first word is `limen` or a path ending in `/limen`.
