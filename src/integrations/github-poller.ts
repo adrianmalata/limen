@@ -982,8 +982,10 @@ async function planned(root: string, stateRoot: string): Promise<Planned> {
 		return { root };
 	}
 	try {
-		// One project's switch does not stop the others (R-044 Decision 5). A limits file it cannot read throws
-		// LIMITS_UNREADABLE (src/project/limits.ts), the project's failure, never a project switched off.
+		// One project's switch does not stop the others (R-044 Decision 5). The switch is the published copy's, which the
+		// poller's account reads as every account does (R-137). A limits file it cannot read throws LIMITS_UNREADABLE
+		// (src/project/limits.ts), and a project with no copy NO_PUBLISHED_COPY: the project's failure, never a project
+		// switched off.
 		if (!moduleOn(root, "github")) {
 			return { root, skip: "skipped: the github module is off in this project" };
 		}

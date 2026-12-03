@@ -161,7 +161,7 @@ async function installed(t: TestContext) {
 const PROBES = ["setfacl --version []", "visudo -V []", "systemd-analyze --version []", "systemctl --version []"];
 
 // The order of the shell script the setup replaces (A-047, D-010): the account, the folders and the key,
-// the read rights, root's pins, the settings, the sudo policy, the units; R-044 OP 9 adds the limits file's rights.
+// the read rights, root's pins, the settings, the sudo policy, the units.
 test("an install makes the account, the folders and the key, the grants, the pins, the settings, the sudo policy and the units, in that order", async (t) => {
 	const { calls } = await installed(t);
 	const traverse = [
@@ -170,10 +170,8 @@ test("an install makes the account, the folders and the key, the grants, the pin
 		"<root>/srv",
 		"<root>/srv/other",
 		"<root>/srv/project",
-		"<root>/srv/project/.agents",
-		"<root>/srv/project/.agents/limen",
 	];
-	const read = ["<root>/home/worker/.limen/projects", "<root>/srv/project/.agents/limen/limits.json"];
+	const read = ["<root>/home/worker/.limen/projects"];
 	const units = "<root>/etc/systemd/system/limen-github.service <root>/etc/systemd/system/limen-github.timer";
 	assert.deepEqual(calls, [
 		"id -nG worker []",
@@ -263,13 +261,20 @@ test("the install writes both units of seat/units.ts and ends with the next step
 	assert.match(last, /systemctl enable --now limen-github\.timer/);
 });
 
-// R-044 OP 9: the script granted no traverse on .agents/ and .agents/limen/ and no read on limits.json; a project
-// without those files gets no right on them, and the output names it.
-test("R-044: a registered project without its limits file gets no right on it, and the install names it", async (t) => {
-	const { outcome } = await installed(t);
-	const other = outcome.stdout.split("\n").filter((line) => line.includes("/srv/other"));
-	assert.deepEqual(other.length, 1, outcome.stdout);
-	assert.match(other[0] ?? "", /has no \.agents\/limen\/limits\.json/);
+// A-011 (a), R-137 Change 6: the poller reads the github switch from the project's published copy, which every account
+// reads, so the rights R-044 OP 9 gave it on the checkout's .agents/, .agents/limen/ and limits file go, and no project
+// is named for lacking that file.
+test("R-137: the install grants the poller no right on a project's .agents/, .agents/limen/ or limits file and names no project for lacking one", async (t) => {
+	const { seat, outcome, calls } = await installed(t);
+	const agents = join(seat.project, ".agents").replaceAll(seat.root, "<root>");
+	assert.deepEqual(
+		[
+			calls.filter((call) => call.startsWith("setfacl") && call.includes(agents)),
+			outcome.stdout.includes("has no .agents/limen/limits.json"),
+		],
+		[[], false],
+		outcome.stdout,
+	);
 });
 
 /** Each path below the seat's root with its mode, and a file's text: what a refusal must leave as it was. */

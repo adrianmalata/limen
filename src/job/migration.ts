@@ -7,7 +7,8 @@
 // commit and an abandon only from a branch that holds the job's work, never from the git graph, so that retire moves
 // no job on a guess; a job it cannot establish keeps no marker and is named (R-031, Decision 10; D-057 (4), A-002,
 // `## Deployment` 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do.
-// `--dry-run` plans the same steps and writes nothing.
+// `--dry-run` plans the same steps and writes nothing. Its report also names each owner file and module switch in which
+// the checkout differs from what the readers take, for step 5.1 (src/project/owner-drift.ts, R-137).
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -19,6 +20,7 @@ import { branchTip, committerTime, isGitRepository, limenRoot } from "../project
 import { landClosingCommits } from "../project/lanes.ts";
 import { PLANT_LIMITS } from "../project/limits.ts";
 import { MODULES, type Module } from "../project/modules.ts";
+import { driftLines, type OwnerDrift, ownerDrift } from "../project/owner-drift.ts";
 import { startingJob } from "../runtime/liveness.ts";
 import { holdsProcesses, STARTUP_GRACE_MS } from "../runtime/reap.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
@@ -149,6 +151,8 @@ export type MigrationReport = {
 	readonly modules: readonly ModuleUse[];
 	/** The records of the job archive the module report could not read (R-044 Decision 20 G5). */
 	readonly damagedRecords: number;
+	/** The owner files and module switches in which the checkout differs from what the readers take (R-137). */
+	readonly drift: OwnerDrift;
 	readonly olderIds: readonly string[];
 	readonly collisions: ReadonlyArray<{ readonly token: string; readonly ids: readonly string[] }>;
 	readonly unmigratedShares: ReadonlyArray<{
@@ -197,6 +201,8 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	if (running.length) {
 		throw jobsRunning(running);
 	}
+	// Read before the first write, so a failure of it leaves no folder half migrated.
+	const drift = ownerDrift(root);
 	const steps: FolderStep[] = [];
 	const records: JobRecord[] = [];
 	for (const id of ids) {
@@ -211,7 +217,7 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	const unmigrated = [...new Set([...(await jobFolderNames(join(root, ".limen", "unmigrated"))), ...moved])];
 	const markers = await markerSteps(root, records, dryRun);
 	const { modules, damagedRecords } = await moduleUses(root, records);
-	return { jobsRoot, dryRun, steps, markers, modules, damagedRecords, ...tokenReport(jobs, unmigrated) };
+	return { jobsRoot, dryRun, steps, markers, modules, damagedRecords, drift, ...tokenReport(jobs, unmigrated) };
 }
 
 /**
@@ -305,13 +311,14 @@ async function archivedRecords(root: string): Promise<{ readonly records: JobRec
 }
 /**
  * The report's line of each module, the line of the archived records it could not read when there are any, then where
- * the owner switches a module on.
+ * the owner switches a module on: the limits file, which changes only through the owner channel's land-owner (R-135,
+ * R-137).
  */
 function moduleLines(modules: readonly ModuleUse[], damaged: number): string[] {
 	return [
 		...modules.map(({ module, use }) => `module ${module}: ${use}`),
 		...(damaged > 0 ? [`job archive: ${damaged} damaged record${damaged === 1 ? "" : "s"} not read`] : []),
-		`modules: the owner switches each on in ${PLANT_LIMITS} ("modules": {"<name>": true})`,
+		`modules: the owner switches each on in ${PLANT_LIMITS} ("modules": {"<name>": true}) through the owner channel's land-owner`,
 	];
 }
 /**
@@ -758,11 +765,15 @@ function tokenReport(
 	return { olderIds, collisions, unmigratedShares };
 }
 
-/** The report as lines for the owner: each folder, each removed file, each older id and each shared token. */
+/**
+ * The report as lines for the owner: the modules, each owner file and switch in which the checkout differs from what
+ * the readers take, each folder, each removed file, each older id and each shared token.
+ */
 export function reportLines(report: MigrationReport): string[] {
 	const lines = [
 		`limen migrate${report.dryRun ? " --dry-run (nothing written)" : ""}: ${report.jobsRoot}`,
 		...moduleLines(report.modules, report.damagedRecords),
+		...driftLines(report.drift),
 	];
 	const would = report.dryRun ? "would " : "";
 	for (const step of report.steps) {

@@ -793,7 +793,8 @@ function checkAlerts(root: string, scan: Scan): void {
  * the oldest finished job whose wake is owed (`completionOwed`), by its end, once that end is older than the project's
  * grace (`wakeGraceMs`) and while the project's registration is gone or absent. It is keyed by the start of the last
  * registration, so it rings once until a coordinator starts; the wakes themselves wait in their records for that
- * coordinator's start. A limits file or a registration that does not read throws, which the run names.
+ * coordinator's start. The grace is read from the project's published copy (R-137), which every account reads; a
+ * limits file or a registration that does not read, and a project with no copy, throw, which the run names.
  */
 async function noCoordinatorAlert(
 	root: string,

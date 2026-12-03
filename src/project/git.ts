@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { transport } from "../config.ts";
 import { environmentError, refused, usageError } from "../outcome.ts";
@@ -34,10 +34,11 @@ function gitToplevel(cwd: string): string | undefined {
 	throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git rev-parse failed");
 }
 /**
- * The root whose `.agents/limen/limits.json` a command or a hook at `cwd` reads for its module switches (R-044): a
- * group member's project as `limenRoot` finds it; a job's project (`LIMEN_CONTEXT_ROOT`), whose file its limits come
- * from too (src/project/limits.ts), not its worktree's copy; the workspace at `cwd`; the Git checkout around it; or else
- * `cwd` itself, where no project is yet, so its file does not exist and every module is off there, as in a folder
+ * The project root whose published copy's `.agents/limen/limits.json` a command or a hook at `cwd` reads for its module
+ * switches (R-044, R-137), never the checkout's: a group member's project as `limenRoot` finds it; a job's project
+ * (`LIMEN_CONTEXT_ROOT`), whose copy its limits come from too (src/project/limits.ts), not its worktree's; the
+ * workspace at `cwd`; the Git checkout around it; or else `cwd` itself, where no project is yet, which has no published
+ * copy, so a module's command ends with NO_PUBLISHED_COPY there and the help marks every module off, as in a folder
  * before `limen workspace init` (R-044 Decision 18 (1)).
  */
 export function projectRootAt(cwd: string): string {
@@ -57,6 +58,15 @@ export function checkoutRoot(cwd: string): string | undefined {
 export function workspaceRoot(cwd: string): string | undefined {
 	const root = resolve(cwd);
 	return existsSync(`${root}/.agents/limen`) && !isGitRepository(root) ? root : undefined;
+}
+/**
+ * Whether the project root `root` is a workspace without Git by its entries alone, running no git: it has no entry
+ * `.git`, taken with `lstat`, so a worktree's file `.git` counts as Git too, and it holds `.agents/limen`. Another
+ * account than the worker's (the poller, the alerts) takes it in the worker's checkout, where git's ownership check
+ * would fail and `workspaceRoot` would call a Git project a workspace (R-137 Decision 10 F1).
+ */
+export function workspaceByEntries(root: string): boolean {
+	return lstatSync(`${root}/.git`, { throwIfNoEntry: false }) === undefined && existsSync(`${root}/.agents/limen`);
 }
 export function limenRoot(cwd: string): string {
 	const id = transport("LIMEN_GROUP_ID");
@@ -814,6 +824,37 @@ export function changedInCheckout(cwd: string, paths: readonly string[]): readon
 /** The paths whose content differs between the commits `from` and `to`, a rename as its two paths. */
 export function changedPaths(cwd: string, from: string, to: string): readonly string[] {
 	return requireGit(cwd, ["diff", "--name-only", "-z", "--no-renames", from, to]).stdout.split("\0").filter(Boolean);
+}
+/**
+ * Each path in which the worktree of the checkout at `cwd` differs from its HEAD, a staged change included, with git's
+ * letter of the change (`diff --name-status`): `A` a path HEAD lacks, `D` a path the worktree lacks, `M` or `T` other
+ * content or another kind of file; a rename is a deletion and an addition. A file git does not track is no change
+ * here (`untrackedFiles`).
+ */
+export function headChanges(cwd: string): ReadonlyArray<{ readonly change: string; readonly path: string }> {
+	const fields = requireGit(cwd, ["diff", "--name-status", "-z", "--no-renames", "HEAD", "--"]).stdout.split("\0");
+	const changes: Array<{ readonly change: string; readonly path: string }> = [];
+	for (let at = 0; at + 1 < fields.length; at += 2) {
+		changes.push({ change: fields[at] ?? "", path: fields[at + 1] ?? "" });
+	}
+	return changes;
+}
+/** The files of the checkout at `cwd` that git neither tracks nor ignores (`ls-files --others --exclude-standard`). */
+export function untrackedFiles(cwd: string): readonly string[] {
+	return requireGit(cwd, ["ls-files", "-z", "--others", "--exclude-standard"]).stdout.split("\0").filter(Boolean);
+}
+/**
+ * The files of the checkout at `cwd` that git does not ignore, each once: those it tracks, one the worktree lost
+ * included, and the untracked ones (`ls-files --cached --others --exclude-standard`).
+ */
+export function checkoutFiles(cwd: string): readonly string[] {
+	const listed = requireGit(cwd, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stdout;
+	return [...new Set(listed.split("\0").filter(Boolean))];
+}
+/** The text of the file `path` in HEAD of the checkout at `cwd`; undefined when HEAD holds no file at `path`. */
+export function fileAtHead(cwd: string, path: string): string | undefined {
+	const result = git(cwd, ["cat-file", "blob", `HEAD:${path}`]);
+	return result.status === 0 ? result.stdout : undefined;
 }
 /**
  * `message` with `trailer` added after its last trailer, as `git interpret-trailers` adds one, its place and its

@@ -209,6 +209,27 @@ test("NO_PUBLISHED_COPY: a workspace without Git is refused with the same code a
 	assert.match(error.message, /is a workspace without Git, which has no published main, so it has no copy\.$/);
 });
 
+// R-137 Decision 10 F1: another account (the poller, the alerts) meets a missing copy in the worker's checkout, where
+// git's ownership check makes its git fail, so the refusal tells a workspace by an entry `.git` at the root, running no
+// git there, and never calls a Git project a workspace.
+test("NO_PUBLISHED_COPY: a root with an entry .git, a folder or a worktree's file, is no workspace even where git fails", async (t) => {
+	const dir = await folder(t);
+	const [project, worktree, copies] = [join(dir, "project"), join(dir, "worktree"), join(dir, "copies")];
+	await repository(project);
+	for (const root of [project, worktree]) {
+		await mkdir(join(root, ".agents", "limen"), { recursive: true });
+	}
+	await writeFile(join(worktree, ".git"), `gitdir: ${join(dir, "gone", "worktrees", "worktree")}\n`);
+	await mkdir(copies);
+	// GIT_DIR names no repository, so every git call fails here, as it fails for another account in the checkout.
+	withEnvironment(t, { LIMEN_COPY_ROOT: copies, GIT_DIR: join(dir, "gone") });
+	const found = [project, worktree].map((root) => {
+		const error = thrown(() => promptRoot(root));
+		return `${error.code} ${error.message.includes("workspace")}`;
+	});
+	assert.deepEqual(found, ["NO_PUBLISHED_COPY false", "NO_PUBLISHED_COPY false"]);
+});
+
 // R-133 Decision 10 (a), AC-6: a link whose tree is gone would read as a copy with no files, so every project part
 // would be left out silently; it is a missing copy instead.
 test("NO_PUBLISHED_COPY: a link whose tree is gone is refused as a missing copy, naming the link and the tree it names", async (t) => {

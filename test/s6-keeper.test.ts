@@ -16,6 +16,7 @@ import {
 	limen,
 	plant,
 	release,
+	republish,
 	spawnJob,
 	startedJob,
 	switchModules,
@@ -47,12 +48,16 @@ test("ticket new refuses an unknown place id before any file exists, then takes 
 	assert.ok(existsSync(join(p.root, "spec/features/planned/F010-x/ticket.md")));
 });
 
-// The command reads the picture switch of the folder it runs in (R-044 Decision 17), so that folder switches it on too.
+// The command reads the picture switch of the folder it runs in (R-044 Decision 17), so that folder switches it on too,
+// in its published copy (R-137); it lies beside the plant, outside its repository.
 test("picture build --strict --dir takes a plant root from any folder, prints the place count and writes nothing in the map folder", async () => {
-	await switchModules(p.parent, ["picture"]);
+	const elsewhere = join(p.parent, "elsewhere");
+	await mkdir(elsewhere);
+	await switchModules(elsewhere, ["picture"]);
+	await republish(elsewhere, p.env.LIMEN_COPY_ROOT);
 	const map = join(p.root, ".limen/picture");
 	const before = readdirSync(map);
-	const built = limen(p, ["picture", "build", "--strict", "--dir", p.root], { cwd: p.parent });
+	const built = limen(p, ["picture", "build", "--strict", "--dir", p.root], { cwd: elsewhere });
 	assert.match(`${built.status} ${outputText(built)}`, /^0 picture: [1-9]\d* places, \d+ edges\n$/, built.stderr);
 	assert.deepEqual(readdirSync(map), before);
 });

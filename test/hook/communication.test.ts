@@ -934,6 +934,7 @@ test("A-041: with the picture module on the specs reminder appends its specs fil
 	const off = specsWrite(project);
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/limits.json"), '{ "modules": { "picture": true } }\n');
+	await publish(project);
 	const hook = loadHook();
 	const write = (path: string) => resultText(hook.fire("tool_result", toolResult("write", { path }), { cwd: project }));
 	const [first, second] = [write("spec/notes.md"), write("spec/other.md")];
@@ -955,6 +956,7 @@ test("A-041: with the picture module on, a picture specs file that holds only it
 	await writeFile(join(pkg, "templates/modules/picture/specs.md"), "<!-- source: G1.4 -->\n");
 	await mkdir(join(project, ".agents/limen"), { recursive: true });
 	await writeFile(join(project, ".agents/limen/limits.json"), '{ "modules": { "picture": true } }\n');
+	await publish(project);
 	environment(t, { ...coordinatorSession(home), LIMEN_PACKAGE_ROOT: pkg });
 	const edit = toolResult("edit", { path: "spec/notes.md" });
 	const text = resultText(loadHook().fire("tool_result", edit, { cwd: project }));

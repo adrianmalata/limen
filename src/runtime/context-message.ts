@@ -279,7 +279,8 @@ export function packageName(path: string): string {
  * The text of the project's file at `path` in the published copy of the project at `root` (`promptRoot`), never in its
  * checkout, which every job can write (A-011 (a), A-096); undefined when the copy holds none, which adds no part. With
  * no copy it throws NO_PUBLISHED_COPY (exit code 4), so no part is left out for want of one (D-181 (3)). Every reader of
- * a project file for a prompt reads through it: this message, the notice, the board digest and advisory, the reminders.
+ * a project file for a prompt reads through it: this message, the notice, the board digest and advisory, the reminders;
+ * and so does the land's test-line cap, a setting of the vision until R-062 (R-137 Decision 6).
  */
 export function projectText(root: string, path: string): string | undefined {
 	return readOptional(join(promptRoot(root), path));

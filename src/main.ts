@@ -5,6 +5,7 @@ import { type CommandText, EXIT_CODES, failureOf, finalLine, LimenError, type Su
 import { type Parsed, parse, readCommandLine } from "./parser.ts";
 import { projectRootAt } from "./project/git.ts";
 import { isModule, modulesOn, requireModule } from "./project/modules.ts";
+import { missingCopy } from "./project/published-copy.ts";
 import { type Entry, REGISTRY } from "./registry.ts";
 import { failInternalJob, runInternalJob } from "./runtime/wrapper.ts";
 
@@ -104,18 +105,25 @@ export function commandOf(args: readonly string[], registry: readonly Entry[] = 
 }
 
 /**
- * The modules switched on in the project at `cwd`, which the general help marks `[on]` (T-19 (5)); none without a
- * working directory or outside every project, where no file switches one on (G1.10).
+ * The modules switched on in the published copy of the project at `cwd`, which the general help marks `[on]` (T-19
+ * (5)); none without a working directory, and none where there is no copy, outside every project or in a project not
+ * yet published, since no published file switches one on there (G1.10, D-181 (3)). The help only reads, so it prints
+ * there too, while a module's command refuses with NO_PUBLISHED_COPY (R-137).
  */
 function switchesAt(cwd: string | undefined): ReadonlySet<string> {
-	return cwd === undefined ? new Set() : modulesOn(projectRootAt(cwd));
+	if (cwd === undefined) {
+		return new Set();
+	}
+	const root = projectRootAt(cwd);
+	return missingCopy(root) === undefined ? modulesOn(root) : new Set();
 }
 
 /**
  * The shared step of a module's command, after its help and before its handler (R-044 Decision 4, T-38): it refuses
  * MODULE_OFF, before anything is written, while its module is off in the project it acts on, the one its `root`
- * positional names when its schema declares one and it is given, else the one at the cwd (R-044 Decision 17). An
- * entry that acts on every registered project (`eachProject`) checks each project's switch itself.
+ * positional names when its schema declares one and it is given, else the one at the cwd (R-044 Decision 17); a
+ * project with no published copy, whose switches nothing holds, ends with NO_PUBLISHED_COPY (R-137). An entry that
+ * acts on every registered project (`eachProject`) checks each project's switch itself.
  */
 function requireEntryModule(entry: Entry, values: Parsed, cwd: string): void {
 	if (!isModule(entry.object) || entry.eachProject) {

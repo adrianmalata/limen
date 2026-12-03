@@ -1,13 +1,13 @@
 /**
  * The one module that reads Limen's names from the environment (T-03). Settings come only from the owner's files: the
- * project's `.agents/limen/limits.json` and the seat's `start-gate.json`; no variable overrides them. What the
- * environment still carries has a kind here: `transport` (set by Limen between its own processes, a location hint and
- * never a permission), `test` (a knob of the tests and of manual checks, read only in test mode, `LIMEN_TEST_MODE=1`),
- * or `exception` (a setting still read until the ticket named by `until` replaces it). A `removed` name is no longer
- * read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015). The
- * module also builds a job's environment from its allow-list, T1 of A-004 (R-087), and the coordinator's from its own
- * (D-179 (4)), and names the proxy names of the agents' profile, which pass into a job, into the coordinator and into
- * the seat sweep's and usage poll's user units (R-056).
+ * `.agents/limen/limits.json` of the project's published copy, never its checkout (R-137), and the seat's
+ * `start-gate.json`; no variable overrides them. What the environment still carries has a kind here: `transport` (set
+ * by Limen between its own processes, a location hint and never a permission), `test` (a knob of the tests and of
+ * manual checks, read only in test mode, `LIMEN_TEST_MODE=1`), or `exception` (a setting still read until the ticket
+ * named by `until` replaces it). A `removed` name is no longer read; `limen status` names it with what replaces it, so
+ * an environment that still sets it is found (R-015). The module also builds a job's environment from its allow-list,
+ * T1 of A-004 (R-087), and the coordinator's from its own (D-179 (4)), and names the proxy names of the agents'
+ * profile, which pass into a job, into the coordinator and into the seat sweep's and usage poll's user units (R-056).
  */
 import { join } from "node:path";
 

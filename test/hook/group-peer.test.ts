@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 import groupPeer from "../../hook/group-peer.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { switchModules } from "../plant.ts";
+import { republish, switchModules, testCopyRoot } from "../plant.ts";
 
 /** The handlers that the hook registers on a fake `pi`, by the event's name. */
 function registered(): Map<string, unknown> {
@@ -26,13 +26,14 @@ function toolCallHandler(): (event: unknown, context: unknown) => unknown {
 
 /**
  * A coordinator's session in a new Git repository of its own, made the working directory, with the group module
- * switched on when `group`; its root.
+ * switched on in its published copy when `group`; its root.
  */
 async function coordinatorProject(t: TestContext, group: boolean): Promise<string> {
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "" });
 	const root = await inTemporaryProject(t, "limen-group-peer-");
 	execFileSync("git", ["init", "-q", root]);
 	await switchModules(root, group ? ["group"] : []);
+	await republish(root, await testCopyRoot(t));
 	return root;
 }
 

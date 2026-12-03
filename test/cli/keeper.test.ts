@@ -1,5 +1,6 @@
 // `limen keeper`: the jobs it reads for its task, named by a job argument and through a group; its refusal before its
-// branch while a module its job needs is off (group, workspace); and the map it names only with the picture module on.
+// branch while a module its job needs is off (group, workspace); and the map it names only with the picture module on
+// in the project's published copy.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import {
 	type Plant,
 	plant,
 	repository,
+	republish,
 	routed,
 	startedJob,
 	switchModules,
@@ -47,6 +49,15 @@ test("the keeper's task names the project's map while the picture module is on",
 	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	assert.equal(await keeperMapLine(p), `Map: ${join(p.root, ".limen/picture")}`);
+});
+
+// A-011 (a), T-03: the switch is a setting, so the Map line follows the published copy's, never the checkout's, which a
+// job can write.
+test("A-011: the keeper's task reads Map: none while the published copy's picture switch is off, though the checkout's limits file switches it on", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await switchModules(p.root, ["picture"]);
+	assert.equal(await keeperMapLine(p), "Map: none");
 });
 
 /** A finished job `id` of the plant's ticket on its branch, and the group g1 that lists it as a team; its branch. */
@@ -85,6 +96,8 @@ async function workspaceJob(p: Plant): Promise<{ workspace: string; api: string;
 	const api = join(workspace, "api");
 	await repository(api);
 	await switchModules(workspace, ["workspace"]);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
 	git(api, "checkout", "-q", "-b", "limen/f001-ws");
 	await mkdir(join(api, dirname(TICKET)), { recursive: true });
@@ -100,6 +113,7 @@ async function workspaceJob(p: Plant): Promise<{ workspace: string; api: string;
 		repo: "api",
 	});
 	await switchModules(workspace, []);
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	return { workspace, api, id };
 }
 

@@ -14,7 +14,7 @@ import { platform } from "../../src/platform/platform.ts";
 import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../../src/project/published-copy.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, writeForeignWork } from "../../src/runtime/foreign-work.ts";
-import { writeRecord } from "../plant.ts";
+import { republish, testCopyRoot, writeRecord } from "../plant.ts";
 import { type Ntfy, ntfy } from "./ntfy.ts";
 import {
 	bareRemote,
@@ -681,9 +681,21 @@ async function registered(project: string, pid: number, startedAt: string): Prom
 	await writeFile(registrationFile(project), `${JSON.stringify(registration)}\n`);
 }
 
+/**
+ * Publishes each project of `roots` as it is now into the test's folder of copies, which this process's knob names,
+ * since the alerts read a project's wake grace from its published copy (R-137).
+ */
+async function published(t: TestContext, ...roots: readonly string[]): Promise<void> {
+	const copies = await testCopyRoot(t);
+	for (const root of roots) {
+		await republish(root, copies);
+	}
+}
+
 // A-033, A-066: with no coordinator a finished job's wake waits in its record, and nobody learned that it waits.
 test("no-coordinator: a project with no live coordinator whose oldest owed wake is past the grace sends one line naming that job, and nothing more", async (t) => {
 	const [f, server] = [await fixture(t), await ntfy(t)];
+	await published(t, f.synchronizer);
 	await firstRun(f);
 	await registered(f.synchronizer, GONE_PID, "2026-11-16T09:00:00.000Z");
 	await owedJob(f.synchronizer, FAILED_ID, fromNow(-20));
@@ -700,6 +712,7 @@ test("no-coordinator: a live coordinator, a wake inside the grace, a delivered w
 	await mkdir(join(patient, ".agents", "limen"), { recursive: true });
 	await writeFile(join(patient, ".agents", "limen", "limits.json"), '{ "wakeGrace": "2h" }\n');
 	await writeFile(f.registry, `${f.synchronizer}\n${f.ledger}\n${patient}\n`);
+	await published(t, f.synchronizer, f.ledger, patient);
 	await firstRun(f);
 	await registered(f.ledger, process.pid, "2026-11-16T09:00:00.000Z");
 	await owedJob(f.ledger, OTHER_ID, fromNow(-60));
@@ -735,6 +748,7 @@ test("no-coordinator: a finished job whose notify/delivered cannot be read is na
 // rings once more.
 test("no-coordinator: an owed wake rings once again after a coordinator started and ended", async (t) => {
 	const [f, server] = [await fixture(t), await ntfy(t)];
+	await published(t, f.synchronizer);
 	await firstRun(f);
 	await registered(f.synchronizer, GONE_PID, "2026-11-16T09:00:00.000Z");
 	await owedJob(f.synchronizer, OTHER_ID, fromNow(-40));

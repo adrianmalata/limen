@@ -53,7 +53,7 @@ export async function initProject(cwd: string, drop: boolean, out: CommandText):
 		out.line(NO_COMMIT);
 	}
 	out.line(
-		"next: write spec/vision.md and .agents/limen/styleguide.md, commit, then open a coordinator in this folder (docs/setup.md)",
+		"next: write spec/vision.md and .agents/limen/styleguide.md and commit them; Limen reads them, and .agents/limen/limits.json, only from the published copy the owner channel writes after it publishes main; then start a coordinator for this folder (docs/setup.md)",
 	);
 }
 /** `limen workspace init`: sets up a folder outside Git whose child repositories its jobs work in; tools come first. */

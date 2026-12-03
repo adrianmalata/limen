@@ -5,7 +5,8 @@
 // the scope, an exhaustion whose scope cannot be ended still kills its process group, a TERM or a signal without a
 // stop request ends a job failed, a TERM after the engine ended changes nothing, the tests' end gate holds a wrapper
 // only in test mode, the engine's argv appends nothing to Pi's system prompt, a job folder without its context
-// message starts no engine, a read-only role's start state before its engine, and the 80 % steer's text per role.
+// message starts no engine, a read-only role's start state before its engine, the 80 % steer's text per role, and the
+// limits it reads from the project's published copy at each use, or ends its job without one.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { hookSet } from "../../src/runtime/hook-set.ts";
 import { ownerState } from "../../src/runtime/liveness.ts";
 import { deadlineSteerText, endGate, failInternalJob } from "../../src/runtime/wrapper.ts";
@@ -37,6 +39,7 @@ import {
 	pathWithUnscopedRun,
 	plant,
 	release,
+	republish,
 	routed,
 	SCOPE_READINGS,
 	spawnJob,
@@ -233,14 +236,15 @@ test("A-086: a job's engine starts with no --append-system-prompt in its argv", 
 });
 
 // T-01, D-095 (R-044 Decision 20 G2): a limits file that turns unreadable while the job runs is the wrapper's own
-// failure, so the job ends failed, kind internal, naming the file; the tool start whose cap read failed is still
-// recorded, its log line and its count, and no "log write failed" line hides the cause.
+// failure, so the job ends failed, kind internal, naming the file, the published copy's (R-137); the tool start whose
+// cap read failed is still recorded, its log line and its count, and no "log write failed" line hides the cause.
 test("a limits file that becomes unreadable while the job runs ends it failed, kind internal, naming the file, and loses no event", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\nsay done");
 	await blocked(p, id);
 	mkdirSync(join(p.root, ".agents/limen/limits.json"), { recursive: true });
+	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	await release(jobDir(p, id));
 	assert.equal(waitJob(p, id), "failed");
 	const log = jobFile(p, id, "log");
@@ -248,7 +252,7 @@ test("a limits file that becomes unreadable while the job runs ends it failed, k
 	assert.deepEqual(
 		[
 			failure?.kind,
-			/^\.agents\/limen\/limits\.json cannot be read: EISDIR/.test(failure?.detail ?? ""),
+			(failure?.detail ?? "").startsWith(`${link}/.agents/limen/limits.json cannot be read: EISDIR`),
 			log.includes("log write failed"),
 			log.split("\n").includes("bash echo one"),
 			readProgressSync(jobDir(p, id))?.toolCalls,
@@ -256,6 +260,44 @@ test("a limits file that becomes unreadable while the job runs ends it failed, k
 		["internal", true, false, true, 1],
 		log,
 	);
+});
+
+// D-181 (3), R-137 Change 1: the wrapper reads its limits from the project's published copy alone, so a copy that goes
+// while the job runs ends it as an unreadable limits file does, naming the missing copy, and loses no event.
+test("NO_PUBLISHED_COPY: a published copy that goes while the job runs ends it failed, kind internal, naming the copy, and loses no event", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "block\ntool echo one\nsay done");
+	await blocked(p, id);
+	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
+	await rm(link);
+	await release(jobDir(p, id));
+	assert.equal(waitJob(p, id), "failed");
+	const log = jobFile(p, id, "log");
+	const failure = jobRecord(p, id)?.failure;
+	assert.deepEqual(
+		[
+			failure?.kind,
+			(failure?.detail ?? "").includes(`no published copy of the project ${p.root}: ${link} is missing`),
+			log.includes("log write failed"),
+			log.split("\n").includes("bash echo one"),
+			readProgressSync(jobDir(p, id))?.toolCalls,
+		],
+		["internal", true, false, true, 1],
+		log,
+	);
+});
+
+// A-011 (a), T-03: a job can write the checkout, so a cap it read there would be one the job set itself; the cap is
+// the published copy's, read at each tool start.
+test("A-011: a job's tool-start cap is the published copy's, so a checkout edit that lowers it while the job runs ends nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "block\ntool echo one\ntool echo two\nsay done");
+	await blocked(p, id);
+	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolCalls":1}\n');
+	await release(jobDir(p, id));
+	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.failure ?? null], ["done", null], jobFile(p, id, "log"));
 });
 
 // A-082: the wrapper names no hook of its own; a job that is no group's member loads the set of hookSet for a job.
@@ -584,6 +626,7 @@ test("a TERM to the job's wrapper disarms no limit: a tool cap reached during it
 	const p = await plant();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolCalls":2}\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "tools-on-term 2\nblock", [], { env: { LIMEN_STOP_GRACE_MS: "60000" } });
 	await blocked(p, id);
 	signalWrapper(p, id, "SIGTERM");
@@ -653,6 +696,7 @@ test("a job whose tool waits while its scope's CPU time stands still ends failed
 	const p = await plant();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolStall":"1s"}\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "idle");
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(jobRecord(p, id)?.failure, {
@@ -669,6 +713,7 @@ test("a job whose write ends while a bash tool of its message waits on an idle s
 	const p = await plant();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolStall":"1s"}\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "parallel", ["--timeout", "10s"]);
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(jobRecord(p, id)?.failure, {
@@ -686,6 +731,7 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 	const p = await plant();
 	t.after(() => p.cleanup());
 	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolStall":"1s"}\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const busy = spawnJob(p, "idle");
 	await toolPending(p, busy);
 	const stat = cpuStat(p, busy);

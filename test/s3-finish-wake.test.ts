@@ -25,6 +25,7 @@ import {
 	plant,
 	registerThisProcess,
 	release,
+	republish,
 	spawnJob,
 	startedJob,
 	until,
@@ -135,6 +136,7 @@ test("a job that ends done, failed or on a provider error wakes its session once
 
 test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async () => {
 	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"prepare":"1s","toolStall":"2s","timeout":"2h"}\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const ids = {
 		stopped: job("block", "b stopped"),
 		timeout: job("block", "b timeout", ["--role", "reviewer", "--timeout", "3s"]),
@@ -171,8 +173,12 @@ test("the tool cap of the project's limits file ends a job once and wakes its se
 	// The later tests of this file run with the earlier limits, so a cap of one tool start ends with this test.
 	const limits = join(p.root, ".agents/limen/limits.json");
 	const earlier = readFileSync(limits, "utf8");
-	t.after(() => writeFileSync(limits, earlier));
+	t.after(async () => {
+		writeFileSync(limits, earlier);
+		await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	});
 	writeFileSync(limits, '{"toolCalls":1}\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// The wrapper counts the tool start before the engine's exit, so the cap decides even when the engine ends first.
 	const ids = { cap: job("tool ls\nsay capped", "b tool cap") };
 	const state = waitJob(p, ids.cap);

@@ -55,7 +55,10 @@ const HOOK = fileURLToPath(new URL("../../hook", import.meta.url));
 // A job is one short turn. These bounds stop a silent runaway from burning a session; they are not a review gate.
 const DEFAULT_TIMEOUT_MS = 90 * 60_000;
 const MAX_TOOL_CALLS = 900;
-/** The tool-start cap: `toolCalls` of the project's limits file, read at each tool start, else 900 (R-015). */
+/**
+ * The tool-start cap: `toolCalls` of the limits file of the project's published copy, read at each tool start, else
+ * 900 (R-015, R-137).
+ */
 const toolCallCap = (): number => limitCount("toolCalls", MAX_TOOL_CALLS);
 /** What the 80 % steer asks of a role that writes work, and of a role that `DEADLINE_ASKS` does not name. */
 const COMMIT_ASK = "commit your work now.";
@@ -590,15 +593,16 @@ async function recordEvents(
 }
 /**
  * A limit of the project's limits file that the wrapper reads while its job runs: its value; or, when the file cannot be
- * read (LIMITS_UNREADABLE, src/project/limits.ts), no limit and the job's end through `end`, failed, kind `internal`,
- * with the message that names the file (D-095, T-01). Any other error goes on. So the event whose limit was read is
- * recorded whole, with the rest of its batch, and no "log write failed" line hides the cause (R-044 Decision 20 G2).
+ * read (LIMITS_UNREADABLE, src/project/limits.ts), or the project's published copy that holds it is gone
+ * (NO_PUBLISHED_COPY, R-137), no limit and the job's end through `end`, failed, kind `internal`, with the message that
+ * names the file or the copy (D-095, T-01). Any other error goes on. So the event whose limit was read is recorded
+ * whole, with the rest of its batch, and no "log write failed" line hides the cause (R-044 Decision 20 G2).
  */
 function runningLimit(read: () => number, end: (failure: DetectedFailure) => void): number {
 	try {
 		return read();
 	} catch (error) {
-		if (!(error instanceof Error && hasCode(error, "LIMITS_UNREADABLE"))) {
+		if (!(error instanceof Error && (hasCode(error, "LIMITS_UNREADABLE") || hasCode(error, "NO_PUBLISHED_COPY")))) {
 			throw error;
 		}
 		end({ kind: "internal", detail: error.message });

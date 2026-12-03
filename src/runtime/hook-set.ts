@@ -36,10 +36,11 @@ export function hookSet(session: HookSession): readonly Hook[] {
 }
 
 /**
- * The root whose files a session's hooks and its context message read, the module switches among them: a job's project
- * (`LIMEN_CONTEXT_ROOT`), else the session's working directory, `cwd` (`process.cwd()` in a factory, `context.cwd` in a
- * handler). It asks git nothing, so a hook's factory starts no process, and a coordinator's hooks and its message read
- * the same switches (R-044 Decision 19 F3).
+ * The project root of a session, from which its hooks and its context message find the published copy whose files they
+ * read, the module switches among them (`promptRoot`, R-133, R-137), and the `.limen/` they keep in the checkout: a
+ * job's project (`LIMEN_CONTEXT_ROOT`), else the session's working directory, `cwd` (`process.cwd()` in a factory,
+ * `context.cwd` in a handler). It asks git nothing, so a hook's factory starts no process, and a coordinator's hooks
+ * and its message read the same switches (R-044 Decision 19 F3).
  */
 export function sessionRoot(cwd: string): string {
 	return transport("LIMEN_CONTEXT_ROOT") || cwd;
@@ -48,7 +49,8 @@ export function sessionRoot(cwd: string): string {
 /**
  * The hooks of the session this process runs, for a hook's factory, which gets no context: a job's (`LIMEN_JOB`), a
  * member when its environment names its group (`LIMEN_GROUP_ID`), else the coordinator's, with the group switch of its
- * `sessionRoot` (R-044 Decision 18 (3), Decision 19 F3).
+ * `sessionRoot`'s published copy (R-044 Decision 18 (3), Decision 19 F3); with no copy the factory throws
+ * NO_PUBLISHED_COPY, which Pi reports as an extension error (R-137).
  */
 export function ownHooks(cwd: string): readonly Hook[] {
 	if (transport("LIMEN_JOB") === "1") {

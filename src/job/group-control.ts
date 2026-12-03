@@ -15,6 +15,7 @@ import { herdrPane } from "../integrations/herdr.ts";
 import { type Checked, cleanedUp, runOperation, type StateView, stepFailure } from "../operation.ts";
 import { type CommandText, type FailureClass, failureOf, LimenError, refused, usageError } from "../outcome.ts";
 import { commitHasFile, headCommit, repoRoot, worktreeState } from "../project/git.ts";
+import { switchPlace } from "../project/modules.ts";
 import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
 import { preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
@@ -163,7 +164,7 @@ async function validateGroupStart(
 	if (transport("LIMEN_GROUP_ID") || transport("LIMEN_JOB") === "1") {
 		throw refused(
 			"GROUP_LEAD_ONLY",
-			`only the owner-facing lead may start a group: run limen group start from the project's coordinator, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only with the group module on in .agents/limen/limits.json — a limen job (LIMEN_JOB=1) cannot register as lead or start groups`,
+			`only the owner-facing lead may start a group: run limen group start from the project's coordinator, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only while the group module is on in ${switchPlace("group")} — a limen job (LIMEN_JOB=1) cannot register as lead or start groups`,
 		);
 	}
 	const options = groupStartOptions(request);
@@ -267,13 +268,13 @@ async function liveGroupLead(root: string): Promise<string> {
 	if (!SESSION_ID.test(lead)) {
 		throw refused(
 			"GROUP_NO_LEAD",
-			`group start requires the project's coordinator, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded and registered under .limen/group-leads; the hook loads only with the group module on in .agents/limen/limits.json, so reload that pane after switching it on or updating the package; a limen job never registers as lead`,
+			`group start requires the project's coordinator, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded and registered under .limen/group-leads; the hook loads only while the group module is on in ${switchPlace("group")}, so reload that pane once the switch is published or after updating the package; a limen job never registers as lead`,
 		);
 	}
 	if (!(await leadHookLive(root, lead))) {
 		throw refused(
 			"GROUP_LEAD_HOOK",
-			`group lead hook is not running in this pane: .limen/group-leads/${lead} names no live process refreshed by hook/group-peer.ts in the last 30 seconds. Reload this coordinator, which ${COORDINATOR_START} <project root> runs, with the Limen package hooks, including hook/group-peer.ts, which loads only with the group module on in .agents/limen/limits.json, and retry. Do not write .limen/group-leads by hand: without the hook, team results never reach this pane — and do not spawn a job as lead`,
+			`group lead hook is not running in this pane: .limen/group-leads/${lead} names no live process refreshed by hook/group-peer.ts in the last 30 seconds. Reload this coordinator, which ${COORDINATOR_START} <project root> runs, with the Limen package hooks, including hook/group-peer.ts, which loads only while the group module is on in ${switchPlace("group")}, and retry. Do not write .limen/group-leads by hand: without the hook, team results never reach this pane — and do not spawn a job as lead`,
 		);
 	}
 	return lead;

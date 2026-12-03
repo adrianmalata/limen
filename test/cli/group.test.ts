@@ -12,10 +12,11 @@ import { main } from "../../src/main.ts";
 import type { Parsed } from "../../src/parser.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { engineInstallRoot, git, limen, type Plant, plant, TICKET, writeRecord } from "../plant.ts";
+import { engineInstallRoot, git, limen, type Plant, plant, republish, TICKET, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const MEMBER = "2026-11-19-f001-team-1-worker-1a2b3c4d";
@@ -101,9 +102,9 @@ test("a member's group wait past the CLI cap exits 0, says so and names the same
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const run = await runningGroup(p);
-	// LIMEN_HERDR 0: this in-process run reaches no Herdr of the machine.
+	// LIMEN_HERDR 0: this in-process run reaches no Herdr of the machine; it reads the plant's published copy (R-137).
 	const member = { LIMEN_GROUP_ID: run.id, LIMEN_CONTEXT_ROOT: p.root, LIMEN_JOB_ID: MEMBER, LIMEN_TEAM_ID: "team-1" };
-	withEnvironment(t, { ...member, LIMEN_HERDR: "0" });
+	withEnvironment(t, { ...member, LIMEN_HERDR: "0", LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const capped = REGISTRY.map((entry) =>
 		entry.name === "group wait"
 			? { ...entry, handler: (values: Parsed, cwd: string) => groupWaitCommand(values, cwd, undefined, 50) }
@@ -204,11 +205,13 @@ async function runOf(p: Plant, id: string) {
 	return JSON.parse(await readFile(join(p.root, ".limen/groups", id, "run.json"), "utf8"));
 }
 
-// G1.10: a module is off by default and its commands refuse with the file and the field that switch it on.
+// G1.10: a module is off by default and its commands refuse with the file and the field that switch it on, the
+// published copy's file, which the owner changes through the owner channel's land-owner (R-137 Change 3).
 test("MODULE_OFF: group start with the group module off exits 1, names the file and the field, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const env = await registeredLead(p);
+	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
 	assert.deepEqual(
@@ -216,7 +219,7 @@ test("MODULE_OFF: group start with the group module off exits 1, names the file 
 		[
 			1,
 			{ class: "refused", code: "MODULE_OFF", next: null },
-			'the group module is off in this project; the owner switches it on in .agents/limen/limits.json ("modules": {"group": true})\n',
+			`the group module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"group": true}) through the owner channel's land-owner\n`,
 			before,
 		],
 		run.stderr,
@@ -229,10 +232,15 @@ test("LIMITS_UNREADABLE: group start in a project whose limits file is a folder 
 	t.after(() => p.cleanup());
 	const env = await registeredLead(p);
 	await mkdir(join(p.root, ".agents/limen/limits.json"), { recursive: true });
+	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
 	assert.deepEqual(
-		[run.status, readOutcome(run), /^\.agents\/limen\/limits\.json cannot be read: EISDIR/.test(outputText(run))],
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).startsWith(`${link}/.agents/limen/limits.json cannot be read: EISDIR`),
+		],
 		[4, { class: "environment", code: "LIMITS_UNREADABLE", next: null }, true],
 		run.stderr,
 	);
@@ -254,12 +262,18 @@ test("limen group --help and limen group start --help exit 0 with the group modu
 	);
 });
 
-test("GROUP_NO_LEAD: group start with no registered lead exits 1 and leaves the snapshot identical", async (t) => {
+// R-137 Decision 10 F3: the refusal places the group switch in the published copy's limits file, changed through the
+// owner channel's land-owner, never in the checkout's.
+test("GROUP_NO_LEAD: group start with no registered lead exits 1, names the published copy's group switch and land-owner, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE]);
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "GROUP_NO_LEAD", before], run.stderr);
+	assert.match(
+		outputText(run),
+		/the hook loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner, so reload that pane once the switch is published/,
+	);
 });
 
 // Before R-092 the start wrote run.json, then a team's spawn refused (here: a job folder of an older Limen) and the start

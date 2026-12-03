@@ -1,24 +1,49 @@
-// src/project/limits.ts: the limits and the module switches of a project's .agents/limen/limits.json, the only place
-// that sets them.
+// src/project/limits.ts: the limits and the module switches of the limits file of a project's published copy, the
+// only place that sets them.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { wakeGraceMs } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { limitCount, limitMs, PLANT_LIMITS, plantLimits } from "../../src/project/limits.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { withEnvironment } from "../environment.ts";
+import { republish, testCopyRoot } from "../plant.ts";
 
-/** A project folder in the OS temporary folder whose limits file holds `text`; none when `text` is undefined. */
-async function project(t: TestContext, text?: string): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "limen-limits-"));
+/** A project folder in the OS temporary folder whose checkout's limits file holds `text`; none when it is undefined. */
+async function checkout(t: TestContext, text?: string): Promise<string> {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-limits-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	if (text !== undefined) {
 		await mkdir(join(root, ".agents/limen"), { recursive: true });
 		await writeFile(join(root, PLANT_LIMITS), text);
 	}
 	return root;
+}
+
+/** A project as `checkout` makes it, with its published copy of the same files in the test's folder of copies. */
+async function project(t: TestContext, text?: string): Promise<string> {
+	const root = await checkout(t, text);
+	await publish(t, root);
+	return root;
+}
+
+/** Publishes the checkout of `root` as it is now, as the owner channel does after a publication; the copy's link. */
+async function publish(t: TestContext, root: string): Promise<string> {
+	return republish(root, await testCopyRoot(t));
+}
+
+/** The error `read` throws, which must be Limen's. */
+function thrown(read: () => unknown): LimenError {
+	try {
+		read();
+	} catch (error) {
+		assert.ok(error instanceof LimenError, String(error));
+		return error;
+	}
+	assert.fail("the read returned");
 }
 
 test("T-03: LIMEN_PREPARE_MS and LIMEN_TOOL_STALL_MS set in the environment do not override prepare and toolStall", async (t) => {
@@ -53,6 +78,27 @@ test("a limits file of the rebuild-base form, with prepare and toolStall, reads 
 		modules: new Set(),
 		ignored: [],
 	});
+});
+
+// A-011 (a), T-03: a job can write the checkout, so a limit or a switch read there would be one the job set itself.
+test("A-011: the limits and the module switches come from the published copy's limits file while the checkout's says otherwise", async (t) => {
+	const root = await project(t, '{ "toolCalls": 40, "modules": { "group": true } }\n');
+	await writeFile(join(root, PLANT_LIMITS), '{ "toolCalls": 2, "modules": { "github": true } }\n');
+	assert.deepEqual([limitCount("toolCalls", 900, root), plantLimits(root).modules], [40, new Set(["group"])]);
+});
+
+// D-181 (3): no reader falls back to the checkout, so a project with no copy has no limit and no switch to read.
+test("NO_PUBLISHED_COPY: a read of the limits of a project with no published copy ends with exit code 4 naming the copy, though its checkout holds the file", async (t) => {
+	const root = await checkout(t, '{ "toolCalls": 40, "modules": { "group": true } }\n');
+	const { link } = copyLayout(root, await testCopyRoot(t));
+	const errors = [thrown(() => plantLimits(root)), thrown(() => limitCount("toolCalls", 900, root))];
+	assert.deepEqual(
+		errors.map((error) => [error.class, error.code, error.message.includes(`${link} is missing`)]),
+		[
+			["environment", "NO_PUBLISHED_COPY", true],
+			["environment", "NO_PUBLISHED_COPY", true],
+		],
+	);
 });
 
 // G1.10: a module is off by default, so a project with no file, or a file with no modules field, has every one off.
@@ -97,18 +143,26 @@ test("a modules field that is not an object is ignored as a whole and named, and
 	);
 });
 
-// T-01: only nothing at the path is an expected absence, so a file the read fails on is no "every module off".
-test("LIMITS_UNREADABLE: a limits file that is a folder fails the read with a typed error that names the file, and nothing at its path reads as no file", async (t) => {
-	const folder = await project(t);
+// T-01: only nothing at the path is an expected absence, so a file the read fails on is no "every module off"; the
+// file is the copy's, which the owner changes through the owner channel (R-137 Change 3).
+test("LIMITS_UNREADABLE: a limits file that is a folder fails the read with a typed error that names the copy's file and land-owner, and nothing at its path reads as no file", async (t) => {
+	const folder = await checkout(t);
 	await mkdir(join(folder, PLANT_LIMITS), { recursive: true });
-	assert.throws(() => plantLimits(folder), {
-		constructor: LimenError,
-		class: "environment",
-		code: "LIMITS_UNREADABLE",
-		message: /^\.agents\/limen\/limits\.json cannot be read: EISDIR/,
-	});
-	const through = await project(t);
+	const link = await publish(t, folder);
+	const error = thrown(() => plantLimits(folder));
+	assert.deepEqual(
+		[
+			error.class,
+			error.code,
+			error.message.startsWith(`${join(link, PLANT_LIMITS)} cannot be read: EISDIR`),
+			error.message.endsWith("; the owner changes it through the owner channel's land-owner"),
+		],
+		["environment", "LIMITS_UNREADABLE", true, true],
+		error.message,
+	);
+	const through = await checkout(t);
 	await writeFile(join(through, ".agents"), "a file where a folder of the path would be\n");
+	await publish(t, through);
 	assert.deepEqual(plantLimits(through), { limits: {}, modules: new Set(), ignored: [] });
 });
 
@@ -146,6 +200,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 	assert.equal(limitCount("toolCalls", 900, root), 900);
 	for (const value of ['"40"', "1.5", "-3"]) {
 		await writeFile(join(root, PLANT_LIMITS), `{ "toolCalls": ${value} }\n`);
+		await publish(t, root);
 		assert.deepEqual(
 			plantLimits(root).ignored.map(({ message }) => message),
 			[`.agents/limen/limits.json: toolCalls: expected an integer of at least 1, got ${value}`],
@@ -166,6 +221,7 @@ test("handoffPercent reads as an integer from 1 to 99, a value outside it is ign
 	);
 	for (const value of ["0", "100", "2.5", '"40"']) {
 		await writeFile(join(set, PLANT_LIMITS), `{ "handoffPercent": ${value} }\n`);
+		await publish(t, set);
 		assert.deepEqual(
 			[limitCount("handoffPercent", 30, set), plantLimits(set).ignored.map(({ message }) => message)],
 			[30, [`.agents/limen/limits.json: handoffPercent: expected an integer from 1 to 99, got ${value}`]],

@@ -36,7 +36,7 @@ import { environmentError, LimenError } from "../outcome.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import { COVERAGE_REASONS, type CoverageReason } from "./coverage-rule.ts";
-import { workspaceRoot } from "./git.ts";
+import { workspaceByEntries } from "./git.ts";
 
 /** The folder of the copies on the seat (D-181 (2)), which the owner channel's service may write (seat/units.ts). */
 export const COPY_FOLDER = "/var/lib/limen/published";
@@ -196,18 +196,19 @@ function linkTarget(layout: CopyLayout): string | undefined {
 
 /**
  * NO_PUBLISHED_COPY for the project at the real path `root`: the copy's link and what is wrong with it (`missing`), why
- * a prompt needs it, and the step that makes it; for a workspace without Git, the line that it has none to publish. Its
- * `next` is null, since only root makes the copy, and that is no Limen command (T-37).
+ * the prompts and the settings need it (R-137), and the step that makes it; for a workspace without Git, the line that
+ * it has none to publish. The workspace is told by the root's entries, running no git (`workspaceByEntries`), since the
+ * poller's and the alerts' accounts meet this refusal in the worker's checkout too (R-137 Decision 10 F1). Its `next`
+ * is null, since only root makes the copy, and that is no Limen command (T-37).
  */
 function noPublishedCopy(root: string, missing: MissingCopy): LimenError {
 	const what = missing.target === undefined ? "is missing" : `names ${missing.target}, which is no folder`;
-	const workspace =
-		workspaceRoot(root) === undefined
-			? ""
-			: ` ${root} is a workspace without Git, which has no published main, so it has no copy.`;
+	const workspace = workspaceByEntries(root)
+		? ` ${root} is a workspace without Git, which has no published main, so it has no copy.`
+		: "";
 	return environmentError(
 		"NO_PUBLISHED_COPY",
-		`no published copy of the project ${root}: ${missing.link} ${what}. Limen reads a prompt's project files only from that copy, which the owner channel writes after each publication of main; step 5.1 of the deployment makes it (as root: ${COPY_INSTALL}).${workspace}`,
+		`no published copy of the project ${root}: ${missing.link} ${what}. Limen reads a prompt's project files and the settings of .agents/limen/limits.json only from that copy, which the owner channel writes after each publication of main; step 5.1 of the deployment makes it (as root: ${COPY_INSTALL}).${workspace}`,
 	);
 }
 

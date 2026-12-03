@@ -1,11 +1,13 @@
 // `limen land`'s refusals before its merge, each a code of its own that leaves the project's snapshot as it was
-// (T-38 (1), (4), R-103); a merge git stops, which is git's failure; and the lands that pass by fast-forward, by
-// merge beside another session's uncommitted file, and of a branch that changes files that are no owner files.
+// (T-38 (1), (4), R-103), the test-line cap of the published copy among them (R-137); a merge git stops, which is
+// git's failure; and the lands that pass by fast-forward, by merge beside another session's uncommitted file, and of a
+// branch that changes files that are no owner files.
 import assert from "node:assert/strict";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	git,
@@ -16,6 +18,7 @@ import {
 	plant,
 	type RunOptions,
 	release,
+	republish,
 	spawnJob,
 	TICKET,
 	waitJob,
@@ -217,20 +220,75 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 	);
 });
 
-test("TEST_LINE_CAP: land of a branch that adds test lines past the cap exits 1, names the numbers and leaves the snapshot identical", async (t) => {
-	const p = await fresh(t);
-	await appendFile(join(p.root, "spec/vision.md"), "\n`test/` holds at most 5 lines.\n");
+/** Commits 8 lines under `test/` on the plant's main, so a cap of 5 lies below them. */
+async function overTheCap(p: Plant): Promise<void> {
 	await mkdir(join(p.root, "test"));
 	await writeFile(join(p.root, "test/old.test.ts"), "x\n".repeat(8));
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "main is over its test cap");
+}
+
+/** The vision's sentence that caps `test/` at `lines` lines, which the land reads (T-11 until R-062). */
+const cap = (lines: number) => `\n\`test/\` holds at most ${lines} lines.\n`;
+
+// T-21 (1): the refusal names the owner's mechanism, the owner channel's land-owner, never a person.
+test("TEST_LINE_CAP: land of a branch that adds test lines past the cap exits 1, names the numbers and the owner channel's land-owner, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await appendFile(join(p.root, "spec/vision.md"), cap(5));
+	await overTheCap(p);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = done(p);
 	await amend(p, id, { "test/new.test.ts": "x\n" });
 	const { run, before, after } = refusedLand(p, [id]);
 	// main holds 8 lines, the cap is 5, the branch adds 1: 9 lines, 1 to remove.
 	assert.deepEqual(
-		[run.status, readOutcome(run), after, /\b9\b[^\n]*\b5\b[^\n]*\b1\b/.test(outputText(run))],
+		[
+			run.status,
+			readOutcome(run),
+			after,
+			/\b9\b[^\n]*\b5\b[^\n]*\b1\b/.test(outputText(run)),
+			outputText(run).includes(
+				"only the owner raises the cap, in spec/vision.md through the owner channel's land-owner",
+			),
+		],
+		[1, { class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` }, before, true, true],
+		run.stderr,
+	);
+});
+
+// A-011 (a), R-137 Decision 6: a commit on main is no publication, and a job can make one, so a cap that a commit of
+// spec/vision.md raises is not the cap until the owner channel publishes it.
+test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that raises it in spec/vision.md does not lift the refusal", async (t) => {
+	const p = await fresh(t);
+	await appendFile(join(p.root, "spec/vision.md"), cap(5));
+	await overTheCap(p);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await writeFile(
+		join(p.root, "spec/vision.md"),
+		(await readFile(join(p.root, "spec/vision.md"), "utf8")).replace(cap(5), cap(500)),
+	);
+	git(p.root, "commit", "-qam", "raise the test cap by hand");
+	const id = done(p);
+	await amend(p, id, { "test/new.test.ts": "x\n" });
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, outputText(run).includes("spec/vision.md caps it at 5.")],
 		[1, { class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` }, before, true],
+		run.stderr,
+	);
+});
+
+// D-181 (3): the cap comes from the published copy alone, so a land with no copy ends in its validate (T-38), naming
+// the copy, and never reads the cap from the checkout or merges without it.
+test("NO_PUBLISHED_COPY: land of a done job with no published copy exits 4 naming the copy and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = done(p);
+	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
+	await rm(link);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, outputText(run).includes(`${link} is missing`)],
+		[4, { class: "environment", code: "NO_PUBLISHED_COPY", next: null }, before, true],
 		run.stderr,
 	);
 });

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { landJob } from "../../src/job/landing.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
+import { withEnvironment } from "../environment.ts";
 import { git, jobRecord, plant, spawnJob, waitJob } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -14,6 +15,8 @@ import { snapshot } from "../snapshot.ts";
 test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note, and a no refuses with the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	// This land runs in-process, so this process reads the plant's published copy, where its test-line cap is (R-137).
+	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
@@ -55,6 +58,8 @@ test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note,
 test("a commit added to the job's branch after land's checks is not merged: the land ends in STATE_CHANGED and writes nothing", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	// This land runs in-process, so this process reads the plant's published copy, where its test-line cap is (R-137).
+	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const worktree = jobRecord(p, id)?.worktree ?? "";

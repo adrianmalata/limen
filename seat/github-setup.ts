@@ -2,15 +2,16 @@
  * Root's setup of the seat's GitHub module (A-047, D-010, D-174), in the order of the shell script it replaces and with
  * its refusals, each made before any change: it stops the poller's timer, makes the poller's group and account and
  * adds the worker to the group, makes the configuration folder and the poller's state, installs the App's key for the
- * poller alone, grants the poller its read rights by ACL (each registered project's limits file among them, R-044 OP
- * 9), writes root's pins, root's settings file `poller.json` in place of the old `poller.env`, which it removes, the
- * narrow sudo policy and the poller's units from their typed definitions (seat/units.ts), and checks that the poller
- * reads its key. The timer stays off until the doctor passes. Node, Herdr and the release at `/opt/limen` are root's
- * own steps before it (docs/seat/agent-setup.md phase 4, seat/deploy.ts, D-008), and it refuses until they are there.
- * It grants rights only along real paths, with `setfacl -P`, and below the folders the poller's account owns it refuses
- * a link before any change and sets owners and modes only through descriptors, so no link moves a change of root's
- * onto another file (A-025). Run again, it changes nothing that is in place but the timer, which it leaves off. Its
- * `units` step writes this version's units alone, for `seat/deploy.ts` at each deployment (R-055).
+ * poller alone, grants the poller its read rights by ACL (none on a project's limits file, which the poller reads from
+ * the published copy, R-137), writes root's pins, root's settings file `poller.json` in place of the old `poller.env`,
+ * which it removes, the narrow sudo policy and the poller's units from their typed definitions (seat/units.ts), and
+ * checks that the poller reads its key. The timer stays off until the doctor passes. Node, Herdr and the release at
+ * `/opt/limen` are root's own steps before it (docs/seat/agent-setup.md phase 4, seat/deploy.ts, D-008), and it
+ * refuses until they are there. It grants rights only along real paths, with `setfacl -P`, and below the folders the
+ * poller's account owns it refuses a link before any change and sets owners and modes only through descriptors, so no
+ * link moves a change of root's onto another file (A-025). Run again, it changes nothing that is in place but the
+ * timer, which it leaves off. Its `units` step writes this version's units alone, for `seat/deploy.ts` at each
+ * deployment (R-055).
  *
  *   node /opt/limen/seat/github-setup.ts install --worker <account> --app-id <n> --key <absolute path>
  *        [--pin <project root> <owner/repo>]…
@@ -99,8 +100,6 @@ type Plan = Flags & {
 	/** The folders the poller gets `--x` on, and the files it gets `r--` on, each along its real path. */
 	readonly traverse: readonly string[];
 	readonly read: readonly string[];
-	/** The registered projects that have no limits file yet, so no right on it. */
-	readonly unlimited: readonly string[];
 };
 /** The poller's account and group, as the seat's files name them once the setup made them. */
 type Poller = { readonly uid: number; readonly gid: number };
@@ -357,10 +356,11 @@ async function registryLines(registry: string, again: string): Promise<readonly 
 
 /**
  * The rights the poller needs, by the narrowest access, as the script it replaces granted them: `--x` on the worker's
- * home and its `.limen`, `r--` on the registry, `--x` on each registered project and every folder above it but the
- * seat's root, which every account enters; and the rights of R-044 OP 9, `--x` on the project's `.agents/` and
- * `.agents/limen/` and `r--` on its limits file, where the poller reads the project's github switch. A registered
- * project, and each path below it that gets a right, must be its own real path, so that no link moves a right.
+ * home and its `.limen`, `r--` on the registry, and `--x` on each registered project and every folder above it but the
+ * seat's root, which every account enters. The poller reads a project's github switch from its published copy, which
+ * every account reads (folders 0755, files 0644, D-181 (2)), so it gets no right on the checkout's `.agents/`,
+ * `.agents/limen/` or limits file, which R-044 OP 9 gave it (R-137 Change 6). A registered project must be its own
+ * real path, so that no link moves a right.
  */
 async function grantsOf(
 	input: GithubSetupInput,
@@ -368,10 +368,9 @@ async function grantsOf(
 	registry: string,
 	lines: readonly ReadLine[],
 	again: string,
-): Promise<Pick<Plan, "traverse" | "read" | "unlimited">> {
+): Promise<Pick<Plan, "traverse" | "read">> {
 	const traverse = new Set([home, join(home, ".limen")]);
 	const read = new Set([registry]);
-	const unlimited: string[] = [];
 	for (const { root, kind } of lines) {
 		if (kind !== "project") {
 			continue;
@@ -380,19 +379,8 @@ async function grantsOf(
 		for (let folder = root; folder !== input.root && folder !== dirname(folder); folder = dirname(folder)) {
 			traverse.add(folder);
 		}
-		const owner = [join(root, ".agents"), join(root, ".agents", "limen")];
-		const limits = join(root, ".agents", "limen", "limits.json");
-		for (const path of [...owner, limits]) {
-			if (existsSync(path)) {
-				await requireReal(path, root, again);
-				(path === limits ? read : traverse).add(path);
-			}
-		}
-		if (!existsSync(limits)) {
-			unlimited.push(root);
-		}
 	}
-	return { traverse: [...traverse].sort(), read: [...read].sort(), unlimited };
+	return { traverse: [...traverse].sort(), read: [...read].sort() };
 }
 
 /** Refuses a registered project's path that a symbolic link leads through: root would grant on what it names. */
@@ -496,7 +484,7 @@ async function apply(input: GithubSetupInput, plan: Plan, said: string[]): Promi
 	await placeUnits(input, said);
 	step(input.run, ["runuser", "-u", POLLER, "--", "test", "-r", at(input, KEY_FILE)], "checking the poller's read");
 	said.push(
-		`Setup installed with the timer disabled and stopped. Log in again as ${plan.worker}, switch the github module on in each project's .agents/limen/limits.json ("modules": {"github": true}), run limen github doctor and repair every finding but the disabled timer (a missing pin: run node ${SCRIPT} install again with --pin <project root> <owner/repo>); then, as root, systemctl enable --now ${GITHUB_TIMER}, and run limen github doctor again.`,
+		`Setup installed with the timer disabled and stopped. The owner switches the github module on in each project's .agents/limen/limits.json ("modules": {"github": true}) through the owner channel's land-owner, which the poller reads once it is published. Log in again as ${plan.worker}, run limen github doctor and repair every finding but the disabled timer (a missing pin: run node ${SCRIPT} install again with --pin <project root> <owner/repo>); then, as root, systemctl enable --now ${GITHUB_TIMER}, and run limen github doctor again.`,
 	);
 }
 
@@ -603,11 +591,6 @@ function grant(run: Runner, plan: Plan, said: string[]): void {
 	said.push(
 		`granted ${POLLER} --x on ${counted(plan.traverse.length, "folder")} and r-- on ${counted(plan.read.length, "file")}`,
 	);
-	for (const project of plan.unlimited) {
-		said.push(
-			`${project} has no .agents/limen/limits.json, so the poller has no read on it; run the setup again once it exists`,
-		);
-	}
 }
 
 /**

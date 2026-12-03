@@ -49,6 +49,8 @@ Before you ask for code, define these project files:
 - `spec/vision.md`: what the project should do, who it serves, and its scope.
 - `.agents/limen/styleguide.md`: code structure, conventions, and required checks.
 
+Commit them. They are owner files, as is `.agents/limen/limits.json`, which sets the limits and switches the optional modules on: Limen reads them only from the project's published copy, which the owner channel writes after it publishes `main`, and the owner changes them through the owner channel's `land-owner` ([Owner files](docs/setup.md#owner-files)).
+
 You can ask the agent to help:
 
 > Help me define the project vision and code styleguide before we start work.

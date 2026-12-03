@@ -9,7 +9,8 @@ import test, { type TestContext } from "node:test";
 import limenStatusline, { USAGE_READ_MS } from "../../hook/statusline.ts";
 import { USAGE_FRESH_MS, type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 import type { PiFooter, PiFooterFactory } from "../../src/runtime/pi-api.ts";
-import { withEnvironment } from "../environment.ts";
+import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { republish, testCopyRoot } from "../plant.ts";
 
 /** The time of every test: 21:00 UTC, 22:00 in Warsaw, whose winter time is UTC + 1. */
 const NOW = Date.parse("2026-12-01T21:00:00.000Z");
@@ -60,13 +61,15 @@ const UNKNOWN = "<dim>Opus 5.5 (xhigh), Czas: 47h 47min 29s, Sesja: 33% ██�
 
 /**
  * Mocks the clock and the intervals of `t` at NOW, and gives the test a seat folder of its own in a coordinator's
- * session; the path of the seat's usage.json, which is not written yet.
+ * session, whose working directory is a published project of its own, since the hook's factory reads the group switch
+ * of its copy (R-137), never the checkout the tests run from; the path of the seat's usage.json, not written yet.
  */
 async function seat(t: TestContext): Promise<string> {
 	t.mock.timers.enable({ apis: ["Date", "setInterval"], now: NOW });
 	const home = await mkdtemp(join(tmpdir(), "limen-statusline-"));
 	t.after(() => rm(home, { recursive: true, force: true }));
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "", LIMEN_HOME: home });
+	await republish(await inTemporaryProject(t, "limen-statusline-project-"), await testCopyRoot(t));
 	return usageFile(join(home, ".limen"));
 }
 

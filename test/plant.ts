@@ -1,14 +1,14 @@
 // The shared throwaway plant every scenario runs on: a temp Git repo after a real `limen init` with its published copy,
-// which its prompts read (`republish`, R-133), an environment built from an allow-list in test mode, an install root
-// of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs the scripted fake engine
-// (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the engine's install declares
-// and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on PATH, the tests' systemd-run,
-// systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh that fails every call (`GH`),
-// crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, a fetch sink that records every
-// request a Limen process makes, a seat with its start queue for the queue's tests (`queueSeat`), and this process's
-// identity as a job's live owner (`own`). Scenarios wait on file events and FIFOs; nothing here sleeps, and only a
-// process's exit, which raises no file event, is read again on a short interval (`waitJob`, and cleanup's listing of the
-// plant's processes).
+// which its prompts and settings read (`republish`, R-133, R-137), an environment built from an allow-list in test
+// mode, an install root of the engine in place of root's /opt/limen-engine, whose Pi CLI file runs the scripted fake
+// engine (test/fake-engine.mjs), with the bridge's and Claude Code's packages at the versions the engine's install
+// declares and a job agent folder, all of the test's account (`engineInstallRoot`), and no `pi` on PATH, the tests'
+// systemd-run, systemctl and systemd-analyze (`SYSTEMD_RUN`, `SYSTEMCTL`, `SYSTEMD_ANALYZE`), a gh that fails every
+// call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, a fetch sink that
+// records every request a Limen process makes, a seat with its start queue for the queue's tests (`queueSeat`), this
+// process's identity as a job's live owner (`own`), and the folder of an in-process test's copies (`testCopyRoot`).
+// Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event,
+// is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -453,8 +453,9 @@ async function runnerGit(parent: string, nodeFolder: string): Promise<string[]> 
 }
 
 /**
- * Writes the limits file of the project at `root` with `modules` switched on and every other module off (G1.10,
- * src/project/modules.ts), replacing the file it held.
+ * Writes the limits file of the checkout of the project at `root` with `modules` switched on and every other module
+ * off (G1.10, src/project/modules.ts), replacing the file it held. Limen reads the switches only from the published
+ * copy, so a test publishes the file with `republish` before a reader takes it (R-137).
  */
 export async function switchModules(root: string, modules: readonly Module[]): Promise<void> {
 	const switches = Object.fromEntries(modules.map((name) => [name, true]));
@@ -608,6 +609,29 @@ export async function republish(root: string, folder = copyFolder()): Promise<st
 		}
 	}
 	return layout.link;
+}
+
+/** The folder of the published copies of each in-process test, by the test's context (`testCopyRoot`). */
+const testCopyRoots = new WeakMap<TestContext, Promise<string>>();
+
+/**
+ * The folder of the published copies of the in-process test `t`, one for the whole test, which this process's knob
+ * LIMEN_COPY_ROOT names in test mode for it (`withEnvironment`) and which goes after it, so a reader of `src/` finds
+ * each copy `republish` writes there (R-133, R-137).
+ */
+export function testCopyRoot(t: TestContext): Promise<string> {
+	const known = testCopyRoots.get(t);
+	if (known !== undefined) {
+		return known;
+	}
+	const folder = (async () => {
+		const made = await realpath(await mkdtemp(join(tmpdir(), "limen-copies-")));
+		t.after(() => rm(made, { recursive: true, force: true }));
+		withEnvironment(t, { LIMEN_COPY_ROOT: made });
+		return made;
+	})();
+	testCopyRoots.set(t, folder);
+	return folder;
 }
 
 /**

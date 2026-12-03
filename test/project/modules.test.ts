@@ -1,27 +1,30 @@
-// src/project/modules.ts: the six modules, the switch of each in a project, and the refusal of a module that is off.
+// src/project/modules.ts: the six modules, the switch of each in a project's published copy, and the refusal of a
+// module that is off.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
+import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import { MODULES, moduleOn, requireModule } from "../../src/project/modules.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { GROUPS } from "../../src/registry.ts";
 import { JOB_ROLES } from "../../src/runtime/roles.ts";
-import { switchModules } from "../plant.ts";
+import { republish, switchModules, testCopyRoot } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
- * A Git repository with one commit in the OS temporary folder, with `modules` switched on in its limits file; removed
- * after `t`.
+ * A Git repository with one commit in the OS temporary folder, with `modules` switched on in its checkout's limits
+ * file, and no published copy; removed after `t`.
  */
-async function project(t: TestContext, modules?: Parameters<typeof switchModules>[1]): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "limen-modules-"));
+async function checkout(t: TestContext, modules?: Parameters<typeof switchModules>[1]): Promise<string> {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-modules-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	execFileSync("git", ["init", "-q", root]);
 	const identity = ["-c", "user.name=limen-tests", "-c", "user.email=limen-tests@example.invalid"];
@@ -30,6 +33,24 @@ async function project(t: TestContext, modules?: Parameters<typeof switchModules
 		await switchModules(root, modules);
 	}
 	return root;
+}
+
+/** A repository as `checkout` makes it, with its published copy of the same files in the test's folder of copies. */
+async function project(t: TestContext, modules?: Parameters<typeof switchModules>[1]): Promise<string> {
+	const root = await checkout(t, modules);
+	await republish(root, await testCopyRoot(t));
+	return root;
+}
+
+/** The error `read` throws, which must be Limen's. */
+function thrown(read: () => unknown): LimenError {
+	try {
+		read();
+	} catch (error) {
+		assert.ok(error instanceof LimenError, String(error));
+		return error;
+	}
+	assert.fail("the read returned");
 }
 
 // T-18: a module's switch is its command word, so every module the help lists has one.
@@ -69,18 +90,41 @@ test("a module is on exactly when the project's limits file sets it true", async
 	);
 });
 
-// G1.10, T-03: no command switches a module on before the owner channel, so the refusal names the file and the field.
-test("MODULE_OFF: requireModule of a module that is off refuses with the file and the field, next null, and writes nothing", async (t) => {
+// A-011 (a), T-03: a job can write the checkout, so a switch read there would be a module the job switched on itself.
+test("A-011: a module is on exactly when the published copy's limits file sets it true, whatever the checkout's file says", async (t) => {
+	const root = await project(t, ["group"]);
+	await switchModules(root, ["github", "picture"]);
+	assert.deepEqual(
+		MODULES.filter((name) => moduleOn(root, name)),
+		["group"],
+	);
+});
+
+// G1.10, T-03: no command switches a module on before the owner channel, so the refusal names the copy's file, the
+// field, and the owner channel's land-owner, through which the owner changes it (R-137 Change 3).
+test("MODULE_OFF: requireModule of a module that is off refuses with the copy's file, the field and land-owner, next null, and writes nothing", async (t) => {
 	const root = await project(t, ["github"]);
+	const { link } = copyLayout(root, await testCopyRoot(t));
 	const before = snapshot(root);
 	assert.throws(() => requireModule(root, "group"), {
 		constructor: LimenError,
 		class: "refused",
 		code: "MODULE_OFF",
 		next: null,
-		message:
-			'the group module is off in this project; the owner switches it on in .agents/limen/limits.json ("modules": {"group": true})',
+		message: `the group module is off in this project; the owner switches it on in ${join(link, PLANT_LIMITS)} ("modules": {"group": true}) through the owner channel's land-owner`,
 	});
 	assert.deepEqual(snapshot(root), before);
 	assert.equal(requireModule(root, "github"), undefined);
+});
+
+// D-181 (3): no reader falls back to the checkout, so a project with no copy has no switch on, and its module's command
+// ends as a prompt's reader does, with exit code 4 naming the copy, never MODULE_OFF.
+test("NO_PUBLISHED_COPY: requireModule in a project with no published copy ends with exit code 4 naming the copy, though its checkout switches the module on", async (t) => {
+	const root = await checkout(t, ["group"]);
+	const { link } = copyLayout(root, await testCopyRoot(t));
+	const error = thrown(() => requireModule(root, "group"));
+	assert.deepEqual(
+		[error.class, error.code, error.message.includes(`${link} is missing`)],
+		["environment", "NO_PUBLISHED_COPY", true],
+	);
 });

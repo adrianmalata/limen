@@ -11,19 +11,43 @@ import { EXIT_CODES, FINAL_LINE_KEYS } from "../src/outcome.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { outputText, readOutcome } from "./final-line.ts";
-import { LIMEN } from "./plant.ts";
+import { LIMEN, republish } from "./plant.ts";
 
-// `--help` reads only the module switches of the project at the cwd, so a folder outside every repository serves, and
-// every module is off there (G1.10).
+// `--help` reads only the module switches of the published copy of the project at the cwd, so a folder outside every
+// repository serves, and every module is off there (G1.10).
 const outside = mkdtempSync(join(tmpdir(), "limen-help-"));
 after(() => rmSync(outside, { recursive: true, force: true }));
-/** A Git repository whose limits file switches the group module on and no other (T-19 (5)'s fixture). */
-const groupOn = mkdtempSync(join(tmpdir(), "limen-help-group-"));
-after(() => rmSync(groupOn, { recursive: true, force: true }));
-execFileSync("git", ["init", "-q", groupOn]);
-mkdirSync(join(groupOn, ".agents/limen"), { recursive: true });
-writeFileSync(join(groupOn, PLANT_LIMITS), '{ "modules": { "group": true } }\n');
-const ENV = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: outside, NODE_NO_WARNINGS: "1" };
+/** The folder of the projects' published copies, which the knob LIMEN_COPY_ROOT names for every run here (R-137). */
+const copies = mkdtempSync(join(tmpdir(), "limen-help-copies-"));
+after(() => rmSync(copies, { recursive: true, force: true }));
+
+/** A new Git repository whose checkout's limits file holds `text`. */
+function repository(name: string, text: string): string {
+	const root = mkdtempSync(join(tmpdir(), `limen-help-${name}-`));
+	after(() => rmSync(root, { recursive: true, force: true }));
+	execFileSync("git", ["init", "-q", root]);
+	mkdirSync(join(root, ".agents/limen"), { recursive: true });
+	writeFileSync(join(root, PLANT_LIMITS), text);
+	return root;
+}
+
+const GROUP_ON = '{ "modules": { "group": true } }\n';
+/** A Git repository whose published limits file switches the group module on and no other (T-19 (5)'s fixture). */
+const groupOn = repository("group", GROUP_ON);
+await republish(groupOn, copies);
+/** A Git repository whose checkout switches the group module on while its published copy switches none. */
+const groupOnlyInCheckout = repository("checkout", "{}\n");
+await republish(groupOnlyInCheckout, copies);
+writeFileSync(join(groupOnlyInCheckout, PLANT_LIMITS), GROUP_ON);
+/** A Git repository whose checkout switches the group module on and which has no published copy (D-181 (3)). */
+const unpublished = repository("unpublished", GROUP_ON);
+const ENV = {
+	PATH: process.env.PATH ?? "/usr/bin:/bin",
+	HOME: outside,
+	NODE_NO_WARNINGS: "1",
+	LIMEN_TEST_MODE: "1",
+	LIMEN_COPY_ROOT: copies,
+};
 const DOCS = fileURLToPath(new URL("../docs/commands.md", import.meta.url));
 const WIDTH = 100;
 
@@ -155,6 +179,21 @@ test("T-19: limen --help in a project whose limits file switches the group modul
 	const run = limen(["--help"], groupOn);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(outputText(run).split("\n"), [...COMMAND_LINES, ...MODULES_GROUP_ON, ...CLOSING, ""]);
+});
+
+// A-011 (a), T-19 (5): the marks are the switches every reader takes, so they come from the published copy, never from
+// the checkout that a job can write.
+test("T-19: limen --help in a project whose checkout switches the group module on while its published copy does not marks every module [off]", () => {
+	const run = limen(["--help"], groupOnlyInCheckout);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(outputText(run).split("\n"), [...COMMAND_LINES, ...MODULES_OFF, ...CLOSING, ""]);
+});
+
+// D-181 (3): a project with no copy has no switch on, and the help, which only reads, still prints there.
+test("T-19: limen --help in a project with no published copy marks every module [off], though its checkout switches one on, and exits 0", () => {
+	const run = limen(["--help"], unpublished);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(outputText(run).split("\n"), [...COMMAND_LINES, ...MODULES_OFF, ...CLOSING, ""]);
 });
 
 // A-084: the generated section of docs/commands.md stays the same in every project, so it shows every module off.

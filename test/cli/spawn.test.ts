@@ -93,21 +93,40 @@ function refusedSpawn(p: Plant, flags: readonly string[]) {
 const jobFolders = (p: Plant) =>
 	existsSync(join(p.root, ".limen/jobs")) ? readdirSync(join(p.root, ".limen/jobs")) : [];
 
-// G1.10, R-044 Decision 6: a module's role is a way into the module, so its job refuses as its commands do.
+// G1.10, R-044 Decision 6: a module's role is a way into the module, so its job refuses as its commands do; the
+// refusal names the published copy's file and the owner channel's land-owner (R-137 Change 3).
 test("MODULE_OFF: a researcher spawn with the research module off exits 1, names the file and the field, and leaves no job folder", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	const { run, before, after } = refusedSpawn(p, ["--role", "researcher"]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
 		[
 			1,
 			{ class: "refused", code: "MODULE_OFF", next: null },
-			'the research module is off in this project; the owner switches it on in .agents/limen/limits.json ("modules": {"research": true})\n',
+			`the research module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"research": true}) through the owner channel's land-owner\n`,
 			before,
 			[],
 		],
 		run.stderr,
+	);
+});
+
+// R-137 Decision 10 F3: the lead's group hook loads only with the group module on, which the refusal places in the
+// published copy's limits file, changed through the owner channel's land-owner, never in the checkout's.
+test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the published copy's group switch and land-owner, and leaves no job folder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { run, before, after } = refusedSpawn(p, ["--role", "coordinator"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, after, jobFolders(p)],
+		[1, "SPAWN_LEAD_ROLE", before, []],
+		run.stderr,
+	);
+	assert.match(
+		outputText(run),
+		/loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner; reload that pane once the switch is published/,
 	);
 });
 
@@ -126,8 +145,11 @@ test("MODULE_OFF: a workspace spawn with --repo and the workspace module off exi
 	const workspace = join(p.parent, "workspace");
 	await repository(join(workspace, "api"));
 	await switchModules(workspace, ["workspace"]);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
 	await switchModules(workspace, []);
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const api = join(workspace, "api");
 	const before = snapshot(api, ["../.limen", "../spec"]);
 	const run = limen(p, ["spawn", ...routed(["--repo", "api"]), "work"], { cwd: workspace });
@@ -139,6 +161,30 @@ test("MODULE_OFF: a workspace spawn with --repo and the workspace module off exi
 			snapshot(api, ["../.limen", "../spec"]),
 		],
 		[1, { class: "refused", code: "MODULE_OFF", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// D-181 (3), R-137 Change 5: a workspace without Git has no published main and so no copy, and its module check reads
+// the switch from the copy alone, so a workspace's spawn ends there, whatever its folder's own limits file says.
+test("NO_PUBLISHED_COPY: a workspace spawn with --repo exits 4 at its module check, naming the missing copy and that a workspace has none, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const workspace = join(p.parent, "workspace");
+	const api = join(workspace, "api");
+	await repository(api);
+	await switchModules(workspace, []);
+	const before = snapshot(api, ["../.limen", "../spec"]);
+	const run = limen(p, ["spawn", ...routed(["--repo", "api"]), "work"], { cwd: workspace });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${copyLayout(workspace, p.env.LIMEN_COPY_ROOT).link} is missing`),
+			outputText(run).includes(`${workspace} is a workspace without Git, which has no published main`),
+			snapshot(api, ["../.limen", "../spec"]),
+		],
+		[4, { class: "environment", code: "NO_PUBLISHED_COPY", next: null }, true, true, before],
 		run.stderr,
 	);
 });

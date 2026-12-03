@@ -2913,7 +2913,7 @@ Columns:
 | R-130 | Coordinator hooks come only from the Limen install; the project stub is cut | 5 | A-025, D-178, D-179 | R-050 | M | delegated | night | yes | pi | 5.4 | done |
 | R-131 | Coordinator-only commands ask the registration, not the environment | 5 | A-061, §2, D-052, D-179 | R-050 | M | delegated | night | yes | herdr | 5.4 | done |
 | R-133 | Prompts come from the published copy | 5 | A-011, A-096, T-03, D-181, D-185 | R-055, R-050 | L | delegated | night | yes | — | 5.23 | done |
-| R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | active |
+| R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | done |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
@@ -3477,6 +3477,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `src/job/wake-text.ts`) leaves out the check and judgment results, the review verdict and the round because no record
   holds them at `d3759eb` (R-051 `outcome.md` → Deviation 1); each of these tickets adds its line to the header,
   with a golden, when it adds the field (R-063 the checks, R-064 the verdict, R-069 the round).
+- R-062 (R-137 `review.md` → Round 3, note 1; D-092): the test-line cap reads the copy's `spec/vision.md` through
+  `readOptional` (`src/project/inherit.ts`), which catches every error, so a vision that exists but cannot be read
+  switches the cap off without a word; `testLineCap` in `limits.json` replaces that read and its failure is
+  `LIMITS_UNREADABLE`.
 - R-063 (R-135 `review.md` → Round 2, note 2; D-092): the owner channel's `land-owner` action refuses an owner file
   over 1,000 lines (`MAX_CONTEXT_LINES`) and one over the runner's 16 MiB output (`MAX_OUTPUT_BYTES`,
   `seat/program.ts`); both join T-10's registry of limits.
@@ -3925,8 +3929,11 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   the agents' account, and no loopback listener of the seat (`ss -ltnp`) forwards outward.
 - **5.17** The GitHub module, only if it is connected: root's setup step pins each connected project's repo (D-170),
   and `limen github doctor` reports the new private state, the pin and no abandoned lock (R-057); the setup step is
-  `seat/github-setup.ts`, its units call `node /opt/limen/seat/<tool>.ts`, and it grants the poller the read of each
-  project's `.agents/limen/limits.json` (R-126).
+  `seat/github-setup.ts` (R-126), its units call `node /opt/limen/seat/<tool>.ts`; the poller reads each project's
+  `github` switch from the published copy, which every account reads, so the setup grants it no right on the checkout's
+  `.agents/` or limits file (R-137), and root removes the rights an earlier setup gave there (`setfacl -x
+  u:<poller account>` on each project's `.agents`, `.agents/limen` and `.agents/limen/limits.json`; R-137
+  `outcome.md` → Open points).
 - **5.18** The status line loads from `hook/statusline.ts` in coordinators only (started by `seat/coordinator.ts
   start`), draws its first line and, with a hook's status set, its second, its limits following `usage.json` (R-125
   `outcome.md` → Open point 5: Pi's footer component and terminal UI are unchecked by the type contract), and the
@@ -9835,4 +9842,17 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   `promptRoot`) serves every caller, three more since `6b8f598`; the migration report compares with the checkout's
   `HEAD` while no copy exists, since step 5.1 runs it before the install makes the copies; the test-line cap reads the
   copy's vision as a file; the poller's three rights on the checkout go; AC-2 leaves `test/cli/github.test.ts` to the
-  gate (R-058's Open point 1). AC-6's grep finds three lines at `7c66f7d`, each one the ticket removes.
+  gate (R-058's Open point 1). AC-6's grep finds three lines at `7c66f7d`, each one the ticket removes. Committed as
+  `a695a1e` and pushed.
+- R-137 `done` (delegated): implementer `DONE` (its deviations accepted: `src/project/owner-drift.ts`; the help with no
+  copy marks every module off and exits 0; a running job whose copy goes ends `failed`, kind `internal`; land without a
+  copy exits 4); `compare --git` exit 0 after each of three runs; gate 2482/2482 (526.1 s), `fails-before` exit 0 (31
+  of 705 tests in 28 files). The main session rewrote step 5.17 (the poller's rights go). Review round 1 `PASS` with
+  five notes → F1, F3–F5 (Decision 10: a workspace told by its entries with no git, so the poller's account runs none in
+  the checkout; the group and research messages name the copy and `land-owner`; a split test; the workspace steps of
+  `docs/setup.md`), one no change; the fix run's `BLOCKED` on `check.mjs` alone was the main session's own: step 5.17
+  had dropped "(R-126)" (Decision 11, put back); gate 2486/2486 (526.1 s), `fails-before` exit 0 (35 of 761). Round 2
+  `PASS` with five notes → three text fixes by the main session and F6–F7 (Decision 12, the last round: a split test, a
+  header sentence); gate 2487/2487 (525.3 s), `fails-before` exit 0 (36 of 762). Round 3 `PASS` with two notes, no
+  change (D-092: to R-062's notes and `outcome.md` → Open points). For gate 5.5: R-137 `outcome.md` → Open points 2–8
+  and `## Unmeasured` (steps 5.1, 5.17, 5.23; M-02).

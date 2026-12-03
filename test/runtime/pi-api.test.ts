@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { readRecordSync } from "../../src/job/record.ts";
@@ -32,7 +32,7 @@ import {
 } from "../../src/runtime/pi-api.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
 import { knownFilesBelow } from "../known-files.ts";
-import { plant, writeRecord } from "../plant.ts";
+import { plant, republish, testCopyRoot, writeRecord } from "../plant.ts";
 
 /** What a refusal names: the place in Pi, the field, and the message that holds both. */
 type Refused = { readonly file: string; readonly field: string; readonly message: string };
@@ -563,9 +563,11 @@ async function hookFiles(): Promise<string[]> {
 // tool and command of every hook goes through `recorded`, in a job and in a coordinator's session.
 test("T-32: every handler, tool, command and event-bus listener a hook registers goes through recorded, in a job and in a coordinator", async (t) => {
 	const files = await hookFiles();
-	await runningJob(t);
+	const job = await runningJob(t);
 	withEnvironment(t, { LIMEN_GROUP_ID: "group-1" });
 	const inJob = await registeredHandlers(files);
+	// A coordinator's hook factories read the group switch of the project's published copy (R-137).
+	await republish(dirname(dirname(dirname(job))), await testCopyRoot(t));
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "" });
 	const inCoordinator = await registeredHandlers(files);
 	const unrecorded = [...inJob, ...inCoordinator].filter(([, handler]) => !isRecorded(handler)).map(([key]) => key);

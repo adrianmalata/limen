@@ -607,8 +607,10 @@ test("a workspace job works in one child repository", async () => {
 	const workspace = join(p.parent, "workspace");
 	await Promise.all(["api", "web"].map((name) => repository(join(workspace, name))));
 	await switchModules(workspace, ["workspace"]);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches and the files
+	// its job's message reads (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
-	// A workspace has no published main, so only the fixture gives it a copy, for its job to spawn (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "commit", ["--repo", "api", "--engine", "pi"], { cwd: workspace });
 	assert.equal(waitJob(p, id, { cwd: workspace }), "done");

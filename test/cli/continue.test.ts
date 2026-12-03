@@ -593,6 +593,7 @@ test("MODULE_OFF: a continuation of a researcher job after the research module w
 	const parent = spawnJob(p, "say first", ["--role", "researcher"]);
 	assert.equal(waitJob(p, parent), "done");
 	await switchModules(p.root, []);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const continued = limen(p, ["continue", parent, "say second"]);
 	assert.deepEqual(
@@ -612,12 +613,15 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	const api = join(workspace, "api");
 	await repository(api);
 	await switchModules(workspace, ["workspace"]);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches and the files
+	// its job's message reads (D-181 (3)).
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
-	// A workspace has no published main, so only the fixture gives it a copy, for its job to spawn (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const parent = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, parent, { cwd: workspace }), "done");
 	await switchModules(workspace, []);
+	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(api, ["../.limen", "../spec"]);
 	const continued = limen(p, ["continue", parent, "say second"], { cwd: workspace });
 	assert.deepEqual(

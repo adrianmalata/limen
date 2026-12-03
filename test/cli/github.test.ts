@@ -14,6 +14,7 @@ import { type TestContext, test } from "node:test";
 import { worktreeLock } from "../../src/job/creation.ts";
 import { withLock } from "../../src/lock.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
@@ -27,9 +28,11 @@ import {
 	pullRequestOrigin,
 	type Run,
 	registerThisProcess,
+	republish,
 	requests,
 	respond,
 	start,
+	switchModules,
 	until,
 	writeRecord,
 } from "../plant.ts";
@@ -149,6 +152,7 @@ test("github poll skips a registered project whose github module is off and name
 	await mkdir(join(off, ".agents/limen"), { recursive: true });
 	const binding = { repo: "acme/off", user: "worker", connectedAt: "2026-11-19T00:00:00Z" };
 	await writeFile(join(off, ".limen/github/binding.json"), JSON.stringify(binding));
+	await republish(off, p.env.LIMEN_COPY_ROOT);
 	await writeFile(join(p.parent, "projects"), `${off}\n${p.root}\n`);
 	await respond(p, [{ match: `/repos/${REPO}/installation`, status: 503, body: {} }]);
 	const run = limen(p, ["github", "poll"], { env });
@@ -173,6 +177,7 @@ test("github poll names a registered project whose limits file cannot be read as
 	const env = await poller(p);
 	const broken = join(p.parent, "broken-project");
 	await mkdir(join(broken, ".agents/limen/limits.json"), { recursive: true });
+	const link = await republish(broken, p.env.LIMEN_COPY_ROOT);
 	await writeFile(join(p.parent, "projects"), `${broken}\n${p.root}\n`);
 	await respond(p, [{ match: `/repos/${REPO}/installation`, status: 503, body: {} }]);
 	const run = limen(p, ["github", "poll"], { env });
@@ -180,7 +185,7 @@ test("github poll names a registered project whose limits file cannot be read as
 		[
 			run.status,
 			readOutcome(run).code,
-			outputText(run).includes(`${broken}: .agents/limen/limits.json cannot be read: EISDIR`),
+			outputText(run).includes(`${broken}: ${link}/.agents/limen/limits.json cannot be read: EISDIR`),
 			outputText(run).includes(`${p.root}: GitHub GET /repos/${REPO}/installation returned HTTP 503`),
 			run.stdout.includes("skipped"),
 		],
@@ -189,10 +194,31 @@ test("github poll names a registered project whose limits file cannot be read as
 	);
 });
 
-// G1.10: the github module's commands refuse while it is off, a read command such as github status included.
+// A-011 (a), R-137 Change 1: the poller reads the switch from the project's published copy, so a switch only the
+// checkout holds, which a job can write, sends the pass to no GitHub API for that project.
+test("github poll skips a registered project whose checkout switches the github module on while its published copy does not", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await switchModules(p.root, ["github"]);
+	const env = await poller(p);
+	const run = limen(p, ["github", "poll"], { env });
+	assert.deepEqual(
+		[
+			run.status,
+			run.stdout.split("\n").includes(`${p.root}: skipped: the github module is off in this project`),
+			requests(p),
+		],
+		[0, true, []],
+		run.stderr,
+	);
+});
+
+// G1.10: the github module's commands refuse while it is off, a read command such as github status included; the
+// refusal names the published copy's file and the owner channel's land-owner (R-137 Change 3).
 test("MODULE_OFF: github status with the github module off exits 1, names the file and the field, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const run = limen(p, ["github", "status"]);
 	assert.deepEqual(
@@ -200,7 +226,7 @@ test("MODULE_OFF: github status with the github module off exits 1, names the fi
 		[
 			1,
 			{ class: "refused", code: "MODULE_OFF", next: null },
-			'the github module is off in this project; the owner switches it on in .agents/limen/limits.json ("modules": {"github": true})\n',
+			`the github module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"github": true}) through the owner channel's land-owner\n`,
 			before,
 		],
 		run.stderr,

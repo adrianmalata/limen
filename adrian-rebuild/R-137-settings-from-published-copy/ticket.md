@@ -3,7 +3,8 @@
 limit linii `test/` z wizji kopii; komunikaty `MODULE_OFF` i `LIMITS_UNREADABLE` wskazują plik kopii i `land-owner`;
 `limen migrate --dry-run` raportuje pliki właściciela i przełączniki, które w checkoucie różnią się od kopii albo, bez
 kopii, od HEAD; workspace bez Gita kończy się kodem 4; poller nie dostaje już praw do `limits.json` checkoutu. Napisany
-1.12 w dzień, fakty odświeżone 3.12 w nocy na `7c66f7d` (decyzje 3–9). Stan: `active`. -->
+1.12 w dzień, fakty odświeżone 3.12 w nocy na `7c66f7d` (decyzje 3–9); decyzje 10–12 to poprawki po dwóch rundach
+recenzji i przywrócenie R-126 w kroku 5.17. Stan: `done`. -->
 # R-137 Settings come from the published copy
 
 ## Problem
@@ -137,3 +138,27 @@ Settled at protocol step 2 (2026-12-03, in the night, at `7c66f7d`), each by the
    (AC-4) runs it, and Change 8 still names its test.
 9. A new TypeScript file, if the report needs one, gets a basename no tracked file has (D-189; `owner-drift` is free at
    `7c66f7d`); no job record or claim gains a field.
+
+Review round 1 (2026-12-03, in the night): `PASS` with five notes (`review.md`); the implementer's deviations 1–7
+accepted (among them `src/project/owner-drift.ts`; the help with no copy marks every module off and exits 0; a running
+job whose copy goes ends `failed`, kind `internal`; land without a copy exits 4); Decision 4's "one place" is the one
+reader of a setting, while the report reads owner files' texts as data to compare (note 2, no change). The fixes, by
+the session under D-183 and D-186:
+10. F1: `noPublishedCopy` tells a workspace from a Git project without running git (by an entry `.git` at the root,
+    taken with `lstat`), so the poller's and the alerts' accounts run no git in the worker's checkout and never call a
+    Git project a workspace; tested. F3: the group module's and the research spawn's messages
+    (`src/job/spawning.ts`, `src/job/group-control.ts`) name the published copy's limits file and the owner channel's
+    `land-owner`, and `NO_PUBLISHED_COPY` says the copy holds the settings too (`src/project/published-copy.ts`); their
+    tests follow. F4: the migrate test of the copy report is split, one mechanism each (the clean run, the file drift,
+    the switch drift). F5: `docs/setup.md` → Adjacent-repository workspaces says the module cannot be switched on
+    until a workspace has a published copy, instead of listing steps that cannot succeed.
+11. The fix round's `BLOCKED` (2026-12-03, about 06:35), settled by the session under D-183 and D-186: `check.mjs`
+    failed because the main session's rewrite of plan step 5.17 had dropped "(R-126)", which R-126's `Seat` column
+    needs; the step names R-126 again (option 1: 5.17 still checks R-126's setup tool, only the limits-file right went).
+    The implementer's four fixes were done; nothing was left for it.
+
+Review round 2 (2026-12-03, in the night): `PASS` with five notes (`review.md`); notes 1–3 are the main session's text
+fixes; note 5 no change. The last round of fixes, by the session under D-183 and D-186:
+12. F6: the migrate test of the report without a copy is split as F4 split the copy report's, one mechanism each (the
+    file drift against `HEAD`, the switch drift against `HEAD`). F7: the `src/project/modules.ts` header sentence on
+    the refusals that need a module is rewritten to parse.

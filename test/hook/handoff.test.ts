@@ -20,6 +20,7 @@ import {
 	runOwnCommand,
 } from "../../src/runtime/pi-api.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
+import { republish, testCopyRoot } from "../plant.ts";
 
 /** The time of every archive the tests write, and its file name. */
 const NOW = Date.parse("2026-12-02T09:30:00.000Z");
@@ -33,13 +34,18 @@ const OWN: readonly PiSlashCommand[] = [
 	{ name: "limen-handoff", source: "extension" },
 ];
 
-/** A coordinator's session in a new project of the OS temporary folder, at NOW; the project's root. */
+/**
+ * A coordinator's session in a new project of the OS temporary folder, with its published copy, whose limits file the
+ * hook reads (R-137), at NOW; the project's root.
+ */
 async function coordinator(t: TestContext): Promise<string> {
 	t.mock.timers.enable({ apis: ["Date"], now: NOW });
 	const home = await mkdtemp(join(tmpdir(), "limen-handoff-home-"));
 	t.after(() => rm(home, { recursive: true, force: true }));
 	withEnvironment(t, { LIMEN_JOB: "", LIMEN_GROUP_ID: "", LIMEN_CONTEXT_ROOT: "", LIMEN_HOME: home });
-	return inTemporaryProject(t, "limen-handoff-");
+	const root = await inTemporaryProject(t, "limen-handoff-");
+	await republish(root, await testCopyRoot(t));
+	return root;
 }
 
 /** What the hook registered on a fake `pi`, and every send of its command function, as Pi would get it. */
@@ -297,6 +303,7 @@ test("T-03: the limit is handoffPercent of limits.json, and COORDINATOR_HANDOFF_
 	const root = await coordinator(t);
 	withEnvironment(t, { COORDINATOR_HANDOFF_LIMIT_PCT: "10" });
 	await writeFile(join(root, PLANT_LIMITS), '{ "handoffPercent": 50 }\n');
+	await republish(root, await testCopyRoot(t));
 	assert.deepEqual(await reminders(loadHook(), root, [45, 50]), [[], REMINDED]);
 });
 
@@ -306,6 +313,7 @@ test("LIMITS_UNREADABLE: a limits file that does not read ends the reminder's ha
 	// The factory reads the module switches of the same file, so the hook loads before the file stops reading.
 	const loaded = loadHook();
 	await mkdir(join(root, PLANT_LIMITS));
+	await republish(root, await testCopyRoot(t));
 	await assert.rejects(run(loaded, root, 45), { code: "LIMITS_UNREADABLE" });
 });
 

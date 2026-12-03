@@ -32,6 +32,7 @@ import { PLANT_LIMITS, plantLimits } from "../src/project/limits.ts";
 import { GATE_FILE, startGate } from "../src/runtime/queue-reading.ts";
 import { withEnvironment } from "./environment.ts";
 import { importsOf } from "./imports.ts";
+import { republish, testCopyRoot } from "./plant.ts";
 
 const FILE = "fixture.json";
 
@@ -379,12 +380,14 @@ test("the word whole in src/boundary.ts names only the whole value", async () =>
 	);
 });
 
-/** A project folder in the OS temporary folder whose limits file holds `text`. */
+/** A project folder in the OS temporary folder whose limits file, published, holds `text`. */
 async function project(t: TestContext, text: string): Promise<string> {
 	const root = await mkdtemp(join(tmpdir(), "limen-boundary-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
 	await writeFile(join(root, PLANT_LIMITS), text);
+	// Limen reads the limits file of the project's published copy (R-137).
+	await republish(root, await testCopyRoot(t));
 	return root;
 }
 

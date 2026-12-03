@@ -57,6 +57,7 @@ import {
 import { isOwnerPath } from "../project/owner-files.ts";
 import { heldBranch, heldNames } from "../project/replaying.ts";
 import { landTicketCheck } from "../project/ticket-check.ts";
+import { projectText } from "../runtime/context-message.ts";
 import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
 import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
@@ -714,7 +715,7 @@ async function checkLandGates(
 	for (const line of gate.lines) {
 		out.line(line);
 	}
-	const cap = landTestCap(repository, tip);
+	const cap = landTestCap(root, repository, tip);
 	if (cap) {
 		out.line(cap.line);
 	}
@@ -729,12 +730,21 @@ export function testLineCap(vision: string): number | undefined {
 	return match?.[1] ? Number(match[1].replaceAll(",", "")) : undefined;
 }
 
-// The cap is read from the target's vision, the owner's copy, so a branch cannot raise its own cap.
-// Only a branch that adds test lines and leaves test/ over the cap is refused; deletions always land. `tip` is the
-// branch's held commit, which the merge takes (R-055, Decision 9).
-function landTestCap(repository: string, tip: string): { readonly line: string; readonly refuse?: string } | undefined {
-	const vision = spawnSync("git", ["show", "HEAD:spec/vision.md"], { cwd: repository, encoding: "utf8" });
-	const cap = vision.status === 0 ? testLineCap(vision.stdout) : undefined;
+/** The project file whose sentence caps `test/`, until R-062's `testLineCap` in limits.json (T-11). */
+const VISION = "spec/vision.md";
+
+// The cap is read from the vision of the published copy of the project at `root` (`projectText`), which no job writes,
+// never from the target's HEAD, which a job's commit on main can change and publication then holds back, so no branch
+// and no job raises its own cap (A-011 (a), R-137 Decision 6); with no copy the land ends in NO_PUBLISHED_COPY (exit
+// code 4) in its validate. Only a branch that adds test lines and leaves test/ over the cap is refused; deletions
+// always land. `tip` is the branch's held commit, which the merge takes (R-055, Decision 9).
+function landTestCap(
+	root: string,
+	repository: string,
+	tip: string,
+): { readonly line: string; readonly refuse?: string } | undefined {
+	const vision = projectText(root, VISION);
+	const cap = vision === undefined ? undefined : testLineCap(vision);
 	if (cap === undefined) {
 		return undefined;
 	}
@@ -754,13 +764,13 @@ function landTestCap(repository: string, tip: string): { readonly line: string; 
 		counts.split("\n").reduce((sum, row) => sum + (Number(row.slice(row.lastIndexOf(":") + 1)) || 0), 0) +
 		added -
 		removed;
-	const line = `land: test/ holds ${lines} lines after this land (cap ${cap}, spec/vision.md); this branch +${added} -${removed}`;
+	const line = `land: test/ holds ${lines} lines after this land (cap ${cap}, ${VISION}); this branch +${added} -${removed}`;
 	if (lines <= cap || added <= removed) {
 		return { line };
 	}
 	return {
 		line,
-		refuse: `test/ would hold ${lines} lines; spec/vision.md caps it at ${cap}. Remove ${Math.min(lines - cap, added - removed)} test lines in this branch, or ask Adam to raise the cap.`,
+		refuse: `test/ would hold ${lines} lines; ${VISION} caps it at ${cap}. Remove ${Math.min(lines - cap, added - removed)} test lines in this branch; only the owner raises the cap, in ${VISION} through the owner channel's land-owner.`,
 	};
 }
 

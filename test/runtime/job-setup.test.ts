@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { ENVIRONMENT, engineEnvironment } from "../../src/config.ts";
 import { setUpJob } from "../../src/runtime/job-setup.ts";
 import { withEnvironment } from "../environment.ts";
-import { jobFile, jobRecord, plant, repository, spawnJob, waitJob } from "../plant.ts";
+import { jobFile, jobRecord, plant, repository, republish, spawnJob, testCopyRoot, waitJob } from "../plant.ts";
 
 // R-087 (c): the prepare command is the project's code, as the engine's tools are, so it runs with what the engine
 // gets.
@@ -17,6 +17,8 @@ test("the prepare command runs with the engine's environment, with no Herdr name
 	t.after(() => rm(folder, { recursive: true, force: true }));
 	const [project, job, names] = [join(folder, "project"), join(folder, "job"), join(folder, "prepare-names.json")];
 	await Promise.all([repository(project), mkdir(job)]);
+	// The setup reads the limits file of the project's published copy (R-137).
+	await republish(project, await testCopyRoot(t));
 	const record = `require("node:fs").writeFileSync(${JSON.stringify(names)}, JSON.stringify(Object.keys(process.env)))`;
 	// The wrapper's environment: what its spawner passed, its Herdr pane among it.
 	withEnvironment(t, {

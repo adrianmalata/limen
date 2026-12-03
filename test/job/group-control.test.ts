@@ -12,7 +12,7 @@ import { type CommandText, LimenError, type Outcome, usageError } from "../../sr
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
 import { readOutcome } from "../final-line.ts";
-import { switchModules, writeRecord } from "../plant.ts";
+import { republish, switchModules, testCopyRoot, writeRecord } from "../plant.ts";
 
 const RUN = { id: "stop-group", feature: "spec/features/active/F001-demo" };
 
@@ -86,8 +86,8 @@ test("a member whose stop fails with a plain Error is the environment's failure,
 
 /**
  * The exit code and the final line that the shared wrapper (src/main.ts) gives `limen group stop` of `RUN`, run in the
- * project `root` with its group module on, when the stop fails with `failure`: the registry's entry, whose handler
- * throws it.
+ * project `root` with its group module on in its published copy, when the stop fails with `failure`: the registry's
+ * entry, whose handler throws it.
  */
 async function stopExit(
 	t: TestContext,
@@ -97,6 +97,7 @@ async function stopExit(
 	// LIMEN_HERDR 0: this in-process run reaches no Herdr of the machine.
 	withEnvironment(t, { LIMEN_HERDR: "0" });
 	await switchModules(root, ["group"]);
+	await republish(root, await testCopyRoot(t));
 	const registry = REGISTRY.map((entry) =>
 		entry.name === "group stop"
 			? {

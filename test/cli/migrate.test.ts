@@ -2,15 +2,18 @@
 // fixtures of such folders. Nothing of a migrated folder is lost, a folder without a known state moves unchanged, the
 // report names older ids and token collisions, a dry run writes nothing, a second run has nothing to do, and the
 // migration refuses while a job runs. Until it ran, a command that reads jobs refuses the project. Its marker step
-// (R-031) writes `landed` and `abandoned` on finished records from land's closing commits and the abandon branches.
+// (R-031) writes `landed` and `abandoned` on finished records from land's closing commits and the abandon branches. Its
+// report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
+// while there is none (R-137).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, type Plant, plant, routed, writeRecord } from "../plant.ts";
+import { git, limen, type Plant, plant, routed, switchModules, writeRecord } from "../plant.ts";
 
 /** A project with no job yet; removed after the test. */
 async function project(t: TestContext): Promise<Plant> {
@@ -596,11 +599,17 @@ test("the marker step writes no abandoned marker when limen/abandon/<id> lacks t
 	);
 });
 
-// D-057 (7.6): the migration moves no record under a live job.
 /** The six module lines and the switch line that follow the report's first line, in the order of the modules. */
 function moduleLines(report: string): string[] {
 	return report.split("\n").slice(1, 8);
 }
+
+/**
+ * The report's line on where the owner switches a module on: the limits file, changed only through the owner channel's
+ * land-owner (R-135, R-137 Change 7).
+ */
+const SWITCH_LINE =
+	'modules: the owner switches each on in .agents/limen/limits.json ("modules": {"<name>": true}) through the owner channel\'s land-owner';
 
 // R-044 Change 8, `## Deployment` 4.9: the report names each module a project uses, so the owner switches those on; it
 // writes no limits file, which is the owner's.
@@ -621,7 +630,7 @@ test("the report names github, group, picture, research and quality in use by th
 		"module workspace: not in use",
 		`module research: in use (job ${judge}, role judge)`,
 		`module quality: in use (job ${quality}, role quality)`,
-		'modules: the owner switches each on in .agents/limen/limits.json ("modules": {"<name>": true})',
+		SWITCH_LINE,
 	];
 	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
 	assert.deepEqual(
@@ -647,7 +656,7 @@ test("the report names every module not in use in a project with no evidence of 
 		"module workspace: not in use",
 		"module research: not in use",
 		"module quality: not in use",
-		'modules: the owner switches each on in .agents/limen/limits.json ("modules": {"<name>": true})',
+		SWITCH_LINE,
 	]);
 	assert.equal(existsSync(join(p.root, ".agents/limen/limits.json")), false);
 });
@@ -670,10 +679,127 @@ test("the report names a damaged archived record it could not read and calls the
 		"module research: unknown (1 damaged record)",
 		"module quality: unknown (1 damaged record)",
 		"job archive: 1 damaged record not read",
-		'modules: the owner switches each on in .agents/limen/limits.json ("modules": {"<name>": true})',
+		SWITCH_LINE,
 	]);
 });
 
+/** The report's lines that name a difference of the checkout from what the readers take (R-137 Change 4). */
+function driftLines(report: string): string[] {
+	return report.split("\n").filter((line) => line.startsWith("differs from ") || line.startsWith("owner files: "));
+}
+
+// R-137 Change 4, step 5.1: the readers take the published copy, so the report shows the owner each owner file, the
+// board and each module switch in which the checkout differs from the copy, before an edit made only in the checkout
+// goes unread, and nothing while none differs, which reads as no difference.
+test("the report names no owner file and no module switch while the checkout holds what the published copy holds", async (t) => {
+	const p = await project(t);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual([run.status, driftLines(outputText(run))], [0, []], run.stderr);
+});
+
+// R-137 Change 4: an owner file the checkout changed, holds alone or lacks, and the board, each on its own line; a file
+// that is no owner file is not named.
+test("the report names each owner file and spec/build.md in which the checkout differs from the published copy, and no other file", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, ".agents/limen/styleguide.md"), "an edit only in the checkout\n");
+	await writeFile(join(p.root, "CLAUDE.md"), "a file only in the checkout\n");
+	await rm(join(p.root, "spec/vision.md"));
+	await appendFile(join(p.root, "spec/build.md"), "a board line only in the checkout\n");
+	await writeFile(join(p.root, "README.md"), "no owner file\n");
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, driftLines(outputText(run))],
+		[
+			0,
+			[
+				"differs from the published copy: .agents/limen/styleguide.md",
+				"differs from the published copy: CLAUDE.md, which only the checkout holds",
+				"differs from the published copy: spec/build.md",
+				"differs from the published copy: spec/vision.md, which the checkout lacks",
+			],
+		],
+		run.stderr,
+	);
+});
+
+// R-137 Change 4, Risk 1: a module switched on only by a checkout edit is off once the readers take the copy, so the
+// report names it; a module the copy switches on too is not named. The changed limits file is the file line's.
+test("the report names each module switched on only in the checkout, and none the published copy switches on too", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	await switchModules(p.root, ["github", "group"]);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, driftLines(outputText(run)).filter((line) => line.includes(": module "))],
+		[0, ["differs from the published copy: module group is on only in the checkout"]],
+		run.stderr,
+	);
+});
+
+// R-137 Decision 5: step 5.1 runs the report before the owner channel's install makes the copies, and its last hand
+// push publishes HEAD, so with no copy the report compares the checkout with HEAD and says so; a committed edit is
+// no difference. The staged limits file switches no module on, so no switch line joins the file lines.
+test("with no published copy the report names each owner file in which the checkout differs from HEAD, and none whose edit is committed", async (t) => {
+	const p = await project(t);
+	await rm(copyLayout(p.root, p.env.LIMEN_COPY_ROOT).link);
+	await writeFile(join(p.root, "CLAUDE.md"), "an edit committed\n");
+	git(p.root, "add", "CLAUDE.md");
+	git(p.root, "commit", "-q", "-m", "commit an owner file");
+	await writeFile(join(p.root, ".agents/limen/styleguide.md"), "an edit not committed\n");
+	await writeFile(join(p.root, "AGENTS.md"), "a file not committed\n");
+	await switchModules(p.root, []);
+	git(p.root, "add", ".agents/limen/limits.json");
+	git(p.root, "rm", "-q", "spec/vision.md");
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, driftLines(outputText(run))],
+		[
+			0,
+			[
+				"differs from HEAD: .agents/limen/limits.json, which only the checkout holds",
+				"differs from HEAD: .agents/limen/styleguide.md",
+				"differs from HEAD: AGENTS.md, which only the checkout holds",
+				"differs from HEAD: spec/vision.md, which the checkout lacks",
+			],
+		],
+		run.stderr,
+	);
+});
+
+// R-137 Decision 5, Risk 1: with no copy the switches of HEAD's limits file are what the readers would take once the
+// last hand push publishes it, so the report names a module switched on only by a checkout edit, and not one HEAD
+// switches on too. The changed limits file is the file line's.
+test("with no published copy the report names each module switched on only in the checkout, and none HEAD switches on too", async (t) => {
+	const p = await plant({ modules: ["github"] });
+	t.after(() => p.cleanup());
+	await rm(copyLayout(p.root, p.env.LIMEN_COPY_ROOT).link);
+	await switchModules(p.root, ["github", "group"]);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, driftLines(outputText(run)).filter((line) => line.includes(": module "))],
+		[0, ["differs from HEAD: module group is on only in the checkout"]],
+		run.stderr,
+	);
+});
+
+// D-181 (3): a workspace without Git has neither a published copy nor a HEAD, so the report says it compares nothing
+// rather than print no line, which would read as no difference (T-01).
+test("in a workspace without Git the report says it compares no owner file, since there is no published copy and no HEAD", async (t) => {
+	const p = await project(t);
+	const workspace = join(p.parent, "workspace");
+	await mkdir(join(workspace, ".agents/limen"), { recursive: true });
+	const run = limen(p, ["migrate", "--dry-run"], { cwd: workspace });
+	assert.deepEqual(
+		[run.status, driftLines(outputText(run))],
+		[
+			0,
+			[`owner files: not compared, since ${workspace} is no Git repository, so it has no published main and no HEAD`],
+		],
+		run.stderr,
+	);
+});
+
+// D-057 (7.6): the migration moves no record under a live job.
 test("MIGRATE_JOBS_RUNNING: the migration refuses with exit 4 while a job of the older record runs, and changes nothing", async (t) => {
 	const p = await project(t);
 	const id = "2026-11-10-live-1a2b3c4d";

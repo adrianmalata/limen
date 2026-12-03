@@ -1156,8 +1156,9 @@ const WORKSPACE: readonly Entry[] = [
 		summary: "set up this folder outside Git as a workspace of the Git repositories in it",
 		schema: [],
 		ids: [],
-		// Its own refusal, a folder git knows, is untyped until R-082. Before it the folder is in no project, so the shared
-		// step reads no switch and refuses until the owner writes the folder's limits file (R-044 Decision 18 (1)).
+		// Its own refusal, a folder git knows, is untyped until R-082. The shared step reads the switch from the folder's
+		// published copy, which a folder outside Git never has, so it ends with NO_PUBLISHED_COPY before the handler
+		// (R-044 Decision 18 (1), D-181 (3), R-137); MODULE_OFF stays its declared refusal for a folder with a copy.
 		refuses: MODULE_SWITCH,
 		example: "limen workspace init",
 		handler: workspaceInitCommand,
