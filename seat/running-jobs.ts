@@ -6,10 +6,8 @@
  * so root sees it on success and on every refusal (D-045, D-046); one module, so both tools follow one rule (T-25).
  */
 import { join } from "node:path";
-import { oldJobLive, oldLabel } from "../src/job/migration.ts";
-import { jobFolderNames, readRecord, unmigratedFolder } from "../src/job/record.ts";
-import { startingJob } from "../src/runtime/liveness.ts";
-import { holdsProcesses } from "../src/runtime/reap.ts";
+import { liveJobs } from "../src/job/migration.ts";
+import { LimenError } from "../src/outcome.ts";
 import { type ReadLine, readRegistry, registryPaths } from "./registries.ts";
 import { counted, printable, reason, requiredText, SeatFailure } from "./tool-outcome.ts";
 
@@ -145,35 +143,17 @@ async function registries(passwd: string, retry: string): Promise<readonly Regis
 }
 
 /**
- * The jobs of one project that run or start, by their records (src/job/record.ts), a running job whose wrapper died
- * while its scope still holds a process included (R-032 (c)). The job folders come from the record module's listing,
- * as for every other reader (T-25 (1)): a hidden folder is no job, and a project without `.limen/jobs/` has none. A
- * folder an older Limen wrote is read as that Limen read it (src/job/migration.ts), since the migration runs after the
- * deployment (D-057 (1)).
+ * The jobs of one project that run or start, by the one predicate the seat sweep's hold step takes too
+ * (src/job/migration.ts, R-134 Decision 8). `limen init` creates `.limen/jobs/`, but a `.limen/` made otherwise may
+ * lack it, and then it holds no job. A folder list that fails, such as a file in its place, stops the tool, since the
+ * check could not see the jobs (z. 10); a record that does not read keeps its own typed failure.
  */
 async function runningJobs(root: string, now: number, retry: string): Promise<readonly RunningJob[]> {
 	const jobs = join(root, ".limen", "jobs");
-	// `limen init` creates `.limen/jobs/`, but a `.limen/` made otherwise may lack it, and then it holds no job. Any other
-	// failure, such as a file in its place, stops the tool, since the check could not see the jobs (z. 10).
-	const ids = await jobFolderNames(jobs).catch((error: unknown) => {
-		throw unreadable(jobs, error, retry);
+	const live = await liveJobs(root, now).catch((error: unknown) => {
+		throw error instanceof LimenError ? error : unreadable(jobs, error, retry);
 	});
-	const running: RunningJob[] = [];
-	for (const id of ids) {
-		const dir = join(jobs, id);
-		// A folder without a record is an older one, or one whose spawner an older Limen still sets up.
-		const record = unmigratedFolder(dir) ? undefined : await readRecord(dir);
-		if (record === undefined) {
-			if (await oldJobLive(dir, now)) {
-				running.push({ root, id, label: await oldLabel(dir) });
-			}
-			continue;
-		}
-		if ((await holdsProcesses(record, now)) || startingJob(record)) {
-			running.push({ root, id, label: record.label ?? "" });
-		}
-	}
-	return running;
+	return live.map(({ id, label }) => ({ root, id, label }));
 }
 
 /** The failure of a file or folder that root cannot read: exit 4, naming it and why. */

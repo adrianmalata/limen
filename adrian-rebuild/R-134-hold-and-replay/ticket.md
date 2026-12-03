@@ -3,8 +3,9 @@ kopii opublikowanej; krok sweepa na koncie agentów, gdy w projekcie nie działa
 wszystko po nim na gałąź `limen/held/<sha12>`, cofa `main` do kopii (compare-and-swap i dwudrożny `read-tree`, czyli
 semantyka `git reset --keep`) i zostawia koordynatorowi budzenie projektu; `limen replay <branch>` odtwarza pokryte
 commity na `main` z trailerem `replay` i sprawdzeniem patch-id; `limen status` wymienia gałęzie held. Napisany 1.12 w
-dzień, fakty odświeżone 2.12 w nocy na `5cf8bcb` z inwentarza `evidence/inventories/R-134.md` (decyzje 5–13). Stan:
-`active`. -->
+dzień, fakty odświeżone 2.12 w nocy na `5cf8bcb` z inwentarza `evidence/inventories/R-134.md` (decyzje 5–13); decyzja
+14 po `BLOCKED` implementera: land, którego commity zawierają wstrzymany commit, niczego nie pokrywa, a `limen land`
+takiego joba odmawia; decyzje 15–16 to poprawki po dwóch rundach recenzji. Stan: `done`. -->
 # R-134 `hold` and `replay`
 
 ## Problem
@@ -145,7 +146,10 @@ Facts at `5cf8bcb` (`evidence/inventories/R-134.md` holds each with its quote):
    original is covered by its own rule (a replay of a replay at most a bounded depth), and both patch-ids are equal;
    `CoveringRule` gains `replay`; an exported per-commit judgment serves `limen replay`. A patch-id comes from plumbing
    with the same flags on both accounts: `git diff-tree -p --binary --no-renames --no-ext-diff --no-textconv <first
-   parent> <commit>` into `git patch-id --stable`.
+   parent> <commit>` into `git patch-id --stable`. Rule (1) also takes the held commits, the 12-hex names of the held
+   branches (the owner channel's `refs/owner/held/*`, `limen replay`'s `refs/heads/limen/held/*`): a land marker whose
+   commits (from its `sha`, not from its `from`, not from the base) hold a commit whose SHA starts with one of them
+   covers nothing (Decision 14).
 7. `limen status` lists the root repository's `limen/held/*` branches with their short commits, as it lists the abandon
    branches, in lines of at most 100 characters.
 8. `seat/accounts.ts`: `AccountEntry` gains the login shell; `seat/owner-channel.ts install --account` refuses with
@@ -164,8 +168,15 @@ Facts at `5cf8bcb` (`evidence/inventories/R-134.md` holds each with its quote):
     a moved HEAD fails the step; a branch at an ancestor tip moves forward. `test/project/project-wake.test.ts` (new).
     `test/seat/owner-channel.test.ts` (the action's refusals, its record, run again; the held fetch; the install's
     refusal of a `nologin` shell), `test/seat/accounts.test.ts`, `test/project/coverage-rule.test.ts` (the `replay`
-    rule), `test/hook/wake.test.ts` (a project wake delivered once, with its computed header), `test/cli/sweep.test.ts`
-    (the step runs; a running job is a wait line), `test/registry.test.ts`, `test/help.test.ts`, `test/cli/status.test.ts`.
+    rule; a land whose commits hold a held commit covers nothing, in the owner channel's walk and in the per-commit
+    judgment), `test/hook/wake.test.ts` (a project wake delivered once, with its computed header),
+    `test/cli/sweep.test.ts` (the step runs; a running job is a wait line), `test/registry.test.ts`, `test/help.test.ts`,
+    `test/cli/status.test.ts`, `test/cli/land-refusals.test.ts` (Change 11's refusal; nothing changes); the end-to-end
+    test also shows that a land after the hold of a job that branched after U neither moves `main` nor gets U
+    published.
+11. `limen land` (`src/job/landing.ts`, validate): a job whose branch reaches a commit that a `limen/held/*` branch
+    names and HEAD does not is refused with exit 1 and a new code, its `next` `limen abandon <id>` and a new job for its
+    ticket on the current `main` (Decision 14); its registry entry declares the code.
 
 ## Out of scope
 
@@ -175,7 +186,7 @@ Facts at `5cf8bcb` (`evidence/inventories/R-134.md` holds each with its quote):
 ## Acceptance
 
 - AC-1: `node --test test/cli/replay.test.ts test/runtime/hold-step.test.ts test/project/project-wake.test.ts` → exit 0.
-- AC-2: `node --test test/seat/owner-channel.test.ts test/seat/accounts.test.ts test/project/coverage-rule.test.ts test/cli/status.test.ts` → exit 0.
+- AC-2: `node --test test/seat/owner-channel.test.ts test/seat/accounts.test.ts test/project/coverage-rule.test.ts test/cli/status.test.ts test/cli/land-refusals.test.ts` → exit 0.
 - AC-3: `node --test test/registry.test.ts test/help.test.ts test/cli/sweep.test.ts test/hook/wake.test.ts` → exit 0.
 - AC-4: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-134.fails` → exit 0, its run in
   `outcome.md` → `## Fails before`.
@@ -265,3 +276,46 @@ points 1–22), each by the session under D-183 and D-186:
     `src/project/project-wake.ts`, `src/commands/replay.ts`, `src/project/replaying.ts`,
     `test/cli/replay.test.ts`, `test/runtime/hold-step.test.ts`, `test/project/project-wake.test.ts`; any other new
     file gets a basename no tracked file has. No job record or claim gains a field.
+
+After the implementer's `BLOCKED` (2026-12-03, in the night, about 00:30), by the session under D-183 and D-186:
+14. The implementer's question: after the move, a finished job whose branch starts after U can still be landed; its
+    marker's `from` is then the copy, so rule (1) covers U and the owner channel would publish it (AC-7 fails). Checked
+    against `landCovered`: true. A second hole the session found: if such a land is moved aside by a later hold, its
+    merge's diff against its first parent holds U's change, rule (1) covers the merge, and `replay` would recreate it
+    with U inside under a valid patch-id. A-006's decision ("An uncovered commit is not published") and D-184 (1) ("a
+    hand commit … never rides on a land") decide the direction; how it is built is the session's. Settled: (a) rule (1)
+    takes the held commits, the 12-hex names of the held branches, and a marker whose commits hold one covers nothing,
+    in the owner channel's walk and in the per-commit judgment alike; a covered original that a held branch holds
+    beside U (T-22's B, whose own land does not reach U) stays covered, so the recovery stands, while a land that
+    brought U covers nothing, so `replay` names it as left; the owner channel reads its own never-pruned
+    `refs/owner/held/*`, which no job can delete (z. 14). (b) `limen land` refuses such a job in validate (T-38), so
+    the normal path never reaches (a), the coordinator learns it at once, and no land runs that the next hold would
+    have to undo without a new wake (the wake folder of that hold already holds its receipt); the remedy, abandoning
+    the job and doing its ticket again on the current `main`, repairs what the refusal names (R-133 Decision 12), and
+    the abandoned branch stays (z. 29). Rejected: (a) alone, since a land that succeeds and is then moved aside again
+    leaves the coordinator without a wake and can stop the step on its own branch; (b) alone, since a job can delete
+    the agents' held branch and land's check then passes; leaving it to a new ticket, since AC-7 is this ticket's.
+    Left as an open point: land's merge is no compare-and-swap, so a hold step that moves `main` between land's
+    validate and its merge lets that land bring U onto the copy; (a) keeps it unpublished.
+
+Review round 1 (2026-12-03, in the night): `PASS` with seven notes (`review.md`); the implementer's deviations 1–13
+accepted; the fixes, by the session under D-183 and D-186:
+15. F1: under `jobsLock(root)` the step checks again, at the tip it reads there, that the held commit is on `main` and
+    not on the copy, and does nothing more when it is not (another sweep moved it), so two sweeps never move later
+    covered commits aside; tested. F2: `changedInCheckout` with no paths names no file (`src/project/git.ts`), so a move
+    that changes no path refuses on no unrelated file; tested. F3: one `folderThere` (T-25 (1)), exported from one
+    module that `src/project/handoff-archive.ts` and `src/project/project-wake.ts` both import (and
+    `src/integrations/coordinator-refusals.ts`, if its check is the same), with no new basename beyond Decision 13's.
+    F4: a test that a hold of another blocked commit replaces the record. F5: the wake folder's `log` is appended only
+    as a regular file, never through a link (Change 4, R-052 Decision 8); tested. F6: the test "hold refuses … for a
+    commit the state does not name as blocked, or a short one" is split in two, one refusal each (T-29 (3)). Notes 6
+    and 7 no change: Change 5 and Change 3 decide them; `outcome.md` → Open points.
+
+Review round 2 (2026-12-03, in the night): `PASS` with three notes (`review.md`); the implementer's deviations 14–17
+accepted; the last round of fixes, by the session under D-183 and D-186:
+16. F7: `liveJobs` takes a job folder's `record.json` as present when any entry has that name (`lstat`, a link
+    included), and reads it through `readRecord`, so a link stops the check with `BAD_DATA` as `seat/running-jobs.ts`
+    did before the predicate moved, and a job cannot hide from root's check or the hold step by a dangling link; tested.
+    F8: under `jobsLock(root)` the step checks again that HEAD is `refs/heads/main` with no merge in progress, beside
+    F1's check, so `moveHead` never moves another branch; tested. F9: the two doc comments are wrapped evenly
+    (`src/runtime/sweeping.ts`, `seat/owner-channel.ts`).

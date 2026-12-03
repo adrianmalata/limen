@@ -3,14 +3,14 @@
 // such file, and the seat sweep removes the file of a process that is gone. The file is named by the process, since the
 // context that would name the session may be the refused value; it needs no registration of the session, which went
 // with the seat rules, its one reader (R-102, D-097 (6) (b)). The writer and both readers take `.limen/refusals` only
-// as a folder and a refusal file only as no link, so no refusal is written or read outside the project (R-102 open
-// point 7, R-131).
+// as a folder, by the one folder rule of src/job/record.ts (`folderThere`), and a refusal file only as no link, so no
+// refusal is written or read outside the project (R-102 open point 7, R-131).
 import { type Dirent, existsSync } from "node:fs";
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { atomicWrite, TEMPORARY_NAME } from "../atomic-write.ts";
 import { refusedValue } from "../boundary.ts";
-import { type Refusal, readRefusalFile, refusalDetail } from "../job/record.ts";
+import { folderThere, type Refusal, readRefusalFile, refusalDetail } from "../job/record.ts";
 import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { hasCode } from "../system-error.ts";
@@ -56,10 +56,10 @@ export async function writeCoordinatorRefusal(cwd: string, refusal: Refusal): Pr
 		return;
 	}
 	const folder = refusalsFolder(root);
-	if ((await entryKind(folder)) === undefined) {
+	if (!folderThere(folder)) {
 		await mkdir(folder, { recursive: true });
+		folderThere(folder);
 	}
-	refuseOtherThan(folder, await entryKind(folder), "a folder", "directory");
 	const file = join(folder, `${process.pid}-${own.process.born}.json`);
 	const kind = await entryKind(file);
 	if (kind !== undefined) {
@@ -88,9 +88,9 @@ async function entryKind(path: string): Promise<EntryKind | undefined> {
 }
 
 /** BAD_DATA, naming `path` and what stands there, unless the kind `found` is `wanted`, which `expected` says. */
-function refuseOtherThan(path: string, found: EntryKind | undefined, expected: string, wanted: EntryKind): void {
+function refuseOtherThan(path: string, found: EntryKind, expected: string, wanted: EntryKind): void {
 	if (found !== wanted) {
-		const got = found === "link" ? "a symbolic link" : found === undefined ? "nothing" : "another kind of file";
+		const got = found === "link" ? "a symbolic link" : "another kind of file";
 		throw refusedValue(path, { field: "", expected, got });
 	}
 }
@@ -188,12 +188,10 @@ function typedRefusal(path: string, error: unknown, expected: string): LimenErro
  */
 async function refusalEntries(root: string): Promise<Dirent[]> {
 	const folder = refusalsFolder(root);
+	if (!folderThere(folder)) {
+		return [];
+	}
 	try {
-		const info = await lstat(folder);
-		if (!info.isDirectory()) {
-			const got = info.isSymbolicLink() ? "a symbolic link" : "another kind of file";
-			throw refusedValue(folder, { field: "", expected: "a folder", got });
-		}
 		return await readdir(folder, { withFileTypes: true });
 	} catch (error) {
 		if (hasCode(error, "ENOENT")) {

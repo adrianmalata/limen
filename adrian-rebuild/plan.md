@@ -2893,7 +2893,7 @@ Columns:
 | R-053 | Steer entries carry an envelope; only the coordinator steers | 5 | A-028, D-179 | R-131 | M | delegated | night | yes | pi | 5.14 | done |
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
-| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | active |
+| R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | done |
 | R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
@@ -9776,3 +9776,20 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   the project wake is a folder under `.limen/project-wakes/` with the job folder's receipts and a header from git; a
   new defect of R-055 fixed in it (Decision 11: the owner account's `nologin` shell refuses every forced command, so
   step 2 of the install uses `/bin/sh`, the key gets `restrict`, and `install --account` refuses a `nologin` shell).
+  Committed as `163d338` and pushed.
+- R-134 `done` (delegated): the implementer's `BLOCKED` (a land after the hold of a job that branched after the held
+  commit gets it covered by rule (1) and published) settled by the session under D-183 and D-186 as Decision 14: a land
+  whose commits hold a held commit covers nothing (the owner channel reads its own never-pruned `refs/owner/held/*`),
+  and `limen land` refuses such a job (`HELD_COMMIT`); a fresh implementer `DONE`; `compare --git` exit 0 after each of
+  four runs (a new snapshot after each `ticket.md` change, D-035); gate 2385/2385 (512.7 s), `fails-before` exit 0 (36
+  of 351 tests in 13 files). Review round 1 `PASS` with seven notes → F1–F6 (Decision 15: the held commit checked again
+  under the jobs lock, no paths name no file, one `folderThere`, the replaced record tested, the wake folder's `log`
+  never through a link, a split test), two no change (Change 5's and Change 3's choices; Open points 3, 4); gate
+  2392/2392 (510.3 s), `fails-before` exit 0 (42 of 364). Round 2 `PASS` with three notes → F7–F9 (Decision 16, the last
+  round of fixes: `liveJobs` reads a `record.json` link through `readRecord`, so a dangling link no longer hides a job
+  from root's check, a regression this diff had brought; HEAD checked again under the lock; two comments); gate
+  2394/2394 (501.7 s), `fails-before` exit 0 (42 of 364). Round 3 `PASS` with one note, no code change (D-092): a
+  change staged in the index alone is met only after `main` moved (`CHECKOUT_BEHIND`, nothing lost; `outcome.md` →
+  Open point 6); the docs' promise corrected by the main session (D-053 (2)). For gate 5.5: R-134 `outcome.md` → Open
+  points 2–6 and `## Unmeasured` (steps 5.1 and 5.15; M-02).
+- Next in this night: R-122 (now: R-134 `done`), R-135, R-137 by protocol step 1.

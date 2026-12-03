@@ -1,14 +1,15 @@
 /**
  * The owner channel (A-006, B1″, D-181 (2), D-182, R-055): a separate account that holds the only GitHub token with
  * write access and publishes each project's `main` by the coverage rule (src/project/coverage-rule.ts). Every minute
- * its service fetches GitHub's `main` as the published tip and the agents' `main` from their checkout, as data, into a
- * bare clone of its own (no checkout, so no hook of the agents' repository runs), reads the `landed` markers of the
- * checkout's job records read-only, pushes the newest covered commit to GitHub's `main` without force, writes the copy
- * of the published tree and the state beside it (src/project/published-copy.ts), which the agents read and the alerts
- * ring from. What is published, and where, comes only from root's entries (D-117 (3)): `/etc/limen/owner`, loaded as
- * the credential `owner`; the agents' registries only name a registered project with no entry. The token reaches git
- * only through this tool's credential helper, which reads the service's credential, never through an address, an
- * argument or an environment. The account's key gets the forced command, whose actions R-134, R-135 and R-069 add.
+ * its service fetches GitHub's `main` as the published tip and the agents' `main` and held branches from their
+ * checkout, as data, into a bare clone of its own (no checkout, so no hook of the agents' repository runs), reads the
+ * `landed` markers of the checkout's job records read-only, pushes the newest covered commit to GitHub's `main`
+ * without force, writes the copy of the published tree and the state beside it (src/project/published-copy.ts), which
+ * the agents read and the alerts ring from. What is published, and where, comes only from root's entries (D-117 (3)):
+ * `/etc/limen/owner`, loaded as the credential `owner`; the agents' registries only name a registered project with no
+ * entry. The token reaches git only through this tool's credential helper, which reads the service's credential, never
+ * through an address, an argument or an environment. The account's key gets the forced command, whose actions are
+ * `hold` (R-134) and those R-135 and R-069 add.
  *
  *   node /opt/limen/seat/owner-channel.ts run                       the service, every minute, on the account
  *   node /opt/limen/seat/owner-channel.ts command                   the forced command of the account's key
@@ -33,15 +34,21 @@ import {
 	type CopyState,
 	copyFolder,
 	copyLayout,
+	copyStateFiles,
 	copyTrees,
 	firstCopyState,
+	holdRecord,
+	holdRecordPath,
 	missingOf,
 	PROJECT_NAME,
 	readCopy,
 	readCopyState,
+	readHoldRecord,
 	treeName,
 	writeCopyState,
+	writeHoldRecord,
 } from "../src/project/published-copy.ts";
+import { heldBranch } from "../src/project/replaying.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
@@ -89,6 +96,10 @@ const GITHUB_ADDRESS = "https://github.com/";
 const REMOTE_MAIN = "refs/heads/main";
 const GITHUB_REF = "refs/owner/github";
 const AGENTS_REF = "refs/owner/agents";
+/** The agents' held branches (R-134), and the folder and the refs of the clone that keep them. */
+const HELD_BRANCHES = "refs/heads/limen/held/*";
+const HELD_FOLDER = "refs/owner/held/";
+const HELD_REFS = `${HELD_FOLDER}*`;
 /** The characters of a commit the run's output shows. */
 const SHORT = 12;
 /**
@@ -209,8 +220,113 @@ function accountArgument(rest: readonly string[]): string {
 
 /** An action of the forced command: its arguments, the words after its name, and the lines of its output. */
 type Action = (input: OwnerChannelInput, args: readonly string[], said: string[]) => Promise<void>;
-/** The forced command's actions, by name, in one table (R-055, Decision 6); R-134, R-135 and R-069 each add one. */
-const ACTIONS: ReadonlyMap<string, Action> = new Map();
+/** The forced command's actions, by name, in one table (R-055, Decision 6); R-135 and R-069 each add one. */
+const ACTIONS: ReadonlyMap<string, Action> = new Map([["hold", holdCommit]]);
+/** The words of the action `hold` (R-134 Change 1). */
+const HOLD_USAGE = "hold <project> <commit>";
+/** A commit as the owner names one to hold: 12 to 40 hex digits, as the alert's 12 or the whole id. */
+const HELD_SHA = /^[0-9a-f]{12,40}$/;
+
+/**
+ * The action `hold <project> <commit>` (T-22 (1), R-134 Change 1): the owner's decision that the commit holding the
+ * project's publication goes aside, recorded where the agents' account reads it, as the hold record beside the state
+ * file (src/project/published-copy.ts); the owner channel never moves the agents' `main` itself, and the seat sweep's
+ * hold step moves it when no job of the project runs. Under ssh the action reads no entry of root's, so it finds the
+ * project by the name its state file holds. It takes only the commit the state names as blocked, `uncovered` or
+ * `owner-files` (R-134 Decision 1), so a mistyped commit moves nothing aside; a `diverged` block is GitHub's `main` moved
+ * outside the channel, a person's to check. The same commit again changes nothing, and another replaces the record.
+ */
+async function holdCommit(input: OwnerChannelInput, args: readonly string[], said: string[]): Promise<void> {
+	const [project, asked, ...more] = args;
+	if (project === undefined || asked === undefined || more.length > 0) {
+		throw new SeatFailure(2, `hold takes a project and a commit (given: ${args.join(" ") || "nothing"})`, HOLD_USAGE);
+	}
+	const { state, path } = await projectState(input.copyFolder, project);
+	const blocked = heldCommitOf(project, asked, state);
+	const record = holdRecordPath(path);
+	const branch = heldBranch(blocked.sha);
+	const earlier = await readHoldRecord(record).catch((error: unknown) => {
+		throw new SeatFailure(
+			4,
+			`cannot read the hold record ${record}: ${reason(error)}`,
+			`remove ${record}, then hold again`,
+		);
+	});
+	if (earlier?.sha === blocked.sha) {
+		said.push(`${project}: ${short(blocked.sha)} is held already; the next sweep with no job running moves it`);
+		return;
+	}
+	await writeHoldRecord(record, holdRecord(project, blocked.sha, input.now().toISOString())).catch((error: unknown) => {
+		throw new SeatFailure(4, `cannot write the hold record ${record}: ${reason(error)}`, `fix it, then hold again`);
+	});
+	said.push(
+		`${project}: held ${short(blocked.sha)} (${blocked.reason}); the next sweep with no job running moves it and every commit after it onto ${branch}`,
+	);
+}
+
+/** The state file of the project named `project` among the state files of `folder`; exit 1 naming the found ones. */
+async function projectState(
+	folder: string,
+	project: string,
+): Promise<{ readonly state: CopyState; readonly path: string }> {
+	const found: { readonly state: CopyState; readonly path: string }[] = [];
+	// A state file that does not read names no project; the refusal of a project no file names lists it with its reason.
+	const unread: string[] = [];
+	for (const path of await copyStateFiles(folder)) {
+		const state = await readCopyState(path).catch((error: unknown) => `${path} (${reason(error)})`);
+		if (typeof state === "string" || state === undefined) {
+			unread.push(state ?? `${path} (gone)`);
+		} else {
+			found.push({ state, path });
+		}
+	}
+	const matching = found.filter(({ state }) => state.project === project);
+	const [only] = matching;
+	if (only !== undefined && matching.length === 1) {
+		return only;
+	}
+	if (matching.length > 1) {
+		const paths = matching.map(({ path }) => path).join(", ");
+		throw new SeatFailure(1, `refused: the state files ${paths} all name ${project}`, `remove the stale ones as root`);
+	}
+	const names = found.map(({ state }) => state.project).join(", ") || "none";
+	const damaged = unread.length === 0 ? "" : `; these state files do not read: ${unread.join(", ")}`;
+	throw new SeatFailure(
+		1,
+		`refused: no state file of ${folder} names the project ${project}; the projects there: ${names}${damaged}`,
+		`hold one of them: ${HOLD_USAGE}`,
+	);
+}
+
+/**
+ * The block of `state` that `asked`, the commit the owner named, holds: refused with exit 1 unless `asked` is 12 to 40
+ * hex digits that the blocked commit's id starts with and the block's reason is `uncovered` or `owner-files`.
+ */
+function heldCommitOf(project: string, asked: string, state: CopyState): CopyBlock {
+	const { blocked } = state;
+	if (!HELD_SHA.test(asked)) {
+		throw new SeatFailure(1, `refused: ${asked} is no commit of 12 to 40 hex digits`, HOLD_USAGE);
+	}
+	if (blocked === null) {
+		throw new SeatFailure(
+			1,
+			`refused: no commit holds the publication of ${project}, so there is nothing to hold`,
+			`wait for the alert ${project} uncovered-commit <commit>, then hold that commit`,
+		);
+	}
+	const at = `hold ${project} ${short(blocked.sha)}`;
+	if (!blocked.sha.startsWith(asked)) {
+		throw new SeatFailure(1, `refused: ${asked} is not ${short(blocked.sha)}, the commit that holds ${project}`, at);
+	}
+	if (blocked.reason === "diverged") {
+		throw new SeatFailure(
+			1,
+			`refused: ${short(blocked.sha)} holds ${project} because GitHub's main left the agents' main (diverged), which a hold does not mend`,
+			`check GitHub's main of ${project} by hand: who moved it, and whether the agents' main or GitHub's is right`,
+		);
+	}
+	return blocked;
+}
 
 /**
  * The forced command of the account's key: the words ssh was asked to run (`SSH_ORIGINAL_COMMAND`), split on spaces
@@ -221,7 +337,7 @@ async function forcedCommand(input: OwnerChannelInput, said: string[]): Promise<
 	const [name, ...args] = (input.env.SSH_ORIGINAL_COMMAND ?? "").split(" ").filter(Boolean);
 	const action = name === undefined ? undefined : ACTIONS.get(name);
 	if (action === undefined) {
-		const known = ACTIONS.size === 0 ? "none in this release" : [...ACTIONS.keys()].join(", ");
+		const known = [...ACTIONS.keys()].join(", ");
 		const asked = name === undefined ? "no action" : `the unknown action ${JSON.stringify(name)}`;
 		throw new SeatFailure(2, `the owner channel was asked ${asked}; its actions: ${known}`, `ask for one: ${known}`);
 	}
@@ -496,7 +612,7 @@ async function publishOnce(
 	for (const line of read.unreadable) {
 		run.said.push(`main of ${entry.project}: a record gives no marker: ${line}`);
 	}
-	const judgment = judgeTips({ git: clone.reader, base, candidate, markers: read.markers });
+	const judgment = judgeTips({ git: clone.reader, base, candidate, markers: read.markers, held: keptHeldNames(clone) });
 	if (judgment.target !== base) {
 		must(clone, ["push", "--quiet", entry.remote, `${judgment.target}:${REMOTE_MAIN}`], {
 			timeoutMs: NETWORK_TIMEOUT_MS,
@@ -605,9 +721,13 @@ async function makeClone(clone: Clone): Promise<void> {
 /**
  * GitHub's `main` with the token, as the published tip, and the agents' `main` from their checkout as data, each into
  * a ref of the clone; `safe.directory` names the checkout, since git refuses a local fetch from another account's
- * repository, and only `upload-pack` runs there (Decision 12 (3)). `--no-auto-gc`: a gc git starts in the background
- * would outlive the oneshot run, whose processes systemd ends; so the run then starts the gc itself, `--auto` and in
- * the foreground, and the clone's loose objects do not pile up (Decision 14, F5).
+ * repository, and only `upload-pack` runs there (Decision 12 (3)). With the agents' `main` come their held branches,
+ * forced and never pruned, so the original of each commit `limen replay` recreated is in the clone when the rule
+ * judges the copy, and a held ref a job moved gains nothing, since the rule judges content (R-134 Decision 10); a held
+ * branch a job deleted keeps its name here, which the rule takes (R-134 Decision 14).
+ * `--no-auto-gc`: a gc git starts in the background would outlive the oneshot run, whose processes systemd ends; so the
+ * run then starts the gc itself, `--auto` and in the foreground, and the clone's loose objects do not pile up
+ * (Decision 14, F5).
  */
 function fetchTips(clone: Clone, entry: Entry): void {
 	const fetch = ["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--no-auto-gc", "--refmap="];
@@ -615,9 +735,19 @@ function fetchTips(clone: Clone, entry: Entry): void {
 		timeoutMs: NETWORK_TIMEOUT_MS,
 		github: true,
 	});
-	const local = ["-c", `safe.directory=${entry.checkout}`, ...fetch, entry.checkout, `+${REMOTE_MAIN}:${AGENTS_REF}`];
+	const tips = [`+${REMOTE_MAIN}:${AGENTS_REF}`, `+${HELD_BRANCHES}:${HELD_REFS}`];
+	const local = ["-c", `safe.directory=${entry.checkout}`, ...fetch, entry.checkout, ...tips];
 	must(clone, local, { timeoutMs: NETWORK_TIMEOUT_MS });
 	must(clone, ["-c", "gc.autoDetach=false", "gc", "--auto", "--quiet"], { timeoutMs: GC_TIMEOUT_MS });
+}
+
+/**
+ * The names of the clone's held refs after their folder, `refs/owner/held/<name>`: the run fetches the agents' held
+ * branches there, forced and never pruned, so a job that deletes a held branch in the checkout takes no name from the
+ * coverage rule, which covers no land that brought a held commit back (R-134 Decision 14, z. 14).
+ */
+function keptHeldNames(clone: Clone): readonly string[] {
+	return clone.reader(["for-each-ref", "--format=%(refname:lstrip=3)", HELD_FOLDER]).split("\n").filter(Boolean);
 }
 
 /** The commit `ref` of the clone holds. */
@@ -684,8 +814,9 @@ async function swapLink(layout: CopyLayout, sha: string): Promise<void> {
 }
 
 /**
- * Root's install (D-085's pattern): it refuses before any change unless it runs as root, the account exists and is
- * not the agents' (uid 0, or the owner of an entry's checkout, is refused, Decision 12 (6)), the token file is root's
+ * Root's install (D-085's pattern): it refuses before any change unless it runs as root, the account exists, has a
+ * login shell that runs commands (R-134 Decision 11) and is not the agents' (uid 0, or the owner of an entry's
+ * checkout, is refused, Decision 12 (6)), the token file is root's
  * with mode 0600, the entries folder is root's with mode 0700 and holds whole entries of root's, and every seat tool
  * runs. Then it grants the account its read rights by ACL, makes the folder of the copies the account's, places and
  * verifies the units, enables the timer and starts the service once, so each project's copy exists when it ends. Run
@@ -701,6 +832,7 @@ async function install(input: OwnerChannelInput, account: string, said: string[]
 		input.passwd,
 		`as root, create the owner channel's account, then ${again}`,
 	);
+	requireLoginShell(owner, account, again);
 	await requireRootFile(input, input.tokenFile, "the token file", "0600");
 	const entries = await checkEntryFolder(input, again);
 	await requireOwnAccount(owner, account, entries);
@@ -809,6 +941,25 @@ async function checkEntryFolder(input: OwnerChannelInput, again: string): Promis
 		entries.push({ project, checkout: await line("checkout"), remote: await line("remote") });
 	}
 	return entries;
+}
+
+/** The login shells that refuse every command, as `useradd --shell /usr/sbin/nologin` or `/bin/false` sets them. */
+const REFUSING_SHELLS: ReadonlySet<string> = new Set(["nologin", "false"]);
+
+/**
+ * The account's login shell must run commands (R-134 Decision 11): OpenSSH runs every command of a key, its forced one
+ * too, as `<login shell> -c <command>`, so under `nologin` or `false` no action of the forced command could ever run.
+ * The key's `restrict` option drops what a real shell would add (a pty, forwarding, the user's rc), and the forced
+ * command is all the key runs.
+ */
+function requireLoginShell(owner: AccountEntry, account: string, again: string): void {
+	if (REFUSING_SHELLS.has(basename(owner.shell))) {
+		throw new SeatFailure(
+			1,
+			`refused: the login shell of ${account} is ${owner.shell}, which refuses every command, so the forced command of its key could never run`,
+			`as root: usermod --shell /bin/sh ${account}, then ${again}`,
+		);
+	}
 }
 
 /**

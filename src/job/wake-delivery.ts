@@ -1,6 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { atomicRenameSync, atomicWriteSync, TEMPORARY_NAME } from "../atomic-write.ts";
+import { appendInPlaceSync, atomicRenameSync, atomicWriteSync, TEMPORARY_NAME } from "../atomic-write.ts";
 import { refusedValue } from "../boundary.ts";
 import { limitMs } from "../project/limits.ts";
 import { hasCode } from "../system-error.ts";
@@ -18,6 +18,30 @@ const WAKE_GRACE_MS = 15 * 60_000;
 /** The grace of the project at `root`: `wakeGrace` of its limits file, else 15 minutes (A-033). */
 export function wakeGraceMs(root: string): number {
 	return limitMs("wakeGrace", WAKE_GRACE_MS, root);
+}
+
+/**
+ * Appends `line`, after the time, to the `log` of `folder`, a folder whose wakes these claims serve, a job's or a
+ * project's (R-134 Change 4). A job can write the folder, so the log is taken only as a regular file with one name,
+ * never through a link (R-052 Decision 8, R-134 Decision 15): a link, a file of another kind or with a second name is
+ * BAD_DATA naming it, and nothing is written.
+ */
+export function appendWakeLog(folder: string, line: string): void {
+	const path = join(folder, "log");
+	const expected = "a regular file with one name";
+	try {
+		appendInPlaceSync(path, `[limen ${new Date().toISOString()}] ${line}\n`, (info) => {
+			if (!info.isFile() || info.nlink > 1) {
+				const got = info.isFile() ? `${info.nlink} names` : "another kind of file";
+				throw refusedValue(path, { field: "", expected, got });
+			}
+		});
+	} catch (error) {
+		if (hasCode(error, "ELOOP")) {
+			throw refusedValue(path, { field: "", expected, got: "a symbolic link" });
+		}
+		throw error;
+	}
 }
 
 /**
@@ -98,7 +122,7 @@ export function claimDelivery(
 	}
 	if (existsSync(delivered)) {
 		try {
-			appendFileSync(join(job, "log"), `[limen ${new Date().toISOString()}] dropped duplicate wake for ${slot}\n`);
+			appendWakeLog(job, `dropped duplicate wake for ${slot}`);
 		} catch {
 			// The released claim is the durable fact.
 		}
@@ -212,10 +236,7 @@ export function recordUnconfirmed(
 		}
 		try {
 			const stopped = attempts >= WAKE_ATTEMPTS ? "; automatic retries stopped; claim retained for human recovery" : "";
-			appendFileSync(
-				join(claimedJob(claim), "log"),
-				`[limen ${new Date().toISOString()}] ${reason}; unsuccessful wake attempt ${attempts}/${WAKE_ATTEMPTS}${stopped}\n`,
-			);
+			appendWakeLog(claimedJob(claim), `${reason}; unsuccessful wake attempt ${attempts}/${WAKE_ATTEMPTS}${stopped}`);
 		} catch {
 			// The allowance and retained claim remain authoritative if logging fails.
 		}

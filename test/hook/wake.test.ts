@@ -7,12 +7,14 @@
 // written (A-092), each session of the registered coordinator added to its registration (A-033), the wakes that belong
 // to the registered coordinator alone, after its context message and above three as one summary (A-033, D-156), the
 // coordinator's bash sleep of 30 s or more that its tool_call handler blocks (T-34), the timeout of at most 120 s it
-// gives every other bash call but one limen command (D-153), and every wake a Pi custom message of type `limen-wake`,
-// which alone confirms that a wake entered a run, never a user message (T-16, R-051).
+// gives every other bash call but one limen command (D-153), every wake a Pi custom message of type `limen-wake`,
+// which alone confirms that a wake entered a run, never a user message (T-16, R-051), and a project's hold wake, sent
+// once with a header from git, never once its branch is gone, released at a limit end with no record, and logged in its
+// folder never through a link (R-134).
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -32,9 +34,11 @@ import {
 	engineEvents,
 	engineViews,
 	fakeSystemd,
+	git,
 	type Plant,
 	plant,
 	registerThisProcess,
+	repository,
 	within,
 	writeRecord,
 } from "../plant.ts";
@@ -876,6 +880,123 @@ test("a coordinator's own turn that ends on the subscription limit, with no wake
 	turn(coordinator, "the owner's message", { stopReason: "error", errorMessage: LIMIT_TEXT });
 	await sweeps(coordinator, 4);
 	assert.deepEqual([coordinator.wakes, readRecordSync(join(jobs, id))?.owedWake], [[], undefined]);
+});
+
+/**
+ * The project `root` as Git after the seat sweep's hold step (R-134): `main` at its first commit, the held commit and
+ * one after it on the held branch, and the hold's project wake left in `.limen/project-wakes/` as the step leaves it;
+ * the held commit and the wake's folder.
+ */
+async function heldWake(root: string): Promise<{ readonly held: string; readonly folder: string }> {
+	await repository(root);
+	const copy = git(root, "rev-parse", "HEAD");
+	git(root, "commit", "-q", "--allow-empty", "-m", "an uncovered commit");
+	const held = git(root, "rev-parse", "HEAD");
+	git(root, "commit", "-q", "--allow-empty", "-m", "a covered commit");
+	git(root, "branch", `limen/held/${held.slice(0, 12)}`);
+	git(root, "reset", "-q", "--hard", copy);
+	const folder = join(root, ".limen", "project-wakes", `hold-${held.slice(0, 12)}`);
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, "wake"), `hold ${held}\n`);
+	return { held, folder };
+}
+
+// R-134 Change 4: a project's wake goes as R-051's custom message, its header computed from git, once.
+test("a project's hold wake is delivered once, as a limen-wake custom message whose header git gives", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-project-");
+	const { held, folder } = await heldWake(root);
+	const session = "wake-project-session";
+	const coordinator = startCoordinator(session);
+	await until(
+		() => coordinator.wakes.length === 1 && existsSync(join(folder, "notify", "claims", session, "accepted")),
+	);
+	turn(coordinator, coordinator.wakes[0] ?? "", {});
+	await until(() => existsSync(join(folder, "notify", "delivered", session)));
+	await sweeps(coordinator, 4);
+	const branch = `limen/held/${held.slice(0, 12)}`;
+	assert.deepEqual(
+		[coordinator.wakes, coordinator.sends.map(({ customType }) => customType)],
+		[
+			[
+				[
+					`Limen held commit ${held.slice(0, 12)}, which held the publication of main: main went back to the published commit, and ${branch} holds 2 commits that main does not.`,
+					`Run limen replay ${branch} to put its covered commits back on main; the uncovered change becomes a ticket or is dropped.`,
+				].join("\n"),
+			],
+			[WAKE_TYPE],
+		],
+	);
+});
+
+// R-134 Change 4: a forged or stale wake names at most a hold whose branch exists, and the log says why none went.
+test("a project's hold wake whose held branch is gone is not delivered, and its folder's log names it", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-project-gone-");
+	const { held, folder } = await heldWake(root);
+	git(root, "branch", "-D", `limen/held/${held.slice(0, 12)}`);
+	const coordinator = startCoordinator("wake-project-gone-session");
+	await until(() => existsSync(join(folder, "log")));
+	await sweeps(coordinator, 2);
+	assert.deepEqual(
+		[coordinator.wakes, readFileSync(join(folder, "log"), "utf8").replace(/^\[limen \S+\] /, "")],
+		[[], `the hold wake of ${held.slice(0, 12)} is not delivered: git no longer holds its branch\n`],
+	);
+});
+
+/** A file outside the wake's folder at `root` and a link to it as the folder's log, as a job could plant one. */
+async function logLink(root: string, folder: string): Promise<{ readonly target: string; readonly text: string }> {
+	const target = join(root, "not-a-log");
+	const text = "a file of the project that the link names\n";
+	await writeFile(target, text);
+	await symlink(target, join(folder, "log"));
+	return { target, text };
+}
+
+// R-134 Decision 15 (F5), R-052 Decision 8: a job can write `.limen/`, so a link at a wake folder's log carried the
+// hook's line into the file the link names.
+test("a project's wake folder whose log is a link: the hook names the gone branch without following the link, whose target stays", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-project-log-link-");
+	const { held, folder } = await heldWake(root);
+	git(root, "branch", "-D", `limen/held/${held.slice(0, 12)}`);
+	const { target, text } = await logLink(root, folder);
+	const coordinator = startCoordinator("wake-project-log-link-session");
+	const named = () => coordinator.notes.some((note) => note.includes(`the hold wake of ${held.slice(0, 12)}`));
+	await until(() => named() || readFileSync(target, "utf8") !== text);
+	assert.deepEqual(
+		[readFileSync(target, "utf8"), lstatSync(join(folder, "log")).isSymbolicLink(), named()],
+		[text, true, true],
+	);
+});
+
+// R-134 Decision 15 (F5): the claims of src/job/wake-delivery.ts log a wake's unconfirmed attempt in the same file.
+test("a project's wake whose turn errors counts its attempt without following a log link, whose target stays", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-project-attempt-link-");
+	const { folder } = await heldWake(root);
+	const { target, text } = await logLink(root, folder);
+	const session = "wake-project-attempt-link-session";
+	const coordinator = startCoordinator(session);
+	const claim = join(folder, "notify", "claims", session);
+	await until(() => coordinator.wakes.length === 1 && existsSync(join(claim, "accepted")));
+	turn(coordinator, coordinator.wakes[0] ?? "", { stopReason: "error", errorMessage: "the engine stopped" });
+	await until(() => !existsSync(claim) && existsSync(join(folder, "notify", "unconfirmed", "_completion")));
+	assert.deepEqual([readFileSync(target, "utf8"), lstatSync(join(folder, "log")).isSymbolicLink()], [text, true]);
+});
+
+// R-134 Change 4, R-051 Decision 7: a project keeps no record, so a limit end owes its wake nowhere and spends no attempt.
+test("a project's wake whose turn ends on the subscription limit releases its claim, spends no attempt and writes no record", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-project-limit-");
+	const { folder } = await heldWake(root);
+	const session = "wake-project-limit-session";
+	const coordinator = startCoordinator(session);
+	await until(
+		() => coordinator.wakes.length === 1 && existsSync(join(folder, "notify", "claims", session, "accepted")),
+	);
+	turn(coordinator, coordinator.wakes[0] ?? "", { stopReason: "error", errorMessage: LIMIT_TEXT });
+	await until(() => !existsSync(join(folder, "notify", "claims", session)));
+	await sweeps(coordinator, 4);
+	assert.deepEqual(
+		[coordinator.wakes.length, readdirSync(join(folder, "notify")).sort(), readdirSync(jobs)],
+		[1, ["claims", "delivered"], []],
+	);
 });
 
 const WAKE_HOOK = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));

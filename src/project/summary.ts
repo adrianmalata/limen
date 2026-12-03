@@ -25,6 +25,7 @@ import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository
 import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
 import { copyLayout, type MissingCopy, missingCopy } from "./published-copy.ts";
+import { heldBranches } from "./replaying.ts";
 
 const text = (path: string) =>
 	readFile(path, "utf8").then(
@@ -125,6 +126,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...(decide.length ? decide : ["  none"]),
 		...(await unlandedLines(root)),
 		...abandonLines(root, workspace),
+		...heldLines(root),
 		...(scan.uncertain.length ? ["Unconfirmed jobs:", ...scan.uncertain] : []),
 		...(scan.stuck.length ? [`Jobs the sweep cannot end (${scan.stuck.length}):`, ...scan.stuck] : []),
 		...copyLines(root),
@@ -176,6 +178,21 @@ function abandonLines(root: string, workspace: boolean): string[] {
 		),
 	);
 	return lines.length === 0 ? [] : ["Abandoned work (Limen keeps each branch until a person deletes it):", ...lines];
+}
+
+/**
+ * Each `limen/held/<sha12>` branch of the project's own repository with its commit (T-22 (3)): what the seat sweep's
+ * hold step moved off `main`, read from Git alone, kept until a person deletes it (A-002), with the command that puts
+ * its covered commits back. Empty when there is none, and for a workspace without Git, which has no published `main`.
+ */
+function heldLines(root: string): string[] {
+	if (!existsSync(`${root}/.git`)) {
+		return [];
+	}
+	const lines = [...heldBranches(root)].map(([branch, commit]) => `  ${branch} · ${commit}`);
+	return lines.length === 0
+		? []
+		: ["Held commits (limen replay <branch> puts back the covered ones; a person deletes the branch):", ...lines];
 }
 
 /** One row for each job, running jobs first and then the newest, as the job list has always shown them. */

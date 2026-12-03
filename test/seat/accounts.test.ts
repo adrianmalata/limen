@@ -12,12 +12,12 @@ const PASSWD = [
 ].join("\n");
 const NEXT = "as root, create the account, then run the install again";
 
-test("the lookup gives the uid and the home of the line whose name is the account, not of a name it starts", () => {
+test("the lookup gives the uid, the home and the login shell of the line whose name is the account, not of a name it starts", () => {
 	assert.deepEqual(
 		[accountEntry(PASSWD, "agents", "/etc/passwd", NEXT), accountEntry(PASSWD, "root", "/etc/passwd", NEXT)],
 		[
-			{ uid: "1001", home: "/home/agents" },
-			{ uid: "0", home: "/root" },
+			{ uid: "1001", home: "/home/agents", shell: "/bin/bash" },
+			{ uid: "0", home: "/root", shell: "/bin/sh" },
 		],
 	);
 });

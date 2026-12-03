@@ -6,6 +6,7 @@ import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../src/integrations/herdr.ts";
 import { closedFeatures, closedJobFeatures, derivePulse, isTerminal, type Pulse, SESSION_ID } from "../src/job/job.ts";
+import { owedWakeDue } from "../src/job/quota.ts";
 import {
 	advisorySource,
 	isLimitEnd,
@@ -20,6 +21,7 @@ import {
 } from "../src/job/record.ts";
 import {
 	advisorySlot,
+	appendWakeLog,
 	CLAIM_STALE_MS,
 	claimDelivery,
 	claimedJob,
@@ -49,6 +51,7 @@ import {
 import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
+import { type ProjectWake, projectWakeHeader, projectWakes } from "../src/project/project-wake.ts";
 import { registerProject } from "../src/project/seat.ts";
 import { addCoordinatorSession, registeredCoordinator } from "../src/runtime/coordinator-registration.ts";
 import { ownerState } from "../src/runtime/liveness.ts";
@@ -223,6 +226,8 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		readonly delivered: string;
 		readonly message: string;
 		readonly blocked: () => void;
+		/** Whose wake it is: a job's, owed on its record after a limit end, or a project's, which has no record. */
+		readonly owner: "job" | "project";
 		/** When the wake was sent, by `Date.now()`. */
 		readonly sentAt: number;
 		accepted: boolean;
@@ -240,6 +245,13 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 	const activeDeliveries = new Set<string>();
 	// The run's last turn ended on the subscription limit; its settle owes the wakes it could not take (A-016 (2)).
 	let limitEnd: LimitEnd | undefined;
+	// The project's root, whose own wakes this session delivers after its jobs' (R-134 Change 4); the folders of those
+	// wakes it heard or left for good, which no tick reads again; the troubles it named once; and until when it sends
+	// none after a limit end.
+	let projectRoot: string | undefined;
+	const settledProjectWakes = new Set<string>();
+	const namedProjectWakes = new Set<string>();
+	let projectWakesHeldUntil = 0;
 	const herdrCall = (args: readonly string[]) => {
 		if (!herdr) {
 			return;
@@ -497,7 +509,11 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		const wake: PiCustomMessage = { customType: WAKE_TYPE, content: message, display: true };
 		return Promise.resolve(pi.sendMessage(wake, WAKE_SEND));
 	};
-	const deliveryCallbacks = (message: string, blocked: () => void): DeliveryCallbacks => ({
+	const deliveryCallbacks = (
+		message: string,
+		blocked: () => void,
+		owner: PendingDelivery["owner"] = "job",
+	): DeliveryCallbacks => ({
 		blocked,
 		protected(claim) {
 			const pending = pendingDeliveries.get(claim);
@@ -509,6 +525,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 				delivered,
 				message,
 				blocked,
+				owner,
 				sentAt: Date.now(),
 				accepted: false,
 				entered: false,
@@ -754,6 +771,16 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 				}
 			});
 	};
+	/**
+	 * A project's wake that a turn ended on the subscription limit could not take (R-134 Change 4): a project keeps no
+	 * record, so its claim is released with no attempt spent and no record written, and this session sends no project's
+	 * wake again until the time the sweep would release a job's wake owed on the same limit (`owedWakeDue`), so a wake
+	 * does not start a turn after each limit end; a new session sends it at its start.
+	 */
+	const holdProjectWakes = (pending: PendingDelivery, limit: LimitEnd) => {
+		projectWakesHeldUntil = owedWakeDue({ since: new Date(limit.at).toISOString(), resetAt: limit.resetAt });
+		releaseOwedClaim(pending.claim);
+	};
 	const confirmDeliveries = () => {
 		for (const pending of pendingDeliveries.values()) {
 			if (!pending.accepted || !pending.settled) {
@@ -761,6 +788,8 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			}
 			if (!pending.errored && pending.entered && pending.answered) {
 				confirmClaim(pending.claim, pending.delivered);
+			} else if (limitEnd && pending.owner === "project") {
+				holdProjectWakes(pending, limitEnd);
 			} else if (limitEnd) {
 				oweWake(pending, limitEnd);
 			} else if (recordUnconfirmed(pending.claim)) {
@@ -867,6 +896,94 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		}
 	};
 	/**
+	 * Names the trouble `line` of the project's wake at `key` once in this session: in its folder's log, which is taken
+	 * only as a regular file with one name (R-052 Decision 8), else the chat, which also names a log it could not write.
+	 */
+	const nameProjectWake = (key: string, line: string, folder?: string) => {
+		if (namedProjectWakes.has(key)) {
+			return;
+		}
+		namedProjectWakes.add(key);
+		if (folder === undefined) {
+			session?.ui.notify(`limen: ${line}`, "warning");
+			return;
+		}
+		try {
+			appendWakeLog(folder, line);
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : String(error);
+			session?.ui.notify(`limen: ${line}; its log could not be written: ${reason}`, "warning");
+		}
+	};
+	/**
+	 * Sends the project's wake `wake` of the project at `root` as this session's (R-134 Change 4), as a job's completion
+	 * goes: once in all the coordinator's sessions, by the receipts of its folder (R-132), with its header computed from
+	 * git now, and none while the session is muted or holds the project's wakes after a limit end. A wake whose branch
+	 * git no longer holds is not sent and is named once in its folder's log.
+	 */
+	const sendProjectWake = (root: string, wake: ProjectWake): boolean => {
+		const { folder } = wake;
+		const slot = sessionId;
+		if (!session || !coordinator || muted || Date.now() < projectWakesHeldUntil) {
+			return false;
+		}
+		if (familyDelivered(folder, slot) || completionStopped(folder)) {
+			settledProjectWakes.add(folder);
+			return false;
+		}
+		if (pendingDeliveries.has(join(folder, "notify", "claims", slot))) {
+			return false;
+		}
+		const message = projectWakeHeader(root, wake);
+		const short = wake.sha.slice(0, 12);
+		if (message === undefined) {
+			settledProjectWakes.add(folder);
+			const line = `the ${wake.kind} wake of ${short} is not delivered: git no longer holds its branch`;
+			nameProjectWake(folder, line, folder);
+			return false;
+		}
+		const blocked = () => toast(`limen: the ${wake.kind} wake of ${short} was unconfirmed twice; delivery stopped`);
+		const eligible = () => {
+			if (recoverClaims(folder, (claim) => pendingDeliveries.has(claim))) {
+				blocked();
+			}
+			return onlyClaimOf(folder, slot);
+		};
+		const send = () => injectWake(message, () => toast(`limen: the ${wake.kind} wake of ${short}`));
+		return claimDelivery(folder, slot, eligible, send, deliveryCallbacks(message, blocked, "project"));
+	};
+	/**
+	 * After a sweep's job wakes, the project's own wakes that no session of the coordinator heard (R-134 Change 4), each
+	 * read as a folder and a regular file only; a folder of them that is no folder, and an entry that is no wake, are
+	 * named once in the chat, and a wake folder whose receipts do not read is named once too.
+	 */
+	const observeProjectWakes = (root: string) => {
+		let found: ReturnType<typeof projectWakes>;
+		try {
+			found = projectWakes(root);
+		} catch (error) {
+			if (error instanceof LimenError && error.code === "BAD_DATA") {
+				nameProjectWake(error.message, `the project's wakes do not read: ${error.message}`);
+				return;
+			}
+			throw error;
+		}
+		for (const line of found.damaged) {
+			nameProjectWake(line, `no project's wake: ${line}`);
+		}
+		for (const wake of found.wakes.filter(({ folder }) => !settledProjectWakes.has(folder))) {
+			try {
+				sendProjectWake(root, wake);
+			} catch (error) {
+				if (!(error instanceof LimenError && error.code === "BAD_DATA")) {
+					throw error;
+				}
+				settledProjectWakes.add(wake.folder);
+				nameProjectWake(wake.folder, `the ${wake.kind} wake in ${wake.folder} does not read: ${error.message}`);
+			}
+		}
+	};
+	/**
 	 * Starts the coordinator's deliveries once R-131's function holds for this session (A-033): every running job of the
 	 * project is attached, one that left the start queue before this session began with its start as old news here, and
 	 * every job is read again.
@@ -918,6 +1035,9 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			// Counted here, at the time the sends below read, so a wake counted now is sent again by this sweep.
 			countLostWakes();
 			observeEach(jobs, ids);
+			if (projectRoot !== undefined) {
+				observeProjectWakes(projectRoot);
+			}
 			await updateStatus(
 				jobs,
 				running.filter((id) => stateOf(jobs, id) === "running"),
@@ -1019,6 +1139,10 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			session = context;
 			jobsDir = jobs;
 			limenDir = join(root, ".limen");
+			projectRoot = root;
+			settledProjectWakes.clear();
+			namedProjectWakes.clear();
+			projectWakesHeldUntil = 0;
 			sessionId = id;
 			lastSweepAt = 0;
 			initialSweep = true;

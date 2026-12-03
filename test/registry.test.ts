@@ -140,6 +140,11 @@ const IRREVERSIBLE = {
 		again: "a second run has nothing to do, exits 0 and changes nothing",
 		kept: "limen migrate: a valid older job becomes a record holding every value of its files, and its content files stay",
 	},
+	replay: {
+		file: "test/cli/replay.test.ts",
+		again: "a second replay recreates nothing, exits 0 and leaves main as it was",
+		kept: "replay keeps every commit of the held branch: each is on main by its patch-id or named as left, and the branch stays",
+	},
 };
 
 test("T-28 (3): the irreversible entries are changes with tests of running them again and of losing nothing", () => {

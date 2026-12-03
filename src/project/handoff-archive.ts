@@ -1,17 +1,19 @@
 // The coordinator's handoff archive (A-009, R-052 Decisions 7 and 8): the one module of what the handoff hook's tool
 // writes and `limen handoff show` reads, so neither holds a rule of the other. A note lives in `.limen/handoffs/`, named
 // by the UTC time it was written as the seat's old extension named it, so its archives still read. A job can write
-// `.limen/`, so the writer and the reader take `.limen/handoffs` only as a folder and an archive only as a regular file
-// with one name, never through a link, as the refusal files (src/integrations/coordinator-refusals.ts) and a job's
-// result (src/job/result.ts) are taken; and a job can replace an archive, so the new session's pointer, which only the
-// hook writes, names the archive's SHA-256, and `show` refuses an archive whose hash differs (Decision 2). The reader
-// hashes the whole file and keeps only the start it prints, cut at the result's constant (T-10), and writes nothing.
+// `.limen/`, so the writer and the reader take `.limen/handoffs` only as a folder, by the one folder rule of
+// src/job/record.ts (`folderThere`), and an archive only as a regular file with one name, never through a link, as the
+// refusal files (src/integrations/coordinator-refusals.ts) and a job's result (src/job/result.ts) are taken; and a job
+// can replace an archive, so the new session's pointer, which only the hook writes, names the archive's SHA-256, and
+// `show` refuses an archive whose hash differs (Decision 2). The reader hashes the whole file and keeps only the start
+// it prints, cut at the result's constant (T-10), and writes nothing.
 import { createHash } from "node:crypto";
-import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { refusedValue } from "../boundary.ts";
+import { folderThere } from "../job/record.ts";
 import { RESULT_SHOWN } from "../job/result.ts";
 import { refused, usageError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
@@ -52,22 +54,6 @@ function archiveName(time: Date): string {
 function isArchiveName(name: string): boolean {
 	const time = Date.parse(name.replace(TIME_PARTS, "$1:$2:$3.$4"));
 	return Number.isFinite(time) && archiveName(new Date(time)) === name;
-}
-
-/**
- * Whether `folder` is there: true for a folder, false for nothing; BAD_DATA naming it for a link or any other kind of
- * file, which no reader or writer follows. Any other failure to look goes on.
- */
-function folderThere(folder: string): boolean {
-	const info = lstatSync(folder, { throwIfNoEntry: false });
-	if (info === undefined) {
-		return false;
-	}
-	if (!info.isDirectory()) {
-		const got = info.isSymbolicLink() ? "a symbolic link" : "another kind of file";
-		throw refusedValue(folder, { field: "", expected: "a folder", got });
-	}
-	return true;
 }
 
 /**

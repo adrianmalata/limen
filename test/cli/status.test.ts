@@ -373,6 +373,27 @@ test("limen status lists each limen/abandon/<id> branch of the project with its 
 	);
 });
 
+// T-22 (3), R-134 Change 7: the held branches live until a person deletes them, and status lists them.
+test("limen status lists each limen/held/<sha12> branch of the project with its commit and the command that replays it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const head = git(p.root, "rev-parse", "HEAD");
+	const branch = `limen/held/${head.slice(0, 12)}`;
+	git(p.root, "branch", branch, head);
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf(
+		"Held commits (limen replay <branch> puts back the covered ones; a person deletes the branch):",
+	);
+	assert.ok(at > 0, run.stdout);
+	assert.deepEqual(
+		[lines[at + 1], lines[at + 2]?.startsWith("  "), lines.slice(at, at + 2).every((line) => line.length <= 100)],
+		[`  ${branch} · ${git(p.root, "rev-parse", "--short", branch)}`, false, true],
+		run.stdout,
+	);
+});
+
 // Review round 1, F2: before the fix status listed a workspace repository's abandon branches only while a record in
 // .limen/jobs/ named that repository, so the retire of the job's record hid its branch.
 test("limen status in a workspace lists the abandon branch of a workspace repository after retire moved its job", async (t) => {

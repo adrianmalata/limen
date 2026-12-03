@@ -8,7 +8,7 @@
 // no job on a guess; a job it cannot establish keeps no marker and is named (R-031, Decision 10; D-057 (4), A-002,
 // `## Deployment` 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do.
 // `--dry-run` plans the same steps and writes nothing.
-import { existsSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
@@ -355,6 +355,37 @@ function abandonEvidence(root: string, record: JobRecord): Pick<MarkerStep, "aba
 		...none,
 		abandoned: { branch, commit, at: new Date(committerTime(repository, commit) * 1000).toISOString() },
 	};
+}
+
+/** A job that runs or starts now: its id, and its label, as its record or an older folder names it. */
+export type LiveJob = { readonly id: string; readonly label: string };
+
+/**
+ * The jobs of the project at `root` that run or start now (§7 D3), each by its record, a running job whose wrapper died
+ * while its scope still holds a process included (R-032 (c)), or a folder an older Limen wrote as that Limen read it,
+ * since the migration runs after the deployment (D-057 (1)). The job folders come from the record module's listing
+ * (T-25 (1)): a hidden folder is no job, and a project without `.limen/jobs/` has none. The one predicate of root's
+ * running-job check (seat/running-jobs.ts) and the seat sweep's hold step (R-134 Decision 8); a folder list or a
+ * record that does not read throws, and so does a link in the record's place (Decision 16).
+ */
+export async function liveJobs(root: string, now = Date.now()): Promise<readonly LiveJob[]> {
+	const jobs = join(root, ".limen", "jobs");
+	const live: LiveJob[] = [];
+	for (const id of await jobFolderNames(jobs)) {
+		const dir = join(jobs, id);
+		// A folder without a record is an older one, or one whose spawner an older Limen still sets up. Any entry named
+		// as the record counts as one, a link that names nothing included, so the record's read refuses a link and no job
+		// hides from the check behind one (R-134 Decision 16).
+		const record = lstatSync(recordPath(dir), { throwIfNoEntry: false }) ? await readRecord(dir) : undefined;
+		if (record === undefined) {
+			if (await oldJobLive(dir, now)) {
+				live.push({ id, label: await oldLabel(dir) });
+			}
+		} else if ((await holdsProcesses(record, now)) || startingJob(record)) {
+			live.push({ id, label: record.label ?? "" });
+		}
+	}
+	return live;
 }
 
 /**

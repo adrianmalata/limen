@@ -11,8 +11,11 @@ import {
 	mkdirSync,
 	readdirSync,
 	readFileSync,
+	readlinkSync,
 	realpathSync,
+	renameSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -25,6 +28,7 @@ import { ownIdentity, withLock } from "../../src/lock.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, SWEEP_PATH, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
+import { copyLayout, treeName } from "../../src/project/published-copy.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { coordinatorId, coordinatorScope } from "../../src/runtime/coordinator-session.ts";
 import { type ForeignWork, foreignWorkFile, readForeignWork } from "../../src/runtime/foreign-work.ts";
@@ -130,6 +134,68 @@ test("limen seat sweep: reaps a dead running job of each of two registered proje
 			],
 			"swept 2 projects",
 		],
+	);
+});
+
+/**
+ * The plant's project as the owner held it (R-134): its first commit published, a hand commit after it and one more,
+ * the copy's link at the first commit and the owner channel's hold record of the hand commit beside it; the held
+ * commit and the published one.
+ */
+async function heldByOwner(p: Plant): Promise<{ readonly held: string; readonly copy: string }> {
+	const copy = git(p.root, "rev-parse", "HEAD");
+	const folder = p.env.LIMEN_COPY_ROOT ?? "";
+	const layout = copyLayout(p.root, folder);
+	renameSync(join(folder, readlinkSync(layout.link)), join(folder, treeName(layout, copy)));
+	symlinkSync(treeName(layout, copy), `${layout.link}.new`);
+	renameSync(`${layout.link}.new`, layout.link);
+	for (const name of ["hand", "after"]) {
+		writeFileSync(join(p.root, `${name}.txt`), `${name}\n`);
+		git(p.root, "add", `${name}.txt`);
+		git(p.root, "commit", "-q", "-m", `${name} commit`);
+	}
+	const held = git(p.root, "rev-parse", "HEAD~1");
+	const record = { version: 1, project: basename(p.root), sha: held, at: new Date().toISOString() };
+	writeFileSync(layout.state.replace(/\.state$/, ".hold"), `${JSON.stringify(record)}\n`);
+	return { held, copy };
+}
+
+// T-22 (1), R-134 Change 3: the owner's hold is done on the agents' account, in the sweep, when no job runs.
+test("the sweep's hold step moves a held commit and every commit after it onto its held branch, and main back to the copy", async (t) => {
+	const p = await fresh(t);
+	const { held, copy } = await heldByOwner(p);
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", "main"),
+			git(p.root, "rev-list", "--count", `limen/held/${held.slice(0, 12)}`, `^${copy}`),
+		],
+		[copy, "2"],
+	);
+	assert.match(outputText(run), new RegExp(`^moved ${held.slice(0, 12)} and every commit after it, 2 in all`, "m"));
+});
+
+// T-22 Check, §7 D3: the hold waits while a job runs, as a line of the run's output, not a failure.
+test("a sweep while a job of the project runs keeps the hold for the next sweep with a line naming the job, and exits 0", async (t) => {
+	const p = await fresh(t);
+	const { held } = await heldByOwner(p);
+	const after = git(p.root, "rev-parse", "main");
+	const id = "2026-12-02-running-1a2b3c4d";
+	const at = new Date().toISOString();
+	await writeRecord(join(p.root, ".limen", "jobs", id), {
+		state: "running",
+		identity: await processIdentity(),
+		startedAt: at,
+	});
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", "main"),
+			outputText(run).includes(`kept the hold of ${held.slice(0, 12)} in ${p.root} for the next sweep: job ${id} runs`),
+		],
+		[after, true],
 	);
 });
 

@@ -7,8 +7,11 @@
  */
 import { SeatFailure } from "./tool-outcome.ts";
 
-/** The fields of an account's line that root's tools read (passwd(5)): its uid, as the line writes it, and its home. */
-export type AccountEntry = { readonly uid: string; readonly home: string };
+/**
+ * The fields of an account's line that root's tools read (passwd(5)): its uid, as the line writes it, its home, and its
+ * login shell, which runs every command ssh runs for the account, a forced one too (R-134 Decision 11).
+ */
+export type AccountEntry = { readonly uid: string; readonly home: string; readonly shell: string };
 
 /** The fields of the line of a file of `name:…` lines (passwd(5), group(5)) whose name field is exactly `name`. */
 function namedLine(text: string, name: string): readonly string[] | undefined {
@@ -21,7 +24,7 @@ function namedLine(text: string, name: string): readonly string[] | undefined {
 /** The line of `account` in the password file's text `passwd`, or undefined when no line names it. */
 export function foundAccount(passwd: string, account: string): AccountEntry | undefined {
 	const fields = namedLine(passwd, account);
-	return fields === undefined ? undefined : { uid: fields[2] ?? "", home: fields[5] ?? "" };
+	return fields === undefined ? undefined : { uid: fields[2] ?? "", home: fields[5] ?? "", shell: fields[6] ?? "" };
 }
 
 /**

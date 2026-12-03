@@ -16,13 +16,14 @@ import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
 import { type CommandText, failureOf, isRefusal, LimenError, refused } from "../outcome.ts";
-import { commandTrailer } from "../project/coverage-rule.ts";
+import { commandTrailer, heldAmong } from "../project/coverage-rule.ts";
 import {
 	abortMerge,
 	branchTip,
 	changedPaths,
 	commitList,
 	commitParents,
+	commitsNotIn,
 	currentBranch,
 	dirtyPaths,
 	firstParent,
@@ -54,6 +55,7 @@ import {
 	type TicketsClosed,
 } from "../project/lanes.ts";
 import { isOwnerPath } from "../project/owner-files.ts";
+import { heldBranch, heldNames } from "../project/replaying.ts";
 import { landTicketCheck } from "../project/ticket-check.ts";
 import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
@@ -219,11 +221,12 @@ type LandingJob = Pick<LandPlan, "id" | "jobDir" | "label" | "root" | "repositor
 /**
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file the
- * merge changes, no owner file the merge changes, the strict ticket check, the test-line cap, and, unless
- * `--keep-open`, the close's own refusals. The branch's commit is resolved once, as a held fact, and every check and
- * the merge take that commit, so a process still writing in the done job's worktree cannot add a commit that no check
- * read: one added before the land's lock ends the land in STATE_CHANGED, and one added after it is not merged (R-055,
- * Decision 9). A refusal that a run again mends once the checkout is changed names the land's own call as `next`.
+ * merge changes, no commit a hold moved off the target, no owner file the merge changes, the strict ticket check, the
+ * test-line cap, and, unless `--keep-open`, the close's own refusals. The branch's commit is resolved once, as a held
+ * fact, and every check and the merge take that commit, so a process still writing in the done job's worktree cannot
+ * add a commit that no check read: one added before the land's lock ends the land in STATE_CHANGED, and one added after
+ * it is not merged (R-055, Decision 9). A refusal that a run again mends once the checkout is changed names the land's
+ * own call as `next`.
  */
 async function mergeChecks(
 	view: StateView,
@@ -246,6 +249,9 @@ async function mergeChecks(
 	if (tip === undefined || !commitList(repository, base, tip)) {
 		throw refused("NOTHING_TO_LAND", `job ${id} has no commits to land`);
 	}
+	await view.hold(`the held commits ${branch} reaches and ${target} does not`, () =>
+		checkHeldCommits(repository, { id, branch, tip, target }),
+	);
 	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch, tip));
 	const dirty = dirtyPaths(repository).paths;
 	if (dirty.length) {
@@ -634,6 +640,30 @@ function checkCheckoutBeside(repository: string, target: string, tip: string | u
 		);
 	}
 	return undefined;
+}
+/**
+ * Refuses the merge of `job.tip`, the branch's held commit, while it reaches a commit that a held branch of the
+ * repository names and HEAD does not (R-134 Decision 14): the seat sweep's hold moved that commit off `main`, so the job
+ * branched after it, and its land would bring it back, which the coverage rule covers no land doing, so publication
+ * would stop again with no wake to say why. No change of the branch mends it: the job is abandoned, which keeps its work
+ * on a branch (z. 29), and its ticket is done again by a new job on the current target. Validate holds this read, so a
+ * hold that moves `main` before the land's lock ends the land in STATE_CHANGED.
+ */
+function checkHeldCommits(
+	repository: string,
+	job: { readonly id: string; readonly branch: string; readonly tip: string; readonly target: string },
+): undefined {
+	const held = heldNames(repository);
+	const reached = held.length === 0 ? [] : heldAmong(commitsNotIn(repository, job.tip, "HEAD"), held);
+	if (reached.length === 0) {
+		return undefined;
+	}
+	const named = reached.map((commit) => `${commit} (${heldBranch(commit)})`).join(", ");
+	throw refused(
+		"HELD_COMMIT",
+		`land refused: ${job.branch} holds ${named}, which a hold moved off ${job.target}: the job branched after it, and its land would bring it back. Abandon the job, which keeps its work on a branch, then spawn a new job for its ticket, which starts on the current ${job.target}`,
+		`limen abandon ${job.id}`,
+	);
 }
 /** How many owner files a refusal names before it counts the rest, so its message stays bounded (R-054, z. 6). */
 const NAMED_OWNER_FILES = 20;

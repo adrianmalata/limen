@@ -9,6 +9,7 @@ import {
 	type Dirent,
 	existsSync,
 	fstatSync,
+	lstatSync,
 	openSync,
 	readdirSync,
 	readSync,
@@ -654,6 +655,22 @@ export function jobFolderFileStart(path: string, bytes: number): FileStart | und
 	} finally {
 		closeSync(descriptor);
 	}
+}
+/**
+ * Whether `folder`, a folder of `.limen/` that a job can write, is there under the folder's read rule, the one rule of
+ * whether such a folder is taken (R-052 Decision 8, T-25 (1)): true for a folder, false for nothing; BAD_DATA naming it
+ * for a link or any other kind of file, which no reader or writer follows. Any other failure to look goes on.
+ */
+export function folderThere(folder: string): boolean {
+	const info = lstatSync(folder, { throwIfNoEntry: false });
+	if (info === undefined) {
+		return false;
+	}
+	if (!info.isDirectory()) {
+		const got = info.isSymbolicLink() ? "a symbolic link" : "another kind of file";
+		throw refusedValue(folder, { field: "", expected: "a folder", got });
+	}
+	return true;
 }
 /** The text of `path` under the read rule: undefined when absent, BAD_DATA for a file of another kind or size. */
 async function guardedText(path: string, limit: number): Promise<string | undefined> {

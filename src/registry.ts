@@ -37,6 +37,7 @@ import { landCommand } from "./commands/land.ts";
 import { migrateCommand } from "./commands/migrate.ts";
 import { openCommand } from "./commands/open.ts";
 import { pictureBuildCommand, pictureServeCommand } from "./commands/picture.ts";
+import { replayCommand } from "./commands/replay.ts";
 import { seatQueueCommand } from "./commands/seat-queue.ts";
 import { showCommand } from "./commands/show.ts";
 import { spawnCommand } from "./commands/spawn.ts";
@@ -464,12 +465,14 @@ const JOBS: readonly Entry[] = [
 			{ flag: "keep-open", about: "keep the ticket active, because more slices remain" },
 		],
 		ids: [],
-		// A group member is refused before its job is resolved; the merge's checks, the close's refusals and a branch
-		// that changes an owner file (R-054) among them, refuse before the merge while the record holds no `merged` step,
-		// and the terminal question's no after them. A step that fails after the merge keeps its class and names the land
-		// itself, which goes on from the first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
+		// A group member is refused before its job is resolved; the merge's checks, the close's refusals, a branch that
+		// changes an owner file (R-054) and one that reaches a commit a hold moved off the target (R-134 Decision 14)
+		// among them, refuse before the merge while the record holds no `merged` step, and the terminal question's no
+		// after them. A step that fails after the merge keeps its class and names the land itself, which goes on from the
+		// first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
 		refuses: refusals(JOB_WORD, [
 			"BAD_REPO",
+			"HELD_COMMIT",
 			"JOB_NOT_DONE",
 			"JOB_NO_BASE",
 			"JOB_NO_BRANCH",
@@ -608,6 +611,35 @@ const PROJECT: readonly Entry[] = [
 		example: "limen migrate --dry-run",
 		irreversible: true,
 		handler: migrateCommand,
+	},
+	{
+		name: "replay",
+		object: "project",
+		kind: "change",
+		visibility: "public",
+		summary: "put the covered commits of a held branch back on main as new commits",
+		schema: [
+			{
+				positional: "branch",
+				type: "branch",
+				about: "the held branch, limen/held/<12 hex digits>, as limen status lists it",
+			},
+		],
+		ids: [],
+		// It moves main, so only the registered coordinator runs it, asked first (D-184 (4)); a diff that does not apply,
+		// another patch-id and an uncommitted file on a path it changes refuse before main moves (T-22 (2), T-38).
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
+			"BAD_HELD_BRANCH",
+			"HELD_BRANCH_MISSING",
+			"MAIN_NOT_CHECKED_OUT",
+			"REPLAY_CONFLICT",
+			"REPLAY_PATCH_ID",
+			"UNCOMMITTED_OVERLAP",
+		]),
+		example: "limen replay limen/held/0123456789ab",
+		// It writes new commits onto main; the held branch keeps every original, and a run again recreates nothing.
+		irreversible: true,
+		handler: replayCommand,
 	},
 ];
 

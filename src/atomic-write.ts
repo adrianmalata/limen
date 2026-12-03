@@ -1,13 +1,16 @@
 import { randomBytes } from "node:crypto";
 import {
 	closeSync,
+	constants,
 	fchmodSync,
 	fchownSync,
+	fstatSync,
 	fsyncSync,
 	linkSync,
 	openSync,
 	renameSync,
 	rmSync,
+	type Stats,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -17,8 +20,13 @@ import { dirname, resolve } from "node:path";
 // A-022, T-25 (1): the one module that writes or renames a file. A file written in place is left truncated when the
 // disk fills or the writer dies, so every write goes to a temp beside its target, is synced, and replaces the target in
 // one rename; the folder is synced after it, so the new name survives a crash. A new folder that a move goes into is
-// made here too, with its name synced, since a move is durable only through the folders it ends in. The scan in
+// made here too, with its name synced, since a move is durable only through the folders it ends in. A line of a log is
+// the one write in place: appended at the end, a crash can cut that line but no earlier one. The scan in
 // test/structure.test.ts bans the write primitives outside this file.
+
+/** An append's flags: no link followed (ELOOP), no wait on a pipe, the file made when there is none. */
+const APPEND_FLAGS =
+	constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 export type WriteOptions = {
 	/** The permission bits of a new file, before the umask; 0o666 by default, as `writeFile` has. */
@@ -112,6 +120,22 @@ export function atomicWriteSync(path: string, data: string | Uint8Array, options
 		throw error;
 	}
 	syncFolderSync(dirname(path));
+}
+
+/**
+ * Appends `data` to the end of the file `path`, a log's line, made with mode 0o666 before the umask when there is none,
+ * as `appendFile` makes it. The open follows no link, so a link at `path` fails with ELOOP, and `accept` sees the open
+ * file's status before anything is written and throws for a file its caller does not take, such as one of another kind
+ * or with a second name in a folder a job can write (R-052 Decision 8); every failure is rethrown with its code.
+ */
+export function appendInPlaceSync(path: string, data: string, accept: (info: Stats) => void): void {
+	const descriptor = openSync(path, APPEND_FLAGS, 0o666);
+	try {
+		accept(fstatSync(descriptor));
+		writeFileSync(descriptor, data);
+	} finally {
+		closeSync(descriptor);
+	}
 }
 
 /** Renames `from` to `to`, a file or a folder, then syncs the folder of each, so the move survives a crash. */

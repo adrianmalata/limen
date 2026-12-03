@@ -662,6 +662,93 @@ export function followCommit(cwd: string, from: string, to: string): void {
 	requireGit(cwd, ["update-index", "-q", "--refresh"]);
 	requireGit(cwd, ["read-tree", "-m", "-u", from, to]);
 }
+/**
+ * Moves the branch `branch` from the commit `from` to `to` in one compare-and-swap, with `message` in its reflog. False
+ * when the branch no longer is `from`, and then nothing moved; any other failure is the environment's.
+ */
+export function moveBranch(cwd: string, branch: string, from: string, to: string, message: string): boolean {
+	const result = git(cwd, ["update-ref", "-m", message, `refs/heads/${branch}`, to, from]);
+	if (result.status === 0) {
+		return true;
+	}
+	if (branchTip(cwd, branch) !== from) {
+		return false;
+	}
+	throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git update-ref failed");
+}
+/** The full name of the branch HEAD of the checkout at `cwd` names, such as `refs/heads/main`; undefined when detached. */
+export function headRef(cwd: string): string | undefined {
+	const result = git(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
+	if (result.status === 0 || result.status === 1) {
+		return result.status === 0 ? result.stdout.trim() : undefined;
+	}
+	throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git symbolic-ref failed");
+}
+/** Whether a merge stopped half way in the checkout at `cwd`: git keeps `MERGE_HEAD` until its commit or its abort. */
+export function mergeInProgress(cwd: string): boolean {
+	return holdsCommit(cwd, "MERGE_HEAD");
+}
+/** The commits of the first-parent chain of `tip` that `not` does not reach, oldest first. */
+export function firstParentCommits(cwd: string, tip: string, not: string): readonly string[] {
+	return requireGit(cwd, ["rev-list", "--first-parent", "--reverse", tip, `^${not}`])
+		.stdout.split("\n")
+		.filter(Boolean);
+}
+/** The commits `tip` reaches and `not` does not, newest first. */
+export function commitsNotIn(cwd: string, tip: string, not: string): readonly string[] {
+	return requireGit(cwd, ["rev-list", tip, `^${not}`])
+		.stdout.split("\n")
+		.filter(Boolean);
+}
+/**
+ * Git in the repository at `cwd` as the coverage rule reads a repository (src/project/coverage-rule.ts): the output of
+ * `args`, with `input` on its standard input; a failure is the environment's, with git's own words.
+ */
+export function repositoryReader(cwd: string): (args: readonly string[], input?: string) => string {
+	return (args, input) => requireGit(cwd, args, input).stdout;
+}
+/**
+ * Applies `patch` to the index file `index`, which the caller makes in a folder of its own, as `git apply --cached`
+ * does, with no change for white space whatever the configuration says; undefined when it applied, else git's words.
+ */
+export function applyToIndex(cwd: string, index: string, patch: string): string | undefined {
+	const result = git(cwd, ["apply", "--cached", "--whitespace=nowarn"], patch, indexEnvironment(index));
+	return result.status === 0 ? undefined : result.stderr.trim() || result.stdout.trim() || "git apply failed";
+}
+/** The author of `commit`: the name, the e-mail and the time, as git's environment of a new commit takes them. */
+export type Author = { readonly name: string; readonly email: string; readonly date: string };
+/** The author of the commit `commit`, its time raw: seconds since the epoch and the zone. */
+export function authorOf(cwd: string, commit: string): Author {
+	const [name = "", email = "", date = ""] = requireGit(cwd, [
+		"log",
+		"-1",
+		"--no-show-signature",
+		"--format=%an%x00%ae%x00%ad",
+		"--date=raw",
+		commit,
+		"--",
+	])
+		.stdout.replace(/\n$/, "")
+		.split("\0");
+	return { name, email, date };
+}
+/** The whole message of the commit `commit`, as git keeps it. */
+export function messageOf(cwd: string, commit: string): string {
+	return requireGit(cwd, ["log", "-1", "--no-show-signature", "--format=%B", commit, "--"]).stdout;
+}
+/**
+ * A new commit of `tree` on top of `parent` with `message` and `author`, the repository's configured identity as its
+ * committer; no hook runs.
+ */
+export function commitTreeAs(cwd: string, tree: string, parent: string, message: string, author: Author): string {
+	const env = {
+		...process.env,
+		GIT_AUTHOR_NAME: author.name,
+		GIT_AUTHOR_EMAIL: author.email,
+		GIT_AUTHOR_DATE: author.date,
+	};
+	return requireGit(cwd, ["commit-tree", tree, "-p", parent, "-F", "-"], message, env).stdout.trim();
+}
 /** The first parent of the commit `commit`, or undefined for a commit with none. */
 export function firstParent(cwd: string, commit: string): string | undefined {
 	const result = git(cwd, ["rev-parse", "--verify", "--quiet", `${commit}^1`]);
@@ -687,8 +774,12 @@ export function stagedAgainst(cwd: string, commit: string, paths: readonly strin
 /**
  * The files of `paths` in the checkout at `cwd` that differ from its index, or that its index lacks: what a two-way
  * read-tree refuses to overwrite. Undefined when git cannot list them, so the caller says so instead of naming none.
+ * None for no path: git with no path after `--` lists every file, and a move that changes no path conflicts with none.
  */
 export function changedInCheckout(cwd: string, paths: readonly string[]): readonly string[] | undefined {
+	if (paths.length === 0) {
+		return [];
+	}
 	const changed = git(cwd, ["diff", "--name-only", "-z", "--", ...paths]);
 	const untracked = git(cwd, ["ls-files", "--others", "-z", "--", ...paths]);
 	if (changed.status !== 0 || untracked.status !== 0) {
@@ -699,6 +790,14 @@ export function changedInCheckout(cwd: string, paths: readonly string[]): readon
 /** The paths whose content differs between the commits `from` and `to`, a rename as its two paths. */
 export function changedPaths(cwd: string, from: string, to: string): readonly string[] {
 	return requireGit(cwd, ["diff", "--name-only", "-z", "--no-renames", from, to]).stdout.split("\0").filter(Boolean);
+}
+/**
+ * `message` with `trailer` added after its last trailer, as `git interpret-trailers` adds one, its place and its
+ * handling given here so that no configuration of the repository changes them.
+ */
+export function withTrailer(cwd: string, message: string, trailer: string): string {
+	const words = ["interpret-trailers", "--where", "end", "--if-exists", "add", "--if-missing", "add"];
+	return requireGit(cwd, [...words, "--trailer", trailer], message).stdout;
 }
 /** The short form of the commit `commit`. */
 export function shortCommit(cwd: string, commit: string): string {

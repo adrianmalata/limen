@@ -1,5 +1,5 @@
-// src/project/coverage-rule.ts on fixture repositories: what each rule covers, the owner files no rule covers, and the
-// walk that publishes up to the first commit no rule covers (R-055, Change 3).
+// src/project/coverage-rule.ts on fixture repositories: what each rule covers, the replay rule among them (R-134), the
+// owner files no rule covers, and the walk that publishes up to the first commit no rule covers (R-055, Change 3).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Landed } from "../../src/job/record.ts";
-import { type GitReader, type Judgment, judgeTips } from "../../src/project/coverage-rule.ts";
+import { type GitReader, type Judgment, judgeCommits, judgeTips } from "../../src/project/coverage-rule.ts";
 import { git, repository } from "../plant.ts";
 
 const AT = "2026-12-02T10:00:00.000Z";
@@ -68,9 +68,9 @@ const reader =
 			...(input === undefined ? {} : { input }),
 		});
 
-/** The judgment from `base` to `main`'s tip with `markers`. */
-function judged(root: string, base: string, markers: readonly Landed[]): Judgment {
-	return judgeTips({ git: reader(root), base, candidate: git(root, "rev-parse", "main"), markers });
+/** The judgment from `base` to `main`'s tip with `markers` and `held`, the names of the held branches. */
+function judged(root: string, base: string, markers: readonly Landed[], held: readonly string[] = []): Judgment {
+	return judgeTips({ git: reader(root), base, candidate: git(root, "rev-parse", "main"), markers, held });
 }
 
 /** The judgment's target and blocked commit, for one comparison. */
@@ -263,4 +263,116 @@ test("a candidate the published tip is no ancestor of is diverged: the target st
 test("a candidate equal to the published tip has nothing to judge", async (t) => {
 	const { root, base } = await fixture(t);
 	assert.deepEqual(verdict(judged(root, base, [])), { target: base, blocked: undefined });
+});
+
+/** Moves `main` back to `base` as the seat sweep's hold step does, the commits after it kept on a branch `name`. */
+function holdBack(root: string, base: string, name: string): void {
+	git(root, "branch", name, "HEAD");
+	git(root, "reset", "-q", "--hard", base);
+}
+
+/** A commit on `main` as `limen replay` recreates `original`: `file` at `text`, and the one trailer naming it. */
+function replayOf(root: string, original: string, file: string, text: string): Promise<string> {
+	return commit(root, { [file]: text }, `work on ${file}\n\nLimen-Command: replay ${original}`);
+}
+
+/** A land of the job `name`'s commit of `src/<name>.ts` from `base`, moved off `main` by a hold; its marker. */
+async function heldLand(root: string, base: string, name: string): Promise<Landed> {
+	await jobBranch(root, `limen/${name}`, base, `src/${name}.ts`);
+	const marker = land(root, `limen/${name}`);
+	holdBack(root, base, `held-${name}`);
+	return marker;
+}
+
+// T-22 (2): a recreated commit is covered only by its original's patch-id, so other content under the trailer is not.
+test("T-22: a replay of a covered commit with its original's patch-id is covered by replay, and one with other content is not", async (t) => {
+	const { root, base } = await fixture(t);
+	const marker = await heldLand(root, base, "b");
+	const same = await replayOf(root, marker.sha, "src/b.ts", "limen/b\n");
+	const covered = judged(root, base, [marker]).covered.get(same);
+	git(root, "reset", "-q", "--hard", base);
+	const other = await replayOf(root, marker.sha, "src/b.ts", "other content\n");
+	assert.deepEqual(
+		[covered, verdict(judged(root, base, [marker]))],
+		["replay", { target: base, blocked: { sha: other, reason: "uncovered" } }],
+	);
+});
+
+// R-134 Change 6: a replay covers what its original's own rule covers, so a hold and a replay never cover a hand commit.
+test("a replay is covered only when its original is covered by a rule of its own: a land's commit is, a hand commit is not", async (t) => {
+	const { root, base } = await fixture(t);
+	const marker = await heldLand(root, base, "b");
+	const ofLand = await replayOf(root, marker.sha, "src/b.ts", "limen/b\n");
+	const covered = judged(root, base, [marker]).covered.get(ofLand);
+	git(root, "reset", "-q", "--hard", base);
+	const hand = await commit(root, { "src/hand.ts": "by hand\n" }, "a hand commit on main");
+	holdBack(root, base, "held-hand");
+	const ofHand = await replayOf(root, hand, "src/hand.ts", "by hand\n");
+	assert.deepEqual(
+		[covered, verdict(judged(root, base, [marker]))],
+		["replay", { target: base, blocked: { sha: ofHand, reason: "uncovered" } }],
+	);
+});
+
+// R-134 Change 6: a commit held twice is a replay of a replay, which the rule follows to the covered original.
+test("a replay of a replay of a covered commit is covered by replay", async (t) => {
+	const { root, base } = await fixture(t);
+	const marker = await heldLand(root, base, "b");
+	const first = await replayOf(root, marker.sha, "src/b.ts", "limen/b\n");
+	holdBack(root, base, "held-again");
+	const second = await replayOf(root, first, "src/b.ts", "limen/b\n");
+	const judgment = judged(root, base, [marker]);
+	assert.deepEqual(
+		[verdict(judgment), judgment.covered.get(second)],
+		[{ target: second, blocked: undefined }, "replay"],
+	);
+});
+
+/** The name of the held branch of the held commit `commit` after its folder: its first 12 hex digits. */
+const heldName = (commit: string): string => commit.slice(0, 12);
+
+/** T-22's line moved off `main` by a hold, and a land after the hold of a job that branched after the held commit. */
+type LandAfterHold = {
+	readonly u: string;
+	readonly b: Landed;
+	readonly j: Landed;
+};
+
+/**
+ * A hand commit U, the land of B from U, both moved off `main` back to `base` by a hold, then the land of a job J whose
+ * branch starts at B's commit: J's land fast-forwards `main` from `base`, so its marker brings U and B back (R-134,
+ * Decision 14).
+ */
+async function landAfterHold(root: string, base: string): Promise<LandAfterHold> {
+	const u = await commit(root, { "src/hand.ts": "by hand\n" }, "an uncovered commit");
+	const work = await jobBranch(root, "limen/b", u, "src/b.ts");
+	const b = land(root, "limen/b");
+	holdBack(root, base, `limen/held/${heldName(u)}`);
+	await jobBranch(root, "limen/j", work, "src/j.ts");
+	return { u, b, j: land(root, "limen/j") };
+}
+
+// R-134 Decision 14: J's marker reaches U from main at the published tip, so rule (1) covered U and published it.
+test("a land whose commits hold a commit a held branch names covers nothing, so the walk stops at the held commit", async (t) => {
+	const { root, base } = await fixture(t);
+	const { u, b, j } = await landAfterHold(root, base);
+	assert.deepEqual(verdict(judged(root, base, [b, j], [heldName(u)])), {
+		target: base,
+		blocked: { sha: u, reason: "uncovered" },
+	});
+});
+
+// R-134 Decision 14: a replay of J would bring U's change under J's own patch-id, while B's land never brought U.
+test("in the per-commit judgment a land whose commits hold a held commit covers none of them, and a land that does not stays covered", async (t) => {
+	const { root, base } = await fixture(t);
+	const { u, b, j } = await landAfterHold(root, base);
+	const judgment = judgeCommits({ git: reader(root), base, markers: [b, j], held: [heldName(u)] }, [u, b.sha, j.sha]);
+	assert.deepEqual(
+		[...judgment],
+		[
+			[u, "uncovered"],
+			[b.sha, "land"],
+			[j.sha, "uncovered"],
+		],
+	);
 });

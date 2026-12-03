@@ -1,6 +1,6 @@
 // src/project/git.ts: the central git runner (a git that cannot start is an environment failure that names git, any
-// other spawn error goes up as it is), and the primitives of the closing commit: the branch's compare-and-swap, the
-// checkout's two-way read-tree and the hook run (R-037).
+// other spawn error goes up as it is), the primitives of the closing commit: the branch's compare-and-swap, the
+// checkout's two-way read-tree and the hook run (R-037), and the checkout's changed files among the paths of a move.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -8,7 +8,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
-import { commitHasFile, followCommit, headCommit, isGitRepository, moveHead, runHook } from "../../src/project/git.ts";
+import {
+	changedInCheckout,
+	commitHasFile,
+	followCommit,
+	headCommit,
+	isGitRepository,
+	moveHead,
+	runHook,
+} from "../../src/project/git.ts";
 import { git, repository } from "../plant.ts";
 
 // The primitives run git in this process: neither the user's nor the system's configuration may name hooks.
@@ -85,6 +93,18 @@ test("GIT_FAILED: the two-way read-tree refuses to overwrite a file of the new c
 	assert.deepEqual(
 		[await readFile(join(root, "README.md"), "utf8"), git(root, "diff", "--cached", "--name-only", head)],
 		["another session's edit\n", ""],
+	);
+});
+
+// R-134 Decision 15 (F2): git diff and ls-files with no path name every file, so a move that changed no path refused
+// on unrelated work in the checkout.
+test("the checkout's changed files among no path are none, though a tracked file is changed and another is untracked", async (t) => {
+	const root = await project(t);
+	await writeFile(join(root, "README.md"), "another session's edit\n");
+	await writeFile(join(root, "notes.txt"), "another session's file\n");
+	assert.deepEqual(
+		[changedInCheckout(root, []), changedInCheckout(root, ["README.md", "notes.txt"])],
+		[[], ["README.md", "notes.txt"]],
 	);
 });
 

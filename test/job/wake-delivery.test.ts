@@ -1,13 +1,14 @@
 // src/job/wake-delivery.ts: the notify/ record of who heard a job, on a job folder in the OS temporary folder: the
 // delivered slots and the claims, a folder that does not read among them, the receipt family of a slot, the unconfirmed
-// attempts of a family, and whether a finished job's wake is owed.
+// attempts of a family, whether a finished job's wake is owed, and the folder's log taken only as one file.
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { emptyRecord, type JobRecord, serialized } from "../../src/job/record.ts";
 import {
+	appendWakeLog,
 	claimDelivery,
 	claimSlots,
 	completionOwed,
@@ -99,6 +100,19 @@ test("completionOwed owes a finished job's wake, and not once its record holds l
 		abandoned: { branch: "limen/abandon/x", commit: "a1b2c3d", at: "2026-12-02T15:00:00.000Z" },
 	});
 	assert.deepEqual([owed, landed, completionOwed(job, abandoned)], [true, false, false]);
+});
+
+// R-134 Decision 15 (F5), R-052 Decision 8: a log with a second name is another file's too, which a job can name.
+test("BAD_DATA: a wake's log line is refused for a log with a second name, and neither name's file changes", (t) => {
+	const job = jobFolder(t);
+	const other = join(job, "a-file-of-the-project");
+	writeFileSync(other, "kept\n");
+	linkSync(other, join(job, "log"));
+	assert.throws(
+		() => appendWakeLog(job, "dropped duplicate wake for s1"),
+		(error: unknown) => error instanceof LimenError && error.code === "BAD_DATA",
+	);
+	assert.equal(readFileSync(other, "utf8"), "kept\n");
 });
 
 // T-01, R-132 Decision 10 (F4): every error of the read counted as no delivery, so a folder the alerts' account cannot

@@ -73,7 +73,7 @@ async function fixture(t: TestContext, names: readonly string[] = ["synchronizer
 		[
 			`root:x:0:0:root:${join(dir, "root")}:/bin/sh`,
 			`agents:x:${UID}:${UID}::${home}:/bin/sh`,
-			`${ACCOUNT}:x:${ACCOUNT_UID}:${ACCOUNT_UID}::${join(dir, "owner-home")}:/usr/sbin/nologin`,
+			`${ACCOUNT}:x:${ACCOUNT_UID}:${ACCOUNT_UID}::${join(dir, "owner-home")}:/bin/sh`,
 			"",
 		].join("\n"),
 	);
@@ -505,11 +505,138 @@ test("command exits 2 on an empty and an unknown action, naming the known ones, 
 		);
 	const [empty, unknown] = [await asked(undefined), await asked("rm -rf /")];
 	assert.deepEqual([empty.code, unknown.code, calls], [2, 2, []]);
-	assert.match(empty.stderr, /^the owner channel was asked no action; its actions: none in this release$/m);
+	assert.match(empty.stderr, /^the owner channel was asked no action; its actions: hold$/m);
+	assert.match(unknown.stderr, /^the owner channel was asked the unknown action "rm"; its actions: hold$/m);
+});
+
+/** The forced command asked `words` over ssh, as the account's key runs it: no service folder in its environment. */
+const forced = (f: Fixture, words: string, overrides: Partial<OwnerChannelInput> = {}) =>
+	runOwnerChannel(input(f, ["command"], { env: { SSH_ORIGINAL_COMMAND: words }, ...overrides }));
+
+/** A project whose publication a hand commit holds after one run: the hand commit and the path of its hold record. */
+async function heldByHand(f: Fixture): Promise<{ readonly hand: string; readonly record: string }> {
+	const project = only(f);
+	const hand = await commitFiles(project.checkout, { "src/hand.ts": "by hand\n" }, "a hand commit on main");
+	assert.equal((await run(f)).code, 0);
+	return { hand, record: layoutOf(f, project).state.replace(/\.state$/, ".hold") };
+}
+
+// T-22 (1), R-134 Change 1: the owner channel only records the hold where the agents' account reads it.
+test("hold writes the hold record beside the state file with the blocked commit's full id, and names the held branch", async (t) => {
+	const f = await fixture(t);
+	const { hand, record } = await heldByHand(f);
+	const held = await forced(f, `hold synchronizer ${hand.slice(0, 12)}`);
+	assert.equal(held.code, 0, held.stderr);
+	assert.deepEqual(JSON.parse(await readFile(record, "utf8")), {
+		version: 1,
+		project: "synchronizer",
+		sha: hand,
+		at: NOW.toISOString(),
+	});
+	assert.ok(held.stdout.includes(`onto limen/held/${hand.slice(0, 12)}`), held.stdout);
+});
+
+test("the hold record is mode 0644 though the forced command starts with umask 0002", async (t) => {
+	const f = await fixture(t);
+	const { hand, record } = await heldByHand(f);
+	const mask = process.umask(0o002);
+	try {
+		assert.equal((await forced(f, `hold synchronizer ${hand}`)).code, 0);
+	} finally {
+		process.umask(mask);
+	}
+	assert.equal((await lstat(record)).mode & 0o777, 0o644);
+});
+
+// T-28 (3): run again, the action changes nothing.
+test("hold of the commit already held exits 0 and leaves the hold record byte for byte", async (t) => {
+	const f = await fixture(t);
+	const { hand, record } = await heldByHand(f);
+	assert.equal((await forced(f, `hold synchronizer ${hand}`)).code, 0);
+	const before = [await readFile(record, "utf8"), (await lstat(record)).mtimeMs];
+	const again = await forced(f, `hold synchronizer ${hand.slice(0, 12)}`, {
+		now: () => new Date(NOW.getTime() + 60_000),
+	});
+	assert.equal(again.code, 0, again.stderr);
+	assert.deepEqual([await readFile(record, "utf8"), (await lstat(record)).mtimeMs], before);
+});
+
+// R-134 Decision 6: one hold record per project, and the commit that holds publication now is the one to hold.
+test("hold of another blocked commit replaces the hold record with that commit", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const { hand, record } = await heldByHand(f);
+	assert.equal((await forced(f, `hold synchronizer ${hand}`)).code, 0);
+	// The first hand commit goes aside, as the hold step moves it, and a second one holds publication at the next run.
+	git(project.checkout, "reset", "-q", "--hard", "HEAD~1");
+	const second = await commitFiles(project.checkout, { "src/again.ts": "by hand again\n" }, "another hand commit");
+	assert.equal((await run(f)).code, 0);
+	const later = new Date(NOW.getTime() + 60_000);
+	const held = await forced(f, `hold synchronizer ${second.slice(0, 12)}`, { now: () => later });
+	assert.equal(held.code, 0, held.stderr);
+	assert.deepEqual(JSON.parse(await readFile(record, "utf8")), {
+		version: 1,
+		project: "synchronizer",
+		sha: second,
+		at: later.toISOString(),
+	});
+});
+
+// R-134 Decision 1: the action takes only the commit that holds publication, so a mistyped one moves nothing aside.
+test("hold refuses with exit 1 and writes nothing for a commit the state does not name as blocked", async (t) => {
+	const f = await fixture(t);
+	const { hand, record } = await heldByHand(f);
+	const other = await forced(f, "hold synchronizer 0123456789ab");
+	assert.deepEqual([other.code, existsSync(record)], [1, false]);
 	assert.match(
-		unknown.stderr,
-		/^the owner channel was asked the unknown action "rm"; its actions: none in this release$/m,
+		other.stderr,
+		new RegExp(`^refused: 0123456789ab is not ${hand.slice(0, 12)}, the commit that holds`, "m"),
 	);
+});
+
+// R-134 Change 1: a commit is named by 12 to 40 hex digits, so a shorter prefix of the blocked commit is refused too.
+test("hold refuses with exit 1 and writes nothing for a prefix of the blocked commit shorter than 12 hex digits", async (t) => {
+	const f = await fixture(t);
+	const { hand, record } = await heldByHand(f);
+	const short = await forced(f, `hold synchronizer ${hand.slice(0, 11)}`);
+	assert.deepEqual([short.code, existsSync(record)], [1, false]);
+	assert.match(short.stderr, new RegExp(`^refused: ${hand.slice(0, 11)} is no commit of 12 to 40 hex digits$`, "m"));
+});
+
+// R-134 Decision 6: GitHub's main moved outside the channel is a person's matter, which a hold would not mend.
+test("hold refuses with exit 1 and writes nothing for a diverged block", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	await land(project, { "src/a.ts": "a\n" });
+	assert.equal((await run(f)).code, 0);
+	git(project.checkout, "reset", "-q", "--hard", "HEAD~1");
+	const rewritten = await commitFiles(project.checkout, { "src/r.ts": "rewritten\n" }, "a rewritten main");
+	assert.equal((await run(f)).code, 0);
+	const refused = await forced(f, `hold synchronizer ${rewritten}`);
+	assert.deepEqual([refused.code, existsSync(layoutOf(f, project).state.replace(/\.state$/, ".hold"))], [1, false]);
+	assert.match(refused.stderr, /\(diverged\), which a hold does not mend$/m);
+});
+
+// R-134 Decision 6: under ssh the action reads no entry of root's, so it finds the project by its state file's name.
+test("hold refuses with exit 1 a project no state file names, and names the projects there", async (t) => {
+	const f = await fixture(t);
+	await heldByHand(f);
+	const refused = await forced(f, "hold ledger 0123456789ab");
+	assert.equal(refused.code, 1, refused.stderr);
+	assert.match(refused.stderr, /names the project ledger; the projects there: synchronizer$/m);
+});
+
+// R-134 Change 2: the originals of a replay's commits must be in the clone when the rule judges their copies.
+test("a run fetches the agents' held branches into the clone, and keeps one a person deleted since", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const hand = await commitFiles(project.checkout, { "src/hand.ts": "by hand\n" }, "a hand commit on main");
+	git(project.checkout, "branch", `limen/held/${hand.slice(0, 12)}`, hand);
+	assert.equal((await run(f)).code, 0);
+	git(project.checkout, "branch", "-D", `limen/held/${hand.slice(0, 12)}`);
+	assert.equal((await run(f)).code, 0);
+	const clone = join(f.state, `${project.name}.git`);
+	assert.equal(git(f.state, `--git-dir=${clone}`, "rev-parse", `refs/owner/held/${hand.slice(0, 12)}`), hand);
 });
 
 test("the entry point exits 2 and names the subcommands without one", async (t) => {
@@ -657,6 +784,20 @@ test("install refuses with exit 1 and runs nothing for an account of uid 0", asy
 		},
 		/^refused: owner-test has uid 0, root's/m,
 	);
+});
+
+// R-134 Decision 11: OpenSSH runs a forced command through the login shell, which nologin and false refuse.
+test("install refuses with exit 1 and runs nothing for an account whose login shell is nologin or false", async (t) => {
+	for (const shell of ["/usr/sbin/nologin", "/bin/false"]) {
+		await refusedInstall(
+			t,
+			async (f) => {
+				await writeFile(f.passwd, `${ACCOUNT}:x:${ACCOUNT_UID}:${ACCOUNT_UID}::/nonexistent:${shell}\n`);
+				return undefined;
+			},
+			new RegExp(`^refused: the login shell of owner-test is ${shell}, which refuses every command`, "m"),
+		);
+	}
 });
 
 // Decision 12 (6): an account that owns an entry's checkout is the agents', whose jobs would then hold the token.

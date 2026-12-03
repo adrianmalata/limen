@@ -2,7 +2,8 @@
 // install, removal and status of the user timer that runs it, with the usage poll's timer (R-059). Only this run and
 // the explicit change commands finalize a job: the read commands and the coordinator's hook never reap. A run, through
 // the runner of src/operation.ts (T-38), does for each project in parallel: the reap of every dead running job
-// (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, the resume of each
+// (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, the owner's hold of a
+// commit that holds publication, when no job of the project runs (src/runtime/hold-step.ts), the resume of each
 // job the subscription limit stopped and the release of the wakes the limit kept from a coordinator
 // (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, and one Herdr
 // ring for an end nobody heard of; after these, once a day per project, the daily steps: prune
@@ -47,6 +48,7 @@ import {
 	readForeignWork,
 	writeForeignWork,
 } from "./foreign-work.ts";
+import { holdStep } from "./hold-step.ts";
 import { ownJobScope } from "./launcher.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
 import { confirmDeadJobs, endLeftoverScopes, type JobFailure } from "./reap.ts";
@@ -271,11 +273,11 @@ const counted = (steps: number) => (steps === 1 ? "one step" : `${steps} steps`)
 
 /**
  * The steps of one project: its dead running jobs reaped, the scopes its finished jobs left in `live` ended (none when
- * the units could not be listed), its jobs due after the subscription limit resumed and its owed wakes released, the
- * refusal files of its coordinator processes that are gone removed, its unheard ends rung for, and then its daily steps
- * when they are due (`dailySteps`). A job that fails to read, to end or to resume, and a step that fails, are returned
- * with where they failed and the project's root, and stop neither the project's other jobs nor its other steps (z. 10,
- * R-032 review round 1, note 8).
+ * the units could not be listed), the owner's hold done, its jobs due after the subscription limit resumed and its
+ * owed wakes released, the refusal files of its coordinator processes that are gone removed, its unheard ends rung
+ * for, and then its daily steps when they are due (`dailySteps`). A job that fails to read, to end or to resume, and a
+ * step that fails, are returned with where they failed and the project's root, and stop neither the project's other
+ * jobs nor its other steps (z. 10, R-032 review round 1, note 8).
  */
 async function sweepProject(
 	root: string,
@@ -295,6 +297,12 @@ async function sweepProject(
 	if (live !== undefined) {
 		await step(() => endLeftoverScopes(jobs, live));
 	}
+	// After the reap and the scopes' end, so that a dead job does not count as running, and before the quota resume, so
+	// that no resumed job starts on a main the hold is about to move (R-134 Decision 8).
+	await step(async () => {
+		await holdStep(root, out);
+		return undefined;
+	});
 	// After the reap, so that a dead job is finalized before it can be a candidate (R-034 Decision 1).
 	await step(() => resumeAfterQuota(root, out));
 	await step(async () => {

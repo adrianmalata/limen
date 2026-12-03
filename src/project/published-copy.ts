@@ -3,11 +3,12 @@
 // alerts read. The copies live in one folder, a code constant with the test knob LIMEN_COPY_ROOT (T-03, R-055 Decision
 // 13), which only the owner channel's account writes (folders 0755, files 0644), so the agents' account reads it and
 // writes none of it. Each project has an id, the function of its root that its coordinator's unit takes (R-050), and
-// three names there: `<id>`, a symbolic link to the tree `.<id>-<sha>` of the published commit, swapped in by one
-// rename; and `<id>.state`, the state of its publication, a JSON file that the alerts read without a grant (Decision
-// 4). A prompt reader finds the copy of its project root through `promptRoot`, which refuses with exit code 4 while
-// there is none or its link names no folder, since no reader falls back to the checkout that every job can write
-// (D-181 (3)).
+// these names there: `<id>`, a symbolic link to the tree `.<id>-<sha>` of the published commit, swapped in by one
+// rename; `<id>.state`, the state of its publication, a JSON file that the alerts read without a grant (Decision 4);
+// and, once the owner holds a blocked commit, `<id>.hold`, the hold record that the owner channel's forced command
+// writes and the seat sweep's hold step reads (R-134). A prompt reader finds the copy of its project root through
+// `promptRoot`, which refuses with exit code 4 while there is none or its link names no folder, since no reader falls
+// back to the checkout that every job can write (D-181 (3)).
 import { readlinkSync, realpathSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -323,4 +324,98 @@ export async function copyStateFiles(folder: string): Promise<readonly string[]>
 /** The state of a project's publication before its first run. */
 export function firstCopyState(project: string): CopyState {
 	return { version: STATE_VERSION, project, sha: null, blocked: null, failures: null };
+}
+
+/**
+ * The commit of the published copy of the project at `projectRoot`, found by the real path of the root as `promptRoot`
+ * finds it, read from the link alone, since the commit needs no tree: the published tip that `limen replay` and the
+ * sweep's hold step judge and move `main` against (R-134). NO_PUBLISHED_COPY (exit code 4) while there is no link, and
+ * BAD_DATA for a link that names no tree of the project, as in `promptRoot`.
+ */
+export function copiedCommit(projectRoot: string): string {
+	const real = realpathSync(projectRoot);
+	const layout = copyLayout(real);
+	const target = linkTarget(layout);
+	if (target === undefined) {
+		throw noPublishedCopy(real, { link: layout.link, target: undefined });
+	}
+	return linkedCommit(layout, target);
+}
+
+/** The version of the hold record's schema (R-134 Change 1). */
+const HOLD_VERSION = 1;
+const HOLD_SUFFIX = ".hold";
+/** The umask of the hold record's writer: the owner channel's service's, whatever umask the ssh session gives. */
+const HOLD_UMASK = 0o022;
+/** The largest hold record a read takes; a larger one is damaged data. */
+const HOLD_BYTES = 4 * 1024;
+
+/**
+ * The owner's hold of a commit that holds a project's publication (T-22 (1), R-134 Change 1): the project's name, the
+ * held commit's full id and when the owner channel's forced command recorded it. Only the owner channel's account
+ * writes it, `<id>.hold` beside the state file, and the seat sweep of the agents' account reads it.
+ */
+export type HoldRecord = {
+	readonly version: typeof HOLD_VERSION;
+	readonly project: string;
+	readonly sha: string;
+	readonly at: string;
+};
+
+/** The validator of the hold record (T-27 (2)): each field of this version, and none other. */
+const holdRecordOf: Validator<HoldRecord> = (value, field) => {
+	const fields = object(["version", "project", "sha", "at"])(value, field);
+	return {
+		version: oneOf([HOLD_VERSION])(fields.get("version"), at(field, "version")),
+		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
+		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
+};
+
+/** The path of the hold record beside the state file `state`: `<folder>/<id>.hold`. */
+export function holdRecordPath(state: string): string {
+	return `${state.slice(0, -STATE_SUFFIX.length)}${HOLD_SUFFIX}`;
+}
+
+/** The hold record of `project` for its commit `sha` (40 hex), recorded at `at`. */
+export function holdRecord(project: string, sha: string, at: string): HoldRecord {
+	return { version: HOLD_VERSION, project, sha, at };
+}
+
+/**
+ * The hold record at `path`, parsed at the boundary: undefined when there is none; BAD_DATA, naming the file and the
+ * field, for one that is too large or damaged; any other failed read is the file system's.
+ */
+export async function readHoldRecord(path: string): Promise<HoldRecord | undefined> {
+	let text: string;
+	try {
+		text = await readFile(path, "utf8");
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
+	if (text.length > HOLD_BYTES) {
+		throw refusedValue(path, { field: "", expected: `a file of at most ${HOLD_BYTES} bytes`, got: text });
+	}
+	const record = parseJson(path, text, holdRecordOf);
+	if (record instanceof LimenError) {
+		throw record;
+	}
+	return record;
+}
+
+/**
+ * Writes `record` as the hold record at `path`, atomically, with mode 0644 under the umask 0022 of the copy's writer,
+ * whatever umask the forced command's ssh session started with, so every account reads it and no other writes it.
+ */
+export async function writeHoldRecord(path: string, record: HoldRecord): Promise<void> {
+	const mask = process.umask(HOLD_UMASK);
+	try {
+		await atomicWrite(path, `${JSON.stringify(record, null, "\t")}\n`, { mode: 0o644 });
+	} finally {
+		process.umask(mask);
+	}
 }

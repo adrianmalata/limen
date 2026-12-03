@@ -326,6 +326,28 @@ test("OWNER_FILES: the refusal names an owner path that holds a newline escaped,
 	);
 });
 
+// R-134 Decision 14: the seat sweep's hold moved the held commit off main, so the land of a branch that started after
+// it would bring it back onto main.
+test("HELD_COMMIT: land of a branch that reaches a commit a held branch names and main does not exits 1, names limen abandon and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const copy = git(p.root, "rev-parse", "HEAD");
+	await writeFile(join(p.root, "hand.txt"), "by hand\n");
+	git(p.root, "add", "hand.txt");
+	git(p.root, "commit", "-q", "-m", "an uncovered commit");
+	const held = git(p.root, "rev-parse", "HEAD");
+	const id = await branchJob(p, "2026-11-25-later-0a0b0c50", (worktree) =>
+		writeFiles(worktree, { "src/work.ts": "export const work = 1;\n" }),
+	);
+	git(p.root, "branch", `limen/held/${held.slice(0, 12)}`, held);
+	git(p.root, "reset", "-q", "--hard", copy);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, outputText(run).includes(`limen/held/${held.slice(0, 12)}`)],
+		[1, { class: "refused", code: "HELD_COMMIT", next: `limen abandon ${id}` }, before, true],
+		run.stderr,
+	);
+});
+
 // D-181 (5), gate 2 §2: the board joins the refusal only in R-066, and docs/ is no owner file.
 test("land of a branch that changes only spec/build.md and docs/, which are no owner files, merges it", async (t) => {
 	const p = await fresh(t);
