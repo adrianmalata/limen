@@ -163,15 +163,33 @@ test("E-5: an empty tool list throws before any argv is built", () => {
 	assert.throws(() => argvFor(ENGINES.pi, { ...SLOTS, tools: [], skills: [] }), /no tool/);
 });
 
-// E-3: --approve trusts the worktree's .pi/ files, which can install packages and name the Claude Code executable, and
-// Pi has no --auto-approve; E-4: --no-extensions does not stop the installs of a settings file's packages, --offline
-// does.
-test("E-3: a job's argv holds --offline and neither --approve nor --auto-approve", () => {
-	const argv = argvFor(ENGINES.pi, { ...SLOTS, tools: ["read", "finish"], skills: [] });
-	assert.deepEqual(
-		["--offline", "--approve", "--auto-approve"].map((flag) => argv.includes(flag)),
-		[true, false, false],
+/** Every word of Pi 1.5.1 that sets project trust (`cli/args.js`), and `--auto-approve`, which Pi does not have. */
+const TRUST_WORDS = ["--approve", "-a", "--no-approve", "-na", "--auto-approve"];
+
+// E-3, D-205: --approve trusts the worktree's .pi/ files, which can install packages and name the Claude Code
+// executable; with neither --approve nor --no-approve, Pi reads its trust store under a lock in the agent folder, which
+// is root's alone, so the job fails before its first turn.
+test("E-3: every role's argv on both routes holds --no-approve once and no other trust word", (t) => {
+	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
+	const routes = [BRIDGED, { provider: "openai-codex", model: "gpt-6-astra" }];
+	const words = JOB_ROLES.flatMap((role) =>
+		routes.map((route) => {
+			const argv = argvFor(ENGINES.pi, { ...SLOTS, ...route, tools: role.tools, skills: role.skills });
+			return { role: role.name, route: route.provider, words: argv.filter((arg) => TRUST_WORDS.includes(arg)) };
+		}),
 	);
+	assert.deepEqual(
+		words,
+		JOB_ROLES.flatMap((role) =>
+			routes.map((route) => ({ role: role.name, route: route.provider, words: ["--no-approve"] })),
+		),
+	);
+});
+
+// E-4: --no-extensions does not stop the installs of a settings file's packages, --offline does.
+test("E-4: a job's argv holds --offline", () => {
+	const argv = argvFor(ENGINES.pi, { ...SLOTS, tools: ["read", "finish"], skills: [] });
+	assert.ok(argv.includes("--offline"), argv.join(" "));
 });
 
 // E-15: an isolated bridge forwards no AGENTS* file and takes the Claude Code path only from Pi's agent directory.

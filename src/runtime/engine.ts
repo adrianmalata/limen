@@ -159,10 +159,12 @@ export function argvFor(profile: EngineProfile, slots: EngineArgv): readonly [st
 			next: null,
 		});
 	}
-	// E-3: no project trust, so Pi and the bridge read none of the worktree's `.pi/` files, which can install packages
-	// and name the Claude Code executable. E-4: `--no-extensions` keeps the project's extensions out but not the
-	// installs of a settings file's packages, which `--offline` stops.
-	const args: string[] = ["--mode", "json", "--offline", "--no-extensions", "--session-dir", `${slots.jobDir}/session`];
+	// E-3: `--no-approve` keeps the worktree's `.pi/` files untrusted, as the coordinator's argv does, so Pi and the bridge
+	// read none of them; they can install packages and name the Claude Code executable. With no override Pi reads its
+	// trust store under a lock made in the agent folder, which is root's alone, so the job would fail first (D-205).
+	// E-4: `--no-extensions` keeps the project's extensions out but not a settings file's installs; `--offline` does.
+	const args: string[] = ["--mode", "json", "--offline", "--no-extensions", "--no-approve"];
+	args.push("--session-dir", `${slots.jobDir}/session`);
 	// A-081, E-6: `--tools` replaces Pi's defaults and a settings file's `defaultTools` and filters the tools a hook
 	// or an extension registers; `--no-skills` loads only the `--skill` paths, the role's own.
 	args.push("--tools", slots.tools.join(","), "--no-skills");

@@ -86,3 +86,17 @@ and its agent folders stay as a0.5.1 made them.
 `git revert $(git log --format=%H --grep='^R-147:' adrian-rebuild --)`; on the seat, the deployment of a0.5.1.
 
 ## Decisions
+
+- Decision 1 (2026-12-03, settled by the main session under D-183, on the implementer's `BLOCKED` of Change 3; Adrian
+  may overturn it): Pi's attempt to create and lock `models-store.json` in the agent folder at each model refresh
+  (`core/models-store.js:30`, `:46-91`; `core/auth-storage.js:40-44`, `:92-98`) fails there with `EACCES` and is
+  caught: pi-ai keeps each provider's failure in a list no caller of a job's path reads (pi-ai `models.js:212-222`;
+  `core/model-runtime.js:110`; `core/agent-session-services.js:111`), so the job goes on. It is accepted with no
+  change: the coordinators run the same code on their own root-owned agent folder and run turns at a0.5.1 (D-205),
+  `--offline` never fills the list the store would hold, and the bridge lists `pi-claude`'s models itself. AC-6 reads a
+  caught failure with no effect on the job as no failure; `outcome.md` lists the write under "Attempted, fails,
+  caught". R-144's contract test (stage 6, widened by D-205) also asserts that a model refresh survives a read-only
+  agent folder, and that no `settings.json` lies in either agent folder, since Pi would lock it at every start
+  (`core/settings-manager.js:155-158`; the implementer's Open point 1). Rejected: a link of `models-store.json` out of
+  the tree as R-143's (a seat-tool change for a list that stays empty), and a patched Pi (no CLI flag passes
+  `modelsPath: null`).

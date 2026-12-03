@@ -3089,7 +3089,7 @@ Columns:
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
-| R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | active |
+| R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -10725,3 +10725,31 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   `~/.local/bin` holds `claude` → `~/.local/share/claude/versions/2.1.311`, `limen` → `/opt/limen/bin/limen` and the
   old launcher `pi-limen-koordynator`. Owed: `type -a pi claude`, `~/.pi/agent/bin` and the launcher's text before the
   removal commands.
+- 5.20's look, second part (as the agents' account): `type -a`: `pi` is `~/.pi/agent/bin/pi` (a 1467 B script beside
+  `fd` and `rg`), `claude` is `~/.local/bin/claude` (→ `~/.local/share/claude/versions/2.1.311`); the old launcher
+  `~/.local/bin/pi-limen-koordynator` exports `LIMEN_COORDINATOR=1`, pulls `~/limen` and runs the account's `pi` with
+  the coordinator's flags, so it starts a coordinator past the start tool: it goes at 5.20 with the account's Pi
+  (`~/.pi/agent/bin/pi`, `~/.pi/agent/npm`) and Claude Code (`~/.local/bin/claude`, `~/.local/share/claude`); the
+  login in `~/.claude/` stays. 5.20 runs after a job has run from root's tree (a0.5.2).
+- 5.19: the hand-made `limen-seat-check.timer` (unit files in the account's `~/.config/systemd/user/`, `OnCalendar=hourly`)
+  shows in `limen seat sweep --status` → "Foreign work (2) found at 2026-12-03T14:23:14.255Z" with
+  `launchpadlib-cache-clean.timer`, the distribution's user timer (a unit file root owns): R-060 Open point 8's case,
+  so block `coordinator`'s 5.19 check would fail on it → R-148 (D-206): the report lists only transient timers and
+  those whose unit file the account owns, as R-060 OP 8 named.
+- The coordinator's ticket commit `1256447` published at 14:11:49 ("published 1256447e7a26 on main, from
+  a38a28284f51"): D-182 (1)'s ticket commit covered.
+- 5.21 (scratch coordinator at `Sesja: 4%`): `for i in $(seq 15); do sleep 20; done` → "Command timed out after 120
+  seconds", "Took 2m 0s"; `limen status` alone exit 0 in 0.8 s (the `LOOK` line). The coordinator noted that its Bash
+  tool's description names no default limit while 120 s applied: a note for R-121's text, no fix now.
+- 5.13 first run: the coordinator read `docs/commands.md` and `docs/jobs.md` whole, `Sesja` 4 % → 10 %, no reminder in
+  that run: `hook/handoff.ts` computes it at `before_agent_start`, from the usage when a run starts (4 %), so it comes
+  with the next message.
+- `limen status` in the scratch project lists "Coordinator tabs: quotes · handle limen-quotes · working · w5F:t1
+  w5F:p1", the pane id that the synchronizer coordinator's registration names; the section is Herdr's `agent list`
+  filtered by cwd (`src/project/summary.ts`, `coordinatorLines`). Owed: `herdr agent list` and `herdr tab list`.
+- R-147 `done` (delegated, by day): the implementer's `BLOCKED` on `models-store.json` (Pi creates and locks it in the
+  agent folder at each model refresh; it fails there and is caught) settled under D-183 as `ticket.md` → Decision 1:
+  accepted, R-144 asserts it; the implementer's limits checked by hand (no `snapshot --git` taken, `outcome.md` →
+  Deviations 4); `fails-before.mjs` exit 0 (1 of 13 at `HEAD`); the gate 2557/2557 (517.0 s); review `PASS` in round 1
+  with two notes: `docs/jobs.md`'s flags fixed by the session (D-053 (2)), the other confirming Risk 1. Next: R-148's
+  `ticket.md` (D-206), its implementation, then the PATCH close of a0.5.2 with Adrian.
