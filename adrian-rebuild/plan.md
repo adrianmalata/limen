@@ -2481,6 +2481,10 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   0.2; (3) `## Tickets`, the rows R-139 and R-082 and the notes of gate 5.5, `## Stages` → Stage 6 and the cost
   table, `## System requirements`, the row `nft`, and `git log --grep='^Tools:'` before step 9.1; (4) steps 5.0, 5.3,
   5.6, 5.8, 5.9, 5.15, 5.16 and 5.22.
+- 2026-12-03 D-197 (Adrian: "zgoda", gate 5.5, to the recommendation to tag): the local tag `a0.5.0` on the commit
+  `Stage 5: close`, `841ffb40eb50c2214574ed597ccfb1d03b27f900`; stage 6 starts in a new session and does not wait for
+  a0.5.0's seat deployment (`## Stages` → Closing a stage); the points the sessions settled (`evidence/gate-5.5-
+  inventory.md` → section 1, D-196) stand, none overturned at the gate. Check: `git rev-parse 'a0.5.0^{commit}'`.
 
 ### Gate 2 §2, copied
 
@@ -10273,3 +10277,26 @@ Gate 5.5 summary (at the close; it replaces the draft above):
 - Deployment: `## Deployment` → Every tag and After stage 5 (a0.5.0), the ten blocks of `seat-check.mjs` in the order
   of the seat window, each one command whose one output Adrian pastes (D-160 (3)); `node /opt/limen/seat/deploy.ts
   <sha>` with the full SHA of `a0.5.0`.
+
+Gate 5.5 decided (2026-12-03, `limen-rebuild-68`, Adrian at the terminal): "zgoda" → D-197; the local tag `a0.5.0` is
+on `841ffb40eb50c2214574ed597ccfb1d03b27f900` (`git rev-parse 'a0.5.0^{commit}'`). The seat deployment of a0.5.0 is
+Adrian's, with the ten blocks of `## Deployment` → After stage 5; stage 6 does not wait for it.
+
+Handover of 2026-12-03 (D-047, D-167, at a stage's end, 38 % of context, with the tree clean and pushed at this
+commit, no subagent and no night running; five-hour window 60 %, weekly 37 %): `limen-rebuild-68` starts
+`limen-rebuild-69` with `node adrian-rebuild/tools/handover.mjs start 69` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over at the start of stage 6; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before (`Zależy od Ciebie:` on each question; every other point settled, recorded and listed in
+   one line each).
+2. Stage 6 (`## Stages` → Stage 6): R-139 first (D-196 (3)), then R-061–R-066 and R-068; every row is `planned`, so the
+   session writes each `ticket.md` (an L ticket's facts by a read-only inventory at effort `high`, D-161 (b), D-177)
+   and makes it `ready`, in protocol order (`## Agents`); R-065, R-066 and R-068 are `pair`, `day-after`. Read gate
+   5.5's notes under `## Tickets` ("Notes of gate 5.5") for each ticket before writing it.
+3. When Adrian deploys a0.5.0 on the seat, he pastes each block's output; the session reads it against
+   `evidence/seat-checks-a0.5.0/outcome.md` → `## Blocks for the plan`, and a false `FAIL` of the tool is a `Tools:`
+   fix with its test and a review (D-196 (2)).
+4. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+5. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-70`.
