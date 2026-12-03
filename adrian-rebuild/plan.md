@@ -9936,3 +9936,48 @@ commit, no subagent and no night running; five-hour window 7 %, weekly 28 %): `l
 5. Stage 6 starts in a new session after the gate (`## Stages` → Closing a stage).
 6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-69`.
+
+`limen-rebuild-68` (2026-12-03, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-67", "stopped claude 2607909 (claude
+--remote-control Limen rebuild 67 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `0d2fbe4`, the tree clean.
+- The close of stage 5 (`## Stages` → Closing a stage), step 1: the gate at `0d2fbe4` exits 0, 2487/2487 (565.7 s with
+  two read-only agents beside it, so not M-10).
+- Step 2, M-01 (D-160 (2)'s kind of find): `context-size.mjs` failed at `0d2fbe4`, since from R-127 `limen init` needs
+  root's engine install and from R-133 the prompts read the published copy; the fixture of such a ref is now the ref's
+  own test plant, a `Tools:` commit `41dce7e` (`evidence/role-context-r127/`; review `PASS` twice). M-01 at `a0.4.1`
+  (`evidence/context-size-a0.4.1.md`, its table equal to `a0.4.0`'s) and at `0d2fbe4`, whose code the close holds
+  unchanged (`evidence/context-size-a0.5.0.md`): the coordinator's context message 39,239 B ≈9,810 → 37,988 B ≈9,497;
+  each job role's 9 B smaller (worker 10,538 → 10,529, keeper 10,106 → 10,097, reviewer 8,618 → 8,609, quality 6,204 →
+  6,195, group team 6,185 → 6,176, researcher 5,872 → 5,863, judge 5,805 → 5,796); the cue unchanged (coordinator and
+  wake 192 B ≈48, each job 215 B ≈54).
+- Step 2, D-160 (3) and (2): the seat checks of 0.1–0.5 and 5.0–5.24 as ten blocks of one root tool,
+  `adrian-rebuild/tools/seat-check.mjs` (`before`, `deploy`, `owner`, `engine`, `account`, `coordinator`, `egress`,
+  `github`, `publish`, `reboot`), a `Tools:` commit `13ea5a5` (`evidence/seat-checks-a0.5.0/`: the facts by a read-only
+  agent; the ticket and its Decisions 1–5 settled by the session; three implementer runs and two fix rounds; review
+  `FAIL` (root read agents' files through links and printed them; a command that could not run passed), then `PASS`
+  twice; 263 tests on a fake system, which are D-160 (2)'s run on stubs; `outcome.md` → `## Blocks for the plan` is the
+  source of `## Deployment` → After stage 5 in block form, and its Open points 1, 9 the step-text changes). The
+  same-task runner is no tool of stage 5's checks or measurements (M-05 at 9.1), so it is checked at the close that
+  runs it.
+- Gate 5.5's inventory (`evidence/gate-5.5-inventory.md`, a read-only agent: 146 points settled by the sessions in 21
+  tickets, none confirmed or overturned; 171 open points, 59 (a); 59 unmeasured items; 50 new codes; 28 findings; 0
+  open night questions) and the placement of its open points (`evidence/gate-5.5-placement.md`, a second agent,
+  checked line by line by a third, `evidence/gate-5.5-placement-check.md`: 100 rows, 11 discrepancies and 4 missing
+  points, each settled by the session). The placement, not yet written into the plan: notes for R-062, R-065, R-071,
+  R-073, R-077, R-081, R-082 and R-083; R-139 a new fix ticket (S, `delegated`, `night`, first in stage 6: the
+  coordinator's guard against a here-string loop without the 120 s bound and against timers other than
+  `--on-calendar` and `batch`; R-121 OP 3, R-060 OP 2); R-082 widened by T-25 (1), size M → L; 21 seat check lines in 14
+  steps (already in `seat-check.mjs`); an `nft` row in `## System requirements`; the `Tools:` change of
+  `same-task.mjs` before 9.1 (R-130 OP 2); no question for Adrian.
+- Seat step text to correct when `## Deployment` → After stage 5 is rewritten in blocks (the facts' "Facts not
+  established" and `outcome.md` → Open points): no step writes root's `/etc/limen/coordinator-route.json`, which every
+  coordinator start needs; 5.8 and 5.9 name a per-query log that `HEAD` does not write (the Claude Code session file
+  instead, as 4.2 (a)); 5.22's first half before 5.1 and its owner-channel half after it; coordinators restart from a
+  new login shell after 5.16; 0.2's hand-run of `seat/egress.ts rules` goes, since the `deploy` block runs it; the
+  preconditions of `outcome.md` → Open point 9 (`limen seat sweep --install` before `account`; the scratch project
+  entered with its coordinator and a `.mcp.json` on its `main` before `coordinator`; the pack hook before its land).
+- Settled by the session under D-183 and D-186 this day, for Adrian to overturn (one line each, told to him): M-01's
+  baseline is `a0.4.1`; the fixture of a ref from R-127 on is the ref's own plant; the block checks are one Node tool
+  of ten blocks in `adrian-rebuild/tools/`, read-only, inputs from the seat; the implementers' deviations 1–27 of
+  `evidence/seat-checks-a0.5.0/outcome.md` (above all 1: `before` runs right after 0.2; 10: 5.0's R-119 line in
+  `reboot`); the placement's destinations, R-139 and R-082's widening.
