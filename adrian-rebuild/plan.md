@@ -11082,3 +11082,11 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   (`evidence/context-size-a0.5.3.md`) against a0.5.0's: each job role's context message 4 B ≈1 token longer (R-149's
   register line), the coordinator's 37,988 B ≈9,497 → 38,006 B ≈9,502, the cues unchanged; `check.mjs` 0 errors. The tag
   `a0.5.3` goes on this close's commit (Adrian's consent above).
+- The local tag `a0.5.3` is on `5677bfa7c377860d935750bfeca84ff32cc75093` (`git rev-parse 'a0.5.3^{commit}'`), the
+  PATCH close's commit. The session gave Adrian a0.5.3's deployment in the conversation, paste-ready with the seat's
+  real names, by the handover's act 4: (0) `/quit` in the three coordinator tabs; (1) as root, 0.1's snapshot with the
+  scratch project's `.limen` and the agents' memory folders, `deploy.ts` with the full SHA, blocks `deploy` and
+  `before`, then the memory folders removed (D-208); (2) the three coordinators started by the start tool in new tabs
+  (`env | grep '^LIMEN_'` empty), each sent one message (the `Tools:` fix: a check of the newest session reads only a
+  file since the start); (3) in the scratch coordinator a worker of 15 `sleep 55` steps steered once it runs (5.14's
+  worker half); (4) block `coordinator` while it runs.
