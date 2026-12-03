@@ -2895,7 +2895,7 @@ Columns:
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
 | R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | done |
-| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | ready (D-182) |
+| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | active |
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
@@ -3949,8 +3949,8 @@ The stage's first deployment is its fix tag `a0.1.1` (D-046), which carries R-09
   cannot write it; a land of a job branch that touches an owner file is refused; a change published through the owner
   channel reaches the next turn's notice or digest and the next session's context message (A-037; D-181; R-054,
   R-055, R-133, R-137).
-- **5.24** In a scratch project, Adrian runs the owner channel's `land-owner` action on a branch that changes only an
-  owner file: the next sweep with no job running merges it and the owner channel publishes it; a branch that also
+- **5.24** In a scratch project, Adrian runs the owner channel's `land-owner` action on a commit alone on a branch
+  `limen/owner/<name>` that changes only an owner file (after the owner channel's next run has fetched it): the next sweep with no job running merges it and the owner channel publishes it; a branch that also
   changes another file and an owner file too large are refused at the action (D-182 (3); R-135).
 
 ### After stage 6 (a0.6.0)
@@ -9809,4 +9809,11 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   (Decision 8's unsettled SHAs; the hook's line); gate 2426/2426 (514.2 s), `fails-before` exit 0 (15 of 250). Round 2
   `PASS` with three notes, no change. For gate 5.5: R-122 `outcome.md` → Open points and `## Unmeasured` (step 5.22;
   M-02).
-- Next in this night: R-135, R-137 by protocol step 1.
+- R-122 committed (`ecef06d`) and pushed.
+- R-135 `active` at `ecef06d` (protocol step 1; step 2, M, the facts gathered by the main session): its `ticket.md`
+  rewritten with Decisions 4–11, settled by the session under D-183 and D-186: the action judges the commit in the owner
+  channel's own clone at its unit's fixed state folder (under ssh it reads neither root's entries nor the service's
+  variables), and the run fetches the agents' `limen/owner/*` branches; one record per commit in `<id>.owner/`; the
+  merge built with no hook (R-134 Decision 10's reason); one function moves `main` for the hold step, `replay` and the
+  owner step, and reads the index too, which closes R-134's Open point 6. Step 5.24 names the branch form.
+- Next in this night: R-137 by protocol step 1, after R-135.
