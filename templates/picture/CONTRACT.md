@@ -49,7 +49,7 @@ A trailing body line `owner: <name>`, alone on its line, is metadata, not prose.
 
 ## Ticket front matter
 
-Create tickets with `limen ticket new "what becomes true" [--lane planned|active] [--touches id,id]`. It picks an F number that no lane, archive row, `limen/*` branch or job label uses, and writes a ticket that passes `limen picture build --strict` with no edit. The lane folder is the status. The board reports it.
+The ticket front matter is Limen's core, not Picture's: its keys, its grammar, the lanes that need it, its check (`limen ticket check`) and its migration are in "Ticket front matter" of `docs/jobs.md` in the Limen package. Picture adds one rule while it is on: each `touches` id names a place of the map, a module id from `nodes/`, and an id the map lacks is `ticket.unknown-touch` (error). Omit `touches` when no place is known; never invent an id.
 
 Example front matter, with a known map place:
 
@@ -61,9 +61,7 @@ opened: 2026-10-06
 ---
 ```
 
-Replace the date with the creation date. Omit `touches` when no place is known; never invent an id. An active ticket without touches warns. Optional one-line `needs-adam` with `needs-adam-on`, or `wrong` with `wrong-on`, needs a real `YYYY-MM-DD` date; remove both fields when resolved. A done ticket may have `landed: YYYY-MM-DD` when the landing date is known.
-
-Run `limen picture build --strict` at the plant root, or add `--dir <plant>/.limen/picture` in a job worktree. Each `ticket.*` diagnostic names the ticket path, line and `fix:` action. An active ticket without front matter is `ticket.no-front-matter` (error). Bad fields or pairs are `ticket.bad-field` (error), and an unknown `touches` id is `ticket.unknown-touch` (error). A duplicate F number is `ticket.duplicate-id` (warning); the second folder is left out of the model. `limen land` and `limen ticket check` refuse a branch that adds a ticket with a used number.
+`limen ticket check` checks the places of the tickets a branch changes while Picture is on; `limen picture build --strict` at the project root, or with `--dir <project>/.limen/picture` in a job worktree, checks every ticket against the map.
 
 ## Identifiers and relations
 

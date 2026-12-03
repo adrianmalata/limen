@@ -72,6 +72,32 @@ test("TICKET_CHECK_FAILED: ticket check of a failing ticket says on stderr to fi
 	);
 });
 
+// R-140 Change 4 (R-061 Decision 4): front matter is required in planned/ as in active/, since the migration writes it.
+test("TICKET_CHECK_FAILED: ticket check of a branch that adds a planned ticket with no front matter exits 1, names its first line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const planned = "spec/features/planned/F002-bare/ticket.md";
+	git(p.root, "checkout", "-qb", "bare");
+	await mkdir(join(p.root, dirname(planned)), { recursive: true });
+	await writeFile(join(p.root, planned), "# F002 · A planned ticket with no front matter\n");
+	git(p.root, "add", planned);
+	git(p.root, "commit", "-qm", "a planned ticket with no front matter");
+	git(p.root, "checkout", "-q", "main");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "bare"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket check bare" }, before],
+		run.stderr,
+	);
+	assert.ok(
+		outputText(run)
+			.split("\n")
+			.some((line) => line.startsWith(`error ${planned}:1: planned ticket has no front matter; fix: `)),
+		run.stderr,
+	);
+});
+
 // A-048: `touches:` is checked against the map only with Picture on; with it off the core never reads .limen/picture.
 test("A-048: ticket check with the picture module off passes a ticket that touches a place id the map lacks", async (t) => {
 	const p = await plant();
@@ -240,7 +266,7 @@ test("TICKET_CHECK_FAILED: ticket done run again on a closed ticket whose front 
 	t.after(() => p.cleanup());
 	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
 	const done = "spec/features/done/2026-11/F001-demo/ticket.md";
-	await writeFile(join(p.root, done), `﻿${await readFile(join(p.root, done), "utf8")}`);
+	await writeFile(join(p.root, done), `\u{FEFF}${await readFile(join(p.root, done), "utf8")}`);
 	git(p.root, "commit", "-qam", "F001: the closed ticket with a byte-order mark");
 	const before = snapshot(p.root);
 	const again = limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]);

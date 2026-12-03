@@ -60,7 +60,7 @@ This project
   limen board [--write]
       the board with NOW and PROVEN; --write rewrites them in spec/build.md
   limen migrate [--dry-run]
-      move job records an older Limen wrote into record.json; --dry-run writes nothing
+      move older job records and tickets to the current formats; --dry-run writes nothing
   limen replay <branch>
       put the covered commits of a held branch back on main as new commits
 
@@ -330,6 +330,26 @@ limen workspace init
 ```
 
 `limen init --drop-leftovers` removes the old `limen-*.ts` hook copies, with one `removed <path>` line each. Then it removes the files that `limen status` lists under `Leftover files`: a directory with its content, and a symlink without its target. It gives one `dropped <path> (<feature>)` line for each removal, and a failure prints the lines before it, so when a removal fails, every file already removed has its line. When there is nothing to remove, it prints `no leftover files`, so a second run prints `no leftover files` and exits 0. A changed `AGENTS.md` stays: it is the project's own context.
+
+### Migrate a project
+
+Bring a project's job records and tickets to the forms this Limen reads, after a deployment that changes them: the dry run first, then the run, from the project's root.
+
+```text
+limen migrate --dry-run
+limen migrate
+```
+
+The job folders' part, the report's module, owner-file and setting lines, and the markers are in [The job record](jobs.md#the-job-record). The tickets step runs before the job folders are written, and its lines follow the setting lines in the report. It reads every ticket file that HEAD tracks in the four lanes, `ticket.md` of a folder of `spec/features/planned/` or `active/`, or of a month folder of `done/` or `dropped/`, and brings it to the narrow front matter ([Ticket front matter](jobs.md#ticket-front-matter)):
+
+- a planned ticket with no front matter gets one with `opened:`, the committer day (`YYYY-MM-DD`) of the oldest commit that changed the file at its path, so a ticket moved back to `planned/` is dated by that move; a done or dropped ticket with no front matter keeps none;
+- in every lane a byte-order mark at the start goes, and every CRLF or CR becomes LF;
+- a value or a list item in matching single or double quotes, with no escape (a backslash in double quotes) and no quote of its kind inside, loses its quotes when the parser reads its text the same without them;
+- an inline list `[a, b]` of such items becomes a block list.
+
+Any other shape the parser refuses cannot be converted: a duplicate or an unknown key, a comment or blank line, other indentation, a fence that is not closed, a quoted value with an escape or a quote of its kind inside, an empty quoted value or inline list, an inline map, a list item after an inline list, a link in a ticket file's place, and U+FFFD in a ticket the step would change, which is what a byte that is not UTF-8 reads as. The dry run prints `ticket <path>: would <change>; <change>` for each ticket it would change, `ticket <path>:<line>: cannot convert: <problem>; fix: <fix>` for each line it cannot convert, and `ticket <path>: differs from HEAD in the checkout; fix: commit it, or restore it from HEAD` for each ticket file the checkout changes, stages, deletes or does not track; then `tickets: <n> would change in one commit`, with `; <n> stop the run until each is fixed in a commit` when some stop it, or `tickets: nothing to change`. Its `next` is `limen migrate` only while something would change and nothing stops the run.
+
+A run with a line it cannot convert or a ticket file that differs from HEAD exits 1 with `MIGRATE_TICKETS_BLOCKED` before it writes anything, the job folders included, names each with its fix, and has `limen migrate --dry-run` in `next`: fix each such ticket in a commit, then run the dry run again. Before it writes a job folder, the run makes one commit of the changed ticket files alone, `Migrate tickets to the narrow front matter`, whose message ends, after a blank line, with the trailer `Limen-Command: migrate tickets`; the owner channel publishes it while it changes nothing but ticket files ([The owner channel](seat/README.md#the-owner-channel)). It commits as `ticket done` does ([Tickets and the board](#tickets-and-the-board)): built in a temporary index from the HEAD it read, through the project's hooks (a hook that rejects it exits 4 with `HOOK_REJECTED`), then the branch moved from that HEAD alone (`STATE_CHANGED`, exit 3, also when a ticket file changed in the checkout since the step read it), each failure with nothing written, the job folders included, and `limen migrate` in `next`; then the checkout follows (`CHECKOUT_BEHIND`, exit 4, `next` null, with git's two commands that finish it, after which `limen migrate` migrates the job folders). The report then prints `tickets: <n> changed in commit <commit>`. With nothing to change it makes no commit, so a second run prints `tickets: nothing to change` and exits 0. In a folder that is no Git repository the step does nothing and prints `tickets: not migrated, since <root> is no Git repository, so it tracks no ticket file`. `git revert` of the commit brings the old ticket files back, after which the readers refuse a planned ticket without front matter again.
 
 ### Seat sweep
 

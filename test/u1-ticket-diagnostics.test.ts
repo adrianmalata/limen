@@ -39,6 +39,9 @@ wrong-on: 2026-10-04
 	"active/F778-finish-signal": "---\ntouches:\n  - plant.viewer\nopened: 2026-10-06\n---\n# F778 · Finish signal\n",
 	"active/F778-job-done": "# F778 · Job done\n",
 	"done/2026-10/F778-older": "# F778 · Older\n",
+	// R-140 Change 4: planned/ needs front matter as active/ does; dropped/, as done/, is history and needs none.
+	"planned/F787-bare": "# F787 · Bare planned ticket\n",
+	"dropped/2026-10/F788-gone": "# F788 · Dropped ticket\n",
 };
 
 test("each ticket fault is reported at its own file and line with a fix, and the valid fields still load", async (t) => {
@@ -69,6 +72,7 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 			at("error", "ticket.bad-field", "active/F785-duplicate", 4),
 			at("error", "ticket.bad-field", "active/F786-unclosed", 1),
 			at("error", "ticket.no-front-matter", "active/F778-job-done", 1),
+			at("error", "ticket.no-front-matter", "planned/F787-bare", 1),
 			at("warn", "ticket.duplicate-id", "active/F778-job-done", 1),
 			at("warn", "ticket.duplicate-id", "done/2026-10/F778-older", 1),
 		].sort(),

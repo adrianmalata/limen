@@ -5,7 +5,9 @@
 // (R-031) writes `landed` and `abandoned` on finished records from land's closing commits and the abandon branches. Its
 // report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
 // while there is none (R-137). It also names the owner settings to set (R-062): maxJobs when the limits file has no
-// valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads.
+// valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads. Its
+// tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
+// refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -14,7 +16,20 @@ import { type TestContext, test } from "node:test";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, type Plant, plant, republish, routed, switchModules, writeLimits, writeRecord } from "../plant.ts";
+import {
+	git,
+	installHook,
+	limen,
+	type Plant,
+	plant,
+	republish,
+	routed,
+	switchModules,
+	TICKET,
+	writeLimits,
+	writeRecord,
+} from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 /** A project with no job yet; removed after the test. */
 async function project(t: TestContext): Promise<Plant> {
@@ -841,6 +856,189 @@ test("the report names no owner setting while the published limits file sets max
 	const p = await project(t);
 	const run = limen(p, ["migrate", "--dry-run"]);
 	assert.deepEqual([run.status, settingLines(outputText(run))], [0, []], run.stderr);
+});
+
+/** Tickets of older shapes: a planned one with no front matter, and an active one with a BOM, CRLF and quotes. */
+const OLD_TICKETS = {
+	"spec/features/planned/F002-next/ticket.md": "# F002 · Next\n\n## Outcome\n\nIt runs.\n",
+	"spec/features/active/F003-quoted/ticket.md":
+		'\u{FEFF}---\r\ntouches: [demo.place]\r\nopened: "2026-10-07"\r\n---\r\n\r\n# F003 · Quoted\r\n',
+	"spec/features/done/2026-10/F004-old/ticket.md": "# F004 · Old\n",
+};
+/** The ticket of `OLD_TICKETS` that no shape keeps from the narrow form, and the planned one. */
+const QUOTED = "spec/features/active/F003-quoted/ticket.md";
+const NEXT = "spec/features/planned/F002-next/ticket.md";
+
+/** Writes `tickets`, each a path and its text, and commits them on the checked-out branch; the commit's day. */
+async function commitTickets(p: Plant, tickets: Readonly<Record<string, string>>): Promise<string> {
+	for (const [path, text] of Object.entries(tickets)) {
+		await mkdir(dirname(join(p.root, path)), { recursive: true });
+		await writeFile(join(p.root, path), text);
+		git(p.root, "add", path);
+	}
+	git(p.root, "commit", "-q", "-m", "tickets in older shapes");
+	return git(p.root, "log", "-1", "--format=%cd", "--date=short");
+}
+
+/** The report's lines of the tickets step (R-140 Change 1). */
+function ticketReport(report: string): string[] {
+	return report.split("\n").filter((line) => line.startsWith("ticket ") || line.startsWith("tickets: "));
+}
+
+// R-140 Change 1: the dry run names each ticket it would change with each change, in the order of HEAD's tree.
+test("--dry-run names each ticket the tickets step would change with each change, writes nothing, and names limen migrate", async (t) => {
+	const p = await project(t);
+	const day = await commitTickets(p, OLD_TICKETS);
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, ticketReport(outputText(run)), readOutcome(run).next, snapshot(p.root)],
+		[
+			0,
+			[
+				`ticket ${QUOTED}: would drop the byte-order mark; write every line ending as LF; write touches at line 2 as a block list; unquote opened at line 3`,
+				`ticket ${NEXT}: would add a front matter with opened: ${day}`,
+				"tickets: 2 would change in one commit",
+			],
+			"limen migrate",
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-140 Change 2, D-182 (2): one commit of the changed ticket files alone, which the owner channel covers by its trailer.
+test("limen migrate: commits the changed ticket files alone in one commit with the trailer Limen-Command: migrate tickets", async (t) => {
+	const p = await project(t);
+	const day = await commitTickets(p, OLD_TICKETS);
+	const head = git(p.root, "rev-parse", "HEAD");
+	const run = limen(p, ["migrate"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", "HEAD~1"),
+			git(p.root, "log", "-1", "--format=%B"),
+			git(p.root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD"),
+			git(p.root, "status", "--porcelain"),
+			await readFile(join(p.root, NEXT), "utf8"),
+			await readFile(join(p.root, QUOTED), "utf8"),
+			ticketReport(outputText(run)).at(-1),
+		],
+		[
+			head,
+			"Migrate tickets to the narrow front matter\n\nLimen-Command: migrate tickets",
+			`${QUOTED}\n${NEXT}`,
+			"",
+			`---\nopened: ${day}\n---\n\n# F002 · Next\n\n## Outcome\n\nIt runs.\n`,
+			"---\ntouches:\n  - demo.place\nopened: 2026-10-07\n---\n\n# F003 · Quoted\n",
+			`tickets: 2 changed in commit ${git(p.root, "rev-parse", "--short", "HEAD")}`,
+		],
+	);
+});
+
+// T-28 (3): a second run of the tickets step has nothing to do.
+test("a second run after the tickets step makes no commit, exits 0 and says the tickets have nothing to change", async (t) => {
+	const p = await project(t);
+	await commitTickets(p, OLD_TICKETS);
+	assert.equal(limen(p, ["migrate"]).status, 0);
+	const head = git(p.root, "rev-parse", "HEAD");
+	const again = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[again.status, git(p.root, "rev-parse", "HEAD"), ticketReport(outputText(again)), readOutcome(again).next],
+		[0, head, ["tickets: nothing to change"], null],
+		again.stderr,
+	);
+});
+
+// R-140 Decision 1, T-01: a project is never half migrated, so the job folders stay as they were too.
+test("MIGRATE_TICKETS_BLOCKED: a ticket that cannot be converted stops the run before it writes anything, names its line and fix, and leaves the snapshot identical", async (t) => {
+	const p = await project(t);
+	const twice = "spec/features/active/F005-twice/ticket.md";
+	await commitTickets(p, {
+		...OLD_TICKETS,
+		[twice]: "---\nopened: 2026-10-06\nopened: 2026-10-07\n---\n# F005 · Twice\n",
+	});
+	await oldFolder(p, "2026-11-20-old-1a2b3c4d", { state: "done\n", "task.md": "x\n", log: "" });
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "MIGRATE_TICKETS_BLOCKED", next: "limen migrate --dry-run" }, before],
+		run.stderr,
+	);
+	const line = `ticket ${twice}:3: cannot convert: duplicate key "opened"; fix: keep one "opened" line and remove this one\n`;
+	assert.ok(outputText(run).includes(line), outputText(run));
+});
+
+test("MIGRATE_TICKETS_BLOCKED: a ticket file the checkout changes stops the run before it writes anything, names it, and leaves the snapshot identical", async (t) => {
+	const p = await project(t);
+	await commitTickets(p, OLD_TICKETS);
+	await appendFile(join(p.root, TICKET), "an edit in progress\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "MIGRATE_TICKETS_BLOCKED", next: "limen migrate --dry-run" }, before],
+		run.stderr,
+	);
+	const line = `ticket ${TICKET}: differs from HEAD in the checkout; fix: commit it, or restore it from HEAD\n`;
+	assert.ok(outputText(run).includes(line), outputText(run));
+});
+
+// R-140 Decision 3 F1: the tickets step commits before the job steps' first write, so its failure's "nothing of the
+// migration was written" holds, and an older job folder stays as it was.
+test("HOOK_REJECTED: a hook that rejects the tickets step's commit ends the run before the job steps write, with the snapshot identical", async (t) => {
+	const p = await project(t);
+	await commitTickets(p, OLD_TICKETS);
+	await oldFolder(p, "2026-11-20-old-1a2b3c4d", { state: "done\n", "task.md": "x\n", log: "" });
+	await installHook(p, "pre-commit", "echo 'lint: tickets are frozen'\nexit 1");
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[4, { class: "environment", code: "HOOK_REJECTED", next: "limen migrate" }, before],
+		run.stderr,
+	);
+	assert.ok(outputText(run).includes("so nothing of the migration was written"), outputText(run));
+});
+
+test("--dry-run names each ticket line it cannot convert and each ticket file the checkout changes, writes nothing, and names no next", async (t) => {
+	const p = await project(t);
+	const comment = "spec/features/planned/F005-comment/ticket.md";
+	await commitTickets(p, { ...OLD_TICKETS, [comment]: "---\n# a note\nopened: 2026-10-06\n---\n# F005 · Comment\n" });
+	await appendFile(join(p.root, TICKET), "an edit in progress\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, ticketReport(outputText(run)).slice(2), readOutcome(run).next, snapshot(p.root)],
+		[
+			0,
+			[
+				`ticket ${comment}:2: cannot convert: a comment line, which a ticket's front matter does not hold; fix: remove the comment`,
+				`ticket ${TICKET}: differs from HEAD in the checkout; fix: commit it, or restore it from HEAD`,
+				"tickets: 2 would change in one commit; 2 stop the run until each is fixed in a commit",
+			],
+			null,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-140 Change 8: what the step writes passes the ticket check that land runs, on a branch that adds the tickets.
+test("limen ticket check passes every ticket the migration converted on a branch", async (t) => {
+	const p = await project(t);
+	git(p.root, "checkout", "-q", "-b", "older");
+	await commitTickets(p, OLD_TICKETS);
+	const migrated = limen(p, ["migrate"]);
+	assert.equal(migrated.status, 0, migrated.stderr);
+	git(p.root, "checkout", "-q", "main");
+	const check = limen(p, ["ticket", "check", "older"]);
+	assert.deepEqual(
+		[check.status, outputText(check).trimEnd().split("\n").at(-1)],
+		[0, "ticket check: 3 changed tickets on older pass against main"],
+		check.stderr,
+	);
 });
 
 // D-057 (7.6): the migration moves no record under a live job.

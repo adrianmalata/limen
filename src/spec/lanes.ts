@@ -2,7 +2,9 @@
 // moves each ticket to its month in `done/` with its `landed` date and regenerates the board's NOW and PROVEN, and the
 // tickets that count as closed. A close reads its tickets through the narrow front matter and refuses one that does
 // not parse before it rewrites anything (R-061 Decision 14); its `landed` date goes through the one writer
-// (src/spec/front-matter.ts), and the board's sections through the one section reader (src/spec/sections.ts).
+// (src/spec/front-matter.ts), and the board's sections through the one section reader (src/spec/sections.ts). Its way
+// of committing, `commitOnHead`, is the one way a Limen command commits ticket files on the checkout's branch, which
+// the tickets step of `limen migrate` takes too (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1)).
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -465,9 +467,9 @@ export async function applyTicketClose(
 type Move = { readonly from: string; readonly to: string; readonly day: string };
 
 /**
- * The closing commit in a Git repository (A-021, A-057's pattern): built in a temporary index from `head`, through the
- * hooks `git commit -m` runs before it commits, then the branch moved from `head` by compare-and-swap, so until then
- * nothing but git's object store holds any of it; only then does the checkout follow (`followCommit`).
+ * The closing commit in a Git repository (A-021, A-057's pattern), made by `commitOnHead`: the folders moved with
+ * their `landed` date and the board rendered after the moves (`closeEntries`). The message is the subject and, after a
+ * blank line, the trailer of the command that closes, before any hook runs.
  */
 async function commitClose(
 	close: TicketClose,
@@ -476,47 +478,27 @@ async function commitClose(
 	options: { readonly again: string | null; readonly trailer: string },
 ): Promise<TicketsClosed> {
 	const { root } = close;
-	const { again } = options;
-	const scratch = await mkdtemp(join(tmpdir(), "limen-close-"));
-	let made: { readonly commit: string; readonly subject: string };
-	try {
-		made = await closingCommit(close, { head, moves, scratch }, options);
-	} finally {
-		await rm(scratch, { recursive: true, force: true });
-	}
-	const { commit, subject } = made;
-	const short = shortCommit(root, commit);
-	const paths = changedPaths(root, head, commit);
-	if (!moveHead(root, head, commit, `commit: ${subject}`)) {
-		throw stateChanged(`HEAD of ${root}`, again);
-	}
-	try {
-		followCommit(root, head, commit);
-	} catch (error) {
-		const codes = close.tickets.map((ticket) => ticket.code).join(", ");
-		throw checkoutBehind(root, codes, { head, commit, short, paths }, error);
-	}
+	const codes = close.tickets.map((ticket) => ticket.code).join(", ");
+	const made = await commitOnHead({
+		root,
+		head,
+		entries: (index) => closeEntries(close, moves, index),
+		message: `Close ${codes}: ${close.reason}\n\n${options.trailer}\n`,
+		what: `the closing commit of ${codes}`,
+		whole: "the close",
+		again: options.again,
+		behind: (step, error) => checkoutBehind(root, codes, step, error),
+	});
 	const stayed = moves.filter(({ from }) => existsSync(join(root, from))).map(({ from }) => from);
-	return { moved: moves.map(({ to }) => to), commit: short, sha: commit, day: close.today, stayed };
+	return { moved: moves.map(({ to }) => to), commit: made.short, sha: made.commit, day: close.today, stayed };
 }
 
 /**
- * The closing commit's object and its subject, the branch not moved yet: the index of the folder `scratch` read from
- * `head`, each folder's entries moved with the new `ticket.md`, the board rendered after the moves, then the hooks of
- * `git commit -m` in its order and environment: `pre-commit`, the index read again for its tree, as git does, so that
- * a hook's change to it is committed, then `prepare-commit-msg` and `commit-msg` on the message file, read back after.
- * The message is the subject and, after a blank line, the trailer of the command that closes, before any hook runs.
+ * The index entries of `close`'s commit in the index `index` read from its head: each folder's entries moved with the
+ * new `ticket.md`, and the board rendered after the moves.
  */
-async function closingCommit(
-	close: TicketClose,
-	at: { readonly head: string; readonly moves: readonly Move[]; readonly scratch: string },
-	options: { readonly again: string | null; readonly trailer: string },
-): Promise<{ readonly commit: string; readonly subject: string }> {
-	const { head, moves, scratch } = at;
-	const { again, trailer } = options;
-	const { root, tickets, today } = close;
-	const index = join(scratch, "index");
-	readTreeInto(root, index, head);
+async function closeEntries(close: TicketClose, moves: readonly Move[], index: string): Promise<IndexEntry[]> {
+	const { root, today } = close;
 	const entries: IndexEntry[] = [];
 	for (const { from, to } of moves) {
 		for (const entry of indexEntries(root, index, `${from}/`)) {
@@ -533,14 +515,84 @@ async function closingCommit(
 			entries.push({ ...board, oid: storeBlob(root, rendered) });
 		}
 	}
-	editIndex(root, index, entries);
-	const codes = tickets.map((ticket) => ticket.code).join(", ");
+	return entries;
+}
+
+/** A commit on the branch: the HEAD it moved from, its full and short ids, and the paths it changed. */
+export type CommitStep = {
+	readonly head: string;
+	readonly commit: string;
+	readonly short: string;
+	readonly paths: readonly string[];
+};
+
+/**
+ * A commit a Limen command makes on the branch of the checkout at `root`. `head` is the HEAD its checks read: the
+ * commit's only parent, and the one commit the branch moves from. `entries` gives the index entries the commit
+ * changes, from the temporary index `index` read from `head`. `message` is the whole message, its trailer last, before
+ * any hook runs. A failure names the commit by `what` and the change it makes by `whole` (`the closing commit of F001`,
+ * `the close`); `again` is the `next` of a failure that running the command again mends, and `behind` the failure of a
+ * commit on the branch whose checkout could not follow.
+ */
+export type HeadCommit = {
+	readonly root: string;
+	readonly head: string;
+	readonly entries: (index: string) => Promise<readonly IndexEntry[]>;
+	readonly message: string;
+	readonly what: string;
+	readonly whole: string;
+	readonly again: string | null;
+	readonly behind: (step: CommitStep, error: unknown) => LimenError;
+};
+
+/**
+ * Makes `made`'s commit, the one way of the close and of the tickets migration (A-021, A-057's pattern, T-25 (1)):
+ * built in a temporary index from its `head`, through the hooks `git commit -m` runs before it commits, then the
+ * branch moved from `head` by compare-and-swap, so until then nothing but git's object store holds any of it; only
+ * then does the checkout follow (`followCommit`). A HEAD that left `head` ends it in STATE_CHANGED with nothing moved.
+ */
+export async function commitOnHead(made: HeadCommit): Promise<CommitStep> {
+	const { root, head } = made;
+	const scratch = await mkdtemp(join(tmpdir(), "limen-commit-"));
+	let built: { readonly commit: string; readonly subject: string };
+	try {
+		built = await commitObject(made, scratch);
+	} finally {
+		await rm(scratch, { recursive: true, force: true });
+	}
+	const { commit, subject } = built;
+	const step = { head, commit, short: shortCommit(root, commit), paths: changedPaths(root, head, commit) };
+	if (!moveHead(root, head, commit, `commit: ${subject}`)) {
+		throw stateChanged(`HEAD of ${root}`, made.again);
+	}
+	try {
+		followCommit(root, head, commit);
+	} catch (error) {
+		throw made.behind(step, error);
+	}
+	return step;
+}
+
+/**
+ * The commit object of `made` and its subject, the branch not moved yet: the index of the folder `scratch` read from
+ * its head with its entries, then the hooks of `git commit -m` in its order and environment: `pre-commit`, the index
+ * read again for its tree, as git does, so that a hook's change to it is committed, then `prepare-commit-msg` and
+ * `commit-msg` on the message file, read back after.
+ */
+async function commitObject(
+	made: HeadCommit,
+	scratch: string,
+): Promise<{ readonly commit: string; readonly subject: string }> {
+	const { root, head } = made;
+	const index = join(scratch, "index");
+	readTreeInto(root, index, head);
+	editIndex(root, index, await made.entries(index));
 	const hooks = { ...indexEnvironment(index), GIT_EDITOR: ":" };
-	const hook = (name: string, args: readonly string[]) => passHook(root, codes, { name, args, env: hooks }, again);
+	const hook = (name: string, args: readonly string[]) => passHook(made, { name, args, env: hooks });
 	hook("pre-commit", []);
 	const tree = indexTree(root, index);
 	const file = join(scratch, "COMMIT_EDITMSG");
-	await atomicWrite(file, `Close ${codes}: ${close.reason}\n\n${trailer}\n`);
+	await atomicWrite(file, made.message);
 	hook("prepare-commit-msg", [file, "message"]);
 	hook("commit-msg", [file]);
 	const message = cleanMessage(root, await readFile(file, "utf8"));
@@ -549,16 +601,14 @@ async function closingCommit(
 }
 
 /**
- * Runs the hook `name` of the closing commit of `codes`; one that exits non-zero ends the close before the branch
- * moves, as the environment's failure HOOK_REJECTED, with the end of its output, where a hook says why.
+ * Runs the hook `name` of `made`'s commit; one that exits non-zero ends it before the branch moves, as the
+ * environment's failure HOOK_REJECTED, with the end of its output, where a hook says why.
  */
 function passHook(
-	root: string,
-	codes: string,
+	made: HeadCommit,
 	hook: { readonly name: string; readonly args: readonly string[]; readonly env: NodeJS.ProcessEnv },
-	again: string | null,
 ): void {
-	const run = runHook(root, hook.name, hook.args, hook.env);
+	const run = runHook(made.root, hook.name, hook.args, hook.env);
 	if (run.status === 0) {
 		return;
 	}
@@ -566,35 +616,50 @@ function passHook(
 	const said = lines.join("") === "" ? "it printed nothing" : `the end of its output:\n${lines.join("\n")}`;
 	throw environmentError(
 		"HOOK_REJECTED",
-		`the ${hook.name} hook of ${root} rejected the closing commit of ${codes} with exit code ${run.status}, so nothing of the close was written; ${said}`,
-		again,
+		`the ${hook.name} hook of ${made.root} rejected ${made.what} with exit code ${run.status}, so nothing of ${made.whole} was written; ${said}`,
+		made.again,
 	);
 }
 
 /**
  * The failure of a close of `codes` in the checkout at `root` whose commit `step.commit` is on the branch, while the
- * checkout still holds `step.paths` as they were at `step.head`: git refused to overwrite a file there that changed
- * after validate (z. 29). It tells to move the changed files aside, never to commit them: a commit in that state
- * reverts the close, and the read-tree then no longer finishes it (R-037's Risk 3; R-037, review round 1, F2). Its
- * `next` is null for `limen ticket done`, since what finishes it is git's, not Limen's (T-37, D-046 (1)): the message
- * names it; `limen land` names itself, whose run again finishes the checkout and records the commit (R-103).
+ * checkout still holds `step.paths` as they were at `step.head` (`commitBehind`). Its `next` is null for `limen ticket
+ * done`, since what finishes it is git's, not Limen's (T-37, D-046 (1)): the message names it; `limen land` names
+ * itself, whose run again finishes the checkout and records the commit (R-103).
  */
 export function checkoutBehind(
 	root: string,
 	codes: string,
-	step: { readonly head: string; readonly commit: string; readonly short: string; readonly paths: readonly string[] },
+	step: CommitStep,
 	error: unknown,
 	next: string | null = null,
+): LimenError {
+	const words = { commit: `the closing commit ${step.short} of ${codes}`, whole: "the close" };
+	return commitBehind(root, words, step, error, next);
+}
+
+/**
+ * CHECKOUT_BEHIND: the commit `words.commit` is on the branch of the checkout at `root`, while the checkout still
+ * holds `step.paths` as they were at `step.head`: git refused to overwrite a file there that changed after the checks
+ * of `words.whole` (z. 29). It tells to move the changed files aside, never to commit them: a commit in that state
+ * reverts the change, and the read-tree then no longer finishes it (R-037's Risk 3; R-037, review round 1, F2).
+ */
+export function commitBehind(
+	root: string,
+	words: { readonly commit: string; readonly whole: string },
+	step: CommitStep,
+	error: unknown,
+	next: string | null,
 ): LimenError {
 	const changed = changedInCheckout(root, step.paths);
 	const files = changed?.length ? changed.join(", ") : "git could not name them here, so see its words above";
 	return environmentError(
 		CHECKOUT_BEHIND,
 		[
-			`the closing commit ${step.short} of ${codes} is on the branch of ${root}, but the checkout still holds`,
+			`${words.commit} is on the branch of ${root}, but the checkout still holds`,
 			`these paths as they were before it: ${step.paths.join(", ")}. Git refused to bring them: ${failureOf(error).message}.`,
-			`Move the files that changed since the close's checks aside, out of the checkout or to another name: ${files};`,
-			"make no commit before the read-tree, since it would revert the close.",
+			`Move the files that changed since ${words.whole}'s checks aside, out of the checkout or to another name: ${files};`,
+			`make no commit before the read-tree, since it would revert ${words.whole}.`,
 			`Then run in ${root}: git update-index -q --refresh, then git read-tree -m -u ${step.head} ${step.commit}`,
 		].join(" "),
 		next,

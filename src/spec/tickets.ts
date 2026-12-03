@@ -1,9 +1,10 @@
 // The ticket record (A-048, R-061): the core reader of the ticket folders in exactly the lanes Limen writes,
 // `planned/` and `active/`, and `done/` and `dropped/` by `<YYYY-MM>/` month (R-061 Decision 3), each `FNNN-slug`
-// folder's `ticket.md` read through the narrow front matter of src/spec/front-matter.ts. A fault in a ticket is a
-// diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing file
-// throws (T-01). It checks only the syntax of `touches:`; the Picture module checks its places against the map while it
-// is on (src/spec/map-check.ts), and reads the same records for its model.
+// folder's `ticket.md` read through the narrow front matter of src/spec/front-matter.ts. A planned or active ticket
+// needs one; a done or dropped one is history and may have none (R-140 Change 4, R-061 Decision 4). A fault in a ticket
+// is a diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing
+// file throws (T-01). It checks only the syntax of `touches:`; the Picture module checks its places against the map
+// while it is on (src/spec/map-check.ts), and reads the same records for its model.
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -79,6 +80,24 @@ export function laneFolders(root: string): TicketFolder[] {
 		}
 	}
 	return found;
+}
+
+/**
+ * The lane whose ticket file `path`, from the project's root, is: `spec/features/<lane>/FNNN-slug/ticket.md` for
+ * `planned` and `active`, `spec/features/<lane>/<YYYY-MM>/FNNN-slug/ticket.md` for `done` and `dropped`, the folders
+ * `laneFolders` reads; undefined for any other path. The tickets step of `limen migrate` changes these files alone,
+ * and the coverage rule covers its commit by them (R-140 Change 3).
+ */
+export function ticketFileLane(path: string): Lane | undefined {
+	const [spec, features, name, ...rest] = path.split("/");
+	const lane = LANES.find((one) => one === name);
+	if (spec !== "spec" || features !== "features" || lane === undefined) {
+		return undefined;
+	}
+	const months = lane === "done" || lane === "dropped";
+	const [month = "", folder = "", file, ...more] = months ? rest : ["", ...rest];
+	const placed = !months || MONTH.test(month);
+	return placed && file === "ticket.md" && more.length === 0 && TICKET_FOLDER_NAME.test(folder) ? lane : undefined;
 }
 
 /** The names of the folders in the folder `path` of the project at `root`, sorted; none when it is missing. */
@@ -164,9 +183,9 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		unparsed,
 	};
 	if (!front.present) {
-		if (lane === "active") {
+		if (lane === "active" || lane === "planned") {
 			const fix = 'add a fenced block with "opened: YYYY-MM-DD" before the heading';
-			report("error", "ticket.no-front-matter", "active ticket has no front matter", fix, 1);
+			report("error", "ticket.no-front-matter", `${lane} ticket has no front matter`, fix, 1);
 		}
 		return ticket;
 	}

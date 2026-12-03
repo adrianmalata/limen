@@ -3,8 +3,9 @@
 // key with an empty value, its block list, one `  - value` line per item; then a closing `---`. Every other line is
 // refused at its line with a fix, and so are a byte-order mark, a carriage return, a duplicate key, a value that starts
 // with a quote, `[` or `{`, and a key outside `TICKET_KEYS`. The parser goes on after a refused line, so each one is
-// named and the other keys are still read. The map's front matter, a wider grammar, is Picture's own
-// (src/picture/frontmatter.ts) until R-080. This module imports nothing.
+// named and the other keys are still read. Its reading of one line, `frontMatterLine`, is the one the tickets step of
+// `limen migrate` reads a refused line by (src/spec/ticket-migration.ts, R-140). The map's front matter, a wider
+// grammar, is Picture's own (src/picture/frontmatter.ts) until R-080. This module imports nothing.
 
 /**
  * The keys a ticket's front matter may hold (R-061 Decisions 6 and 7): the map places it touches, its dates, the owner's
@@ -36,7 +37,7 @@ export type FrontMatter = {
 };
 
 const FENCE = "---";
-const BOM = "﻿";
+const BOM = "\u{FEFF}";
 /** A `key: value` line, or `key:` with an empty value. */
 const KEY_LINE = /^([a-z][a-z0-9-]*):(?: (.*))?$/;
 /** A block list's item, indented by two spaces. */
@@ -46,8 +47,24 @@ const QUOTED = /^["'[{]/;
 const LIST_FIX = "write a list as `key:` and one `  - item` line per item";
 
 /** Whether `key` is one of `TICKET_KEYS`. */
-function isTicketKey(key: string): key is TicketKey {
+export function isTicketKey(key: string): key is TicketKey {
 	return TICKET_KEYS.some((known) => known === key);
+}
+
+/** One line between a front matter's fences, as the grammar reads it: `key: value`, a block list's item, or neither. */
+export type FrontMatterLine =
+	| { readonly kind: "pair"; readonly key: string; readonly value: string }
+	| { readonly kind: "item"; readonly value: string }
+	| { readonly kind: "other" };
+
+/** What the grammar reads `line`, one line between the fences with no carriage return, as; it judges no value. */
+export function frontMatterLine(line: string): FrontMatterLine {
+	const item = ITEM_LINE.exec(line);
+	if (item) {
+		return { kind: "item", value: item[1] ?? "" };
+	}
+	const pair = KEY_LINE.exec(line);
+	return pair ? { kind: "pair", key: pair[1] ?? "", value: pair[2] ?? "" } : { kind: "other" };
 }
 
 /** The fields, lines and errors of a front matter as the parser builds them. */
@@ -107,17 +124,16 @@ function withoutReturns(line: string): string {
 /** Reads one line between the fences, the `number`th of the text, into `reading`. */
 function readLine(reading: Reading, line: string, number: number): void {
 	const refuse = (problem: string, fix: string) => reading.errors.push({ line: number, problem, fix });
-	const item = ITEM_LINE.exec(line);
-	if (item) {
-		readItem(reading, item[1] ?? "", number, refuse);
+	const read = frontMatterLine(line);
+	if (read.kind === "item") {
+		readItem(reading, read.value, number, refuse);
 		return;
 	}
-	const pair = KEY_LINE.exec(line);
-	if (!pair) {
+	if (read.kind === "other") {
 		refuse(...otherLine(line));
 		return;
 	}
-	const [, key = "", value = ""] = pair;
+	const { key, value } = read;
 	reading.list = null;
 	if (!isTicketKey(key)) {
 		refuse(`unknown ticket field "${key}"`, `remove "${key}"; a ticket's keys are ${TICKET_KEYS.join(", ")}`);

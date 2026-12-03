@@ -3,8 +3,9 @@ R-061 czyta rdzeniowy moduł `src/spec/`. Nowy krok `limen migrate` (z `--dry-ru
 dodaje front matter z `opened` w `planned`, usuwa BOM i CR, zdejmuje cudzysłowy i zamienia listy inline na blokowe;
 kształty, których nie umie bezpiecznie zamienić, wymienia i wtedy niczego nie pisze. Zmiany commituje z trailerem
 `Limen-Command: migrate tickets`, który reguła pokrycia przyjmuje. Kontrakt front matter przechodzi z Picture do
-tekstu rdzenia. Stan: napisany 3.12 przez `limen-rebuild-74`; w nocy 3–4.12 aktywny, miejsca faktów odświeżone
-przy `1137dc4` po R-062 (Decyzja 2), dla `rebuild-implementer`. -->
+tekstu rdzenia. Stan: napisany 3.12 przez `limen-rebuild-74`; zrobiony w nocy 3–4.12 (miejsca faktów odświeżone
+po R-062, Decyzja 2; poprawki po rundzie 1 recenzji, Decyzja 3: commit ticketów przed zapisem folderów jobów),
+zamknięty. -->
 
 # R-140 Existing tickets reach the narrow form: the front-matter migration and the core ticket contract
 
@@ -25,7 +26,7 @@ its own `Limen-Command: migrate …` trailer". R-061 Risk: "A ticket on the seat
 fails `limen ticket check` once a branch changes it, and a close of it refuses, until step 6.2's migration runs".
 R-061 review note 9 (`plan.md` → `## Tickets` → notes → R-140, D-092): `src/spec/front-matter.ts` (line 39 at R-061),
 `test/spec/front-matter.test.ts` (84) and `test/cli/ticket.test.ts` (243) hold a literal U+FEFF where the old code wrote
-the `﻿` escape, invisible in a diff; R-140 writes the escape.
+the escape of U+FEFF (`\u{FEFF}`), invisible in a diff; R-140 writes the escape.
 
 Facts at `3cb3e0a` (gathered by the main session, D-161 (b); the corpus from `evidence/inventories/R-061.md` §6):
 1. The narrow parser (`src/spec/front-matter.ts`, 207 lines) refuses a BOM, a CR, a duplicate key, a value that
@@ -87,7 +88,7 @@ z. 10 (history stays as it is), z. 29.
    `templates/spec/features/_template/ticket.md:7` names `limen ticket check` and that section instead of `limen
    picture build --strict` and Picture's contract.
 6. The literal U+FEFF of `src/spec/front-matter.ts`, `test/spec/front-matter.test.ts` and `test/cli/ticket.test.ts`
-   becomes the escape `﻿` (note 9).
+   becomes the escape `\u{FEFF}` (note 9).
 7. `docs/commands.md` → `limen migrate`: the tickets step, its refusal and its commit.
 8. Tests first, failing at `3cb3e0a` (T-28 (4)), on a fixture project with tracked tickets, in
    `test/spec/ticket-migration.test.ts` (created) and `test/cli/migrate.test.ts`: the dry run names each change of item 1 and writes nothing; the real run makes one
@@ -154,3 +155,21 @@ the trailer `Limen-Command: migrate tickets`, which the owner channel then publi
   lines); fact 3's places are rewritten, the rest hold. AC-6's grep at `1137dc4` finds line 7 of the template and
   AC-7's the three literal U+FEFF lines, each one the ticket changes. The tickets step's lines join the report after
   R-062's setting lines, and its tests keep R-062's migrate tests green.
+- Decision 3 (2026-12-04, in the night, review round 1: `PASS` with four notes and one T-30 remark, `review.md`;
+  settled by the session under D-183 and D-186). The implementer's deviations 1–9 are accepted (the escape written in
+  its code-point form `\u{FEFF}`, since the session's edit tools turn the four-digit form into the character, which
+  Problem and Change 6 above now spell the same way; `migrate`'s help summary; the owner channel's rule list in
+  `docs/seat/README.md`; a symbolic link and a ticket holding U+FFFD unconvertible; every ticket file `git status`
+  lists stops the run; the re-check before the commit; one report line in a folder with no Git; the planned-ticket
+  test in `test/cli/ticket.test.ts` and u1; `src/project/git.ts`'s two helpers). Notes 2 (any argument after
+  `migrate` in the trailer, as `land` and `ticket done`), 3 (no lock, the re-check and the compare-and-swap guarding
+  as for the close) and 4 (a new module's tests fail at `HEAD` by its absence; the CLI tests fail each for its own
+  reason) need no change. The fixes:
+  - F1 (note 1): the tickets step's failure messages are true when they say nothing was written: its commit runs
+    before the first write of the job steps (its plan, its refusal and its re-check stay before it), so a refused hook
+    or a changed fact in its commit leaves the run with nothing written; the report's order of lines does not change.
+    This replaces Change 1's "after the job steps".
+  - F2 (T-30): the module header of `src/spec/ticket-migration.ts` names "R-140 Decision 1", not a bare "Decision 1".
+- Review round 2 (2026-12-04, in the night): `PASS` with two notes (`review.md`): the stale sentence of `outcome.md`
+  fixed by the main session (D-053 (2)); a `CHECKOUT_BEHIND` after the tickets commit, which ends the run before the
+  job folders migrate, needs no change (`outcome.md` → Open point 3 (a)).

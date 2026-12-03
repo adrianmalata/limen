@@ -81,7 +81,7 @@ test("T-12: an empty front matter reads no field, and its body starts after the 
 
 /** Each line outside the grammar the parser refuses: what it is, the text, and the line the refusal names. */
 const REFUSALS: ReadonlyArray<readonly [string, string, number]> = [
-	["a byte-order mark", "﻿---\nopened: 2026-10-06\n---\n", 1],
+	["a byte-order mark", "\u{FEFF}---\nopened: 2026-10-06\n---\n", 1],
 	["a carriage return at the end of a line", "---\nopened: 2026-10-06\r\n---\n", 2],
 	["a carriage return in the opening fence", "---\r\nopened: 2026-10-06\r\n---\r\n", 1],
 	["a duplicate key", "---\nopened: 2026-10-06\nwrong: x\nopened: 2026-10-07\n---\n", 4],

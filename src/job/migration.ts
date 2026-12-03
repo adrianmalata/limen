@@ -9,7 +9,10 @@
 // `## Deployment` 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do.
 // `--dry-run` plans the same steps and writes nothing. Its report also names each owner file and module switch in which
 // the checkout differs from what the readers take, for step 5.1 (src/project/owner-drift.ts, R-137), and each owner
-// setting the owner must set for step 6.1: a missing maxJobs and the vision's old test cap (R-062).
+// setting the owner must set for step 6.1: a missing maxJobs and the vision's old test cap (R-062). Before the job
+// steps comes the tickets step for step 6.2, a module of its own (src/spec/ticket-migration.ts, R-140): planned and
+// committed before their first write, so a ticket it cannot convert, or a failure of its commit, stops the migration
+// before it writes anything.
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -25,6 +28,13 @@ import { startingJob } from "../runtime/liveness.ts";
 import { holdsProcesses, STARTUP_GRACE_MS } from "../runtime/reap.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
 import { landClosingCommits } from "../spec/lanes.ts";
+import {
+	migrateTickets,
+	planTicketMigration,
+	type TicketPlan,
+	ticketLines,
+	ticketsRefusal,
+} from "../spec/ticket-migration.ts";
 import { hasCode } from "../system-error.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
@@ -156,6 +166,9 @@ export type MigrationReport = {
 	readonly drift: OwnerDrift;
 	/** The lines of the owner settings the readers lack or no longer read: maxJobs and the vision's test cap (R-062). */
 	readonly settings: readonly string[];
+	/** The tickets step's plan, and its commit, short, when the run made one (R-140). */
+	readonly tickets: TicketPlan;
+	readonly ticketCommit: string | undefined;
 	readonly olderIds: readonly string[];
 	readonly collisions: ReadonlyArray<{ readonly token: string; readonly ids: readonly string[] }>;
 	readonly unmigratedShares: ReadonlyArray<{
@@ -176,14 +189,19 @@ function jobsRunning(ids: readonly string[]): LimenError {
 }
 
 /**
- * `limen migrate`: migrates the job folders of the project at `cwd` (D-057 (1)), from the project's root on the agents'
- * account, with its report as the text; with `dryRun` the same report, nothing written, and the run that would write
- * as `next` while there is something to do. A second run has nothing to do.
+ * `limen migrate`: migrates the job folders and the tickets of the project at `cwd` (D-057 (1), R-140), from the
+ * project's root on the agents' account, with its report as the text; with `dryRun` the same report, nothing written,
+ * and the run that would write as `next` while there is something to do and no ticket stops the run. A second run has
+ * nothing to do.
  */
 export async function migrateProjectAt(cwd: string, dryRun: boolean): Promise<Success> {
 	const report = await migrateProject(limenRoot(cwd), dryRun);
-	const changes = report.steps.some((step) => step.kind !== "current") || marksAny(report.markers);
-	return { next: dryRun && changes ? "limen migrate" : null, text: reportLines(report).join("\n") };
+	const changes =
+		report.steps.some((step) => step.kind !== "current") ||
+		marksAny(report.markers) ||
+		report.tickets.changed.length > 0;
+	const runs = changes && ticketsRefusal(report.tickets) === undefined;
+	return { next: dryRun && runs ? "limen migrate" : null, text: reportLines(report).join("\n") };
 }
 
 /** Whether the marker step writes a marker, or with a dry run would write one. */
@@ -191,7 +209,10 @@ function marksAny(markers: readonly MarkerStep[]): boolean {
 	return markers.some((step) => step.landed !== undefined || step.abandoned !== undefined);
 }
 
-/** Migrates the job folders of the project at `root`, or with `dryRun` only plans it; returns the report. */
+/**
+ * Migrates the tickets and then the job folders of the project at `root` (R-140), or with `dryRun` only plans it;
+ * returns the report.
+ */
 export async function migrateProject(root: string, dryRun: boolean): Promise<MigrationReport> {
 	const jobsRoot = join(root, ".limen", "jobs");
 	const ids = await jobFolderNames(jobsRoot);
@@ -207,6 +228,17 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	// Read before the first write, so a failure of it leaves no folder half migrated.
 	const drift = ownerDrift(root);
 	const settings = settingLines(root);
+	// The tickets step is planned before the first write too: a ticket it cannot convert, or a ticket file the checkout
+	// changes, stops the whole run here, so no project is half migrated (R-140 Decision 1).
+	const tickets = planTicketMigration(root);
+	const refusal = dryRun ? undefined : ticketsRefusal(tickets);
+	if (refusal !== undefined) {
+		throw refusal;
+	}
+	// Its one commit of the ticket files alone (R-140 Change 2) comes before the job steps' first write too, so a hook
+	// that rejects it, or a HEAD or ticket file that changed since the plan, leaves the run with nothing written, as its
+	// failure says (R-140 Decision 3).
+	const ticketCommit = dryRun ? undefined : await migrateTickets(tickets);
 	const steps: FolderStep[] = [];
 	const records: JobRecord[] = [];
 	for (const id of ids) {
@@ -222,7 +254,19 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	const markers = await markerSteps(root, records, dryRun);
 	const { modules, damagedRecords } = await moduleUses(root, records);
 	const tokens = tokenReport(jobs, unmigrated);
-	return { jobsRoot, dryRun, steps, markers, modules, damagedRecords, drift, settings, ...tokens };
+	return {
+		jobsRoot,
+		dryRun,
+		steps,
+		markers,
+		modules,
+		damagedRecords,
+		drift,
+		settings,
+		tickets,
+		ticketCommit,
+		...tokens,
+	};
 }
 
 /**
@@ -772,8 +816,8 @@ function tokenReport(
 
 /**
  * The report as lines for the owner: the modules, each owner file and switch in which the checkout differs from what
- * the readers take, each owner setting they lack or no longer read, each folder, each removed file, each older id and
- * each shared token.
+ * the readers take, each owner setting they lack or no longer read, the tickets step's lines (R-140), each folder,
+ * each removed file, each older id and each shared token.
  */
 export function reportLines(report: MigrationReport): string[] {
 	const lines = [
@@ -781,6 +825,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...moduleLines(report.modules, report.damagedRecords),
 		...driftLines(report.drift),
 		...report.settings,
+		...ticketLines(report.tickets, report.dryRun, report.ticketCommit),
 	];
 	const would = report.dryRun ? "would " : "";
 	for (const step of report.steps) {

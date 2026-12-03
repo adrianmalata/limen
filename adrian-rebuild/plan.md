@@ -370,7 +370,8 @@ pracy nie rozpoznaje `claude.exe`. D-208: R-151 wyłącza auto-pamięć Claude C
 dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. D-210: R-062 podzielony
 na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
 3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30: R-062 zamknięty (wymagane `maxJobs` w każdej ścieżce startu,
-`testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji); R-140 aktywny. -->
+`testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji); R-140 zamknięty (krok ticketów
+w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji). -->
 
 
 
@@ -3169,7 +3170,7 @@ Columns:
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
-| R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | active |
+| R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | ready |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | ready |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
@@ -11277,6 +11278,18 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
   facts gathered by the main session, D-161 (b)): its `ticket.md` → Decision 2: of its files only
   `src/job/migration.ts`, `test/cli/migrate.test.ts`, `docs/jobs.md` and `docs/commands.md` changed after `3cb3e0a`,
   by R-062, so fact 3's places are rewritten; AC-6's and AC-7's greps at `1137dc4` find only lines the ticket changes.
+  Committed as `d730a0e` and pushed.
+- R-140 `done` (delegated): one implementer run, no `BLOCKED`, `DONE` with deviations 1–9 (accepted, Decision 3: the
+  escape in its code-point form `\u{FEFF}`, since the session's edit tools turn the four-digit form into the character,
+  which is how R-061's literal came; a symbolic link and a ticket holding U+FFFD unconvertible; every ticket file `git
+  status` lists stops the run; the re-check before the commit; `migrate`'s help summary); `compare --git` exit 0 after
+  each of two runs (a new snapshot after the `ticket.md` change, D-035); gate 2653/2653 (564.4 s), `fails-before` exit 0
+  (15 of 144 tests in 7 files). Review round 1 `PASS` with four notes and a T-30 remark → F1–F2 (Decision 3: the
+  tickets commit before the first job-folder write, so a refused hook or a changed fact leaves nothing written as the
+  messages say; the module header names R-140's Decision 1), notes 2–4 no change; the ticket's own literal U+FEFF
+  rewritten by the main session; gate 2654/2654 (560.4 s), `fails-before` exit 0 (16 of 145). Round 2 `PASS` with two
+  notes: `outcome.md`'s stale sentence fixed by the main session (D-053 (2)), a `CHECKOUT_BEHIND` after the tickets
+  commit no change. For gate 5.6: R-140 `outcome.md` → Open points 1, 3–6 and `## Unmeasured` (step 6.2's dry run).
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each

@@ -13,6 +13,7 @@
 // checkout for `limen replay`.
 import type { Landed } from "../job/record.ts";
 import { TICKET_FORM } from "../spec/ticket-number.ts";
+import { ticketFileLane } from "../spec/tickets.ts";
 import { isOwnerPath } from "./owner-files.ts";
 
 /** The trailer by which a Limen command covers its own commit: `Limen-Command: <command> <argument>` (D-182 (2)). */
@@ -49,16 +50,23 @@ function isClosePath(path: string): boolean {
 	return path === BOARD || TICKET_FOLDER.test(path);
 }
 
+/** Whether `path` is the `ticket.md` of a ticket folder of the four lanes (src/spec/tickets.ts), and nothing else. */
+function isTicketFile(path: string): boolean {
+	return ticketFileLane(path) !== undefined;
+}
+
 /**
  * The commands that cover their own commits, each with the paths it may change (D-182 (2)): `limen land` and `limen
- * ticket done` close tickets, so their closing commits change ticket folders and the board alone. R-065, R-066 and
- * R-070 add their commands here; `limen replay` and the owner step's merge of a land-owner record's commit have
- * rules of their own (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a
- * set of paths.
+ * ticket done` close tickets, so their closing commits change ticket folders and the board alone; the tickets step of
+ * `limen migrate` converts ticket files, so its commit changes those alone (R-140 Change 3). R-065, R-066 and R-070
+ * add their commands here; `limen replay` and the owner step's merge of a land-owner record's commit have rules of
+ * their own (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of
+ * paths.
  */
 const COMMANDS = {
 	land: isClosePath,
 	"ticket done": isClosePath,
+	migrate: isTicketFile,
 } as const satisfies Readonly<Record<string, (path: string) => boolean>>;
 
 /** A command that covers its own commit by its trailer. */

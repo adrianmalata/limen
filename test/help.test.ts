@@ -89,7 +89,7 @@ const COMMAND_LINES = [
 	"  limen board [--write]",
 	"      the board with NOW and PROVEN; --write rewrites them in spec/build.md",
 	"  limen migrate [--dry-run]",
-	"      move job records an older Limen wrote into record.json; --dry-run writes nothing",
+	"      move older job records and tickets to the current formats; --dry-run writes nothing",
 	"  limen replay <branch>",
 	"      put the covered commits of a held branch back on main as new commits",
 	"",

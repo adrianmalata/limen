@@ -191,6 +191,40 @@ test("a commit with two Limen-Command trailers is covered by no command", async 
 	assert.equal(judged(root, base, []).covered.get(close), "ticket-folders");
 });
 
+/** The message of the tickets step's commit of `limen migrate` (R-140 Change 2). */
+const MIGRATED = "Migrate tickets to the narrow front matter\n\nLimen-Command: migrate tickets";
+
+// R-140 Change 3: the tickets step of `limen migrate` changes the ticket files of the four lanes alone.
+test("a commit whose trailer names migrate tickets and that changes only ticket files of the four lanes is covered by its command", async (t) => {
+	const { root, base } = await fixture(t);
+	const migrated = await commit(
+		root,
+		{
+			[TICKET]: "---\nopened: 2026-10-06\n---\n# F001\n",
+			"spec/features/planned/F002-next/ticket.md": "---\nopened: 2026-10-07\n---\n# F002\n",
+			"spec/features/done/2026-10/F003-old/ticket.md": "# F003\n",
+			"spec/features/dropped/2026-10/F004-gone/ticket.md": "# F004\n",
+		},
+		MIGRATED,
+	);
+	const judgment = judged(root, base, []);
+	assert.deepEqual(
+		[verdict(judgment), judgment.covered.get(migrated)],
+		[{ target: migrated, blocked: undefined }, "command"],
+	);
+});
+
+test("a commit whose trailer names migrate tickets is covered by no command when it changes spec/build.md, another file of a ticket folder, or a file outside spec/features/", async (t) => {
+	const judgments: unknown[] = [];
+	for (const path of ["spec/build.md", "spec/features/planned/F002-next/notes.md", "spec/notes.md", "src/a.ts"]) {
+		const { root, base } = await fixture(t);
+		const made = await commit(root, { [path]: "changed\n" }, MIGRATED);
+		const tips = { git: reader(root), base, markers: [], held: [], ownerChanges: [] };
+		judgments.push(judgeCommits(tips, [made]).get(made));
+	}
+	assert.deepEqual(judgments, ["ticket-folders", "ticket-folders", "uncovered", "uncovered"]);
+});
+
 // D-182 (1): the temporary rule, marked in src/project/coverage-rule.ts as removed by R-065.
 test("R-065 removes this: a hand commit that changes only ticket folders and spec/build.md is covered by the temporary rule", async (t) => {
 	const { root, base } = await fixture(t);

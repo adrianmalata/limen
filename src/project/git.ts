@@ -851,6 +851,29 @@ export function checkoutFiles(cwd: string): readonly string[] {
 	const listed = requireGit(cwd, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stdout;
 	return [...new Set(listed.split("\0").filter(Boolean))];
 }
+/**
+ * The files of the tree of `commit` below the folder `folder`, from the root, each with its mode and blob (`ls-tree
+ * -r`); a nested repository's commit is no file of it.
+ */
+export function treeFiles(cwd: string, commit: string, folder: string): readonly IndexEntry[] {
+	const listed = requireGit(cwd, ["ls-tree", "-r", "-z", "--full-tree", commit, folder]).stdout;
+	return listed
+		.split("\0")
+		.filter(Boolean)
+		.flatMap((line) => {
+			const tab = line.indexOf("\t");
+			const [mode = "", type = "", oid = ""] = line.slice(0, tab).split(" ");
+			return type === "blob" ? [{ mode, oid, path: line.slice(tab + 1) }] : [];
+		});
+}
+/**
+ * The committer day, `YYYY-MM-DD` in the committer's own zone, of the oldest commit of the history of HEAD of the
+ * checkout at `cwd` that changed the file at `path`, at that path and not before a move to it; undefined when none did.
+ */
+export function firstCommitDay(cwd: string, path: string): string | undefined {
+	const words = ["log", "--no-show-signature", "--topo-order", "--format=%cd", "--date=short", "HEAD", "--", path];
+	return requireGit(cwd, words).stdout.split("\n").filter(Boolean).at(-1);
+}
 /** The text of the file `path` in HEAD of the checkout at `cwd`; undefined when HEAD holds no file at `path`. */
 export function fileAtHead(cwd: string, path: string): string | undefined {
 	const result = git(cwd, ["cat-file", "blob", `HEAD:${path}`]);
