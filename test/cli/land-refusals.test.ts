@@ -1,9 +1,9 @@
 // `limen land`'s refusals before its merge, each a code of its own that leaves the project's snapshot as it was
-// (T-38 (1), (4), R-103), the test-line cap of the published copy among them (R-137); a merge git stops, which is
-// git's failure; and the lands that pass by fast-forward, by merge beside another session's uncommitted file, and of a
-// branch that changes files that are no owner files.
+// (T-38 (1), (4), R-103), the test-line cap of the published copy's limits file among them (R-137, T-11); a merge git
+// stops, which is git's failure; and the lands that pass by fast-forward, by merge beside another session's uncommitted
+// file, and of a branch that changes files that are no owner files.
 import assert from "node:assert/strict";
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -22,6 +22,7 @@ import {
 	spawnJob,
 	TICKET,
 	waitJob,
+	writeLimits,
 	writeRecord,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -222,59 +223,67 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 	);
 });
 
-/** Commits 8 lines under `test/` on the plant's main, so a cap of 5 lies below them. */
+/**
+ * Commits 8 lines under `checks/` and 20 under `test/` on the plant's main, so a cap of 5 on `checks` lies below the
+ * lines it counts, and the lines of `test/` lie outside its path.
+ */
 async function overTheCap(p: Plant): Promise<void> {
+	await mkdir(join(p.root, "checks"));
 	await mkdir(join(p.root, "test"));
-	await writeFile(join(p.root, "test/old.test.ts"), "x\n".repeat(8));
+	await writeFile(join(p.root, "checks/old.test.ts"), "x\n".repeat(8));
+	await writeFile(join(p.root, "test/other.test.ts"), "x\n".repeat(20));
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "main is over its test cap");
 }
 
-/** The vision's sentence that caps `test/` at `lines` lines, which the land reads (T-11 until R-062). */
-const cap = (lines: number) => `\n\`test/\` holds at most ${lines} lines.\n`;
+/** The limits file's test-line cap of `lines` lines below `checks`, which the land reads (T-11). */
+const checksCap = (lines: number) => ({ testLineCap: { lines, path: "checks" } });
 
-// T-21 (1): the refusal names the owner's mechanism, the owner channel's land-owner, never a person.
-test("TEST_LINE_CAP: land of a branch that adds test lines past the cap exits 1, names the numbers and the owner channel's land-owner, and leaves the snapshot identical", async (t) => {
+// T-11, T-21 (1): the cap counts the lines below its own path, not a fixed test/, and the refusal states the excess and
+// names the owner's file, its field and the owner channel's land-owner, never a person.
+test("TEST_LINE_CAP: land of a branch that adds lines below testLineCap's path past its lines exits 1, states the excess, names the file, the field and land-owner, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	await appendFile(join(p.root, "spec/vision.md"), cap(5));
+	await writeLimits(p.root, checksCap(5));
 	await overTheCap(p);
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = done(p);
-	await amend(p, id, { "test/new.test.ts": "x\n" });
+	await amend(p, id, { "checks/new.test.ts": "x\n", "test/new.test.ts": "x\n".repeat(3) });
 	const { run, before, after } = refusedLand(p, [id]);
-	// main holds 8 lines, the cap is 5, the branch adds 1: 9 lines, 1 to remove.
+	// main holds 8 lines below checks, the cap is 5, the branch adds 1 there: 9 lines, 4 over, 1 to remove in the branch;
+	// the lines of test/, the branch's 3 among them, count for nothing. The count is a text line, the refusal the error.
 	assert.deepEqual(
 		[
 			run.status,
 			readOutcome(run),
 			after,
-			/\b9\b[^\n]*\b5\b[^\n]*\b1\b/.test(outputText(run)),
-			outputText(run).includes(
-				"only the owner raises the cap, in spec/vision.md through the owner channel's land-owner",
-			),
+			run.stdout.split("\n").filter((line) => line.startsWith("land: ")),
+			outputText(run),
 		],
-		[1, { class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` }, before, true, true],
+		[
+			1,
+			{ class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` },
+			before,
+			["land: checks holds 9 lines after this land (testLineCap 5); this branch +1 -0"],
+			`land refused: checks would hold 9 lines, 4 over the 5 of testLineCap in ${link}/.agents/limen/limits.json. Remove 1 line below checks in this branch; only the owner raises the cap, in that file through the owner channel's land-owner.\n`,
+		],
 		run.stderr,
 	);
 });
 
 // A-011 (a), R-137 Decision 6: a commit on main is no publication, and a job can make one, so a cap that a commit of
-// spec/vision.md raises is not the cap until the owner channel publishes it.
-test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that raises it in spec/vision.md does not lift the refusal", async (t) => {
+// the limits file raises is not the cap until the owner channel publishes it.
+test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that raises it in the limits file does not lift the refusal", async (t) => {
 	const p = await fresh(t);
-	await appendFile(join(p.root, "spec/vision.md"), cap(5));
+	await writeLimits(p.root, checksCap(5));
 	await overTheCap(p);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	await writeFile(
-		join(p.root, "spec/vision.md"),
-		(await readFile(join(p.root, "spec/vision.md"), "utf8")).replace(cap(5), cap(500)),
-	);
+	await writeLimits(p.root, checksCap(500));
 	git(p.root, "commit", "-qam", "raise the test cap by hand");
 	const id = done(p);
-	await amend(p, id, { "test/new.test.ts": "x\n" });
+	await amend(p, id, { "checks/new.test.ts": "x\n" });
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
-		[run.status, readOutcome(run), after, outputText(run).includes("spec/vision.md caps it at 5.")],
+		[run.status, readOutcome(run), after, outputText(run).includes("checks would hold 9 lines, 4 over the 5 of")],
 		[1, { class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` }, before, true],
 		run.stderr,
 	);

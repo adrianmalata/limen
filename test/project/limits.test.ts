@@ -1,5 +1,5 @@
-// src/project/limits.ts: the limits and the module switches of the limits file of a project's published copy, the
-// only place that sets them.
+// src/project/limits.ts: the limits, the job limit, the test-line cap and the module switches of the limits file of a
+// project's published copy, the only place that sets them.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -193,7 +193,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap or modules, got "2h"',
 			],
 		},
 	);
@@ -225,6 +225,62 @@ test("handoffPercent reads as an integer from 1 to 99, a value outside it is ign
 		assert.deepEqual(
 			[limitCount("handoffPercent", 30, set), plantLimits(set).ignored.map(({ message }) => message)],
 			[30, [`.agents/limen/limits.json: handoffPercent: expected an integer from 1 to 99, got ${value}`]],
+		);
+	}
+});
+
+// A-014, T-03: the job limit is a field of the file, read as toolCalls is; its reader refuses a start without a valid
+// one (src/job/job-slots.ts), so an invalid value is named here and sets nothing.
+test("maxJobs reads as an integer of at least 1, and a value that is not one is ignored with its reason", async (t) => {
+	const root = await project(t, '{ "maxJobs": 2 }\n');
+	assert.deepEqual(plantLimits(root), { limits: { maxJobs: 2 }, modules: new Set(), ignored: [] });
+	for (const value of ["0", "-1", "1.5", '"2"', "null"]) {
+		await writeFile(join(root, PLANT_LIMITS), `{ "maxJobs": ${value} }\n`);
+		await publish(t, root);
+		assert.deepEqual(
+			[plantLimits(root).limits, plantLimits(root).ignored.map(({ message }) => message)],
+			[{}, [`.agents/limen/limits.json: maxJobs: expected an integer of at least 1, got ${value}`]],
+		);
+	}
+});
+
+// T-11: the test-line cap is a field of the file, a number of lines and the folder they are counted in, read as a
+// literal path, so no glob syntax and no path out of the project (T-12).
+test("T-11: testLineCap reads as an object of lines, an integer of at least 1, and path, a relative path", async (t) => {
+	const root = await project(t, '{ "testLineCap": { "lines": 3500, "path": "test" } }\n');
+	const nested = await project(t, '{ "testLineCap": { "path": "src/tests", "lines": 1 } }\n');
+	assert.deepEqual(
+		[plantLimits(root), plantLimits(nested).limits],
+		[
+			{ limits: { testLineCap: { lines: 3500, path: "test" } }, modules: new Set(), ignored: [] },
+			{ testLineCap: { lines: 1, path: "src/tests" } },
+		],
+	);
+});
+
+test("T-11: a testLineCap that is no such object, or whose lines or path does not hold, is ignored with its reason", async (t) => {
+	const path = "a relative path with no .. segment";
+	const refused: Readonly<Record<string, string>> = {
+		"3500": "testLineCap: expected an object, got 3500",
+		'{ "lines": 0, "path": "test" }': "testLineCap.lines: expected an integer of at least 1, got 0",
+		'{ "lines": "10", "path": "test" }': 'testLineCap.lines: expected an integer of at least 1, got "10"',
+		'{ "path": "test" }': "testLineCap.lines: expected an integer of at least 1, got nothing",
+		'{ "lines": 10 }': `testLineCap.path: expected ${path}, got nothing`,
+		'{ "lines": 10, "path": "" }': `testLineCap.path: expected ${path}, got ""`,
+		'{ "lines": 10, "path": "/test" }': `testLineCap.path: expected ${path}, got "/test"`,
+		'{ "lines": 10, "path": "../test" }': `testLineCap.path: expected ${path}, got "../test"`,
+		'{ "lines": 10, "path": "test/../.." }': `testLineCap.path: expected ${path}, got "test/../.."`,
+		'{ "lines": 10, "path": "test", "glob": "*.ts" }':
+			'testLineCap.glob: expected one of the fields lines or path, got "*.ts"',
+	};
+	const root = await project(t, "{}\n");
+	for (const [value, reason] of Object.entries(refused)) {
+		await writeFile(join(root, PLANT_LIMITS), `{ "testLineCap": ${value} }\n`);
+		await publish(t, root);
+		assert.deepEqual(
+			[plantLimits(root).limits, plantLimits(root).ignored.map(({ message }) => message)],
+			[{}, [`.agents/limen/limits.json: ${reason}`]],
+			value,
 		);
 	}
 });

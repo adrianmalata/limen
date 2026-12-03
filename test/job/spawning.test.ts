@@ -1,13 +1,24 @@
-// src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)).
+// src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), and two
+// spawns of one project whose checks both ran before either wrote, in a plant in the OS temporary folder (A-014).
 import assert from "node:assert/strict";
+import { readdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { capturedVersions } from "../../src/job/spawning.ts";
+import { capturedVersions, checkedSpawn, startChecked } from "../../src/job/spawning.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import { withEnvironment } from "../environment.ts";
-import { CLAUDE_CODE_VERSION, engineInstallRoot } from "../plant.ts";
+import {
+	CLAUDE_CODE_VERSION,
+	engineInstallRoot,
+	jobDir,
+	plant,
+	release,
+	republish,
+	waitJob,
+	writeLimits,
+} from "../plant.ts";
 
 // D-178 (4): the versions come from the package.json files of root's install, so no process starts for them,
 // and the fake engine, which prints 0.0.0-test when run with --version, is not run.
@@ -48,4 +59,42 @@ test("a package of root's install whose package.json is missing is recorded as u
 		await capturedVersions(),
 		`${PI.package} ${PI.version}\n${BRIDGE.package} unavailable\n${CLAUDE_CODE.package} unavailable\n`,
 	);
+});
+
+// A-014, T-38 (2): a free job slot is a fact the spawn's validate holds and its apply reads again under the jobs lock,
+// so of two spawns that both found the one slot free, the one that writes second finds the first one's job and writes
+// nothing. The first job blocks until the end, so it still holds its slot at the second one's re-check; before R-062 a
+// spawn held no such fact, and both started.
+test("two spawns of one project checked before either writes while one job slot is free start one job, and the second ends in STATE_CHANGED", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeLimits(p.root, { maxJobs: 1 });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	// The routes of a coordinator's shell stay out, so the job's wake goes to the origin of a plain shell.
+	withEnvironment(t, {
+		...p.env,
+		PI_SESSION_ID: "",
+		HERDR_ENV: "",
+		HERDR_PANE_ID: "",
+		HERDR_TAB_ID: "",
+		LIMEN_JOB: "",
+		LIMEN_JOB_ID: "",
+		LIMEN_GROUP_ID: "",
+	});
+	const quiet = { line: () => undefined, diagnostic: () => undefined };
+	const request = { task: ["block"], engine: "pi", provider: "p", model: "m", thinking: "high" };
+	const again = "limen spawn --engine pi --provider p --model m --thinking high block";
+	const first = await checkedSpawn(request, p.root, quiet, { again });
+	const second = await checkedSpawn(request, p.root, quiet, { again });
+	const started = await startChecked(first);
+	await assert.rejects(startChecked(second), {
+		class: "transient",
+		code: "STATE_CHANGED",
+		message: `the job slots of ${p.root} changed since the command checked it, so it wrote nothing; run it again`,
+		next: again,
+	});
+	const id = started.ids?.job ?? "";
+	assert.deepEqual(readdirSync(join(p.root, ".limen", "jobs")), [id]);
+	await release(jobDir(p, id));
+	assert.equal(waitJob(p, id), "done");
 });

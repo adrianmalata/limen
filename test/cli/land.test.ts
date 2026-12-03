@@ -1,10 +1,10 @@
 // src/commands/land.ts: `limen land` through the CLI, its steps `merged`, `closed` and `cleaned` in the job's record
 // and a run again that goes on from the first one not recorded (A-021, R-103), the worktree with unlanded work that it
-// keeps (A-001), the `landed` marker it writes (A-002), the close of its tickets that refuses or fails, and the job's
-// Herdr tabs it closes.
+// keeps (A-001), the `landed` marker it writes (A-002), the close of its tickets that refuses or fails, the job's Herdr
+// tabs it closes, and no test-line cap without the limits file's testLineCap (T-11).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { worktreeGuard } from "../../src/job/creation.ts";
@@ -23,6 +23,7 @@ import {
 	type Plant,
 	plant,
 	recordTab,
+	republish,
 	spawnJob,
 	TICKET,
 	waitJob,
@@ -62,6 +63,36 @@ test("limen land: a done job lands, and its worktree that holds an untracked fil
 			await readFile(join(worktree, "notes.txt"), "utf8"),
 		],
 		["", branch, "a note the job left\n"],
+	);
+});
+
+// T-11: the test-line cap is testLineCap of the limits file alone, unset by default; before R-062 the land read the cap
+// from a sentence of the published vision, so a vision that named one refused this land.
+test("T-11: with no testLineCap a land of a branch that adds test lines passes, though the published vision's sentence caps test/ below them", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	await appendFile(join(p.root, "spec/vision.md"), "\n`test/` holds at most 5 lines.\n");
+	await mkdir(join(p.root, "test"));
+	await writeFile(join(p.root, "test/old.test.ts"), "x\n".repeat(8));
+	git(p.root, "add", "-A");
+	git(p.root, "commit", "-q", "-m", "main holds more test lines than the vision's sentence names");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	await writeFile(join(worktree, "test/new.test.ts"), "x\n".repeat(3));
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-q", "-m", "more test lines");
+	const tip = git(worktree, "rev-parse", "HEAD");
+	const run = limen(p, ["land", id]);
+	assert.deepEqual(
+		[
+			run.status,
+			/\bholds \d+ lines after this land\b/.test(outputText(run)),
+			git(p.root, "merge-base", "--is-ancestor", tip, "HEAD"),
+		],
+		[0, false, ""],
+		run.stderr,
 	);
 });
 

@@ -30,6 +30,7 @@ import {
 	startedJob,
 	until,
 	waitJob,
+	writeLimits,
 } from "./plant.ts";
 
 const WAKE_HOOK = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
@@ -135,7 +136,7 @@ test("a job that ends done, failed or on a provider error wakes its session once
 });
 
 test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async () => {
-	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"prepare":"1s","toolStall":"2s","timeout":"2h"}\n');
+	await writeLimits(p.root, { prepare: "1s", toolStall: "2s", timeout: "2h" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const ids = {
 		stopped: job("block", "b stopped"),
@@ -162,7 +163,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	);
 	assert.match(
 		jobFile(p, ids.stall, "log"),
-		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent or modules, got "2h"\n.*timed out after 1 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 2s/s,
+		/limits: ignored \.agents\/limen\/limits\.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap or modules, got "2h"\n.*timed out after 1 s.*stalled tool bash sleep 600: scope CPU idle and no tool progress for 2s/s,
 	);
 	// One terminal line each; a stop logs two until F928 lands (stop.ts's 25 ms grace races the finalize).
 	for (const id of [ids.timeout, ids.stall]) {
@@ -180,7 +181,7 @@ test("the tool cap of the project's limits file ends a job once and wakes its se
 		writeFileSync(limits, earlier);
 		await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	});
-	writeFileSync(limits, '{"toolCalls":1}\n');
+	await writeLimits(p.root, { toolCalls: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// The wrapper counts the tool start before the engine's exit, so the cap decides even when the engine ends first.
 	const ids = { cap: job("tool ls\nsay capped", "b tool cap") };
@@ -255,7 +256,7 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 	const run = limen(p, ["spawn", ...ROUTE, "--label", "late", "say late"], { env: { PI_SESSION_ID: "coord" } });
 	assert.match(
 		outputText(run),
-		/\nqueued late: CPU 10% idle \(gate 25%\), memory 80% free \(gate 20%\), 3 ahead\n\S+\nEnd your turn; Limen wakes you when the job ends\.\n$/,
+		/^queued late: CPU 10% idle \(gate 25%\), memory 80% free \(gate 20%\), 3 ahead\n\S+\nEnd your turn; Limen wakes you when the job ends\.\n$/,
 	);
 	const later = startedJob(run);
 	const urgent = job("say urgent", "q urgent", ["--priority", "1"]);

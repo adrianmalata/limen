@@ -48,6 +48,7 @@ import {
 	until,
 	waitJob,
 	within,
+	writeLimits,
 	writeRecord,
 } from "../plant.ts";
 
@@ -243,6 +244,7 @@ test("a limits file that becomes unreadable while the job runs ends it failed, k
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\nsay done");
 	await blocked(p, id);
+	rmSync(join(p.root, ".agents/limen/limits.json"));
 	mkdirSync(join(p.root, ".agents/limen/limits.json"), { recursive: true });
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	await release(jobDir(p, id));
@@ -625,7 +627,7 @@ test("an engine that ignores the TERM its wrapper forwards is killed after the g
 test("a TERM to the job's wrapper disarms no limit: a tool cap reached during its grace ends the job failed, kind tool-cap", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolCalls":2}\n');
+	await writeLimits(p.root, { toolCalls: 2 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "tools-on-term 2\nblock", [], { env: { LIMEN_STOP_GRACE_MS: "60000" } });
 	await blocked(p, id);
@@ -695,7 +697,7 @@ async function toolPending(p: Plant, id: string): Promise<void> {
 test("a job whose tool waits while its scope's CPU time stands still ends failed, kind stall, after the window", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolStall":"1s"}\n');
+	await writeLimits(p.root, { toolStall: "1s" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "idle");
 	assert.equal(waitJob(p, id), "failed");
@@ -712,7 +714,7 @@ test("a job whose tool waits while its scope's CPU time stands still ends failed
 test("a job whose write ends while a bash tool of its message waits on an idle scope ends failed, kind stall, naming the bash tool", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolStall":"1s"}\n');
+	await writeLimits(p.root, { toolStall: "1s" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "parallel", ["--timeout", "10s"]);
 	assert.equal(waitJob(p, id), "failed");
@@ -730,7 +732,7 @@ test("a job whose write ends while a bash tool of its message waits on an idle s
 test("a job whose scope's CPU time grows while its tool waits, as a background build's does, is not ended by the stall rule", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolStall":"1s"}\n');
+	await writeLimits(p.root, { toolStall: "1s" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const busy = spawnJob(p, "idle");
 	await toolPending(p, busy);

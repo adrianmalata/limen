@@ -52,6 +52,7 @@ import {
 } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
 import { isTerminal, parseDuration } from "./job.ts";
+import { holdJobSlots } from "./job-slots.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
@@ -300,6 +301,8 @@ async function validateContinue(
 			return "free";
 		});
 	}
+	// A continuation is a job, so it takes a slot of the project's job limit, a resume of the seat sweep's too (A-014).
+	await holdJobSlots(view, root);
 	return {
 		root,
 		out,

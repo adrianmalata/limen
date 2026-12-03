@@ -462,14 +462,27 @@ async function runnerGit(parent: string, nodeFolder: string): Promise<string[]> 
 }
 
 /**
+ * The `maxJobs` of every limits file the fixture writes (R-062): a start refuses without one (T-03), and the tests of a
+ * plant run several jobs at once, so it is above what any of them starts; a test of the limit writes its own.
+ */
+export const PLANT_MAX_JOBS = 100;
+
+/**
+ * Writes the limits file of the checkout of the project at `root` with `fields` and the fixture's `maxJobs`
+ * (`PLANT_MAX_JOBS`, which a field of `fields` replaces), replacing the file it held. Limen reads the file only from
+ * the published copy, so a test publishes it with `republish` before a reader takes it (R-137).
+ */
+export async function writeLimits(root: string, fields: Readonly<Record<string, unknown>> = {}): Promise<void> {
+	await mkdir(join(root, ".agents/limen"), { recursive: true });
+	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify({ maxJobs: PLANT_MAX_JOBS, ...fields })}\n`);
+}
+
+/**
  * Writes the limits file of the checkout of the project at `root` with `modules` switched on and every other module
- * off (G1.10, src/project/modules.ts), replacing the file it held. Limen reads the switches only from the published
- * copy, so a test publishes the file with `republish` before a reader takes it (R-137).
+ * off (G1.10, src/project/modules.ts), and the fixture's `maxJobs` (`writeLimits`), replacing the file it held.
  */
 export async function switchModules(root: string, modules: readonly Module[]): Promise<void> {
-	const switches = Object.fromEntries(modules.map((name) => [name, true]));
-	await mkdir(join(root, ".agents/limen"), { recursive: true });
-	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify({ modules: switches })}\n`);
+	await writeLimits(root, { modules: Object.fromEntries(modules.map((name) => [name, true])) });
 }
 
 /** The version of Claude Code in a plant's install root: no test runs Claude Code, so it is a fixture's own. */
@@ -646,8 +659,9 @@ export function testCopyRoot(t: TestContext): Promise<string> {
 /**
  * A fresh plant. `root` is the real path: macOS tmpdir is a /var symlink and Git reports /private/var. Every module is
  * off, as `limen init` leaves a project; a test that runs a module's command or role switches it on with `modules`,
- * in the limits file of the plant's first commit. The project's published copy holds that commit's files, in the
- * folder of the copies that the plant's LIMEN_COPY_ROOT names (`republish`).
+ * in the limits file of the plant's first commit, which also sets the fixture's `maxJobs` (`switchModules`), since a
+ * start refuses without one (R-062). The project's published copy holds that commit's files, in the folder of the
+ * copies that the plant's LIMEN_COPY_ROOT names (`republish`).
  */
 export async function plant(options: { readonly modules?: readonly Module[] } = {}): Promise<Plant> {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-plant-")));
@@ -729,9 +743,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	await writeFile(join(root, TICKET), ticket);
 	await writeFile(join(root, ".limen/picture/nodes/demo.md"), node("plant", "demo", "null"));
 	await writeFile(join(root, ".limen/picture/nodes/demo.place.md"), node("module", "demo.place", "demo"));
-	if (options.modules?.length) {
-		await switchModules(root, options.modules);
-	}
+	await switchModules(root, options.modules ?? []);
 	git(root, "add", "-A");
 	git(root, "commit", "-q", "-m", "limen init");
 	await republish(root, env.LIMEN_COPY_ROOT);

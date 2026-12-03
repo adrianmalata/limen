@@ -4,16 +4,17 @@
 // migration refuses while a job runs. Until it ran, a command that reads jobs refuses the project. Its marker step
 // (R-031) writes `landed` and `abandoned` on finished records from land's closing commits and the abandon branches. Its
 // report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
-// while there is none (R-137).
+// while there is none (R-137). It also names the owner settings to set (R-062): maxJobs when the limits file has no
+// valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, type Plant, plant, routed, switchModules, writeRecord } from "../plant.ts";
+import { git, limen, type Plant, plant, republish, routed, switchModules, writeLimits, writeRecord } from "../plant.ts";
 
 /** A project with no job yet; removed after the test. */
 async function project(t: TestContext): Promise<Plant> {
@@ -615,6 +616,7 @@ const SWITCH_LINE =
 // writes no limits file, which is the owner's.
 test("the report names github, group, picture, research and quality in use by their evidence, workspace not in use, and writes no limits file", async (t) => {
 	const p = await project(t);
+	const limits = await readFile(join(p.root, ".agents/limen/limits.json"), "utf8");
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
 	await writeFile(join(p.root, ".limen/github/binding.json"), '{"repo":"acme/widget"}\n');
 	await mkdir(join(p.root, ".limen/groups/g1"), { recursive: true });
@@ -641,12 +643,13 @@ test("the report names github, group, picture, research and quality in use by th
 		],
 		runs.map((run) => run.stderr).join("\n"),
 	);
-	assert.equal(existsSync(join(p.root, ".agents/limen/limits.json")), false);
+	assert.equal(await readFile(join(p.root, ".agents/limen/limits.json"), "utf8"), limits);
 });
 
 test("the report names every module not in use in a project with no evidence of any, and writes no limits file", async (t) => {
 	const p = await project(t);
 	await rm(join(p.root, ".limen/picture"), { recursive: true });
+	await rm(join(p.root, ".agents/limen/limits.json"));
 	const run = limen(p, ["migrate"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(moduleLines(outputText(run)), [
@@ -747,7 +750,7 @@ test("with no published copy the report names each owner file in which the check
 	git(p.root, "commit", "-q", "-m", "commit an owner file");
 	await writeFile(join(p.root, ".agents/limen/styleguide.md"), "an edit not committed\n");
 	await writeFile(join(p.root, "AGENTS.md"), "a file not committed\n");
-	await switchModules(p.root, []);
+	await writeLimits(p.root, { toolCalls: 40 });
 	git(p.root, "add", ".agents/limen/limits.json");
 	git(p.root, "rm", "-q", "spec/vision.md");
 	const run = limen(p, ["migrate", "--dry-run"]);
@@ -756,7 +759,7 @@ test("with no published copy the report names each owner file in which the check
 		[
 			0,
 			[
-				"differs from HEAD: .agents/limen/limits.json, which only the checkout holds",
+				"differs from HEAD: .agents/limen/limits.json",
 				"differs from HEAD: .agents/limen/styleguide.md",
 				"differs from HEAD: AGENTS.md, which only the checkout holds",
 				"differs from HEAD: spec/vision.md, which the checkout lacks",
@@ -797,6 +800,47 @@ test("in a workspace without Git the report says it compares no owner file, sinc
 		],
 		run.stderr,
 	);
+});
+
+/** The report's lines that name an owner setting the readers lack or no longer read (R-062 Change 5). */
+function settingLines(report: string): string[] {
+	return report.split("\n").filter((line) => line.startsWith("maxJobs: ") || line.startsWith("testLineCap: "));
+}
+
+// R-062 Change 5, step 6.1: a copy whose limits file sets no maxJobs refuses every start, and the published vision's
+// cap sentence is read no more, so the report names both for the owner to set through land-owner; it writes neither.
+test("the report names a published limits file with no maxJobs and the test cap of the published vision's sentence, and writes no owner file", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, ".agents/limen/limits.json"), '{ "toolCalls": 40 }\n');
+	await appendFile(join(p.root, "spec/vision.md"), "\n- `test/` holds at most 3,500 lines.\n");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const files = [".agents/limen/limits.json", "spec/vision.md"];
+	const before = await Promise.all(files.map((file) => readFile(join(p.root, file), "utf8")));
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	const expected = [
+		"maxJobs: the published copy's .agents/limen/limits.json sets no valid maxJobs, so every job start refuses until the owner sets maxJobs, an integer of at least 1, there through the owner channel's land-owner",
+		'testLineCap: the published copy\'s spec/vision.md caps test/ at 3,500 lines in a sentence Limen no longer reads; the owner sets "testLineCap": {"lines": 3500, "path": "test"} in .agents/limen/limits.json through the owner channel\'s land-owner',
+	];
+	assert.deepEqual(
+		[
+			runs.map((run) => [run.status, settingLines(outputText(run))]),
+			await Promise.all(files.map((file) => readFile(join(p.root, file), "utf8"))),
+		],
+		[
+			[
+				[0, expected],
+				[0, expected],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
+test("the report names no owner setting while the published limits file sets maxJobs and the vision names no test cap", async (t) => {
+	const p = await project(t);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual([run.status, settingLines(outputText(run))], [0, []], run.stderr);
 });
 
 // D-057 (7.6): the migration moves no record under a live job.

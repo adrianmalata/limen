@@ -59,6 +59,7 @@ import {
 import { syncLifecycle } from "./group-events.ts";
 import { memberPacket, routeFlags } from "./group-packet.ts";
 import { parseDuration } from "./job.ts";
+import { holdJobSlots } from "./job-slots.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { type Takeover, takesOver, unlandedSummary, unlandedWork } from "./unlanded.ts";
@@ -332,7 +333,10 @@ async function validateSpawn(
 		await checkNoUnlandedWork(view, root, options.branch ? { repository, branch: options.branch, reuses } : undefined);
 	}
 	await checkMemberSlot(view, group);
-	await noteRunningJobs(view, jobsRoot, options.label, out);
+	// A job of any role takes a slot of the project's job limit: a review, a keeper, a team's job and its members, and
+	// a GitHub job too (A-014).
+	await holdJobSlots(view, root);
+	await warnLabel(view, jobsRoot, options.label, out);
 	return {
 		cwd,
 		out,
@@ -594,24 +598,17 @@ function assertTicketsAtBase(repository: string, baseCommit: string, task: strin
 	}
 }
 /**
- * Says how many jobs already run, a running one whose wrapper died while its scope holds a process included (R-032
- * (c)), and warns about a bare feature-number label or a label a live job holds.
+ * Warns about a bare feature-number label, and about a label that a live job holds, a running one whose wrapper died
+ * while its scope holds a process included (R-032 (c)). How many jobs run is no note: the job limit refuses a start
+ * past it (`holdJobSlots`, A-014).
  */
-async function noteRunningJobs(view: StateView, jobsRoot: string, label: string, out: CommandText): Promise<void> {
-	let running = 0;
+async function warnLabel(view: StateView, jobsRoot: string, label: string, out: CommandText): Promise<void> {
 	let held = false;
 	for (const id of await view.jobs(jobsRoot)) {
 		const record = await view.record(`${jobsRoot}/${id}`);
-		if (!(await holdsProcesses(record))) {
-			continue;
-		}
-		running += 1;
-		if (record?.label === label) {
+		if (record?.label === label && (await holdsProcesses(record))) {
 			held = true;
 		}
-	}
-	if (running > 0) {
-		out.line(`note: ${running} job${running === 1 ? "" : "s"} already running; starting another`);
 	}
 	if (/^F\d{3,}$/i.test(label)) {
 		out.line("warning: label is only a feature number");

@@ -2,8 +2,9 @@
 // rule and a seat extension in the coordinator's session left a job stopped until someone noticed (A-016, A-068), and
 // a timer per reset would be one more timer that no one installs (T-42). A step needs no command of its own: a resume
 // at once is `limen continue`, which this step calls through the same function, so one check under the jobs lock
-// guards every path that continues a job (T-25). A resume that another path won is a line, since nothing is lost; any
-// other failure is that job's, so it stops no other job, as in the sweep's other steps. A job or an owed wake whose
+// guards every path that continues a job (T-25). A resume that another path won is a line, since nothing is lost, and
+// so is one that the project's job limit holds back, which stays due for a later run (A-014); any other failure is that
+// job's, so it stops no other job, as in the sweep's other steps. A job or an owed wake whose
 // provider's text named no reset takes the reset of the seat's usage reading at most 10 minutes old and taken after it
 // stopped (A-016 (4), R-059), read once in a run that has such a job or wake; a missing, unreadable, older or earlier
 // reading leaves today's rule, and an unreadable one is a line.
@@ -135,7 +136,7 @@ async function resumeJob(
 			`resumed ${record.id} after the subscription limit as ${id}, resume ${resume.attempt} of ${QUOTA_RESUMES}`,
 		);
 	} catch (error) {
-		if (!wonElsewhere(error)) {
+		if (!heldBack(error)) {
 			failed.push({ jobDir, error });
 			return;
 		}
@@ -144,12 +145,17 @@ async function resumeJob(
 	}
 }
 
+/** The refusals of a resume that leave its job as it was, so the run names them and fails nothing (`heldBack`). */
+const HELD_BACK: readonly string[] = ["LIVE_CONTINUATION", STATE_CHANGED, "MAX_JOBS"];
+
 /**
- * Whether a resume's refusal says that another continuation of the job won (R-034 Decision 4): one that has not
- * finished (LIVE_CONTINUATION), or one that another process created between the resume's checks and its write.
+ * Whether a resume's refusal leaves the job due and loses nothing: another continuation of the job won (R-034
+ * Decision 4), one that has not finished (LIVE_CONTINUATION) or one that another process created between the resume's
+ * checks and its write (STATE_CHANGED); or the project's job limit holds it back while `maxJobs` jobs run (MAX_JOBS,
+ * A-014), so a later run resumes it once a slot is free.
  */
-function wonElsewhere(error: unknown): boolean {
-	return error instanceof LimenError && (error.code === "LIVE_CONTINUATION" || error.code === STATE_CHANGED);
+function heldBack(error: unknown): boolean {
+	return error instanceof LimenError && HELD_BACK.includes(error.code);
 }
 
 /**

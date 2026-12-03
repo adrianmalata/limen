@@ -38,6 +38,7 @@ import { shareEvent, syncLifecycle } from "./group-events.ts";
 import { roundNames } from "./group-packet.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration, SESSION_ID } from "./job.ts";
+import { holdJobSlots } from "./job-slots.ts";
 import { readRecord, transition } from "./record.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "./spawning.ts";
 import { stopJob } from "./stopping.ts";
@@ -181,7 +182,9 @@ async function validateGroupStart(
 	});
 	if (open !== undefined) {
 		const run = await readRun(root, open);
-		return { root, run, created: false, spawns: await teamSpawns(run, await teamsToStart(run), out) };
+		const teams = await teamsToStart(run);
+		await holdTeamSlots(view, root, teams.size);
+		return { root, run, created: false, spawns: await teamSpawns(run, teams, out) };
 	}
 	await assertPriorRunsEnded(
 		root,
@@ -197,7 +200,20 @@ async function validateGroupStart(
 		preflightEngine(resolveSpawnEngine(route.engine), route.model, route.provider);
 	}
 	const run = newGroupRun(root, { feature, lead, settings, options }, teamExtensions);
+	await holdTeamSlots(view, root, run.teams.length);
 	return { root, run, created: true, spawns: await teamSpawns(run, new Map(run.teams.map((team) => [team, []])), out) };
+}
+/**
+ * A start launches its `teams` team jobs one after another, so it refuses before it writes its run when the jobs that
+ * run and its teams together pass the job limit (A-014). The runner reads this check again under the groups lock, not
+ * the jobs lock, so a job that another start makes after that can still take a slot while the teams launch: each
+ * team's own spawn holds its slot under the jobs lock (`holdJobSlots`), so the limit holds, and the first team that
+ * finds no slot free ends in STATE_CHANGED, which ends the start as a partial start (`startTeams`,
+ * GROUP_PARTIAL_START, exit 3) with the teams before it running; the same start run again goes on from that team.
+ */
+async function holdTeamSlots(view: StateView, root: string, teams: number): Promise<void> {
+	const what = teams === 1 ? "the team job of this group start" : `the ${teams} team jobs of this group start`;
+	await holdJobSlots(view, root, teams, what);
 }
 /**
  * The first-round members of `team` in `run` whose jobs never ran (`neverRan`): none for a team a start launched,

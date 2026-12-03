@@ -219,6 +219,29 @@ test("a coordinator's session whose bridge runs isolated (CLAUDE_BRIDGE_ISOLATED
 	);
 });
 
+// R-052 OP 1, R-062 Change 4: an entry of the limits file that Limen ignores keeps its caller's default, and before
+// R-062 only a job's log named it, so a handoffPercent of 150 left the coordinator at 30 with no word of it.
+test("the coordinator's context message names an ignored handoffPercent of 150 of the published limits file in a part of its own", async (t) => {
+	const { project, home } = await fixture(t);
+	await mkdir(join(project, ".agents/limen"), { recursive: true });
+	await writeFile(join(project, ".agents/limen/limits.json"), '{ "maxJobs": 1, "handoffPercent": 150 }\n');
+	await publish(project);
+	environment(t, coordinatorSession(home));
+	const hook = loadHook();
+	hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => []),
+	);
+	const sent = hook.sent[0]?.content ?? "";
+	const part = [
+		"## Ignored limits (.agents/limen/limits.json)",
+		"Limen ignores each entry below of the published limits file; the owner fixes the file through the owner channel's land-owner.",
+		"- handoffPercent: expected an integer from 1 to 99, got 150",
+	].join("\n");
+	assert.equal(sent.includes(`\n\n${part}\n\n`), true, sent);
+});
+
 // A-079: a job's message is the one its creation saved, not one built again from files that may have changed.
 test("a job's session_start sends the context.md of its folder byte for byte", async (t) => {
 	const { project, home, job } = await fixture(t);

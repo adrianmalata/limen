@@ -1,13 +1,13 @@
 <!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole.
 Każdy wpis wskazuje pliki, źródła (A-NNN, T-NN), dowód, status pomiaru, commit (po temacie „R-NNN:”, D-009) i sposób
-wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 5 w toku; wpisy: R-008, R-010, R-011, R-001, R-088, R-002,
+wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 6 w toku; wpisy: R-008, R-010, R-011, R-001, R-088, R-002,
 R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-015, R-016, R-018, R-017, R-020,
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
-R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148. -->
+R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062. -->
 
 # Changes
 
@@ -979,3 +979,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the change touches; block `coordinator`'s 5.20 and 5.3 lines on the seat after a0.5.3 show that Claude Code under the bridge honours the switch)
 - Commit: R-151
 - Rollback: git revert $(git log --format=%H --grep='^R-151:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.2's deployment)
+
+## 2026-12-04 R-062 Owner limits in `limits.json`: `maxJobs` and `testLineCap`
+- What: `src/project/limits.ts` (`maxJobs`, required, `LIMITS_FIELD`; `testLineCap` `{lines, path}`), new `src/job/job-slots.ts` (`holdJobSlots`, `MAX_JOBS`), `src/job/spawning.ts`, `src/job/continuation.ts`, `src/job/group-control.ts`, `src/runtime/resuming.ts` (a resume held back by the limit stays due), `src/job/landing.ts` (the cap from `testLineCap`, no vision read), `src/runtime/context-message.ts` (ignored limits named to the coordinator), `src/project/owner-drift.ts` and `src/job/migration.ts` (the migrate report), `src/registry.ts`, `templates/manual.md`, `templates/worker.md`, `docs/setup.md`, `docs/jobs.md`, `docs/commands.md`; `test/plant.ts` (the fixture's `maxJobs`), the limits, spawn, spawning, continue, group, land, land-refusals, migrate, communication, resuming, wrapper, s3 and structure tests (T-11's scan), four context-message references
+- Why: A-014, T-11, T-03, T-27, D-210
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-062.gate` → exit 0 (2605/2605); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-062.fails` → exit 0 (23 of 443 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-09 and M-11, the job limit against the shared subscription window on the seat at 9.1; M-01, the worker's context message, whose cap sentence changed)
+- Commit: R-062
+- Rollback: git revert $(git log --format=%H --grep='^R-062:' adrian-rebuild --) (a `limits.json` with the new fields reads as before, unknown entries are ignored; on the seat, the deployment of the tag before)

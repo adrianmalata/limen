@@ -3,7 +3,8 @@
 start grupy i wznowienie po limicie odmawiają lub czekają ponad limit. `testLineCap` (liczba linii i ścieżka) zastępuje
 zdanie w `spec/vision.md`. Pominięte wpisy pliku widzi koordynator. Raport `limen migrate` nazywa brakujące `maxJobs`
 i limit z vision. Trasy (`routes.json`) i `limen init` przeszły do R-152 i R-153. Stan: napisany 3.12 przez
-`limen-rebuild-74` z inwentarza `evidence/inventories/R-062.md`, gotowy na noc dla `rebuild-implementer`. -->
+`limen-rebuild-74` z inwentarza `evidence/inventories/R-062.md`; zrobiony w nocy 3–4.12 (Decyzje 8–9: poprawki po
+rundach 1 i 2 recenzji, runda 3 bez zmian), zamknięty. -->
 
 # R-062 Owner limits in `limits.json`: `maxJobs` and `testLineCap`
 
@@ -160,3 +161,34 @@ points; D-186's test: technical, each follows from the sources; each Adrian's to
 6. An invalid optional entry is still ignored and now named in the coordinator's context message; a missing or invalid
    `maxJobs` refuses (open point 19; T-03, T-27 (2)).
 7. `limen migrate` reports what the owner must set and writes no owner file (open point 26; D-182 (2)-(3)).
+
+Review round 1 (2026-12-03, in the night, run 1): `PASS` with six notes (`review.md`). The implementer's deviations 1–7
+are accepted (the race's second start may end `STATE_CHANGED`; the cap's refusal tests stay in
+`test/cli/land-refusals.test.ts`; AC-7 read as "no setting comes from the vision", the migrate report's read of the old
+sentence being Change 5's; the fixture's limits file; the report reads `HEAD` while no copy exists, as the drift report;
+`LIMITS_FIELD` in a resume fails the run; the worker sentence rewritten). Note 1 (docs) is fixed by the main session,
+note 3 needs no change, note 5 goes to R-152's and R-153's notes. The fixes, by the session under D-183 and D-186:
+8. F1: the doc comment of `holdTeamSlots` (`src/job/group-control.ts`) and `docs/commands.md` → Job limit say what a
+   race does: the start's own check is read again under the groups lock, not the jobs lock, so a start that raced
+   another can launch some of its teams and stop at the next team's own check (each team spawn holds its slot under the
+   jobs lock, so the limit holds), ending as the start's existing partial start does; the mechanism does not change.
+   F2: the lines this diff adds or changes over 120 columns are wrapped at 120 (`src/project/limits.ts`, the header
+   comments of `test/cli/spawn.test.ts`, `test/cli/continue.test.ts`, `test/runtime/resuming.test.ts`, and any other
+   line of the diff over 120 columns in a comment). F3: T-11's `Check` "a script that forbids reading numbers from
+   `vision.md`": one test (its place by T-29) fails when a module below `src`, `hook`, `seat` or `bin` other than
+   `src/project/owner-drift.ts` (the migrate report, Change 5) takes a number out of the vision's text; it must fail
+   against `HEAD`'s `src/job/landing.ts` (its `testLineCap` regex over the vision), so `fails-before.mjs` shows it.
+
+Review round 2 (2026-12-03, in the night, run 1): `PASS` with two notes (`review.md`); round 1's fix deviations are
+accepted (F3's scan expects exactly `src/project/owner-drift.ts`; a number read with no regular expression passes it;
+F1's docs name the race before the start's own check too). The last round of fixes, by the session under D-183 and
+D-186:
+9. F4: a test, deterministic, that two spawns of one project with one slot free, both checked before either writes
+   (the form of `test/job/continuation.test.ts:13`, through the checked operation the spawn's own tests use), start one
+   job, and the second ends in `STATE_CHANGED` (exit 3) through the job slot's re-check under the jobs lock, with no
+   second job folder; it must fail against `HEAD` (no slot check there). The process race test may stay. F5: the
+   headers of `test/cli/group.test.ts` (lines 3-4) and `test/cli/migrate.test.ts` (lines 7-8) are rewritten as plain
+   sentences.
+
+Review round 3 (2026-12-04, in the night, run 1): `PASS` with two notes, no change (`review.md`; D-092, the rounds of
+fixes are spent): the headers' length to `outcome.md` → Open points; F4's final wait is the test's cleanup.

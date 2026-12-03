@@ -369,7 +369,8 @@ a0.5.3, bo bridge w trakcie zapytania przekazuje modelowi tylko wyniki narzędzi
 pracy nie rozpoznaje `claude.exe`. D-208: R-151 wyłącza auto-pamięć Claude Code w każdej sesji Limena. D-209: ticket
 dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude Code nie robimy. D-210: R-062 podzielony
 na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
-3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30 zaczęła od R-062 (aktywny). -->
+3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30: R-062 zamknięty (wymagane `maxJobs` w każdej ścieżce startu,
+`testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji). -->
 
 
 
@@ -3180,7 +3181,7 @@ Columns:
 | R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | done |
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
-| R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | active |
+| R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | planned |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -3923,6 +3924,15 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `adrian-rebuild/input/vendor/`, each checked by its integrity hash, which no stage-6 row of `## Commands` allows and
     no night can do. By day the session lists the exact packages and their hashes, Adrian adds the command to the
     allow-list, and only then is R-144 `ready`.
+- Notes of R-062 (review round 1, note 5; outcome Open point 1; D-092's destination, settled by the night of
+  2026-12-03/04 under D-183):
+  - R-152: the pointers that still name R-062 for the routes, which D-210 moved to R-152: the `until: "R-062"` of
+    `LIMEN_WORKER_MODEL` in `src/config.ts` (which `limen status` prints, and `test/config.test.ts`,
+    `test/cli/status.test.ts` and `docs/commands.md` repeat), the comments of `src/runtime/engine.ts` (the route moving
+    to an owner file) and `seat/units.ts` (routes from an owner file), and the `removed by R-062 (A-030)` markers of
+    `templates/manual.md` (Policy precedence, Routes, Default loop, Recovery). R-152 removes `LIMEN_WORKER_MODEL` and
+    its `until` with them.
+  - R-153: the modules-header comment of `src/registry.ts` that names R-062 for `limen init`.
 
 ## Deployment
 
@@ -11248,7 +11258,20 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
 - R-062 `active` at `4bed8f9` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2): its
   `ticket.md` as written at `3cb3e0a`, since no file below `src`, `test`, `templates`, `docs`, `hook`, `seat` or `bin`
   changed after it (`git diff --stat 3cb3e0a HEAD` over them is empty); AC-6's grep at `4bed8f9` finds two lines, both
-  ones the ticket removes; `check.mjs` 0 errors.
+  ones the ticket removes; `check.mjs` 0 errors. Committed as `b6f9002` and pushed.
+- R-062 `done` (delegated): one implementer run, no `BLOCKED`, `DONE` with deviations 1–7 (accepted: the race's second
+  start may end `STATE_CHANGED`; AC-7 read as "no setting from the vision", the migrate report's read being Change 5's;
+  the report reads `HEAD` while no copy exists; `LIMITS_FIELD` in a resume fails the run); `compare --git` exit 0 after
+  each of three runs (a new snapshot after each `ticket.md` change, D-035); gate 2603/2603 (573.5 s), `fails-before`
+  exit 0 (21 of 356 tests in 11 files). Review round 1 `PASS` with six notes → F1–F3 (Decision 8: the group start's
+  comment and docs say what a race does, the limit holding through each team's own check; lines over 120 columns;
+  T-11's scan in `test/structure.test.ts`, the migrate report its one exception), note 1 and its twin in
+  `docs/setup.md` fixed by the main session (D-053 (2)), note 3 no change, note 5 to R-152's and R-153's notes under
+  `## Tickets`; gate 2604/2604 (577.2 s), `fails-before` exit 0 (22 of 439). Round 2 `PASS` with two notes → F4–F5
+  (Decision 9, the last round of fixes: a deterministic test of two spawns checked before either writes, the second
+  ending `STATE_CHANGED`; two test headers); gate 2605/2605 (576.6 s), `fails-before` exit 0 (23 of 443). Round 3
+  `PASS` with two notes, no change (D-092: the headers' length to `outcome.md` → Open point 6; F4's final wait is its
+  cleanup). For gate 5.6: R-062 `outcome.md` → Open points 2–4 and 6 and `## Unmeasured` (step 6.1; M-09, M-11).
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each

@@ -1,10 +1,11 @@
 // `limen group wait`: only a team member waits, and its time limit and its cap end the wait with a success that names
 // the same wait. `limen group start` and `limen group stop` refuse before they write (T-38 (1)); a start's team jobs are
-// recorded steps that the same start run again continues, and a stop's failure after its first write is no refusal.
+// recorded steps that the same start run again continues, and a start refuses when the running jobs and its teams
+// together are more than maxJobs (A-014); a stop's failure after its first write is no refusal.
 // With the group module off a group command refuses, and its help still prints (G1.10).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { groupWaitCommand, waitCapped } from "../../src/commands/group-wait.ts";
@@ -16,7 +17,17 @@ import { copyLayout } from "../../src/project/published-copy.ts";
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { engineInstallRoot, git, limen, type Plant, plant, republish, TICKET, writeRecord } from "../plant.ts";
+import {
+	engineInstallRoot,
+	git,
+	limen,
+	type Plant,
+	plant,
+	republish,
+	TICKET,
+	writeLimits,
+	writeRecord,
+} from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const MEMBER = "2026-11-19-f001-team-1-worker-1a2b3c4d";
@@ -231,6 +242,7 @@ test("LIMITS_UNREADABLE: group start in a project whose limits file is a folder 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const env = await registeredLead(p);
+	await rm(join(p.root, ".agents/limen/limits.json"));
 	await mkdir(join(p.root, ".agents/limen/limits.json"), { recursive: true });
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
@@ -288,6 +300,28 @@ test("NOT_MIGRATED: group start whose team spawn finds a job folder of an older 
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "NOT_MIGRATED", before], run.stderr);
+});
+
+// A-014: a group start launches one job per team at once, so it refuses when the running jobs and its teams together
+// are more than maxJobs, before it writes its run, rather than start some teams and fail on the next.
+test("MAX_JOBS: group start of two teams with maxJobs 1 exits 1, names both numbers and the file, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
+	await writeLimits(p.root, { maxJobs: 1, modules: { group: true } });
+	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE, "--team", ROUTE], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "MAX_JOBS", next: "limen status" },
+			`maxJobs is 1 in ${link}/.agents/limen/limits.json, and no job holds a slot; the 2 team jobs of this group start would make 2 jobs run at once, so it refuses until the owner raises maxJobs through the owner channel's land-owner\n`,
+			before,
+		],
+		run.stderr,
+	);
 });
 
 // R-048 Decision 2: the start's validate checks each team's engine, the job agent folder included (`preflightEngine`,

@@ -233,6 +233,52 @@ test("T-27: JSON.parse appears in src/, hook/, bin/ and seat/ outside src/bounda
 	assert.ok(all <= JSON_PARSE, `${all} sites of JSON.parse outside src/boundary.ts, at most ${JSON_PARSE}`);
 });
 
+/** Finds the part of a regular expression's text that matches a digit: `\d`, or a class with `0-9`. */
+const DIGIT = /\\d|0-9/;
+
+/**
+ * Whether the code of the file `path`, whose text is `text`, names the vision, by its path `spec/vision.md` in a string
+ * or by a name that holds VISION, and whether it holds a regular expression that matches a digit, as a literal or as
+ * the pattern given to RegExp; comments count for neither.
+ */
+function visionAndDigits(path: string, text: string): { readonly vision: boolean; readonly digits: boolean } {
+	let vision = false;
+	let digits = false;
+	const visit = (node: ts.Node): void => {
+		if (ts.isStringLiteral(node) || ts.isTemplateLiteralToken(node)) {
+			vision ||= node.text.includes("spec/vision.md");
+		} else if (ts.isIdentifier(node)) {
+			vision ||= node.text.includes("VISION");
+		} else if (ts.isRegularExpressionLiteral(node)) {
+			digits ||= DIGIT.test(node.text);
+		} else if (
+			(ts.isNewExpression(node) || ts.isCallExpression(node)) &&
+			ts.isIdentifier(node.expression) &&
+			node.expression.text === "RegExp"
+		) {
+			const [pattern] = node.arguments ?? [];
+			digits ||= pattern !== undefined && ts.isStringLiteralLike(pattern) && DIGIT.test(pattern.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true));
+	return { vision, digits };
+}
+
+// T-11 → Check: the test-line cap is the owner's `testLineCap` in the limits file, so no module takes a number out of
+// the vision's text any more. The one module left that reads the old sentence's number is the migrate report (R-062
+// Change 5), which prints it for the owner to set and takes no setting from it; the scan must still find that one.
+const VISION_NUMBER_READER = "src/project/owner-drift.ts";
+test("T-11: no module of src/, hook/, bin/ or seat/ but the migrate report names the vision and matches a digit with a regular expression", async () => {
+	const readers = (await knownSources(RUNTIME))
+		.filter(({ path, text }) => {
+			const { vision, digits } = visionAndDigits(path, text);
+			return vision && digits;
+		})
+		.map(({ path }) => path);
+	assert.deepEqual(readers, [VISION_NUMBER_READER]);
+});
+
 /** A type assertion in a file: where it is, its text, and whether it is `as unknown as`. */
 type Cast = { readonly path: string; readonly line: number; readonly text: string; readonly unknownAs: boolean };
 

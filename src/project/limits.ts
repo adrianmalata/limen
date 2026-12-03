@@ -1,6 +1,17 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type BadData, boolean, duration, eachField, numberIn, object, parseJson } from "../boundary.ts";
+import {
+	at,
+	type BadData,
+	boolean,
+	duration,
+	eachField,
+	matching,
+	numberIn,
+	object,
+	parseJson,
+	type Validator,
+} from "../boundary.ts";
 import { transport } from "../config.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
@@ -15,13 +26,39 @@ import { promptRoot } from "./published-copy.ts";
 // which every job can write, so no job raises its own limits or switches a module on (A-011 (a), T-03, z. 16): a
 // published edit reaches a running job at its next read, and an edit made only in the checkout reaches none. The file
 // is the only source: no environment variable overrides it (T-03, R-015). It also holds the module switches (G1.10,
-// R-044), one boolean per module under `modules`.
+// R-044), one boolean per module under `modules`, and the two settings of R-062: the job limit `maxJobs`, which every
+// job start requires, since a setting has no silent default (T-03, A-014), and the optional test-line cap of land,
+// `testLineCap` (T-11). The other limits are mechanics the owner does not have to set, so each keeps its caller's
+// default (T-03's last sentence).
 export const PLANT_LIMITS = ".agents/limen/limits.json";
+/** What `maxJobs` holds: the most jobs of the project that run at once, of any role (A-014). */
+const MAX_JOBS_EXPECTED = "an integer of at least 1";
+/** What the path of `testLineCap` holds: a path inside the project, no `..` segment out of it (T-11). */
+const CAP_PATH_EXPECTED = "a relative path with no .. segment";
+/** A path that does not start with `/`, holds no `..` segment and is one line; git reads it as literal (T-12). */
+const CAP_PATH = /^(?!\/)(?!(?:.*\/)?\.\.(?:\/|$)).+$/;
+
+/** The test-line cap of land (T-11): at most `lines` lines in the files below `path`, a path git reads as literal. */
+export type TestLineCap = { readonly lines: number; readonly path: string };
+
+/**
+ * `testLineCap`: an object of exactly `lines` and `path`, each refused at its own path, such as `testLineCap.lines`, so
+ * the message names the part that does not hold (T-27 (2)).
+ */
+function testLineCapField(value: unknown, field: string): TestLineCap {
+	const fields = object(["lines", "path"])(value, field);
+	const lines = numberIn({ integer: true, min: 1 })(fields.get("lines"), at(field, "lines"));
+	const path = matching(CAP_PATH, CAP_PATH_EXPECTED)(fields.get("path"), at(field, "path"));
+	return { lines, path };
+}
+
 /**
  * Each limit and its validator: `prepare`, `toolStall` and `wakeGrace` in the `--timeout` form as milliseconds,
- * `toolCalls` a count, and `handoffPercent` the whole percent of the coordinator's context window at which its handoff
- * reminders begin. `wakeGrace` came with R-132 (A-033) and `handoffPercent` with R-052 (A-034), so a file of an older
- * form reads as it did and leaves each to its caller's default.
+ * `toolCalls` a count, `handoffPercent` the whole percent of the coordinator's context window at which its handoff
+ * reminders begin, `maxJobs` the job limit and `testLineCap` the test-line cap. `wakeGrace` came with R-132 (A-033),
+ * `handoffPercent` with R-052 (A-034) and the last two with R-062, so a file of an older form reads as it did: each
+ * limit it lacks keeps its caller's default, no `testLineCap` is no cap, and no `maxJobs` makes a start refuse
+ * (`maxJobs`).
  */
 const LIMITS = {
 	prepare: duration,
@@ -29,10 +66,13 @@ const LIMITS = {
 	toolCalls: numberIn({ integer: true, min: 1 }),
 	wakeGrace: duration,
 	handoffPercent: numberIn({ integer: true, min: 1, max: 99 }),
+	maxJobs: numberIn({ integer: true, min: 1 }),
+	testLineCap: testLineCapField,
 };
 type Duration = "prepare" | "toolStall" | "wakeGrace";
 type Count = "toolCalls" | "handoffPercent";
-type Limits = Partial<Record<keyof typeof LIMITS, number>>;
+type Readers = typeof LIMITS;
+type Limits = { readonly [K in keyof Readers]?: Readers[K] extends Validator<infer T> ? T : never };
 /** What the file sets: its limits, the modules it switches on, and the typed error of each entry Limen ignores. */
 type PlantLimits = {
 	readonly limits: Limits;
@@ -90,6 +130,49 @@ export function limitsOf(text: string | undefined): PlantLimits {
 	const switches = eachField(PLANT_LIMITS, modules, readers, "modules");
 	const on = new Set(MODULES.filter((name) => switches.values[name] === true));
 	return { limits, modules: on, ignored: [...ignored, ...switches.ignored] };
+}
+
+/**
+ * The job limit of the project at `root`: `maxJobs` of its published copy's limits file, which every job start reads
+ * (src/job/job-slots.ts). It is a setting with no default (T-03), so a file that is missing, is no JSON object or sets
+ * no valid one fails with LIMITS_FIELD (exit code 4), naming the file, the field, what it expects and how the owner
+ * sets it; a file that cannot be read fails as `limitsText` says, and a project with no copy as `limitsFile` says.
+ */
+export function maxJobs(root: string): number {
+	const text = limitsText(root);
+	const { limits, ignored } = limitsOf(text);
+	if (limits.maxJobs !== undefined) {
+		return limits.maxJobs;
+	}
+	throw environmentError(
+		"LIMITS_FIELD",
+		`${noMaxJobs(limitsFile(root), text, ignored)}; every job start refuses until the owner sets maxJobs, ${MAX_JOBS_EXPECTED}, in that file through the owner channel's land-owner`,
+	);
+}
+
+/**
+ * Why the limits file at `file`, whose text is `text` and whose ignored entries are `ignored`, sets no maxJobs: there
+ * is no file, its text is no JSON object, it has no such field, or its value is refused, which the entry's message
+ * names.
+ */
+function noMaxJobs(file: string, text: string | undefined, ignored: readonly BadData[]): string {
+	if (text === undefined) {
+		return `${file} does not exist`;
+	}
+	const refused = ignored.find(({ field }) => field === "maxJobs");
+	if (refused !== undefined) {
+		return `${file}: ${ignoredText(refused)}`;
+	}
+	return ignored.some(({ field }) => field === "") ? `${file} is no JSON object` : `${file} sets no maxJobs`;
+}
+
+/**
+ * An entry of the limits file that `limitsOf` ignored, as its field, what Limen expects there and what the file holds,
+ * without the file's path its message opens with, for a reader that names the file itself: the coordinator's context
+ * message (src/runtime/context-message.ts) and LIMITS_FIELD, which names the copy's file.
+ */
+export function ignoredText(entry: BadData): string {
+	return entry.message.slice(`${PLANT_LIMITS}: `.length);
 }
 
 /**

@@ -1,12 +1,12 @@
 // `limen spawn`: the job it starts, each refusal with the snapshot unchanged, a missing published copy's among them
-// (R-133), the context message it saves, and what the job's model gets (A-086), a reminder in a tool result included
-// (A-041); a module role's job only with its module on (G1.10); a review job that writes fails, and its model gets no
-// edit or write tool (A-081); a job's bash sleep is not refused (T-34); a damaged coordinator registration fails the
-// spawn in its checks (R-131).
+// (R-133), the job limit of the copy's limits file, two spawns at once included (A-014), the context message it
+// saves, and what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job
+// only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
+// job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -33,11 +33,13 @@ import {
 	republish,
 	routed,
 	spawnJob,
+	start,
 	startedJob,
 	switchModules,
 	TICKET,
 	until,
 	waitJob,
+	writeLimits,
 	writeRecord,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -127,6 +129,108 @@ test("SPAWN_LEAD_ROLE: a coordinator spawn exits 1, names the published copy's g
 		outputText(run),
 		/loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner; reload that pane once the switch is published/,
 	);
+});
+
+// T-03, A-014: the job limit is a setting with no default, so a copy whose limits file sets no valid maxJobs refuses
+// every start before it writes anything, naming the file, the field and the owner channel's land-owner.
+test("LIMITS_FIELD: a spawn on a published copy whose limits file is missing, no JSON object or has no valid maxJobs exits 4, names the file and the field, and leaves no job folder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const file = `${copyLayout(p.root, p.env.LIMEN_COPY_ROOT).link}/.agents/limen/limits.json`;
+	const remedy =
+		"every job start refuses until the owner sets maxJobs, an integer of at least 1, in that file through the owner channel's land-owner";
+	const forms: ReadonlyArray<readonly [string | undefined, string]> = [
+		[undefined, `${file} does not exist; ${remedy}`],
+		["[1]\n", `${file} is no JSON object; ${remedy}`],
+		['{ "toolCalls": 40 }\n', `${file} sets no maxJobs; ${remedy}`],
+		['{ "maxJobs": 0 }\n', `${file}: maxJobs: expected an integer of at least 1, got 0; ${remedy}`],
+	];
+	for (const [text, message] of forms) {
+		await rm(join(p.root, ".agents/limen/limits.json"), { force: true });
+		if (text !== undefined) {
+			await writeFile(join(p.root, ".agents/limen/limits.json"), text);
+		}
+		await republish(p.root, p.env.LIMEN_COPY_ROOT);
+		const { run, before, after } = refusedSpawn(p, []);
+		assert.deepEqual(
+			[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
+			[4, { class: "environment", code: "LIMITS_FIELD", next: null }, `${message}\n`, before, []],
+			run.stderr,
+		);
+	}
+});
+
+/** A job that holds a slot: its record runs, as a live job's does, and no process of it writes (test/snapshot.ts). */
+const BUSY = "2026-12-03-busy-work-1a2b3c4d";
+
+/** Sets the plant's maxJobs to `max` and publishes it, with the record of `BUSY` running; the copy's limits file. */
+async function slotsHeld(p: Plant, max: number): Promise<string> {
+	await writeLimits(p.root, { maxJobs: max });
+	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await writeRecord(jobDir(p, BUSY), { state: "running", label: "busy work · F001", role: "worker" });
+	return `${link}/.agents/limen/limits.json`;
+}
+
+// A-014: before R-062 a spawn beside a running job only said "note: 1 job already running; starting another", and the
+// two jobs shared the seat's 5-hour window.
+test("MAX_JOBS: a spawn while maxJobs jobs run exits 1, names maxJobs, the file and the job that holds the slot, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const file = await slotsHeld(p, 1);
+	const { run, before, after } = refusedSpawn(p, []);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "MAX_JOBS", next: "limen status" },
+			`maxJobs is 1 in ${file}, and 1 job holds a slot: ${BUSY} (worker: busy work · F001); this start would make 2 jobs run at once, so it refuses until a job ends or the owner raises maxJobs through the owner channel's land-owner\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// A-014: a review is a job, so it takes a slot as any role's job does.
+test("MAX_JOBS: a review spawn while maxJobs jobs run exits 1, names the job that holds the slot, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	featureBranch(p);
+	await slotsHeld(p, 1);
+	const { run, before, after } = refusedSpawn(p, ["--review", "--branch", "feature"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`1 job holds a slot: ${BUSY} (worker: busy work · F001)`),
+			after,
+		],
+		[1, { class: "refused", code: "MAX_JOBS", next: "limen status" }, true, before],
+		run.stderr,
+	);
+});
+
+// A-014, T-38 (2): the check of the free slot is held and made again under the jobs lock, where the job is created, so
+// two spawns that both found the slot free never both start: the second one refuses in its checks when the first one's
+// job is there (MAX_JOBS), or ends before its first write when the first one created it after those checks
+// (STATE_CHANGED), and a run again refuses.
+test("A-014: two spawns started together while one job slot is free start one job, and the other ends without one", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeLimits(p.root, { maxJobs: 1 });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const runs = await Promise.all(
+		[1, 2].map((index) => start(p, ["spawn", ...routed(["--label", `race ${index}`]), "block"]).done),
+	);
+	const started = runs.filter((run) => run.status === 0);
+	const other = runs.find((run) => run.status !== 0);
+	const id = started.length === 1 && started[0] ? startedJob(started[0]) : "";
+	assert.deepEqual(
+		[started.length, other && [other.status, readOutcome(other).code].join(" "), jobFolders(p)],
+		[1, other?.status === 3 ? "3 STATE_CHANGED" : "1 MAX_JOBS", [id]],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+	await release(jobDir(p, id));
+	assert.equal(waitJob(p, id), "done");
 });
 
 test("a researcher spawn with the research module on starts its job, which ends done", async (t) => {

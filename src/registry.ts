@@ -173,6 +173,8 @@ const MAP_FOLDER = ["PICTURE_NO_MAP", "PICTURE_NOT_A_FOLDER"];
  * module is off in the project (src/project/modules.ts).
  */
 const MODULE_SWITCH = ["MODULE_OFF"];
+/** `holdJobSlots` (src/job/job-slots.ts): a start past the project's job limit, `maxJobs` (A-014). */
+const JOB_LIMIT = ["MAX_JOBS"];
 
 const JOB: Positional = { positional: "job", type: "job", about: "the job's full id or its 8-character token" };
 const ROUTE_ABOUT = {
@@ -291,7 +293,7 @@ const SPAWN: Entry = {
 	],
 	ids: ["job"],
 	// A spawn from a group member's environment launches into its group (`spawnGroup`), so the group's codes are its own.
-	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, [
+	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, [
 		"BAD_BRANCH",
 		"BAD_COMMIT",
 		"BAD_DURATION",
@@ -365,7 +367,7 @@ const CONTINUE: Entry = {
 		{ removed: "review" },
 	],
 	ids: ["job"],
-	refuses: refusals(IN_PROJECT, OWN_JOB, GROUP_RUN, RECORDED_GROUP, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, [
+	refuses: refusals(IN_PROJECT, OWN_JOB, GROUP_RUN, RECORDED_GROUP, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, [
 		"BAD_DURATION",
 		"BAD_ENGINE",
 		"BAD_LABEL",
@@ -996,8 +998,9 @@ const GROUP: readonly Entry[] = [
 			{ removed: "tab" },
 		],
 		ids: [],
-		// It runs spawn's operation for each team's first job, whose codes spawn declares (D-075).
-		refuses: refusals(GROUP_RUN, MODULE_SWITCH, [
+		// It runs spawn's operation for each team's first job, whose codes spawn declares (D-075); its own check of the
+		// job limit for all its teams at once refuses MAX_JOBS too.
+		refuses: refusals(GROUP_RUN, MODULE_SWITCH, JOB_LIMIT, [
 			"BAD_DURATION",
 			"BAD_ENGINE",
 			"BAD_EXTENSION",

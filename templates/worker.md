@@ -32,7 +32,7 @@ You implement your task in this Git worktree, and its ticket is the source of tr
 - Copy each artifact that a reviewer must read out of the worktree, and name its path in your final message, because the worktree goes after the land.
 - Do not run a formatter over files that you did not change, because it adds changes outside the task. Do not run two check runs in parallel in one worktree, because they share their build output.
 - Install from the lockfile and never symlink another checkout, because a symlinked checkout tests code that is not yours.
-- When new work makes a test redundant, replace that test instead of adding another, and remove in the same branch a weaker check that a new one supersedes, because a suite that only grows gets slow. When `spec/vision.md` caps `test/`, a branch that adds test lines past the cap removes as many, because `limen land` refuses a branch that adds test lines and leaves `test/` over the cap; only the owner raises the cap.
+- When new work makes a test redundant, replace that test instead of adding another, and remove in the same branch a weaker check that a new one supersedes, because a suite that only grows gets slow. When `testLineCap` in the limits file caps a path, a branch that adds lines there past the cap removes as many, because `limen land` refuses such a branch; only the owner raises the cap.
 
 ## Files outside the task
 <!-- source: AU-104, T-14 -->

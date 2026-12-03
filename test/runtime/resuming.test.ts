@@ -1,7 +1,7 @@
 // src/runtime/resuming.ts: the seat sweep's step after the subscription limit on planted records: which failed jobs it
-// resumes, when, on which route and as which attempt, the line of a group member and of a resume another path won, a
-// failure to start that stops no other job, the task it builds, the release of owed wakes, and the reset a fresh usage
-// reading gives a job and a wake whose text named none.
+// resumes, when, on which route and as which attempt, the line of a group member, of a resume another path won and of
+// one the job limit held back, a failure to start that stops no other job, the task it builds, the release of owed
+// wakes, and the reset a fresh usage reading gives a job and a wake whose text named none.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -343,6 +343,25 @@ test("a resume whose checks another process overtook before its write is a line 
 	assert.deepEqual(out.lines, [
 		`not resumed ${id}: the jobs on the worktree changed since the command checked it, so it wrote nothing; run it again (STATE_CHANGED)`,
 	]);
+});
+
+// A-014, R-062 Change 2: a resume is a start, which the job limit holds back as any other; nothing is lost and the job
+// stays due, so the run names it and fails nothing, and a later run with a free slot resumes it.
+test("a resume that the job limit refused is a line of the run and no failure, and a later run resumes it (MAX_JOBS)", async (t) => {
+	const { root, jobs } = await project(t);
+	const id = "2026-11-24-held-00000001";
+	await quotaJob(jobs, id, fromNow(-30));
+	const full = refused("MAX_JOBS", "maxJobs is 1 in limits.json, and 1 job holds a slot");
+	const [held, later] = [output(), output()];
+	assert.deepEqual(await resumeAfterQuota(root, held, starter(jobs, { [id]: full }).start), []);
+	assert.deepEqual(await resumeAfterQuota(root, later, starter(jobs).start), []);
+	assert.deepEqual(
+		[held.lines, later.lines],
+		[
+			[`not resumed ${id}: maxJobs is 1 in limits.json, and 1 job holds a slot (MAX_JOBS)`],
+			[`resumed ${id} after the subscription limit as 2026-11-24-resume-00000001, resume 1 of 3`],
+		],
+	);
 });
 
 // D-097 (5) (d): the step reads the newest record outside the jobs lock; the resume's checks require it again there,

@@ -17,6 +17,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { packageRoot, readOptional } from "../project/inherit.ts";
+import { ignoredText, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
 import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules.ts";
 import { promptRoot } from "../project/published-copy.ts";
 import { sectionNamed } from "../spec/sections.ts";
@@ -144,7 +145,8 @@ function messageParts(root: string, audience: ContextAudience): Part[] {
  * (z. 3): the frame, the manual or the role's preamble with, for a job, the part every job role shares, the registers
  * of the role's audience, then the vision (the coordinator's whole, a job's as one line that points at it), the
  * styleguide, for a session whose bridge forwards none the project's AGENTS.md, and for such a coordinator its
- * CLAUDE.md, each project file from the project's published copy (`projectText`). Right after each part come the parts
+ * CLAUDE.md, each project file from the project's published copy (`projectText`), and last, for the coordinator, the
+ * entries of the copy's limits file that Limen ignores (`ignoredLimitsPart`). Right after each part come the parts
  * of every module that has a file for it, in the order of the modules (`moduleFiles`), with text only while the module
  * is on and the part they follow has text.
  */
@@ -165,6 +167,7 @@ function bodyParts(root: string, audience: ContextAudience): Part[] {
 		[projectPart(root, STYLE_FILE, "Styleguide"), STYLE_FILE],
 		...(isolated ? [[projectPart(root, AGENTS_FILE, "Project context"), AGENTS_FILE] as const] : []),
 		...(coordinator && isolated ? [[projectPart(root, CLAUDE_FILE, "Project context"), CLAUDE_FILE] as const] : []),
+		...(coordinator ? [[ignoredLimitsPart(root), PLANT_LIMITS] as const] : []),
 	];
 	const on = enabledModules(root);
 	return parts.flatMap(([part, file]) => [part, ...moduleParts(basename(file), part, on)]);
@@ -280,8 +283,8 @@ export function packageName(path: string): string {
  * The text of the project's file at `path` in the published copy of the project at `root` (`promptRoot`), never in its
  * checkout, which every job can write (A-011 (a), A-096); undefined when the copy holds none, which adds no part. With
  * no copy it throws NO_PUBLISHED_COPY (exit code 4), so no part is left out for want of one (D-181 (3)). Every reader of
- * a project file for a prompt reads through it: this message, the notice, the board digest and advisory, the reminders;
- * and so does the land's test-line cap, a setting of the vision until R-062 (R-137 Decision 6).
+ * a project file for a prompt reads through it: this message, the notice, the board digest and advisory, the reminders.
+ * No setting comes from such a file: the test-line cap is the limits file's (T-11, R-062).
  */
 export function projectText(root: string, path: string): string | undefined {
 	return readOptional(join(promptRoot(root), path));
@@ -363,6 +366,22 @@ function rolePreamble(preamble: string, name: string): Part {
 	const text = withoutComments(readFileSync(preamble, "utf8"));
 	return wholePart(text, packageName(`templates/${basename(preamble)}`), `Role: ${name}`);
 }
+
+/**
+ * The coordinator's part that names each entry of the published limits file of the project at `root` that Limen
+ * ignores (R-062 Change 4): an invalid limit keeps its caller's default, an invalid `maxJobs` makes every start refuse,
+ * and an unknown entry sets nothing, which before R-062 only a job's log named, so the coordinator never learnt of it
+ * (R-052, open point 1). With no ignored entry the part has no text, so the message is as it was (T-09).
+ */
+function ignoredLimitsPart(root: string): Part {
+	const { ignored } = plantLimits(root);
+	const lines = ignored.map((entry) => `- ${ignoredText(entry)}`);
+	return wholePart(lines.length === 0 ? "" : [IGNORED_LIMITS, ...lines].join("\n"), PLANT_LIMITS, "Ignored limits");
+}
+
+/** The line that opens the part of the ignored entries of the limits file (`ignoredLimitsPart`). */
+const IGNORED_LIMITS =
+	"Limen ignores each entry below of the published limits file; the owner fixes the file through the owner channel's land-owner.";
 
 /**
  * A job's vision part, `VISION_LINE`, which is its own heading, with text while the published copy of the project at

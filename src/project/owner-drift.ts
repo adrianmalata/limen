@@ -2,9 +2,11 @@
 // each owner file (src/project/owner-files.ts) and the board, `spec/build.md`, whose text in the checkout's worktree
 // differs from the published copy, which every reader of prompts and settings takes (A-011 (a), T-03), and each module
 // switch on only in the checkout. While a project has no copy, before step 5.1's install makes it, it compares with
-// the checkout's HEAD, which the last hand push publishes (R-137 Decision 5). `limen migrate` prints it, so the owner
-// commits or lands each such edit before it goes unread; it reads the files as data to compare, takes no setting from
-// the checkout, and writes nothing.
+// the checkout's HEAD, which the last hand push publishes (R-137 Decision 5). Beside it, the owner settings those
+// readers lack or no longer read (R-062 Change 5, step 6.1): a limits file with no valid `maxJobs`, which makes every
+// job start refuse (T-03, A-014), and the test cap that only the vision's old sentence names, which land no longer
+// reads (T-11). `limen migrate` prints both, so the owner commits, lands or sets each through the owner channel's
+// land-owner; it reads the files as data, takes no setting from them, and writes nothing (D-182 (2), (3)).
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { join, relative } from "node:path";
 import { shownField } from "../boundary.ts";
@@ -17,6 +19,13 @@ import { missingCopy, promptRoot } from "./published-copy.ts";
 
 /** The board, which the report compares beside the owner files, since the coordinator's digest reads it (R-133). */
 const BOARD = "spec/build.md";
+/** The project's vision, whose sentence capped `test/` before R-062. */
+const VISION = "spec/vision.md";
+/**
+ * The vision's sentence that capped `test/` before R-062. Only this report reads it, to name the `testLineCap` the
+ * owner sets in its place; no reader takes a setting from the vision (T-11).
+ */
+const OLD_CAP = /`test\/` holds at most ([\d,]+) lines/;
 
 /** What the checkout is compared with: the published copy, or its HEAD while the project has no copy. */
 type Reference = "the published copy" | "HEAD";
@@ -155,6 +164,53 @@ function entryDrift(mine: Entry | undefined, theirs: Entry | undefined): FileDri
 		return mine.target === theirs.target ? undefined : "differs";
 	}
 	return mine.kind === theirs.kind ? undefined : "differs";
+}
+
+/**
+ * The report's lines of the owner settings that the readers of the project at `root` lack or no longer read (R-062
+ * Change 5): one when the limits file sets no valid `maxJobs`, and one when the vision holds the old cap sentence, with
+ * the number it names and the `testLineCap` to set; none when neither holds. It reads the published copy's files, or
+ * HEAD's while the project has no copy, as the owner-file report compares; nothing in a root that is no Git repository
+ * or has neither, since no reader takes its settings from a checkout.
+ */
+export function settingLines(root: string): string[] {
+	const reference = settingsReference(root);
+	if (reference === undefined) {
+		return [];
+	}
+	const { whose, text } = reference;
+	const lines: string[] = [];
+	if (limitsOf(text(PLANT_LIMITS)).limits.maxJobs === undefined) {
+		lines.push(
+			`maxJobs: ${whose} ${PLANT_LIMITS} sets no valid maxJobs, so every job start refuses until the owner sets maxJobs, an integer of at least 1, there through the owner channel's land-owner`,
+		);
+	}
+	const cap = OLD_CAP.exec(text(VISION) ?? "")?.[1];
+	if (cap !== undefined) {
+		const setting = `"testLineCap": {"lines": ${cap.replaceAll(",", "")}, "path": "test"}`;
+		lines.push(
+			`testLineCap: ${whose} ${VISION} caps test/ at ${cap} lines in a sentence Limen no longer reads; the owner sets ${setting} in ${PLANT_LIMITS} through the owner channel's land-owner`,
+		);
+	}
+	return lines;
+}
+
+/**
+ * Where the readers of the project at `root` take its settings from: the published copy, or HEAD while it has no copy;
+ * its name in a line and the text of a regular file there. None in a root that is no Git repository, or that has no
+ * copy and no commit.
+ */
+function settingsReference(
+	root: string,
+): { readonly whose: string; readonly text: (path: string) => string | undefined } | undefined {
+	if (!isGitRepository(root)) {
+		return undefined;
+	}
+	if (missingCopy(root) === undefined) {
+		const copy = promptRoot(root);
+		return { whose: "the published copy's", text: (path) => fileText(join(copy, path)) };
+	}
+	return hasCommit(root) ? { whose: "HEAD's", text: (path) => fileAtHead(root, path) } : undefined;
 }
 
 /**

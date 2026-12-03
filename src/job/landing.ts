@@ -42,9 +42,9 @@ import {
 	unlandedBranches,
 	workspaceRepository,
 } from "../project/git.ts";
+import { limitsFile, plantLimits } from "../project/limits.ts";
 import { isOwnerPath } from "../project/owner-files.ts";
 import { heldBranch, heldNames } from "../project/replaying.ts";
-import { projectText } from "../runtime/context-message.ts";
 import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
 import {
 	checkoutBehind,
@@ -724,38 +724,32 @@ async function checkLandGates(
 	}
 }
 
-/** The cap on `test/` lines that `spec/vision.md` names, or undefined when it names none. */
-export function testLineCap(vision: string): number | undefined {
-	const match = /`test\/` holds at most ([\d,]+) lines/.exec(vision);
-	return match?.[1] ? Number(match[1].replaceAll(",", "")) : undefined;
-}
-
-/** The project file whose sentence caps `test/`, until R-062's `testLineCap` in limits.json (T-11). */
-const VISION = "spec/vision.md";
-
-// The cap is read from the vision of the published copy of the project at `root` (`projectText`), which no job writes,
-// never from the target's HEAD, which a job's commit on main can change and publication then holds back, so no branch
-// and no job raises its own cap (A-011 (a), R-137 Decision 6); with no copy the land ends in NO_PUBLISHED_COPY (exit
-// code 4) in its validate. Only a branch that adds test lines and leaves test/ over the cap is refused; deletions
-// always land. `tip` is the branch's held commit, which the merge takes (R-055, Decision 9).
+// The cap is `testLineCap` of the limits file of the published copy of the project at `root` (T-11), which no job
+// writes, never the target's HEAD's, which a job's commit on main can change and publication then holds back, so no
+// branch and no job raises its own cap (A-011 (a), R-137 Decision 6); with no copy the land ends in NO_PUBLISHED_COPY
+// (exit code 4) in its validate, and a limits file that cannot be read in LIMITS_UNREADABLE, never in a land with no
+// cap. With no `testLineCap` there is no cap: unset by default. It counts the lines of the files below its `path`, read
+// as a literal pathspec, so no glob syntax (T-12). Only a branch that adds lines there and leaves the path over the cap
+// is refused; deletions always land. `tip` is the branch's held commit, which the merge takes (R-055, Decision 9).
 function landTestCap(
 	root: string,
 	repository: string,
 	tip: string,
 ): { readonly line: string; readonly refuse?: string } | undefined {
-	const vision = projectText(root, VISION);
-	const cap = vision === undefined ? undefined : testLineCap(vision);
+	const cap = plantLimits(root).limits.testLineCap;
 	if (cap === undefined) {
 		return undefined;
 	}
+	const { path } = cap;
+	const pathspec = `:(literal)${path}`;
 	let added = 0;
 	let removed = 0;
-	for (const row of gitText(repository, ["diff", "--numstat", `HEAD...${tip}`, "--", "test"]).split("\n")) {
+	for (const row of gitText(repository, ["diff", "--numstat", `HEAD...${tip}`, "--", pathspec]).split("\n")) {
 		const [plus = "", minus = ""] = row.split("\t");
 		added += Number(plus) || 0;
 		removed += Number(minus) || 0;
 	}
-	const counts = spawnSync("git", ["grep", "-c", "", "HEAD", "--", "test"], {
+	const counts = spawnSync("git", ["grep", "-c", "", "HEAD", "--", pathspec], {
 		cwd: repository,
 		encoding: "utf8",
 		maxBuffer: 64 * 1024 * 1024,
@@ -764,13 +758,14 @@ function landTestCap(
 		counts.split("\n").reduce((sum, row) => sum + (Number(row.slice(row.lastIndexOf(":") + 1)) || 0), 0) +
 		added -
 		removed;
-	const line = `land: test/ holds ${lines} lines after this land (cap ${cap}, ${VISION}); this branch +${added} -${removed}`;
-	if (lines <= cap || added <= removed) {
+	const line = `land: ${path} holds ${lines} lines after this land (testLineCap ${cap.lines}); this branch +${added} -${removed}`;
+	if (lines <= cap.lines || added <= removed) {
 		return { line };
 	}
+	const remove = Math.min(lines - cap.lines, added - removed);
 	return {
 		line,
-		refuse: `test/ would hold ${lines} lines; ${VISION} caps it at ${cap}. Remove ${Math.min(lines - cap, added - removed)} test lines in this branch; only the owner raises the cap, in ${VISION} through the owner channel's land-owner.`,
+		refuse: `${path} would hold ${lines} lines, ${lines - cap.lines} over the ${cap.lines} of testLineCap in ${limitsFile(root)}. Remove ${remove} ${remove === 1 ? "line" : "lines"} below ${path} in this branch; only the owner raises the cap, in that file through the owner channel's land-owner.`,
 	};
 }
 

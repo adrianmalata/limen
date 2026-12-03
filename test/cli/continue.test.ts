@@ -1,7 +1,8 @@
 // `limen continue`: its start, the transcript it copies with the same mode, the context message it carries and the
-// note files it does not, its engine's environment, its refusals, and the unlanded work of its parent that it takes
-// (A-001), the module check of its role (G1.10), the published copy it needs (R-133), a read-only parent's start state
-// and tools it keeps (A-081), and a damaged coordinator registration that fails it in its checks (R-131).
+// note files it does not, its engine's environment, its refusals, the job limit among them (A-014), and the unlanded
+// work of its parent that it takes (A-001), the module check of its role (G1.10), the published copy it needs
+// (R-133), a read-only parent's start state and tools it keeps (A-081), and a damaged coordinator registration that
+// fails it in its checks (R-131).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -39,6 +40,7 @@ import {
 	TICKET,
 	until,
 	waitJob,
+	writeLimits,
 	writeRecord,
 } from "../plant.ts";
 import { matchReference } from "../references.ts";
@@ -655,6 +657,32 @@ test("LIVE_CONTINUATION: a second continuation of an ordinary job while its firs
 		[second.status, readOutcome(second), snapshot(p.root)],
 		[1, { class: "refused", code: "LIVE_CONTINUATION", next: `limen show ${first}` }, before],
 		second.stderr,
+	);
+});
+
+// A-014: a continuation is a job, so it takes a slot as a spawn does; before R-062 it started beside any number of
+// running jobs.
+test("MAX_JOBS: continue while maxJobs jobs run exits 1, names the job that holds the slot, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	await writeLimits(p.root, { maxJobs: 1 });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	// The job that holds the slot runs on a worktree of its own; no process of it writes.
+	const busy = "2026-12-03-busy-work-1a2b3c4d";
+	await writeRecord(jobDir(p, busy), { state: "running", label: "busy work · F001", role: "worker" });
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say second"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`1 job holds a slot: ${busy} (worker: busy work · F001)`),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "MAX_JOBS", next: "limen status" }, true, before],
+		run.stderr,
 	);
 });
 
