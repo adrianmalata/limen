@@ -3806,6 +3806,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-140 (note 9): `src/spec/front-matter.ts` (line 39 at R-061), `test/spec/front-matter.test.ts` (84) and
     `test/cli/ticket.test.ts` (243) hold a literal U+FEFF where the old code wrote the `\uFEFF` escape, invisible in a
     diff; R-140, which handles the BOM in its migration, writes the escape.
+- Notes seen on the seat at a0.5.2 (settled by the session under D-183, `limen-rebuild-72`):
+  - R-082: `seat/deploy.ts` (line 115 at a0.5.2) ends with "next: /reload every coordinator session (\u2026, step 0.3)",
+    the step's text before a0.5.0; from a0.5.0 block `deploy`'s 5.0 needs every coordinator ended before 0.2 and 0.3
+    starts each anew through the start tool, so the line names the start tool. R-082 changes `seat/deploy.ts`'s
+    patterns and its error type, and changes this line with them.
 
 ## Deployment
 
@@ -10839,3 +10844,13 @@ The handover after it is `limen-rebuild-73`.
 (the terminal is active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-71", "stopped claude
 1580509 (claude --remote-control Limen rebuild 71 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `dd082cf`, the
 tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his outputs.
+- a0.5.2's step 0 (Adrian): `/quit` in the scratch and ledger coordinators' panes. Step 1 (as root): the snapshot
+  `20261203T155253Z.tgz` (147.8 MB) in root's snapshot folder; `deploy.ts` exit 0, "deployed
+  5e29e16d020bc0868b8c406c36a03439db8d6d3c in /opt/limen (previous 4226546…), tag deployed-2026-12-03-155322", three
+  projects with 0 running jobs, alerts and owner-channel units unchanged and reloaded, the GitHub module not
+  installed. Block `deploy`: 12 pass, 0 fail, 1 look (read: the full SHA and the last line as expected); 5.0 passes for
+  all three projects. Block `before`: 6 pass, 1 fail, 1 look: the `FAIL` is 5.1 for `limen-scratch` alone on its
+  untracked `.claude/settings.json` (5.4's project test hook, the expected artefact); 0.1's `LOOK` holds by a0.5.1's
+  `test -w` on the same folder (exit 1). The deployment's last line still names `/reload` (step 0.3's text before
+  a0.5.0): a note for R-082 under `## Tickets`, no new ticket. Next: step 2 (the three coordinators by the start tool)
+  and step 3 (F001 again in the scratch project).
