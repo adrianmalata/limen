@@ -9856,3 +9856,53 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   header sentence); gate 2487/2487 (525.3 s), `fails-before` exit 0 (36 of 762). Round 3 `PASS` with two notes, no
   change (D-092: to R-062's notes and `outcome.md` → Open points). For gate 5.5: R-137 `outcome.md` → Open points 2–8
   and `## Unmeasured` (steps 5.1, 5.17, 5.23; M-02).
+- R-137 committed (`06b2243`) and pushed. Every stage-5 ticket is `done`; no `night` ticket is left, so the night ends
+  with `no-ticket` (`.night/status.json`), with no question in `.night/questions.md`: every point of the night passed
+  D-186's test as the session's to settle.
+- Settled by the session under D-183 and D-186 this night, for Adrian to overturn (one line each):
+  - R-134 Decision 7: the hold step moves `main` by compare-and-swap and a two-way `read-tree`, `git reset --keep`'s
+    keep-or-refuse, so a land that merged meanwhile is never dropped.
+  - R-134 Decision 10: `replay` recreates each covered commit, a land's merge too, as one plain commit with the one
+    trailer `Limen-Command: replay <original>`.
+  - R-134 Decision 11: the owner account's shell is `/bin/sh` (OpenSSH runs a forced command through it; `nologin`
+    refuses every one), its key gets `restrict`, and `install --account` refuses a `nologin` shell; step 5.1 says so.
+  - R-134 Decision 14: a land whose commits hold a held commit covers nothing, and `limen land` refuses such a job
+    (`HELD_COMMIT`, `next` `limen abandon <id>`).
+  - R-134 Decision 16 (F7): `liveJobs` reads a `record.json` link as damaged data, so no job hides from root's check.
+  - R-122 Decision 4: the repository goes in its own file `<id>.repository` beside the copy, not in the state file.
+  - R-122 Decision 7: 15 failed reads of the check runs in a row ring `check:unread` once; a failed SHA rings
+    `check:failed` once (two new phone alerts).
+  - R-122 Decision 11: `gh` is a declared system requirement (`limen init` and the coordinator's start refuse without
+    it).
+  - R-135 Decision 5: Adrian's `land-owner <project> <sha>` judges a commit on a branch `limen/owner/<name>` in the
+    owner channel's own clone, as of its last run (at most a minute old); step 5.24 says so.
+  - R-135 Decision 7: the land-owner merge runs no hook; Decision 9: one function moves `main` for the hold step,
+    `replay` and the owner step, and refuses a change staged alone before anything moves (R-134's Open point 6 closed).
+  - R-135 Decision 12 (F1): no empty merge when `main` already holds a record's change.
+  - R-137 Decision 5: `limen migrate --dry-run` compares with the checkout's `HEAD` while no copy exists (step 5.1 runs
+    it before the install makes the copies).
+  - R-137 Decision 7: the poller loses its three rights on the checkout's `.agents/` and limits file; step 5.17 has
+    root remove the old ones (`setfacl -x`).
+  - R-137 Decision 10 (F1): a workspace is told from a Git project by its entries, with no git run as another account.
+
+Gate 5.5 summary, draft (stage 5's tickets are all `done`; the close and the gate are by day, with Adrian):
+- Verdict: the 35 tickets of stage 5 are `done` (`## Stages`: 35, 8 / 22 / 5), each with a green gate of the main
+  session and a review `PASS`; the gate grew from 1613 tests at `a0.4.0` to 2487 at the `R-137:` commit (525.3 s on
+  the laptop, against 388.4 s at `a0.4.0`: the margin to the 600 s tool limit is about 75 s, so the gate as a
+  background task by day stays the rule, D-176). The owner channel publishes `main` by the coverage rule, with `hold`,
+  `replay` and `land-owner`; prompts and settings come from the published copy; agents create no timers; GitHub text
+  reaches the coordinator only as a tool result; a failed check run on the published `main` rings and wakes.
+- The close (`## Stages` → Closing a stage), by day: the gate twice and the gate-time tool (M-10), `context-size.mjs`
+  at `a0.4.0` and at the closing commit (M-01), every seat tool the stage's checks or measurements run on the fake
+  engine (D-160 (2)), `## State`, the commit `Stage 5: close`, then the tag `a0.5.0` with Adrian and the seat steps
+  5.0–5.24 of `## Deployment` as one script per block (D-160 (1), (3)).
+- Decisions for Adrian at the gate: the list of points settled this night above, and those of the day sessions'
+  entries since `a0.4.0` (each "settled by the session under D-183" in the tickets' `## Decisions`).
+- Items for gate 5.5 (each ticket's `outcome.md`): R-049 → Open points 3, 5, 6; R-054 → 5; R-136 → 1; R-060 → 3, 8,
+  9; R-125 → 2, 5; R-130 → 2, 3; R-131 → 2–4; R-132 → 2, 3, 4, 6, 7 and `## Unmeasured`; R-051 → 2, 4, 6; R-052 → 1,
+  2, 5, 6 and `## Unmeasured` (5.13); R-053 → 1, 3, 5 and `## Unmeasured` (5.14); R-058 → 1, 2 and `## Unmeasured`;
+  R-133 → 5, 6 (1–4 done by R-137) and `## Unmeasured` (5.23); R-134 → 2–6 and `## Unmeasured` (5.1, 5.15); R-122 →
+  Open points and `## Unmeasured` (5.22); R-135 → Open points and `## Unmeasured` (5.24); R-137 → 2–8 and
+  `## Unmeasured` (5.1, 5.17, 5.23).
+- For the seat, beyond the steps as written: the owner account with `/bin/sh` and its key with `restrict` (5.1); the
+  agents' token with `Actions: read` and `gh` logged in (5.22); root's `setfacl -x` of the poller's old rights (5.17).
