@@ -3795,6 +3795,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `src/project/lanes.ts`, which R-061 moved to `src/spec/lanes.ts`; `src/spec/series.ts` drops the last `-` or `/` part
     of each branch name and job id before it reads ticket numbers, so a job token such as `f1234567` does not raise
     `ticket new`'s next number, and no test covers it. R-065 rewrites `ticket new` and fixes both, with that test.
+  - R-067 (seen on the seat at a0.5.1, D-206's day): the scratch coordinator renamed its tab from the project's name,
+    which the start tool gave it (D-179 (6)), to its subject ("quotes") and set the agent name `limen-quotes`, as
+    `templates/manual.md` → "This conversation's tab" still tells it; T-24 moves the tab's name to code, so R-067 takes
+    that section out of the manual and checks that a coordinator's tab keeps the project's name.
   - R-067 (note 5): hand-written ticket-number patterns remain in `src/job/spawning.ts` (line 616 at R-061),
     `src/job/group-rounds.ts` (33), `src/job/job.ts` (119-120) and `hook/wake.ts` (1645, 1649); R-067 builds the task and
     the label from the ticket number and reads them through `src/spec/ticket-number.ts`. Picture's (`activity.ts`) is
@@ -10792,3 +10796,40 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   run, since neither R-147 nor R-148 changes a role text, a hook text or a context message; `check.mjs` 0 errors.
   Adrian's "zgoda" to the tag came before the gate ended, on the session's word that the tag goes on this close's
   commit only once the gate is green.
+- The local tag `a0.5.2` is on `5e29e16d020bc0868b8c406c36a03439db8d6d3c` (`git rev-parse 'a0.5.2^{commit}'`), the
+  PATCH close's commit. The session gave Adrian a0.5.2's deployment in the conversation, paste-ready with the seat's
+  real names: (1) as root, 0.1's snapshot to root's snapshot folder (stamp `%Y%m%dT%H%M%SZ`, the scratch project's
+  `.limen` added), `node /opt/limen/seat/deploy.ts 5e29e16d020bc0868b8c406c36a03439db8d6d3c`, blocks `deploy` and
+  `before` (expected: `deploy exit 0`; `before`'s 5.1 may fail for the scratch project alone on its untracked
+  `.claude/settings.json`, 5.4's test hook, an expected artefact); no engine install (neither ticket touches it);
+  (2) as the agents' account, `/reload` in the scratch coordinator's pane and in ledger's (0.3), and the synchronizer
+  coordinator started again in a tab of its own (`/usr/bin/node /opt/limen/seat/coordinator.ts start <synchronizer
+  root>`); (3) the scratch coordinator asked to spawn F001 again on its recorded route, then review and land.
+
+Handover of 2026-12-03 (D-047, D-167, at 42 % of context, after the tag `a0.5.2`, with the tree clean and pushed at
+this commit, no subagent and no night running; five-hour window 37 %, weekly 45 %): `limen-rebuild-71` starts
+`limen-rebuild-72` with `node adrian-rebuild/tools/handover.mjs start 72` and ends its turn. Adrian is at the seat,
+about to run a0.5.2's three steps. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over a0.5.2's deployment; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before. Seat commands paste-ready with real names (the project memory note on intervention info
+   holds the seat's accounts and paths); repeat the three steps above in full in its first message.
+2. Read Adrian's outputs of the three steps against their expectations and record each here. Then F001's run in the
+   scratch project: the job's `crontab -e` refused (5.19's job half), its quotes (5.8's `LOOK`), its end waking the
+   idle coordinator (5.12), a review job (and `limen steer` at it for 5.14's `STEER_REVIEWER`), its land and the owner
+   channel's publication with the pack hook set (5.15); a second, longer job to steer (5.14's worker half) and to have
+   one running at block `coordinator` (5.9, 5.20's scope check); 5.20's removal after the first job ran (the account's
+   `~/.pi/agent/bin/pi`, `~/.pi/agent/npm`, `~/.local/bin/claude`, `~/.local/share/claude`, the old launcher
+   `~/.local/bin/pi-limen-koordynator`; never `~/.claude/`); 5.23 part 2 (a land of a branch touching an owner file
+   refused with `OWNER_FILES`); 5.15's uncovered hand commit, `hold` and `replay` (a covered ticket commit after it);
+   the install of the owner channel again once the scratch project's `.limen/archive` exists; then block
+   `coordinator`, the test hooks removed after it, then `egress`, `github`, `publish`, `reboot` by the window's order.
+   A real `FAIL` is a fix ticket (D-186), a false one a `Tools:` commit. The projects stay paused otherwise (D-113).
+3. Before resuming an implementer after a decision written into `ticket.md`, take a new `review-guard.mjs snapshot
+   --git` (R-148 `review.md` → Round 1).
+4. Stage 6 by protocol order once the window allows: R-062 (L, its inventory first), then R-063, R-064, R-140, R-141,
+   R-142, R-144 (widened by D-205 and R-147's Decision 1) and the pair tickets R-065, R-066, R-068 (`day-after`).
+5. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-73`.
