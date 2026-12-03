@@ -2485,6 +2485,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `Stage 5: close`, `841ffb40eb50c2214574ed597ccfb1d03b27f900`; stage 6 starts in a new session and does not wait for
   a0.5.0's seat deployment (`## Stages` → Closing a stage); the points the sessions settled (`evidence/gate-5.5-
   inventory.md` → section 1, D-196) stand, none overturned at the gate. Check: `git rev-parse 'a0.5.0^{commit}'`.
+- 2026-12-03 D-198 (settled by the session under D-183, `limen-rebuild-69`, while writing R-061's `ticket.md` from
+  `evidence/inventories/R-061.md`, open point 13; Adrian may overturn it): R-061 is split. R-061 (L, `delegated`,
+  `night`, no migration) builds the core module `src/spec/` with the narrow ticket front-matter parser and its one
+  writer, one board-section parser, one ticket-number pattern, the moved ticket operations, closing readers that
+  refuse a ticket they cannot parse, and A-048's import test, and rewrites no file on disk. R-140 (M, `delegated`,
+  `night`, `Mig. yes`, after R-061, stage 6) brings existing tickets to the narrow form as a step of `limen migrate`
+  with `--dry-run` (D-057 (1)) that rewrites only ticket files and commits them with its own `Limen-Command: migrate …`
+  trailer (D-182 (2)): front matter in `planned` (with `opened`), BOM, CR, quoted values and other shapes the reader
+  refuses or does not read, each reported by the dry run; it also moves the ticket front-matter contract from
+  `templates/picture/CONTRACT.md` into core text and drops the core template's pointer to `limen picture build
+  --strict` (`templates/spec/features/_template/ticket.md:7`). Step 6.2 names R-140. Why: the move lands with no data
+  change and the migration, which touches the projects' tracked files, is reviewed on its own; both deploy together
+  at a0.6.0. Cost: one more ticket in stage 6 (9 tickets: 1 S, 2 M, 6 L). D-186's test: a ticket split and order,
+  D-183's own example of what the session settles. Check: `## Tickets` rows R-061 and R-140; `## Deployment` 6.2;
+  `R-061-spec-module-narrow-parsers/ticket.md` → `## Decisions`.
 
 ### Gate 2 §2, copied
 
@@ -2729,7 +2744,7 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 8: 1 / 1 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 9: 1 / 2 / 6 | 3: R-065, R-066, R-068 (day-after) | 5: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
@@ -2814,7 +2829,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066 and R-068.
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -2975,7 +2990,8 @@ Columns:
 | R-137 | Settings come from the published copy | 5 | A-011, T-03, D-181, D-185 | R-133, R-126 | M | delegated | night | yes | — | 5.23 | done |
 | R-132 | Wakes belong to the project's coordinator | 5 | A-033, A-016, A-066, D-156, D-179 | R-050 | L | delegated | night | yes | pi | 5.11 | done |
 | R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
-| R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12 | R-016, R-023 | L | delegated | night | yes | — | — | planned |
+| R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | active |
+| R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | planned |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -4234,7 +4250,7 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **6.1** `limen init` in each project: `maxJobs`, the round limit, the routes with reasoning levels, the project gate
   command, the module switches (all off) and the test-line cap (item 9; D-004; R-062); then remove
   `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` from the environment (item 5).
-- **6.2** The front-matter migration of R-061 with `--dry-run`, then for real; open tickets get a typed
+- **6.2** The front-matter migration of R-140 (a step of `limen migrate`) with `--dry-run`, then for real; open tickets get a typed
   `## Acceptance` at their next spawn (item 10; R-063).
 - **6.3** A review job's final message starts with `PASS <sha>` or `FAIL <sha>`, and its record holds the verdict and
   one answer per criterion (item 12; A-086, A-051; R-064).
