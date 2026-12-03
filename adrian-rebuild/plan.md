@@ -361,7 +361,8 @@ przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdroż
 (R-141, natywny plik Claude Code), D-200 (JDK 21 i Maven roota w zadeklarowanym PATH, krok 5.6) i D-201 (R-142,
 koordynator startuje tylko na Node roota); D-202: ticket naprawczy R-143 i tag a0.5.1, bo Pi blokuje swój magazyn
 logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. D-203: testy mogą wykonywać
-wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). -->
+wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). D-204: prognozy czasu z historii projektu
+(dane R-145 w etapie 7, `limen forecast` R-146 w etapie 9). -->
 
 
 
@@ -2563,6 +2564,19 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   `delegated`, `night`): a contract test runs Pi 1.5.1's own store of logins on the layout of the agent folders that
   the install makes (root's folder read-only, the link to the agents' store) and fails if Pi needs a write outside the
   store's folder. Check: `## Tickets` row R-144.
+- 2026-12-03 D-204 (Adrian: "bardziej mi chodzi o to, żeby może zaplanować taki mechanizm i w miarę wcześnie zacząć
+  zbierać dane (jeśli trzeba coś zaimplementować do zbierania danych), bo takie narzędzie może mi się przydać w
+  projektach komercyjnych, w których będzie się ode mnie oczekiwało jakichś harmonogramów, estymacji i innych"; the
+  stages and the split settled by the session under D-183 and D-186, his to overturn): Limen plans forecasts of how long
+  a ticket, a series, a milestone or a project takes, computed by code from its own history, never by a model, and
+  starts collecting their data early. (1) R-145 (stage 7, after stage 6's R-065 and R-066, which bring the ticket commands
+  and the `milestone` key; D-011 keeps a delegated ticket off a pair ticket of its own stage): each ticket keeps, written by code, the times of its life (made, started, each round, each
+  wait for the owner, landed or dropped), in a form the job archive and the retire keep, and an optional estimate set
+  when the ticket is made and never changed after, so estimates can be checked against what happened; its ticket
+  starts with a read-only inventory of what the job records, the archive and git already keep, so it adds only what is
+  missing. (2) R-146 (stage 9): `limen forecast` over a ticket, a series, a milestone or the project: a Monte Carlo of
+  past throughput and lead times, with percentiles and the owner's waits apart (M-06), and the estimates' error where
+  tickets have one. Check: `## Tickets` rows R-145 and R-146.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2902,7 +2916,8 @@ G3 and G4 complete: bounded review rounds with escalation, reports filed by Lime
 code, and land only on code-checked conditions. Then owner decisions with a checked quote, the footer and `limen
 status` from one renderer, the ticket that records an answered question in `docs/`, the migration of `needs-adam`, and
 owner touchpoints in `limen stats`, and the recurring patterns of the records as signals (D-193). Tickets R-067,
-R-069–R-076 and R-138.
+R-069–R-076 and R-138, and from D-204 R-145 (each ticket keeps the times of its life and an optional estimate,
+so forecasts have data from a0.7.0).
 
 ### Stage 8 — Optional modules (a0.8.0)
 
@@ -2913,7 +2928,7 @@ R-077–R-080.
 
 Docs and `SECURITY.md` written from the code, the ratchets at zero, test files named after their subject, comments that
 resolve, the table of old command names removed, and the context-message budgets set by the final measurement. a1.0.0
-is the tag of the finished rebuild (stage 6 of the rebuild prompt). Tickets R-081–R-086.
+is the tag of the finished rebuild (stage 6 of the rebuild prompt). Tickets R-081–R-086, and from D-204 R-146 (`limen forecast`).
 
 ## Tickets
 
@@ -3060,6 +3075,8 @@ Columns:
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | planned |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | planned |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-055 | R-143 | S | delegated | night | — | — | — | planned |
+| R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
+| R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -10554,5 +10571,13 @@ tree clean.
   blocks `deploy` and `before`; `node /opt/limen/seat/engine-setup.ts install --account adrian`, then D-199 (1)'s
   hand link; block `engine`; 5.4 again with `/usr/bin/node` (D-201), the second start's refusal, and the window from
   "Next in the window" above.
+- Adrian asked whether Limen can say how long a ticket, a series, a milestone or a project takes: it cannot (`limen
+  stats` gives the median lead time per land; M-06 splits it at 9.1; R-066 brings `milestone`). He wants the mechanism
+  planned and its data collected early, for commercial schedules → D-204: R-145 (stage 7: each ticket's times and an
+  optional estimate fixed when it is made, after a read-only inventory of what records, the archive and git keep) and
+  R-146 (stage 9: `limen forecast`, a Monte Carlo of the project's own history, no model).
+- Waiting for Adrian: his consent to the tag `a0.5.1` on `4226546b734697a92b596b53c4b30e50ab038eec` (the gated code of
+  `6c94a22`); then the deployment's three steps as the session gave them (0.1, 0.2, blocks `deploy` and `before`; 5.3's
+  install with `--account adrian`, the hand link, block `engine`; 5.4 in both panes).
 
 Handover: none yet; the handover after this session is `limen-rebuild-71`.
