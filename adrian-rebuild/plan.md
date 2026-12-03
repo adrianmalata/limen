@@ -362,8 +362,9 @@ przyjęta (D-197, tag a0.5.0); D-198 wydziela migrację R-061 jako R-140; wdroż
 koordynator startuje tylko na Node roota); D-202: ticket naprawczy R-143 i tag a0.5.1, bo Pi blokuje swój magazyn
 logowań przy każdym odczycie, a katalogi agentów należą tylko do roota. D-203: testy mogą wykonywać
 wybrane moduły Pi z vendor/ bez modelu i tokenów (R-144). D-204: prognozy czasu z historii projektu
-(dane R-145 w etapie 7, `limen forecast` R-146 w etapie 9). D-205: ticket naprawczy R-147 i tag a0.5.2, bo job
-startuje Pi bez `--no-approve`, a Pi czyta wtedy magazyn zaufania z blokadą w folderze agenta roota. -->
+(dane R-145 w etapie 7, `limen forecast` R-146 w etapie 9). D-205 i D-206: tickety naprawcze R-147 i R-148 oraz tag a0.5.2, bo job
+startuje Pi bez `--no-approve`, a Pi czyta wtedy magazyn zaufania z blokadą w folderze agenta roota, a raport obcej
+pracy wymienia timer dystrybucji, którego konto nie utworzyło. -->
 
 
 
@@ -2588,6 +2589,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   writes below the agent folder on a job's path), the PATCH tag a0.5.2, its deployment, `/reload` in each coordinator
   pane, and the scratch job again. E-3 is amended; R-144's contract test covers the trust store too. Check: `## Tickets`
   row R-147; `## State` → "`limen-rebuild-71`".
+- 2026-12-03 D-206 (settled by the session under D-183 and D-186, `limen-rebuild-71`, at a0.5.1's step 5.19 on the
+  seat; Adrian may overturn it): the sweep's report of foreign work lists the distribution's user timer
+  `launchpadlib-cache-clean.timer`, whose unit file root's package installed, beside the timer the agents' account
+  made by hand, and block `coordinator`'s 5.19 check would fail on it: R-060 `outcome.md` → Open point 8's case, which
+  named the fix. A stage-5 fix ticket R-148 (`M`, `delegated`), in a0.5.2 with R-147: the report leaves out only a
+  root's timer no one changed (its unit file and its triggered unit's file root's at path and real path, neither with
+  a drop-in, since an account's drop-in on a root's service would run the account's code), every other timer listed
+  and a failed reading named; block `coordinator`'s 5.19 check applies the same rule to the report. Rejected: the
+  account-owned file alone (misses such a drop-in), and masking the distribution's timer on the seat (a seat change
+  that the next package update can undo). Check: `## Tickets` row R-148.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2911,7 +2922,8 @@ API-equivalent cost, D-178 (5)); from the split of R-050, R-130–R-132 (D-179);
 (prompts and settings come from the published copy, D-181); and from the split of R-055, R-134 (`hold` and `replay`)
 and R-135 (`land --owner` through the owner channel) (D-182). From D-202, after the seat step 5.4 of a0.5.0,
 the PATCH R-143 (Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it,
-a0.5.1). From D-205, after the seat's first job at a0.5.1, the PATCH R-147 (a job starts Pi with `--no-approve`, a0.5.2).
+a0.5.1). From D-205, after the seat's first job at a0.5.1, the PATCH R-147 (a job starts Pi with `--no-approve`, a0.5.2), and
+from D-206 R-148 (the foreign-work report leaves out a root's timer no one changed, a0.5.2).
 
 ### Stage 6 — The parts of land by conditions (a0.6.0)
 
@@ -3090,6 +3102,7 @@ Columns:
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
+| R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | active |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -4327,7 +4340,8 @@ The window, in order; each block is one run as root and one output that Adrian p
   agents' account, which appears in the next sweep report and stays untouched (R-060). Block `coordinator` checks
   both refusals, the report, the timer still active, each Claude Code process of a job's or a coordinator's scope in
   a form the engine match takes (R-060 OP 3), and each user timer but Limen's two with a unit file the agents'
-  account owns (R-060 OP 8); another form or another timer is a finding.
+  account owns (R-060 OP 8); another form or another timer is a finding. From a0.5.2 the report and this check leave
+  out a root's timer no one changed, such as the distribution's `launchpadlib-cache-clean.timer` (R-148, D-206).
 - **5.20** After the migration, once the coordinator and a job have run from root's tree: the copy in the agents' home
   directory goes, the account's own Pi, its bridge below `~/.pi/agent/npm` and its Claude Code (D-017; R-049, R-050).
   Block `engine` checks that both agent folders name one Claude Code file of the engine; block `coordinator` checks
