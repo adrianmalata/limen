@@ -4,19 +4,21 @@
 // `main` each covered commit of that branch's first-parent chain, as one new commit of its diff against its first
 // parent (R-134 Decision 10), so a merge brings back nothing the held commit brought, and skips and names each commit
 // the coverage rule does not cover, a land that brought a held commit back among them (R-134 Decision 14), whose change
-// becomes a ticket or is dropped. A recreated commit carries the one trailer `Limen-Command: replay <original>` and its
-// original's patch-id, which the coverage rule takes as its cover (T-22 (2), src/project/coverage-rule.ts). Every
-// commit is built in a temporary index with no hook, so validate writes only objects and every refusal leaves `main`,
-// the checkout and `.limen/` as they were (T-38); apply moves `main` once, by compare-and-swap, and the checkout
-// follows by the two-way read-tree that keeps every other uncommitted file (R-134 Decision 7). It moves `main`, so only
-// the registered coordinator runs it (D-184 (4), R-131), and the branch stays until a person deletes it (A-002), so a
-// run again recreates nothing.
+// becomes a ticket or is dropped; an owner change of a land-owner record is left too, since the seat sweep's owner step
+// brings it back by its record (R-135). A recreated commit carries the one trailer `Limen-Command: replay <original>`
+// and its original's patch-id, which the coverage rule takes as its cover (T-22 (2), src/project/coverage-rule.ts).
+// Every commit is built in a temporary index with no hook, so validate writes only objects and every refusal leaves
+// `main`, the checkout and `.limen/` as they were (T-38); apply moves `main` once, through the one mover of `main`
+// (src/project/main-move.ts), by compare-and-swap, and the checkout follows by the two-way read-tree that keeps every
+// other uncommitted file (R-134 Decision 7). It moves `main`, so only the registered coordinator runs it (D-184 (4),
+// R-131), and the branch stays until a person deletes it (A-002), so a run again recreates nothing.
+import { realpathSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { landedMarkers } from "../job/record.ts";
 import { runOperation, stateChanged } from "../operation.ts";
-import { environmentError, failureOf, LimenError, refused, usageError } from "../outcome.ts";
+import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import {
@@ -34,31 +36,25 @@ import {
 	authorOf,
 	branchesBelow,
 	branchTip,
-	changedInCheckout,
 	changedPaths,
 	commitsNotIn,
 	commitTreeAs,
 	firstParentCommits,
-	followCommit,
 	headCommit,
-	headRef,
 	indexTree,
 	limenRoot,
-	mergeInProgress,
 	messageOf,
-	moveHead,
 	readTreeInto,
 	repositoryReader,
 	withTrailer,
 } from "./git.ts";
-import { copiedCommit } from "./published-copy.ts";
+import { moveMain, notOnMain, uncommittedOnMove } from "./main-move.ts";
+import { copiedCommit, copyLayout, readOwnerRecords } from "./published-copy.ts";
 
 /** The folder of the held branches, which Limen makes and never deletes (A-002, T-22 (3)). */
 const HELD = "limen/held/";
 /** A held branch's name: the folder and the first `HELD_DIGITS` hex digits of the held commit, as the alert names it. */
 const HELD_NAME = new RegExp(`^${HELD}[0-9a-f]{${HELD_DIGITS}}$`);
-/** The branch the owner channel publishes and the hold step and `replay` move (R-055, Decision 12 (8)). */
-const MAIN = "refs/heads/main";
 
 /** The held branch of the held commit `sha`: `limen/held/<sha12>`. */
 export function heldBranch(sha: string): string {
@@ -79,50 +75,13 @@ export function heldNames(repository: string): readonly string[] {
 	return [...heldBranches(repository).keys()].map((name) => name.slice(HELD.length));
 }
 
-/**
- * Why the checkout at `root` is no place to move `main` in, or undefined when its HEAD is `refs/heads/main` with no
- * merge in progress: the hold step and `replay` move HEAD, so HEAD must be `main` (R-134 Decision 7).
- */
-export function notOnMain(root: string): string | undefined {
-	const head = headRef(root);
-	if (head !== MAIN) {
-		return `HEAD of ${root} is ${head === undefined ? "detached" : head}, not ${MAIN}`;
-	}
-	return mergeInProgress(root) ? `a merge is in progress in ${root} (MERGE_HEAD)` : undefined;
-}
-
-/**
- * CHECKOUT_BEHIND: `main` of the checkout at `root` moved from `from` to `to`, but the two-way read-tree that brings the
- * checkout along refused (`error`), since a file of `paths` changed after the checks: what moved, the files to move
- * aside, and git's two commands that finish the follow, which no Limen command runs; the next is `next`.
- */
-export function checkoutNotFollowed(
-	root: string,
-	step: { readonly from: string; readonly to: string; readonly paths: readonly string[] },
-	error: unknown,
-	next: string | null,
-): LimenError {
-	const changed = changedInCheckout(root, step.paths);
-	const files = changed?.length ? changed.join(", ") : "git could not name them, so see its words";
-	return environmentError(
-		"CHECKOUT_BEHIND",
-		[
-			`main of ${root} moved from ${step.from} to ${step.to}, but the checkout still holds these paths as they were:`,
-			`${step.paths.join(", ")}. Git refused to bring them: ${failureOf(error).message}.`,
-			`Move the files that changed meanwhile aside, out of the checkout or to another name: ${files}; make no commit`,
-			`before the read-tree. Then run in ${root}: git update-index -q --refresh, then git read-tree -m -u ${step.from} ${step.to}`,
-		].join(" "),
-		next,
-	);
-}
-
 /** One commit of the held branch that `replay` recreates: the original and its new commit on `main`. */
 type Recreated = { readonly original: string; readonly commit: string };
 /** One commit of the held branch that `replay` leaves: the commit and why. */
 type Left = { readonly commit: string; readonly why: string };
 /**
  * What validate decided: the project, the branch, `main`'s tip and the tip it moves to (the same when nothing is new),
- * what it recreated and left, and the paths the move changes.
+ * and what it recreated and left.
  */
 type ReplayPlan = {
 	readonly root: string;
@@ -131,7 +90,6 @@ type ReplayPlan = {
 	readonly made: string;
 	readonly recreated: readonly Recreated[];
 	readonly left: readonly Left[];
-	readonly paths: readonly string[];
 };
 
 /**
@@ -156,8 +114,8 @@ export async function replayHeld(branch: string, cwd: string, again: string | nu
 
 /**
  * The plan of the replay of `branch` in the checkout at `root`, or the refusal: a branch of another form, a missing
- * branch, HEAD off `main`, a diff that does not apply, a recreated commit of another patch-id, or an uncommitted file
- * on a path the move changes. It writes only objects.
+ * branch, HEAD off `main`, a diff that does not apply, a recreated commit of another patch-id, or an uncommitted or
+ * staged file on a path the move changes. It writes only objects.
  */
 async function planReplay(root: string, branch: string): Promise<ReplayPlan> {
 	if (!HELD_NAME.test(branch)) {
@@ -186,15 +144,22 @@ async function planReplay(root: string, branch: string): Promise<ReplayPlan> {
 	const git = repositoryReader(root);
 	const originals = firstParentCommits(root, held, tip);
 	const markers = (await landedMarkers(root)).markers;
-	const judged = judgeCommits({ git, base: copiedCommit(root), markers, held: heldNames(root) }, originals);
+	const tips = { git, base: copiedCommit(root), markers, held: heldNames(root), ownerChanges: ownerChangesOf(root) };
+	const judged = judgeCommits(tips, originals);
 	const done = doneOnMain(root, { held, tip });
 	const built = await recreate(root, { branch, tip, originals, judged, done });
-	if (built.made === tip) {
-		return { root, branch, tip, ...built, paths: [] };
+	if (built.made !== tip) {
+		refuseOverlap(root, { branch, tip }, changedPaths(root, tip, built.made));
 	}
-	const paths = changedPaths(root, tip, built.made);
-	refuseOverlap(root, branch, paths);
-	return { root, branch, tip, ...built, paths };
+	return { root, branch, tip, ...built };
+}
+
+/**
+ * The commits the land-owner records of the project at `root` name, as the owner channel's run reads them beside the
+ * published copy (R-135 Change 5), so `replay` judges each commit by the rule the run publishes by.
+ */
+function ownerChangesOf(root: string): readonly string[] {
+	return readOwnerRecords(copyLayout(realpathSync(root)).state).map((record) => record.sha);
 }
 
 /**
@@ -269,7 +234,11 @@ async function recreate(
 	return { made: parent, recreated, left };
 }
 
-/** Why the original `commit`, judged `judged`, is left: uncovered, an owner file, or recreated already; else undefined. */
+/**
+ * Why the original `commit`, judged `judged`, is left: uncovered, an owner file, an owner change of a land-owner record,
+ * or recreated already; else undefined. A recreated owner change would be a commit no land-owner record names, which
+ * publication stops at, while the record still brings the original back through the seat sweep's owner step.
+ */
 function leftBecause(
 	commit: string,
 	judged: CommitJudgment | undefined,
@@ -277,6 +246,9 @@ function leftBecause(
 ): string | undefined {
 	if (judged === "uncovered" || judged === "owner-files" || judged === undefined) {
 		return `${judged ?? "uncovered"}: publication would stop at it again, so its change becomes a ticket or is dropped`;
+	}
+	if (judged === "land-owner") {
+		return "land-owner: an owner change, which only the seat sweep's owner step brings into main, by its record";
 	}
 	const by = done.get(commit);
 	return by === undefined ? undefined : `main holds its replay ${by} already`;
@@ -306,11 +278,17 @@ function asTicket(original: string): string {
 }
 
 /**
- * UNCOMMITTED_OVERLAP: an uncommitted or untracked file of the checkout at `root` on a path of `paths`, the paths the
- * move changes, which the read-tree would refuse after `main` moved; git that cannot list them is the environment's.
+ * UNCOMMITTED_OVERLAP: a file of the checkout at `root` on a path of `paths`, the paths the move from `main`'s tip
+ * changes, that the worktree changes, that Git does not track, or that the index changes against the tip, as the one
+ * mover of `main` names them (`uncommittedOnMove`), so a change staged alone is refused too, before anything moves;
+ * git that cannot list them is the environment's.
  */
-function refuseOverlap(root: string, branch: string, paths: readonly string[]): void {
-	const changed = changedInCheckout(root, paths);
+function refuseOverlap(
+	root: string,
+	at: { readonly branch: string; readonly tip: string },
+	paths: readonly string[],
+): void {
+	const changed = uncommittedOnMove(root, at.tip, paths);
 	if (changed === undefined) {
 		throw environmentError(
 			"GIT_FAILED",
@@ -320,33 +298,31 @@ function refuseOverlap(root: string, branch: string, paths: readonly string[]): 
 	if (changed.length > 0) {
 		throw refused(
 			"UNCOMMITTED_OVERLAP",
-			`these uncommitted files of ${root} are on paths the replay changes: ${changed.join(", ")}; move them aside or restore them, then run it again`,
-			`limen replay ${branch}`,
+			`these uncommitted files of ${root} are on paths the replay changes: ${changed.join(", ")}; move them aside or restore them, then run it again; a staged change is restored with git restore --staged`,
+			`limen replay ${at.branch}`,
 		);
 	}
 }
 
 /**
- * The one move of `plan`: `main` from its tip to the new one by compare-and-swap, the overlap checked again just
- * before, then the checkout brought along. A HEAD or a file that changed since validate ends it in STATE_CHANGED
- * before it moves anything (T-38 (2)).
+ * The one move of `plan` through the one mover of `main` (src/project/main-move.ts): `main` from its tip to the new
+ * one by compare-and-swap, the overlap checked again just before, then the checkout brought along. A HEAD or a file
+ * that changed since validate ends it in STATE_CHANGED before it moves anything (T-38 (2)).
  */
 async function applyReplay(plan: ReplayPlan, again: string | null): Promise<ReplayPlan> {
-	const { root, tip, made, paths } = plan;
+	const { root, tip, made } = plan;
 	if (made === tip) {
 		return plan;
 	}
-	if (changedInCheckout(root, paths)?.length !== 0) {
-		throw stateChanged(`the uncommitted files of ${root} on the paths replay changes`, again);
-	}
-	if (!moveHead(root, tip, made, `limen replay: ${plan.branch}`)) {
-		throw stateChanged(`HEAD of ${root}`, again);
-	}
-	try {
-		followCommit(root, tip, made);
-	} catch (error) {
-		throw checkoutNotFollowed(root, { from: tip, to: made, paths }, error, null);
-	}
+	await moveMain({
+		root,
+		from: tip,
+		to: made,
+		reflog: `limen replay: ${plan.branch}`,
+		uncommitted: () => stateChanged(`the uncommitted files of ${root} on the paths replay changes`, again),
+		headMoved: () => stateChanged(`HEAD of ${root}`, again),
+		next: null,
+	});
 	return plan;
 }
 

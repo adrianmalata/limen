@@ -11,7 +11,11 @@ import { spawnSync } from "node:child_process";
 
 /** The bound of a program whose caller gives none. */
 const PROGRAM_TIMEOUT_MS = 60_000;
-const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+/**
+ * The most bytes a bounded program may write; beyond it the program is ended and fails, so a caller that reads a file
+ * whole through a program reads its size first (seat/owner-channel.ts's land-owner, R-135 Decision 12).
+ */
+export const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 /**
  * What a system program did: its exit status, null when it did not run to one; the signal that ended it; its output;

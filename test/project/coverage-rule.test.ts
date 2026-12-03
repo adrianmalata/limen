@@ -68,9 +68,18 @@ const reader =
 			...(input === undefined ? {} : { input }),
 		});
 
-/** The judgment from `base` to `main`'s tip with `markers` and `held`, the names of the held branches. */
-function judged(root: string, base: string, markers: readonly Landed[], held: readonly string[] = []): Judgment {
-	return judgeTips({ git: reader(root), base, candidate: git(root, "rev-parse", "main"), markers, held });
+/**
+ * The judgment from `base` to `main`'s tip with `markers`, `held`, the names of the held branches, and `ownerChanges`,
+ * the commits of the land-owner records.
+ */
+function judged(
+	root: string,
+	base: string,
+	markers: readonly Landed[],
+	held: readonly string[] = [],
+	ownerChanges: readonly string[] = [],
+): Judgment {
+	return judgeTips({ git: reader(root), base, candidate: git(root, "rev-parse", "main"), markers, held, ownerChanges });
 }
 
 /** The judgment's target and blocked commit, for one comparison. */
@@ -265,6 +274,103 @@ test("a candidate equal to the published tip has nothing to judge", async (t) =>
 	assert.deepEqual(verdict(judged(root, base, [])), { target: base, blocked: undefined });
 });
 
+const LIMITS = ".agents/limen/limits.json";
+
+/** An owner change as the coordinator prepares one: a commit of `files` on `limen/owner/<name>` from `start`; its id. */
+async function ownerChange(
+	root: string,
+	name: string,
+	start: string,
+	files: Readonly<Record<string, string>> = { [LIMITS]: "{}\n" },
+): Promise<string> {
+	git(root, "checkout", "-q", "-b", `limen/owner/${name}`, start);
+	const sha = await commit(root, files, `owner change ${name}`);
+	git(root, "checkout", "-q", "main");
+	return sha;
+}
+
+/**
+ * The merge of the owner change `sha` onto `main` with the owner step's message and its one trailer, with `extra`
+ * written into the merge as well; its id.
+ */
+async function ownerMerge(root: string, sha: string, extra: Readonly<Record<string, string>> = {}): Promise<string> {
+	const message = `Land owner change ${sha.slice(0, 12)}\n\nLimen-Command: land-owner ${sha}`;
+	git(root, "merge", "-q", "--no-ff", "-m", message, sha);
+	if (Object.keys(extra).length > 0) {
+		for (const [path, text] of Object.entries(extra)) {
+			await mkdir(dirname(join(root, path)), { recursive: true });
+			await writeFile(join(root, path), text);
+			git(root, "add", path);
+		}
+		git(root, "commit", "-q", "--amend", "-m", message);
+	}
+	return git(root, "rev-parse", "HEAD");
+}
+
+// D-182 (3), R-135 Change 5: rule (3) covers the commit the owner landed, and only while it changes owner files alone.
+test("R-135: a commit a land-owner record names is covered by land-owner while it changes owner files alone, and held with owner-files once it changes src/ too", async (t) => {
+	const { root, base } = await fixture(t);
+	const alone = await ownerChange(root, "alone", base);
+	git(root, "merge", "-q", "--ff-only", alone);
+	const covered = judged(root, base, [], [], [alone]).covered.get(alone);
+	git(root, "reset", "-q", "--hard", base);
+	const wider = await ownerChange(root, "wider", base, { [LIMITS]: "{}\n", "src/a.ts": "a\n" });
+	git(root, "merge", "-q", "--ff-only", wider);
+	assert.deepEqual(
+		[covered, verdict(judged(root, base, [], [], [wider]))],
+		["land-owner", { target: base, blocked: { sha: wider, reason: "owner-files" } }],
+	);
+});
+
+// R-135 Change 3: the owner step merges a recorded commit whose parent main moved past.
+test("the owner step's merge of a recorded owner change onto a main that moved on is covered by land-owner, and so is the change", async (t) => {
+	const { root, base } = await fixture(t);
+	const sha = await ownerChange(root, "limits", base);
+	await jobBranch(root, "limen/a", base, "src/a.ts");
+	const marker = land(root, "limen/a");
+	const merge = await ownerMerge(root, sha);
+	const judgment = judged(root, base, [marker], [], [sha]);
+	assert.deepEqual(
+		[verdict(judgment), judgment.covered.get(merge), judgment.covered.get(sha)],
+		[{ target: merge, blocked: undefined }, "land-owner", "land-owner"],
+	);
+});
+
+/** A main that moved past the base by a land, and the owner change `limits` from the base; the marker and the change. */
+async function movedOn(root: string, base: string): Promise<{ readonly marker: Landed; readonly sha: string }> {
+	const sha = await ownerChange(root, "limits", base);
+	await jobBranch(root, "limen/a", base, "src/a.ts");
+	return { marker: land(root, "limen/a"), sha };
+}
+
+// z. 16: a merge with the trailer brings only the owner change the owner approved, never another owner file.
+test("a land-owner merge that also changes an owner file its recorded change does not change is covered by nothing, while the merge alone is", async (t) => {
+	const { root, base } = await fixture(t);
+	const { marker, sha } = await movedOn(root, base);
+	const alone = await ownerMerge(root, sha);
+	const covered = judged(root, base, [marker], [], [sha]).covered.get(alone);
+	git(root, "reset", "-q", "--hard", marker.sha);
+	const wider = await ownerMerge(root, sha, { ".agents/limen/routes.json": "{}\n" });
+	assert.deepEqual(
+		[covered, verdict(judged(root, base, [marker], [], [sha]))],
+		["land-owner", { target: marker.sha, blocked: { sha: wider, reason: "owner-files" } }],
+	);
+});
+
+// z. 16: a merge with the trailer brings the owner files as the owner approved them, never another content.
+test("a land-owner merge that changes its recorded change's owner file otherwise than that change is covered by nothing, while the merge alone is", async (t) => {
+	const { root, base } = await fixture(t);
+	const { marker, sha } = await movedOn(root, base);
+	const alone = await ownerMerge(root, sha);
+	const covered = judged(root, base, [marker], [], [sha]).covered.get(alone);
+	git(root, "reset", "-q", "--hard", marker.sha);
+	const other = await ownerMerge(root, sha, { [LIMITS]: '{"modules":{"group":true}}\n' });
+	assert.deepEqual(
+		[covered, verdict(judged(root, base, [marker], [], [sha]))],
+		["land-owner", { target: marker.sha, blocked: { sha: other, reason: "owner-files" } }],
+	);
+});
+
 /** Moves `main` back to `base` as the seat sweep's hold step does, the commits after it kept on a branch `name`. */
 function holdBack(root: string, base: string, name: string): void {
 	git(root, "branch", name, "HEAD");
@@ -366,7 +472,8 @@ test("a land whose commits hold a commit a held branch names covers nothing, so 
 test("in the per-commit judgment a land whose commits hold a held commit covers none of them, and a land that does not stays covered", async (t) => {
 	const { root, base } = await fixture(t);
 	const { u, b, j } = await landAfterHold(root, base);
-	const judgment = judgeCommits({ git: reader(root), base, markers: [b, j], held: [heldName(u)] }, [u, b.sha, j.sha]);
+	const tips = { git: reader(root), base, markers: [b, j], held: [heldName(u)], ownerChanges: [] };
+	const judgment = judgeCommits(tips, [u, b.sha, j.sha]);
 	assert.deepEqual(
 		[...judgment],
 		[

@@ -122,6 +122,19 @@ test("HOLD_UNCOMMITTED: an uncommitted change on a path the move changes fails t
 	);
 });
 
+// R-134 Open point 6, R-135 Change 4: a change staged alone was met only by the read-tree after main had moved, where
+// git reset --keep refuses before it moves anything.
+test("HOLD_UNCOMMITTED: a change staged alone on a path the move changes fails the hold step before anything moves", async (t) => {
+	const { root, held, after } = await heldProject(t);
+	await writeFile(join(root, "src/hand.ts"), "staged by the coordinator\n");
+	git(root, "add", "src/hand.ts");
+	await rejectsWith(holdStep(root, output().out), "HOLD_UNCOMMITTED");
+	assert.deepEqual(
+		[tipOf(root, "main"), tipOf(root, heldBranch(held)), git(root, "diff", "--cached", "--name-only")],
+		[after, "", "src/hand.ts"],
+	);
+});
+
 // T-22 Check, §7 D3: the hold waits while a job runs.
 test("T-22: the hold step waits while a job of the project runs, with a line in the sweep's output, and nothing moves", async (t) => {
 	const { root, held, after } = await heldProject(t);

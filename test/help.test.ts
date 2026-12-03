@@ -88,8 +88,9 @@ const COMMAND_LINES = [
 	"      end dead jobs, resume quota jobs, prune and retire daily; --install runs it every minute",
 	"",
 ];
-// D-122 (1), T-19 (5): the modules header says only what is true at R-044's commit, and each module line its switch.
-const MODULES_HEADER = "Modules: off by default; the owner switches them on in limits.json";
+// D-122 (1), T-19 (5): the modules header says only what is true now, the owner channel's land-owner since R-135, and
+// each module line its switch.
+const MODULES_HEADER = "Modules: off by default; the owner switches them on in limits.json through the owner channel";
 /** The module lines outside every project, where no file switches a module on (G1.10). */
 const MODULES_OFF = [
 	MODULES_HEADER,

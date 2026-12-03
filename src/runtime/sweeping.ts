@@ -3,8 +3,9 @@
 // the explicit change commands finalize a job: the read commands and the coordinator's hook never reap. A run, through
 // the runner of src/operation.ts (T-38), does for each project in parallel: the reap of every dead running job
 // (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, the owner's hold of a
-// commit that holds publication, when no job of the project runs (src/runtime/hold-step.ts), the resume of each
-// job the subscription limit stopped and the release of the wakes the limit kept from a coordinator
+// commit that holds publication and then each owner change the owner landed, when no job of the project runs
+// (src/runtime/hold-step.ts, src/runtime/owner-step.ts), the resume of each job the subscription limit stopped and the
+// release of the wakes the limit kept from a coordinator
 // (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, one Herdr ring
 // for an end nobody heard of, and the read of the check runs of the published commit on GitHub, at most every 5
 // minutes, which wakes the coordinator for a failed one (src/runtime/checks-step.ts); after these, once a day per
@@ -53,6 +54,7 @@ import {
 } from "./foreign-work.ts";
 import { holdStep } from "./hold-step.ts";
 import { ownJobScope } from "./launcher.ts";
+import { ownerStep } from "./owner-step.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
 import { confirmDeadJobs, endLeftoverScopes, type JobFailure } from "./reap.ts";
 import { resumeAfterQuota } from "./resuming.ts";
@@ -276,11 +278,12 @@ const counted = (steps: number) => (steps === 1 ? "one step" : `${steps} steps`)
 
 /**
  * The steps of one project: its dead running jobs reaped, the scopes its finished jobs left in `live` ended (none when
- * the units could not be listed), the owner's hold done, its jobs due after the subscription limit resumed and its
- * owed wakes released, the refusal files of its coordinator processes that are gone removed, its unheard ends rung
- * for, the check runs of its published commit read, and then its daily steps when they are due (`dailySteps`). A job
- * that fails to read, to end or to resume, and a step that fails, are returned with where they failed and the
- * project's root, and stop neither the project's other jobs nor its other steps (z. 10, R-032 review round 1, note 8).
+ * the units could not be listed), the owner's hold and owner changes done, its jobs due after the subscription limit
+ * resumed and its owed wakes released, the refusal files of its coordinator processes that are gone removed, its
+ * unheard ends rung for, the check runs of its published commit read, and then its daily steps when they are due
+ * (`dailySteps`). A job that fails to read, to end or to resume, and a step that fails, are returned with where they
+ * failed and the project's root, and stop neither the project's other jobs nor its other steps (z. 10, R-032 review
+ * round 1, note 8).
  */
 async function sweepProject(
 	root: string,
@@ -304,6 +307,12 @@ async function sweepProject(
 	// that no resumed job starts on a main the hold is about to move (R-134 Decision 8).
 	await step(async () => {
 		await holdStep(root, out);
+		return undefined;
+	});
+	// After the hold step, so that a held commit leaves main before an owner change is merged onto it, and before the
+	// quota resume for the hold's reason (R-135 Decision 8).
+	await step(async () => {
+		await ownerStep(root, out);
 		return undefined;
 	});
 	// After the reap, so that a dead job is finalized before it can be a candidate (R-034 Decision 1).

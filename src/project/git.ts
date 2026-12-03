@@ -570,6 +570,14 @@ export function worktreeTree(worktree: string, index: string): string {
 export function commitTree(cwd: string, tree: string, parent: string, message: string): string {
 	return requireGit(cwd, ["commit-tree", tree, "-p", parent, "-m", message]).stdout.trim();
 }
+/**
+ * A new merge commit of `tree` with `parents`, the first parent first, and the whole message `message`, kept as it is
+ * given, with the repository's configured identity; no hook runs (R-135 Decision 7).
+ */
+export function commitMergeTree(cwd: string, tree: string, parents: readonly string[], message: string): string {
+	const each = parents.flatMap((parent) => ["-p", parent]);
+	return requireGit(cwd, ["commit-tree", tree, ...each, "-F", "-"], message).stdout.trim();
+}
 /** Makes the branch `branch` at `commit` only while no such branch exists, so two writers cannot both make it. */
 export function createBranchOnce(cwd: string, branch: string, commit: string): void {
 	requireGit(cwd, ["update-ref", `refs/heads/${branch}`, commit, ""]);
@@ -586,6 +594,22 @@ export type IndexEntry = { readonly mode: string; readonly oid: string; readonly
  */
 export function readTreeInto(cwd: string, index: string, commit: string): void {
 	requireGit(cwd, ["read-tree", commit], undefined, indexEnvironment(index));
+}
+/**
+ * Fills the index file `index`, which the caller makes in a folder of its own, with the three-way merge of the trees of
+ * `ours` and `theirs` from their base `base`, as `git read-tree -m --aggressive` resolves it: a path one side changed
+ * takes that side, a removal included, and a path both changed apart stays unmerged; returns those unmerged paths,
+ * sorted, each once. The checkout's own index and its working tree stay as they are, and no hook runs (R-135 Change 3).
+ */
+export function mergeTreesInto(
+	cwd: string,
+	index: string,
+	trees: { readonly base: string; readonly ours: string; readonly theirs: string },
+): readonly string[] {
+	const env = indexEnvironment(index);
+	requireGit(cwd, ["read-tree", "-m", "--aggressive", trees.base, trees.ours, trees.theirs], undefined, env);
+	const unmerged = zEntries(requireGit(cwd, ["ls-files", "-u", "-z"], undefined, env).stdout);
+	return [...new Set(unmerged.map(([, path]) => path))].sort();
 }
 /** The entries of the index file `index` that `pathspec` names, such as a folder as `<folder>/`. */
 export function indexEntries(cwd: string, index: string, pathspec: string): readonly IndexEntry[] {

@@ -4,12 +4,13 @@
 // merged (rule (1)), by `limen replay` when it recreates a covered original with the same patch-id (T-22 (2)), by the
 // trailer of the Limen command that made it when it changes nothing that command may not change (rule (2)), or, until
 // R-065's `ticket commit`, by the temporary rule for ticket folders and the board (D-182 (1)); one that changes no path,
-// by rule (1) alone. A commit that changes an owner file is covered by no rule here (R-135 adds the owner channel's
-// own). A land that brought back a commit a hold moved off `main` covers nothing, so a held commit never rides on a
-// later land (R-134 Decision 14). Publication moves `main` by fast-forward alone, so it stops before the first commit no
-// rule covers, which it names with its reason. The repository the rule reads holds both tips; it reads it through the
-// caller's git, so the owner channel's own clone and environment serve it, and so does the agents' checkout for
-// `limen replay`.
+// by rule (1) alone. A commit that changes an owner file is covered only by rule (3): the owner's land-owner record of
+// it, or of the one commit the seat sweep's merge of it brings, which the caller passes as it passes the held names
+// (D-182 (3), R-135). A land that brought back a commit a hold moved off `main` covers nothing, so a held commit never
+// rides on a later land (R-134 Decision 14). Publication moves `main` by fast-forward alone, so it stops before the
+// first commit no rule covers, which it names with its reason. The repository the rule reads holds both tips; it reads
+// it through the caller's git, so the owner channel's own clone and environment serve it, and so does the agents'
+// checkout for `limen replay`.
 import type { Landed } from "../job/record.ts";
 import { isOwnerPath } from "./owner-files.ts";
 
@@ -20,6 +21,11 @@ const TRAILER_KEY = "Limen-Command";
  * replaces any trailer the original held, so rule (2)'s test of one trailer stands (R-134 Decision 10).
  */
 const REPLAYED = /^replay ([0-9a-f]{40})$/;
+/**
+ * The value of the one trailer of the merge the seat sweep's owner step builds for the commit of a land-owner record:
+ * `land-owner` and that commit's full id (R-135 Change 3).
+ */
+const LANDED_OWNER = /^land-owner ([0-9a-f]{40})$/;
 /**
  * How many replays deep the rule follows a recreated commit to the original that covers it, a replay of a replay
  * included; a deeper chain is covered by no replay, so a cycle of forged trailers ends (R-134 Change 6).
@@ -42,9 +48,10 @@ function isClosePath(path: string): boolean {
 
 /**
  * The commands that cover their own commits, each with the paths it may change (D-182 (2)): `limen land` and `limen
- * ticket done` close tickets, so their closing commits change ticket folders and the board alone. R-065, R-066, R-070
- * and R-135 add their commands here; `limen replay` has a rule of its own (`replayCovered`), since what it may change is
- * its original's change, not a set of paths.
+ * ticket done` close tickets, so their closing commits change ticket folders and the board alone. R-065, R-066 and
+ * R-070 add their commands here; `limen replay` and the owner step's merge of a land-owner record's commit have
+ * rules of their own (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a
+ * set of paths.
  */
 const COMMANDS = {
 	land: isClosePath,
@@ -64,6 +71,11 @@ export function replayTrailer(original: string): string {
 	return `${TRAILER_KEY}: replay ${original}`;
 }
 
+/** The trailer of the merge the seat sweep's owner step builds for the land-owner record of the commit `sha`. */
+export function landOwnerTrailer(sha: string): string {
+	return `${TRAILER_KEY}: land-owner ${sha}`;
+}
+
 /**
  * `message` with every `Limen-Command:` line of its last paragraph, where git reads trailers, left out, and that
  * paragraph too when nothing else is left of it, so the trailer `limen replay` adds is the commit's only one.
@@ -79,10 +91,10 @@ export const COVERAGE_REASONS = ["uncovered", "owner-files", "diverged"] as cons
 export type CoverageReason = (typeof COVERAGE_REASONS)[number];
 /**
  * The rule that covers a commit: `land`, rule (1); `replay`, a covered original that `limen replay` recreated with the
- * same patch-id; `command`, rule (2), its command's trailer; `ticket-folders`, the temporary rule of D-182 (1), which
- * R-065 removes.
+ * same patch-id; `command`, rule (2), its command's trailer; `land-owner`, rule (3), the owner's land-owner record;
+ * `ticket-folders`, the temporary rule of D-182 (1), which R-065 removes.
  */
-export type CoveringRule = "land" | "replay" | "command" | "ticket-folders";
+export type CoveringRule = "land" | "replay" | "command" | "land-owner" | "ticket-folders";
 /** What the rule says of one commit: the rule that covers it, or why none does. */
 export type CommitJudgment = CoveringRule | Exclude<CoverageReason, "diverged">;
 /** The first commit that publication stops before, and why. */
@@ -101,8 +113,9 @@ export type GitReader = (args: readonly string[], input?: string) => string;
 /**
  * What the rule judges: `base`, the tip `main` is published at; `candidate`, the tip to publish; `markers`, the
  * `landed` markers of the project's job records, live and archived; `held`, the names of the held branches after their
- * folder, each the first `HELD_DIGITS` hex digits of a commit a hold moved off `main` (R-134 Decision 14); and `git`,
- * the repository that holds both tips.
+ * folder, each the first `HELD_DIGITS` hex digits of a commit a hold moved off `main` (R-134 Decision 14);
+ * `ownerChanges`, the full ids of the commits the project's land-owner records name (R-135 Decision 10); and `git`, the
+ * repository that holds both tips.
  */
 export type Tips = {
 	readonly git: GitReader;
@@ -110,7 +123,16 @@ export type Tips = {
 	readonly candidate: string;
 	readonly markers: readonly Landed[];
 	readonly held: readonly string[];
+	readonly ownerChanges: readonly string[];
 };
+
+/** What covers a commit beside its own content: the commits the lands brought, and the land-owner records' commits. */
+type Covers = { readonly landed: ReadonlySet<string>; readonly owner: ReadonlySet<string> };
+
+/** The covers of `tips`: the commits its markers' lands brought (`landCovered`) and its land-owner records' commits. */
+function coversOf(tips: Omit<Tips, "candidate">): Covers {
+	return { landed: landCovered(tips), owner: new Set(tips.ownerChanges) };
+}
 
 /**
  * The target of a publication from `base` towards `candidate` (R-055, Change 3). When `base` is no ancestor of
@@ -130,13 +152,13 @@ export function judgeTips(tips: Tips): Judgment {
 		return { target: base, blocked: { sha: candidate, reason: "diverged" }, covered };
 	}
 	const descendants = new Set(lines(git(["rev-list", "--ancestry-path", candidate, `^${base}`])));
-	const landed = landCovered(tips);
+	const covers = coversOf(tips);
 	let target = base;
 	let previous: string | undefined;
 	for (const tip of lines(git(["rev-list", "--first-parent", "--reverse", candidate, `^${base}`]))) {
 		const before = previous === undefined ? [] : [`^${previous}`];
 		for (const commit of lines(git(["rev-list", "--topo-order", "--reverse", tip, `^${base}`, ...before]))) {
-			const judged = ruleOf(git, commit, landed, 0);
+			const judged = ruleOf(git, commit, covers, 0);
 			if (judged === "owner-files" || judged === "uncovered") {
 				return { target, blocked: { sha: commit, reason: judged }, covered };
 			}
@@ -150,16 +172,16 @@ export function judgeTips(tips: Tips): Judgment {
 
 /**
  * The judgment of each of `commits` alone, as the walk of `judgeTips` judges each commit it finds, against the markers,
- * the held branches and the published tip of `tips`: the per-commit judgment `limen replay` takes for the commits of a
- * held branch, so the one rule decides both what publication takes and what a replay recreates (R-134 Change 6, T-25
- * (1)).
+ * the held branches, the land-owner records and the published tip of `tips`: the per-commit judgment `limen replay`
+ * takes for the commits of a held branch, so the one rule decides both what publication takes and what a replay
+ * recreates (R-134 Change 6, T-25 (1)).
  */
 export function judgeCommits(
 	tips: Omit<Tips, "candidate">,
 	commits: readonly string[],
 ): ReadonlyMap<string, CommitJudgment> {
-	const landed = landCovered(tips);
-	return new Map(commits.map((commit) => [commit, ruleOf(tips.git, commit, landed, 0)]));
+	const covers = coversOf(tips);
+	return new Map(commits.map((commit) => [commit, ruleOf(tips.git, commit, covers, 0)]));
 }
 
 /**
@@ -173,31 +195,66 @@ export function heldAmong(commits: readonly string[], held: readonly string[]): 
 }
 
 /**
- * The rule that covers `commit`, or why none does: an owner file first, which no rule of this module covers, then rule
- * (1) by `landed`, the commits the lands brought, then a replay of a covered original, then rule (2), then the
- * temporary rule. A commit that changes no path is covered by rule (1) alone: the other rules judge the paths or the
- * patch a commit changes, so with none they would publish an empty hand commit and its message unjudged (R-055,
- * Decision 14, F2). `depth` counts the replays the rule followed to get to `commit`.
+ * The rule that covers `commit`, or why none does: rule (3) by the land-owner records of `covers` first, then an owner
+ * file, which no other rule covers, then rule (1) by the commits the lands of `covers` brought, then a replay of a
+ * covered original, then rule (2), then the temporary rule. A commit that changes no path is covered by rule (1) alone:
+ * the other rules judge the paths or the patch a commit changes, so with none they would publish an empty hand commit
+ * and its message unjudged (R-055, Decision 14, F2). `depth` counts the replays the rule followed to get to `commit`.
  */
-function ruleOf(git: GitReader, commit: string, landed: ReadonlySet<string>, depth: number): CommitJudgment {
+function ruleOf(git: GitReader, commit: string, covers: Covers, depth: number): CommitJudgment {
 	const paths = changedPaths(git, commit);
+	if (ownerCovered(git, { commit, paths }, covers.owner)) {
+		return "land-owner";
+	}
 	if (paths.some(isOwnerPath)) {
 		return "owner-files";
 	}
-	if (landed.has(commit)) {
+	if (covers.landed.has(commit)) {
 		return "land";
 	}
 	if (paths.length === 0) {
 		return "uncovered";
 	}
 	const values = commandValues(git, commit);
-	if (replayCovered(git, { commit, values, depth }, landed)) {
+	if (replayCovered(git, { commit, values, depth }, covers)) {
 		return "replay";
 	}
 	if (coveredByTrailer(values, paths)) {
 		return "command";
 	}
 	return coveredUntilTicketCommit(paths) ? "ticket-folders" : "uncovered";
+}
+
+/**
+ * Rule (3) (D-182 (3), R-135 Change 5): a commit that changes owner files alone, `paths` against its first parent, is
+ * covered when one of `owner`, the land-owner records' commits, is the commit itself, or when it is the merge the seat
+ * sweep's owner step builds for one: its one `Limen-Command:` trailer is `land-owner <sha>`, `<sha>` is a record's
+ * commit and its second parent, and each path it changes is one `<sha>` changes against its own parent, as `<sha>`
+ * has it. A three-way read-tree takes a path from the second side only where the base and the first agree, so the
+ * owner step's merge always passes, and a merge that brings anything else, such as a change of an owner file that the
+ * owner did not approve, is covered by nothing (z. 16). A commit that changes no path is covered by rule (1) alone.
+ */
+function ownerCovered(
+	git: GitReader,
+	changed: { readonly commit: string; readonly paths: readonly string[] },
+	owner: ReadonlySet<string>,
+): boolean {
+	const { commit, paths } = changed;
+	if (owner.size === 0 || paths.length === 0 || !paths.every(isOwnerPath)) {
+		return false;
+	}
+	if (owner.has(commit)) {
+		return true;
+	}
+	const values = commandValues(git, commit);
+	const sha = values.length === 1 ? LANDED_OWNER.exec(values[0] ?? "")?.[1] : undefined;
+	const parents = parentsOf(git, commit);
+	if (sha === undefined || !owner.has(sha) || parents.length !== 2 || parents[1] !== sha) {
+		return false;
+	}
+	const brought = new Set(changedPaths(git, sha));
+	const unlike = new Set(namesOf(git(["diff-tree", "-r", "--no-renames", "--name-only", "-z", sha, commit])));
+	return paths.every((path) => brought.has(path) && !unlike.has(path));
 }
 
 /**
@@ -210,14 +267,14 @@ function ruleOf(git: GitReader, commit: string, landed: ReadonlySet<string>, dep
 function replayCovered(
 	git: GitReader,
 	replayed: { readonly commit: string; readonly values: readonly string[]; readonly depth: number },
-	landed: ReadonlySet<string>,
+	covers: Covers,
 ): boolean {
 	const { commit, values, depth } = replayed;
 	const original = replayedOf(values);
 	if (original === undefined || depth >= REPLAY_DEPTH || !commitsAmong(git, [original]).has(original)) {
 		return false;
 	}
-	const own = ruleOf(git, original, landed, depth + 1);
+	const own = ruleOf(git, original, covers, depth + 1);
 	if (own === "owner-files" || own === "uncovered") {
 		return false;
 	}
@@ -343,13 +400,23 @@ function coveredUntilTicketCommit(paths: readonly string[]): boolean {
  */
 function changedPaths(git: GitReader, commit: string): readonly string[] {
 	const from = parentOf(git, commit);
-	return git(["diff-tree", "-r", "--no-renames", "--name-only", "-z", from, commit]).split("\0").filter(Boolean);
+	return namesOf(git(["diff-tree", "-r", "--no-renames", "--name-only", "-z", from, commit]));
+}
+
+/** The paths of a `--name-only -z` listing. */
+function namesOf(listing: string): readonly string[] {
+	return listing.split("\0").filter(Boolean);
 }
 
 /** The first parent of `commit`, or the empty tree for a root commit, which a diff of the commit starts from. */
 function parentOf(git: GitReader, commit: string): string {
-	const [, parent] = lines(git(["rev-list", "--parents", "--max-count=1", commit]))[0]?.split(" ") ?? [];
-	return parent ?? git(["hash-object", "-t", "tree", "--stdin"], "").trim();
+	return parentsOf(git, commit)[0] ?? git(["hash-object", "-t", "tree", "--stdin"], "").trim();
+}
+
+/** The parents of `commit`, the first parent first; none for a root commit. */
+function parentsOf(git: GitReader, commit: string): readonly string[] {
+	const [, ...parents] = lines(git(["rev-list", "--parents", "--max-count=1", commit]))[0]?.split(" ") ?? [];
+	return parents;
 }
 
 /** The non-empty lines of `text`. */

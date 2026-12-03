@@ -104,6 +104,7 @@ function input(f: Fixture, args: readonly string[], overrides: Partial<OwnerChan
 		tokenFile: f.tokenFile,
 		entryFolder: f.entryFolder,
 		copyFolder: f.copies,
+		stateFolder: f.state,
 		stdin: async () => "",
 		now: () => NOW,
 		...overrides,
@@ -571,8 +572,8 @@ test("command exits 2 on an empty and an unknown action, naming the known ones, 
 		);
 	const [empty, unknown] = [await asked(undefined), await asked("rm -rf /")];
 	assert.deepEqual([empty.code, unknown.code, calls], [2, 2, []]);
-	assert.match(empty.stderr, /^the owner channel was asked no action; its actions: hold$/m);
-	assert.match(unknown.stderr, /^the owner channel was asked the unknown action "rm"; its actions: hold$/m);
+	assert.match(empty.stderr, /^the owner channel was asked no action; its actions: hold, land-owner$/m);
+	assert.match(unknown.stderr, /^the owner channel was asked the unknown action "rm"; its actions: hold, land-owner$/m);
 });
 
 /** The forced command asked `words` over ssh, as the account's key runs it: no service folder in its environment. */
@@ -703,6 +704,21 @@ test("a run fetches the agents' held branches into the clone, and keeps one a pe
 	assert.equal((await run(f)).code, 0);
 	const clone = join(f.state, `${project.name}.git`);
 	assert.equal(git(f.state, `--git-dir=${clone}`, "rev-parse", `refs/owner/held/${hand.slice(0, 12)}`), hand);
+});
+
+// R-135 Change 2, Decision 5: the action land-owner judges a commit in the clone, as of the last run, with no fetch of
+// its own, and a branch a job deleted since takes nothing from it.
+test("a run fetches the agents' limen/owner branches into the clone's proposed refs, and keeps one a person deleted since", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	git(project.checkout, "checkout", "-q", "-b", "limen/owner/limits");
+	const change = await commitFiles(project.checkout, { ".agents/limen/limits.json": "{}\n" }, "an owner change");
+	git(project.checkout, "checkout", "-q", "main");
+	assert.equal((await run(f)).code, 0);
+	git(project.checkout, "branch", "-D", "limen/owner/limits");
+	assert.equal((await run(f)).code, 0);
+	const clone = join(f.state, `${project.name}.git`);
+	assert.equal(git(f.state, `--git-dir=${clone}`, "rev-parse", "refs/owner/proposed/limits"), change);
 });
 
 test("the entry point exits 2 and names the subcommands without one", async (t) => {

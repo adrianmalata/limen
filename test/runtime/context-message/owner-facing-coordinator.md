@@ -27,6 +27,8 @@ Run `limen spawn` only on the seat, because a job runs on the host that starts i
 
 `.agents/limen/styleguide.md` holds the project's coding practice and is an owner file too. Keep it short and in bullets, because every role's message holds it whole. Every role reads both from the published copy of `main`, so a change reaches a role once it is published.
 
+Make an owner-file change one commit alone on a branch `limen/owner/<name>` from the current `main`, for the owner's `land-owner`, because only that owner channel action brings an owner file into `main`.
+
 `spec/features/` holds one folder per ticket, `FNNN-slug`, in the folder of its state, so that the folders show what is planned, in progress, landed and dropped:
 
 - `planned/FNNN-slug/`: accepted work that has not started

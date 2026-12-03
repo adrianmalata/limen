@@ -156,6 +156,31 @@ test("replay keeps every commit of the held branch: each is on main by its patch
 	);
 });
 
+// R-135: a recreated owner change would be a commit no land-owner record names, which publication stops at, while the
+// record brings the original back through the seat sweep's owner step.
+test("replay leaves an owner change that a land-owner record covers, naming the owner step", async (t) => {
+	const p = await fresh(t);
+	const a = git(p.root, "rev-parse", "HEAD");
+	await copyAt(p, a);
+	const u = await commitFiles(p, { "src/hand.ts": "by hand\n" }, "an uncovered commit");
+	const owner = await commitFiles(p, { ".agents/limen/limits.json": '{"modules":{}}\n' }, "an owner change");
+	const folder = copyLayout(p.root, p.env.LIMEN_COPY_ROOT ?? "").state.replace(/\.state$/, ".owner");
+	await mkdir(folder);
+	await writeFile(join(folder, owner), `${JSON.stringify({ version: 1, project: "repo", sha: owner, at: AT })}\n`);
+	const branch = `limen/held/${u.slice(0, 12)}`;
+	git(p.root, "branch", branch, owner);
+	git(p.root, "reset", "-q", "--hard", a);
+	await registerThisProcess(p.root);
+	const run = replay(p, branch);
+	assert.equal(run.status, 0, run.stderr);
+	assert.ok(
+		outputText(run).includes(
+			`left ${owner.slice(0, 12)}: land-owner: an owner change, which only the seat sweep's owner step brings into main, by its record`,
+		),
+		outputText(run),
+	);
+});
+
 // T-22 (2), Check: replay with other content exits 1. U makes the file executable and B deletes it; on main without U,
 // git applies B's deletion of an executable file to the plain one with a warning, so the recreated commit deletes a
 // file of another mode, which its patch-id tells from B's.
@@ -195,6 +220,18 @@ test("UNCOMMITTED_OVERLAP: replay with an untracked file on a path it changes ex
 	const run = replay(p, branch);
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "UNCOMMITTED_OVERLAP", before]);
 	assert.match(run.stderr, /src\/b\.ts; move them aside or restore them, then run it again/);
+});
+
+// R-134 Open point 6, R-135 Change 4: a change staged alone was met only by the read-tree after main had moved.
+test("UNCOMMITTED_OVERLAP: replay with a change staged alone on a path it changes exits 1 and leaves main", async (t) => {
+	const p = await fresh(t);
+	const { branch } = await heldPlant(p);
+	await mkdir(join(p.root, "src"));
+	await writeFile(join(p.root, "src/b.ts"), "staged by the coordinator\n");
+	git(p.root, "add", "src/b.ts");
+	const before = snapshot(p.root);
+	const run = replay(p, branch);
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "UNCOMMITTED_OVERLAP", before]);
 });
 
 test("MAIN_NOT_CHECKED_OUT: replay in a checkout whose HEAD is another branch exits 1 and moves nothing", async (t) => {
@@ -276,6 +313,7 @@ async function ownerChannel(p: Plant): Promise<Channel> {
 		tokenFile: join(p.parent, "owner-token"),
 		entryFolder: join(p.parent, "owner"),
 		copyFolder: p.env.LIMEN_COPY_ROOT ?? "",
+		stateFolder: state,
 		stdin: async () => "",
 		now: () => new Date(AT),
 	});

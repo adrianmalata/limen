@@ -4,7 +4,8 @@ która w klonie kanału sprawdza, że commit zmienia wyłącznie pliki właścic
 nie przekracza 1000 linii na plik (T-10), i zapisuje rekord obok kopii; krok sweepa, gdy nie działa żaden job,
 wprowadza dokładnie ten commit do `main` agentów (fast-forward albo merge bez hooków, compare-and-swap), a reguła
 pokrycia go publikuje. Jedna funkcja przesuwa `main` dla kroku hold, `replay` i tego kroku i sprawdza też indeks.
-Napisany 1.12 w dzień, fakty odświeżone 3.12 w nocy na `ecef06d` (decyzje 4–11). Stan: `active`. -->
+Napisany 1.12 w dzień, fakty odświeżone 3.12 w nocy na `ecef06d` (decyzje 4–11); decyzja 12 to poprawki po recenzji
+(bez pustego merge'a, rozmiar pliku przed treścią). Stan: `done`. -->
 # R-135 `land --owner` through the owner channel
 
 ## Problem
@@ -169,3 +170,14 @@ Settled at protocol step 2 (2026-12-03, in the night, at `ecef06d`), each by the
 11. New TypeScript files have free basenames (D-189; `git ls-files` at `ecef06d`): `src/runtime/owner-step.ts`,
     `test/runtime/owner-step.test.ts`, `test/seat/land-owner.test.ts`; any other new file gets a basename no tracked file
     has. No job record or claim gains a field.
+
+Review round 1 (2026-12-03, in the night): `PASS` with four notes (`review.md`); the implementer's deviations accepted
+(`src/project/main-move.ts`, a free basename, against an import cycle; the action's proposed check before its
+already-on-`main` exit, so a hand commit on `main` is refused; a waiting record ends once a later record's change on
+`main` holds all its files; `replay` leaves a commit a land-owner record covers; the step's environment codes); the
+action reads the one fixed state folder, since the forced command never runs under the service (note 4). The fixes,
+by the session under D-183 and D-186:
+12. F1: the owner step builds no merge whose tree equals `main`'s tip: a record whose change `main` already holds is
+    done, with a line, so two records of one change never leave an empty merge that holds publication; tested. F2: the
+    action reads each owner file's size (`git cat-file -s`) before its text, and one too large for the runner's output
+    refuses with exit 1 as too large to publish (T-10), naming the file, instead of failing with exit 4; tested.

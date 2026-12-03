@@ -116,8 +116,12 @@ export const GROUPS: readonly Group[] = [
 		summary: "a folder outside Git with several Git repositories; each job works in one (--repo)",
 	},
 ];
-/** D-122 (1): no command switches a module on yet; R-055 adds the owner channel and R-062 adds `limen init`. */
-export const MODULES_HEADER = "Modules: off by default; the owner switches them on in limits.json";
+/**
+ * D-122 (1), T-19 (5): no `limen` command switches a module on yet; the owner changes limits.json through the owner
+ * channel's `land-owner` (R-135), and R-062 adds `limen init`.
+ */
+export const MODULES_HEADER =
+	"Modules: off by default; the owner switches them on in limits.json through the owner channel";
 
 /** The codes of `groups`, each once, in order: an entry's `refuses` from the refusals of the functions its path calls. */
 function refusals(...groups: ReadonlyArray<readonly string[]>): readonly string[] {

@@ -7,31 +7,22 @@
 // jobs lock, under which spawn and continue name every new job, and a running job makes it a wait line, not a failure;
 // under that lock the held commit is checked again at `main`'s tip, so two sweeps never both move it (Decision 15), and
 // HEAD again, so the move never takes another branch (Decision 16).
-// The move is `reset --keep`'s guarantee in the close's proven form (R-134 Decision 7): the paths it changes are
-// checked for uncommitted work before anything moves, the branch moves by compare-and-swap, so a land that merged
-// between the read and the move is never dropped, and the checkout follows by the two-way read-tree that keeps every
-// other uncommitted file. Run again, it moves nothing and leaves the wake only when none exists.
+// The move is `reset --keep`'s guarantee in the close's proven form (R-134 Decision 7), through the one mover of `main`
+// (src/project/main-move.ts): the paths it changes are checked for uncommitted or staged work before anything moves,
+// the branch moves by compare-and-swap, so a land that merged between the read and the move is never dropped, and the
+// checkout follows by the two-way read-tree that keeps every other uncommitted file. Run again, it moves nothing and
+// leaves the wake only when none exists.
 import { realpathSync } from "node:fs";
 import { liveJobs } from "../job/migration.ts";
 import { jobsLock } from "../job/reference.ts";
 import { withLock } from "../lock.ts";
 import { STATE_CHANGED } from "../operation.ts";
 import { type CommandText, environmentError, LimenError } from "../outcome.ts";
-import {
-	branchTip,
-	changedInCheckout,
-	changedPaths,
-	commitsNotIn,
-	createBranchOnce,
-	followCommit,
-	holdsCommit,
-	isAncestor,
-	moveBranch,
-	moveHead,
-} from "../project/git.ts";
+import { branchTip, commitsNotIn, createBranchOnce, holdsCommit, isAncestor, moveBranch } from "../project/git.ts";
+import { moveMain, notOnMain } from "../project/main-move.ts";
 import { leaveProjectWake } from "../project/project-wake.ts";
 import { copiedCommit, copyLayout, holdRecordPath, readHoldRecord } from "../project/published-copy.ts";
-import { checkoutNotFollowed, heldBranch, notOnMain } from "../project/replaying.ts";
+import { heldBranch } from "../project/replaying.ts";
 
 /** The branch the hold step moves: the agents' `main`, which the owner channel publishes. */
 const MAIN = "main";
@@ -103,9 +94,10 @@ export async function holdStep(root: string, out: CommandText, options: HoldStep
 
 /**
  * The move of the held commit `held` and every commit after it off `main` of the checkout at `root`, from `tip`,
- * `main`'s tip read under the jobs lock, back to `copy`: `copy` must be an ancestor of `tip`, and no uncommitted file
- * may be on a path the move changes; then the held branch at `tip`, `main` moved by compare-and-swap, the checkout
- * brought along, and the wake left, also when the checkout could not follow, so the coordinator hears what moved.
+ * `main`'s tip read under the jobs lock, back to `copy`, through the one mover of `main`: `copy` must be an ancestor
+ * of `tip`, and no uncommitted or staged file may be on a path the move changes; then the held branch at `tip`, `main`
+ * moved by compare-and-swap, the checkout brought along, and the wake left, also when the checkout could not follow, so
+ * the coordinator hears what moved.
  */
 async function move(
 	root: string,
@@ -120,28 +112,28 @@ async function move(
 			AGAIN,
 		);
 	}
-	const paths = changedPaths(root, tip, copy);
-	refuseUncommitted(root, held, paths);
-	keepOnBranch(root, held, tip);
-	await options.beforeMove?.();
-	if (!moveHead(root, tip, copy, `limen hold: ${short(held)} and every commit after it to ${heldBranch(held)}`)) {
-		throw new LimenError({
-			class: "transient",
-			code: STATE_CHANGED,
-			message: `HEAD of ${root} moved from ${short(tip)} while the hold of ${short(held)} moved main, so main stays; the next sweep moves ${heldBranch(held)} on to main's new tip and tries again`,
-			next: AGAIN,
-		});
-	}
-	let followed: unknown;
-	try {
-		followCommit(root, tip, copy);
-	} catch (error) {
-		followed = error;
-	}
-	await leaveProjectWake(root, "hold", held);
-	if (followed !== undefined) {
-		throw checkoutNotFollowed(root, { from: tip, to: copy, paths }, followed, AGAIN);
-	}
+	await moveMain({
+		root,
+		from: tip,
+		to: copy,
+		reflog: `limen hold: ${short(held)} and every commit after it to ${heldBranch(held)}`,
+		uncommitted: (files) => uncommitted(root, held, files),
+		headMoved: () =>
+			new LimenError({
+				class: "transient",
+				code: STATE_CHANGED,
+				message: `HEAD of ${root} moved from ${short(tip)} while the hold of ${short(held)} moved main, so main stays; the next sweep moves ${heldBranch(held)} on to main's new tip and tries again`,
+				next: AGAIN,
+			}),
+		next: AGAIN,
+		beforeMove: async () => {
+			keepOnBranch(root, held, tip);
+			await options.beforeMove?.();
+		},
+		afterMove: async () => {
+			await leaveProjectWake(root, "hold", held);
+		},
+	});
 }
 
 /**
@@ -160,20 +152,17 @@ function refuseOffMain(root: string, held: string): void {
 }
 
 /**
- * HOLD_UNCOMMITTED: an uncommitted or untracked file of the checkout at `root` on a path of `paths`, which the move
- * changes and the read-tree would refuse; the step fails before anything moves (T-22 Check). Git that cannot list
- * them fails it too.
+ * HOLD_UNCOMMITTED: `files` of the checkout at `root`, on paths the move changes, that the worktree changes, that Git
+ * does not track, or that the index changes against `main`'s tip (undefined when git cannot list them), which the move
+ * would take; the step fails before anything moves (T-22 Check, R-135 Change 4).
  */
-function refuseUncommitted(root: string, held: string, paths: readonly string[]): void {
-	const changed = changedInCheckout(root, paths);
-	if (changed === undefined || changed.length > 0) {
-		const files = changed === undefined ? "git could not list them" : changed.join(", ");
-		throw environmentError(
-			"HOLD_UNCOMMITTED",
-			`the hold of ${short(held)} waits: the checkout ${root} holds uncommitted work on paths the move changes: ${files}; commit nothing to main, move those files aside or restore them`,
-			AGAIN,
-		);
-	}
+function uncommitted(root: string, held: string, files: readonly string[] | undefined): LimenError {
+	const named = files === undefined ? "git could not list them" : files.join(", ");
+	return environmentError(
+		"HOLD_UNCOMMITTED",
+		`the hold of ${short(held)} waits: the checkout ${root} holds uncommitted work on paths the move changes: ${named}; commit nothing to main, move those files aside or restore them, and unstage a staged one (git restore --staged)`,
+		AGAIN,
+	);
 }
 
 /**

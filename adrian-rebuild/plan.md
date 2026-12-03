@@ -2895,7 +2895,7 @@ Columns:
 | R-054 | Owner files are one policy; land refuses a job branch touching them | 5 | A-011, A-095, §2, D-181 | R-103 | M | delegated | night | yes | — | 5.23 | done |
 | R-055 | The owner channel publishes `main` by the coverage rule | 5 | A-006, T-22, §7, D-181, D-182, D-184 | R-031, R-054, R-050 | L | delegated | night | yes | systemd | 5.1, 5.2, 5.15, 5.23 | done |
 | R-134 | `hold` and `replay` | 5 | A-006, T-22, D-182, D-184 | R-055, R-051, R-131 | L | delegated | night | yes | systemd | 5.15 | done |
-| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | active |
+| R-135 | `land --owner` through the owner channel | 5 | A-006, §2, T-10, D-182 | R-055 | M | delegated | night | — | systemd | 5.24 | done |
 | R-136 | One word for publication: a job folder is created, a group finding is shared | 5 | T-18, D-181, D-184 | — | S | delegated | night | yes | — | — | done |
 | R-056 | Egress allow-list templates for the agents' account | 5 | G2, A-004, D-175 | R-012, R-048, R-059 | M | delegated | night | — | systemd | 5.16 | done |
 | R-057 | The GitHub poller keeps its own state and authorises fork pull requests | 5 | A-003, A-062, A-063, A-018 | R-005, R-019 | M | delegated | night | yes | systemd | 5.17 | done |
@@ -3477,6 +3477,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   `src/job/wake-text.ts`) leaves out the check and judgment results, the review verdict and the round because no record
   holds them at `d3759eb` (R-051 `outcome.md` → Deviation 1); each of these tickets adds its line to the header,
   with a golden, when it adds the field (R-063 the checks, R-064 the verdict, R-069 the round).
+- R-063 (R-135 `review.md` → Round 2, note 2; D-092): the owner channel's `land-owner` action refuses an owner file
+  over 1,000 lines (`MAX_CONTEXT_LINES`) and one over the runner's 16 MiB output (`MAX_OUTPUT_BYTES`,
+  `seat/program.ts`); both join T-10's registry of limits.
 - R-082 (R-051 `review.md` → Round 3, notes 2 and 3; R-132 `outcome.md` → Open point 8; D-092): in the wake hook
   (`hook/wake.ts`) a failure that is not `BAD_DATA` (an `EACCES` on a job's `result` or `record.json`) passes the
   `undamaged` guards and ends the sweep's `observeEach` in `finishSweep`'s `catch {}`, so the jobs after it get no
@@ -9816,4 +9819,14 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   variables), and the run fetches the agents' `limen/owner/*` branches; one record per commit in `<id>.owner/`; the
   merge built with no hook (R-134 Decision 10's reason); one function moves `main` for the hold step, `replay` and the
   owner step, and reads the index too, which closes R-134's Open point 6. Step 5.24 names the branch form.
-- Next in this night: R-137 by protocol step 1, after R-135.
+  Committed as `3cf8814` and pushed.
+- R-135 `done` (delegated): implementer `DONE` (its deviations accepted: `src/project/main-move.ts`, a free basename,
+  against an import cycle; a hand commit on `main` refused at the action; a waiting record ends once a newer change on
+  `main` holds its files; `replay` leaves a land-owner commit); `compare --git` exit 0 after each of two runs; gate
+  2462/2462 (513.0 s), `fails-before` exit 0 (15 of 175 tests in 8 files). Review round 1 `PASS` with four notes → F1–F2
+  (Decision 12: no empty merge when `main` already holds a record's change, which would have held publication with no
+  remedy; an owner file over the runner's output refused with exit 1 by its size), two no change; gate 2465/2465 (514.2
+  s), `fails-before` exit 0 (the same 15 of 175). Round 2 `PASS` with two notes, no change (the owner step after a
+  failed hold step heals by the record staying due; the 16 MiB bound to R-063's notes, D-092). For gate 5.5: R-135
+  `outcome.md` → Open points and `## Unmeasured` (step 5.24).
+- Next in this night: R-137 by protocol step 1.

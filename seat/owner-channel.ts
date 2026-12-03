@@ -1,16 +1,16 @@
 /**
  * The owner channel (A-006, B1″, D-181 (2), D-182, R-055): a separate account that holds the only GitHub token with
  * write access and publishes each project's `main` by the coverage rule (src/project/coverage-rule.ts). Every minute
- * its service fetches GitHub's `main` as the published tip and the agents' `main` and held branches from their
- * checkout, as data, into a bare clone of its own (no checkout, so no hook of the agents' repository runs), reads the
- * `landed` markers of the checkout's job records read-only, pushes the newest covered commit to GitHub's `main`
- * without force, writes the copy of the published tree and the state beside it (src/project/published-copy.ts), which
- * the agents read and the alerts ring from, and the repository file of each entry, whose check runs the seat sweep
- * reads (R-122). What is published, and where, comes only from root's entries (D-117 (3)):
- * `/etc/limen/owner`, loaded as the credential `owner`; the agents' registries only name a registered project with no
- * entry. The token reaches git only through this tool's credential helper, which reads the service's credential, never
- * through an address, an argument or an environment. The account's key gets the forced command, whose actions are
- * `hold` (R-134) and those R-135 and R-069 add.
+ * its service fetches GitHub's `main` as the published tip and the agents' `main`, held branches and proposed owner
+ * changes from their checkout, as data, into a bare clone of its own (no checkout, so no hook of the agents'
+ * repository runs), reads the `landed` markers of the checkout's job records read-only and its own land-owner records,
+ * pushes the newest covered commit to GitHub's `main` without force, writes the copy of the published tree and the
+ * state beside it (src/project/published-copy.ts), which the agents read and the alerts ring from, and the repository
+ * file of each entry, whose check runs the seat sweep reads (R-122). What is published, and where, comes only from
+ * root's entries (D-117 (3)): `/etc/limen/owner`, loaded as the credential `owner`; the agents' registries only name a
+ * registered project with no entry. The token reaches git only through this tool's credential helper, which reads the
+ * service's credential, never through an address, an argument or an environment. The account's key gets the forced
+ * command, whose actions are `hold` (R-134) and `land-owner` (R-135), and the one R-069 adds.
  *
  *   node /opt/limen/seat/owner-channel.ts run                       the service, every minute, on the account
  *   node /opt/limen/seat/owner-channel.ts command                   the forced command of the account's key
@@ -29,6 +29,7 @@ import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import { type GitReader, type Judgment, judgeTips } from "../src/project/coverage-rule.ts";
+import { isOwnerPath } from "../src/project/owner-files.ts";
 import {
 	type CopyBlock,
 	type CopyLayout,
@@ -43,23 +44,28 @@ import {
 	holdRecord,
 	holdRecordPath,
 	missingOf,
+	type OwnerRecord,
+	ownerRecord,
 	PROJECT_NAME,
 	type RepositoryFile,
 	readCopy,
 	readCopyState,
 	readHoldRecord,
+	readOwnerRecords,
 	readRepositoryFile,
 	repositoryFile,
 	repositoryFilePath,
 	treeName,
 	writeCopyState,
 	writeHoldRecord,
+	writeOwnerRecord,
 	writeRepositoryFile,
 } from "../src/project/published-copy.ts";
 import { heldBranch } from "../src/project/replaying.ts";
+import { MAX_CONTEXT_LINES } from "../src/runtime/context-message.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
-import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
+import { failed, MAX_OUTPUT_BYTES, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryPaths } from "./registries.ts";
 import {
 	counted,
@@ -76,6 +82,7 @@ import {
 	OWNER_CREDENTIAL,
 	OWNER_FOLDER,
 	OWNER_SERVICE,
+	OWNER_STATE_FOLDER,
 	OWNER_TIMER,
 	OWNER_TOKEN_FILE,
 	ownerChannelUnitFiles,
@@ -106,6 +113,13 @@ const AGENTS_REF = "refs/owner/agents";
 const HELD_BRANCHES = "refs/heads/limen/held/*";
 const HELD_FOLDER = "refs/owner/held/";
 const HELD_REFS = `${HELD_FOLDER}*`;
+/**
+ * The agents' branches of proposed owner changes, `limen/owner/<name>` (R-135 Decision 5), and the folder and the refs
+ * of the clone that keep them, which the action `land-owner` judges a commit by.
+ */
+const PROPOSED_BRANCHES = "refs/heads/limen/owner/*";
+const PROPOSED_FOLDER = "refs/owner/proposed/";
+const PROPOSED_REFS = `${PROPOSED_FOLDER}*`;
 /** The characters of a commit the run's output shows. */
 const SHORT = 12;
 /**
@@ -157,6 +171,12 @@ export type OwnerChannelInput = {
 	readonly entryFolder: string;
 	/** The folder of the copies (src/project/published-copy.ts). */
 	readonly copyFolder: string;
+	/**
+	 * The service's state folder, which holds each project's clone: the forced command, which ssh runs with no
+	 * STATE_DIRECTORY, reads the clones there (R-135 Decision 5); the run takes STATE_DIRECTORY, the same folder. On the
+	 * seat the unit's `StateDirectory=` (seat/units.ts); a test gives its own.
+	 */
+	readonly stateFolder: string;
 	/** The standard input, which only the credential helper reads: git's request. */
 	readonly stdin: () => Promise<string>;
 	/** The time of a run: a block's and a run of failures' first time hold it. */
@@ -226,12 +246,17 @@ function accountArgument(rest: readonly string[]): string {
 
 /** An action of the forced command: its arguments, the words after its name, and the lines of its output. */
 type Action = (input: OwnerChannelInput, args: readonly string[], said: string[]) => Promise<void>;
-/** The forced command's actions, by name, in one table (R-055, Decision 6); R-135 and R-069 each add one. */
-const ACTIONS: ReadonlyMap<string, Action> = new Map([["hold", holdCommit]]);
+/** The forced command's actions, by name, in one table (R-055, Decision 6); R-069 adds one. */
+const ACTIONS: ReadonlyMap<string, Action> = new Map([
+	["hold", holdCommit],
+	["land-owner", landOwner],
+]);
 /** The words of the action `hold` (R-134 Change 1). */
 const HOLD_USAGE = "hold <project> <commit>";
-/** A commit as the owner names one to hold: 12 to 40 hex digits, as the alert's 12 or the whole id. */
-const HELD_SHA = /^[0-9a-f]{12,40}$/;
+/** The words of the action `land-owner` (R-135 Change 1). */
+const LAND_OWNER_USAGE = "land-owner <project> <commit>";
+/** A commit as the owner names one to hold or to land: 12 to 40 hex digits, as the alert's 12 or the whole id. */
+const ASKED_SHA = /^[0-9a-f]{12,40}$/;
 
 /**
  * The action `hold <project> <commit>` (T-22 (1), R-134 Change 1): the owner's decision that the commit holding the
@@ -247,7 +272,7 @@ async function holdCommit(input: OwnerChannelInput, args: readonly string[], sai
 	if (project === undefined || asked === undefined || more.length > 0) {
 		throw new SeatFailure(2, `hold takes a project and a commit (given: ${args.join(" ") || "nothing"})`, HOLD_USAGE);
 	}
-	const { state, path } = await projectState(input.copyFolder, project);
+	const { state, path } = await projectState(input.copyFolder, project, HOLD_USAGE);
 	const blocked = heldCommitOf(project, asked, state);
 	const record = holdRecordPath(path);
 	const branch = heldBranch(blocked.sha);
@@ -270,10 +295,14 @@ async function holdCommit(input: OwnerChannelInput, args: readonly string[], sai
 	);
 }
 
-/** The state file of the project named `project` among the state files of `folder`; exit 1 naming the found ones. */
+/**
+ * The state file of the project named `project` among the state files of `folder`; exit 1 naming the found ones, with
+ * `usage`, the words of the action asked, in `next`.
+ */
 async function projectState(
 	folder: string,
 	project: string,
+	usage: string,
 ): Promise<{ readonly state: CopyState; readonly path: string }> {
 	const found: { readonly state: CopyState; readonly path: string }[] = [];
 	// A state file that does not read names no project; the refusal of a project no file names lists it with its reason.
@@ -300,7 +329,7 @@ async function projectState(
 	throw new SeatFailure(
 		1,
 		`refused: no state file of ${folder} names the project ${project}; the projects there: ${names}${damaged}`,
-		`hold one of them: ${HOLD_USAGE}`,
+		`name one of them: ${usage}`,
 	);
 }
 
@@ -310,7 +339,7 @@ async function projectState(
  */
 function heldCommitOf(project: string, asked: string, state: CopyState): CopyBlock {
 	const { blocked } = state;
-	if (!HELD_SHA.test(asked)) {
+	if (!ASKED_SHA.test(asked)) {
 		throw new SeatFailure(1, `refused: ${asked} is no commit of 12 to 40 hex digits`, HOLD_USAGE);
 	}
 	if (blocked === null) {
@@ -332,6 +361,243 @@ function heldCommitOf(project: string, asked: string, state: CopyState): CopyBlo
 		);
 	}
 	return blocked;
+}
+
+/**
+ * The action `land-owner <project> <commit>` (D-182 (3), R-135 Change 1): the owner's decision that one commit the
+ * coordinator prepared on a branch `limen/owner/<name>` of the agents' repository changes the project's owner files,
+ * recorded where the agents' account reads it, as a land-owner record beside the state file
+ * (src/project/published-copy.ts); the owner channel never moves the agents' `main` itself, and the seat sweep's owner
+ * step brings the commit into it when no job of the project runs. Under ssh the action reads no entry of root's and no
+ * STATE_DIRECTORY, so it finds the project by the name its state file holds and judges the commit in the project's
+ * clone in the service's state folder, as of the last run, which fetched the proposed branches: it trusts the clone's
+ * refs alone, never the agents' checkout, which a job can write. It takes a commit of 12 to 40 hex digits that a
+ * proposed branch reaches, with one parent that the agents' `main` holds, so it brings nothing but itself (Decisions 1
+ * and 2), that changes owner files alone, each at most `MAX_OUTPUT_BYTES` and `MAX_CONTEXT_LINES` lines (T-10,
+ * Decisions 3 and 12). A commit the agents' `main` holds already, and one recorded already, change nothing.
+ */
+async function landOwner(input: OwnerChannelInput, args: readonly string[], said: string[]): Promise<void> {
+	const [project, asked, ...more] = args;
+	if (project === undefined || asked === undefined || more.length > 0) {
+		const given = args.join(" ") || "nothing";
+		throw new SeatFailure(2, `land-owner takes a project and a commit (given: ${given})`, LAND_OWNER_USAGE);
+	}
+	const { path } = await projectState(input.copyFolder, project, LAND_OWNER_USAGE);
+	if (!ASKED_SHA.test(asked)) {
+		throw new SeatFailure(1, `refused: ${asked} is no commit of 12 to 40 hex digits`, LAND_OWNER_USAGE);
+	}
+	const clone = await actionClone(input, project);
+	const sha = askedCommit(clone, project, asked);
+	refuseUnproposed(clone, sha);
+	const recorded = ownerRecordsBeside(path).some((record) => record.sha === sha);
+	if (ancestorIn(clone, sha, AGENTS_REF)) {
+		said.push(
+			recorded
+				? `${project}: ${short(sha)} is recorded and on the agents' main already, so nothing changes`
+				: `${project}: ${short(sha)} is on the agents' main already, where land-owner records nothing; a commit there that holds publication goes aside with ${HOLD_USAGE}`,
+		);
+		return;
+	}
+	judgeOwnerChange(clone, sha);
+	if (recorded) {
+		said.push(`${project}: ${short(sha)} is recorded already; the next sweep with no job running brings it into main`);
+		return;
+	}
+	await writeOwnerRecord(path, ownerRecord(project, sha, input.now().toISOString())).catch((error: unknown) => {
+		const what = `the land-owner record of ${short(sha)} beside ${path}`;
+		throw new SeatFailure(4, `cannot write ${what}: ${reason(error)}`, `fix it, then ${LAND_OWNER_USAGE} again`);
+	});
+	said.push(
+		`${project}: recorded the owner change ${short(sha)}; the next sweep with no job running brings it into main, and the owner channel's next run after that publishes it`,
+	);
+}
+
+/** The next of a refusal of the commit itself: the coordinator's remedy, then the owner's action again. */
+const PREPARE_AGAIN = `the coordinator prepares the change again as one commit on the current main, on a branch limen/owner/<name>; after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`;
+
+/**
+ * The clone of `project` in the service's state folder, as the forced command reads it: a folder, never a link; exit
+ * 1 while the first run has not made it, which the next run does.
+ */
+async function actionClone(input: OwnerChannelInput, project: string): Promise<Clone> {
+	const clone = cloneOf(project, input.stateFolder, input, undefined);
+	const info = await lstat(clone.bare).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw new SeatFailure(
+			4,
+			`cannot read the clone ${clone.bare}: ${reason(error)}`,
+			`fix it, then ${LAND_OWNER_USAGE}`,
+		);
+	});
+	if (info === undefined) {
+		throw new SeatFailure(
+			1,
+			`refused: the owner channel has no clone of ${project} in ${input.stateFolder} yet; its next run makes it`,
+			`after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
+		);
+	}
+	if (!info.isDirectory()) {
+		throw new SeatFailure(4, `the clone ${clone.bare} is no folder`, `as root, move it aside; the next run makes it`);
+	}
+	return clone;
+}
+
+/** A git call of the forced command on `clone`, whose exit status must be one of `accepted`; else exit 4. */
+function cloneGit(clone: Clone, args: readonly string[], accepted: readonly number[] = [0]): Ran {
+	const ran = clone.call(args);
+	if (ran.error !== undefined || ran.status === null || !accepted.includes(ran.status)) {
+		const command = args.find((word) => !word.startsWith("-")) ?? args[0];
+		throw new SeatFailure(
+			4,
+			`git ${command} failed in the clone ${clone.bare}: ${why(ran)}`,
+			`check the clone, then ${LAND_OWNER_USAGE}`,
+		);
+	}
+	return ran;
+}
+
+/** Whether `ancestor` is `commit` or an ancestor of it in `clone`. */
+function ancestorIn(clone: Clone, ancestor: string, commit: string): boolean {
+	return cloneGit(clone, ["merge-base", "--is-ancestor", ancestor, commit], [0, 1]).status === 0;
+}
+
+/** The full id of the commit `asked` names in `clone`; exit 1 when it names none there, as of the last run. */
+function askedCommit(clone: Clone, project: string, asked: string): string {
+	const ran = cloneGit(clone, ["rev-parse", "--verify", "--quiet", `${asked}^{commit}`], [0, 1]);
+	const sha = ran.stdout.trim();
+	if (ran.status === 1 || !COMMIT.test(sha)) {
+		throw new SeatFailure(
+			1,
+			`refused: ${asked} names no one commit of the owner channel's clone of ${project}, as of its last run, which fetches the agents' branches limen/owner/<name>`,
+			`after the next run of ${OWNER_SERVICE}: ${LAND_OWNER_USAGE}`,
+		);
+	}
+	return sha;
+}
+
+/** A path a commit changes against its parent, as `diff-tree` gives it: the new mode, object and the change's letter. */
+type Change = { readonly path: string; readonly mode: string; readonly oid: string; readonly status: string };
+/** The modes of a file whose text the size limit counts: a file, an executable and a link. */
+const TEXT_MODES: ReadonlySet<string> = new Set(["100644", "100755", "120000"]);
+/** The most files a refusal names; it counts the rest. */
+const NAMED_FILES = 20;
+
+/**
+ * Refuses with exit 1, writing nothing, a commit `sha` that no branch `limen/owner/<name>` of the clone reaches, as a
+ * commit made by hand on the agents' `main` or on another branch, since only a proposed owner change is one.
+ */
+function refuseUnproposed(clone: Clone, sha: string): void {
+	const proposed = ["for-each-ref", `--contains=${sha}`, "--format=%(refname)", PROPOSED_FOLDER];
+	if (cloneGit(clone, proposed).stdout.trim() === "") {
+		const what = `no branch limen/owner/<name> of the agents' repository reaches ${short(sha)} as of the owner channel's last run`;
+		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+	}
+}
+
+/**
+ * Refuses with exit 1, writing nothing, an owner change `sha` that brings more than itself or more than owner files:
+ * it has no parent or more than one, its parent is not on the agents' `main` (Decisions 1 and 2), it changes no file,
+ * it changes a file that is no owner file (`--no-renames`, so a rename counts at both ends), or it makes an owner file
+ * larger than the runner's output, which the line count reads whole, or longer than `MAX_CONTEXT_LINES` lines (T-10,
+ * Decisions 3 and 12).
+ */
+function judgeOwnerChange(clone: Clone, sha: string): void {
+	const [, ...parents] = cloneGit(clone, ["rev-list", "--parents", "--max-count=1", sha]).stdout.trim().split(" ");
+	const [parent] = parents;
+	if (parent === undefined || parents.length !== 1) {
+		const what = `${short(sha)} has ${counted(parents.length, "parent")}, and an owner change is one commit`;
+		throw new SeatFailure(1, `refused: ${what} that brings nothing but itself`, PREPARE_AGAIN);
+	}
+	if (!ancestorIn(clone, parent, AGENTS_REF)) {
+		const what = `the parent ${short(parent)} of ${short(sha)} is not on the agents' main, so it would bring more than itself`;
+		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+	}
+	const changes = changesOf(clone, parent, sha);
+	const others = changes.map(({ path }) => path).filter((path) => !isOwnerPath(path));
+	if (changes.length === 0 || others.length > 0) {
+		const what = changes.length === 0 ? "changes no file" : `changes files that are no owner files: ${named(others)}`;
+		throw new SeatFailure(
+			1,
+			`refused: ${short(sha)} ${what}; an owner change changes owner files alone`,
+			PREPARE_AGAIN,
+		);
+	}
+	const texts = changes.filter(({ mode, status }) => status !== "D" && TEXT_MODES.has(mode));
+	const large = largeFiles(clone, texts);
+	if (large.length > 0) {
+		const what = `${short(sha)} makes owner files too large to publish, over ${MAX_OUTPUT_BYTES} bytes: ${named(large)}`;
+		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+	}
+	const long = longFiles(clone, texts);
+	if (long.length > 0) {
+		const what = `${short(sha)} makes owner files longer than ${MAX_CONTEXT_LINES} lines: ${named(long)}`;
+		throw new SeatFailure(1, `refused: ${what}`, PREPARE_AGAIN);
+	}
+}
+
+/** The paths the commit `sha` changes against `parent` in `clone`, without renames, each with its new mode and object. */
+function changesOf(clone: Clone, parent: string, sha: string): readonly Change[] {
+	const fields = cloneGit(clone, ["diff-tree", "-r", "--no-renames", "-z", parent, sha]).stdout.split("\0");
+	const changes: Change[] = [];
+	// Each change is a field `:<old mode> <new mode> <old object> <new object> <letter>`, then its path.
+	for (let index = 0; index + 1 < fields.length; index += 2) {
+		const [, mode = "", , oid = "", status = ""] = (fields[index] ?? "").slice(1).split(" ");
+		changes.push({ path: fields[index + 1] ?? "", mode, oid, status });
+	}
+	return changes;
+}
+
+/**
+ * Each of `texts` whose object is larger than `MAX_OUTPUT_BYTES`, as `<path> (<n> bytes)`: its text would overflow the
+ * runner's output, so it is read by its size alone (`cat-file -s`), before any text is (R-135 Decision 12).
+ */
+function largeFiles(clone: Clone, texts: readonly Change[]): readonly string[] {
+	const large: string[] = [];
+	for (const { path, oid } of texts) {
+		const size = cloneGit(clone, ["cat-file", "-s", oid]).stdout.trim();
+		if (!/^\d+$/.test(size)) {
+			const what = `git cat-file gave no size for ${path} in the clone ${clone.bare}`;
+			throw new SeatFailure(4, what, `check the clone, then ${LAND_OWNER_USAGE}`);
+		}
+		if (Number(size) > MAX_OUTPUT_BYTES) {
+			large.push(`${path} (${size} bytes)`);
+		}
+	}
+	return large;
+}
+
+/** Each of `texts` that holds more than `MAX_CONTEXT_LINES` lines, as `<path> (<n> lines)`. */
+function longFiles(clone: Clone, texts: readonly Change[]): readonly string[] {
+	const long: string[] = [];
+	for (const { path, oid } of texts) {
+		const text = cloneGit(clone, ["cat-file", "blob", oid]).stdout;
+		const lines = text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+		if (lines > MAX_CONTEXT_LINES) {
+			long.push(`${path} (${lines} lines)`);
+		}
+	}
+	return long;
+}
+
+/** The first `NAMED_FILES` of `items`, and how many more there are. */
+function named(items: readonly string[]): string {
+	const more = items.length - NAMED_FILES;
+	return `${items.slice(0, NAMED_FILES).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** The land-owner records beside the state file `state`; exit 4 naming a damaged one. */
+function ownerRecordsBeside(state: string): readonly OwnerRecord[] {
+	try {
+		return readOwnerRecords(state);
+	} catch (error) {
+		throw new SeatFailure(
+			4,
+			`cannot read the land-owner records beside ${state}: ${reason(error)}`,
+			`as root, move the damaged record aside, to a name that is no commit id, then ${LAND_OWNER_USAGE} again`,
+		);
+	}
 }
 
 /**
@@ -636,10 +902,11 @@ type Clone = {
 };
 
 /**
- * The publication of one project (R-055, Change 5): both tips into the clone, the markers, the judgment, the push of a
- * target past GitHub's `main`, and the copy of the target; the state it leaves. The markers are read after the fetch
- * of the agents' `main`, never before, so a land whose merge the fetch took and whose marker it wrote meanwhile is
- * covered (Decision 14, F3). The first run takes GitHub's `main` as published (D-182 (4)), as every run does.
+ * The publication of one project (R-055, Change 5): both tips into the clone, the markers and the channel's own
+ * land-owner records (R-135 Change 5), the judgment, the push of a target past GitHub's `main`, and the copy of the
+ * target; the state it leaves. The markers are read after the fetch of the agents' `main`, never before, so a land
+ * whose merge the fetch took and whose marker it wrote meanwhile is covered (Decision 14, F3). The first run takes
+ * GitHub's `main` as published (D-182 (4)), as every run does.
  */
 async function publishOnce(
 	entry: Entry,
@@ -648,7 +915,7 @@ async function publishOnce(
 	run: RunContext,
 	now: string,
 ): Promise<CopyState> {
-	const clone = cloneOf(entry, run);
+	const clone = cloneOf(entry.project, run.state, run.input, run.credentials);
 	await makeClone(clone);
 	fetchTips(clone, entry);
 	const base = tipOf(clone, GITHUB_REF);
@@ -657,7 +924,17 @@ async function publishOnce(
 	for (const line of read.unreadable) {
 		run.said.push(`main of ${entry.project}: a record gives no marker: ${line}`);
 	}
-	const judgment = judgeTips({ git: clone.reader, base, candidate, markers: read.markers, held: keptHeldNames(clone) });
+	const owned = await fileStep(`read the land-owner records beside ${layout.state}`, async () =>
+		readOwnerRecords(layout.state),
+	);
+	const judgment = judgeTips({
+		git: clone.reader,
+		base,
+		candidate,
+		markers: read.markers,
+		held: keptHeldNames(clone),
+		ownerChanges: owned.map((record) => record.sha),
+	});
 	if (judgment.target !== base) {
 		must(clone, ["push", "--quiet", entry.remote, `${judgment.target}:${REMOTE_MAIN}`], {
 			timeoutMs: NETWORK_TIMEOUT_MS,
@@ -700,35 +977,36 @@ const short = (sha: string) => sha.slice(0, SHORT);
 const helper = () => ["-c", "credential.helper=", "-c", `credential.helper=${HELPER}`];
 
 /**
- * The clone of `entry`, reached with git's whole environment set here: no system or user configuration, no prompt. A
- * call to GitHub gets the helper's words and the folder of the service's credentials, which the helper reads the token
- * from, so the token itself is in no environment (Decision 12 (4)); every other call gets neither, so the fetch from
- * the agents' checkout, whose `upload-pack` reads that checkout's configuration, has no way to the token (Decision 14,
- * F4).
+ * The clone of `project` in the state folder `state`, reached with git's whole environment set here: no system or user
+ * configuration, no prompt. A call to GitHub gets the helper's words and the folder of the service's credentials,
+ * `credentials`, which the helper reads the token from, so the token itself is in no environment (Decision 12 (4));
+ * every other call gets neither, so the fetch from the agents' checkout, whose `upload-pack` reads that checkout's
+ * configuration, has no way to the token (Decision 14, F4). The forced command, which never talks to GitHub, gives no
+ * credentials.
  */
-function cloneOf(entry: Entry, run: RunContext): Clone {
-	const bare = join(run.state, `${entry.project}.git`);
-	const index = join(run.state, `${entry.project}.index`);
+function cloneOf(project: string, state: string, input: OwnerChannelInput, credentials: string | undefined): Clone {
+	const bare = join(state, `${project}.git`);
+	const index = join(state, `${project}.index`);
 	const env = {
-		PATH: run.input.env.PATH ?? FALLBACK_PATH,
+		PATH: input.env.PATH ?? FALLBACK_PATH,
 		GIT_CONFIG_NOSYSTEM: "1",
 		GIT_CONFIG_GLOBAL: "/dev/null",
 		GIT_TERMINAL_PROMPT: "0",
 	};
 	const call: Clone["call"] = (args, options = {}) =>
-		run.input.run(["git", `--git-dir=${bare}`, ...(options.github ? helper() : []), ...args], {
+		input.run(["git", `--git-dir=${bare}`, ...(options.github ? helper() : []), ...args], {
 			env: {
 				...env,
-				...(options.github ? { CREDENTIALS_DIRECTORY: run.credentials } : {}),
+				...(options.github && credentials !== undefined ? { CREDENTIALS_DIRECTORY: credentials } : {}),
 				...(options.index ? { GIT_INDEX_FILE: index } : {}),
 			},
 			timeoutMs: options.timeoutMs ?? LOCAL_TIMEOUT_MS,
 		});
-	const reader: GitReader = (args, input) => {
-		const ran = run.input.run(["git", `--git-dir=${bare}`, ...args], {
+	const reader: GitReader = (args, stdin) => {
+		const ran = input.run(["git", `--git-dir=${bare}`, ...args], {
 			env,
 			timeoutMs: LOCAL_TIMEOUT_MS,
-			...(input === undefined ? {} : { input }),
+			...(stdin === undefined ? {} : { input: stdin }),
 		});
 		return checked(args, ran).stdout;
 	};
@@ -769,7 +1047,9 @@ async function makeClone(clone: Clone): Promise<void> {
  * repository, and only `upload-pack` runs there (Decision 12 (3)). With the agents' `main` come their held branches,
  * forced and never pruned, so the original of each commit `limen replay` recreated is in the clone when the rule
  * judges the copy, and a held ref a job moved gains nothing, since the rule judges content (R-134 Decision 10); a held
- * branch a job deleted keeps its name here, which the rule takes (R-134 Decision 14).
+ * branch a job deleted keeps its name here, which the rule takes (R-134 Decision 14). The branches of proposed owner
+ * changes, `limen/owner/*`, come too, forced and never pruned, so the forced command's `land-owner` judges a commit as
+ * of the last run with no fetch of its own (R-135 Change 2, Decision 5).
  * `--no-auto-gc`: a gc git starts in the background would outlive the oneshot run, whose processes systemd ends; so the
  * run then starts the gc itself, `--auto` and in the foreground, and the clone's loose objects do not pile up
  * (Decision 14, F5).
@@ -780,7 +1060,11 @@ function fetchTips(clone: Clone, entry: Entry): void {
 		timeoutMs: NETWORK_TIMEOUT_MS,
 		github: true,
 	});
-	const tips = [`+${REMOTE_MAIN}:${AGENTS_REF}`, `+${HELD_BRANCHES}:${HELD_REFS}`];
+	const tips = [
+		`+${REMOTE_MAIN}:${AGENTS_REF}`,
+		`+${HELD_BRANCHES}:${HELD_REFS}`,
+		`+${PROPOSED_BRANCHES}:${PROPOSED_REFS}`,
+	];
 	const local = ["-c", `safe.directory=${entry.checkout}`, ...fetch, entry.checkout, ...tips];
 	must(clone, local, { timeoutMs: NETWORK_TIMEOUT_MS });
 	must(clone, ["-c", "gc.autoDetach=false", "gc", "--auto", "--quiet"], { timeoutMs: GC_TIMEOUT_MS });
@@ -1191,6 +1475,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		tokenFile: OWNER_TOKEN_FILE,
 		entryFolder: OWNER_FOLDER,
 		copyFolder: copyFolder(),
+		stateFolder: OWNER_STATE_FOLDER,
 		stdin: standardInput,
 		now: () => new Date(),
 	});

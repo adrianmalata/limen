@@ -199,6 +199,28 @@ test("a sweep while a job of the project runs keeps the hold for the next sweep 
 	);
 });
 
+// D-182 (3), R-135 Change 3: the owner's land-owner decision is done on the agents' account, in the sweep.
+test("the sweep's owner step brings the commit of a land-owner record into main", async (t) => {
+	const p = await fresh(t);
+	git(p.root, "checkout", "-q", "-b", "limen/owner/limits");
+	mkdirSync(join(p.root, ".agents", "limen"), { recursive: true });
+	writeFileSync(join(p.root, ".agents", "limen", "styleguide.md"), "- short\n");
+	git(p.root, "add", ".agents/limen/styleguide.md");
+	git(p.root, "commit", "-q", "-m", "an owner change");
+	const sha = git(p.root, "rev-parse", "HEAD");
+	git(p.root, "checkout", "-q", "main");
+	const folder = copyLayout(p.root, p.env.LIMEN_COPY_ROOT ?? "").state.replace(/\.state$/, ".owner");
+	mkdirSync(folder);
+	const record = { version: 1, project: basename(p.root), sha, at: new Date().toISOString() };
+	writeFileSync(join(folder, sha), `${JSON.stringify(record)}\n`);
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[git(p.root, "rev-parse", "main"), outputText(run).includes(`brought the owner change ${sha.slice(0, 12)}`)],
+		[sha, true],
+	);
+});
+
 // D-154, R-122 Change 2: the sweep reads the check runs of the published commit and wakes the coordinator for a failed
 // one; the plant's `gh` answers as GitHub's Actions API does.
 test("the sweep's checks step reads the check runs of the published commit and leaves the check wake of a failed one", async (t) => {

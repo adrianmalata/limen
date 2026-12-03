@@ -6,15 +6,17 @@
 // these names there: `<id>`, a symbolic link to the tree `.<id>-<sha>` of the published commit, swapped in by one
 // rename; `<id>.state`, the state of its publication, a JSON file that the alerts read without a grant (Decision 4);
 // `<id>.repository`, the GitHub repository root's entry names, which the owner channel's run writes and the seat sweep's
-// checks step reads the check runs of (R-122 Decision 4); and, once the owner holds a blocked commit, `<id>.hold`, the
-// hold record that the owner channel's forced command writes and the seat sweep's hold step reads (R-134). The readers
-// of the state files take only `<id>.state`, so an older Limen ignores the other files. A prompt reader finds the copy
-// of its project root through `promptRoot`, which refuses with exit code 4 while there is none or its link names no
-// folder, since no reader falls back to the checkout that every job can write (D-181 (3)).
-import { readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
+// checks step reads the check runs of (R-122 Decision 4); once the owner holds a blocked commit, `<id>.hold`, the hold
+// record that the owner channel's forced command writes and the seat sweep's hold step reads (R-134); and, once the
+// owner lands an owner change, the folder `<id>.owner/` of its land-owner records, one file `<sha>` per commit, which
+// the forced command's `land-owner` writes, the seat sweep's owner step reads and the coverage rule covers by (R-135).
+// The readers of the state files take only `<id>.state`, so an older Limen ignores the other files. A prompt reader
+// finds the copy of its project root through `promptRoot`, which refuses with exit code 4 while there is none or its
+// link names no folder, since no reader falls back to the checkout that every job can write (D-181 (3)).
+import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { atomicWrite } from "../atomic-write.ts";
+import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import {
 	at,
 	isoTime,
@@ -29,7 +31,7 @@ import {
 	type Validator,
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
-import { COMMIT } from "../job/record.ts";
+import { COMMIT, folderThere, jobFolderFileStart } from "../job/record.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { hasCode, missingPath } from "../system-error.ts";
@@ -348,8 +350,8 @@ export function copiedCommit(projectRoot: string): string {
 const HOLD_VERSION = 1;
 const HOLD_SUFFIX = ".hold";
 /**
- * The umask of the writer of the hold record and the repository file: the owner channel's service's, whatever umask the
- * ssh session of the forced command gives.
+ * The umask of the writer of the hold record, the land-owner records and the repository file: the owner channel's
+ * service's, whatever umask the ssh session of the forced command gives.
  */
 const WRITER_UMASK = 0o022;
 /** The largest hold record a read takes; a larger one is damaged data. */
@@ -422,16 +424,117 @@ export async function writeHoldRecord(path: string, record: HoldRecord): Promise
 
 /**
  * Writes `value` as JSON at `path` beside the copies, atomically, with mode 0644 under the umask 0022 of the copy's
- * writer, so every account reads it and no other writes it. The owner channel's run and its forced command each write
- * one file at a time, so the umask they set for it reaches no other write.
+ * writer, so every account reads it and no other writes it.
  */
 async function writeBesideCopy(path: string, value: HoldRecord | RepositoryFile): Promise<void> {
+	await underWriterUmask(() => atomicWrite(path, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o644 }));
+}
+
+/**
+ * `work` under the umask 0022 of the copy's writer, whatever umask the process started with. The owner channel's run
+ * and its forced command each write one file or folder at a time, so the umask they set for it reaches no other write.
+ */
+async function underWriterUmask(work: () => Promise<void>): Promise<void> {
 	const mask = process.umask(WRITER_UMASK);
 	try {
-		await atomicWrite(path, `${JSON.stringify(value, null, "\t")}\n`, { mode: 0o644 });
+		await work();
 	} finally {
 		process.umask(mask);
 	}
+}
+
+/** The version of a land-owner record's schema (R-135 Change 1). */
+const OWNER_VERSION = 1;
+/** The folder of a project's land-owner records beside its state file: `<id>.owner/`. */
+const OWNER_SUFFIX = ".owner";
+/** The largest land-owner record a read takes; a larger one is damaged data. */
+const OWNER_BYTES = 4 * 1024;
+
+/**
+ * The owner's decision that one commit changes a project's owner files (D-182 (3), R-135 Change 1): the project's name,
+ * the commit's full id and when the owner channel's action `land-owner` recorded it. Only the owner channel's account
+ * writes it, one file per commit, `<id>.owner/<sha>` beside the state file, so several wait and none replaces another
+ * (R-135 Decision 6); the seat sweep's owner step brings its commit into the agents' `main`, and the coverage rule
+ * covers that commit, or the merge that brings it, by the record (rule (3)).
+ */
+export type OwnerRecord = {
+	readonly version: typeof OWNER_VERSION;
+	readonly project: string;
+	readonly sha: string;
+	readonly at: string;
+};
+
+/** The validator of a land-owner record (T-27 (2)): each field of this version, and none other. */
+const ownerRecordOf: Validator<OwnerRecord> = (value, field) => {
+	const fields = object(["version", "project", "sha", "at"])(value, field);
+	return {
+		version: oneOf([OWNER_VERSION])(fields.get("version"), at(field, "version")),
+		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
+		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
+};
+
+/** The folder of the land-owner records beside the state file `state`: `<folder>/<id>.owner`. */
+export function ownerRecordFolder(state: string): string {
+	return `${state.slice(0, -STATE_SUFFIX.length)}${OWNER_SUFFIX}`;
+}
+
+/** The land-owner record of `project` for its commit `sha` (40 hex), recorded at `at`. */
+export function ownerRecord(project: string, sha: string, at: string): OwnerRecord {
+	return { version: OWNER_VERSION, project, sha, at };
+}
+
+/**
+ * The land-owner records beside the state file `state`, oldest first, then by commit; none while there is no folder
+ * of them. The folder is taken only as a folder and each record only as a regular file with one name, never through a
+ * link (`folderThere`, `jobFolderFileStart`; R-052 Decision 8), and a name that is no full commit id, as a write's
+ * temp, is no record. BAD_DATA names a record that is too large or damaged, or that names another commit than its
+ * file's name; any other failed read is the file system's. Synchronous, as the coverage rule that takes them is.
+ */
+export function readOwnerRecords(state: string): readonly OwnerRecord[] {
+	const folder = ownerRecordFolder(state);
+	if (!folderThere(folder)) {
+		return [];
+	}
+	const records: OwnerRecord[] = [];
+	for (const name of readdirSync(folder).filter((each) => COMMIT.test(each))) {
+		const path = join(folder, name);
+		const read = jobFolderFileStart(path, OWNER_BYTES + 1);
+		if (read === undefined) {
+			continue;
+		}
+		if (read.size > OWNER_BYTES) {
+			throw refusedValue(path, { field: "", expected: `a file of at most ${OWNER_BYTES} bytes`, got: read.size });
+		}
+		const record = parseJson(path, read.start.toString("utf8"), ownerRecordOf);
+		if (record instanceof LimenError) {
+			throw record;
+		}
+		if (record.sha !== name) {
+			throw refusedValue(path, { field: "sha", expected: `${name}, the commit of the file's name`, got: record.sha });
+		}
+		records.push(record);
+	}
+	// ISO times of one length, then commit ids, sort as plain strings; no two records have one commit.
+	const key = (record: OwnerRecord) => `${record.at} ${record.sha}`;
+	return records.sort((a, b) => (key(a) < key(b) ? -1 : 1));
+}
+
+/**
+ * Writes `record` as the land-owner record `<id>.owner/<sha>` beside the state file `state`: the folder made when there
+ * is none, mode 0755, and the record atomically, mode 0644, both under the umask 0022 of the copy's writer, whatever
+ * umask the forced command's ssh session started with, so every account reads them and no other writes them. A folder
+ * there that is no folder, a link included, is BAD_DATA, and nothing is written.
+ */
+export async function writeOwnerRecord(state: string, record: OwnerRecord): Promise<void> {
+	const folder = ownerRecordFolder(state);
+	await underWriterUmask(async () => {
+		if (!folderThere(folder)) {
+			await makeDurableFolder(folder);
+		}
+		await atomicWrite(join(folder, record.sha), `${JSON.stringify(record, null, "\t")}\n`, { mode: 0o644 });
+	});
 }
 
 /** The version of the repository file's schema (R-122 Change 1). */

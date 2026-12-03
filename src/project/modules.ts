@@ -45,8 +45,9 @@ export function moduleOn(root: string, module: Module): boolean {
 }
 
 /**
- * Refuses with MODULE_OFF while `module` is off in the project at `root`. No command switches a module on before the
- * owner channel (R-055), so `next` is null and the line names the file and the field (T-03, z. 12).
+ * Refuses with MODULE_OFF while `module` is off in the project at `root`. Only the owner switches a module on, in the
+ * limits file through the owner channel's `land-owner` (R-135), and the coordinator asks for it with `limen ask` only
+ * once R-068 brings it, so until then `next` is null and the line names the file and the field (T-03, z. 12).
  */
 export function requireModule(root: string, module: Module): void {
 	if (!moduleOn(root, module)) {

@@ -118,6 +118,13 @@ export const OWNER_TOKEN_FILE = "/etc/limen/owner-token";
  */
 export const OWNER_FOLDER = "/etc/limen/owner";
 export const OWNER_CREDENTIAL = "owner";
+/**
+ * The owner channel's state folder, which holds each project's clone: the unit's `StateDirectory=`, which systemd
+ * names to the service as STATE_DIRECTORY, and the path the forced command, which ssh runs with no such variable, reads
+ * the clones at (R-135 Decision 5).
+ */
+const OWNER_STATE = "limen-owner-channel";
+export const OWNER_STATE_FOLDER = `/var/lib/${OWNER_STATE}`;
 /** What the owner channel's service runs, by absolute paths: root's Node and the deployed checkout (D-010). */
 const OWNER_RUN = "/usr/bin/node /opt/limen/seat/owner-channel.ts run";
 /** The first line of each owner channel unit; at most 100 characters, as every line Limen generates (T-10). */
@@ -152,7 +159,7 @@ export function ownerChannelUnits(account: string): readonly UnitDefinition[] {
 						["ExecStart", OWNER_RUN],
 						["LoadCredential", `token:${OWNER_TOKEN_FILE}`],
 						["LoadCredential", `${OWNER_CREDENTIAL}:${OWNER_FOLDER}`],
-						["StateDirectory", "limen-owner-channel"],
+						["StateDirectory", OWNER_STATE],
 						["StateDirectoryMode", "0700"],
 						["ReadWritePaths", COPY_FOLDER],
 						["TimeoutStartSec", "300"],

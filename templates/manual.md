@@ -9,11 +9,13 @@ This project uses tickets under `spec/`, Git and `limen` so that the owner can r
 Run `limen spawn` only on the seat, because a job runs on the host that starts it. A laptop only attaches to the seat's Herdr session, with `herdr --remote` or a session attach, so closing the laptop stops no job; `limen/docs/remote.md` describes how to attach.
 
 ## Project files
-<!-- source: AU-134, AU-132, A-011, removed by R-065 (A-070) -->
+<!-- source: AU-134, AU-132, A-011, D-182, removed by R-065 (A-070) -->
 
 `spec/vision.md` holds the project's durable intent and is an owner file, which changes only through the owner channel: propose a change and ask the owner for it, because the vision decides what every ticket is for. Keep it to short bullets that help a decision, under **Product principles** and **Current direction**, because every coordinator session holds it whole.
 
 `.agents/limen/styleguide.md` holds the project's coding practice and is an owner file too. Keep it short and in bullets, because every role's message holds it whole. Every role reads both from the published copy of `main`, so a change reaches a role once it is published.
+
+Make an owner-file change one commit alone on a branch `limen/owner/<name>` from the current `main`, for the owner's `land-owner`, because only that owner channel action brings an owner file into `main`.
 
 `spec/features/` holds one folder per ticket, `FNNN-slug`, in the folder of its state, so that the folders show what is planned, in progress, landed and dropped:
 
