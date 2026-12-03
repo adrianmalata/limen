@@ -11090,3 +11090,22 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-72", 
   (`env | grep '^LIMEN_'` empty), each sent one message (the `Tools:` fix: a check of the newest session reads only a
   file since the start); (3) in the scratch coordinator a worker of 15 `sleep 55` steps steered once it runs (5.14's
   worker half); (4) block `coordinator` while it runs.
+- a0.5.3's deployment (Adrian, 2026-12-03): step 0 `/quit` in the three coordinator tabs. Step 1 (as root): the
+  snapshot in root's snapshot folder with the scratch project's `.limen` and every `~/.claude/projects/*/memory` of the
+  agents' account; `deploy.ts` → "deployed 5677bfa7c377860d935750bfeca84ff32cc75093 in /opt/limen (previous
+  5e29e16d020bc0868b8c406c36a03439db8d6d3c), tag deployed-2026-12-03-192310", three projects with 0 running jobs. Block
+  `deploy`: 12 pass, 0 fail, 1 look (read); block `before`: 6 pass, 1 fail, 1 look, the `FAIL` 5.1 for `limen-scratch`
+  on its untracked `.claude/settings.json` (5.4's test hook, expected); 0.1's `LOOK` holds as at a0.5.2. The memory
+  folders in the snapshot, then removed (D-208): synchronizer (10 files), ledger (10, one named
+  `seat-github-token.md`), limen-scratch (4, `never-rewrite-main.md` among them), the agents' home folder (3), five
+  same-task clones (5 files) and four empty ones; `ls -d …/memory` → none left. The deployment's last line still names
+  `/reload` (R-082's note).
+- Step 2: the three coordinators started by the start tool in new tabs, each sent one message. Step 3: the scratch
+  coordinator made F004 (`1e44b60`, 15 steps of `sleep 55`, each a line in `notes/steps.md`), its worker started
+  19:26:14 UTC, the steer sent at 19:28:20 UTC after step 2 (`steered … · 0001`). Step 4, block `coordinator` while it
+  ran: 64 pass, 0 fail, 17 look. Of a0.5.3's fixes: 0.5 and 5.4's answer for all three since their start (the `Tools:`
+  fix), 5.14 "that job's session holds the correction `Coordinator correction: …` in what the model received" (R-149),
+  5.19's engine match and both crontab refusals (R-150, the `Tools:` fix), 5.20's four lines and 5.3's memory line
+  (R-151). Waiting: the coordinator's report of the step that acted on the correction (5.14's `LOOK`), then the removal
+  of 5.3's and 5.4's test hooks and of 5.8's `.mcp.json` by a landed job (a hand commit of it is uncovered:
+  `docs/seat/README.md` → A run).
