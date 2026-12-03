@@ -2901,7 +2901,7 @@ Columns:
 | R-058 | GitHub text reaches the coordinator only as a tool result | 5 | A-007, A-026, D-184 | R-051, R-057 | M | delegated | night | — | — | — | done |
 | R-059 | One usage poller: a user timer writes `usage.json` and the quota resume reads it | 5 | A-016, A-047, D-165, D-174 | R-020, R-034 | M | delegated | night | — | systemd | 5.18 | done |
 | R-060 | Agents create no timers; the sweep reports foreign timers and engines | 5 | T-42, A-029 | R-032, R-050 | M | delegated | night | — | pi, systemd | 5.19 | done |
-| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | ready (D-184) |
+| R-122 | A failed check run on the published `main` rings the phone and wakes the coordinator | 5 | D-154, A-006, G2, D-184 | R-055, R-051, R-134 | M | delegated | night | — | pi, systemd | 5.22 | active |
 | R-123 | The prune of a workspace reads every repository's unregistered folders as no checkout | 5 | A-093, D-146, D-162 | — | S | delegated | night | — | — | — | done |
 | R-124 | A watcher state that a run saw end starts a new occurrence when `main` goes again | 5 | A-006, D-110, D-146, D-168 | — | S | delegated | night | — | — | — | done |
 | R-125 | The status line reads `usage.json` and loads only in coordinators | 5 | A-047, A-067, D-174, D-178 | R-059, R-050 | M | delegated | night | yes | pi | 5.5, 5.18 | done |
@@ -9792,4 +9792,11 @@ Night run 1 (started 23:21:46 by `night.mjs`; `HEAD` = `5cf8bcb`, the tree clean
   change staged in the index alone is met only after `main` moved (`CHECKOUT_BEHIND`, nothing lost; `outcome.md` →
   Open point 6); the docs' promise corrected by the main session (D-053 (2)). For gate 5.5: R-134 `outcome.md` → Open
   points 2–6 and `## Unmeasured` (steps 5.1 and 5.15; M-02).
-- Next in this night: R-122 (now: R-134 `done`), R-135, R-137 by protocol step 1.
+- R-134 committed (`1ae66fd`) and pushed.
+- R-122 `active` at `1ae66fd` (protocol step 1: the lowest `ready` ID whose dependencies are `done`; step 2, M, the
+  facts gathered by the main session, D-161 (b)): its `ticket.md` rewritten with Decisions 4–10, settled by the session
+  under D-183 and D-186: the repository in its own file `<id>.repository` beside the state file (a state-file field
+  would make a reverted owner channel refuse every state file); the wake's header only from validated fields and a
+  URL Limen builds; `.limen/checks/` by explicit modes through the alerts' existing passage, so no new grant; 15
+  failed reads in a row ring `check:unread` (T-01); only the copy's current SHA, settled once its runs completed.
+- Next in this night: R-135, R-137 by protocol step 1, after R-122.
