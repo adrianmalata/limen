@@ -2602,13 +2602,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   account-owned file alone (misses such a drop-in), and masking the distribution's timer on the seat (a seat change
   that the next package update can undo). Check: `## Tickets` row R-148.
 - 2026-12-03 D-207 (settled by the session under D-183 and D-186, `limen-rebuild-72`, at a0.5.2's block `coordinator`
-  on the seat; Adrian may overturn it): (1) a steer reaches the job's Pi session as a user message but never the model
-  on the `pi-claude` route: while a query runs, the bridge 5.0.3 forwards from Pi's context only the tool results after
-  the last assistant message and skips the user messages among them, steers and follow-ups (`src/extract-tool-results.ts`,
-  `extractAllToolResults`: "user messages: skip (steer/followUp injected mid-tool-execution)"), so `limen steer` exits
-  0 and the job's log says `steered:` while the worker never sees the correction (F003 in the scratch project: two
-  steers, no step after them acted on either, and the job's Claude Code session holds neither); a review job's
-  `Limen notice:` takes the same way. E-1 is amended. A stage-5 fix ticket R-149 (`M`, `delegated`): the steering hook
+  on the seat; Adrian may overturn it): (1) a steer reaches the job's Pi session as a user message but not the model
+  while its query runs on the `pi-claude` route: the bridge 5.0.3 forwards to a running query only the tool results
+  after the last assistant message and skips the user messages among them, steers and follow-ups
+  (`src/extract-tool-results.ts`, `extractAllToolResults`: "user messages: skip (steer/followUp injected
+  mid-tool-execution)"), and defers them for replay as a continuation query once the query ends (`src/index.ts`,
+  `planDeferredUserReplay`), so `limen steer` exits 0 and the job's log says `steered:` while the correction reaches
+  the worker only after the work it corrects (F003 in the scratch project: two steers, no step after them acted on
+  either, and the job's Claude Code session held neither while the job ran); a review job's `Limen notice:` takes the
+  same way. E-1 is amended. A stage-5 fix ticket R-149 (`M`, `delegated`): the steering hook
   delivers each claimed entry inside the content of the next tool result, as `hook/group-peer.ts` delivers a group's
   progress, and an entry still pending when the model's message ends with no tool call as a follow-up of the same run
   (E-16), one way on every route; block `coordinator`'s 5.14 checks read the newest steered job and find the
@@ -2726,7 +2728,7 @@ the sources itself.
 
 | # | Question | Answer | Feeds | Settled |
 |---|---|---|---|---|
-| E-1 | How the bridge maps the system prompt and messages (Q9, cost 2) | One SDK `query()` per Pi prompt, continuing Claude Code's own session file with `resume`; when Pi's history diverges (compaction, a `system` entry after the cursor, an abort) the bridge rewrites that file from Pi's history. The system prompt is Claude Code's `claude_code` preset plus an append of exactly three parts: the nearest `AGENTS.override.md`/`AGENTS.md`/`AGENTS.MD` walking up from the cwd, Pi's skills block, and four opt-in blocks that are off by default. **Pi's system prompt is not forwarded**, so Limen's role preamble (`--append-system-prompt`, `src/runtime/engine.ts:248` at `rebuild-base`) and the hook's system block (`hook/communication.ts:104`) never reach the model on the `pi-claude` route. Pi user messages (the task, and at `rebuild-base` the wakes and steers sent with `pi.sendUserMessage`) and Pi custom messages (the per-turn cue, reminders) all arrive as `user`; Pi's `role: "system"` patch entries are dropped. So the per-turn cue, with its register lines, reaches the model every turn (gate 2 §1, revision 4). Amended by D-207 (seat, a0.5.2): that holds between queries only; while a query runs, the bridge forwards from Pi's context only the tool results after the last assistant message and skips the user messages among them, steers and follow-ups (`src/extract-tool-results.ts`), so a message sent as a steer never reaches the model, and only a tool result's content does. | A-037, A-042, A-051, A-079, A-008, A-038, A-040, A-043, A-077; new finding (below) | yes (code and the bridge README); seat B.1 (2026-11-17): a Pi turn resumes the same Claude Code session (turns 2 and 3), and a job starts in a new one |
+| E-1 | How the bridge maps the system prompt and messages (Q9, cost 2) | One SDK `query()` per Pi prompt, continuing Claude Code's own session file with `resume`; when Pi's history diverges (compaction, a `system` entry after the cursor, an abort) the bridge rewrites that file from Pi's history. The system prompt is Claude Code's `claude_code` preset plus an append of exactly three parts: the nearest `AGENTS.override.md`/`AGENTS.md`/`AGENTS.MD` walking up from the cwd, Pi's skills block, and four opt-in blocks that are off by default. **Pi's system prompt is not forwarded**, so Limen's role preamble (`--append-system-prompt`, `src/runtime/engine.ts:248` at `rebuild-base`) and the hook's system block (`hook/communication.ts:104`) never reach the model on the `pi-claude` route. Pi user messages (the task, and at `rebuild-base` the wakes and steers sent with `pi.sendUserMessage`) and Pi custom messages (the per-turn cue, reminders) all arrive as `user`; Pi's `role: "system"` patch entries are dropped. So the per-turn cue, with its register lines, reaches the model every turn (gate 2 §1, revision 4). Amended by D-207 (seat, a0.5.2): that holds between queries only; while a query runs, the bridge forwards from Pi's context only the tool results after the last assistant message and skips the user messages among them, steers and follow-ups (`src/extract-tool-results.ts`), and replays them as a continuation query once the query ends (`planDeferredUserReplay`, `src/index.ts`), so a message sent as a steer reaches the model only after the query, while a tool result's content reaches it at once. | A-037, A-042, A-051, A-079, A-008, A-038, A-040, A-043, A-077; new finding (below) | yes (code and the bridge README); seat B.1 (2026-11-17): a Pi turn resumes the same Claude Code session (turns 2 and 3), and a job starts in a new one |
 | E-2 | Cache breakpoints and TTL (Q9, cost 2) | The bridge sets no `cache_control`, breakpoint, TTL or caching variable; Claude Code decides all three. It reports `cacheRead` and `cacheWrite` per Pi turn (summed over the child's API calls; cost 0, no 5m/1h split). Claude Code's auto-compaction is switched off (`DISABLE_AUTO_COMPACT=1`); Pi compaction forces a session rewrite. | A-037, A-078, A-079, Measurement | yes; seat B.1 (2026-11-17): cache TTL 1 h for the coordinator and for a job (`ephemeral_5m` = 0 everywhere); a Pi compaction rewrites the session (next turn: cache read 3,272, cache write 27,578 tokens) |
 | E-3 | What `--approve` enables (Q6, security 1) | Only project trust for the run: Pi then reads `<cwd>/.pi/settings.json` (which can install packages and change `npmCommand`, `shellPath`, `shellCommandPrefix`), `.pi/skills`, `.agents/skills` and `.pi/SYSTEM.md`, and the bridge reads `.pi/claude-bridge.json` (which can set the Claude Code executable path). Pi has no tool-call approvals and no `--auto-approve` (OMP had it). Without `--approve`, JSON mode resolves trust to "untrusted", but Pi 1.5.1 first reads its trust store under a lock in the agent folder unless `--approve` or `--no-approve` is given (Pi's `main.js`, line 652), so every session passes `--no-approve` (D-205). | A-004, A-025, A-003 | yes |
 | E-4 | What a job loads from its worktree (Q5) | Pi: context files (`AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`, case variants) from the cwd up to `/` and from `~/.pi/agent`, never trust-gated (off only with `--no-context-files`); under the bridge these sit in Pi's prompt and do not reach Claude. Bridge: the nearest `AGENTS*` file, re-read every query (none in isolated mode, E-15). Claude Code: `CLAUDE.md` and `.claude/settings*.json` per its default setting sources (E-7). `--no-extensions` keeps the project stub `.pi/extensions/limen.ts` out of jobs but does not stop settings-listed package installs (`--offline` does). Extensions given with `-e` go through jiti's transpile cache in the OS temp directory, shared by every process of the account (`JITI_FS_CACHE=0` or a private `TMPDIR` avoids it). The whole Pi environment is forwarded to Claude Code. | A-025, A-004 (T1), A-003 | partly: jiti cache path, `-e` module resolution and Node's compile cache are seat checks |
@@ -3131,8 +3133,8 @@ Columns:
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
 | R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | done |
-| R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | planned |
-| R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | planned |
+| R-149 | A steer reaches the model inside the next tool result | 5 | A-028, E-1, E-16, D-207 | R-148 | M | delegated | night | — | bridge | 5.14 | active |
+| R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | ready |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -10925,7 +10927,8 @@ tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his out
   read); `limen abandon` exit 0 (`limen/abandon/…-a33e055c` at `6490ad0`, the worktree removed); the ticket moved to
   `dropped/2026-12/`. The next session noted that `limen status` still lists F002 under "Candidates to inspect": a note
   for R-073 under `## Tickets`. F003 (15 steps of `sleep 55`, `a19819e2`): two steers, each `steered … · 0001` exit 0
-  and the log line `steered: …`, but no step after them acted on them and the job's Claude Code session holds neither → D-207
+  and the log line `steered: …`, but no step after them acted on them and the job's Claude Code session held neither
+  while the job ran (the bridge defers a steer to a replay after its query) → D-207
   (1), R-149. The scratch coordinator handed off at its 5 % threshold in the middle of the run (5.13 again) and goes on
   from the note; Adrian gave it the word to abandon F003 with the cause in `outcome.md` if the review fails only on the
   correction.
@@ -10940,3 +10943,19 @@ tree clean. a0.5.2's steps 0–3 repeated to Adrian in full; waiting for his out
   came from the pane's shell; Adrian reads the coordinator's and its shell's environment as root, then synchronizer's
   coordinator starts again from a clean tab. The test hooks of 5.3 and 5.4 and the `.mcp.json` of 5.8 stay until block
   `coordinator` passes after a0.5.3 (none ran: three `PASS` lines).
+- (e)'s diagnosis (as root): synchronizer's coordinator (pid 3100339, started 15:56:11) runs from a bash of 2026-11-25
+  14:19:37 (pid 2062838), whose environment at its own start holds no `LIMEN_*`, and no profile or `/etc` file names
+  the variable: the old pane's shell exported `LIMEN_COORDINATOR=1` by hand or by sourcing the old launcher, since
+  removed. Adrian ended that coordinator and started it again from a new Herdr tab, whose `env | grep '^LIMEN_'`
+  printed nothing. The old tab's shell still holds the variable and is for him to close.
+- (d): ledger's coordinator answered in Polish (M1: 15 tickets done, the last F012 on 2026-11-25; F013–F017 planned,
+  held until his signal, D-113) and named the uncommitted deletion of `.pi/extensions/limen.ts` (5.4's leftovers, as
+  recorded at a0.5.0: a project ticket commits it after the resumption).
+- D-207 (1) corrected the same day: the bridge does not drop a steer, it defers it to a replay after the query
+  (`planDeferredUserReplay`); E-1 says so.
+- D-207's tickets written by the session (facts gathered with `git grep` and `sed -n`, D-161 (b); the bridge read
+  from its tarball, which stage 5's allow-list does not unpack): `R-149-steer-in-tool-result/ticket.md` (`active`;
+  Decision 1: delivery inside the next tool result, the way R-043 and `hook/group-peer.ts` already reach the model under
+  the bridge, which a0.4.0's step 4.5 showed on the seat), `R-150-engine-match-claude-exe/ticket.md` (`ready`) and the
+  `Tools:` fix `evidence/seat-check-a0.5.2/ticket.md`. Next: R-149's implementer, then R-150's, then the `Tools:` fix,
+  each with the gate and a review; then the PATCH close of a0.5.3 with Adrian.
