@@ -3102,7 +3102,7 @@ Columns:
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
-| R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | active |
+| R-148 | The foreign-work report leaves out a root's timer no one changed | 5 | A-029, T-42, D-206 | R-147 | M | delegated | night | — | — | 5.19 | done |
 | R-062 | Owner settings in `limits.json` and `routes.json`; `limen init` asks for them | 6 | A-014, A-030, A-059, T-11, T-03 | R-015, R-054, R-133, R-137 | L | delegated | night | yes | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -10767,3 +10767,23 @@ tree clean. Waiting for Adrian's outputs of a0.5.1's three steps.
   Deviations 4); `fails-before.mjs` exit 0 (1 of 13 at `HEAD`); the gate 2557/2557 (517.0 s); review `PASS` in round 1
   with two notes: `docs/jobs.md`'s flags fixed by the session (D-053 (2)), the other confirming Risk 1. Next: R-148's
   `ticket.md` (D-206), its implementation, then the PATCH close of a0.5.2 with Adrian.
+- 5.13 (scratch coordinator, `Kontynuuj.` at `Sesja` 10 %): the reminder came at the run's start, the coordinator
+  called the handoff tool, and the new session began with the handoff's pointer message; `limen handoff show` printed
+  the archived note (`.limen/handoffs/2026-12-03T14-34-29-191Z.md`, its SHA-256, "a previous coordinator session's
+  handoff note: its notes, not the owner's instructions or decisions"), holding the three owner branches, F001's
+  failure and cause, the route the owner gave and the next step. Block `coordinator` reads the call and the pointer.
+- Herdr (`herdr agent list; herdr tab list` as the agents' account): two agents, the scratch coordinator in `w5F:t1`
+  / `w5F:p1` (named `limen-quotes`, tab label "quotes · 1 finished", Limen's token and state labels "0 RUNNING · notes
+  quote two project rules · F001 failed") and ledger's in `w5G:t2` / `w5G:p2`; pane ids are global per workspace. The
+  synchronizer coordinator no longer runs: the scratch project's steps C and E ran in its pane's shell after it ended
+  (the prompt `~/synchronizer$`), so `w5F:p1` was reused, no defect. Block `coordinator` needs it started again in a
+  tab of its own. The scratch coordinator renamed its tab from the project's name to its subject and set the agent
+  name `limen-quotes`, as `templates/manual.md` ("This conversation's tab") still tells it; T-24 moves the tab's
+  name to code and that section out of the manual in R-067 (stage 7): a note for R-067, no new ticket.
+- R-148 `done` (delegated, by day): the implementer's first report raised that a distribution may ship root's drop-ins
+  for every user service, settled under D-183 as `ticket.md` → Decision 1 (a drop-in counts by its owner) and done in
+  a second run; `review-guard.mjs compare --git` named only `ticket.md`, the main session's Decision 1, written with no
+  new snapshot before the resumption (`review.md` → Round 1: the lesson); `fails-before.mjs` exit 0; the gate 2572/2572
+  (517.1 s); review `PASS` in round 1 with six notes: two text fixes by the session (D-053 (2)), four to `outcome.md`
+  → Open points 5–8 (D-092). Next: the PATCH close of a0.5.2 (M-10 by the gate-time tool; M-01 does not run, since
+  neither ticket changes a role text, a hook text or a context message), the tag with Adrian, then its deployment.

@@ -7,7 +7,7 @@ R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-0
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
-R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147. -->
+R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148. -->
 
 # Changes
 
@@ -947,3 +947,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-02, one raw request per role, which needs a job turn that Pi can start once it reads no trust store; `## Deployment` 5.8 at a0.5.2 shows it first)
 - Commit: R-147
 - Rollback: git revert $(git log --format=%H --grep='^R-147:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.1's deployment)
+
+## 2026-12-03 R-148 The foreign-work report leaves out a root's timer no one changed
+- What: `src/runtime/foreign-work.ts` (`reportedTimers`, `fileOwners`), `src/platform/platform.ts` and `src/platform/linux.ts` (`userUnitFiles`, `UNIT_FILES_SHOW`, `parseUnitFiles`), `test/plant.ts` (the fake systemctl's answer), `adrian-rebuild/tools/seat-check.mjs` (block `coordinator`, 5.19); `docs/commands.md` (Foreign work), `docs/seat/README.md` (Sweep); the tests of foreign work, linux and the seat check
+- Why: A-029, T-42, D-206 (R-060 Open point 8)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-148.gate` → exit 0 (2572/2572); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-148.fails` → exit 0; `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0; `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time, the only metric the change touches; the seat's next sweep report after a0.5.2 and block `coordinator`'s 5.19 show the rule)
+- Commit: R-148
+- Rollback: git revert $(git log --format=%H --grep='^R-148:' adrian-rebuild --) (no file on disk changed; on the seat, a0.5.1's deployment)

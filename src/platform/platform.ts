@@ -9,13 +9,13 @@
 // `limen init`; what the system manager says of a unit, which the GitHub doctor and the alerts' warning of `limen
 // status` read; and the user units of the seat sweep (R-032): whether the account lingers, the folder of its unit
 // files, their verification, the manager's reload, a timer's enable and disable, and what the user manager says of a
-// unit, which the sweep's warning of `limen status` reads; the account's processes, its user timers, its crontab and
-// its `at` jobs, which the sweep's report of foreign work lists (R-060); and the one lookup of a program on PATH,
-// through which the declared requirements, Herdr and Hunk are found (R-127), while a job's engine is never looked up
-// there (src/platform/engine-install.ts). The policies built on them (birth checks, the stall rule, the start gate's
-// thresholds, the lock's owner check, the names of Limen's scopes, when one ends and the grace before its KILL, what
-// the sweep's install writes, src/platform/systemd-units.ts, which process is an engine and which work is foreign,
-// src/runtime/foreign-work.ts) stay with their callers. Whether a cgroup holds a process
+// unit, which the sweep's warning of `limen status` reads; the account's processes, its user timers, the files of a
+// user unit, its crontab and its `at` jobs, which the sweep's report of foreign work lists (R-060, R-148); and the one
+// lookup of a program on PATH, through which the declared requirements, Herdr and Hunk are found (R-127), while a
+// job's engine is never looked up there (src/platform/engine-install.ts). The policies built on them (birth checks,
+// the stall rule, the start gate's thresholds, the lock's owner check, the names of Limen's scopes, when one ends and
+// the grace before its KILL, what the sweep's install writes, src/platform/systemd-units.ts, which process is an engine
+// and which work is foreign, src/runtime/foreign-work.ts) stay with their callers. Whether a cgroup holds a process
 // is read from the hierarchy alone, so root's deployment gets the answer an agents' process gets. Linux is the one
 // implementation; another operating system is another implementation with its own tests. A member exists only with an
 // implementation: notifications stay Herdr's (src/integrations/herdr.ts).
@@ -129,6 +129,19 @@ export type AccountProcess = {
 export type ListedLines =
 	| { readonly kind: "listed"; readonly lines: readonly string[] }
 	| { readonly kind: "failed"; readonly detail: string };
+/**
+ * What the user manager says of the files that make one of its units (R-148): `read`, the unit's own file
+ * (`fragment`, "" when it names none), the paths of its drop-ins, and for a timer the unit it triggers (`triggers`, ""
+ * for a unit of another type); `failed`, as it says.
+ */
+export type UnitFiles =
+	| {
+			readonly kind: "read";
+			readonly fragment: string;
+			readonly dropIns: readonly string[];
+			readonly triggers: string;
+	  }
+	| { readonly kind: "failed"; readonly detail: string };
 
 export interface Platform {
 	/** The identity of the process `pid`. */
@@ -224,6 +237,8 @@ export interface Platform {
 	accountProcesses(): Promise<readonly AccountProcess[]>;
 	/** The timer units the user manager of this account has loaded, in any state, transient ones included, by name. */
 	userTimers(): ListedLines;
+	/** What the user manager of this account says of the files of its unit `unit`, within the bound of a call to it. */
+	userUnitFiles(unit: string): UnitFiles;
 	/** The lines of this account's crontab; none when it has none, or when the host has no cron. */
 	crontabLines(): ListedLines;
 	/** The lines `atq` prints of this account's `at` jobs; none when it has none, or when the host has no `at`. */

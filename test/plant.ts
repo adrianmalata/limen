@@ -35,6 +35,7 @@ import { atomicWrite } from "../src/atomic-write.ts";
 import { TERMINAL_STATES } from "../src/job/job.ts";
 import { emptyRecord, type Identity, type JobRecord, readRecordSync, serialized } from "../src/job/record.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
+import { UNIT_FILES_SHOW } from "../src/platform/linux.ts";
 import { platform } from "../src/platform/platform.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
@@ -153,6 +154,8 @@ export const SCOPE_READINGS = { memoryPeakBytes: 52_428_800, cpuMicroseconds: 2_
  * The words of the seat sweep's listing of the user timers (src/platform/linux.ts), which the tests' systemctl answers.
  */
 const TIMER_LISTING = "--user list-units --type=timer --all --plain --no-legend --no-pager";
+/** The words of the sweep's question on a unit's files, its name after them, which the tests' systemctl answers. */
+const UNIT_FILES = UNIT_FILES_SHOW.join(" ");
 
 /** The cgroup the tests' systemd gives the scope `unit`: where a user scope of systemd's own lives. */
 export function fakeCgroup(unit: string): string {
@@ -209,10 +212,12 @@ const SYSTEMD_RUN = [
 ];
 /**
  * The tests' systemctl: only `--user is-active <name>.scope` and `--user kill --signal=SIGTERM|SIGKILL <name>.scope`,
- * which it logs, and the seat sweep's listing of the user timers (R-060), which prints each unit named in the file
- * `user-timers` of LIMEN_CGROUP_ROOT, none when it is absent, and is not logged; any other call is logged and exits 1,
- * so a stop or a disable of a timer shows in the log. A scope's processes are those whose environment holds its
- * LIMEN_CGROUP and this systemd's LIMEN_CGROUP_ROOT. `is-active` prints `active` and exits 0 while the scope has a
+ * which it logs, the seat sweep's listing of the user timers (R-060), which prints each unit named in the file
+ * `user-timers` of LIMEN_CGROUP_ROOT, none when it is absent, and the sweep's question on the files of a unit (R-148),
+ * which it answers for every unit as the manager does for one whose file it does not name, so the report lists each
+ * timer; neither of these two is logged. Any other call is logged and exits 1, so a stop or a disable of a timer shows
+ * in the log. A scope's processes are those whose environment holds its LIMEN_CGROUP and this systemd's
+ * LIMEN_CGROUP_ROOT. `is-active` prints `active` and exits 0 while the scope has a
  * process. With none it prints `inactive`, and it exits 3 while the scope's folder is there, and 4 once the folder is
  * gone (a scope that never started, or one collected after a `kill`), as the seat's systemd 259 does for a unit it does
  * not hold (E-18). `kill --signal=SIGTERM` sends SIGTERM to each process of the scope and leaves its folder, since the
@@ -229,6 +234,9 @@ const SYSTEMCTL = [
 	`\t[ -f "$root/user-timers" ] && sed 's/$/ loaded active waiting A timer of the tests/' "$root/user-timers"`,
 	"\texit 0",
 	"fi",
+	'case "$*" in',
+	`"${UNIT_FILES} "*) printf 'FragmentPath=\\nDropInPaths=\\n'; exit 0 ;;`,
+	"esac",
 	`printf '%s\\n' "$*" >> "$root/systemctl.log"`,
 	'case "$#:$1:$2:$3:$4" in',
 	"3:--user:is-active:*.scope:) verb=is-active unit=$3 ;;",

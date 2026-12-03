@@ -7,9 +7,10 @@
 // the account's manager runs with no login, `systemd-analyze --user verify` checks a unit file, and `systemctl --user`
 // reloads the manager, enables or disables a timer, lists its timers and says what it knows of a unit; for the sweep's
 // report of foreign work (R-060), /proc lists the account's processes, `crontab -l` its crontab and `atq` its `at`
-// jobs. A program is found on PATH, whose folders a colon separates. This is the only code that runs those programs or
-// reads that hierarchy (A-083, test/structure.test.ts). The parsers, and the reader of one folder of the process tree,
-// are exported so that tests read fixture text instead of the machine.
+// jobs, and the user manager's `show` names the files of a unit (R-148). A program is found on PATH, whose folders a
+// colon separates. This is the only code that runs those programs or reads that hierarchy (A-083,
+// test/structure.test.ts). The parsers, and the reader of one folder of the process tree, are exported so that tests
+// read fixture text instead of the machine.
 import { execFileSync, type SpawnSyncReturns, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
@@ -38,6 +39,7 @@ import type {
 	ScopeSignalResult,
 	ScopeState,
 	SignalResult,
+	UnitFiles,
 	UnitUsage,
 } from "./platform.ts";
 
@@ -82,6 +84,13 @@ const PROCESS_TREE = "/proc";
 const TICKS_PER_SECOND = 100;
 /** The words of the user manager's listing of its timers: one line each, its unit first, no header or footer. */
 const TIMER_LISTING = ["--user", "list-units", "--type=timer", "--all", "--plain", "--no-legend", "--no-pager"];
+/**
+ * The words of the user manager's answer on the files that make one of its units, the unit's name after them (R-148):
+ * its own file, its drop-ins and, for a timer, the unit it triggers, one `Name=value` line each; `--` keeps a name that
+ * starts with a dash from reading as an option. The seat check of step 5.19 asks the same
+ * (adrian-rebuild/tools/seat-check.mjs).
+ */
+export const UNIT_FILES_SHOW = ["--user", "show", "-p", "FragmentPath,DropInPaths,Unit", "--"] as const;
 /** What cron says on stderr, with exit 1, for an account that has no crontab. */
 const NO_CRONTAB = /^no crontab for /m;
 
@@ -166,6 +175,28 @@ export function parseCmdline(text: string): string[] {
 export function parseTimerUnits(text: string): string[] {
 	const units = text.split("\n").map((line) => line.trim().split(/\s+/)[0] ?? "");
 	return [...new Set(units.filter((unit) => unit.endsWith(".timer")))].sort();
+}
+
+/**
+ * The files of a unit in the user manager's answer `text` to `UNIT_FILES_SHOW` (R-148): one `Name=value` line for each
+ * property, in the manager's order, not the order asked. The unit's own file is `FragmentPath`'s, its drop-ins the
+ * paths `DropInPaths` separates by spaces, and the unit a timer triggers `Unit`'s; a property the answer does not hold,
+ * as `Unit` of a unit that is no timer, is empty.
+ */
+export function parseUnitFiles(text: string): UnitFiles {
+	const values = new Map<string, string>();
+	for (const line of text.split("\n")) {
+		const at = line.indexOf("=");
+		if (at > 0) {
+			values.set(line.slice(0, at), line.slice(at + 1).trim());
+		}
+	}
+	return {
+		kind: "read",
+		fragment: values.get("FragmentPath") ?? "",
+		dropIns: (values.get("DropInPaths") ?? "").split(/\s+/).filter(Boolean),
+		triggers: values.get("Unit") ?? "",
+	};
 }
 
 async function processInfo(pid: number): Promise<ProcessQueryOutcome> {
@@ -615,6 +646,16 @@ function userTimers(): ListedLines {
 		: { kind: "failed", detail: failure };
 }
 
+/**
+ * What the user manager of this account says of the files of its unit `unit` (R-148), bounded as every call to a
+ * manager is; a call that fails says why (T-01).
+ */
+function userUnitFiles(unit: string): UnitFiles {
+	const shown = systemctl([...UNIT_FILES_SHOW, unit]);
+	const failure = callFailure(shown);
+	return failure === undefined ? parseUnitFiles(shown.stdout) : { kind: "failed", detail: failure };
+}
+
 /** The lines `program` with `args` prints; none when the host has no such program; a call that fails says why. */
 function programLines(program: string, args: readonly string[]): ListedLines | SpawnSyncReturns<string> {
 	const result = spawnSync(program, args, { encoding: "utf8", timeout: SCOPE_CALL_TIMEOUT_MS });
@@ -680,6 +721,7 @@ export const linux: Platform = {
 	programOnPath,
 	accountProcesses,
 	userTimers,
+	userUnitFiles,
 	crontabLines,
 	atJobs,
 };

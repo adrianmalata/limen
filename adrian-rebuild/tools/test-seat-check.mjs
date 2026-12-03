@@ -11,8 +11,10 @@
    na bloku owner, z `find` kroku 5.23, że każde polecenie innego konta, którego kontrola nie podaje folderu, biegnie
    w `/`. Od R-143 atrapa ma w obu folderach agentów dowiązanie roota `auth.json` do magazynu logowań konta agentów
    poza drzewem silnika, a przypadki bloku engine psują to dowiązanie (inna nazwa, inny cel, inny właściciel, zwykły
-   plik) i folder magazynów (tryb, właściciel, folder nad nim); jeden test sprawdza jeden mechanizm (T-29); stan:
-   działa. */
+   plik) i folder magazynów (tryb, właściciel, folder nad nim); od R-148 atrapa ma też timer dystrybucji z plikami
+   roota, który raport pomija także z drop-inem roota, a przypadki kroku 5.19 dają jego usłudze drop-in konta agentów
+   albo dowiązanie do pliku tego konta, dopisują go do raportu, zabierają z raportu timer konta i psują odczyt plików
+   timera; jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -87,6 +89,15 @@ const JOB_RUNNING = "2026-12-03-add-e5f6a7b8";
 const FAILED_CHECK = sha("e");
 const HELD = sha("f");
 const OWNER_CHANGE = sha("9");
+/** The distribution's user timer the seat showed at a0.5.1 (D-206), the service it triggers, and their folder. */
+const DISTRIBUTION_TIMER = "launchpadlib-cache-clean.timer";
+const DISTRIBUTION_SERVICE = "launchpadlib-cache-clean.service";
+const PACKAGE_UNITS = "/usr/lib/systemd/user";
+/** The unit file of Adrian's timer of step 5.19, made with systemd-run, in the agents' runtime folder. */
+const TRANSIENT_TIMER = `/run/user/${AGENTS.uid}/systemd/transient/hand.timer`;
+/** Block coordinator's 5.19 check of the report's timers (R-148). */
+const REPORT_TIMERS_CHECK =
+	"5.19 the report lists every user timer but Limen's two and the root's timers no one changed, and no other";
 
 /** The projects of the fake seat: name, root, main and remote; the scratch project only where a test adds it. */
 const PROJECTS = [
@@ -612,12 +623,18 @@ function agentsHome(fx) {
 		{ uid: AGENTS.uid },
 	);
 	fx.on(AGENTS.name, ["systemctl", "--user", "is-active", "hand.timer"], { stdout: "active\n" });
-	// The account's timers: Limen's two and Adrian's transient one of step 5.19, whose unit file the account owns.
-	timersSay(fx, ["hand.timer"]);
-	fx.on(AGENTS.name, ["systemctl", "--user", "show", "-p", "FragmentPath", "--value", "hand.timer"], {
-		stdout: `/run/user/${AGENTS.uid}/systemd/transient/hand.timer\n`,
+	// The account's timers: Limen's two, Adrian's transient one of step 5.19, whose unit file the account owns, and the
+	// distribution's, whose unit files root's package installed, which the report leaves out (R-148, D-206).
+	timersSay(fx, ["hand.timer", DISTRIBUTION_TIMER]);
+	unitFilesSay(fx, "hand.timer", { fragment: TRANSIENT_TIMER, triggers: "hand.service" });
+	fx.file(TRANSIENT_TIMER, "[Timer]\nOnActiveSec=1h\n", { uid: AGENTS.uid });
+	unitFilesSay(fx, DISTRIBUTION_TIMER, {
+		fragment: `${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`,
+		triggers: DISTRIBUTION_SERVICE,
 	});
-	fx.file(`/run/user/${AGENTS.uid}/systemd/transient/hand.timer`, "[Timer]\nOnActiveSec=1h\n", { uid: AGENTS.uid });
+	unitFilesSay(fx, DISTRIBUTION_SERVICE, { fragment: `${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}` });
+	fx.file(`${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`, "[Timer]\nOnCalendar=daily\n");
+	fx.file(`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`, "[Service]\nType=oneshot\n");
 	const sweepService = renderUnit(sweepUnits(RELEASE, proxyValues(PROFILE))[0]);
 	fx.on(AGENTS.name, ["systemctl", "--user", "cat", "limen-sweep.service"], {
 		stdout: `# ${join(home, ".config", "systemd", "user", "limen-sweep.service")}\n${sweepService}`,
@@ -660,6 +677,37 @@ function timersSay(fx, others) {
 		{ stdout: listed.join("") },
 	);
 }
+
+/** The words of the agents' question to their user manager on the files of `unit` (src/platform/linux.ts). */
+const unitFilesWords = (unit) => ["systemctl", "--user", "show", "-p", "FragmentPath,DropInPaths,Unit", "--", unit];
+
+/**
+ * What the agents' user manager shows of the files of `unit`: a timer's `Unit` first, as systemd prints it, then its
+ * own file and its drop-ins, which it separates by spaces; a unit that is no timer has no `Unit`.
+ */
+function unitFilesSay(fx, unit, { fragment, dropIns = [], triggers }) {
+	const shown = [
+		...(triggers === undefined ? [] : [`Unit=${triggers}`]),
+		`FragmentPath=${fragment}`,
+		`DropInPaths=${dropIns.join(" ")}`,
+	];
+	fx.on(AGENTS.name, unitFilesWords(unit), { stdout: `${shown.join("\n")}\n` });
+}
+
+/** The drop-in of the account's own folder of user units for the distribution's service. */
+const ACCOUNT_DROP_IN = join(AGENTS.home, ".config", "systemd", "user", `${DISTRIBUTION_SERVICE}.d`, "run.conf");
+/** A drop-in root's package installs for every user service, as some distributions ship one. */
+const ROOT_DROP_IN = `${PACKAGE_UNITS}/service.d/10-timeout-abort.conf`;
+
+/** A drop-in at `path`, a file of the uid `uid`, which the user manager names for the distribution's service. */
+function serviceDropIn(fx, path, uid) {
+	fx.file(path, "[Service]\nTimeoutStopSec=10\n", { uid });
+	unitFilesSay(fx, DISTRIBUTION_SERVICE, { fragment: `${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`, dropIns: [path] });
+}
+
+/** The report of foreign work the last sweep run wrote, naming the timers `timers`. */
+const reportSays = (fx, timers) =>
+	setText(fx, join(AGENTS.home, ".limen", "foreign-work.json"), JSON.stringify({ version: 1, at: iso(T0), timers }));
 
 /** The journal of the agents' user service `unit`, as root reads it. */
 const userJournalSays = (fx, unit, stdout) =>
@@ -2290,16 +2338,33 @@ const PLACED = [
 			setText(fx, "/proc/5102/cmdline", `${NATIVE_CLAUDE}\0--output-format\0`);
 		},
 	],
+	// 5.19 (R-148, D-206): the report's rule, applied to the listing, against the report's timers
+	["coordinator", [REPORT_TIMERS_CHECK], (fx) => serviceDropIn(fx, ACCOUNT_DROP_IN, AGENTS.uid)],
 	[
 		"coordinator",
-		["5.19 every user timer but Limen's two has a unit file the agents' account owns"],
+		[REPORT_TIMERS_CHECK],
 		(fx) => {
-			timersSay(fx, ["hand.timer", "systemd-tmpfiles-clean.timer"]);
-			agentSays(fx, ["systemctl", "--user", "show", "-p", "FragmentPath", "--value", "systemd-tmpfiles-clean.timer"], {
-				stdout: "/usr/lib/systemd/user/systemd-tmpfiles-clean.timer\n",
-			});
-			fx.file("/usr/lib/systemd/user/systemd-tmpfiles-clean.timer", "[Timer]\n");
+			reportSays(fx, ["hand.timer", DISTRIBUTION_TIMER]);
+			agentSays(fx, ["systemctl", "--user", "is-active", DISTRIBUTION_TIMER], { stdout: "active\n" });
 		},
+	],
+	[
+		"coordinator",
+		["5.19 each timer of foreign-work.json stays active", REPORT_TIMERS_CHECK],
+		(fx) => reportSays(fx, []),
+	],
+	[
+		"coordinator",
+		[REPORT_TIMERS_CHECK],
+		(fx) => {
+			fx.file(join(AGENTS.home, "launchpadlib.service"), "[Service]\n", { uid: AGENTS.uid });
+			fx.link(`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`, join(AGENTS.home, "launchpadlib.service"));
+		},
+	],
+	[
+		"coordinator",
+		[REPORT_TIMERS_CHECK],
+		(fx) => agentSays(fx, unitFilesWords("hand.timer"), { status: 1, stderr: "Failed to connect to bus\n" }),
 	],
 	// 5.16 (R-056 Open points 1, 2, 3, 6)
 	["egress", ["5.16 root's nft is /usr/sbin/nft"], (fx) => fx.file("/usr/local/sbin/nft", "", { mode: 0o755 })],
@@ -2455,6 +2520,33 @@ for (const [block, start] of PLACED_LOOKS) {
 		);
 	});
 }
+
+// R-148, D-206: the passing seat's report names the account's timer and leaves out the distribution's, which no one
+// changed.
+test("5.19: a report that leaves out the distribution's timer no one changed and lists the account's passes", () => {
+	const result = check("coordinator", passingSeat("coordinator"));
+	assert.ok(result.stdout.split("\n").includes(`PASS ${REPORT_TIMERS_CHECK}`), result.stdout);
+});
+
+test("5.19: a root's timer whose service has a drop-in the account owns passes when the report lists it", () => {
+	const fx = passingSeat("coordinator");
+	serviceDropIn(fx, ACCOUNT_DROP_IN, AGENTS.uid);
+	reportSays(fx, ["hand.timer", DISTRIBUTION_TIMER]);
+	agentSays(fx, ["systemctl", "--user", "is-active", DISTRIBUTION_TIMER], { stdout: "active\n" });
+	const result = check("coordinator", fx);
+	assert.deepEqual([failures(result), result.code], [[], 0]);
+});
+
+// R-148 Decision 1: a drop-in counts by its owner, so a root's drop-in leaves the distribution's timer out.
+test("5.19: a root's timer whose service has a root's drop-in passes when the report leaves it out", () => {
+	const fx = passingSeat("coordinator");
+	serviceDropIn(fx, ROOT_DROP_IN, 0);
+	const result = check("coordinator", fx);
+	assert.deepEqual(
+		[failures(result), result.code, result.stdout.split("\n").includes(`PASS ${REPORT_TIMERS_CHECK}`)],
+		[[], 0, true],
+	);
+});
 
 test("5.16: an IPv6 address of ipv4only.arpa in the well-known prefix 64:ff9b::/96 is no finding", () => {
 	const fx = passingSeat("egress");

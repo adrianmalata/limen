@@ -1,17 +1,23 @@
-// src/runtime/foreign-work.ts: which command line is an engine's, the report's file and format as its reader takes it,
-// and the lines `limen seat sweep --status` shows of it.
+// src/runtime/foreign-work.ts: which command line is an engine's, which user timer the report lists and the owners of a
+// unit file it reads, the report's file and format as its reader takes it, and the lines `limen seat sweep --status`
+// shows of it.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
+import type { UnitFiles } from "../../src/platform/platform.ts";
 import {
 	engineOf,
+	type FileOwners,
 	type ForeignWork,
+	fileOwners,
 	foreignWorkFile,
 	foreignWorkLines,
 	readForeignWork,
+	reportedTimers,
+	type TimerReadings,
 	writeForeignWork,
 } from "../../src/runtime/foreign-work.ts";
 
@@ -62,6 +68,226 @@ test("a program whose name only starts with pi or claude, Node running another f
 		lines.map((argv) => engineOf(argv)),
 		lines.map(() => undefined),
 	);
+});
+
+/** The uid of the agents' account in the rule's readings below, which owns its home and its runtime folder. */
+const AGENTS_UID = 1001;
+/** The distribution's user timer the seat showed (D-206), and the service it triggers. */
+const DISTRIBUTION_TIMER = "launchpadlib-cache-clean.timer";
+const DISTRIBUTION_SERVICE = "launchpadlib-cache-clean.service";
+/** The folder of the user units a package installs, and the agents' own folder of user units. */
+const PACKAGE_UNITS = "/usr/lib/systemd/user";
+const ACCOUNT_UNITS = "/home/agents/.config/systemd/user";
+
+/** What the user manager says of a unit's files: its own file, the unit it triggers, and its drop-ins. */
+const named = (fragment: string, triggers = "", dropIns: readonly string[] = []): UnitFiles => ({
+	kind: "read",
+	fragment,
+	dropIns,
+	triggers,
+});
+/** A reading of the user manager that failed, as it says. */
+const failedWith = (detail: string): UnitFiles => ({ kind: "failed", detail });
+/** A file of the uid `atPath` at its path and of the uid `atRealPath` at its real path. */
+const ownedBy = (atPath: number, atRealPath = atPath): FileOwners => ({ kind: "read", atPath, atRealPath });
+
+/**
+ * The rule's readings on a fake seat: the user manager's answer for each unit of `units`, one it does not hold naming
+ * no file, and the owners of each file of `owners`, one it does not hold being nowhere.
+ */
+function seat(units: Readonly<Record<string, UnitFiles>>, owners: Readonly<Record<string, FileOwners>>): TimerReadings {
+	return {
+		unitFiles: (unit) => units[unit] ?? named(""),
+		owners: (path) => owners[path] ?? { kind: "read", atPath: undefined, atRealPath: undefined },
+	};
+}
+
+/** The distribution's timer and its service as its package installs them: each root's file, neither with a drop-in. */
+const DISTRIBUTION_UNITS = {
+	[DISTRIBUTION_TIMER]: named(`${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`, DISTRIBUTION_SERVICE),
+	[DISTRIBUTION_SERVICE]: named(`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`),
+};
+const DISTRIBUTION_FILES = {
+	[`${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`]: ownedBy(0),
+	[`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`]: ownedBy(0),
+};
+
+// D-206, R-060 Open point 8: a timer a root's package installs for every user runs nothing the account wrote, so the
+// report leaves it out; seen on the seat at a0.5.1.
+test("D-206: a root's timer whose service is root's, at path and real path, with no drop-in on either, is left out", () => {
+	assert.deepEqual(reportedTimers([DISTRIBUTION_TIMER], seat(DISTRIBUTION_UNITS, DISTRIBUTION_FILES)), {
+		timers: [],
+		unread: [],
+	});
+});
+
+// D-206: a drop-in the account writes for the timer or for its service changes what the root's timer runs.
+test("a root's timer is listed when its service or the timer itself has a drop-in the account owns", () => {
+	const dropIn = (unit: string) => `${ACCOUNT_UNITS}/${unit}.d/run.conf`;
+	const service = named(`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`, "", [dropIn(DISTRIBUTION_SERVICE)]);
+	const timer = named(`${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`, DISTRIBUTION_SERVICE, [dropIn(DISTRIBUTION_TIMER)]);
+	const files = {
+		...DISTRIBUTION_FILES,
+		[dropIn(DISTRIBUTION_SERVICE)]: ownedBy(AGENTS_UID),
+		[dropIn(DISTRIBUTION_TIMER)]: ownedBy(AGENTS_UID),
+	};
+	assert.deepEqual(
+		[
+			reportedTimers([DISTRIBUTION_TIMER], seat({ ...DISTRIBUTION_UNITS, [DISTRIBUTION_SERVICE]: service }, files)),
+			reportedTimers([DISTRIBUTION_TIMER], seat({ ...DISTRIBUTION_UNITS, [DISTRIBUTION_TIMER]: timer }, files)),
+		],
+		[
+			{ timers: [DISTRIBUTION_TIMER], unread: [] },
+			{ timers: [DISTRIBUTION_TIMER], unread: [] },
+		],
+	);
+});
+
+// R-148 Decision 1: a drop-in counts by its owner, as a unit file does; a distribution may ship root's drop-ins for
+// every user service.
+test("a root's timer whose service has a root's drop-in, at path and real path, is left out", () => {
+	const dropIn = `${PACKAGE_UNITS}/service.d/10-timeout-abort.conf`;
+	const service = named(`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`, "", [dropIn]);
+	const files = { ...DISTRIBUTION_FILES, [dropIn]: ownedBy(0) };
+	assert.deepEqual(
+		reportedTimers([DISTRIBUTION_TIMER], seat({ ...DISTRIBUTION_UNITS, [DISTRIBUTION_SERVICE]: service }, files)),
+		{ timers: [], unread: [] },
+	);
+});
+
+test("a root's timer whose service's drop-in's owners do not read is listed, and the failure is named under unread", () => {
+	const dropIn = `${PACKAGE_UNITS}/service.d/10-timeout-abort.conf`;
+	const denied = `EACCES: permission denied, lstat '${dropIn}'`;
+	const service = named(`${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`, "", [dropIn]);
+	const files = { ...DISTRIBUTION_FILES, [dropIn]: { kind: "failed", detail: denied } satisfies FileOwners };
+	assert.deepEqual(
+		reportedTimers([DISTRIBUTION_TIMER], seat({ ...DISTRIBUTION_UNITS, [DISTRIBUTION_SERVICE]: service }, files)),
+		{
+			timers: [DISTRIBUTION_TIMER],
+			unread: [{ what: `the files of ${DISTRIBUTION_SERVICE}, which ${DISTRIBUTION_TIMER} triggers`, detail: denied }],
+		},
+	);
+});
+
+test("a timer whose unit file the account owns is listed, though the service it triggers is root's", () => {
+	const units = { "backup.timer": named(`${ACCOUNT_UNITS}/backup.timer`, DISTRIBUTION_SERVICE), ...DISTRIBUTION_UNITS };
+	const files = { [`${ACCOUNT_UNITS}/backup.timer`]: ownedBy(AGENTS_UID), ...DISTRIBUTION_FILES };
+	assert.deepEqual(reportedTimers(["backup.timer"], seat(units, files)), { timers: ["backup.timer"], unread: [] });
+});
+
+// R-148 Problem 4: a transient timer's file lies in the account's runtime folder, which the account owns.
+test("a transient timer, whose unit file lies in the account's runtime folder, is listed", () => {
+	const fragment = `/run/user/${AGENTS_UID}/systemd/transient/run-r1.timer`;
+	const units = { "run-r1.timer": named(fragment, "run-r1.service") };
+	assert.deepEqual(reportedTimers(["run-r1.timer"], seat(units, { [fragment]: ownedBy(AGENTS_UID) })), {
+		timers: ["run-r1.timer"],
+		unread: [],
+	});
+});
+
+// D-206: the account controls a link it made to root's file, and the file root's link leads to.
+test("a root's timer is listed when its file or its service's is root's at only one of its path and its real path", () => {
+	const timerFile = `${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`;
+	const serviceFile = `${PACKAGE_UNITS}/${DISTRIBUTION_SERVICE}`;
+	assert.deepEqual(
+		[
+			reportedTimers(
+				[DISTRIBUTION_TIMER],
+				seat(DISTRIBUTION_UNITS, { ...DISTRIBUTION_FILES, [timerFile]: ownedBy(AGENTS_UID, 0) }),
+			),
+			reportedTimers(
+				[DISTRIBUTION_TIMER],
+				seat(DISTRIBUTION_UNITS, { ...DISTRIBUTION_FILES, [serviceFile]: ownedBy(0, AGENTS_UID) }),
+			),
+		],
+		[
+			{ timers: [DISTRIBUTION_TIMER], unread: [] },
+			{ timers: [DISTRIBUTION_TIMER], unread: [] },
+		],
+	);
+});
+
+test("a timer whose unit file the user manager does not name is listed", () => {
+	assert.deepEqual(
+		reportedTimers(["generated.timer"], seat({ "generated.timer": named("", "generated.service") }, {})),
+		{
+			timers: ["generated.timer"],
+			unread: [],
+		},
+	);
+});
+
+test("Limen's own two timers are never listed", () => {
+	assert.deepEqual(reportedTimers(["limen-sweep.timer", "limen-usage.timer"], seat({}, {})), {
+		timers: [],
+		unread: [],
+	});
+});
+
+// T-01: a reading that fails keeps the timer in the report and names why, as the other listings' failures are named.
+test("a timer whose files or whose service's files do not read is listed, and each failure is named under unread", () => {
+	const units = {
+		"backup.timer": failedWith("Failed to connect to bus: No medium found"),
+		...DISTRIBUTION_UNITS,
+		[DISTRIBUTION_SERVICE]: failedWith("Access denied"),
+	};
+	assert.deepEqual(reportedTimers(["backup.timer", DISTRIBUTION_TIMER], seat(units, DISTRIBUTION_FILES)), {
+		timers: ["backup.timer", DISTRIBUTION_TIMER],
+		unread: [
+			{ what: "the files of backup.timer", detail: "Failed to connect to bus: No medium found" },
+			{ what: `the files of ${DISTRIBUTION_SERVICE}, which ${DISTRIBUTION_TIMER} triggers`, detail: "Access denied" },
+		],
+	});
+});
+
+test("a root's timer whose unit file's owners do not read is listed, and the failure is named under unread", () => {
+	const denied = "EACCES: permission denied, lstat '/usr/lib/systemd/user/launchpadlib-cache-clean.timer'";
+	const files = {
+		...DISTRIBUTION_FILES,
+		[`${PACKAGE_UNITS}/${DISTRIBUTION_TIMER}`]: { kind: "failed", detail: denied } satisfies FileOwners,
+	};
+	assert.deepEqual(reportedTimers([DISTRIBUTION_TIMER], seat(DISTRIBUTION_UNITS, files)), {
+		timers: [DISTRIBUTION_TIMER],
+		unread: [{ what: `the files of ${DISTRIBUTION_TIMER}`, detail: denied }],
+	});
+});
+
+// D-206: "as a path" is the owner of the path itself, a link not followed; "at its real path" the owner of what it
+// leads to. A test cannot chown, so every file here is the test's account's; a link that leads nowhere tells them
+// apart.
+test("fileOwners gives the owner at a path, its link not followed, and at its real path, and none where nothing is", async (t) => {
+	const dir = await folder(t);
+	const [file, link, dangling] = [join(dir, "x.timer"), join(dir, "link.timer"), join(dir, "dangling.timer")];
+	await writeFile(file, "[Timer]\n");
+	await symlink(file, link);
+	await symlink(join(dir, "gone.timer"), dangling);
+	const uid = process.getuid?.();
+	assert.deepEqual(
+		[file, link, dangling, join(dir, "none.timer"), join(file, "below")].map((path) => fileOwners(path)),
+		[
+			{ kind: "read", atPath: uid, atRealPath: uid },
+			{ kind: "read", atPath: uid, atRealPath: uid },
+			{ kind: "read", atPath: uid, atRealPath: undefined },
+			{ kind: "read", atPath: undefined, atRealPath: undefined },
+			{ kind: "read", atPath: undefined, atRealPath: undefined },
+		],
+	);
+});
+
+// T-01: a path that is there but does not read is a failure that says why, never a file of no one. Root reads every
+// folder, so the test needs an ordinary account.
+test("fileOwners gives a failure with its reason for a path below a folder the account may not search", {
+	skip: process.getuid?.() === 0,
+}, async (t) => {
+	const locked = join(await folder(t), "locked");
+	await mkdir(locked, { mode: 0o000 });
+	let owners: FileOwners;
+	try {
+		owners = fileOwners(join(locked, "x.timer"));
+	} finally {
+		await chmod(locked, 0o700);
+	}
+	assert.deepEqual([owners.kind, owners.kind === "failed" && owners.detail.startsWith("EACCES: ")], ["failed", true]);
 });
 
 test("the report's file is foreign-work.json in the Limen home it is given", () => {

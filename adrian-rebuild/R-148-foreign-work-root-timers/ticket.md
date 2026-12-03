@@ -91,3 +91,13 @@ anew. On the seat: a0.5.2's deployment; the next sweep's report leaves the distr
 `git revert $(git log --format=%H --grep='^R-148:' adrian-rebuild --)`; on the seat, the deployment of a0.5.1.
 
 ## Decisions
+
+- Decision 1 (2026-12-03, settled by the main session under D-183, on the implementer's Open point 1; Adrian may
+  overturn it): a drop-in counts by its owner, as the unit files do. A timer is left out when every file systemd reads
+  for it and for the unit it triggers — each unit file and each of their drop-ins — is root's at path and real path; a
+  drop-in the account owns, or one that does not read, keeps the timer listed. Reason: the danger is a file the account
+  can write, not a drop-in as such, and a distribution may ship root's drop-ins for every user service (for example a
+  `service.d/*.conf` below `/usr/lib/systemd/user`), which would keep its own timer in the report for good. The report
+  and block `coordinator`'s 5.19 check keep one function; AC-6 reads "neither has a drop-in" as "neither has a drop-in
+  that is not root's at path and real path". Tests: a root's drop-in on the service leaves the timer out; an account's
+  drop-in lists it.

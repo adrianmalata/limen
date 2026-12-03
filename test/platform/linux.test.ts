@@ -1,8 +1,9 @@
 // src/platform/linux.ts: its parsers on fixture text (/proc/<pid>/stat, /proc/meminfo, the boot id, a process's cgroup,
-// a scope's readings, a command line, a listing of timers), the CPU time of one cgroup and the units of the user
-// manager on a fake cgroup hierarchy, which only test mode reads, the account's processes on a fake process tree, the
-// state and the signals of a user scope on the tests' systemd (test/plant.ts), the linger file, the user unit folder,
-// the user manager's answers of the seat sweep's units, and the listings of the crontab and the `at` jobs.
+// a scope's readings, a command line, a listing of timers, the files of a unit), the CPU time of one cgroup and the
+// units of the user manager on a fake cgroup hierarchy, which only test mode reads, the account's processes on a fake
+// process tree, the state and the signals of a user scope on the tests' systemd (test/plant.ts), the linger file, the
+// user unit folder, the user manager's answers of the seat sweep's units and of a unit's files, and the listings of the
+// crontab and the `at` jobs.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import {
 	parseMeminfo,
 	parseStat,
 	parseTimerUnits,
+	parseUnitFiles,
 } from "../../src/platform/linux.ts";
 import { withEnvironment } from "../environment.ts";
 import { failingSystemctl, fakeCgroup, fakeSystemd, scopeProcess, systemdCalls } from "../plant.ts";
@@ -380,6 +382,29 @@ test("the timers of a listing are the first word of each line that names a timer
 	assert.deepEqual(parseTimerUnits(listed), ["backup.timer", "limen-sweep.timer"]);
 });
 
+// R-148: the manager prints the properties asked in its own order, a timer's Unit first, and a service has no Unit.
+test("a unit's files are its FragmentPath, the paths of DropInPaths, and the Unit a timer triggers, each empty when the answer lacks it", () => {
+	const timer = [
+		"Unit=backup.service",
+		"FragmentPath=/usr/lib/systemd/user/backup.timer",
+		"DropInPaths=/etc/systemd/user/backup.timer.d/a.conf /home/agents/.config/systemd/user/backup.timer.d/b.conf",
+		"",
+	].join("\n");
+	assert.deepEqual(
+		[parseUnitFiles(timer), parseUnitFiles("FragmentPath=\nDropInPaths=\n"), parseUnitFiles("")],
+		[
+			{
+				kind: "read",
+				fragment: "/usr/lib/systemd/user/backup.timer",
+				dropIns: ["/etc/systemd/user/backup.timer.d/a.conf", "/home/agents/.config/systemd/user/backup.timer.d/b.conf"],
+				triggers: "backup.service",
+			},
+			{ kind: "read", fragment: "", dropIns: [], triggers: "" },
+			{ kind: "read", fragment: "", dropIns: [], triggers: "" },
+		],
+	);
+});
+
 /** A process tree for one test, read in place of /proc as the test knob LIMEN_PROC_ROOT names it, and its folder. */
 function processTree(t: TestContext): string {
 	const root = mkdtempSync(join(tmpdir(), "limen-tree-"));
@@ -471,6 +496,30 @@ test("crontabLines and atJobs give none on a host with no cron and no at, and a 
 			{ kind: "listed", lines: [] },
 			{ kind: "listed", lines: [] },
 			{ kind: "failed", detail: "Cannot open lockfile /var/spool/cron/atjobs/.SEQ" },
+		],
+	);
+});
+
+// R-148: the report asks the user manager which files make a timer and its service, the unit's name after `--`.
+test("userUnitFiles gives what the user manager shows of a unit's files, and a failure with its first line of error", (t) => {
+	const asked = "--user show -p FragmentPath,DropInPaths,Unit -- backup.timer";
+	answeringProgram(
+		t,
+		"systemctl",
+		`[ "$*" = "${asked}" ] || { echo "not asked: $*" >&2; exit 9; }\nprintf 'Unit=backup.service\\nFragmentPath=/home/agents/.config/systemd/user/backup.timer\\nDropInPaths=\\n'`,
+	);
+	const shown = linux.userUnitFiles("backup.timer");
+	answeringProgram(t, "systemctl", 'echo "Failed to connect to bus: No medium found" >&2; exit 1');
+	assert.deepEqual(
+		[shown, linux.userUnitFiles("backup.timer")],
+		[
+			{
+				kind: "read",
+				fragment: "/home/agents/.config/systemd/user/backup.timer",
+				dropIns: [],
+				triggers: "backup.service",
+			},
+			{ kind: "failed", detail: "Failed to connect to bus: No medium found" },
 		],
 	);
 });

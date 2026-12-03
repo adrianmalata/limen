@@ -10,10 +10,12 @@
    Claude Code i kontrakt bridge'a tylko jako konto agentów, a kontrola czekająca na porażkę polecenia przyjmuje tylko
    jego własną odmowę i podaje kod wyjścia. Stan: działa na atrapach w test-seat-check.mjs; od R-143 blok engine
    przyjmuje w drzewie silnika tylko dowiązanie roota `auth.json` każdego folderu agenta do jego magazynu logowań
-   i sprawdza te dowiązania oraz folder magazynów (konta agentów, 0700, foldery nad nim roota); na seacie przy wdrożeniu
-   a0.5.0 (3.12) uruchomione bloki deploy, before, owner i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find`
-   konta agentów dziedziczył katalog roota `/root`) usuwa poprawka, po której runWith uruchamia polecenie innego konta
-   w `/`, gdy kontrola nie podaje folderu. */
+   i sprawdza te dowiązania oraz folder magazynów (konta agentów, 0700, foldery nad nim roota); od R-148 kontrola 5.19
+   bloku coordinator stosuje do listy timerów konta agentów regułę samego raportu obcej pracy (pomija tylko nietknięty
+   timer roota: pliki timera i jego usługi wraz z drop-inami roota na ścieżce i pod prawdziwą ścieżką) i porównuje wynik
+   z `timers` w `foreign-work.json`; na seacie przy wdrożeniu a0.5.0 (3.12) uruchomione bloki deploy, before, owner
+   i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
+   poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -67,12 +69,18 @@ import {
 	JOB_SETTING_SOURCES,
 	storeLinks,
 } from "../../src/platform/job-agent-folder.ts";
-import { parseBootId, parseCmdline, parseStat } from "../../src/platform/linux.ts";
+import {
+	parseBootId,
+	parseCmdline,
+	parseStat,
+	parseTimerUnits,
+	parseUnitFiles,
+	UNIT_FILES_SHOW,
+} from "../../src/platform/linux.ts";
 import {
 	renderUnit,
 	SWEEP_PATH,
 	SWEEP_SERVICE,
-	SWEEP_TIMER,
 	sweepUnits,
 	USAGE_SERVICE,
 	USAGE_TIMER,
@@ -94,7 +102,7 @@ import {
 } from "../../src/project/published-copy.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { coordinatorOfScope } from "../../src/runtime/coordinator-session.ts";
-import { engineOf } from "../../src/runtime/foreign-work.ts";
+import { engineOf, reportedTimers } from "../../src/runtime/foreign-work.ts";
 import { jobOfScope } from "../../src/runtime/launcher.ts";
 import { callTimeout, timerRefusal } from "../../src/runtime/mistake-guard.ts";
 
@@ -118,7 +126,7 @@ const LIVE_STATES = ["starting", "running"];
 const LIMEN_HOME = ".limen";
 /** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts:31). */
 const COORDINATOR_SESSIONS = "coordinator-sessions";
-/** The kernel's boot id (src/platform/linux.ts:659). */
+/** The kernel's boot id (src/platform/linux.ts:700). */
 const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
 /** Root's Node, which every seat unit runs (seat/units.ts:31; src/integrations/github-doctor.ts:52-66). */
 const ROOT_NODE = "/usr/bin/node";
@@ -219,9 +227,7 @@ NAT64.addSubnet(NAT64_PREFIX, 96, "ipv6");
 const NO_CONNECTION = /no connection to (.+?)(?:: | within )/;
 /** The usage poll's code of an answer it cannot read (seat/usage-poll.ts:180). */
 const ANSWER_INVALID = "ANSWER_INVALID";
-/** Limen's own user timers, which the report of foreign work leaves out (src/runtime/foreign-work.ts:37). */
-const LIMEN_TIMERS = [SWEEP_TIMER, USAGE_TIMER];
-/** The user manager's listing of its timers, one line each, its unit first (src/platform/linux.ts:84). */
+/** The user manager's listing of its timers, one line each, its unit first (src/platform/linux.ts:86). */
 const TIMER_LISTING = [
 	"systemctl",
 	"--user",
@@ -232,6 +238,8 @@ const TIMER_LISTING = [
 	"--no-legend",
 	"--no-pager",
 ];
+/** The user manager's answer on the files that make a unit, its name last, as the sweep asks it (R-148). */
+const UNIT_FILES = ["systemctl", ...UNIT_FILES_SHOW];
 /** What follows a finding of the seat (plan.md `## Stages` → Closing a stage; D-186). */
 const FINDING = "a finding for audit.md, whose fix ticket the session opens";
 
@@ -301,7 +309,7 @@ export const READ_ONLY = [
 	["systemctl", "show", "-p", /^(?:User|Result)$/, "--value", UNIT],
 	["systemctl", "--user", "is-active", UNIT],
 	["systemctl", "--user", "cat", UNIT],
-	["systemctl", "--user", "show", "-p", "FragmentPath", "--value", UNIT],
+	[...UNIT_FILES, UNIT],
 	TIMER_LISTING,
 	["systemd-analyze", "verify", PATH, PATH],
 	["nft", "list", "table", "inet", "limen_egress"],
@@ -2252,7 +2260,7 @@ function timerChecks(seat, report) {
 
 /**
  * 5.19, R-060 Open points 3 and 8: the report's match of an engine covers the form the seat's Claude Code runs in, and
- * the account holds no timer the report would list though the account made none.
+ * the report lists exactly the timers its rule lists, which leaves out a root's timer no one changed (R-148).
  */
 function foreignWorkFindings(seat, report) {
 	report.check("5.19", "every Claude Code process of a scope has a form the engine match takes", () => {
@@ -2268,18 +2276,41 @@ function foreignWorkFindings(seat, report) {
 			? undefined
 			: `${missed.map((each) => `pid ${each.pid} runs ${each.argv.slice(0, 2).join(" ")}`).join(", ")}: a finding, the match takes that form`;
 	});
-	report.check("5.19", "every user timer but Limen's two has a unit file the agents' account owns", () => {
-		const listed = lines(succeeded(asAgents(seat, TIMER_LISTING), "systemctl --user list-units"));
-		const others = listed.map((line) => line.trim().split(/\s+/)[0]).filter((unit) => !LIMEN_TIMERS.includes(unit));
-		const foreign = others.filter((unit) => {
-			const argv = ["systemctl", "--user", "show", "-p", "FragmentPath", "--value", unit];
-			const file = succeeded(asAgents(seat, argv), "systemctl --user show").trim();
-			return file === "" || followed(seat, file)?.uid !== agents(seat).uid;
-		});
-		return foreign.length === 0
-			? undefined
-			: `${foreign.join(", ")}: a finding, the report lists only transient timers and those whose unit file the account owns`;
+	report.check(
+		"5.19",
+		"the report lists every user timer but Limen's two and the root's timers no one changed, and no other",
+		() => reportTimersFinding(seat),
+	);
+}
+
+/**
+ * R-148, D-206: the report's own rule (src/runtime/foreign-work.ts, `reportedTimers`) applied to the user manager's
+ * listing as the agents' account reads it, each unit's files asked as the sweep asks them and each file's owners read
+ * by root, then compared with the timers of the last run's report. A reading of the rule that fails is a failure here,
+ * not a timer the check lists (z. 1). A timer made or removed since that run differs too, so the line names the run's
+ * time.
+ */
+function reportTimersFinding(seat) {
+	const units = parseTimerUnits(succeeded(asAgents(seat, TIMER_LISTING), "systemctl --user list-units"));
+	const { timers, unread } = reportedTimers(units, {
+		unitFiles: (unit) => {
+			const shown = asAgents(seat, [...UNIT_FILES, unit]);
+			return shown.status === 0 ? parseUnitFiles(shown.stdout) : { kind: "failed", detail: exited(shown) };
+		},
+		owners: (path) => ({ kind: "read", atPath: info(seat, path)?.uid, atRealPath: followed(seat, path)?.uid }),
 	});
+	if (unread.length > 0) {
+		return unread.map(({ what, detail }) => `${what}: ${detail}`).join("; ");
+	}
+	const written = json(seat, join(limenHome(seat), "foreign-work.json"));
+	const reported = written.timers ?? [];
+	const differences = [
+		...reported.filter((unit) => !timers.includes(unit)).map((unit) => `it lists ${unit}, which the rule leaves out`),
+		...timers.filter((unit) => !reported.includes(unit)).map((unit) => `it leaves out ${unit}, which the rule lists`),
+	];
+	return differences.length === 0
+		? undefined
+		: `the report of ${written.at}: ${differences.join("; ")}; unless a timer was made or removed since, ${FINDING}`;
 }
 
 /** 5.20: Claude Code does not update itself, and the account's own engine is gone. */

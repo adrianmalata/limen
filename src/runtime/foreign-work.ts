@@ -1,11 +1,14 @@
 // The seat sweep's report of the work on the agents' account that Limen did not start (T-42, A-029, R-060): the user
-// timers but Limen's two, the account's crontab entries and `at` jobs, and each engine process, Pi or Claude Code,
-// whose cgroup is neither a job's scope nor the scope of a coordinator whose registration is live. One module holds its
-// reading, its file in the account's Limen home, its format, its writer, its reader and its lines (T-25 (1)): the sweep
-// writes it whole at every run, `limen seat sweep --status` shows it, and the alerts read it on their own account,
-// through this module's validators (T-27 (2)), to send `unattributed-engine` once per engine (A-066). It changes
-// nothing it finds: no timer is stopped, no crontab entry or `at` job removed and no process signalled (A-029: "it
-// kills nothing"). A process moved into another cgroup on purpose stays G2's accepted risk.
+// timers but Limen's two and the root's timers no one changed (R-148, D-206), the account's crontab entries and `at`
+// jobs, and each engine process, Pi or Claude Code, whose cgroup is neither a job's scope nor the scope of a
+// coordinator whose registration is live. One module holds its reading, the rule of the timers it lists, which block
+// coordinator's seat check of step 5.19 applies too, its file in the account's Limen home, its format, its writer, its
+// reader and its lines (T-25 (1)): the sweep writes it whole at every run, `limen seat sweep --status` shows it, and
+// the alerts read it on their own account, through this module's validators (T-27 (2)), to send `unattributed-engine`
+// once per engine (A-066). It changes nothing it finds: no timer is stopped, no crontab entry or `at` job removed and
+// no process signalled (A-029: "it kills nothing"). A process moved into another cgroup on purpose stays G2's accepted
+// risk.
+import { lstatSync, type Stats, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
@@ -24,10 +27,10 @@ import {
 } from "../boundary.ts";
 import { BORN } from "../lock.ts";
 import { environmentError, type LimenError } from "../outcome.ts";
-import { type AccountProcess, type ListedLines, platform } from "../platform/platform.ts";
+import { type AccountProcess, type ListedLines, platform, type UnitFiles } from "../platform/platform.ts";
 import { SWEEP_TIMER, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { seatDir } from "../project/seat.ts";
-import { hasCode } from "../system-error.ts";
+import { hasCode, missingPath } from "../system-error.ts";
 import { liveRegistration } from "./coordinator-registration.ts";
 import { coordinatorId, coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
@@ -44,6 +47,8 @@ const LINE_LIMIT = 100;
 const AGAIN = "limen seat sweep";
 /** A crontab line that schedules nothing: an empty one or a comment. */
 const NO_ENTRY = /^\s*(?:#|$)/;
+/** Root's uid: a unit file of root's at its path and its real path is one the agents' account cannot change. */
+const ROOT_UID = 0;
 
 /** The engines Limen runs: Pi, and Claude Code, which the bridge starts under Pi. */
 export type Engine = "pi" | "claude";
@@ -73,6 +78,34 @@ export type ForeignWork = {
 };
 /** A run's reading: its report, and the failure of each reading it could not make, which the run names (T-01). */
 export type ForeignReading = { readonly report: ForeignWork; readonly failures: readonly unknown[] };
+/**
+ * The owners of the file at a path (R-148): `read`, the uid of the path itself, a link not followed, and the uid of
+ * what is at its real path, each undefined where nothing is there; `failed`, why a path that is there did not read.
+ */
+export type FileOwners =
+	| { readonly kind: "read"; readonly atPath: number | undefined; readonly atRealPath: number | undefined }
+	| { readonly kind: "failed"; readonly detail: string };
+/**
+ * The readings the rule of the report's timers takes (D-206): what the user manager says of the files of a unit, and
+ * the owners of a file. The sweep reads them as the agents' account; the seat check of step 5.19 asks the user manager
+ * the same as that account and reads the owners as root.
+ */
+export type TimerReadings = {
+	readonly unitFiles: (unit: string) => UnitFiles;
+	readonly owners: (path: string) => FileOwners;
+};
+/** A reading the rule could not make: what it read, and why it failed. */
+export type Unread = { readonly what: string; readonly detail: string };
+/** The timers the report lists, and each reading of their files that failed, whose timer it lists too (T-01). */
+export type ReportedTimers = { readonly timers: readonly string[]; readonly unread: readonly Unread[] };
+/**
+ * What the rule finds of a unit: root's and unchanged, with the unit it triggers ("" for a unit that is no timer), any
+ * other, or a reading that failed.
+ */
+type Finding =
+	| { readonly kind: "unchanged-root"; readonly triggers: string }
+	| { readonly kind: "other" }
+	| ({ readonly kind: "unread" } & Unread);
 
 /** A program that is an engine by its own name: `pi`, the title Pi gives its process, or Claude Code's `claude`. */
 const ENGINE_PROGRAMS: ReadonlyMap<string, Engine> = new Map([
@@ -102,24 +135,32 @@ export function engineOf(argv: readonly string[]): Engine | undefined {
 }
 
 /**
- * The report of this account's foreign work at `now` (T-42, A-029): its user timers but Limen's two, its crontab
- * entries, its `at` jobs and its engines outside every job's scope and every live coordinator's scope, the coordinators
- * those of `projects`, the registered projects' roots. A reading that fails is named in the report's `unread` and
- * returned among the failures, and the other readings are still made. It reads only: it stops, removes and signals
- * nothing.
+ * The report of this account's foreign work at `now` (T-42, A-029): its user timers but Limen's two and the root's
+ * timers no one changed (`reportedTimers`), its crontab entries, its `at` jobs and its engines outside every job's
+ * scope and every live coordinator's scope, the coordinators those of `projects`, the registered projects' roots. A
+ * reading that fails is named in the report's `unread` and returned among the failures, and the other readings are
+ * still made. It reads only: it stops, removes and signals nothing.
  */
 export async function gatherForeignWork(projects: readonly string[], now: Date): Promise<ForeignReading> {
 	const unread: string[] = [];
 	const failures: unknown[] = [];
+	const failed = ({ what, detail }: Unread, verb: "listed" | "read") => {
+		unread.push(`${what}: ${detail}`);
+		failures.push(environmentError("FOREIGN_LISTING_FAILED", `${what} could not be ${verb}: ${detail}`, AGAIN));
+	};
 	const listed = (what: string, listing: ListedLines): readonly string[] => {
 		if (listing.kind === "listed") {
 			return listing.lines;
 		}
-		unread.push(`${what}: ${listing.detail}`);
-		failures.push(environmentError("FOREIGN_LISTING_FAILED", `${what} could not be listed: ${listing.detail}`, AGAIN));
+		failed({ what, detail: listing.detail }, "listed");
 		return [];
 	};
-	const timers = listed("the user timers", platform.userTimers()).filter((unit) => !OWN_TIMERS.has(unit));
+	const units = listed("the user timers", platform.userTimers());
+	const readings: TimerReadings = { unitFiles: (unit) => platform.userUnitFiles(unit), owners: fileOwners };
+	const { timers, unread: timerFiles } = reportedTimers(units, readings);
+	for (const reading of timerFiles) {
+		failed(reading, "read");
+	}
 	const crontab = listed("the crontab", platform.crontabLines()).filter((line) => !NO_ENTRY.test(line));
 	const atJobs = listed("the at jobs", platform.atJobs());
 	const engines = await foreignEngines(projects, unread, failures);
@@ -133,6 +174,94 @@ export async function gatherForeignWork(projects: readonly string[], now: Date):
 		unread,
 	};
 	return { report, failures };
+}
+
+/**
+ * The user timers of `units` that the report lists (D-206, R-060 Open point 8): every one but Limen's two and the
+ * root's timers no one changed (`timerFinding`). A timer whose files do not read is listed, never dropped, and the
+ * failure is named in `unread` (T-01). Block coordinator's seat check of step 5.19 applies this rule to the same
+ * listing and compares the result with the report (adrian-rebuild/tools/seat-check.mjs).
+ */
+export function reportedTimers(units: readonly string[], readings: TimerReadings): ReportedTimers {
+	const timers: string[] = [];
+	const unread: Unread[] = [];
+	for (const unit of units.filter((each) => !OWN_TIMERS.has(each))) {
+		const finding = timerFinding(unit, readings);
+		if (finding.kind !== "unchanged-root") {
+			timers.push(unit);
+		}
+		if (finding.kind === "unread") {
+			unread.push({ what: finding.what, detail: finding.detail });
+		}
+	}
+	return { timers, unread };
+}
+
+/**
+ * Whether the user timer `timer` is a root's timer no one changed (D-206, R-148 Decision 1): every file systemd reads
+ * for it and for the unit it triggers (`Unit=`), each unit file and each of their drop-ins, is root's at its path and
+ * at its real path (`unitFinding`), so the account can neither change those files nor link them elsewhere. A drop-in
+ * counts by its owner, as a unit file does: one the account writes in its own folder of user units changes what the
+ * timer runs, while a root's one, such as a distribution ships for every user service, does not. The timer is read
+ * first, so a timer the account made costs one call; a transient timer's file lies in the account's runtime folder, so
+ * it is the account's.
+ */
+function timerFinding(timer: string, readings: TimerReadings): Finding {
+	const own = unitFinding(timer, `the files of ${timer}`, readings);
+	if (own.kind !== "unchanged-root" || own.triggers === "") {
+		return own.kind === "unchanged-root" ? { kind: "other" } : own;
+	}
+	return unitFinding(own.triggers, `the files of ${own.triggers}, which ${timer} triggers`, readings);
+}
+
+/**
+ * Whether `unit` is root's and unchanged: the user manager names its own file, and that file and each of its drop-ins
+ * is root's at its path and at its real path; the first file that is not decides, and a reading that fails is named by
+ * `what`.
+ */
+function unitFinding(unit: string, what: string, readings: TimerReadings): Finding {
+	const files = readings.unitFiles(unit);
+	if (files.kind === "failed") {
+		return { kind: "unread", what, detail: files.detail };
+	}
+	if (files.fragment === "") {
+		return { kind: "other" };
+	}
+	for (const path of [files.fragment, ...files.dropIns]) {
+		const owners = readings.owners(path);
+		if (owners.kind === "failed") {
+			return { kind: "unread", what, detail: owners.detail };
+		}
+		if (owners.atPath !== ROOT_UID || owners.atRealPath !== ROOT_UID) {
+			return { kind: "other" };
+		}
+	}
+	return { kind: "unchanged-root", triggers: files.triggers };
+}
+
+/**
+ * The owners of the file at `path` (D-206): the uid of the path itself, a link not followed, and the uid of what is at
+ * its real path. A path with nothing there, a link that leads nowhere at its real path included, is the one expected
+ * absence (`missingPath`, T-01); any other failure says why, so the rule lists the timer and names it.
+ */
+export function fileOwners(path: string): FileOwners {
+	try {
+		return { kind: "read", atPath: ownerOf(() => lstatSync(path)), atRealPath: ownerOf(() => statSync(path)) };
+	} catch (error) {
+		return { kind: "failed", detail: error instanceof Error ? error.message : String(error) };
+	}
+}
+
+/** The owner of what `stat` reads, or undefined when nothing is there; any other failure propagates. */
+function ownerOf(stat: () => Stats): number | undefined {
+	try {
+		return stat().uid;
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 
 /**
