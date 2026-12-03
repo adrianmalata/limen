@@ -11235,6 +11235,13 @@ starts (rebuild stage 5 in plan stage 6).
   R-063); R-065, R-066, R-068 and R-153 are `pair`.
 - The night's queue in protocol order (`## Agents`, step 1): R-062, R-140, R-141, R-142; none depends on another, so a
   stop of one leaves the others.
+- Night of 2026-12-03/04 (Adrian's word this evening, D-024; until 08:30). Preflight at `1501722` (D-024): `node --test
+  adrian-rebuild/tools/test-night.mjs` → exit 0 (43/43); `node --test adrian-rebuild/tools/test-handover.mjs` → exit 0
+  (24/24); `night.mjs` unchanged since `356807f`; `node adrian-rebuild/tools/check.mjs` → exit 0 (4 `ready` tickets);
+  `HEAD` equal to `origin/adrian-rebuild` after a fetch, clean tree; a new `claude -p` session listed
+  `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no `night.mjs` running (the old `status.json`
+  counts only when written after the run's start). Use at 21:31 CET: five-hour window 35 %, weekly 51 %; context of
+  `limen-rebuild-74` 31 %. While the runner's `.night/lock` is held, `limen-rebuild-74` only reads (D-102 (1)).
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each
