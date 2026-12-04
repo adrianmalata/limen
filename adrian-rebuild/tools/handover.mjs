@@ -3,17 +3,23 @@
    wywołującej; `close-previous` zamyka każdą starszą sesję przebudowy: sesje tmux `limen-rebuild-<n>` w repozytorium
    poza własną i procesy `claude` w repozytorium starsze od własnej sesji, poza jej przodkami. Oba polecenia działają
    tylko w bezpiecznym punkcie (gałąź adrian-rebuild, czyste drzewo, HEAD wypchnięty) i odmawiają, póki żywy
-   night.mjs trzyma .night/lock (D-102). Stan: działa; test w tools/test-handover.mjs. */
+   night.mjs trzyma .night/lock (D-102). `log-previous` przenosi starsze akapity `## State` planu do `state-log.md`
+   (D-220 (2)), bez wymogu bezpiecznego punktu i także w nocy, bo uruchamia je też sesja nocna. Stan: działa; test
+   w tools/test-handover.mjs. */
 // Usage: node adrian-rebuild/tools/handover.mjs start <n>
 //        node adrian-rebuild/tools/handover.mjs close-previous
+//        node adrian-rebuild/tools/handover.mjs log-previous
 // Run from the repository root. Exit 0 done, 1 refused or not done (the reason on stderr), 2 usage, 4 tool failure.
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { writeAtomic } from "./atomic-write.mjs";
 import { FIRST_MESSAGE, liveOwner } from "./night.mjs";
+import { LOG, logPrevious, StateRefusal } from "./state-log.mjs";
 
 const BRANCH = "adrian-rebuild";
+const PLAN = "adrian-rebuild/plan.md";
 const SESSION = /^limen-rebuild-\d+$/;
 // The new session must still exist this long after `tmux new-session`; a claude that fails at start exits sooner.
 const START_CHECK_MS = 2000;
@@ -254,13 +260,34 @@ async function closePrevious(repo) {
 	}
 }
 
+/**
+ * D-220 (2): moves the older paragraphs of the plan's `## State` to the log. The log is written first, so a failure
+ * before the plan's write leaves a paragraph in both files, never in none. A night run's session runs it too, so it
+ * needs neither a safe point nor a free night lock. Nothing to move is exit 0 and writes nothing (T-02).
+ */
+function logPreviousState(repo) {
+	const logPath = join(repo, LOG);
+	const planPath = join(repo, PLAN);
+	const log = existsSync(logPath) ? readFileSync(logPath, "utf8") : undefined;
+	const result = logPrevious(readFileSync(planPath, "utf8"), log);
+	if (result === undefined) {
+		console.log("handover: nothing to move in ## State");
+		return;
+	}
+	writeAtomic(logPath, result.log);
+	writeAtomic(planPath, result.plan);
+	console.log(`handover: moved ${result.moved} paragraph${result.moved === 1 ? "" : "s"} of ## State to ${LOG}`);
+}
+
 async function main(args) {
-	const usage = "usage: handover.mjs start <n> | close-previous";
+	const usage = "usage: handover.mjs start <n> | close-previous | log-previous";
 	const repo = realpathSync(git(process.cwd(), ["rev-parse", "--show-toplevel"]));
 	if (args[0] === "start" && args.length === 2 && /^[1-9]\d*$/.test(args[1])) {
 		await start(repo, Number(args[1]));
 	} else if (args[0] === "close-previous" && args.length === 1) {
 		await closePrevious(repo);
+	} else if (args[0] === "log-previous" && args.length === 1) {
+		logPreviousState(repo);
 	} else {
 		console.error(`handover: ${usage}`);
 		return 2;
@@ -273,6 +300,6 @@ if (import.meta.main) {
 		process.exitCode = await main(process.argv.slice(2));
 	} catch (error) {
 		console.error(`handover: ${error.message}`);
-		process.exitCode = error instanceof Refusal ? 1 : 4;
+		process.exitCode = error instanceof Refusal || error instanceof StateRefusal ? 1 : 4;
 	}
 }

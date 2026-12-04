@@ -2,7 +2,8 @@
    zmienionego pliku, nowy plik, zmiana indeksu i commit unieważniają recenzję, a drzewo bez zmian przechodzi; diff
    zawiera plik nieśledzony. Tryb --git: edycja drzewa, git rm i git mv ścieżek z ## Change oraz edycja wymienionego
    pliku tools/ przechodzą; git rm innej ścieżki, zmiana treści w indeksie, commit, zmiana refu, edycja plików sesji
-   głównej, innego pliku tools/, hooka w .git/hooks, .git/info/exclude, .claude/settings.local.json i pliku input/
+   głównej (od D-220 także state-log.md i taste-digest.md), innego pliku tools/, hooka w .git/hooks,
+   .git/info/exclude, .claude/settings.local.json i pliku input/
    unieważniają pracę; edycja .claude/settings.local.json unieważnia też recenzję. --out zapisuje to samo co stdout,
    atomowo, w nowym katalogu (D-018). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-review-guard.mjs
@@ -48,7 +49,14 @@ const compareGit = () => guardRun("compare", "--git", snap, ticket).status;
 
 git("init", "-q", "-b", "adrian-rebuild");
 write(".gitignore", "adrian-rebuild/input/\n");
-for (const path of ["a.txt", "keep.txt", "old/x.txt", "adrian-rebuild/plan.md"]) {
+for (const path of [
+	"a.txt",
+	"keep.txt",
+	"old/x.txt",
+	"adrian-rebuild/plan.md",
+	"adrian-rebuild/state-log.md",
+	"adrian-rebuild/taste-digest.md",
+]) {
 	write(path, `${path}\n`);
 }
 write("adrian-rebuild/tools/tool.mjs", "tool\n");
@@ -167,6 +175,14 @@ describe("implementer mode (--git)", () => {
 	});
 	test("D-015: an edit of a main-session file voids the run", () => {
 		write("adrian-rebuild/plan.md", "edited\n");
+		assert.equal(compareGit(), 1);
+	});
+	test("D-220 (2): an appended line in the state log voids the run", () => {
+		write("adrian-rebuild/state-log.md", "adrian-rebuild/state-log.md\nappended\n");
+		assert.equal(compareGit(), 1);
+	});
+	test("D-220 (3): an edit of the taste digest voids the run", () => {
+		write("adrian-rebuild/taste-digest.md", "edited\n");
 		assert.equal(compareGit(), 1);
 	});
 	test("D-015: an edit of the ticket's ticket.md voids the run", () => {

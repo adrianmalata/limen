@@ -3,7 +3,8 @@
    `compare --git <plik> <ticket.md>` wokół pracy implementera (D-015): HEAD, refy, `.git/config`, `.git/hooks/`,
    `.git/info/`, `.claude/settings.local.json` i pliki `adrian-rebuild/input/` bez zmian (pliki chronione sprawdza też
    tryb recenzji); w indeksie wyłącznie usunięcia i przeniesienia ścieżek z `## Change`
-   ticketu; żadna zmieniona ścieżka z listy zakazanej (pliki sesji głównej, `.claude/agents/`, `tools/` poza ścieżkami
+   ticketu; żadna zmieniona ścieżka z listy zakazanej (pliki sesji głównej, od D-220 także `state-log.md` i
+   `taste-digest.md`, `.claude/agents/`, `tools/` poza ścieżkami
    z `## Change`). `diff` wypisuje diff ticketu dla recenzenta. Wyniki zapisuje atomowo przez `--out <plik>` (D-018).
    Swój odczyt ścieżek `## Change` (`changePaths`, `covered`) udostępnia ticket-rules.mjs (D-105). Stan: działa;
    test w tools/test-review-guard.mjs. */
@@ -22,7 +23,8 @@ import { takeOut, writeAtomic } from "./atomic-write.mjs";
 
 // Paths only the main session changes (plan.md → ## Agents, protocol step 3).
 const FORBIDDEN = [
-	/^adrian-rebuild\/(plan|changes|audit|taste)\.md$/,
+	// The state log holds the plan's older `## State`, and the digest is made from taste.md (D-220 (2), (3)).
+	/^adrian-rebuild\/(plan|changes|audit|taste|state-log|taste-digest)\.md$/,
 	/^adrian-rebuild\/R-\d{3}-[^/]+\/(ticket|review)\.md$/,
 	/^\.claude\/agents\//,
 	/^\.claude\/settings\.local\.json$/,

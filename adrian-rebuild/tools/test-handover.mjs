@@ -4,11 +4,14 @@
    sesja, która znikła), trzy warunki bezpiecznego punktu, wybór sesji tmux (nazwa, własny panel, katalog, kolejność
    startu), zatrzymanie procesów claude w repozytorium bez własnej sesji, jej potomków, przodków, procesów
    nowszych i spoza repozytorium, proces, który przeżył SIGTERM, brak serwera tmux i brak programu tmux, oraz odmowę
-   obu poleceń przy żywej blokadzie nocy i jej brak przy blokadzie martwej lub nieczytelnej (D-102). Stan: działa. */
+   obu poleceń przy żywej blokadzie nocy i jej brak przy blokadzie martwej lub nieczytelnej (D-102), a także
+   `log-previous`, które przenosi starsze akapity `## State` do dziennika także przy żywej blokadzie nocy, a przy
+   samym wskaźniku i `Next` kończy się kodem 0 bez zapisu, a bez `Next` odmawia z kodem 1 (D-220 (2)). Stan:
+   działa. */
 // Usage: node --test adrian-rebuild/tools/test-handover.mjs
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, test } from "node:test";
@@ -507,4 +510,55 @@ test("a missing git program ends with exit 4 and names git", () => {
 	const run = runAsSession(repo, ["close-previous"], { path: bin });
 	assert.equal(run.status, 4);
 	assert.match(run.stderr, /handover: git: .*ENOENT/);
+});
+
+const POINTER_LINE = "Older entries: `adrian-rebuild/state-log.md`, oldest first.";
+const NEXT_LIST = "Next (for `limen-rebuild-10`):\n1. R-002.";
+
+/** A scratch repository whose plan's `## State` holds the pointer, the given paragraphs and `Next`. */
+function stateRepo(...paragraphs) {
+	const { repo } = makeRepo();
+	mkdirSync(join(repo, "adrian-rebuild"), { recursive: true });
+	const state = [POINTER_LINE, ...paragraphs, NEXT_LIST].join("\n\n");
+	writeFileSync(join(repo, "adrian-rebuild", "plan.md"), `# Plan\n\n## State\n\n${state}\n`);
+	return repo;
+}
+const readPlan = (repo) => readFileSync(join(repo, "adrian-rebuild", "plan.md"), "utf8");
+
+test("log-previous moves the older paragraphs of ## State to the log and keeps the pointer and Next", () => {
+	const entry = "`limen-rebuild-9` (2026-12-04, by day): the entry.";
+	const repo = stateRepo(entry);
+	const run = runAsSession(repo, ["log-previous"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.match(run.stdout, /moved 1 paragraph of ## State to adrian-rebuild\/state-log\.md/);
+	assert.equal(readPlan(repo), `# Plan\n\n## State\n\n${POINTER_LINE}\n\n${NEXT_LIST}\n`);
+	const log = readFileSync(join(repo, "adrian-rebuild", "state-log.md"), "utf8");
+	assert.ok(log.endsWith(`\n\n${entry}\n\n${NEXT_LIST}\n`), log);
+});
+
+test("log-previous runs while a live night.mjs holds .night/lock", () => {
+	const repo = stateRepo("`limen-rebuild-9` (2026-12-04, by day): the entry.");
+	nightLock(repo, liveNight().text);
+	assert.equal(runAsSession(repo, ["log-previous"]).status, 0);
+});
+
+test("log-previous with nothing besides the pointer and Next exits 0 and writes nothing", () => {
+	const repo = stateRepo();
+	const before = readPlan(repo);
+	const run = runAsSession(repo, ["log-previous"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.match(run.stdout, /nothing to move/);
+	assert.equal(readPlan(repo), before);
+	assert.equal(existsSync(join(repo, "adrian-rebuild", "state-log.md")), false);
+});
+
+test("log-previous on a section without Next refuses with exit 1 and writes nothing", () => {
+	const { repo } = makeRepo();
+	mkdirSync(join(repo, "adrian-rebuild"), { recursive: true });
+	const text = `# Plan\n\n## State\n\n${POINTER_LINE}\n\n\`limen-rebuild-9\` (2026-12-04, by day): the entry.\n`;
+	writeFileSync(join(repo, "adrian-rebuild", "plan.md"), text);
+	const run = runAsSession(repo, ["log-previous"]);
+	assert.equal(run.status, 1);
+	assert.match(run.stderr, /holds no paragraph that starts with `Next`/);
+	assert.equal(readPlan(repo), text);
 });

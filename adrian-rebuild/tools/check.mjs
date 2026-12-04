@@ -9,12 +9,16 @@
    pair z zapisanymi wyborami i polecenia kryteriów ticketów `ready` i `active` dopasowane do allow-listy
    `.claude/settings.local.json`, gdy ten plik istnieje, oraz istnienie plików, które testy tych kryteriów i ich
    pathspece `git grep` nazywają (D-105), a ticket `ready` albo `active`, którego kolumna API wymienia `pi` albo
-   `bridge`, musi wskazać istniejącą ścieżkę pod `adrian-rebuild/input/vendor/` (D-209 (1)). Stan: działa; kończy
-   się kodem 1 i listą błędów. */
+   `bridge`, musi wskazać istniejącą ścieżkę pod `adrian-rebuild/input/vendor/` (D-209 (1)). Od D-220 sprawdza
+   kształt `## State` (wskaźnik, jeden `Next`, najwyżej jeden wpis; state-log.mjs), w `state-log.md` referencje,
+   słowa T-17, `M-NN` i to, że dziennik tylko rośnie względem HEAD, oraz że `taste-digest.md` jest aktualnym skrótem
+   części B taste.md (taste-digest.mjs). Stan: działa; kończy się kodem 1 i listą błędów. */
 // Usage: node adrian-rebuild/tools/check.mjs   (run from the repository root)
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { CHANGES, checkEntries, parseEntries } from "./changes-entries.mjs";
+import { checkLog, checkState, LOG } from "./state-log.mjs";
+import { DIGEST, digest } from "./taste-digest.mjs";
 import { checkReady, checkRuns, loadPermissions, STATUS, section } from "./ticket-rules.mjs";
 
 const BASE = "rebuild-base";
@@ -409,18 +413,67 @@ function checkRedirections(planText) {
 	return commands;
 }
 
-/** Every M-NN named in the plan is a row of `## Measurement`. */
-function checkMeasurements(planText) {
+/** Every M-NN named in the plan or in the state log is a row of the plan's `## Measurement`. */
+function checkMeasurements(planText, logText) {
 	const defined = new Set([...section(planText, "Measurement").matchAll(/^\| (M-\d{2}) \|/gm)].map(([, id]) => id));
-	for (const [id] of planText.matchAll(/\bM-\d{2}\b/g)) {
-		if (!defined.has(id)) {
-			errors.push(`${PLAN}: ${id} is not defined in ## Measurement`);
+	for (const [file, text] of [
+		[PLAN, planText],
+		[LOG, logText ?? ""],
+	]) {
+		for (const [id] of text.matchAll(/\bM-\d{2}\b/g)) {
+			if (!defined.has(id)) {
+				errors.push(`${file}: ${id} is not defined in ${PLAN} → ## Measurement`);
+			}
 		}
 	}
 	return defined.size;
 }
 
-function checkPlan(planText, auditText, list, tasteIds, files) {
+/** `path`'s text at `HEAD`, or undefined when `HEAD` has no such file; a failure of git is an error, never "none". */
+function headText(path) {
+	const listed = git(["ls-tree", "--name-only", "HEAD", "--", path]);
+	if (listed.status !== 0) {
+		errors.push(`git ls-tree HEAD -- ${path} exited with ${listed.status}: ${listed.stderr.toString("utf8").trim()}`);
+		return undefined;
+	}
+	if (listed.stdout.toString("utf8").trim() === "") {
+		return undefined;
+	}
+	const shown = git(["show", `HEAD:${path}`]);
+	if (shown.status !== 0) {
+		errors.push(`git show HEAD:${path} exited with ${shown.status}: ${shown.stderr.toString("utf8").trim()}`);
+		return undefined;
+	}
+	return shown.stdout.toString("utf8");
+}
+
+/**
+ * D-220 (2): the shape of `## State`, and the log of its older paragraphs, checked as they were in the plan and only
+ * appended to since `HEAD`.
+ */
+function checkStateLog(planText, logText) {
+	errors.push(...checkState(planText).map((error) => `${PLAN}: ${error}`));
+	errors.push(...checkLog(logText, headText(LOG)));
+	if (logText === undefined) {
+		return "state log: none";
+	}
+	return `state log: ${checkReferences(logText, LOG)} references, ${checkWording(LOG)} revisit signals`;
+}
+
+/** D-220 (3): the implementer's digest of Part B is the generator's output for the current taste.md. */
+function checkDigest(tasteText) {
+	const actual = existsSync(DIGEST) ? readFileSync(DIGEST, "utf8") : undefined;
+	if (actual !== digest(tasteText)) {
+		errors.push(
+			`${DIGEST}: ${actual === undefined ? "missing" : "differs from taste.md → Part B"}; write it with ` +
+				`\`node adrian-rebuild/tools/taste-digest.mjs --out ${DIGEST}\` (D-220 (3))`,
+		);
+		return "taste digest: stale";
+	}
+	return "taste digest: current";
+}
+
+function checkPlan(planText, auditText, list, tasteIds, files, logText) {
 	const references = checkReferences(planText, PLAN);
 	const stages = planStages(planText);
 	const steps = planSteps(planText);
@@ -450,7 +503,7 @@ function checkPlan(planText, auditText, list, tasteIds, files) {
 	checkGateCopy(planText, auditText);
 	checkDeployCalls(planText, stages);
 	const toolCommands = checkRedirections(planText);
-	const metrics = checkMeasurements(planText);
+	const metrics = checkMeasurements(planText, logText);
 	const allowList = permissions === undefined ? `no ${SETTINGS}` : `criteria against ${SETTINGS}`;
 	const summary = `plan: ${stages.size} stages, ${tickets.length} tickets (${ready} ready, ${allowList}), ${steps.size} deployment steps, ${toolCommands} tool commands, ${metrics}`;
 	return { tickets, summary: `${summary} metrics, ${references} references, ${checkWording(PLAN)} revisit signals` };
@@ -581,15 +634,18 @@ function checkChanges(tickets) {
 const auditText = readFileSync(AUDIT, "utf8");
 const tasteText = readFileSync(TASTE, "utf8");
 const planText = readFileSync(PLAN, "utf8");
+const logText = existsSync(LOG) ? readFileSync(LOG, "utf8") : undefined;
 const findingList = findings(auditText);
 const tasteIds = checkTasteRules(tasteText);
 const folders = ticketFolders();
-const plan = checkPlan(planText, auditText, findingList, tasteIds, ticketFiles(folders));
+const plan = checkPlan(planText, auditText, findingList, tasteIds, ticketFiles(folders), logText);
 const summary = [
 	checkAudit(auditText, findingList),
 	`taste rules: ${tasteIds.length}`,
 	`taste: ${checkReferences(tasteText, TASTE)} references, ${checkWording(TASTE)} revisit signals`,
+	checkDigest(tasteText),
 	plan.summary,
+	checkStateLog(planText, logText),
 	`PL summaries: ${checkSummaries()} files`,
 	`ticket folders: ${checkTicketFolders(plan.tickets, folders)}`,
 	`changes: ${checkChanges(plan.tickets)} entries`,
