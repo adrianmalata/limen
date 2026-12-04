@@ -11480,3 +11480,27 @@ Next (for the day of 2026-12-04):
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 7. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167). The
    handover after this session is `limen-rebuild-75`.
+
+Handover of 2026-12-04 (D-047, D-167, at 39 % of context, after the night's three runs, with the tree clean and pushed
+at this commit, no subagent and no night running; weekly 66 %): `limen-rebuild-74` starts `limen-rebuild-75` with `node
+adrian-rebuild/tools/handover.mjs start 75` and ends its turn. Adrian (about 05:20 CET, "no to działaj") agreed to the
+order below. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous`, whose lines go into this section. Write to Adrian in Polish only; D-186 and D-187 as before; seat
+   commands paste-ready with real names (the project memory note on intervention info).
+2. First the `Tools:` change of the gate's time (`Next` 2 above): the gate takes 575–583 s against the session's
+   600 s command limit, so it must run past it with its verdict kept (M-10), by D-105's form (its test first, a review).
+3. The variants sheets (D-054 (3)) of R-153, R-065 and R-068, whose dependencies are all `done` (R-066 follows R-065):
+   each with two variants on a real fragment of the repository and a recommendation, sent to Adrian in a plain message
+   with a push notification once ready (his memory notes on decisions); his dated answers go to each `ticket.md` →
+   `## Decisions` (D-054 (3) makes such a ticket `night`).
+4. The `Tools:` change of `seat-check.mjs` (`Next` 3 above), then R-063's split (D-183, the inventory's §8) and its
+   `ticket.md` from `evidence/inventories/R-063.md`, then R-064's.
+5. R-144: the exact package list (Pi's `proper-lockfile` 4.1.2 and `cross-spawn` 7.0.6 with their dependencies) with
+   their integrity hashes; then the session runs `npm pack` of them into `adrian-rebuild/input/vendor/` and unpacks
+   them itself (D-203), Adrian approving the permission prompt if one appears; then R-144's `ticket.md` and `ready`.
+6. On the seat with Adrian after about 17:10 CET (16:10 UTC): `Next` 5 above.
+7. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+The handover after it is `limen-rebuild-76`.
