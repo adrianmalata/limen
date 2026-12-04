@@ -11528,3 +11528,8 @@ rebuild 74 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `d0db20c`, the tree
   `evidence/night-bash-limit/` (ticket, review `PASS` in rounds 1 and 2, outcome).
 - Act 3 started: R-065's and R-068's read-only inventories run at effort `high` (D-177), writing only to the
   scratchpad; R-153's variants sheet goes to Adrian first.
+- R-153's variants sheet sent to Adrian (two choices: how `limen init` gathers the settings, A-014's questions or
+  files with proposals; line 3 of `templates/spec/vision.md`), with the points the sources settle (D-183) listed.
+- R-065's and R-068's read-only inventories (general-purpose agents at effort `high`, D-177, at `d0db20c`, writing only
+  to the scratchpad): `evidence/inventories/R-065.md` (649 lines, 18 taste choices, 24 open points) and
+  `evidence/inventories/R-068.md` (644 lines, 24 taste choices, 30 open points); their variants sheets follow.
