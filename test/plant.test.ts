@@ -1,8 +1,8 @@
 // The shared test helpers of test/plant.ts: `waitJob` returns only once the job's wrapper has given up its folder, a
 // record the plant writes by hand is never read in part, a plant runs the git that comes first on the runner's PATH,
-// and its cleanup leaves no wrapper of the plant running.
+// its cleanup leaves no wrapper of the plant running, and a wait of `until` ends with its test.
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -174,11 +174,11 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 		assert.deepEqual(denied, [], "the test may signal every wrapper the plant started");
 	});
 	const running = spawnJob(p, "block");
-	await until(jobDir(p, running), () => existsSync(join(jobDir(p, running), "fake-blocked-1")));
+	await until(jobDir(p, running), () => existsSync(join(jobDir(p, running), "fake-blocked-1")), t.signal);
 	// Below the start gate's 25% CPU idle, so the next job waits in the queue and starts no engine.
 	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
 	const queued = spawnJob(p, "say queued", [], { env: { LIMEN_START_POLL_MS: QUEUED_POLL_MS } });
-	await until(jobDir(p, queued), () => Boolean(jobRecord(p, queued)?.queued?.detail));
+	await until(jobDir(p, queued), () => Boolean(jobRecord(p, queued)?.queued?.detail), t.signal);
 	for (const id of [running, queued]) {
 		const identity = jobRecord(p, id)?.identity;
 		assert.ok(identity?.pid, `${id} names its wrapper`);
@@ -195,4 +195,39 @@ test("cleanup stops every wrapper the plant started, a queued one with no engine
 		[true, true],
 		"no wrapper of the plant runs after cleanup",
 	);
+});
+
+/** The test timeout of the run below: short, so its wait times out long before the run's bound. */
+const SHORT_TIMEOUT_MS = 500;
+/**
+ * The bound of that run. Its file ends about a second after the timeout; a wait that outlives its test keeps the
+ * file's process open, so the run is still open at the bound and is killed there.
+ */
+const RUN_BOUND_MS = 30_000;
+const PLANT_MODULE = new URL("./plant.ts", import.meta.url).href;
+
+// A-098: without --test-force-exit, a wait whose watch and interval outlive its timed-out test keeps the file's
+// process open, and `node --test` waits for that process forever (R-158).
+test("A-098: a wait of until whose check never holds ends with its timed-out test, so the file's run ends", (t) => {
+	const folder = mkdtempSync(join(tmpdir(), "limen-until-"));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	const file = join(folder, "never.test.mts");
+	const source = [
+		'import { test } from "node:test";',
+		`import { until } from ${JSON.stringify(PLANT_MODULE)};`,
+		`test("a wait that never holds", (t) => until(${JSON.stringify(folder)}, () => false, t.signal));`,
+	].join("\n");
+	writeFileSync(file, `${source}\n`);
+	// A parent `node --test` passes NODE_TEST_CONTEXT down, and an inner `node --test` that sees it runs no file.
+	const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== "NODE_TEST_CONTEXT"));
+	// The file runs in the runner's own process, so the bound's SIGKILL ends the whole run: a runner killed at the
+	// bound leaves the process of a file it started running, with the wait's watch and interval live.
+	const isolation = "--test-isolation=none";
+	const args = ["--test", isolation, "--test-reporter=tap", `--test-timeout=${SHORT_TIMEOUT_MS}`, file];
+	const options = { cwd: folder, env, encoding: "utf8", timeout: RUN_BOUND_MS, killSignal: "SIGKILL" } as const;
+	const run = spawnSync(process.execPath, args, options);
+	assert.equal(run.error, undefined, `the run was still open after ${RUN_BOUND_MS} ms:\n${run.stdout}${run.stderr}`);
+	assert.equal(run.status, 1, run.stdout + run.stderr);
+	assert.match(run.stdout, /^not ok 1 - a wait that never holds$/m);
+	assert.match(run.stdout, new RegExp(`test timed out after ${SHORT_TIMEOUT_MS}ms`));
 });

@@ -93,7 +93,7 @@ async function blockedJob(t: TestContext): Promise<{ readonly p: Plant; readonly
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
-	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")));
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
 	return { p, id };
 }
 
@@ -137,7 +137,7 @@ test("a done: stop of a running job whose wrapper ends the job first ends it don
 		LIMEN_HUNK: "0",
 		LIMEN_CGROUP_ROOT: p.env.LIMEN_CGROUP_ROOT ?? "",
 	});
-	const ended = () => until(jobDir(p, id), () => isTerminal(jobState(p, id)));
+	const ended = () => until(jobDir(p, id), () => isTerminal(jobState(p, id)), t.signal);
 	const line = await stopJob(id, "done: accepted", p.root, { signalled: ended });
 	assert.equal(waitJob(p, id), "done");
 	assert.deepEqual(
@@ -161,7 +161,7 @@ test("a done: stop of a review job whose script committed prints the failed end 
 	const tip = git(p.root, "rev-parse", branch).slice(0, 12);
 	const review = spawnJob(p, "commit\nblock", ["--review", "--branch", branch], held);
 	for (const id of [worker, review]) {
-		await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")));
+		await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
 	}
 	const stop = (id: string) => limen(p, ["stop", id, "done: accepted"], { env: { LIMEN_STOP_GRACE_MS: "200" } });
 	const [workerStop, reviewStop] = [stop(worker), stop(review)];

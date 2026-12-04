@@ -1098,22 +1098,30 @@ export function jobState(plant: Plant, id: string, options: RunOptions = {}): st
 }
 
 /**
- * Resolves once `check()` holds, re-checked on every file event below `dir`; bounded only by the test timeout.
- * macOS starts a directory watch asynchronously, so a file made just after `watch()` can raise no event; the
- * one-second re-check closes that gap, as the watcher of `waitJob` does. Nothing here waits for time to pass.
+ * Resolves once `check()` holds, re-checked on every file event below `dir`; bounded by the test whose `signal`
+ * (`t.signal`) it is given. macOS starts a directory watch asynchronously, so a file made just after `watch()` can
+ * raise no event; the one-second re-check closes that gap, as the watcher of `waitJob` does. Nothing here waits for
+ * time to pass. Node aborts a test's signal when the test ends, also when it timed out or failed; the wait then ends
+ * its watch and interval and never settles, so no handle of a finished test keeps the file's process open (A-098).
  */
-export function until(dir: string, check: () => boolean): Promise<void> {
+export function until(dir: string, check: () => boolean, signal: AbortSignal): Promise<void> {
+	signal.throwIfAborted();
 	const { promise, resolve } = Promise.withResolvers<void>();
+	const end = () => {
+		watcher.close();
+		clearInterval(fallback);
+		signal.removeEventListener("abort", end);
+	};
 	const settle = () => {
 		if (!check()) {
 			return;
 		}
-		watcher.close();
-		clearInterval(fallback);
+		end();
 		resolve();
 	};
 	const watcher = watch(dir, { recursive: true }, settle);
 	const fallback = setInterval(settle, 1_000);
+	signal.addEventListener("abort", end);
 	settle();
 	return promise;
 }
@@ -1140,9 +1148,12 @@ export async function within(dir: string, check: () => boolean, boundMs: number)
 	return held;
 }
 
-/** Waits until the fake engine reaches its `n`th `block` in `dir`, then releases it. */
-export async function release(dir: string, n = 1): Promise<void> {
-	await until(dir, () => existsSync(join(dir, `fake-blocked-${n}`)));
+/**
+ * Waits until the fake engine reaches its `n`th `block` in `dir`, then releases it; the wait ends with the test whose
+ * `signal` it is given, as `until` does.
+ */
+export async function release(dir: string, signal: AbortSignal, n = 1): Promise<void> {
+	await until(dir, () => existsSync(join(dir, `fake-blocked-${n}`)), signal);
 	await writeFile(join(dir, "fake-gate"), "go\n");
 }
 

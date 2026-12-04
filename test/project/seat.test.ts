@@ -73,6 +73,7 @@ test("A-087: 41 processes that register at once past a registry lock whose owner
 	await until(
 		home,
 		() => readdirSync(ready).length + children.filter(({ child }) => child.exitCode !== null).length >= PROCESSES,
+		t.signal,
 	);
 	writeSync(hold, "x".repeat(PROCESSES));
 	const results = await Promise.all(children.map(({ done }) => done));

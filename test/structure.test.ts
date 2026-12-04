@@ -31,6 +31,17 @@ test("runtime remains dependency-free and TypeScript basenames stay unambiguous"
 	assert.equal(new Set(names).size, names.length, "TypeScript basenames must be unique");
 });
 
+// A-098: with --test-force-exit, Node ends a file's process once its last test has finished, while its reports can
+// still wait in that process's stdout queue, so a run can pass with part of its tests unreported (R-158's outcome.md).
+test("A-098: no node --test command among package.json's scripts carries --test-force-exit", async () => {
+	const pkg: { scripts: Record<string, string> } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+	const commands = Object.values(pkg.scripts).flatMap((script) => script.split("&&").map((part) => part.trim()));
+	const forced = commands.filter(
+		(command) => command.startsWith("node --test") && command.includes("--test-force-exit"),
+	);
+	assert.deepEqual(forced, []);
+});
+
 /** A new git repository in the OS temporary folder, removed after the test, with `files` written into it. */
 async function fixtureRepo(t: TestContext, files: readonly string[]): Promise<string> {
 	const repo = await realpath(await mkdtemp(join(tmpdir(), "limen-structure-")));

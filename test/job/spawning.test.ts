@@ -95,6 +95,6 @@ test("two spawns of one project checked before either writes while one job slot 
 	});
 	const id = started.ids?.job ?? "";
 	assert.deepEqual(readdirSync(join(p.root, ".limen", "jobs")), [id]);
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "done");
 });

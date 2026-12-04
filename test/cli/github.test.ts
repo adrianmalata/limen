@@ -1642,12 +1642,14 @@ function creating(p: Plant): boolean {
 /**
  * Runs `review` and kills it with SIGKILL while its start waits for the worktree lock, which the test holds: a job's
  * creation takes that lock for its last step, after the claim's handoff gate and before the job record exists, so this
- * is a crash there, which no cleanup follows. Returns whether the start was waiting there, and its run.
+ * is a crash there, which no cleanup follows. Returns whether the start was waiting there, and its run; the wait for
+ * that point ends with the test whose `signal` it is given.
  */
 async function crashedReview(
 	p: Plant,
 	review: readonly string[],
 	env: Readonly<Record<string, string>>,
+	signal: AbortSignal,
 ): Promise<{ readonly waiting: boolean; readonly run: Run }> {
 	return worktreeLock(join(p.root, ".limen/jobs"), async () => {
 		const first = start(p, review, { env });
@@ -1655,7 +1657,7 @@ async function crashedReview(
 		void first.done.then(() => {
 			exited = true;
 		});
-		await until(join(p.root, ".limen"), () => exited || creating(p));
+		await until(join(p.root, ".limen"), () => exited || creating(p), signal);
 		const waiting = !exited;
 		first.child.kill("SIGKILL");
 		return { waiting, run: await first.done };
@@ -1670,7 +1672,7 @@ test("limen github review: run again after a crash between the claim's handoff g
 	t.after(() => p.cleanup());
 	const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
 	const review = ["github", "review", p.root, "104"];
-	const crashed = await crashedReview(p, review, env);
+	const crashed = await crashedReview(p, review, env, t.signal);
 	assert.deepEqual(
 		[crashed.waiting, existsSync(join(p.root, GATE)), await jobsOfClaim(p)],
 		[true, true, []],
@@ -1707,7 +1709,7 @@ for (const prefix of [".creating-", ".publishing-"]) {
 		t.after(() => p.cleanup());
 		const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
 		const review = ["github", "review", p.root, "104"];
-		const crashed = await crashedReview(p, review, env);
+		const crashed = await crashedReview(p, review, env, t.signal);
 		const [left = ""] = readdirSync(join(p.root, ".limen")).filter((name) => name.startsWith(".creating-"));
 		assert.ok(crashed.waiting && left !== "", crashed.run.stderr);
 		const archived = await pastGrace(p, join(p.root, ".limen", left), prefix);

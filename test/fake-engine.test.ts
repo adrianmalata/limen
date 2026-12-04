@@ -521,15 +521,16 @@ test("a wake sent while a coordinator's turn runs enters the same run before the
 	const wakes = (id: string) =>
 		engineEvents(dir).filter((event) => event.text?.startsWith("Limen job") && event.text.includes(id));
 	// The early job's wake opens a turn, which holds; the late job ends meanwhile, and the hook sends its wake then.
-	await until(dir, () => existsSync(join(dir, "held")));
+	await until(dir, () => existsSync(join(dir, "held")), t.signal);
 	await finished(jobs, late);
-	await until(dir, () => wakes(late).length > 0);
+	await until(dir, () => wakes(late).length > 0, t.signal);
 	await writeFile(join(dir, "hold-gate"), "go\n");
 	// A delivered slot, or a claim blocked after two attempts, means every wake of the late job is recorded.
 	const notify = (path: string) => join(jobs, late, "notify", path);
 	await until(
 		jobs,
 		() => existsSync(notify(`delivered/${SESSION}`)) || existsSync(notify(`claims/${SESSION}/blocked`)),
+		t.signal,
 	);
 	assert.deepEqual(
 		{

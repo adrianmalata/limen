@@ -90,9 +90,9 @@ function signalWrapper(p: Plant, id: string, signal: NodeJS.Signals): void {
 	assert.equal(platform.signalProcess(pid, signal), "sent");
 }
 
-/** The job `id` of `p` once its engine waits at its first `block`. */
-async function blocked(p: Plant, id: string): Promise<void> {
-	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")));
+/** The job `id` of `p` once its engine waits at its first `block`; the wait ends with the test of `signal`. */
+async function blocked(p: Plant, id: string, signal: AbortSignal): Promise<void> {
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), signal);
 }
 
 /** The SIGTERM events the job's engine recorded: `sigterm` as it ended on one, `sigterm ignored` once it was deaf. */
@@ -131,7 +131,7 @@ test("a queued wrapper whose job folder is removed exits without running its set
 	const queued = spawnJob(p, "say queued", ["--prepare", `touch ${prepared}`]);
 	const dir = jobDir(p, queued);
 	// The log line follows the record's change, so the job's lock is released and the wrapper sleeps to its next poll.
-	await until(dir, () => jobFile(p, queued, "log").includes("] queued: CPU 10% idle"));
+	await until(dir, () => jobFile(p, queued, "log").includes("] queued: CPU 10% idle"), t.signal);
 	const identity = jobRecord(p, queued)?.identity;
 	assert.ok(identity?.pid && identity.born, "the record names the queued job's wrapper");
 	await rm(dir, { recursive: true });
@@ -186,7 +186,7 @@ test("a queued job's timeout counts from its engine's start, so a job that waite
 	writeFileSync(reading, '{"cpuIdle":10,"memoryFree":80}');
 	await workerTimeout(p, `${QUEUED_TIMEOUT_MS / 1_000}s`);
 	const id = spawnJob(p, "block");
-	await until(jobDir(p, id), () => Date.now() - loggedAt(p, id, "queued: ") > QUEUED_TIMEOUT_MS);
+	await until(jobDir(p, id), () => Date.now() - loggedAt(p, id, "queued: ") > QUEUED_TIMEOUT_MS, t.signal);
 	writeFileSync(reading, '{"cpuIdle":90,"memoryFree":80}');
 	assert.equal(waitJob(p, id), "failed");
 	const queuedMs = loggedAt(p, id, "start queue: started") - loggedAt(p, id, "queued: ");
@@ -250,11 +250,11 @@ test("a limits file that becomes unreadable while the job runs ends it failed, k
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\nsay done");
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	rmSync(join(p.root, ".agents/limen/limits.json"));
 	mkdirSync(join(p.root, ".agents/limen/limits.json"), { recursive: true });
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "failed");
 	const log = jobFile(p, id, "log");
 	const failure = jobRecord(p, id)?.failure;
@@ -277,10 +277,10 @@ test("NO_PUBLISHED_COPY: a published copy that goes while the job runs ends it f
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\nsay done");
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	await rm(link);
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "failed");
 	const log = jobFile(p, id, "log");
 	const failure = jobRecord(p, id)?.failure;
@@ -303,9 +303,9 @@ test("A-011: a job's tool-start cap is the published copy's, so a checkout edit 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ntool echo one\ntool echo two\nsay done");
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	writeFileSync(join(p.root, ".agents/limen/limits.json"), '{"toolCalls":1}\n');
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.failure ?? null], ["done", null], jobFile(p, id, "log"));
 });
 
@@ -350,7 +350,7 @@ test("a job whose folder holds no context.md when its engine would start ends fa
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
 	writeFileSync(reading, '{"cpuIdle":10,"memoryFree":80}');
 	const id = spawnJob(p, "say never");
-	await until(jobDir(p, id), () => jobFile(p, id, "log").includes("] queued: CPU 10% idle"));
+	await until(jobDir(p, id), () => jobFile(p, id, "log").includes("] queued: CPU 10% idle"), t.signal);
 	const file = join(jobDir(p, id), "context.md");
 	rmSync(file);
 	writeFileSync(reading, '{"cpuIdle":90,"memoryFree":80}');
@@ -485,7 +485,7 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 	const prepare = `touch ${JSON.stringify(marker)}; cat ${JSON.stringify(gate)} > /dev/null`;
 	await workerTimeout(p, "1s");
 	const id = spawnJob(p, "block", ["--prepare", prepare]);
-	await until(p.parent, () => existsSync(marker));
+	await until(p.parent, () => existsSync(marker), t.signal);
 	const refusal = {
 		event: "message_end",
 		field: "message",
@@ -521,7 +521,7 @@ test("a TERM to the job's wrapper after its engine exited, while a child still h
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "linger\nsay all done");
-	await until(jobDir(p, id), () => engineEvents(jobDir(p, id)).some(({ event }) => event === "exit"));
+	await until(jobDir(p, id), () => engineEvents(jobDir(p, id)).some(({ event }) => event === "exit"), t.signal);
 	const engine = engineEvents(jobDir(p, id)).find(({ event }) => event === "pid")?.pid;
 	assert.ok(engine, "the engine recorded its pid");
 	assert.equal(await within(jobDir(p, id), () => !platform.processAlive(engine), END_BOUND_MS), true);
@@ -540,7 +540,7 @@ test("an exhausted job whose scope cannot be ended kills its process group after
 	});
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
-	await until(jobDir(p, id), () => jobRecord(p, id)?.state === "failed");
+	await until(jobDir(p, id), () => jobRecord(p, id)?.state === "failed", t.signal);
 	const identity = jobRecord(p, id)?.identity;
 	assert.ok(identity?.pid && identity.born, "the record names the job's wrapper");
 	const gone = await ended(identity, GRACE_BOUND_MS);
@@ -555,7 +555,7 @@ test("a TERM to the job's wrapper alone reaches its engine and ends the job fail
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	const wrapper = jobRecord(p, id)?.identity?.pid;
 	signalWrapper(p, id, "SIGTERM");
 	assert.equal(await endsWithin(p, id), true, "the job ends after the TERM");
@@ -616,7 +616,7 @@ test("an engine that ignores the TERM its wrapper forwards is killed after the g
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "deaf\nblock", [], { env: { LIMEN_STOP_GRACE_MS: GRACE_MS } });
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	const engine = engineEvents(jobDir(p, id)).find(({ event }) => event === "pid")?.pid;
 	signalWrapper(p, id, "SIGTERM");
 	assert.equal(await endsWithin(p, id), true, "the job ends after the grace");
@@ -640,7 +640,7 @@ test("a TERM to the job's wrapper disarms no limit: a tool cap reached during it
 	await writeLimits(p.root, { toolCalls: 2 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "tools-on-term 2\nblock", [], { env: { LIMEN_STOP_GRACE_MS: "60000" } });
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	signalWrapper(p, id, "SIGTERM");
 	assert.equal(await endsWithin(p, id), true, "the tool cap ends the job");
 	const log = jobFile(p, id, "log");
@@ -671,12 +671,12 @@ test("an engine killed by SIGKILL in a scope whose memory.events counts an OOM k
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block\ndie SIGKILL");
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	const cgroup = jobRecord(p, id)?.scope?.cgroup;
 	assert.ok(cgroup, "the record names the job's scope");
 	const events = join(p.env.LIMEN_CGROUP_ROOT ?? "", cgroup, "memory.events");
 	writeFileSync(events, "low 0\nhigh 0\nmax 0\noom 1\noom_kill 1\n");
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(
 		[jobRecord(p, id)?.failure, jobRecord(p, id)?.scope?.oomKills],
@@ -697,9 +697,12 @@ function writeUsage(path: string, usage: number): void {
 	renameSync(`${path}.next`, path);
 }
 
-/** The job `id` of `p` once its engine runs the tool of `idle`: the wrapper logs the tool's line as it starts. */
-async function toolPending(p: Plant, id: string): Promise<void> {
-	await until(jobDir(p, id), () => jobFile(p, id, "log").split("\n").includes("bash sleep 600"));
+/**
+ * The job `id` of `p` once its engine runs the tool of `idle`: the wrapper logs the tool's line as it starts. The wait
+ * ends with the test of `signal`.
+ */
+async function toolPending(p: Plant, id: string, signal: AbortSignal): Promise<void> {
+	await until(jobDir(p, id), () => jobFile(p, id, "log").split("\n").includes("bash sleep 600"), signal);
 }
 
 // A-059: the stall rule read the engine's process tree with ps, so what the tool waited on outside that tree did not
@@ -745,7 +748,7 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 	await writeLimits(p.root, { toolStall: "1s" });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const busy = spawnJob(p, "idle");
-	await toolPending(p, busy);
+	await toolPending(p, busy, t.signal);
 	const stat = cpuStat(p, busy);
 	let usage = SCOPE_READINGS.cpuMicroseconds;
 	// A write that fails stops the build: the scope's folder goes with its job's end.
@@ -763,7 +766,7 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 	let busyState = "";
 	try {
 		idle = startedJob(await start(p, ["spawn", "idle"]).done);
-		await until(jobDir(p, idle), () => isTerminal(jobState(p, idle)));
+		await until(jobDir(p, idle), () => isTerminal(jobState(p, idle)), t.signal);
 		busyState = jobState(p, busy);
 	} finally {
 		clearInterval(build);
@@ -783,7 +786,7 @@ test("a job's record holds the peak CPU share of its scope: null while it runs, 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block");
-	await blocked(p, id);
+	await blocked(p, id, t.signal);
 	const running = jobRecord(p, id)?.scope?.cpuPeakPercent;
 	const stat = cpuStat(p, id);
 	rmSync(stat);
@@ -791,7 +794,7 @@ test("a job's record holds the peak CPU share of its scope: null while it runs, 
 	assert.equal(await within(jobDir(p, id), () => jobFile(p, id, "log").includes(unread), END_BOUND_MS), true);
 	// A million CPU seconds within the job's run is more than any machine gives in it, so the rate is all of it.
 	writeUsage(stat, 10 ** 12);
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "done");
 	assert.deepEqual([running, jobRecord(p, id)?.scope?.cpuPeakPercent], [null, 100]);
 });
@@ -811,7 +814,7 @@ test("a job whose scope's cpu.stat is gone while its tool waits gets the stall's
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "idle");
-	await toolPending(p, id);
+	await toolPending(p, id, t.signal);
 	const stat = cpuStat(p, id);
 	const kept = readFileSync(stat, "utf8");
 	rmSync(stat);
@@ -849,7 +852,7 @@ test("a TERM to a queued job's wrapper with no stop request ends the job failed,
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine.
 	writeFileSync(join(p.parent, "start-reading.json"), '{"cpuIdle":10,"memoryFree":80}');
 	const id = spawnJob(p, "say queued");
-	await until(jobDir(p, id), () => jobFile(p, id, "log").includes("] queued: CPU 10% idle"));
+	await until(jobDir(p, id), () => jobFile(p, id, "log").includes("] queued: CPU 10% idle"), t.signal);
 	signalWrapper(p, id, "SIGTERM");
 	assert.equal(await endsWithin(p, id), true, "the job ends after the TERM");
 	assert.deepEqual(
@@ -865,7 +868,7 @@ test("a TERM to the job's wrapper during its setup with no stop request ends the
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say never", ["--prepare", "touch prepare-started; exec sleep 600"]);
 	const worktree = jobRecord(p, id)?.worktree ?? "";
-	await until(worktree, () => existsSync(join(worktree, "prepare-started")));
+	await until(worktree, () => existsSync(join(worktree, "prepare-started")), t.signal);
 	signalWrapper(p, id, "SIGTERM");
 	assert.equal(await endsWithin(p, id), true, "the job ends after the TERM");
 	assert.deepEqual(

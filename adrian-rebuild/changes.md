@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154. -->
+R-152, R-154, R-158. -->
 
 # Changes
 
@@ -1028,3 +1028,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-154
 - Rollback: git revert $(git log --format=%H --grep='^R-154:' adrian-rebuild --) (no file on disk changed)
+
+## 2026-12-04 R-158 The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test
+- What: `package.json` (`test` and `check` without `--test-force-exit`), `test/plant.ts` (`until(dir, check, signal)` ends its watch and interval when its test's signal aborts; `release` passes the signal), 21 test files passing `t.signal`, `test/plant.test.ts` and `test/structure.test.ts` (the two A-098 tests); the cause: a forced exit dropped reports still queued on the file process's stdout, every test having run (`outcome.md` → `## Cause`)
+- Why: A-098, D-216
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-158.gate` → exit 0 (2701/2701, tools 688/688); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-158.fails` → exit 0 (3 of 520 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-158
+- Rollback: git revert $(git log --format=%H --grep='^R-158:' adrian-rebuild --) (no file on disk changed)

@@ -95,7 +95,7 @@ before(async () => {
 after(() => p.cleanup().finally(() => socket.close()));
 
 // A-033, R-132 Decision 5: a pane got the start notice and the wake by Herdr, a second route beside the wake hook's.
-test("in Herdr a spawn with no mode flag runs detached under its route's time limit; queued and ended, it prompts no pane and records no origin", async () => {
+test("in Herdr a spawn with no mode flag runs detached under its route's time limit; queued and ended, it prompts no pane and records no origin", async (t) => {
 	const reading = join(p.parent, "start-reading.json");
 	await writeFile(reading, '{"cpuIdle":90,"memoryFree":10}');
 	const run = limen(p, ["spawn", "--label", "flagless", `say ${FINAL.line.repeat(12)}`], { env });
@@ -104,12 +104,12 @@ test("in Herdr a spawn with no mode flag runs detached under its route's time li
 	const id = startedJob(run);
 	await writeFile(reading, "{}");
 	// The wait keeps this process's event loop free, where `waitJob` would block it until the wrapper exits.
-	await until(jobDir(p, id), () => jobState(p, id) === "done");
+	await until(jobDir(p, id), () => jobState(p, id) === "done", t.signal);
 	assert.equal(jobFile(p, id, "herdr/mode"), "watch", "a log-tail tab");
 	// The job's end closes its tab after its terminal record, from a scope of its own; once the close is in, the end
 	// has run every step that once prompted the pane.
 	const tab = jobFile(p, id, "herdr/tab");
-	await until(herdr, () => named("tab", "close").some((args) => args[2] === tab));
+	await until(herdr, () => named("tab", "close").some((args) => args[2] === tab), t.signal);
 	const prompted = [...named("agent", "prompt").map((args) => args[3] ?? ""), ...asked].filter((text) =>
 		text.includes(id),
 	);
@@ -125,12 +125,12 @@ test("in Herdr a spawn with no mode flag runs detached under its route's time li
 
 // A-029: the job's end starts the tab's closer and then ends the job's systemd user scope; the closer runs in a scope
 // of its own, so it still closes the tab.
-test("a job's end closes its Herdr tab from a systemd user scope of its own", async () => {
+test("a job's end closes its Herdr tab from a systemd user scope of its own", async (t) => {
 	const run = limen(p, ["spawn", "--label", "closed tab", "say closed"], { env });
 	const id = startedJob(run);
-	await until(jobDir(p, id), () => jobState(p, id) === "done");
+	await until(jobDir(p, id), () => jobState(p, id) === "done", t.signal);
 	const tab = jobFile(p, id, "herdr/tab");
-	await until(herdr, () => named("tab", "close").some((args) => args[2] === tab));
+	await until(herdr, () => named("tab", "close").some((args) => args[2] === tab), t.signal);
 	const closer =
 		/^--user --scope --quiet --collect --unit=limen-run-[0-9a-f]{8}\.scope -- \S+ --no-warnings --input-type=module --eval import \{ closeJobTab \}/;
 	assert.ok(scopeCalls(p, "systemd-run").some((words) => closer.test(words) && words.includes(jobDir(p, id))));

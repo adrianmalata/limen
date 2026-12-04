@@ -69,19 +69,19 @@ async function dailySweep(plant: Plant): Promise<Run> {
 const dailyLines = (run: Run) =>
 	run.stdout.split("\n").filter((line) => /^(?:kept|pruned|archived|retired) /.test(line));
 
-test("spawn returns before --prepare; the daily prune keeps live, nested, starting and unlanded work, drops and explains the rest", async () => {
+test("spawn returns before --prepare; the daily prune keeps live, nested, starting and unlanded work, drops and explains the rest", async (t) => {
 	// Spawn returns while its job's --prepare still waits on a FIFO.
 	const gate = join(p.parent, "prepare-gate"),
 		prepared = join(p.parent, "prepared");
 	execFileSync("mkfifo", [gate]);
 	const half = spawnJob(p, "say half", ["--prepare", `pwd > ${prepared}; cat ${gate} > /dev/null`]);
-	await until(p.parent, () => existsSync(prepared) && readFileSync(prepared, "utf8").endsWith("\n"));
+	await until(p.parent, () => existsSync(prepared) && readFileSync(prepared, "utf8").endsWith("\n"), t.signal);
 	const halfTree = readFileSync(prepared, "utf8").trim();
 	const lost = spawnJob(p, "say lost", ["--prepare", 'rm -rf "$PWD"']);
 	assert.equal(waitJob(p, lost), "failed");
 	assert.ok(jobFile(p, lost, "log").includes(`failed: worktree ${jobRecord(p, lost)?.worktree} `));
 	const live = spawnJob(p, "block");
-	await until(jobDir(p, live), () => existsSync(join(jobDir(p, live), "fake-blocked-1")));
+	await until(jobDir(p, live), () => existsSync(join(jobDir(p, live), "fake-blocked-1")), t.signal);
 	const liveTree = jobRecord(p, live)?.worktree ?? "";
 	// Another checkout (the live job's worktree) runs its own job; its worktree nests inside this plant's worktree root.
 	assert.equal(limen(p, ["init"], { cwd: liveTree }).status, 0);
@@ -90,7 +90,7 @@ test("spawn returns before --prepare; the daily prune keeps live, nested, starti
 	const nested = spawnJob(p, "block", [], { cwd: liveTree });
 	const nestedDir = join(liveTree, ".limen/jobs", nested);
 	const nestedTree = jobRecord(p, nested, { cwd: liveTree })?.worktree ?? "";
-	await until(nestedDir, () => existsSync(join(nestedDir, "fake-blocked-1")));
+	await until(nestedDir, () => existsSync(join(nestedDir, "fake-blocked-1")), t.signal);
 	// Two done jobs with a commit each, spawned last: a worker spawn refuses while a finished job holds unlanded work.
 	const landed = spawnJob(p, "commit");
 	assert.equal(waitJob(p, landed), "done");
@@ -140,9 +140,9 @@ test("spawn returns before --prepare; the daily prune keeps live, nested, starti
 
 	await writeFile(gate, "go\n");
 	assert.equal(waitJob(p, half), "done");
-	await release(nestedDir);
+	await release(nestedDir, t.signal);
 	assert.equal(waitJob(p, nested, { cwd: liveTree }), "done");
-	await release(jobDir(p, live));
+	await release(jobDir(p, live), t.signal);
 	assert.equal(waitJob(p, live), "done");
 	// The next tests of this plant spawn workers, which a finished job with unlanded work refuses. The unmerged job's
 	// commit goes on its abandon branch. The live job holds only its own scratch worktree, which goes by hand: abandon
@@ -250,10 +250,10 @@ test("prune names a dirty worktree inside another dirty one with a kept line of 
 // A-029: the fake engine's `orphan` starts a child in a process group of its own, as `setsid` does, which no signal of
 // the job's group reaches; only the end of the job's systemd user scope, at every terminal transition, does. A-005: the
 // reaper ends that scope, the engine in it, before it writes `failed`, and the failure names what it checked.
-test("a killed wrapper is reaped at once, its engine dead; the orphan of a job that ends, is stopped or is reaped is dead after its end; each wakes the coordinator once", async () => {
+test("a killed wrapper is reaped at once, its engine dead; the orphan of a job that ends, is stopped or is reaped is dead after its end; each wakes the coordinator once", async (t) => {
 	const env = { PI_SESSION_ID: SESSION };
 	const killed = spawnJob(p, "orphan\nblock", [], { env });
-	await until(jobDir(p, killed), () => existsSync(join(jobDir(p, killed), "fake-blocked-1")));
+	await until(jobDir(p, killed), () => existsSync(join(jobDir(p, killed), "fake-blocked-1")), t.signal);
 	const pid = jobRecord(p, killed)?.identity?.pid ?? 0;
 	assert.ok(pid > 0, "the wrapper recorded its pid");
 	const engines = engineEvents(jobDir(p, killed)).flatMap((entry) => (entry.event === "pid" ? [entry.pid ?? 0] : []));
@@ -272,7 +272,7 @@ test("a killed wrapper is reaped at once, its engine dead; the orphan of a job t
 	assert.deepEqual(await survivors(engines, ORPHAN_EXIT_MS), [], "the reaped job's engine is dead");
 
 	const stopped = spawnJob(p, "orphan\nblock", [], { env });
-	await until(jobDir(p, stopped), () => existsSync(join(jobDir(p, stopped), "fake-blocked-1")));
+	await until(jobDir(p, stopped), () => existsSync(join(jobDir(p, stopped), "fake-blocked-1")), t.signal);
 	assert.ok(alive(Number(jobFile(p, stopped, "fake-orphan"))), "the orphan left the job's process group and runs");
 	const stop = limen(p, ["stop", stopped, "s9"]);
 	assert.deepEqual([stop.status, jobState(p, stopped)], [0, "stopped"], stop.stderr);
@@ -293,16 +293,16 @@ test("a killed wrapper is reaped at once, its engine dead; the orphan of a job t
 	// A later job's wake orders the count: a duplicate for any earlier job would have arrived before it.
 	const last = spawnJob(p, "say last", [], { env });
 	assert.equal(waitJob(p, last), "done");
-	await until(coordinator, () => wakes(coordinator, last) > 0);
+	await until(coordinator, () => wakes(coordinator, last) > 0, t.signal);
 	assert.deepEqual(
 		[killed, stopped, ended].map((id) => wakes(coordinator, id)),
 		[1, 1, 1],
 	);
-	await release(coordinator);
+	await release(coordinator, t.signal);
 	await new Promise((resolve) => session.once("exit", resolve));
 });
 
-test("seat registrations survive a dead-owner registry lock under contention", async () => {
+test("seat registrations survive a dead-owner registry lock under contention", async (t) => {
 	const registry = join(p.parent, ".limen/projects"),
 		lock = `${registry}.lock`,
 		gate = join(p.parent, "registry-gate"),
@@ -358,6 +358,7 @@ syncBuiltinESMExports();
 	await until(
 		ready,
 		() => readdirSync(ready).length + children.filter(({ child }) => child.exitCode !== null).length >= children.length,
+		t.signal,
 	);
 	writeSync(hold, "x".repeat(children.length));
 	const results = await Promise.all(children.map((child) => child.done));

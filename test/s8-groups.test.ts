@@ -42,6 +42,8 @@ let lead: string;
 let session: ChildProcess;
 let group = "";
 const roster = { coordinator1: "", coordinator2: "", worker1: "", worker2: "" };
+/** Ends the setup's wait with the file's tests: a hook's context is its parent's, whose signal never aborts. */
+const setup = new AbortController();
 
 before(async () => {
 	p = await plant({ modules: ["group"] });
@@ -63,9 +65,12 @@ before(async () => {
 		env: { ...p.env, ...LEAD },
 		stdio: "ignore",
 	});
-	await until(lead, () => existsSync(join(lead, "fake-blocked-1")));
+	await until(lead, () => existsSync(join(lead, "fake-blocked-1")), setup.signal);
 });
-after(() => p.cleanup());
+after(() => {
+	setup.abort();
+	return p.cleanup();
+});
 
 const run = (args: readonly string[], env: Record<string, string> = {}) => start(p, args, { env }).done;
 /** The ids of the groups recorded for `feature`: the final line carries no group id (D-022), the records do. */
@@ -86,7 +91,7 @@ const as = (id: string, team: string) => ({
 });
 const delivered = () => engineEvents(lead).filter((entry) => entry.text?.startsWith("[limen-group-delivery:"));
 
-test("a stale lead registration starts nothing; two concurrent activations by the lead start one roster in one cabinet; the lead hears every last-round result whole", async () => {
+test("a stale lead registration starts nothing; two concurrent activations by the lead start one roster in one cabinet; the lead hears every last-round result whole", async (t) => {
 	// A registration no running hook refreshes is not a lead: no update would reach it.
 	await writeFile(join(p.root, ".limen/group-leads/stale-pane"), `${process.pid}\n`);
 	await utimes(join(p.root, ".limen/group-leads/stale-pane"), new Date(0), new Date(0));
@@ -115,10 +120,10 @@ test("a stale lead registration starts nothing; two concurrent activations by th
 	for (const id of [roster.coordinator1, roster.coordinator2]) {
 		assert.equal(waitJob(p, id), "done");
 	}
-	await until(lead, () => delivered().some((entry) => entry.text?.includes(`/team-1.md\n${FINAL.text}\n`)));
+	await until(lead, () => delivered().some((entry) => entry.text?.includes(`/team-1.md\n${FINAL.text}\n`)), t.signal);
 });
 
-test("launches queued behind a slow sibling wait past the old 10-second lock deadline, and one slot makes one member", async () => {
+test("launches queued behind a slow sibling wait past the old 10-second lock deadline, and one slot makes one member", async (t) => {
 	// A Git hook holds the first worker's checkout, and with it the group launch lock, until one FIFO write.
 	const hooks = join(p.parent, "hooks"),
 		gate = join(p.parent, "checkout-gate"),
@@ -133,7 +138,7 @@ test("launches queued behind a slow sibling wait past the old 10-second lock dea
 	);
 	git(p.root, "config", "core.hooksPath", hooks);
 	const slow = run(["spawn", ...ROUTE, "block"], as(roster.coordinator1, "team-1"));
-	await until(p.parent, () => existsSync(entered));
+	await until(p.parent, () => existsSync(entered), t.signal);
 	// Team 2 has one worker slot and asks for it twice at once.
 	const racing = [0, 1].map(() => run(["spawn", ...ROUTE, "say team two"], as(roster.coordinator2, "team-2")));
 	// The one real hold: past the 10 seconds after which a queued launch used to fail.
@@ -158,19 +163,23 @@ test("launches queued behind a slow sibling wait past the old 10-second lock dea
 	// worker1's wrapper still writes in .limen/, so a snapshot would race it.
 });
 
-test("a member's finish completes while another process holds the cabinet; its lifecycle event follows once the lock frees", async () => {
+test("a member's finish completes while another process holds the cabinet; its lifecycle event follows once the lock frees", async (t) => {
 	// A live owner (this test process) holds the cabinet lock; a live owner is never evicted.
 	const lock = join(cabinet(), ".lock");
-	await until(cabinet(), () => {
-		try {
-			mkdirSync(lock);
-		} catch {
-			return false;
-		}
-		writeFileSync(join(lock, "owner"), `${process.pid}\n`);
-		return true;
-	});
-	await release(jobDir(p, roster.worker1));
+	await until(
+		cabinet(),
+		() => {
+			try {
+				mkdirSync(lock);
+			} catch {
+				return false;
+			}
+			writeFileSync(join(lock, "owner"), `${process.pid}\n`);
+			return true;
+		},
+		t.signal,
+	);
+	await release(jobDir(p, roster.worker1), t.signal);
 	// `waitJob` returns once the wrapper the record names has exited, after its lifecycle step: the step skipped the held
 	// cabinet.
 	assert.equal(waitJob(p, roster.worker1), "done");
@@ -195,7 +204,7 @@ test("a member's finish completes while another process holds the cabinet; its l
 	assert.deepEqual([seen, doneEvents()], [1, 1]);
 });
 
-test("each recipient reads a finding once, and the lead hears it as a followUp", async () => {
+test("each recipient reads a finding once, and the lead hears it as a followUp", async (t) => {
 	const author = as(roster.coordinator2, "team-2"),
 		reader = as(roster.coordinator1, "team-1");
 	assert.equal(limen(p, ["group", "share", "s8 first finding"], { env: author }).status, 0);
@@ -208,7 +217,7 @@ test("each recipient reads a finding once, and the lead hears it as a followUp",
 	const later = limen(p, ["group", "wait"], { env: reader }).stdout;
 	assert.match(later, /s8 later finding/);
 	assert.doesNotMatch(later, /s8 first finding/);
-	await until(lead, () => delivered().some((entry) => entry.text?.includes("s8 later finding")));
+	await until(lead, () => delivered().some((entry) => entry.text?.includes("s8 later finding")), t.signal);
 	assert.equal(delivered().filter((entry) => entry.text?.includes("s8 first finding")).length, 1);
 	// A group update wakes an idle lead without interrupting a busy one: only followUp does both.
 	assert.deepEqual([...new Set(delivered().map((entry) => entry.event))], ["followUp"]);
@@ -233,13 +242,13 @@ test("REMOVED: group publish exits 2, says it was renamed, writes nothing and na
 	);
 });
 
-test("a second group runs two routes through draft, critique and final, and the lead hears its result once", async () => {
+test("a second group runs two routes through draft, critique and final, and the lead hears its result once", async (t) => {
 	const teams = ["--team", TEAM, "--team", "pi:fake/fake-2:low", "--rounds", "draft,critique,final"];
 	const started = await run(["group", "start", ROUNDS, ...teams], LEAD);
 	assert.equal(started.status, 0, started.stderr);
 	const [second = ""] = groupsOn(ROUNDS);
 	const finished = `Group ${ROUNDS} (${second}) finished`;
-	await until(lead, () => delivered().some((entry) => entry.text?.includes(finished)));
+	await until(lead, () => delivered().some((entry) => entry.text?.includes(finished)), t.signal);
 	const runFile = readFileSync(join(p.root, ".limen/groups", second, "run.json"), "utf8");
 	const jobs: Array<{ id: string; team: string; round: number; parent?: string }> = JSON.parse(runFile).members;
 	// Every team continues in its own session into the critique; the final round is the first team's alone.
@@ -259,7 +268,7 @@ test("a second group runs two routes through draft, critique and final, and the 
 	assert.ok(advances.length > 0 && advances.every((words) => ownScope.test(words)), advances.join("\n"));
 });
 
-test("close refuses a member with uncommitted work until it is clean", async () => {
+test("close refuses a member with uncommitted work until it is clean", async (t) => {
 	assert.equal(limen(p, ["group", "stop", group], { env: LEAD }).status, 0);
 	const dirty = join(jobRecord(p, roster.coordinator2)?.worktree ?? "", "recovery.txt");
 	await writeFile(dirty, "keep me\n");
@@ -270,6 +279,6 @@ test("close refuses a member with uncommitted work until it is clean", async () 
 	limen(p, ["group", "close", group], { env: LEAD });
 	assert.equal(JSON.parse(readFileSync(join(cabinet(), "run.json"), "utf8")).closed, true);
 	// The story ends here: the lead's last turn ends its session, which the gate held open since the start.
-	await release(lead);
+	await release(lead, t.signal);
 	await once(session, "exit");
 });

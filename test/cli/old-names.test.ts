@@ -84,9 +84,9 @@ const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking"
 /** A job id that names no job: a refusal reads no job record, so the id need not exist. */
 const NO_JOB = "2026-11-18-none-1a2b3c4d";
 
-/** Resolves once the job's record is terminal, the commit point of its end. */
-function ended(p: Plant, id: string): Promise<void> {
-	return until(jobDir(p, id), () => isTerminal(jobState(p, id)));
+/** Resolves once the job's record is terminal, the commit point of its end; the wait ends with the test of `signal`. */
+function ended(p: Plant, id: string, signal: AbortSignal): Promise<void> {
+	return until(jobDir(p, id), () => isTerminal(jobState(p, id)), signal);
 }
 
 /**
@@ -170,7 +170,7 @@ test("spawn --label --tab reads --tab as the label and starts the job", async (t
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "work", ["--label", "--tab"]);
-	await ended(p, id);
+	await ended(p, id, t.signal);
 	assert.deepEqual([jobRecord(p, id)?.label, jobState(p, id)], ["--tab", "done"]);
 });
 
@@ -248,11 +248,11 @@ test("continue --label --review reads --review as the label and continues the jo
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await ended(p, parent);
+	await ended(p, parent, t.signal);
 	const run = limen(p, ["continue", parent, "--label", "--review", "x"]);
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
-	await ended(p, id);
+	await ended(p, id, t.signal);
 	assert.deepEqual([jobRecord(p, id)?.label, jobRecord(p, id)?.role, jobState(p, id)], ["--review", "worker", "done"]);
 });
 

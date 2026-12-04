@@ -145,7 +145,7 @@ test("ENGINE_UNSAFE: spawn exits 4 on a Node that is not root's alone, naming it
 	);
 });
 
-test("limen spawn: a detached job runs in its own worktree from the base with the exact task and a clean engine environment", async () => {
+test("limen spawn: a detached job runs in its own worktree from the base with the exact task and a clean engine environment", async (t) => {
 	const base = git(p.root, "rev-parse", "HEAD");
 	const task = `block\ncommit\nsay all done\n\nTicket: ${TICKET}  \n\t'quoted' $HOME \`tick\`\n`;
 	const caller = {
@@ -172,7 +172,7 @@ test("limen spawn: a detached job runs in its own worktree from the base with th
 	}
 	assert.deepEqual(readFileSync(index), bytes);
 
-	await release(dir);
+	await release(dir, t.signal);
 	assert.deepEqual([waitJob(p, id), readFileSync(join(dir, "task.md"), "utf8")], ["done", task]);
 	assert.equal(readFileSync(join(dir, "fake-task.txt"), "utf8"), task);
 	const argv: string[] = json(join(dir, "fake-argv.json"));

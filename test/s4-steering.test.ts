@@ -152,12 +152,12 @@ async function asCoordinator(t: TestContext): Promise<void> {
 test("a running worker gets each coordinator steer once, in order, as a coordinator correction; an ended one refuses a late steer and writes nothing", async (t) => {
 	parent = spawnJob(p, "block", [...FLAGS, "--extension", first, "--priority", "3"]);
 	const dir = jobDir(p, parent);
-	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
 	await asCoordinator(t);
 	for (const text of ["one", "two"]) {
 		assert.equal(limen(p, ["steer", parent, text]).status, 0);
 	}
-	await release(dir);
+	await release(dir, t.signal);
 	assert.equal(waitJob(p, parent), "done");
 	// The engine has exited, so every delivery it will ever get is recorded; each is its inbox text after its origin,
 	// since the appendix that asked to log a change in the task note is cut (A-044).
@@ -174,7 +174,7 @@ test("a running worker gets each coordinator steer once, in order, as a coordina
 test("an inbox entry without a valid envelope never reaches a running worker's model: it moves to steer/rejected with a log line, and the next steer arrives", async (t) => {
 	const id = spawnJob(p, "block");
 	const dir = jobDir(p, id);
-	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
 	await asCoordinator(t);
 	// Written beside the inbox and moved in whole, so the hook never reads it half-written.
 	writeFileSync(join(dir, "steer", "plain"), "check the logs\n");
@@ -183,7 +183,7 @@ test("an inbox entry without a valid envelope never reaches a running worker's m
 	const moved = await within(dir, () => existsSync(join(dir, "steer", "rejected", "0001")), 10_000);
 	assert.equal(moved, true, "the entry is in steer/rejected");
 	assert.equal(limen(p, ["steer", id, "after"]).status, 0);
-	await release(dir);
+	await release(dir, t.signal);
 	assert.equal(waitJob(p, id), "done");
 	const line = 'steer rejected: steer/inbox/0001: expected JSON, got "check the logs"; moved to steer/rejected/0001';
 	// One steer reached the engine, at the end of its turn with no tool call, and the hook delivered entry 0002, the one
@@ -205,10 +205,10 @@ test("an inbox entry without a valid envelope never reaches a running worker's m
 test("a steer sent while a worker works reaches its model at the end of its next tool result, with no message", async (t) => {
 	const id = spawnJob(p, "tool true\nblock\ntool true");
 	const dir = jobDir(p, id);
-	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
 	await asCoordinator(t);
 	assert.equal(limen(p, ["steer", id, "one"]).status, 0);
-	await release(dir);
+	await release(dir, t.signal);
 	assert.equal(waitJob(p, id), "done");
 	// The model's last call answers the second tool call, so its view ends with that call's result.
 	const result = engineViews(dir).at(-1)?.messages.at(-1);

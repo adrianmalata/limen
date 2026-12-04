@@ -64,9 +64,12 @@ function wakes(dir: string, id: string) {
 		event.text?.startsWith("Limen job") && event.text.includes(id) ? [{ ...event, index }] : [],
 	);
 }
-const delivered = (ids: readonly string[], session = "coord") =>
-	until(join(p.root, ".limen", "jobs"), () =>
-		ids.every((id) => existsSync(join(jobDir(p, id), "notify", "delivered", session))),
+/** Resolves once every job of `ids` has its wake delivered to `session`; the wait ends with the test of `signal`. */
+const delivered = (ids: readonly string[], signal: AbortSignal, session = "coord") =>
+	until(
+		join(p.root, ".limen", "jobs"),
+		() => ids.every((id) => existsSync(join(jobDir(p, id), "notify", "delivered", session))),
+		signal,
 	);
 /** Each job woke the listeners of its session exactly once, and its wake names the job's label and recorded state. */
 function wokeOnce(ids: Readonly<Record<string, string>>, listeners: readonly string[]): void {
@@ -90,7 +93,7 @@ after(async () => {
 	await p.cleanup();
 });
 
-test("a job that ends done, failed or on a provider error wakes its session once, with two listeners on that session", async () => {
+test("a job that ends done, failed or on a provider error wakes its session once, with two listeners on that session", async (t) => {
 	const second = coordinator("second", "coord", "block\n");
 	const handoff = `${FINAL.line.replace("Note check:", "Report:")}\\n## Note check\\n- Hold: not proven. No run.\\n- Cap: proven. \`npm test\``;
 	// The jobs that commit wait for their release until the last spawn: a finished job with unlanded work refuses a worker
@@ -100,12 +103,12 @@ test("a job that ends done, failed or on a provider error wakes its session once
 		failed: job("fail 7", "a failed"),
 		provider: job(`block\nsay ${FINAL.line}\ncommit\nerror`, "a provider error"),
 	};
-	await Promise.all([release(jobDir(p, ids.done)), release(jobDir(p, ids.provider))]);
+	await Promise.all([release(jobDir(p, ids.done), t.signal), release(jobDir(p, ids.provider), t.signal)]);
 	const states = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, waitJob(p, id)]));
-	await delivered(Object.values(ids));
+	await delivered(Object.values(ids), t.signal);
 	// Every wake is recorded now. The second listener ends, so only the coord session hears the next jobs.
-	await release(second);
-	await until(second, () => engineEvents(second).some((event) => event.event === "exit"));
+	await release(second, t.signal);
+	await until(second, () => engineEvents(second).some((event) => event.event === "exit"), t.signal);
 	assert.deepEqual(states, { done: "done", failed: "failed", provider: "failed" });
 	// T-31 (3): each end has the kind its detector set (A-016 (1)): a nonzero exit, and an engine error with no limit.
 	assert.deepEqual(
@@ -137,7 +140,7 @@ test("a job that ends done, failed or on a provider error wakes its session once
 	}
 });
 
-test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async () => {
+test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async (t) => {
 	await writeLimits(p.root, { prepare: "1s", toolStall: "2s", timeout: "2h" });
 	// A reviewer's time limit is the reviewer's route's in the routes file, which no flag changes (A-059, R-152).
 	await writeRoutes(p.root, { reviewer: { timeout: "3s" } });
@@ -147,7 +150,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 		timeout: job("block", "b timeout", ["--role", "reviewer"]),
 		stall: job("idle", "b stall", ["--prepare", "sleep 30"]),
 	};
-	await until(jobDir(p, ids.stopped), () => existsSync(join(jobDir(p, ids.stopped), "fake-blocked-1")));
+	await until(jobDir(p, ids.stopped), () => existsSync(join(jobDir(p, ids.stopped), "fake-blocked-1")), t.signal);
 	assert.equal(limen(p, ["stop", ids.stopped, "test stop"]).status, 0);
 	const states = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, waitJob(p, id)]));
 	assert.deepEqual(states, { stopped: "stopped", timeout: "failed", stall: "failed" });
@@ -173,7 +176,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	for (const id of [ids.timeout, ids.stall]) {
 		assert.equal(jobFile(p, id, "log").match(/\] (?:done|failed|stopped):/g)?.length, 1, id);
 	}
-	await delivered(Object.values(ids));
+	await delivered(Object.values(ids), t.signal);
 	wokeOnce(ids, [coord]);
 });
 
@@ -191,7 +194,7 @@ test("the tool cap of the project's limits file ends a job once and wakes its se
 	const ids = { cap: job("tool ls\nsay capped", "b tool cap") };
 	const state = waitJob(p, ids.cap);
 	// Every wake is in before the first assertion, so a failure here leaves the coord session idle for the next test.
-	await delivered(Object.values(ids));
+	await delivered(Object.values(ids), t.signal);
 	const log = jobFile(p, ids.cap, "log");
 	assert.deepEqual(
 		[state, log.match(/\] failed: (tool-call cap reached after \d+ calls)/)?.[1], jobRecord(p, ids.cap)?.failure?.kind],
@@ -201,15 +204,15 @@ test("the tool cap of the project's limits file ends a job once and wakes its se
 	wokeOnce(ids, [coord]);
 });
 
-test("wakes of jobs that end while muted arrive after /limen on, in one turn, each exactly once (F042)", async () => {
-	await release(coord, 1);
-	await until(coord, () => existsSync(join(coord, "fake-blocked-2")));
+test("wakes of jobs that end while muted arrive after /limen on, in one turn, each exactly once (F042)", async (t) => {
+	await release(coord, t.signal, 1);
+	await until(coord, () => existsSync(join(coord, "fake-blocked-2")), t.signal);
 	const muted = [job("say one", "m one"), job("say two", "m two")];
 	for (const id of muted) {
 		assert.equal(waitJob(p, id), "done");
 	}
-	await release(coord, 2);
-	await delivered(muted);
+	await release(coord, t.signal, 2);
+	await delivered(muted, t.signal);
 	const on = engineEvents(coord).findIndex(
 		(event) => event.event === "notify" && event.text?.startsWith("limen wake on"),
 	);
@@ -225,23 +228,23 @@ test("wakes of jobs that end while muted arrive after /limen on, in one turn, ea
 
 // A-033: a job's wake went to the session its spawn's shell named (PI_SESSION_ID), and a job of another session or of
 // none reached this one only as a fallback after a grace, with a text that told it not to act.
-test("a job spawned from another session's shell or from no session wakes the registered coordinator's session once", async () => {
+test("a job spawned from another session's shell or from no session wakes the registered coordinator's session once", async (t) => {
 	const ids = { other: job("say other", "o other", [], { PI_SESSION_ID: "other" }), none: job("say none", "o none") };
 	for (const id of Object.values(ids)) {
 		assert.equal(waitJob(p, id), "done");
 	}
-	await delivered(Object.values(ids));
+	await delivered(Object.values(ids), t.signal);
 	wokeOnce(ids, [coord]);
 });
 
 // A-033: spawn recorded its shell's Pi session, Herdr tab and pane as the job's wake route; no record names one now.
-test("a job spawned from another session's shell or from no session records no origin", async () => {
+test("a job spawned from another session's shell or from no session records no origin", async (t) => {
 	const ids = [job("say other", "r other", [], { PI_SESSION_ID: "other" }), job("say none", "r none")];
 	for (const id of ids) {
 		assert.equal(waitJob(p, id), "done");
 	}
 	// Every wake is in before the assertion, so the coord session is idle for the next test.
-	await delivered(ids);
+	await delivered(ids, t.signal);
 	assert.deepEqual(
 		ids.map((id) => jobRecord(p, id)?.origin),
 		Array(2).fill({ tab: null, pane: null, session: null }),
@@ -253,7 +256,7 @@ const startReading = () => join(p.parent, "start-reading.json");
 const HELD = '{"cpuIdle":10,"memoryFree":80}';
 const OPEN = '{"cpuIdle":90,"memoryFree":80}';
 
-test("a held gate starts its queued jobs by priority, then by queue time, and a dead wrapper or a stopped job ahead holds none", async () => {
+test("a held gate starts its queued jobs by priority, then by queue time, and a dead wrapper or a stopped job ahead holds none", async (t) => {
 	writeFileSync(startReading(), HELD);
 	const [dead = "", stopped = ""] = ["q dead", "q stopped"].map((label) => job("say no", label, ["--priority", "1"]));
 	const early = job("say early", "q early");
@@ -273,24 +276,24 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 	const started = (id: string) => loggedAt(p, id, "start queue: started");
 	assert.ok(started(urgent) < started(early) && started(early) < started(later), "priority, then queue time");
 	// Every wake is in before the next test, so the coord session is idle for it.
-	await delivered([urgent, early, later]);
+	await delivered([urgent, early, later], t.signal);
 });
 
-test("a queued job tells its session once that it started, and then its finish wakes the session once", async () => {
+test("a queued job tells its session once that it started, and then its finish wakes the session once", async (t) => {
 	writeFileSync(startReading(), HELD);
 	const heard = job("block", "n heard");
 	writeFileSync(startReading(), OPEN);
-	await until(jobDir(p, heard), () => existsSync(join(jobDir(p, heard), "notify/delivered/_start.coord")));
-	await release(jobDir(p, heard));
+	await until(jobDir(p, heard), () => existsSync(join(jobDir(p, heard), "notify/delivered/_start.coord")), t.signal);
+	await release(jobDir(p, heard), t.signal);
 	assert.equal(waitJob(p, heard), "done");
-	await delivered([heard]);
+	await delivered([heard], t.signal);
 	const wokeWith = wakes(coord, heard).map((wake) => wake.text?.includes(") started after "));
 	assert.deepEqual(wokeWith, [true, false]);
 });
 
 // The start notice is its own receipt and comes first; a job that ended before its session heard it carries the line
 // of its wait in the start queue, from its record, in its finish wake instead (R-051 Decision 7).
-test("a queued job that ends before its session hears that it started carries the start in its one finish wake", async () => {
+test("a queued job that ends before its session hears that it started carries the start in its one finish wake", async (t) => {
 	sessions[0]?.kill("SIGSTOP"); // the coord session sleeps until the job has ended
 	writeFileSync(startReading(), HELD);
 	const ended = job("say ended", "n ended");
@@ -298,7 +301,7 @@ test("a queued job that ends before its session hears that it started carries th
 	const state = waitJob(p, ended);
 	sessions[0]?.kill("SIGCONT");
 	assert.equal(state, "done");
-	await delivered([ended]);
+	await delivered([ended], t.signal);
 	const wokeWith = wakes(coord, ended).map((wake) => /\nStart queue: waited \d/.test(wake.text ?? ""));
 	assert.deepEqual(wokeWith, [true]);
 });

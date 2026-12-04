@@ -55,7 +55,7 @@ test("a spawn from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job 
 	const dir = jobDir(p, id);
 	// The wrapper logs "worker started" just before it sets its timeout; a job that times out ends the wait as well.
 	const started = () => Date.parse(/\[limen (\S+)\] worker started/.exec(jobFile(p, id, "log"))?.[1] ?? "");
-	await until(dir, () => isTerminal(jobState(p, id)) || Date.now() - started() > PAST_LEAK_MS);
+	await until(dir, () => isTerminal(jobState(p, id)) || Date.now() - started() > PAST_LEAK_MS, t.signal);
 	const log = jobFile(p, id, "log");
 	assert.deepEqual(
 		[jobState(p, id), log.match(/timeout after \d+ms/)?.[0], log.match(/worker started, time limit (\S+)/)?.[1]],
@@ -325,7 +325,7 @@ test("A-014: two spawns started together while one job slot is free start one jo
 		[1, other?.status === 3 ? "3 STATE_CHANGED" : "1 MAX_JOBS", [id]],
 		runs.map((run) => run.stderr).join("\n"),
 	);
-	await release(jobDir(p, id));
+	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "done");
 });
 
@@ -657,7 +657,7 @@ test("UNLANDED_WORK: a repair spawn on a candidate's own branch beside another j
 	// The other job commits only once the candidate has spawned: a finished job with unlanded work refuses a worker spawn.
 	const other = spawnJob(p, "block\ncommit");
 	const candidate = finishedJob(p, "commit", "done");
-	await release(jobDir(p, other));
+	await release(jobDir(p, other), t.signal);
 	assert.equal(waitJob(p, other), "done");
 	const { run, before, after } = refusedSpawn(p, ["--branch", jobRecord(p, candidate)?.branch ?? ""]);
 	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "UNLANDED_WORK", before], run.stderr);
@@ -848,13 +848,14 @@ async function againExtension(p: Plant): Promise<string> {
 
 /**
  * A worker of `p` on `script`, which starts with `block`, after a message sent while its task waits, so its session
- * has two runs: the message's, while the job's task waits, then the task's, once the test releases it.
+ * has two runs: the message's, while the job's task waits, then the task's, once the test releases it; its waits end
+ * with the test whose `signal` it is given.
  */
-async function twoRuns(p: Plant, script: string): Promise<string> {
+async function twoRuns(p: Plant, script: string, signal: AbortSignal): Promise<string> {
 	const id = spawnJob(p, `/again steered\n${script}`, ["--extension", await againExtension(p)]);
 	const dir = jobDir(p, id);
-	await until(dir, () => existsSync(join(dir, "fake-blocked-1")) && engineViews(dir).length === 1);
-	await release(dir);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")) && engineViews(dir).length === 1, signal);
+	await release(dir, signal);
 	assert.equal(waitJob(p, id), "done");
 	return dir;
 }
@@ -863,7 +864,7 @@ async function twoRuns(p: Plant, script: string): Promise<string> {
 test("A-051: each model call of a job's two runs holds its context message once, the bytes of its context.md", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const dir = await twoRuns(p, "block\nsay done");
+	const dir = await twoRuns(p, "block\nsay done", t.signal);
 	const context = readFileSync(join(dir, "context.md"), "utf8");
 	assert.deepEqual(
 		engineViews(dir).map((view) => held(view, context)),
@@ -875,7 +876,7 @@ test("A-051: each model call of a job's two runs holds its context message once,
 test("after compact manual the job's next model call holds its context message again, once, after the summary", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const dir = await twoRuns(p, "block\ncompact manual\nsay done");
+	const dir = await twoRuns(p, "block\ncompact manual\nsay done", t.signal);
 	const context = readFileSync(join(dir, "context.md"), "utf8");
 	const after = engineViews(dir)[1];
 	assert.deepEqual(

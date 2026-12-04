@@ -187,7 +187,7 @@ async function whileQueued(t: TestContext, check: (job: QueuedJob) => Promise<vo
 	const stop = new AbortController();
 	const waiting = waitForStart(paths.dir, stop.signal);
 	try {
-		await until(paths.dir, () => logOf(paths.dir).includes("] queued: CPU 10% idle"));
+		await until(paths.dir, () => logOf(paths.dir).includes("] queued: CPU 10% idle"), t.signal);
 		await check({ ...paths, waiting });
 	} finally {
 		stop.abort();
@@ -286,7 +286,7 @@ test("a job whose record goes while its wait decides stops waiting after the dec
 		paths,
 		async () => {
 			// The wait writes the load it read after this poll's first record check, then waits for the queue's lock.
-			await until(paths.queue, () => existsSync(join(paths.queue, "reading")));
+			await until(paths.queue, () => existsSync(join(paths.queue, "reading")), t.signal);
 			await rm(recordPath(paths.dir));
 		},
 		async (waiting) => {
@@ -303,7 +303,7 @@ test("a job whose record goes while its wait's record change waits for the job's
 	const outcome = await withLocksHeld(
 		paths,
 		async () => {
-			await until(paths.queue, () => existsSync(join(paths.queue, "reading")));
+			await until(paths.queue, () => existsSync(join(paths.queue, "reading")), t.signal);
 			// Under the queue's lock the wait reads the queue again and removes a damaged entry, here its own, so it does
 			// not start and goes on to record its place.
 			await writeFile(paths.entry, "{}\n");
@@ -312,7 +312,7 @@ test("a job whose record goes while its wait's record change waits for the job's
 			// The entry's removal shows that the wait took the queue's lock. From its release to the record change the
 			// wait does no file operation and this test needs several to take that lock, so the record goes after the
 			// check of the decision, while the change waits for the job's lock.
-			await until(paths.queue, () => !existsSync(paths.entry));
+			await until(paths.queue, () => !existsSync(paths.entry), t.signal);
 			await withLock({ folder: paths.queue }, () => rm(recordPath(paths.dir)));
 		},
 	);

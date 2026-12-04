@@ -469,7 +469,7 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 	const a = spawnJob(p, "block\ncommit");
 	const b = spawnJob(p, "block\ncommit", ["--label", "demo · F001"]);
 	for (const id of [a, b]) {
-		await release(jobDir(p, id));
+		await release(jobDir(p, id), t.signal);
 	}
 	assert.deepEqual([waitJob(p, a), waitJob(p, b)], ["done", "done"]);
 	const [branchA, branchB] = [jobRecord(p, a)?.branch ?? "", jobRecord(p, b)?.branch ?? ""];

@@ -266,12 +266,12 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block", ["--label", "noted"]);
 	const dir = jobDir(p, id);
-	await until(dir, () => existsSync(join(dir, "fake-blocked-1")));
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
 	// The note the detached wrapper writes when it cannot observe a tool stall (src/runtime/wrapper.ts).
 	const text = "tool stall observation uncertain: CPU or process identity unavailable";
 	await editRecord(dir, () => ({ advisory: { text, at: new Date().toISOString() } }));
 	const run = limen(p, ["status"]);
-	await release(dir);
+	await release(dir, t.signal);
 	assert.equal(run.status, 0, run.stderr);
 	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  noted (${id})`)) ?? run.stdout;
 	assert.ok(line.endsWith(" · advisory: tool stall observation uncertain: CPU or process identity unavailable"), line);
@@ -305,10 +305,10 @@ test("limen status lists every finished job with unlanded work, whatever its age
 	const clean = spawnJob(p, "say clean", ["--label", "clean"]);
 	assert.equal(waitJob(p, clean), "done");
 	const old = spawnJob(p, "block\ncommit", ["--label", "old"]);
-	await until(jobDir(p, old), () => existsSync(join(jobDir(p, old), "fake-blocked-1")));
+	await until(jobDir(p, old), () => existsSync(join(jobDir(p, old), "fake-blocked-1")), t.signal);
 	const failed = spawnJob(p, "fail 3", ["--label", "failed"]);
 	assert.equal(waitJob(p, failed), "failed");
-	await release(jobDir(p, old));
+	await release(jobDir(p, old), t.signal);
 	assert.equal(waitJob(p, old), "done");
 	writeFileSync(join(jobRecord(p, failed)?.worktree ?? "", "wip.txt"), "half-done edit\n");
 	await editRecord(jobDir(p, old), () => ({ finishedAt: new Date(Date.now() - 8 * 86_400_000).toISOString() }));

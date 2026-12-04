@@ -69,13 +69,13 @@ test("picture build stops on a folder with no map with an error that names both 
 	);
 });
 
-test("keeper refuses a running job, then starts on a new branch at the candidate tip", async () => {
+test("keeper refuses a running job, then starts on a new branch at the candidate tip", async (t) => {
 	const refused = limen(p, ["keeper", TICKET, "--job", worker]);
 	assert.equal(refused.status, 1);
 	assert.match(refused.stderr, new RegExp(worker));
 	assert.deepEqual([git(p.root, "branch", "--list", "limen/keeper-*"), jobState(p, worker)], ["", "running"]);
 
-	await release(jobDir(p, worker));
+	await release(jobDir(p, worker), t.signal);
 	assert.equal(waitJob(p, worker), "done");
 	const branch = jobRecord(p, worker)?.branch ?? "";
 	const tip = git(p.root, "rev-parse", branch);

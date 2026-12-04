@@ -3295,7 +3295,7 @@ Columns:
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | ready |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
-| R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | active |
+| R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | ready |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
@@ -11843,17 +11843,51 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", 
   takes the lowest `ready` ID first, so R-158 would run last, while it is the fix that keeps every gate after it from
   passing with tests unreported (A-098, critical); its Change 4 now says that the full run without the flag is the main
   session's gate (D-161 (a)).
+- Adrian, about 11:25, on the night question: "przecież teraz jest 11:25, normalnie robisz tickety, a przebieg nocny
+  pójdzie dopiero w nocy". The question is withdrawn: by day the session works through the tickets itself (delegated
+  ones too), and asks about a night in the evening (project memory note).
+- R-158 `done` (delegated, by day): the implementer's `DONE` with the cause, a forced exit dropped reports still queued
+  on the file process's stdout while every test ran (19 of 65 runs short with the flag, 0 of 24 without);
+  `compare --git` within its limits; the gate 2701/2701 (605.1 s) and the tools' 688/688, exit 0, no file held the
+  run; `fails-before.mjs` exit 0 (3 of 520 fail at `HEAD`); review `PASS` in round 1 with three notes, no change.
+  Two of `fails-before`'s failures are `WRAPPER_NOT_READY` ("detached wrapper did not start (it ended with SIGTERM)")
+  in code R-158 does not touch, at the tool's default concurrency (11 on 12 cores, the gate's 4): a D-029 finding,
+  settled under D-186 by D-133's method as D-211 was (R-158 `outcome.md` → Open point 6), `Next` 2.
+- R-064's facts gathered (bridge 5.0.3 unpacked for reading in the scratchpad only):
+  `/tmp/claude-1000/s/667457197521/scratchpad/R-064-facts.md` (outside the repository; summarized in `Next` 3).
 
-Next (for `limen-rebuild-77` or `-78`, 2026-12-04, by day):
-1. Adrian's answer on a night tonight (asked again with the seven `ready` tickets above); the night's start by his
-   word, protocol step 4 passing the Bash `timeout` of 1800000 ms at night (D-212).
-2. R-064's `ticket.md` (M, `delegated`; facts by `git grep` and `sed -n`, D-161 (b); A-013, T-08, G4, step 6.3, and
-   R-063's Decision 8: the fixed judgments of A-031 (5) with T-06's scopes, the carry-over of a `met`), then `ready`.
-3. After R-158's commit, D-216 (3)'s `Tools:` change: `fails-before.mjs` without `--test-force-exit`, and the comment
-   of `gate.mjs` on the tools' run made true.
-4. On the seat with Adrian after about 17:10 CET (16:10 UTC), paste-ready: `Next` 6 of `limen-rebuild-75`'s list (the
+Next (for `limen-rebuild-78`, 2026-12-04, by day):
+1. D-216 (3)'s `Tools:` change: `fails-before.mjs` without `--test-force-exit`, and the comment of `gate.mjs` on the
+   tools' run made true (fact 3 of R-158: a test timeout does not end a file whose handle stays open), with its test.
+2. The `WRAPPER_NOT_READY` finding by D-133's method: 10 runs of `test/runtime/wrapper.test.ts` and of
+   `test/cli/continue.test.ts` alone on `HEAD` (as background tasks), then `audit.md` A-099 (with the two tests, the
+   message, the concurrency) and a fix ticket R-161 (stage 6, S, `delegated`, `night`): a reproduction of the
+   wrapper's start under load and the fix at its cause, its `ticket.md` by day, then `ready`.
+3. R-064's `ticket.md` (M, `delegated`; A-013 V1, T-08, A-031 (4), step 6.3; API bridge, so it quotes
+   `adrian-rebuild/input/vendor/vanillagreen-pi-claude-bridge-5.0.3.tgz`'s `mapToolArgs` and its registration of Pi's
+   tools: Pi's `finish` reaches Limen verbatim). Facts, with their lines in the scratchpad file above: the result is
+   `finish`'s `handoff` (`hook/finish.ts`); a review spawn is `--review --branch <candidate>` (`REVIEW_NEEDS_BRANCH`,
+   the record's `candidate`); no code reads a verdict; precedent parser `adrian-rebuild/tools/review-verdict.mjs`. Proposals to weigh
+   under D-183: the reviewer's criteria from the reviewed `limen/<id>` job's record plus A-031 (5)'s fixed judgments
+   (IDs a ticket cannot use); the parse at the reviewer's terminal transition, a mismatch giving no verdict with its
+   reason; the carry-over of a `met` outside a T-06 scope moved to R-069 (rounds), changing R-063's Decision 8 and
+   D-217's note; the wake's verdict line with a golden.
+4. Then the next tickets by day by protocol step 1 (lowest `ready` ID whose dependencies are `done`: R-063, then R-065,
+   R-068, R-144, R-153, R-155; `pair` ones with Adrian at the terminal).
+5. On the seat with Adrian after about 17:10 CET (16:10 UTC), paste-ready: `Next` 6 of `limen-rebuild-75`'s list (the
    scratch project's daily retire, the owner channel's install again, blocks `publish`, `egress`, `github`, `reboot`).
-5. Commit only with D-192's chain as written: `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z
+6. In the evening: the night question to Adrian (the `ready` set and the weekly limit, 71 % at 11:00, resets Monday
+   17:00).
+7. Commit only with D-192's chain as written: `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z
    "$(git status --porcelain | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …`, never with
    `check.mjs` piped.
-6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+
+Handover of 2026-12-04 (D-047, D-167, at about 47 % of context, after R-158's commit, with the tree clean and pushed,
+no subagent and no night running): `limen-rebuild-77` starts `limen-rebuild-78` with `node
+adrian-rebuild/tools/handover.mjs start 78` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous`, whose lines go into this section. Write to Adrian in Polish only; D-186 and D-187 as before; seat
+   commands paste-ready with real names (the project memory note on intervention info).
+2. `Next` 1–8 above, in that order.
+The handover after it is `limen-rebuild-79`.

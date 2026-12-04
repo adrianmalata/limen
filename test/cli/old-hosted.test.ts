@@ -43,9 +43,9 @@ const HOSTED_FILES: Readonly<Record<string, string>> = {
 	"ownership-uncertainty": `${JSON.stringify({ since: 1, root: true, child: false })}\n`,
 };
 
-/** Resolves once the job's record is terminal, the commit point of its end. */
-function ended(p: Plant, id: string): Promise<void> {
-	return until(jobDir(p, id), () => isTerminal(jobState(p, id)));
+/** Resolves once the job's record is terminal, the commit point of its end; the wait ends with the test of `signal`. */
+function ended(p: Plant, id: string, signal: AbortSignal): Promise<void> {
+	return until(jobDir(p, id), () => isTerminal(jobState(p, id)), signal);
 }
 async function writeFiles(dir: string, files: Readonly<Record<string, string>>): Promise<void> {
 	for (const [name, body] of Object.entries(files)) {
@@ -63,7 +63,7 @@ test("limen status and limen show <id> show an old terminal hosted job as they s
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "commit");
-	await ended(p, id);
+	await ended(p, id, t.signal);
 	const reads = () => [limen(p, ["status"]), limen(p, ["show", id])];
 	const before = reads();
 	await addHostedFiles(jobDir(p, id));
@@ -90,7 +90,7 @@ test("an old hosted job's _uncertainty receipt is no completion: its pending com
 	// The coordinator session below is this process's child, so its hook is the registered coordinator's (A-033).
 	await registerThisProcess(p.root);
 	const id = spawnJob(p, "commit");
-	await ended(p, id);
+	await ended(p, id, t.signal);
 	await addHostedFiles(jobDir(p, id));
 	// The coordinator session starts after the job ended: the fake engine with the real wake hook, held on a FIFO.
 	const coordinator = join(p.parent, "coord");
@@ -99,7 +99,7 @@ test("an old hosted job's _uncertainty receipt is no completion: its pending com
 	const args = ["--session-dir", join(coordinator, "session"), "--extension", WAKE, `@${join(coordinator, "task.md")}`];
 	const env = { ...p.env, PI_SESSION_ID: "coord" };
 	sessions.push(spawn(p.pi, args, { cwd: p.root, env, stdio: "ignore" }));
-	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "notify/delivered/coord")));
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "notify/delivered/coord")), t.signal);
 	const wakes = engineEvents(coordinator).filter(
 		(event) => event.text?.startsWith("Limen job") && event.text.includes(id),
 	);
