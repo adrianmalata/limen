@@ -376,7 +376,7 @@ w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie ru
 porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154; R-142
 zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`, bramka 2668/2668); noc skończona
 powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `routes.json`) gotowy na drugi
-przebieg nocy. -->
+przebieg nocy, w którym jest aktywny. -->
 
 
 
@@ -3200,7 +3200,7 @@ Columns:
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
-| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | ready |
+| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | active |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -11363,6 +11363,15 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
   route with a null field from the file, `LIMEN_WORKER_MODEL` removed). R-063's read-only inventory runs outside the
   repository (the scratchpad, D-102 (1)); its `ticket.md` follows after this run, for a third start before 08:30 if
   the night has room.
+
+Night run 2 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 02:20:12, until 08:30; `HEAD` = `origin/adrian-rebuild` =
+`884b444`, the tree clean):
+- R-152 `active` at `884b444` (protocol step 1: the one `ready` ID, its dependencies R-062 and R-137 `done`; step 2,
+  L, its facts from the read-only inventory `evidence/inventories/R-062.md`): its `ticket.md` as written at `884b444`,
+  so no file below `src`, `test`, `templates`, `docs`, `hook`, `seat` or `bin` changed after it; AC-6's grep at
+  `884b444` finds 13 lines in `seat/coordinator.ts`, `seat/units.ts`, `src/integrations/github-claims.ts`,
+  `src/runtime/engine.ts`, `templates/manual.md`, `templates/modules/github/manual.md` and
+  `templates/modules/research/manual.md`, each one the ticket removes (Change 3, 5 and 7); `check.mjs` 0 errors.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
