@@ -2695,6 +2695,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   D-029 finding, which ends the night as the same step failed twice (z. 1). Why: the sources predict the answer
   (D-186), and a question would stop a ticket whose change the failure does not touch. Cost: one more ticket in stage
   6 (15: 5 S, 4 M, 6 L; 4 pair). Check: `audit.md` → A-097; `## Tickets` row R-154; R-141's Decision 1.
+- 2026-12-04 D-212 (settled by `limen-rebuild-75` under D-183; Adrian agreed at about 05:20 that a `Tools:` change lets
+  the gate run past the 600 s limit with its verdict kept; he may overturn the form): `night.mjs` sets
+  `BASH_MAX_TIMEOUT_MS=1800000` in the environment of each `claude -p` run, beside D-026's variable, and at night the
+  main session passes the Bash tool's `timeout` of 1800000 ms to the gate and to `fails-before.mjs` (`## Agents`,
+  protocol step 4); by day both stay background tasks (D-176). Why: at night background commands are off (D-026), so
+  both run in the foreground, whose limit is 600 s unless that variable raises it (Claude Code 2.1.336's bundle; a live
+  check, `evidence/night-bash-limit/ticket.md` → facts 2–3), and the gate took 575–583 s in the night of 2026-12-04
+  while R-152's `fails-before.mjs` was killed at 600 s. Rejected: the test run in shards (more calls per gate, `tsc`
+  and Biome repeated, the gate no longer `npm run check`), a detached gate with a wait command (D-026 (3)), background
+  commands at night (D-026). `BASH_DEFAULT_TIMEOUT_MS` stays unset, so other commands keep the 120 s default. Check:
+  `node --test adrian-rebuild/tools/test-night.mjs` (the test "D-212: …").
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -4720,7 +4731,8 @@ Protocol per ticket (rebuild stage 5):
    change of mechanism it also runs `node adrian-rebuild/tools/fails-before.mjs --out
    node_modules/.rebuild-review/R-NNN.fails`, which must exit 0 (the new and changed tests fail at HEAD), and puts the
    run from that file into the draft `outcome.md` under `## Fails before`, so every failing test is named, not only
-   the last of the console's 40 lines (D-146 (7)). When either
+   the last of the console's 40 lines (D-146 (7)). Both run as background tasks by day (D-176) and in the foreground
+   at night with the Bash tool's `timeout` of 1800000 ms, the limit `night.mjs` raises (D-212). When either
    fails after `DONE`, the main session resumes the implementer with the output; a second failure of the same step goes
    to Adrian (z. 1). The main session starts the gate once the subagent's final report (its hand-back) has arrived
    and `compare --git` exits 0, without waiting for the task's completion notification (D-059). A test that failed
@@ -11504,3 +11516,15 @@ order below. The next session's acts:
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
 8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
 The handover after it is `limen-rebuild-76`.
+
+`limen-rebuild-75` (2026-12-04, by day, Adrian at the terminal): the push notification was sent; `handover.mjs
+close-previous`: "closed tmux session limen-rebuild-74", "stopped claude 2370202 (claude --remote-control Limen
+rebuild 74 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `d0db20c`, the tree clean.
+- Act 2, the gate's time (the `Tools:` commit after this entry): D-212 (settled under D-183, Adrian's to overturn):
+  `night.mjs` sets `BASH_MAX_TIMEOUT_MS=1800000` for the night's `claude -p`, and at night the main session passes the
+  Bash tool's `timeout` of 1800000 ms to the gate and to `fails-before.mjs` (`## Agents`, protocol step 4); by day
+  both stay background tasks (D-176). Claude Code 2.1.336's bundle reads the variable as the Bash tool's largest
+  timeout, and a live check confirmed it (a 620 s command cut at 600 s without it, finished with it):
+  `evidence/night-bash-limit/` (ticket, review `PASS` in rounds 1 and 2, outcome).
+- Act 3 started: R-065's and R-068's read-only inventories run at effort `high` (D-177), writing only to the
+  scratchpad; R-153's variants sheet goes to Adrian first.

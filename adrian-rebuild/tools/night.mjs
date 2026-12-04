@@ -2,9 +2,10 @@
    odmawia kodem 1: brak lub miniona godzina `--until`, prompt.md bez dokładnej pierwszej wiadomości, brak polecenia
    claude albo blokada żywego night.mjs w .night/lock (porzuconą przejmuje jak w A-017). Każdy przebieg to `claude -p`
    z pierwszą wiadomością i „Tryb nocny do HH:MM.”, z `--permission-mode dontAsk`, wyjściem stream-json, stdin
-   z /dev/null, logiem w .night/ i CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 (subagenci tylko na pierwszym planie, D-026);
-   po przebiegu dopisuje do logu liczbę wywołań narzędzi sesji głównej na commit (kanał poboczny: błąd liczenia to
-   linia w logu, nie koniec nocy). O końcu decyduje wyłącznie pole
+   z /dev/null, logiem w .night/ i CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 (subagenci tylko na pierwszym planie, D-026)
+   oraz BASH_MAX_TIMEOUT_MS=1800000 (bramka na pierwszym planie może trwać dłużej niż 600 s, D-212); po przebiegu
+   dopisuje do logu liczbę wywołań narzędzi sesji głównej na commit (kanał poboczny: błąd liczenia to linia w logu,
+   nie koniec nocy). O końcu decyduje wyłącznie pole
    `reason` w .night/status.json zapisanym po starcie przebiegu (kod 0), a bez niego następuje ponowienie po 30, 60
    i 120 min, nigdy od godziny końca (potem kod 3); przebieg zakończony limitem subskrypcji (pola `api_error`
    i `resetsAt` w stream-json, nie tekst) czeka do minuty po resecie i nie zużywa ponowienia (D-131). Awaria samego
@@ -43,7 +44,9 @@ export const FIRST_MESSAGE =
 // The reasons of the end that a session writes into `.night/status.json` (night mode of the prompt; D-019, D-026).
 const REASONS = ["done", "no-ticket", "failed-twice", "end-time", "dirty-tree", "cannot-wait"];
 // D-026 (1): Claude Code waits for every subagent; set only for the night's `claude -p`, never in the settings.
-const FOREGROUND = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" };
+// D-212: with no background commands, the gate and `fails-before.mjs` run in the foreground, whose Bash limit is
+// 600 s unless this variable raises it; 30 minutes is about three times the gate's 583 s of 2026-12-04.
+const FOREGROUND = { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1", BASH_MAX_TIMEOUT_MS: "1800000" };
 const RETRY_MINUTES = [30, 60, 120];
 const HORIZON_HOURS = 18;
 const MINUTE = 60_000;

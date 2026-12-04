@@ -4,7 +4,8 @@
    ponowieniach, brak ponowienia o godzinie końca i po niej oraz po przespanym końcu, status sprzed przebiegu
    i nieznany powód, odmowy kodem 1, przejęcie porzuconej blokady (pid, czas startu, boot id) i kod 4 przy awarii
    narzędzia, a od D-026: stream-json, zmienną CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 tylko w środowisku claude
-   (nie w ustawieniach repo), powód cannot-wait i liczbę wywołań narzędzi na commit w logu, a od D-131: przebieg
+   (nie w ustawieniach repo), od D-212 zmienną BASH_MAX_TIMEOUT_MS=1800000 ustawianą przez narzędzie, powód
+   cannot-wait i liczbę wywołań narzędzi na commit w logu, a od D-131: przebieg
    zakończony limitem subskrypcji czeka do minuty po resecie bez zużycia ponowienia, reset na godzinie końca lub
    po niej kończy noc, czas resetu bierze się z komunikatu sesji głównej, nie subagenta, a typ limitu w logu tylko
    jako zwykłe słowo; reset miniony, brak czasu resetu (także nieprawidłowa data, reset dalej niż siedem dni i drugi
@@ -32,10 +33,10 @@ const MINUTE = 60_000;
 const work = mkdtempSync(join(tmpdir(), "night-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
-// The fake claude records each call (arguments, working directory, whether stdin is /dev/null, the variable of D-026),
-// prints to both streams and acts out the next step of its plan: "done", "cannot-wait" and "bad" write a status,
-// "none" ends like a window limit; a step { status, lines } also prints its lines to stdout, as a stream-json run does,
-// and { unlinkLog: true } removes the run logs, so that the count after the run cannot read its log.
+// The fake claude records each call (arguments, working directory, whether stdin is /dev/null, the variables of D-026
+// and D-212), prints to both streams and acts out the next step of its plan: "done", "cannot-wait" and "bad" write a
+// status, "none" ends like a window limit; a step { status, lines } also prints its lines to stdout, as a stream-json
+// run does, and { unlinkLog: true } removes the run logs, so that the count after the run cannot read its log.
 const fakeScript = (dir) => `#!${process.execPath}
 import { appendFileSync, fstatSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 const dir = ${JSON.stringify(dir)};
@@ -45,7 +46,9 @@ const step = typeof planned === "string" ? planned : planned.status;
 const stdin = fstatSync(0);
 const stdinNull = stdin.isCharacterDevice() && stdin.rdev === statSync("/dev/null").rdev;
 const background = process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS ?? null;
-appendFileSync(dir + "/calls.jsonl", JSON.stringify({ argv: process.argv.slice(2), cwd: process.cwd(), stdinNull, background }) + "\\n");
+const bashMax = process.env.BASH_MAX_TIMEOUT_MS ?? null;
+const record = { argv: process.argv.slice(2), cwd: process.cwd(), stdinNull, background, bashMax };
+appendFileSync(dir + "/calls.jsonl", JSON.stringify(record) + "\\n");
 for (const line of planned.lines ?? []) {
 	process.stdout.write(line + "\\n");
 }
@@ -151,21 +154,35 @@ test("claude gets the first message in night mode, dontAsk and no --dangerously-
 	assert.ok(!call.argv.includes("--dangerously-skip-permissions"));
 });
 
-test("D-026: claude runs with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1, so every subagent runs in the foreground", async () => {
-	const setup = fixture(["done"]);
-	// A night session's own commands inherit the variable; set it otherwise here, so only the runner can make it 1.
-	const inherited = process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
-	process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = "0";
+/**
+ * Runs the night with the runner's own environment variable `name` set to `value`: a night session's own commands
+ * inherit the runner's variables, so each test sets its variable otherwise, and only the runner can give the value
+ * the test expects.
+ */
+async function runWithVariable(setup, name, value) {
+	const inherited = process.env[name];
+	process.env[name] = value;
 	try {
 		await run(setup, ["--until", "06:00"]);
 	} finally {
 		if (inherited === undefined) {
-			delete process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS;
+			delete process.env[name];
 		} else {
-			process.env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = inherited;
+			process.env[name] = inherited;
 		}
 	}
+}
+
+test("D-026: claude runs with CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1, so every subagent runs in the foreground", async () => {
+	const setup = fixture(["done"]);
+	await runWithVariable(setup, "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS", "0");
 	assert.equal(setup.calls()[0].background, "1");
+});
+
+test("D-212: claude runs with BASH_MAX_TIMEOUT_MS=1800000, so a foreground gate may outlast 600 s", async () => {
+	const setup = fixture(["done"]);
+	await runWithVariable(setup, "BASH_MAX_TIMEOUT_MS", "600000");
+	assert.equal(setup.calls()[0].bashMax, "1800000");
 });
 
 test("D-026: the repository's Claude Code settings do not set the variable, so by day background work stays", () => {
