@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { refused, usageError } from "../outcome.ts";
 import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
+import { hexEndOf } from "./id.ts";
 
 type JobIdentity = { readonly id: string; readonly label: string; readonly branch: string };
 export type Job = JobIdentity &
@@ -147,12 +148,22 @@ export function producedNothing(toolCalls: number | undefined, commits: string |
 	return toolCalls === 0 && commits === "";
 }
 /**
+ * The ticket numbers a job names in its label and in its id, in order. The hex characters that end the id (`hexEndOf`,
+ * src/job/id.ts) are drawn at random and name no ticket, yet a token of F and seven digits reads as one, so they are
+ * left out (A-097, R-154).
+ */
+function namedFeatures(label: string, id: string): string[] {
+	const end = hexEndOf(id);
+	const named = end === undefined ? id : id.slice(0, -(end.length + 1));
+	return ticketNumbersIn(`${label}\n${named}`);
+}
+/**
  * The features a job names in its label or ID when every one is closed (`closedFeatures`, src/spec/lanes.ts); none
  * while any is open. A label can name two features (`F100 follow-up for F099`); the job belongs to both, so closing one
  * leaves it in place.
  */
 export function closedJobFeatures(label: string, id: string, closed: ReadonlySet<string>): readonly string[] {
-	const named = [...new Set(ticketNumbersIn(`${label}\n${id}`))];
+	const named = [...new Set(namedFeatures(label, id))];
 	return named.every((feature) => closed.has(feature)) ? named : [];
 }
 /**
@@ -181,7 +192,7 @@ export function recordedBranch(
 export function jobFeatures(label: string, id: string, task: string, subjects: readonly string[]): ReadonlySet<string> {
 	const pointer = new RegExp(`\\bTicket:\\s+\\S*?\\b(${TICKET_FORM})-`, "g");
 	const pointers = [...task.matchAll(pointer)].map((match) => match[1] ?? "");
-	const named = [...ticketNumbersIn(`${label}\n${id}`), ...pointers];
+	const named = [...namedFeatures(label, id), ...pointers];
 	const subject = new RegExp(`^(${TICKET_FORM})\\b`, "i");
 	const features = named.length ? named : subjects.map((line) => subject.exec(line)?.[1] ?? "");
 	return new Set(features.filter(Boolean).map((feature) => feature.toUpperCase()));

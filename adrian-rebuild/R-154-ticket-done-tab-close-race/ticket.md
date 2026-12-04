@@ -3,7 +3,7 @@ raz nie przeszedł w bramce R-141 (2661/2662, `[false, []]`), choć R-141 nie do
 osobnych przebiegów przeszło. Zmiana: najpierw reprodukcja, która wymusza przeplot i pada przed poprawką, potem
 naprawa wyścigu, który pokaże (w kodzie albo w helperze testów), bez dłuższego czekania ani ponawiania w teście. Stan:
 napisany 4.12 w nocy przez `limen-rebuild-74`; aktywny od `c0da119` w trzecim przebiegu nocy (Decision 1: miejsca
-faktów po R-152). -->
+faktów po R-152; Decision 2: przyczyną nie jest wyścig, tylko token id joba czytany jako numer ticketu). -->
 
 # R-154 A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix
 
@@ -98,3 +98,17 @@ None: no format on disk, command or file name changes.
   the facts are `c0da119`'s. Of the files the ticket names, only `test/plant.ts` changed after `884b444`, by R-152 (the
   fixture's routes file, `writeRoutes`, and `spawnJob` without route flags); `recordTab` of fact 1 moved from
   `:1259-1265` to `:1295-1301`, rewritten above, and what it does holds. No criterion is a grep.
+- Decision 2 (2026-12-04, in the night, after the implementer's `DONE`; night default, D-054 (2) (b), settled under
+  D-183 and D-186, for Adrian to confirm in the morning): the implementer's deviations 1–3 (`outcome.md`) are accepted.
+  (1) The cause is no race: the failed gate's job id, `2026-12-04-f001-demo-work-f0205518` (R-141's first gate output
+  under `✖ failing tests`, quoted in the untracked night log `adrian-rebuild/.night/2026-12-03-run-1.log`, since a
+  second gate overwrote that file), ends in a token of F and seven
+  digits, which `ticketNumbersIn` reads as the ticket `F0205518`, never closed, so `closedJobFeatures` returns `[]`
+  (fact 3's "the feature … was not in `closedFeatures(root)`", for the second feature the id names). The reproduction
+  forces that token rather than an interleaving, in the test file of the module at fault (`test/job/job.test.ts`), as
+  Change 2 allows; Change 4's `BLOCKED` is for a failure no reproduction shows, and this one is deterministic and named
+  by the gate's own output, so it is no guess. (2) No run under the gate's load: the job id settles the cause.
+  (3) The fix is in the reading `closedJobFeatures` shares with `jobFeatures` (land's tickets, the board, a resume's
+  task, `ticket done`'s marks), one rule for a job's features (T-25); `closeTicketTabs`'s rule is unchanged (Out of
+  scope). The title's "under the gate's load" stays as the symptom's place. Rejected: `BLOCKED` for a reproduction
+  that is not an interleaving (the night would leave a proven fix for the day with nothing for Adrian to weigh).

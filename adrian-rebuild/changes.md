@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152. -->
+R-152, R-154. -->
 
 # Changes
 
@@ -1020,3 +1020,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01 and M-13, the coordinator's context message without the manual's route sections, at the close of stage 6; M-10, the gate's run time; the seat's start of each coordinator from its copy's routes file is a deployment step, 6.0–6.1)
 - Commit: R-152
 - Rollback: git revert $(git log --format=%H --grep='^R-152:' adrian-rebuild --) (a record written with `route.timeout` is `BAD_DATA` to the older release, so a rollback of the format is the snapshot of `## Deployment` 0.1; on the seat, the deployment of the tag before and root's `/etc/limen/coordinator-route.json` again by 5.3)
+
+## 2026-12-04 R-154 A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix
+- What: `src/job/job.ts` (`namedFeatures`: a job's ticket numbers from its label and its id without the hex characters that end it, for `closedJobFeatures` and `jobFeatures`), `test/job/job.test.ts` (new: the reproduction on the failed gate's job id), `docs/commands.md` (land's tickets); the cause is the job's random token read as a ticket number, not a race (`outcome.md` → `## Cause`, Decision 2)
+- Why: A-097, D-211
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-154.gate` → exit 0 (2699/2699); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-154.fails` → exit 0 (2 of 3 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-154
+- Rollback: git revert $(git log --format=%H --grep='^R-154:' adrian-rebuild --) (no file on disk changed)

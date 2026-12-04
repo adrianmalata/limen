@@ -3205,7 +3205,7 @@ Columns:
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
-| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | active |
+| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
@@ -11434,7 +11434,20 @@ Night run 3 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 04:40:32, until
 `c0da119`, the tree clean):
 - R-154 `active` at `c0da119` (protocol step 1: the one `ready` ID, no dependencies; step 2, S, the facts gathered by
   the main session at `884b444`, D-161 (b)): its `ticket.md` → Decision 1: of its files only `test/plant.ts` changed
-  after `884b444`, by R-152, so `recordTab`'s place in fact 1 is rewritten; no criterion is a grep.
+  after `884b444`, by R-152, so `recordTab`'s place in fact 1 is rewritten; no criterion is a grep. Committed as
+  `f77eefc` and pushed.
+- R-154 `done` (delegated): one implementer run (13 min), no `BLOCKED`, `DONE` with deviations 1–3. The cause is no
+  race: the failed gate's job id `2026-12-04-f001-demo-work-f0205518` (R-141's first gate output, quoted in the
+  untracked night log) ends in a token of F and seven digits, which `ticketNumbersIn` reads as the ticket `F0205518`,
+  never closed, so `closedJobFeatures` returned `[]` and `ticket done` closed no tab; about once in 430 runs at any
+  load. Fix: `namedFeatures` in `src/job/job.ts` drops the id's hex end (`hexEndOf`) for `closedJobFeatures` and
+  `jobFeatures`. Decision 2 (night default, D-054 (2) (b)): the deviations accepted, a deterministic reproduction of
+  the token in place of an interleaving, so Change 4's `BLOCKED` does not apply. `compare --git` exit 0; gate
+  2699/2699 (576.6 s); `fails-before` exit 0 (2 of 3 tests in 1 file). Review round 1 `PASS` with three notes: note 1
+  (the docs' "token" narrower than the code) fixed by the main session (D-053 (2)), notes 2–3 no change. For gate 5.6:
+  R-154 `outcome.md` → Open points 1–3 (wake's label fallback, `series.ts`'s own pattern, the seat's jobs whose token
+  read as a ticket).
+- R-154 committed and pushed (the commit `R-154:`).
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
