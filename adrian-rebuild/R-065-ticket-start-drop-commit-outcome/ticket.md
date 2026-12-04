@@ -4,7 +4,9 @@ reguła pokrycia ręcznych commitów z D-182 (1). `outcome.md` generuje Limen ja
 `ticket drop`, notatka z `land --note`), land odmawia ticketu, którego nie da się zamknąć, a spawn czeka, aż commit
 ticketu będzie w kopii opublikowanej. Reguły T-22 w `ticket check`, hook na `main` i `--survey` przeszły do R-155–R-157
 (D-215). Stan: napisany 4.12 przez `limen-rebuild-76` z inwentarza `evidence/inventories/R-065.md` (przy `d0db20c`,
-kod bez zmian do `3fe4c96`) i odpowiedzi Adriana na arkusz wariantów (D-214). -->
+kod bez zmian do `3fe4c96`) i odpowiedzi Adriana na arkusz wariantów (D-214); fakty sprawdzone przy `6d076ba2` przez
+`limen-rebuild-79`, a Change 8 dopasowana do odmowy `TICKET_NOT_PUBLISHED` z R-063 (Decision 7). -->
+
 
 # R-065 Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close
 
@@ -193,3 +195,20 @@ From Adrian's answers to the variants sheet (D-214, 2026-12-04, "wszystko zgodni
 - 2026-12-04 (5) Settled by `limen-rebuild-76` under D-183 (T-10): `Commits:` lines stay within 100 characters,
   split at `; `, a single over-wide subject cut with `…`; the sha keeps the full commit findable.
 - 2026-12-04 (6) D-054 (3), D-215: the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-04 (7) Facts at `6d076ba2`, checked by `limen-rebuild-79` before the start (R-063, R-064 and R-158 landed
+  after `3fe4c96`); settled under D-183 from R-063's Decision 6 and its outcome's open point 4, Adrian's to overturn.
+  Every fact of `## Problem` still holds (AC-6 exits 0 at `6d076ba2`; `coveredUntilTicketCommit` is at
+  `src/project/coverage-rule.ts:401-406`), except spawn's, which R-063 changed: a spawn whose task names a ticket reads
+  that ticket's criteria from the published copy (`copiedCriteria` in `src/job/criteria.ts`, through `copiedTree` of
+  `src/project/published-copy.ts`), refuses `TICKET_NOT_PUBLISHED` (its `next` the same command, `again`) when the copy
+  lacks the ticket and `ACCEPTANCE_INVALID` when its `## Acceptance` is missing or untyped there; a review's criteria
+  come from the reviewed job's record (R-064 Decisions 1 and 12 (2)). So Change 8 reads: (a) for the ticket of a
+  non-review spawn, the last commit that changed its folder on the spawn's base must be the copy's commit or its
+  ancestor (`copiedTree`'s `commit`); otherwise the spawn refuses with R-063's `TICKET_NOT_PUBLISHED` and `again` as
+  its `next`, the message naming both commits (R-063 Decision 6: the one that lands second reuses the other's refusal);
+  (b) "spawn runs `ticket check`" is the one check of a ticket that `ticket commit` runs, here on the copy's text, the
+  one whose criteria the job records, and `landTicketCheck` uses the same per-ticket function, where R-155 adds T-22's
+  rules; an `## Acceptance`-only failure keeps R-063's `ACCEPTANCE_INVALID`, and the code of any other failure is a
+  category-A choice of the implementer (`TICKET_CHECK_FAILED`, the code `ticket check` refuses with, recommended).
+  `continue` and a review spawn are unchanged (their criteria paths stay R-063's and R-064's). `templates/manual.md:122`
+  now also holds `removed by R-159 (A-031)`, which stays beside Change 13's `removed by R-157 (T-34)`.
