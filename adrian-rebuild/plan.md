@@ -3295,7 +3295,7 @@ Columns:
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | ready |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
-| R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | ready |
+| R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | active |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | ready |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
@@ -11838,6 +11838,11 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", 
   what each matches; the Outcome's sentence count stays a judgment (counting sentences would refuse on abbreviations);
   the register keeps the judgment rules. Ready for a night now: R-144, R-158, R-063, R-155 (`delegated`) and R-153,
   R-065, R-068 (`pair`, `night`), no two depending on each other.
+
+- R-158 `active` by day (protocol step 1 by day; settled under D-183 as an order, Adrian's to overturn): the night
+  takes the lowest `ready` ID first, so R-158 would run last, while it is the fix that keeps every gate after it from
+  passing with tests unreported (A-098, critical); its Change 4 now says that the full run without the flag is the main
+  session's gate (D-161 (a)).
 
 Next (for `limen-rebuild-77` or `-78`, 2026-12-04, by day):
 1. Adrian's answer on a night tonight (asked again with the seven `ready` tickets above); the night's start by his

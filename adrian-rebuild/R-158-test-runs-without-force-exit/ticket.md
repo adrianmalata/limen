@@ -70,9 +70,11 @@ comes with a test that fails before it), T-29 (3) (one mechanism per test).
    - `until()` ends its watch and interval when its test ends, also when the test timed out or failed. Through which
      seam is the implementer's choice: for example a hook that `test/plant.ts` registers for the tests of each file
      that imports it, or the test's `AbortSignal`. No sleep, no retry, no longer timeout.
-4. A run of the whole product suite without the flag, through `npm run check` or the gate, with the Bash tool's timeout
-   as its bound. Any file whose process stays open after its tests is fixed at its cause in the helper that holds the
-   handle, named in `outcome.md`. A run that passes with the full count shows no such file.
+4. The whole product suite without the flag runs in the main session's gate (protocol step 4); the implementer runs the
+   tests of its scope (D-161 (a)). A file whose process stays open after its tests holds that gate. The main session
+   stops a gate that runs past twice its usual time, names the file from Node's report of the interrupted run (fact 3),
+   and resumes the implementer, which fixes it at its cause in the helper that holds the handle and names it in
+   `outcome.md`. A gate that passes with the full count shows no such file.
 5. A handle that the ticket cannot release at its cause stops the ticket with `BLOCKED: <the file, the handle, the
    evidence>`, not with the flag back.
 
