@@ -23,7 +23,9 @@
    czytają tylko jego pliki sesji od startu z rejestracji i bez takiego pliku każą wysłać mu jedną wiadomość; na seacie
    przy wdrożeniu a0.5.0 (3.12) uruchomione bloki deploy, before, owner
    i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
-   poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu. */
+   poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu; od zmiany po
+   R-152 blok engine nie sprawdza już pliku trasy koordynatora roota (od a0.6.0 trasa jest w `routes.json` kopii),
+   a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142). */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -57,7 +59,6 @@ import { printable } from "../../seat/tool-outcome.ts";
 import {
 	ALERTS_SERVICE,
 	ALERTS_TIMER,
-	COORDINATOR_ROUTE_FILE,
 	GITHUB_SERVICE,
 	OWNER_FOLDER,
 	OWNER_SERVICE,
@@ -108,7 +109,7 @@ import {
 	PROJECT_NAME,
 	treeName,
 } from "../../src/project/published-copy.ts";
-import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import { COORDINATOR_START, registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { coordinatorOfScope } from "../../src/runtime/coordinator-session.ts";
 import { engineOf, reportedTimers } from "../../src/runtime/foreign-work.ts";
 import { jobOfScope } from "../../src/runtime/launcher.ts";
@@ -132,7 +133,7 @@ const SHARED_WRITE = 0o022;
 const LIVE_STATES = ["starting", "running"];
 /** The account's Limen home below its home folder (src/project/seat.ts:10, `seatDir`). */
 const LIMEN_HOME = ".limen";
-/** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts:31). */
+/** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts:33). */
 const COORDINATOR_SESSIONS = "coordinator-sessions";
 /** The kernel's boot id (src/platform/linux.ts:700). */
 const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
@@ -158,8 +159,6 @@ const PROFILE_PROXY = {
 const FORCED_COMMAND = 'restrict,command="/usr/bin/node /opt/limen/seat/owner-channel.ts command"';
 /** The login shells that refuse every command, so no forced command runs (seat/owner-channel.ts:1274). */
 const REFUSING_SHELLS = ["nologin", "false"];
-/** The fields of the coordinator's route file, each one word (seat/coordinator.ts:61-63). */
-const ROUTE_FIELDS = ["provider", "model", "thinking"];
 /** The old seat extensions and the old status line's cache below the agents' home (plan.md step 5.5; R-125). */
 const OLD_EXTENSIONS = [
 	".pi/agent/extensions/statusline.ts",
@@ -273,7 +272,7 @@ const WINDOW = {
 	before: "after 0.2, before 5.1's last push: 0.1, 5.22 part 1, 5.1's owner files",
 	deploy: "right after 0.2: 0.2, 5.0",
 	owner: "after 5.1: 5.1, 5.2, 5.23 part 1",
-	engine: "after 5.3 and the route file: 5.3, the route file, 5.20's root parts",
+	engine: "after 5.3: 5.3, 5.20's root parts",
 	account: "after 5.5-5.7 and limen seat sweep --install, before the coordinators start: 5.5, 5.6, 5.7",
 	coordinator: "coordinators started, a job ended, one runs: 0.3, 0.5, 5.3-5.4, 5.8-5.14, 5.18-5.21, 5.23",
 	egress: "after 5.16 and the coordinators' restart from a new login shell: 5.16, 5.18 part 2",
@@ -1587,7 +1586,7 @@ function expandedKeyFile(file, account) {
 	return isAbsolute(expanded) ? expanded : join(account.home, expanded);
 }
 
-/** after 5.3 and the route file: 5.3, the route file, the root-owned parts of 5.20. */
+/** after 5.3: 5.3 and the root-owned parts of 5.20. */
 function engine(seat, report) {
 	report.lookWith("5.3", "the agents' ~/.claude/settings.json and CLAUDE.md", () => {
 		const sizes = ["settings.json", "CLAUDE.md"].map((name) => {
@@ -1659,7 +1658,8 @@ function engine(seat, report) {
 		}
 		return info(seat, paths[0])?.kind === "file" ? undefined : `${paths[0]} is missing`;
 	});
-	routeChecks(seat, report);
+	// No check of root's coordinator route file: from a0.6.0 the coordinator's route is the published copy's
+	// `routes.json` and no code reads that file, which root removes at step 6.1 (R-152).
 }
 
 /**
@@ -1688,25 +1688,6 @@ function storeChecks(seat, report) {
 		what,
 		() => shape(seat, ENGINE.stores, "directory", agents(seat).uid, 0o700) ?? notRootAlone(seat, above),
 	);
-}
-
-function routeChecks(seat, report) {
-	report.check("5.4", `${COORDINATOR_ROUTE_FILE} is root's alone up to /`, () =>
-		info(seat, COORDINATOR_ROUTE_FILE) === undefined
-			? `${COORDINATOR_ROUTE_FILE} is missing`
-			: notRootAlone(seat, COORDINATOR_ROUTE_FILE),
-	);
-	report.check("5.4", `the agents' account reads ${COORDINATOR_ROUTE_FILE}`, () =>
-		readFailure(asAgents(seat, ["test", "-r", COORDINATOR_ROUTE_FILE])),
-	);
-	report.check("5.4", `${COORDINATOR_ROUTE_FILE} holds provider, model and thinking, each one word`, () => {
-		const route = json(seat, COORDINATOR_ROUTE_FILE);
-		const keys = Object.keys(route ?? {}).sort();
-		const words = ROUTE_FIELDS.every((field) => typeof route[field] === "string" && /^\S+$/.test(route[field]));
-		return JSON.stringify(keys) === JSON.stringify([...ROUTE_FIELDS].sort()) && words
-			? undefined
-			: `it holds ${JSON.stringify(route)}`;
-	});
 }
 
 /** after 5.5–5.7, before the coordinators start. */
@@ -1950,7 +1931,7 @@ function filesBelow(seat, path) {
 function startChecks(seat, report) {
 	report.look(
 		"5.4",
-		"a second node /opt/limen/seat/coordinator.ts start <project> outside the pane exits 1: COORDINATOR_LIVE: … pid <the registered pid>",
+		`a second ${COORDINATOR_START} <project> outside the pane exits 1: COORDINATOR_LIVE: … pid <the registered pid>`,
 	);
 	perProject(seat, report, "5.4", "the shell that started its coordinator holds no LIMEN_COORDINATOR", (project) =>
 		startEnvironment(seat, project).has("LIMEN_COORDINATOR") ? "it holds it" : undefined,
@@ -2139,7 +2120,7 @@ function startTimes(seat, report) {
 			throw new Error(`the session of job ${job.id} holds no turn`);
 		}
 		const toTurn = inSeconds(Math.min(...turns) - Date.parse(job.record.startedAt));
-		return `from node ${RELEASE}/seat/coordinator.ts start to the session's context message: ${coordinators.join(", ")}; from the spawn of job ${job.id} to its first turn: ${toTurn} s; a few seconds of jiti's transpiling with its cache off is expected (R-050 Risk 3, E-4), more is a finding`;
+		return `from ${COORDINATOR_START} to the session's context message: ${coordinators.join(", ")}; from the spawn of job ${job.id} to its first turn: ${toTurn} s; a few seconds of jiti's transpiling with its cache off is expected (R-050 Risk 3, E-4), more is a finding`;
 	});
 }
 

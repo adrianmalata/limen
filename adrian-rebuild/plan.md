@@ -11533,3 +11533,10 @@ rebuild 74 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `d0db20c`, the tree
 - R-065's and R-068's read-only inventories (general-purpose agents at effort `high`, D-177, at `d0db20c`, writing only
   to the scratchpad): `evidence/inventories/R-065.md` (649 lines, 18 taste choices, 24 open points) and
   `evidence/inventories/R-068.md` (644 lines, 24 taste choices, 30 open points); their variants sheets follow.
+- Act 4's first part, the `Tools:` commit after this entry (D-186, settled under D-183): `seat-check.mjs` could not
+  load since R-152 (`da5ee74`), which removed `COORDINATOR_ROUTE_FILE` from `seat/units.ts` while the tool and its test
+  imported it (`SyntaxError`; the test file 0 of 1); no gate runs the tests of `adrian-rebuild/tools/`, so R-152's gate
+  and review did not see it. The seat runs a0.5.3's copy, so today's blocks are not affected. Now the engine block no
+  longer checks root's route file (no code reads it from a0.6.0), and the 5.4 and 5.10 LOOK lines name
+  `COORDINATOR_START` (R-142 review note 4): `evidence/seat-check-routes/` (review `FAIL`, then `PASS`; 299/299).
+  Its Open point 1, a gate for the tools' tests, goes to Adrian as a proposal.

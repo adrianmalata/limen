@@ -24,6 +24,8 @@
    i koordynatora, także z korektą po niej, a odrzucają tekst, który tylko wspomina `crontab -e`, odmowę innego
    wywołania crontab i słowa odmowy po innym tekście; dwa testy sprawdzają koordynatora, którego pliki sesji są
    sprzed startu z rejestracji (0.5, 5.4 i 5.10 padają ze środkiem zaradczym), i ten sam po nowszym pliku z odpowiedzią;
+   od zmiany po R-152 atrapa nie ma pliku trasy koordynatora roota, jeden test sprawdza, że blok engine żadnej linii
+   o nim nie wypisuje, a drugi, że linie LOOK 5.4 i 5.10 nazywają start węzłem roota (COORDINATOR_START, R-142);
    jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
@@ -44,13 +46,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { VERIFICATIONS } from "../../seat/deploy.ts";
 import { EGRESS_HOSTS, EGRESS_RULES_FILE, EGRESS_SERVICE, egressRules, egressUnits } from "../../seat/egress.ts";
-import { ALERTS_TIMER, COORDINATOR_ROUTE_FILE, OWNER_SERVICE, OWNER_TIMER } from "../../seat/units.ts";
+import { ALERTS_TIMER, OWNER_SERVICE, OWNER_TIMER } from "../../seat/units.ts";
 import { proxyValues } from "../../src/config.ts";
 import { RELEASE_CLI, SETTINGS_FILE } from "../../src/integrations/github-settings.ts";
 import { engineInstall } from "../../src/platform/engine-install.ts";
 import { bridgeSettings } from "../../src/platform/job-agent-folder.ts";
 import { renderUnit, SWEEP_PATH, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
 import { copyLayout, holdRecordPath, ownerRecordFolder } from "../../src/project/published-copy.ts";
+import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
 import { allowed, BLOCKS, READ_ONLY, realSystem, runSeatCheck } from "./seat-check.mjs";
 
@@ -611,11 +614,6 @@ function engineTree(fx) {
 		fx.link(join(folder, "auth.json"), store);
 	}
 	fx.link(join(ENGINE.root, "node_modules", ".bin", "pi"), "../@earendil-works/pi-coding-agent/dist/bundle/cli.js");
-	fx.file(
-		COORDINATOR_ROUTE_FILE,
-		JSON.stringify({ provider: "pi-claude", model: "claude-opus-5-5", thinking: "xhigh" }),
-	);
-	fx.on(AGENTS.name, ["test", "-r", COORDINATOR_ROUTE_FILE], {});
 }
 
 function agentsHome(fx) {
@@ -1011,7 +1009,7 @@ test("READ_ONLY: a command a check asks for is recorded before run() refuses it"
 
 test("READ_ONLY: a command behind runuser counts as the command it runs", () => {
 	const wrapper = ["runuser", "-u", AGENTS.name, "--", "env", "-i", `HOME=${AGENTS.home}`, `PATH=${SWEEP_PATH}`];
-	assert.equal(allowed([...wrapper, "test", "-r", COORDINATOR_ROUTE_FILE]), true);
+	assert.equal(allowed([...wrapper, "test", "-r", ENGINE.agentStore]), true);
 	assert.equal(allowed([...wrapper, "rm", "-rf", "/srv/alpha"]), false);
 });
 
@@ -1557,23 +1555,6 @@ const CASES = [
 				join(ENGINE.coordinatorAgentFolder, "claude-bridge.json"),
 				bridgeSettings("/usr/local/bin/claude", []),
 			),
-	],
-	[
-		"engine",
-		[`5.4 ${COORDINATOR_ROUTE_FILE} is root's alone up to /`],
-		(fx) => {
-			node(fx, COORDINATOR_ROUTE_FILE).mode = 0o666;
-		},
-	],
-	[
-		"engine",
-		[`5.4 the agents' account reads ${COORDINATOR_ROUTE_FILE}`],
-		(fx) => agentSays(fx, ["test", "-r", COORDINATOR_ROUTE_FILE], { status: 1 }),
-	],
-	[
-		"engine",
-		[`5.4 ${COORDINATOR_ROUTE_FILE} holds provider, model and thinking, each one word`],
-		(fx) => setText(fx, COORDINATOR_ROUTE_FILE, JSON.stringify({ provider: "pi-claude", model: "claude opus" })),
 	],
 	// account
 	...OLD.map((path) => [
@@ -2556,10 +2537,7 @@ const PLACED_LOOKS = [
 		"coordinator",
 		`LOOK 5.8 in the scratch project, a root .mcp.json on main names a stdio server \`touch ${MCP_MARKER}\``,
 	],
-	[
-		"coordinator",
-		"LOOK 5.10 from node /opt/limen/seat/coordinator.ts start to the session's context message: alpha 0.0 s",
-	],
+	["coordinator", `LOOK 5.10 from ${COORDINATOR_START} to the session's context message: alpha 0.0 s`],
 	["coordinator", "LOOK 5.14 the steered worker's next message acts on the Coordinator correction:"],
 	["egress", "LOOK 5.16 no loopback listener forwards outward"],
 	["github", "LOOK 5.17 a real comment in a private and in a public repository of a connected project"],
@@ -2809,6 +2787,22 @@ test("0.5, 5.4, 5.10: a coordinator with no session file since its start fails e
 		`FAIL 5.4 alpha: its coordinator's context message carries its CLAUDE.md: ${NO_SESSION_SINCE}`,
 		`FAIL 5.10 the start times of the coordinators and of the newest job: ${NO_SESSION_SINCE}`,
 	]);
+});
+
+test("5.4, 5.10 (R-142): the LOOK lines of the coordinator's start name the start with root's Node", () => {
+	const lines = check("coordinator", passingSeat("coordinator")).stdout.split("\n");
+	const second = `LOOK 5.4 a second ${COORDINATOR_START} <project> outside the pane exits 1: COORDINATOR_LIVE`;
+	assert.equal(lines.filter((line) => line.startsWith(second)).length, 1, lines.join("\n"));
+	const times = `LOOK 5.10 from ${COORDINATOR_START} to the session's context message: `;
+	assert.equal(lines.filter((line) => line.startsWith(times)).length, 1, lines.join("\n"));
+});
+
+test("engine (R-152): no check reads root's coordinator route file, which no code reads from a0.6.0", () => {
+	const lines = check("engine", passingSeat("engine")).stdout.split("\n");
+	assert.deepEqual(
+		lines.filter((line) => line.includes("coordinator-route")),
+		[],
+	);
 });
 
 test("0.5, 5.4: a session file since the coordinator's start that holds an answer passes, and the checks read that file", () => {
@@ -3141,14 +3135,11 @@ test("F13: the bridge contract is on READ_ONLY only as another account, never as
 	assert.equal(allowed(contract), false);
 });
 
-/** [block, the check's "<step> <what>", the account it asks, its `test -r`] of the two checks of a read alone. */
+/**
+ * [block, the check's "<step> <what>", the account it asks, its `test -r`] of each check of a read alone; root's
+ * coordinator route file left them with R-152, which no code reads from a0.6.0.
+ */
 const READ_ALONE = [
-	[
-		"engine",
-		`5.4 the agents' account reads ${COORDINATOR_ROUTE_FILE}`,
-		AGENTS.name,
-		["test", "-r", COORDINATOR_ROUTE_FILE],
-	],
 	[
 		"coordinator",
 		`5.4 alpha: ${POLLER.name} reads .limen/coordinator.json`,
