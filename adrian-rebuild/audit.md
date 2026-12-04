@@ -14,7 +14,8 @@ w R-112 po D-133; reprodukcja R-112 pokazała przyczynę: zapis rejestru projekt
 w którym każdy job może pisać; fix w R-050 po D-179) i A-095 (Claude Code pod bridge'em wczytuje pliki ustawień, które
 job może zapisać albo wylądować; fix w R-049, R-050 i R-054 po D-179); tego samego dnia A-096 (Claude Code
 koordynatora wczytuje pliki projektu z checkoutu, który job może zapisać bezpośrednio; fix w R-050 i R-133 po D-181);
-razem fix 85, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+4.12 w nocy A-097 (test `ticket done` raz nie zamknął zapisanych kart w bramce R-141; fix w R-154 po D-211);
+razem fix 86, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1904,6 +1905,33 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-095, A-011 (the published copy), A-042 (project context), A-061 (the registered coordinator).
 - Note: Added in rebuild stage 5 (2026-12-01, `plan.md` D-181) from Q-148.
 - Decision: fix — R-050, R-133 (D-181 (4)).
+
+### A-097 A `ticket done` test closed no recorded tab once in R-141's gate
+- Area: cross-cutting
+- Severity: medium
+- Location: `package.json:27`
+- Evidence: on 2026-12-04 the main session's gate of R-141 (`gate.mjs --out`) exited 1, 2661 of 2662: "ticket done
+  closes the recorded tabs of the finished jobs of the ticket it closed and names each" (`test/cli/ticket.test.ts`)
+  got `[false, []]` where it expects the two close lines and the fake Herdr's closes `w1:t1`, `w1:t2`; `ticket done`
+  itself exited 0 and named the job as one that "stays without a landed marker: it holds unlanded work", as the test's
+  job always does. R-141 changes nothing that test executes (`seat/engine-setup.ts`, a new export of
+  `src/atomic-write.ts`), the five gates of R-062 and R-140 passed it, and 10 runs of the test alone on R-141's
+  tree passed 10 of 10 (about 1.9 s each). `closeTicketTabs` (`src/integrations/herdr.ts`) closes the tabs of a job only
+  when its record reads as finished and every feature of its label is closed; which of these failed under the gate's
+  load is not shown (guessed: a read of the record or of the closed features racing the job's wrapper or the close's
+  commit, which R-140 moved into `commitOnHead`).
+- Rule: z. 17, z. 31
+- Verdict: non-compliant
+- Direction: a reproduction that forces the interleaving and fails before the change, then the fix of the race it shows
+  (R-154, D-211).
+- Scenario: A ticket's gate fails now and then on a test it does not touch; each failure stops the ticket, and a re-run
+  would hide it (D-029).
+- Candidates: none (found in rebuild stage 5, R-141, 2026-12-04)
+- Status: new
+- History: Related: A-087, A-089, A-092 (tests that failed once in a gate until their fix tickets).
+- Note: Added in rebuild stage 5 (2026-12-04, in the night, `plan.md` D-211) from one gate failure, settled by the
+  session under D-183 and D-186 by D-133's method.
+- Decision: fix — R-154 (D-211).
 
 ## Pass 2: hypotheses from the owner's analysis
 

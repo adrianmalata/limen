@@ -4,7 +4,10 @@
  * install scripts, which would run as root. The first install keeps npm's lockfile in the tree, and each next run
  * installs from it with `npm ci`, then takes the latest Claude Code, so nothing else moves (D-178 (3)). The tool checks
  * the lockfile's integrity of Pi and the bridge against the hashes declared with their versions
- * (src/platform/engine-install.ts) and that Claude Code names its version, makes the job agent folder and the
+ * (src/platform/engine-install.ts). With no install script, Claude Code's package keeps the placeholder that its
+ * script replaces with the native binary, so the tool hard-links the binary of the host's platform package over the
+ * file that the package's `bin.claude` names, running no program, and ends with exit 4 when npm left no such binary
+ * (D-199). It checks that Claude Code names its version, makes the job agent folder and the
  * coordinator agent folder, each with the bridge's settings (src/platform/job-agent-folder.ts, D-166, D-179 (3),
  * D-181 (4)) and Pi's store of logins as root's link to a store of the agents' account outside the tree, since Pi
  * locks its store at every read (D-202), sets the whole tree to root's, writable by no one else, and checks it with
@@ -17,12 +20,21 @@
  *   node /opt/limen/seat/engine-setup.ts install --account <agents>   root: deployment step 5.3, then for a newer
  *                                                                    Claude Code; <agents> runs the engine
  */
-import { chmodSync, existsSync, lchownSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import {
+	chmodSync,
+	existsSync,
+	lchownSync,
+	lstatSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	type Stats,
+} from "node:fs";
 import { mkdir, readFile, rm, symlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
-import { atomicRename, atomicWrite } from "../src/atomic-write.ts";
+import { atomicLink, atomicRename, atomicWrite } from "../src/atomic-write.ts";
 import { at, object, optional, parseJson, string, type Validator } from "../src/boundary.ts";
 import { lockPath, readHolder, withLock } from "../src/lock.ts";
 import { LimenError } from "../src/outcome.ts";
@@ -64,6 +76,15 @@ const NPM_TIMEOUT_MS = 15 * 60_000;
  * root (A-025), and no audit or funding request.
  */
 const NPM_FLAGS = ["--ignore-scripts", "--no-audit", "--no-fund"] as const;
+/**
+ * Claude Code's platform package for this host, which npm installs as an optional dependency of Claude Code: the
+ * package's name with Node's platform and CPU, `@anthropic-ai/claude-code-linux-x64` on the seat, as Claude Code's
+ * install script maps the host (D-199). Another libc and that script's fallbacks are not looked for: such a host ends
+ * the install with exit 4 naming the binary this package would hold.
+ */
+const NATIVE_PACKAGE = `${CLAUDE_CODE.package}-${process.platform}-${process.arch}`;
+/** The file at the top of the platform package that is Claude Code's native binary (D-199). */
+const NATIVE_BINARY = "claude";
 /** The permission bits a tree entry keeps: no write by group or others, and no setuid, setgid or sticky bit. */
 const ROOTS_ALONE = 0o755;
 /** The permission bits of the install's lock: root writes it, everyone reads which run holds it. */
@@ -252,7 +273,8 @@ async function install(input: EngineInput, account: Account, said: string[]): Pr
 
 /**
  * Builds the staging tree: its package.json, npm's install with the lockfile of the installed tree when it has one,
- * the integrity check, the agent folders, and the owner and modes of every entry, checked.
+ * the integrity check, Claude Code's native binary in place of its placeholder, the agent folders, and the owner and
+ * modes of every entry, checked.
  */
 async function build(input: EngineInput, trees: Trees, said: string[]): Promise<void> {
 	const { root, staging } = trees;
@@ -272,10 +294,11 @@ async function build(input: EngineInput, trees: Trees, said: string[]): Promise<
 		said.push(`installed from the ${MANIFEST} and ${LOCKFILE} of ${root}, with the latest ${CLAUDE_CODE.package}`);
 	}
 	checkIntegrity(staging, root);
-	const executable = claudeCodeExecutable(staging, root);
+	const executable = claudeCodeExecutable(staging, root, input.rootUid);
+	await placeNativeBinary(staging, executable, root, input.rootUid, said);
 	checkClaudeCodeVersion(staging, root);
 	const laidOut = engineInstallAt(staging, input.stores);
-	await makeAgentFolders(laidOut, executable);
+	await makeAgentFolders(laidOut, executable.installed);
 	makeRootsAlone(staging, input.rootUid, input.rootGid);
 	const problem = rootOwnedTreeProblem(staging, rootOwnedTop(), storeLinks(laidOut));
 	if (problem !== undefined) {
@@ -392,12 +415,19 @@ function claudeEntry(value: unknown, field: string): string {
 }
 
 /**
- * The path Claude Code's executable will have once the staging tree is swapped in at `root`: the `claude` entry of the
- * `bin` of its installed package.json, inside its package, so the tool follows the package's own layout rather than a
- * fixed path in it (D-017). A package without that entry or file ends the install with exit 4, naming it, since only
- * the seat shows whether npm gives a working Claude Code without its install scripts (D-178 (4)).
+ * Claude Code's executable, the file that its package.json's `bin.claude` names: that entry, inside the package, the
+ * file in the staging tree, and its path once the tree is swapped in at the install root.
  */
-function claudeCodeExecutable(staging: string, root: string): string {
+type Executable = { readonly entry: string; readonly staged: string; readonly installed: string };
+
+/**
+ * Claude Code's executable: the `claude` entry of the `bin` of its installed package.json, inside its package, so the
+ * tool follows the package's own layout rather than a fixed path in it (D-017). npm leaves there a placeholder that the
+ * native binary's link replaces by its name (D-199), so the entry must name a file of the staging tree at its own real
+ * path. A package without that entry, or whose entry names a file that is missing, of another kind or reached through a
+ * link, ends the install with exit 4, naming it.
+ */
+function claudeCodeExecutable(staging: string, root: string, rootUid: number): Executable {
 	const folder = engineInstallAt(staging).claudeCode;
 	const file = join(folder, "package.json");
 	const read = parseJson(file, readText(file, root), claudeEntry);
@@ -409,10 +439,70 @@ function claudeCodeExecutable(staging: string, root: string): string {
 	if (inside.startsWith("..") || isAbsolute(inside)) {
 		throw new SeatFailure(4, `${file}: bin.claude names ${read}, outside the package ${folder}`, next);
 	}
-	if (!existsSync(join(folder, inside))) {
-		throw new SeatFailure(4, `Claude Code's executable ${join(folder, inside)}, which ${file} names, is missing`, next);
+	const staged = join(folder, inside);
+	const problem = notTreeFile(staging, staged, rootUid);
+	if (problem !== undefined) {
+		throw new SeatFailure(
+			4,
+			`Claude Code's executable ${staged}, which ${file} names, ${problem}; ${root} stays as it was`,
+			next,
+		);
 	}
-	return join(engineInstallAt(root).claudeCode, inside);
+	return { entry: inside, staged, installed: join(engineInstallAt(root).claudeCode, inside) };
+}
+
+/**
+ * Why `path`, below the staging tree `staging`, is no file of the tree at its own real path, as the end of a sentence:
+ * it is missing, it is of another kind than a file (a link included), or a link above it leads elsewhere, where a link
+ * or rename at its name would change a file outside the tree; undefined when it is such a file. So root's link and
+ * rename stay in the tree whatever a package holds (A-025).
+ */
+function notTreeFile(staging: string, path: string, rootUid: number): string | undefined {
+	let found: Stats;
+	try {
+		found = lstatSync(path);
+	} catch (error) {
+		if (missingPath(error)) {
+			return "is missing";
+		}
+		throw error;
+	}
+	if (!found.isFile()) {
+		return `is ${shapeOf(found, rootUid)}`;
+	}
+	const real = realpathSync(path);
+	const own = join(realpathSync(staging), relative(staging, path));
+	return real === own ? undefined : `is reached through a link: its real path is ${real}`;
+}
+
+/**
+ * Puts Claude Code's native binary where its package's `bin.claude` names the placeholder that npm unpacked, which only
+ * Claude Code's install script replaces (D-199): the binary of the host's platform package below the staging tree's
+ * `node_modules` takes the placeholder's name as well, a hard link made at a temp beside it and renamed onto it, so the
+ * name never names nothing (src/atomic-write.ts). It runs no program, so no code of a package runs as root (A-025). A
+ * platform package or binary that is missing, or no file of the tree at its own real path, ends the install with exit 4
+ * naming the path it expected, before the swap, so the installed tree keeps the Claude Code it has (T-01).
+ */
+async function placeNativeBinary(
+	staging: string,
+	executable: Executable,
+	root: string,
+	rootUid: number,
+	said: string[],
+): Promise<void> {
+	const binary = join(staging, "node_modules", NATIVE_PACKAGE, NATIVE_BINARY);
+	const problem = notTreeFile(staging, binary, rootUid);
+	if (problem !== undefined) {
+		throw new SeatFailure(
+			4,
+			`after npm ran, Claude Code's native binary for this host (${process.platform} ${process.arch}), ${binary}, ${problem}, so ${executable.staged} would stay the placeholder that only Claude Code's install script replaces; ${root} stays as it was`,
+			`report it in a ticket; ${root} keeps the Claude Code it has`,
+		);
+	}
+	await atomicLink(binary, executable.staged);
+	said.push(
+		`placed Claude Code's native binary ${NATIVE_PACKAGE}/${NATIVE_BINARY} at ${CLAUDE_CODE.package}/${executable.entry}, by a hard link`,
+	);
 }
 
 /**

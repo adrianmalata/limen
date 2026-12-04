@@ -1,11 +1,12 @@
-// src/atomic-write.ts: the one module that writes or renames a file or makes a durable folder, with its temp names, on
-// temporary folders.
+// src/atomic-write.ts: the one module that writes, links or renames a file or makes a durable folder, with its temp
+// names, on temporary folders.
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
+	atomicLink,
 	atomicRename,
 	atomicRenameSync,
 	atomicWrite,
@@ -298,6 +299,41 @@ test("atomicRenameSync syncs the source's folder as well as the target's, so a s
 	}
 	assert.deepEqual(readdirSync(join(dir, "claims")), []);
 	assert.deepEqual(readdirSync(join(dir, "delivered")), ["0004"]);
+});
+
+// R-141: the engine's install gives Claude Code's native binary the name of its placeholder, and that name never names
+// nothing while it moves.
+test("atomicLink gives a file the target's name as well, in place of the file the target named, and leaves only the two names in the folder", async (t) => {
+	const dir = folder(t);
+	writeFileSync(join(dir, "claude"), "native binary\n");
+	writeFileSync(join(dir, "claude.exe"), "placeholder\n");
+	await atomicLink(join(dir, "claude"), join(dir, "claude.exe"));
+	const [binary, named] = [statSync(join(dir, "claude")), statSync(join(dir, "claude.exe"))];
+	assert.deepEqual(
+		[readFileSync(join(dir, "claude.exe"), "utf8"), named.ino, named.nlink, readdirSync(dir).sort()],
+		["native binary\n", binary.ino, 2, ["claude", "claude.exe"]],
+	);
+});
+
+// rename(2): a rename between two names of one file does nothing and keeps both, the temp included.
+test("atomicLink onto a name of the same file leaves that file with its two names and no temp", async (t) => {
+	const dir = folder(t);
+	writeFileSync(join(dir, "claude"), "native binary\n");
+	await atomicLink(join(dir, "claude"), join(dir, "claude.exe"));
+	await atomicLink(join(dir, "claude"), join(dir, "claude.exe"));
+	assert.deepEqual([statSync(join(dir, "claude.exe")).nlink, readdirSync(dir).sort()], [2, ["claude", "claude.exe"]]);
+});
+
+test("a failed atomicLink removes its temp, rethrows the error with its code and leaves the target as it was", async (t) => {
+	const dir = folder(t);
+	writeFileSync(join(dir, "claude"), "native binary\n");
+	// A rename of a file onto a folder fails, after the temp is linked.
+	mkdirSync(join(dir, "claude.exe", "kept"), { recursive: true });
+	assert.equal(await codeOf(() => atomicLink(join(dir, "claude"), join(dir, "claude.exe"))), "EISDIR");
+	assert.deepEqual(
+		[readdirSync(dir).sort(), readdirSync(join(dir, "claude.exe")), statSync(join(dir, "claude")).nlink],
+		[["claude", "claude.exe"], ["kept"], 1],
+	);
 });
 
 test("makeDurableFolder makes a missing folder with each missing folder above it", async (t) => {

@@ -1,6 +1,7 @@
 // seat/engine-setup.ts on fixtures: root's install of Pi, the bridge and Claude Code into a staging tree beside the
-// install root, through a fake npm that the injected runner stands for, with the job's and the coordinator's agent
-// folders and the agents' stores of logins outside the tree, then the swap that keeps the tree before it.
+// install root, through a fake npm that the injected runner stands for, with Claude Code's native binary in place of its
+// placeholder, the job's and the coordinator's agent folders and the agents' stores of logins outside the tree, then
+// the swap that keeps the tree before it.
 import assert from "node:assert/strict";
 import {
 	chmodSync,
@@ -10,6 +11,8 @@ import {
 	readdirSync,
 	readFileSync,
 	readlinkSync,
+	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -99,9 +102,37 @@ function npmWith(latest: string): Npm {
 
 const ok = (stdout = ""): Ran => ({ status: 0, stdout, stderr: "" });
 
+/** The file that Claude Code's `bin.claude` names in its npm package, as on the seat (D-199). */
+const CLAUDE_BIN = "bin/claude.exe";
+/**
+ * The text of Claude Code's placeholder at `CLAUDE_BIN`, which only its install script replaces and which exits 1 when
+ * run (D-199); the tests never run it.
+ */
+const PLACEHOLDER = "#!/bin/sh\necho 'reinstall without --ignore-scripts / --omit=optional' >&2\nexit 1\n";
+/**
+ * Claude Code's platform package for this host, which npm installs as an optional dependency of Claude Code: on the
+ * seat `@anthropic-ai/claude-code-linux-x64`, the package name with Node's platform and CPU (D-199).
+ */
+const NATIVE = `${CLAUDE_CODE.package}-${process.platform}-${process.arch}`;
+/** The bytes of the native binary of Claude Code `version` that the fake npm unpacks; the tests never run it. */
+const nativeBytes = (version: string) => `native claude ${version} for ${process.platform} ${process.arch}\n`;
+
+/**
+ * Claude Code's platform package at `version` below the tree `prefix`, with its native binary `claude` at its top, as
+ * npm unpacks it beside Claude Code, in a mode the tool must set right.
+ */
+function unpackNative(prefix: string, version: string): void {
+	const folder = join(prefix, "node_modules", NATIVE);
+	mkdirSync(folder, { recursive: true });
+	writeFileSync(join(folder, "package.json"), `${JSON.stringify({ name: NATIVE, version })}\n`);
+	writeFileSync(join(folder, "claude"), nativeBytes(version));
+	chmodSync(join(folder, "claude"), 0o777);
+}
+
 /**
  * The package `name` at `version` below the tree `prefix`, as npm unpacks it, with modes the umask or a tarball could
- * leave group- or others-writable, which the tool must set right: Pi with its CLI file, Claude Code with its `claude`.
+ * leave group- or others-writable, which the tool must set right: Pi with its CLI file, Claude Code with the placeholder
+ * its `bin.claude` names and, as an optional dependency, its platform package for this host.
  */
 function unpack(prefix: string, name: string, version: string): void {
 	const folder = join(prefix, "node_modules", name);
@@ -118,9 +149,11 @@ function unpack(prefix: string, name: string, version: string): void {
 		chmodSync(join(folder, "index.js"), 0o600);
 	}
 	if (name === CLAUDE_CODE.package) {
-		manifest.bin = { claude: "cli.js" };
-		writeFileSync(join(folder, "cli.js"), "#!/usr/bin/env node\n");
-		chmodSync(join(folder, "cli.js"), 0o777);
+		manifest.bin = { claude: CLAUDE_BIN };
+		mkdirSync(join(folder, "bin"), { recursive: true });
+		writeFileSync(join(folder, CLAUDE_BIN), PLACEHOLDER);
+		chmodSync(join(folder, CLAUDE_BIN), 0o777);
+		unpackNative(prefix, version);
 	}
 	writeFileSync(join(folder, "package.json"), `${JSON.stringify(manifest)}\n`);
 	chmodSync(join(folder, "package.json"), 0o666);
@@ -504,7 +537,7 @@ test("the job agent folder holds claude-bridge.json naming the installed Claude 
 	assert.deepEqual(
 		[settings, readFileSync(join(install.agentFolder, "auth.json"), "utf8")],
 		[
-			{ provider: { pathToClaudeCodeExecutable: join(install.claudeCode, "cli.js"), settingSources: ["project"] } },
+			{ provider: { pathToClaudeCodeExecutable: join(install.claudeCode, CLAUDE_BIN), settingSources: ["project"] } },
 			"{}\n",
 		],
 	);
@@ -528,7 +561,7 @@ test("the coordinator agent folder beside the job agent folder holds claude-brid
 		[
 			join(f.root, "coordinator-agent"),
 			["auth.json", "claude-bridge.json"],
-			{ provider: { pathToClaudeCodeExecutable: join(install.claudeCode, "cli.js"), settingSources: [] } },
+			{ provider: { pathToClaudeCodeExecutable: join(install.claudeCode, CLAUDE_BIN), settingSources: [] } },
 			"{}\n",
 		],
 	);
@@ -558,7 +591,7 @@ test("BAD_DATA: a Claude Code package whose package.json names no version ends t
 			const prefix = argv[argv.indexOf("--prefix") + 1];
 			if (prefix !== undefined && argv[1] === "install") {
 				const manifest = join(engineInstallAt(prefix).claudeCode, "package.json");
-				writeFileSync(manifest, `${JSON.stringify({ name: CLAUDE_CODE.package, bin: { claude: "cli.js" } })}\n`);
+				writeFileSync(manifest, `${JSON.stringify({ name: CLAUDE_CODE.package, bin: { claude: CLAUDE_BIN } })}\n`);
 			}
 			return ran;
 		},
@@ -591,7 +624,7 @@ test("every entry of the installed tree is owned by root, writable by neither gr
 		[
 			open,
 			lstatSync(join(install.pi, "dist")).mode & 0o777,
-			lstatSync(join(install.claudeCode, "cli.js")).mode & 0o777,
+			lstatSync(join(install.claudeCode, CLAUDE_BIN)).mode & 0o777,
 			lstatSync(join(install.bridge, "index.js")).mode & 0o777,
 		],
 		[[], 0o755, 0o755, 0o644],
@@ -606,7 +639,7 @@ test("a folder above the staging tree that its group can write ends the install 
 	assert.ok(run.stderr.includes(`${f.dir} is writable by its group or by others (mode 770)`), run.stderr);
 });
 
-// Risk 1: whether Claude Code's npm package gives a working CLI without its scripts is known only on the seat.
+// R-049's Risk 1: a Claude Code package of another layout ends the install, so no tree without an executable is installed.
 test("a Claude Code package whose package.json has no claude entry in its bin ends the install with exit 4 naming the file", async (t) => {
 	const f = await fixture(t);
 	const npm = npmWith("2.1.0");
@@ -625,6 +658,127 @@ test("a Claude Code package whose package.json has no claude entry in its bin en
 	});
 	const manifest = join(engineInstallAt(`${f.root}.new`).claudeCode, "package.json");
 	assert.deepEqual([run.code, run.stderr.includes(manifest), existsSync(f.root)], [4, true, false], run.stderr);
+});
+
+/** The file that Claude Code's `bin.claude` names in the installed tree: its bytes, its owner and its shared write bits. */
+function placed(root: string): [string, number, number] {
+	const file = join(engineInstallAt(root).claudeCode, CLAUDE_BIN);
+	const info = lstatSync(file);
+	return [readFileSync(file, "utf8"), info.uid, info.mode & 0o022];
+}
+
+// D-199: npm runs with --ignore-scripts, so Claude Code's install script, which puts the native binary in place of the
+// placeholder, never runs as root; the tool puts it there, running no program of the packages.
+test("D-199: after a first install and after a next one, the file that Claude Code's bin.claude names in the installed tree holds the bytes of the host's platform binary and is root's alone", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	const first = await runEngine(input(f, npm));
+	assert.equal(first.code, 0, first.stderr);
+	const afterFirst = placed(f.root);
+	npm.latest = "2.2.0";
+	const next = await runEngine(input(f, npm));
+	assert.equal(next.code, 0, next.stderr);
+	assert.deepEqual(
+		[afterFirst, placed(f.root)],
+		[
+			[nativeBytes("2.1.0"), UID, 0],
+			[nativeBytes("2.2.0"), UID, 0],
+		],
+	);
+});
+
+// The binary is about 420 MB on the seat (D-199): a hard link gives it the second name without a copy.
+test("in the installed tree the file that Claude Code's bin.claude names and the platform package's claude are one file with two names", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
+	const [bin, binary] = [
+		lstatSync(join(engineInstallAt(f.root).claudeCode, CLAUDE_BIN)),
+		lstatSync(join(f.root, "node_modules", NATIVE, "claude")),
+	];
+	assert.deepEqual([bin.ino, bin.nlink, binary.nlink], [binary.ino, 2, 2]);
+});
+
+test("an install prints one line naming the native binary it placed and the file of Claude Code it placed it at", async (t) => {
+	const f = await fixture(t);
+	const run = await runEngine(input(f, npmWith("2.1.0")));
+	const line = `placed Claude Code's native binary ${NATIVE}/claude at ${CLAUDE_CODE.package}/${CLAUDE_BIN}, by a hard link`;
+	assert.deepEqual(
+		run.stdout.split("\n").filter((said) => said.startsWith("placed ")),
+		[line],
+		run.stdout,
+	);
+});
+
+// D-199: another host, or a Claude Code release that renames its platform package or binary, keeps the Claude Code the
+// seat has, never a tree with the placeholder (T-01).
+test("a next install whose npm left no platform package for the host, or no binary in it, exits 4 naming the binary's expected path, removes the staging tree and leaves the installed tree as it was", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm))).code, 0);
+	const before = [...treeOf(f.root), ...treeOf(`${f.root}.previous`)];
+	const expected = join(`${f.root}.new`, "node_modules", NATIVE, "claude");
+	for (const lost of [join(`${f.root}.new`, "node_modules", NATIVE), expected]) {
+		const fake = fakeNpm(npm);
+		const run = await runEngine({
+			...input(f, npm),
+			run: (argv, options) => {
+				const ran = fake(argv, options);
+				if (argv[1] === "install") {
+					rmSync(lost, { recursive: true, force: true });
+				}
+				return ran;
+			},
+		});
+		assert.deepEqual(
+			[
+				run.code,
+				run.stderr.includes(`${expected}, is missing`),
+				run.stderr.includes(`report it in a ticket; ${f.root} keeps the Claude Code it has`),
+			],
+			[4, true, true],
+			run.stderr,
+		);
+		assert.deepEqual(
+			[[...treeOf(f.root), ...treeOf(`${f.root}.previous`)], existsSync(`${f.root}.new`)],
+			[before, false],
+		);
+	}
+});
+
+// A-025: root renames the link onto the name that bin.claude gives, so that name must stay in root's tree.
+test("a Claude Code whose bin folder is a link out of the staging tree ends the install with exit 4 naming the file, and the file it leads to stays as it was", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	const elsewhere = join(f.dir, "elsewhere");
+	mkdirSync(elsewhere);
+	writeFileSync(join(elsewhere, "claude.exe"), PLACEHOLDER);
+	const fake = fakeNpm(npm);
+	const run = await runEngine({
+		...input(f, npm),
+		run: (argv, options) => {
+			const ran = fake(argv, options);
+			const prefix = argv[argv.indexOf("--prefix") + 1];
+			if (prefix !== undefined && argv[1] === "install") {
+				const bin = join(engineInstallAt(prefix).claudeCode, "bin");
+				rmSync(bin, { recursive: true });
+				symlinkSync(elsewhere, bin);
+			}
+			return ran;
+		},
+	});
+	const named = join(engineInstallAt(`${f.root}.new`).claudeCode, CLAUDE_BIN);
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.includes(`${named}, which`),
+			readdirSync(elsewhere),
+			readFileSync(join(elsewhere, "claude.exe"), "utf8"),
+			existsSync(f.root),
+			existsSync(`${f.root}.new`),
+		],
+		[4, true, ["claude.exe"], PLACEHOLDER, false, false],
+		run.stderr,
+	);
 });
 
 test("an install by another account than root is refused with exit 1 before npm runs", async (t) => {

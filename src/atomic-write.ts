@@ -17,12 +17,13 @@ import {
 import { link, mkdir, open, rename, rm, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 
-// A-022, T-25 (1): the one module that writes or renames a file. A file written in place is left truncated when the
-// disk fills or the writer dies, so every write goes to a temp beside its target, is synced, and replaces the target in
-// one rename; the folder is synced after it, so the new name survives a crash. A new folder that a move goes into is
-// made here too, with its name synced, since a move is durable only through the folders it ends in. A line of a log is
-// the one write in place: appended at the end, a crash can cut that line but no earlier one. The scan in
-// test/structure.test.ts bans the write primitives outside this file.
+// A-022, T-25 (1): the one module that writes, links or renames a file. A file written in place is left truncated when
+// the disk fills or the writer dies, so every write goes to a temp beside its target, is synced, and replaces the target
+// in one rename; the folder is synced after it, so the new name survives a crash. A second name for a file is made the
+// same way, a link at a temp renamed onto the target. A new folder that a move goes into is made here too, with its name
+// synced, since a move is durable only through the folders it ends in. A line of a log is the one write in place:
+// appended at the end, a crash can cut that line but no earlier one. The scan in test/structure.test.ts bans the write
+// primitives outside this file.
 
 /** An append's flags: no link followed (ELOOP), no wait on a pipe, the file made when there is none. */
 const APPEND_FLAGS =
@@ -136,6 +137,24 @@ export function appendInPlaceSync(path: string, data: string, accept: (info: Sta
 	} finally {
 		closeSync(descriptor);
 	}
+}
+
+/**
+ * Gives the file `existing` the name `path` as well, a hard link, in place of the file `path` named: the link is made
+ * at a temp beside `path` and renamed onto it, then the folder is synced, so `path` names the file before or the new
+ * one at every moment, never nothing (R-141). Both names lie on one file system, or the link fails with EXDEV. A failure
+ * removes the temp, leaves `path` as it was and is rethrown with its code. A rename between two names of one file
+ * changes nothing and keeps both (rename(2)), so the temp is removed after a rename too.
+ */
+export async function atomicLink(existing: string, path: string): Promise<void> {
+	const temporary = temporaryPath(path);
+	await link(existing, temporary);
+	try {
+		await rename(temporary, path);
+	} finally {
+		await rm(temporary, { force: true });
+	}
+	await syncFolder(dirname(path));
 }
 
 /** Renames `from` to `to`, a file or a folder, then syncs the folder of each, so the move survives a crash. */

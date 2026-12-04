@@ -7,7 +7,7 @@ R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-0
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
-R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140. -->
+R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141. -->
 
 # Changes
 
@@ -995,3 +995,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time; no metric covers the seat projects' ticket shapes, which only step 6.2's dry run shows)
 - Commit: R-140
 - Rollback: git revert $(git log --format=%H --grep='^R-140:' adrian-rebuild --) (in a project, `git revert` of the commit with the trailer `Limen-Command: migrate tickets`, which the owner channel then publishes only by hand)
+
+## 2026-12-04 R-141 The engine install places Claude Code's native binary without its install script
+- What: `seat/engine-setup.ts` (`placeNativeBinary`: the host's platform package's `claude` hard-linked over the file `bin.claude` names, exit 4 before the swap without it; npm keeps `--ignore-scripts`), `src/atomic-write.ts` (`atomicLink`), `docs/seat/README.md`, `docs/seat/agent-setup.md`; the engine-setup and atomic-write tests; with D-211's records (`audit.md` A-097, the row R-154) from the first gate's one failure of an unrelated test
+- Why: D-178, D-199, A-025; D-211, A-097
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-141.gate` → exit 0 (2662/2662, the second run by D-211); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-141.fails` → exit 0 (6 of 39 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time; no metric covers the seat's real layout, the 420 MB link and Claude Code's `--version` as the agents' account, which block `engine` at step 5.3 shows)
+- Commit: R-141
+- Rollback: git revert $(git log --format=%H --grep='^R-141:' adrian-rebuild --) (no file on disk changed; on the seat, the deployment of the tag before and D-199 (1)'s hand link after each install)

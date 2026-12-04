@@ -2,8 +2,9 @@
 pakiecie Claude Code 500-bajtowy zastępnik `bin/claude.exe`, bo binarium natywne kopiuje dopiero skrypt `postinstall`,
 którego root nie uruchamia. Przy a0.5.0 root podlinkował je ręcznie; ten ticket robi to w kodzie: po npm narzędzie
 znajduje pakiet platformy hosta i linkuje jego `claude` w miejsce, które wskazuje `bin.claude`, a bez pakietu kończy
-kodem 4. Stan: napisany 3.12 przez `limen-rebuild-74`; w nocy 3–4.12 aktywny przy `9ed1173` (fakty bez zmian), dla
-`rebuild-implementer`. -->
+kodem 4. Stan: napisany 3.12 przez `limen-rebuild-74`; zrobiony w nocy 3–4.12 (Decyzja 1: jednorazowa porażka
+niezwiązanego testu w pierwszej bramce zmierzona metodą D-133, znalezisko A-097 i ticket R-154; Decyzja 2: odchylenia
+przyjęte po rundzie 1 recenzji), zamknięty. -->
 
 # R-141 The engine install places Claude Code's native binary without its install script
 
@@ -97,3 +98,20 @@ No format on disk changes. On the seat, step 5.3 after a0.6.0's deployment: `eng
 and D-199 (1)'s hand link after each install.
 
 ## Decisions
+
+- Decision 1 (2026-12-04, in the night, at `7c6f5d0`; settled by the session under D-183 and D-186, `plan.md` D-211):
+  the main session's first gate (`node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-141.gate`)
+  exited 1, 2661 of 2662, on "ticket done closes the recorded tabs of the finished jobs of the ticket it closed and
+  names each" (`test/cli/ticket.test.ts`: `[false, []]` for the two close lines and the fake Herdr's closes), a test
+  that executes nothing this ticket changes. It is not rerun for a green result (D-029, z. 17); by D-133's method it is
+  measured: `node --test --test-name-pattern="ticket done closes the recorded tabs" test/cli/ticket.test.ts` ten times
+  on this ticket's tree → 10 of 10 pass, each about 1.9 s (the test's code is `HEAD`'s, so no separate run at `HEAD`).
+  The failure is finding A-097 with the fix ticket R-154; this ticket's gate runs once more, and a failure of it is
+  again a D-029 finding, which ends the night (the same step failed twice, z. 1). The second gate → exit 0, 2662/2662.
+- Decision 2 (2026-12-04, in the night, review round 1: `PASS` with four notes, `review.md`; settled by the session
+  under D-183 and D-186): the implementer's deviations are accepted: (1) `atomicLink` in `src/atomic-write.ts` with its
+  tests, since T-25 (1)'s scan bans `link` and `rename` in `seat/` outside that module; (2) the placement right after
+  `claudeCodeExecutable`, which reads and checks the file `bin.claude` names, still after npm and before the version
+  check, the agent folders, the tree check and the swap; (3) the refusal of a target or binary that is no plain file
+  of the staging tree at its own real path (A-025); (4) both places of `docs/seat/agent-setup.md` that the ticket's
+  "step 4" fits. Note 3 (a double failure in `atomicLink`) needs no change, note 4 is rejected; no round of fixes.

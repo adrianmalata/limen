@@ -371,7 +371,9 @@ dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude C
 na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
 3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30: R-062 zamknięty (wymagane `maxJobs` w każdej ścieżce startu,
 `testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji); R-140 zamknięty (krok ticketów
-w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji); R-141 aktywny. -->
+w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji); R-141 zamknięty
+(natywne binarium Claude Code linkowane przez instalację, bramka 2662/2662 za drugim razem); D-211: jednorazowa
+porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154. -->
 
 
 
@@ -2673,6 +2675,18 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   night; the routes need their own decisions; init's questions are taste. Cost: two more tickets in stage 6 (14: 4 S,
   4 M, 6 L; 4 pair). Check: `## Tickets` rows R-062, R-152, R-153; `R-062-owner-limits-max-jobs-test-cap/ticket.md` →
   `## Decisions`; `## Deployment` 6.1.
+- 2026-12-04 D-211 (settled by the night of 2026-12-03/04 under D-183 and D-186, by D-133's method, which Adrian chose
+  three times as recommended, D-063 (2), D-067 (1), D-133; he may overturn it): R-141's first gate failed once, 2661 of
+  2662, on "ticket done closes the recorded tabs of the finished jobs of the ticket it closed and names each"
+  (`test/cli/ticket.test.ts`), a test that executes nothing R-141 changes and that the five gates of R-062 and R-140
+  passed. Not rerun for a green result (D-029, z. 17): (1) measured as in D-133: 10 runs of the test alone on R-141's
+  tree, 10 of 10 pass (`R-141-claude-code-native-binary/ticket.md` → Decision 1); (2) finding A-097 (medium, `fix`);
+  (3) a new ticket R-154 (stage 6, S, `delegated`, `night`, `planned`: its `ticket.md` by day from a read-only
+  inventory of the test and of `closeTicketTabs`, then `ready`): a reproduction that forces the interleaving and fails
+  before the change, then the fix of the race it shows; (4) R-141's gate runs once more, and a failure of it is again a
+  D-029 finding, which ends the night as the same step failed twice (z. 1). Why: the sources predict the answer
+  (D-186), and a question would stop a ticket whose change the failure does not touch. Cost: one more ticket in stage
+  6 (15: 5 S, 4 M, 6 L; 4 pair). Check: `audit.md` → A-097; `## Tickets` row R-154; R-141's Decision 1.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3007,7 +3021,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3171,7 +3185,7 @@ Columns:
 | R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
-| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | active |
+| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | done |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | ready |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
@@ -3185,6 +3199,7 @@ Columns:
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | planned |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
+| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
@@ -4351,7 +4366,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   `docs/seat/agent-setup.md` shows (R-050); every start refuses with `COORDINATOR_ROUTE` (exit 4) without it, and no
   other step writes it. Block `engine` checks root's npm, Pi's install path and CLI, both versions, the tree root's
   alone, both agent folders' sources, the route file, and that the `claude` the install recorded prints its version
-  with `--version` as the agents' account, so the `--ignore-scripts` install gave a working program (R-049 OP 6; at a0.5.0 it did not, and root hard-linked the platform package's `claude` over the placeholder `bin/claude.exe`, which R-141 does in code, D-199);
+  with `--version` as the agents' account, so the `--ignore-scripts` install gave a working program (R-049 OP 6; at a0.5.0 it did not, and root hard-linked the platform package's `claude` over the placeholder `bin/claude.exe`, which R-141 does in code, D-199: from a0.6.0 the install prints one `placed Claude Code's native binary …` line and needs no hand link after it, and with no platform package or binary for the host it exits 4 naming the expected path and keeps the installed tree);
   block `coordinator` checks that a job and the coordinator keep the Max login and the project's `CLAUDE.md`, and
   that the test hook did not run. From a0.5.3 Claude Code's auto memory is off in every session (R-151, D-208): with the
   coordinators ended for 0.2, root puts the agents' `~/.claude/projects/*/memory` folders into the snapshot of 0.1 and
@@ -11294,7 +11309,19 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
 - R-141 `active` at `9ed1173` (protocol step 1; step 2, S, the facts gathered by the main session, D-161 (b)): its
   `ticket.md` as written at `3cb3e0a`, since of its files only `docs/seat/README.md` changed after it, one line of the
   owner channel's rule list (R-140), outside its Engine section; AC-5's grep at `9ed1173` finds the flag in
-  `NPM_FLAGS` of `seat/engine-setup.ts`.
+  `NPM_FLAGS` of `seat/engine-setup.ts`. Committed as `7c6f5d0` and pushed.
+- R-141 `done` (delegated): one implementer run, no `BLOCKED`, `DONE` with deviations 1–4 (accepted, Decision 2:
+  `atomicLink` in `src/atomic-write.ts`, since T-25 (1)'s scan bans `link` and `rename` outside it; the placement right
+  after `claudeCodeExecutable`; the refusal of a target or binary that is no plain file of the staging tree, A-025);
+  `compare --git` exit 0. The first gate exited 1, 2661 of 2662, on `test/cli/ticket.test.ts`'s "ticket done closes the
+  recorded tabs of the finished jobs …", which R-141 does not execute → D-211 (settled by the night under D-183 and
+  D-186 by D-133's method): not rerun for a green result; 10 runs of that test alone, 10 of 10 pass; finding A-097
+  (medium, fix) and a new ticket R-154 (stage 6, S, `planned`, its `ticket.md` by day); the gate once more → exit 0,
+  2662/2662 (562.7 s); `fails-before` exit 0 (6 of 39 tests in 2 files). Review round 1 `PASS` with four notes, no
+  round of fixes: notes 1–2 the accepted deviations, note 3 (a double failure in `atomicLink`) to `outcome.md` → Open
+  point 6, note 4 rejected (A-097's `package.json:27` is the `check` script at `rebuild-base`). `## Deployment` 5.3
+  says that from a0.6.0 the install needs no hand link. For gate 5.6: R-141 `outcome.md` → Open points and
+  `## Unmeasured` (step 5.3, block `engine`); D-211 and A-097 for Adrian to confirm.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each
