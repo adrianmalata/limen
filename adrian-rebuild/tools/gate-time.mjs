@@ -1,7 +1,8 @@
 /* PL: Narzędzie czasu bramki (M-10, T-11), uruchamiane przez sesję główną przy zamknięciu etapu: raz uruchamia
    `node adrian-rebuild/tools/gate.mjs`, przepuszcza jego wyjście na terminal, mierzy czas i zapisuje atomowo plik
    `--out` z polskim streszczeniem, datą, `git rev-parse HEAD`, czystością drzewa, kodem wyjścia bramki, liczbami testów
-   (tests, pass, fail) i czasem w sekundach. Kończy się kodem wyjścia bramki, a kodem 4 z powodem, gdy zawiedzie git
+   (tests, pass, fail) produktu i osobno testów narzędzi (D-213: przed linią testów narzędzi i po niej) oraz czasem
+   w sekundach. Kończy się kodem wyjścia bramki, a kodem 4 z powodem, gdy zawiedzie git
    albo zapis pliku; do testu przyjmuje `--gate <skrypt>` zamiast gate.mjs. Stan: działa; test
    w tools/test-gate-time.mjs. */
 // Usage: node adrian-rebuild/tools/gate-time.mjs --out <file> [--gate <script>]   (from the repository root)
@@ -9,7 +10,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { relative } from "node:path";
 import { takeOut, writeAtomic } from "./atomic-write.mjs";
-import { repoRoot } from "./gate-env.mjs";
+import { repoRoot, TOOLS_LINE } from "./gate-env.mjs";
 
 const GATE = "adrian-rebuild/tools/gate.mjs";
 const USAGE = "usage: node adrian-rebuild/tools/gate-time.mjs --out <file> [--gate <script>]";
@@ -57,7 +58,16 @@ function runGate(script, root) {
 	});
 }
 
-/** The last value of each count line of the gate's output, as "tests 82, pass 82, fail 0". */
+/**
+ * The gate's output split at TOOLS_LINE (D-213): the product check's part before it and the tools' tests' part after
+ * it, empty when the gate printed no such line.
+ */
+function parts(output) {
+	const at = output.indexOf(TOOLS_LINE);
+	return at < 0 ? { check: output, tools: "" } : { check: output.slice(0, at), tools: output.slice(at) };
+}
+
+/** The last value of each count line of `output`, as "tests 82, pass 82, fail 0". */
 function counts(output) {
 	const found = new Map([...output.matchAll(COUNT)].map(([, name, value]) => [name, value]));
 	const names = ["tests", "pass", "fail"].filter((name) => found.has(name));
@@ -93,7 +103,8 @@ function render({ started, head, clean, shown, gate, seconds }) {
 		`- Tree clean: ${clean ? "yes" : "no"}`,
 		`- Gate: \`node ${shown}\``,
 		`- Gate exit code: ${gate.code}${gate.signal ? ` (ended by ${gate.signal})` : ""}`,
-		`- Tests: ${counts(gate.output)}`,
+		`- Tests: ${counts(parts(gate.output).check)}`,
+		`- Tool tests: ${counts(parts(gate.output).tools)}`,
 		`- Run time: ${seconds.toFixed(1)} s`,
 		"",
 	].join("\n");

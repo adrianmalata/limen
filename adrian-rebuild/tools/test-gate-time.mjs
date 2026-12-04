@@ -1,8 +1,9 @@
 /* PL: Test narzędzia gate-time.mjs (M-10, T-11) z fałszywą bramką w katalogu tymczasowym i repozytorium-fiksturą:
    przy bramce, która wypisuje liczby testów i kończy się kodem 0, plik zawiera SHA, liczby i czas, a narzędzie
    kończy się kodem 0; przy bramce z kodem 1 plik zapisuje kod 1, a narzędzie kończy się kodem 1; plik zaczyna się
-   od bloku `<!-- PL:`; nieudany zapis pliku (katalog nad --out jest plikiem) daje kod 4 z powodem. Jeden test
-   sprawdza jeden mechanizm (T-29). Stan: działa. */
+   od bloku `<!-- PL:`; nieudany zapis pliku (katalog nad --out jest plikiem) daje kod 4 z powodem; liczby testów
+   produktu i narzędzi (D-213) są czytane osobno, przed linią testów narzędzi i po niej. Jeden test sprawdza jeden
+   mechanizm (T-29). Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-gate-time.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -10,6 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
+import { TOOLS_LINE } from "./gate-env.mjs";
 
 const TOOL = join(import.meta.dirname, "gate-time.mjs");
 const ENV = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -71,4 +73,20 @@ test("a failed write of the file exits 4 with its reason, apart from a failing g
 	const run = measure(0, join(parent, "gate-time.md"));
 	assert.equal(run.status, 4, run.stderr);
 	assert.match(run.stderr, /gate-time: cannot write .*a-file\/gate-time\.md/);
+});
+
+test("D-213: the product check's counts and the tools' tests' counts are read apart, at the gate's tools line", () => {
+	const gate = join(work, "gate-two-runs.mjs");
+	const lines = ["# tests 3", "# pass 3", "# fail 0", TOOLS_LINE, "# tests 2", "# pass 1", "# fail 1"];
+	writeFileSync(gate, `console.log(${JSON.stringify(lines.join("\n"))});\n`);
+	const out = join(work, "two-runs", "gate-time.md");
+	const run = spawnSync(process.execPath, [TOOL, "--gate", gate, "--out", out], {
+		cwd: repo,
+		env: ENV,
+		encoding: "utf8",
+	});
+	assert.equal(run.status, 0, run.stderr);
+	const file = readFileSync(out, "utf8");
+	assert.match(file, /^- Tests: tests 3, pass 3, fail 0$/m);
+	assert.match(file, /^- Tool tests: tests 2, pass 1, fail 1$/m);
 });

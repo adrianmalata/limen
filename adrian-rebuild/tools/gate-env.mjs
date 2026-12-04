@@ -1,13 +1,21 @@
 /* PL: Środowisko bramki przebudowy (D-001, D-015), wspólne dla gate.mjs i fails-before.mjs. Ustawia prywatny TMPDIR
    (tryb 700) w katalogu cache użytkownika, bo poller GitHuba słusznie odrzuca klucz pod /tmp z prawami 1777, a gdy
    lokalny git nie zna `worktree list -z` (git < 2.36), kładzie shim gita obok twardego linku node w
-   node_modules/.rebuild-gate repo i dopisuje ten katalog na początek PATH. Niczego nie instaluje. Stan: działa. */
+   node_modules/.rebuild-gate repo i dopisuje ten katalog na początek PATH. Trzyma też linię, którą gate.mjs oddziela
+   wyjście testów narzędzi od wyjścia `npm run check`, a gate-time.mjs dzieli po niej liczby testów (D-213). Niczego
+   nie instaluje. Stan: działa. */
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, linkSync, mkdirSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 const SHIM = join(import.meta.dirname, "git-worktree-z-shim.sh");
+
+/**
+ * The gate's line between `npm run check`'s output and the tools' tests' (D-213): gate.mjs prints it, and gate-time.mjs
+ * reads the product's test counts before it and the tools' after it.
+ */
+export const TOOLS_LINE = "gate: the tests of adrian-rebuild/tools (D-213)";
 
 /** The repository root that contains `cwd`. */
 export function repoRoot(cwd = process.cwd()) {

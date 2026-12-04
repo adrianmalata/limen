@@ -11692,3 +11692,12 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-75", 
   product file changed since `d0db20c`) with D-214's answers (68.1 (b), 68.2 (a), 68.3 (b)) and the sheet's settled
   points dated; settled under D-183: R-068 stays one ticket (Decision 5). `Next` 1 is done: R-153, R-065 and R-068
   are `ready` for a night, beside the delegated tickets once theirs are.
+- `Next` 3, D-213's `Tools:` change (the commit after this entry): `gate.mjs` runs `node --test --test-timeout=180000`
+  on `adrian-rebuild/tools/test-*.mjs` after `npm run check`, without `NODE_TEST_CONTEXT` (a `node --test` that
+  inherits it skips its files and exits 0), with the first failure's code; `gate-time.mjs` records the product's and
+  the tools' counts apart (`TOOLS_LINE` of `gate-env.mjs`): `evidence/gate-tools-tests/` (review `PASS` in rounds 1–3,
+  F1–F10; the third gate 2699/2699 and 688/688, exit 0).
+- Found there (F7): `--test-force-exit` cut a run of `test-decision-guard.mjs` to 69 of its 98 tests in one of four
+  runs, every test passing, exit 0; the tools' run leaves the flag out. `package.json`'s `check` and
+  `fails-before.mjs` use it, so the product gate can pass a partial run unseen (`evidence/gate-tools-tests/outcome.md`
+  → Open point 3): a fix ticket by D-186, the next session's.
