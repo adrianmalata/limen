@@ -2,7 +2,8 @@
 na którym działa Limen (`process.execPath`), i nie sprawdzają, czy to Node roota; start wpisany w powłoce konta
 agentów uruchamia więc koordynatora na Node, który każdy job może podmienić. Zmiana: kontrola silnika
 (`engineWriter`) obejmuje też Node i odmawia (`ENGINE_UNSAFE`, kod 4), gdy nie należy on wyłącznie do roota, wskazując
-`/usr/bin/node`. Stan: napisany 3.12 przez `limen-rebuild-74`, gotowy na noc dla `rebuild-implementer`. -->
+`/usr/bin/node`. Stan: napisany 3.12 przez `limen-rebuild-74`; w nocy 3–4.12 aktywny, miejsca faktów odświeżone
+przy `6430845` po R-062 i R-141 (Decyzja 2), dla `rebuild-implementer`. -->
 
 # R-142 The coordinator's start, a spawn and a continuation run Pi only on root's Node
 
@@ -25,13 +26,13 @@ Facts at `3cb3e0a` (gathered by the main session, D-161 (b)):
 2. `engineWriter(install, bridged)` (`src/runtime/engine.ts:126-149`) checks the install root, Pi's CLI file and, when
    bridged, the bridge's folder with `rootOwnedProblem(path, rootOwnedTop())`, each up to `/`: a missing part is
    `ENGINE_MISSING` or `BRIDGE_MISSING`, any other `ENGINE_UNSAFE` (exit 4, `environmentError`). Spawn
-   (`src/job/spawning.ts:292`), continue (`src/job/continuation.ts:270`) and group start
-   (`src/job/group-control.ts:197`) reach it through `preflightEngine` (`:95-117`); the coordinator's start tool
+   (`src/job/spawning.ts:293` at `6430845`), continue (`src/job/continuation.ts:271`) and group start
+   (`src/job/group-control.ts:200`) reach it through `preflightEngine` (`:95-117`); the coordinator's start tool
    through `checkEngine` (`seat/coordinator.ts:256-261`). The Node is in none of them.
 3. `rootOwnedProblem` (`src/platform/root-owned.ts:106-125`) resolves the path's links first and walks from its real
    path up to `top`, or up to `/` when `top` is not above it; the uid accepted as root's and the top are the test knobs
-   `LIMEN_ROOT_UID` and `LIMEN_ROOT_TOP` in test mode (`:40-49`, `src/config.ts:120-121`), which `test/plant.ts:701-703`
-   sets to the test account's uid and the plant's folder.
+   `LIMEN_ROOT_UID` and `LIMEN_ROOT_TOP` in test mode (`:40-49`, `src/config.ts:120-121`), which `test/plant.ts:715-717`
+   (at `6430845`) sets to the test account's uid and the plant's folder.
 4. The gate's Node lies outside every fixture (on this laptop below the user's home), so with `LIMEN_ROOT_TOP` alone
    a walk of `process.execPath` would reach `/home`, uid 0's, and every spawn in the tests would be refused.
 5. Root's Node on the seat is `/usr/bin/node`: the units run it (`seat/units.ts:30-31`, `:128`), root's GitHub setup
@@ -100,3 +101,9 @@ and D-201 (1)'s `/usr/bin/node` by hand.
   `LIMEN_NODE_TOP`, as R-128 Decision 4 gave `LIMEN_ROOT_TOP`, since the gate's Node lies outside every fixture (fact
   4); a test that needs the refusal sets `LIMEN_ROOT_UID` to a uid that does not own the Node. Rejected: skipping the
   check in test mode (the refusal would be untested), and a copy of Node in each fixture (≈150 MB per plant).
+- Decision 2 (2026-12-04, in the night, at `6430845`, protocol step 2, settled by the session under D-183 and D-186):
+  the facts are `6430845`'s. Of the files the ticket names, `src/job/spawning.ts`, `src/job/continuation.ts`,
+  `src/job/group-control.ts` and `test/plant.ts` changed after `3cb3e0a` by R-062 (the job limit, the fixture's limits
+  file) and `docs/seat/agent-setup.md` by R-141 (the native binary); the call sites of fact 2 and the knobs of fact 3
+  moved by a few lines, rewritten above, and what they say holds. AC-6's grep at `6430845` finds nothing, as at
+  `3cb3e0a`.

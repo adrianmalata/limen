@@ -373,7 +373,8 @@ na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-1
 `testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji); R-140 zamknięty (krok ticketów
 w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji); R-141 zamknięty
 (natywne binarium Claude Code linkowane przez instalację, bramka 2662/2662 za drugim razem); D-211: jednorazowa
-porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154. -->
+porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154; R-142
+aktywny. -->
 
 
 
@@ -3186,7 +3187,7 @@ Columns:
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | done |
-| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | ready |
+| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | active |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
@@ -11322,6 +11323,11 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
   point 6, note 4 rejected (A-097's `package.json:27` is the `check` script at `rebuild-base`). `## Deployment` 5.3
   says that from a0.6.0 the install needs no hand link. For gate 5.6: R-141 `outcome.md` → Open points and
   `## Unmeasured` (step 5.3, block `engine`); D-211 and A-097 for Adrian to confirm.
+- R-141 committed (`6430845`) and pushed.
+- R-142 `active` at `6430845` (protocol step 1; step 2, S, the facts gathered by the main session, D-161 (b)): its
+  `ticket.md` → Decision 2: of its files R-062 changed the spawn, continuation and group start modules and the plant,
+  and R-141 the agents' setup doc; the places of facts 2 and 3 moved by a few lines and are rewritten; AC-6's grep at
+  `6430845` finds nothing, as at `3cb3e0a`.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each
