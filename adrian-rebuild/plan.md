@@ -2779,6 +2779,18 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   R-157 need first; the registry touches none of R-063's modules. Cost: two more tickets in stage 6 (21: 6 S, 8 M,
   7 L; 6 pair). Check: `## Tickets` rows R-063, R-159, R-160, R-067, R-069, R-071 and the notes of D-217;
   `## Deployment` 6.1 and 6.5; `R-063-typed-acceptance/ticket.md` → `## Decisions`.
+- 2026-12-04 D-218 (settled by `limen-rebuild-78` under D-183 and D-186, by D-133's method as D-211 was; Adrian may
+  overturn it): R-158's `fails-before.mjs` run (22 test files at Node's default concurrency, 11 on the laptop's 12
+  cores) failed two tests with `WRAPPER_NOT_READY`, "detached wrapper did not start (it ended with SIGTERM)", in code
+  R-158 does not touch; R-158's gate (concurrency 4) passed both. Not rerun for a green result (D-029, z. 17): (1) 10
+  runs of each file alone at `ad0ab96` (`src/` as at `c3b6d58`): `test/runtime/wrapper.test.ts` 37 of 37 in each run
+  (65–74 s), `test/cli/continue.test.ts` 38 of 38 in each run (80–90 s), 20 of 20 runs passing; (2) finding A-099
+  (medium, `fix`); (3) a new ticket R-161 (stage 6, S, `delegated`, `night`, no dependency, `ready`): a reproduction
+  that tells a handshake past its 10 s bound from a TERM before it, a message that names which, and the fix at the
+  cause the reproduction shows. Why: the sources predict the answer (D-186); the failure appears only under load, and
+  the message cannot tell its two causes apart (`waitForHandshake` computes "it ended with …" after its own TERM).
+  Cost: one more ticket in stage 6 (22: 7 S, 8 M, 7 L; 6 pair). Check: `audit.md` → A-099; `## Tickets` row R-161;
+  `R-161-wrapper-handshake-under-load/ticket.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3113,7 +3125,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098), and R-159 and R-160 (D-217: R-063's runner and T-10's registry of limits, split off R-063).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098), and R-159 and R-160 (D-217: R-063's runner and T-10's registry of limits, split off R-063), and R-161 (D-218: a spawn's wait for the wrapper's handshake under load, A-099).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3299,6 +3311,7 @@ Columns:
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | ready |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
+| R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | ready |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
@@ -11909,3 +11922,11 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", 
   carry-over of a `met` moves to R-069 (R-063 Decision 8 and the `## Tickets` note amended); Decision 5, the seven
   mismatches that give no verdict; Decision 8, the wake's line `Verdict: PASS <sha>` / `FAIL <sha> (<n> blocking)` /
   `none (<reason>)`; Decision 10, the reviewer template's last paragraph word for word.
+- `Next` 2, D-218 (settled under D-183 and D-186 by D-133's method, Adrian's to overturn): 10 runs of each file alone
+  at `ad0ab96`, `test/runtime/wrapper.test.ts` 37/37 and `test/cli/continue.test.ts` 38/38 in every run (20 of 20);
+  finding A-099 (medium, `fix`): the failure appears under load, and `waitForHandshake` builds "it ended with …" after
+  its own TERM at the 10 s bound, so the message cannot tell a late handshake from a TERM from outside. R-161 `ready`
+  (S, `delegated`, `night`, no dependency): `R-161-wrapper-handshake-under-load/ticket.md`, the message that names its
+  cause, a bounded hunt for the cause (5 runs of R-158's 22 files at concurrency 11), and, if the bound is the cause,
+  `HANDSHAKE_MS` raised to 60 s (Decision 1, below the coordinator's 120 s Bash bound). Stage 6: 22 tickets (7 S, 8 M,
+  7 L; 6 pair).

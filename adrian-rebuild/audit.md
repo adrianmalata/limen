@@ -16,7 +16,9 @@ job może zapisać albo wylądować; fix w R-049, R-050 i R-054 po D-179); tego 
 koordynatora wczytuje pliki projektu z checkoutu, który job może zapisać bezpośrednio; fix w R-050 i R-133 po D-181);
 4.12 w nocy A-097 (test `ticket done` raz nie zamknął zapisanych kart w bramce R-141; fix w R-154 po D-211);
 4.12 za dnia A-098 (bieg testów z `--test-force-exit` może przejść z częścią testów niezgłoszoną; critical, fix w
-R-158 po D-216); razem fix 87, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+R-158 po D-216); tego samego dnia A-099 (czekanie spawnu na handshake wrappera padło dwa razy pod obciążeniem,
+a komunikat nie odróżnia przekroczenia limitu od TERM z zewnątrz; fix w R-161 po D-218); razem fix 88,
+accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1963,6 +1965,33 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added in rebuild stage 6 (2026-12-04, `plan.md` D-216), settled by the session under D-183 and D-186. Critical
   by the rebuild prompt's scale: a silent false success.
 - Decision: fix — R-158 (D-216).
+
+### A-099 A spawn's wait for the wrapper's handshake failed twice under load, and its message hides why
+- Area: reliability
+- Severity: medium
+- Location: `src/commands/spawn.ts:92-93`
+- Evidence: on 2026-12-04 R-158's `fails-before.mjs` run (22 test files at Node's default concurrency, 11 on the
+  laptop's 12 cores; `R-158-test-runs-without-force-exit/outcome.md` → Fails before) failed two tests with
+  `WRAPPER_NOT_READY`, "detached wrapper did not start (it ended with SIGTERM)", each before any wait: "an engine that
+  dies by SIGKILL or SIGSEGV with no stop request …" (`test/runtime/wrapper.test.ts`, in `spawnJob`) and "A-051: a group
+  team's continuation after a styleguide change …" (`test/cli/continue.test.ts`, in `startedJob`). R-158 touches
+  neither the wrapper's start nor `src/`, and its gate (concurrency 4) passed both. 10 runs of each file alone at
+  `ad0ab96` passed 20 of 20 (37 of 37 tests, 65–74 s; 38 of 38, 80–90 s). The spawn waits 10 s (the bound at
+  `rebuild-base`, a constant since) for the wrapper to move the job from `starting`; at the bound it sends the
+  wrapper's group a TERM, waits up to 1 s, and only then builds "it ended with …" from the wrapper's end, which that
+  TERM may have caused (`waitForHandshake`, `src/job/spawning.ts` at `ad0ab96`). So the message is the same for a
+  handshake past the bound and for a TERM from outside before it; which one ended these two is not shown.
+- Rule: z. 17, z. 2
+- Verdict: non-compliant
+- Direction: a reproduction of each cause that fails before the change, a message that names the bound or the outside
+  end, and the fix at the cause the reproduction shows (R-161, D-218).
+- Scenario: On a loaded machine a spawn fails `launch` with a message that blames the wrapper's end; the coordinator
+  and the owner look for a crash that did not happen, and a gate fails on a test it does not touch (D-029).
+- Candidates: none (found in rebuild stage 6, R-158's `fails-before.mjs` run, 2026-12-04)
+- Status: new
+- History: Related: A-097 (a test that failed once under load until its fix ticket).
+- Note: Added in rebuild stage 6 (2026-12-04, `plan.md` D-218), settled by the session under D-183 and D-186.
+- Decision: fix — R-161 (D-218).
 
 ## Pass 2: hypotheses from the owner's analysis
 
