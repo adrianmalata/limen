@@ -3343,9 +3343,9 @@ Columns:
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | ready |
-| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
+| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | ready |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
-| R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | planned |
+| R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
@@ -12035,3 +12035,39 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-78", 
 - D-220 (Adrian: "1C", "2A zgoda", A2 "zgodnie z rekomendacjami", B "zgodnie z rekomendacją"; the measurement in
   `evidence/cost-2026-12-04.md`): the handover bound stays; `## State` cut and Part B's digest as one `Tools:` change;
   a fresh implementer for every fix round by day too; a review never beside the gate. `## Agents` steps 4–6 amended.
+- R-162 and R-160 `ready` (D-054 (1)): `R-162-review-and-wake-wait-for-runs/ticket.md` (M, after R-159 and R-064; facts
+  from R-159's inventory §6–§7 and R-064's code at `18d53216`, R-159's fields from its `ticket.md`, so the session that
+  starts it checks them against R-159's code first; Decisions 1–7 under D-183 and D-186, Adrian's to overturn: the
+  codes `CRITERIA_FAILED`, `CRITERIA_PENDING`, `CRITERIA_NOT_RUN`, a job ended before R-159 refused until a `continue`)
+  and `R-160-limit-registry/ticket.md` (M, no dependency; facts at `18d53216`; Decisions 1–4: what a limit is, the
+  templates check as a gate test with `<!-- limit: <id> -->` and `<!-- judgment -->` marks, the module
+  `src/limit-registry.ts`).
+- Adrian moved the seat steps (`Next` 3 of `limen-rebuild-78`) to the morning of 2026-12-05.
+
+Next (for `limen-rebuild-80`; Adrian at the terminal in the evening of 2026-12-04 or the morning of 2026-12-05):
+1. D-220 (2) and (3) as one `Tools:` change by D-105's form (its tests first, a review): `## State` keeps only the
+   newest entry and `Next`, the older entries move to `adrian-rebuild/state-log.md` (with `check.mjs` and
+   `handover.mjs` where they read the section); a generator of Part B's digest (each rule's title, `Rule` and `Check`)
+   with `check.mjs` keeping it current; then give Adrian, paste-ready, the new reading paragraph of
+   `.claude/agents/rebuild-implementer.md` (the digest, no plan Decisions, `## Engine facts` only for an API other than
+   `—`) and the rebuild prompt's sentence on what the implementer reads; he pastes both.
+2. Adrian's answer on A-099 in R-065 (A: the occurrences are R-161's data and a gate runs again only for new code,
+   with nothing beside it; B: a D-133 measurement first), into `## Decisions`.
+3. Protocol step 1 by day: the lowest `ready` ID whose dependencies are `done`: R-068 (L, `pair` with its sheet, so
+   `rebuild-implementer`, D-054 (3)), then R-144 (S), R-153 (M, `pair`), R-155 (M), R-159 (L), R-160 (M), R-161 (S);
+   R-162 after R-159. Fix rounds by a fresh implementer, the review never beside the gate (D-220 (4), (6)).
+4. On the seat with Adrian in the morning of 2026-12-05, paste-ready with the real names (the project memory note on
+   intervention info): the scratch project's archive check, the owner channel's install again, block `publish` with
+   `--scratch`, then the pack hook removed and the held branch deleted by Adrian, then blocks `egress`, `github`,
+   `reboot` by the window's order. A real `FAIL` is a fix ticket (D-186), a false one a `Tools:` commit.
+5. In the evening: the night question to Adrian with the `ready` set.
+6. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
+
+Handover of 2026-12-04 (D-047, D-167, at about 46 % of context, after R-065's commit and this one, with the tree
+clean and pushed, no subagent and no night running): `limen-rebuild-79` starts `limen-rebuild-80` with `node
+adrian-rebuild/tools/handover.mjs start 80` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous`, whose lines go into this section. Write to Adrian in Polish only, also right after an English tool
+   output or a subagent's report (the project memory note); D-186 and D-187 as before.
+2. `Next` 1–6 above, in that order.
+The handover after it is `limen-rebuild-81`.
