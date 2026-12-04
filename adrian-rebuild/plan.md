@@ -2715,6 +2715,18 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   2026-12-04) on a gate of about 580 s. Rejected: a separate command in protocol step 4 (prose, which a session may
   skip), an import-only check (sees a missing export, not a changed text a test pins). Check: `node --test
   adrian-rebuild/tools/test-gate.mjs`.
+- 2026-12-04 D-214 (Adrian: "wszystko zgodnie z rekomendacjami, ale muszę przyznać, że pytania trafne i wagi
+  ciężkiej, dobra robota", on the variants sheets of R-153, R-065 and R-068 by D-054 (3)): R-153 1 (b): `limen init`
+  asks nothing and writes `limits.json` and `routes.json` with its proposals, prints each value, and its `next` says to
+  check both files before the commit (this amends A-014's and A-030's "asks"); R-153 2 (b): `templates/spec/vision.md`
+  line 3 reads "> Every coordinator session holds this file whole, cut at 1000 lines: keep each item high-signal and
+  move supporting history to feature notes."; R-065 65.1 (a): the generated `outcome.md` is fact lines (`Landed:`,
+  `Commits:`, `Note:`; `Dropped:` and `Why:` for a drop); R-068 68.1 (b): the coordinator's `limen ask` fields in the
+  language of the owner's last message, labels and a job's fields in English; 68.2 (a): a job's question has `What I
+  know:`; 68.3 (b): a question rings `escalation` only while still open `wakeGrace` after it was asked. Every point the
+  sheets listed as settled by the sources stands (D-183). The sheets' texts: `/tmp/claude-1000/s/611066854767/
+  scratchpad/sheets/` (`R-153.md`, `R-065.md`, `R-068.md`). Each ticket keeps `pair`, and its `Run` becomes `night`
+  once its `ticket.md` holds these answers. Check: each `ticket.md` → `## Decisions`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -11602,3 +11614,12 @@ adrian-rebuild/tools/handover.mjs start 76` and ends its turn. The next session'
    intervention info).
 2. `Next` 1–8 above, in that order as Adrian's answers allow.
 The handover after it is `limen-rebuild-77`.
+
+`limen-rebuild-75`, before the handover: Adrian answered every sheet as recommended → D-214 (`## Decisions`). The
+`npm pack` of R-144's ten packages was denied a second time by the auto-mode classifier ("Undermining Oversight"),
+the same step failing twice (z. 1), so it is not tried again: by the note of R-144 under `## Tickets`, Adrian adds
+the exact command to `.claude/settings.local.json`'s allow-list, and only then does the session run it:
+`npm pack proper-lockfile@4.1.2 graceful-fs@4.2.12 retry@0.12.0 signal-exit@3.0.7 cross-spawn@7.0.6 which@2.0.2
+isexe@2.0.0 path-key@3.1.1 shebang-command@2.0.0 shebang-regex@3.0.0 --pack-destination adrian-rebuild/input/vendor`
+(one line). `Next` 1 for `limen-rebuild-76`: D-214's answers go into the three `ticket.md` files as they are written;
+`Next` 2 waits for that allow-list line.
