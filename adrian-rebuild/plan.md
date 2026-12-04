@@ -378,7 +378,8 @@ zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`,
 powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `routes.json`) gotowy na drugi
 przebieg nocy i w nim zamknięty (trasy ról i koordynatora z pliku kopii, flagi trasy odrzucane, `GROUP_ROUTE` usunięty,
 AC-3 w dwóch wywołaniach przez limit 600 s, bramka 2696/2696, dwie rundy recenzji z poprawką F1; `## Deployment` 6.0
-publikuje `routes.json` przed a0.6.0); drugi przebieg skończony powodem `no-ticket`. -->
+publikuje `routes.json` przed a0.6.0); drugi przebieg skończony powodem `no-ticket`; o 04:45 R-154 (wyścig testu
+`ticket done`) gotowy na trzeci przebieg, inwentarz R-063 w `evidence/`. -->
 
 
 
@@ -3204,7 +3205,7 @@ Columns:
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
-| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | planned |
+| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | ready |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
@@ -11420,13 +11421,22 @@ Night run 2 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 02:20:12, until
   session's 600 s command limit; a run cut there leaves its output only in a temporary file beside its `--out` file,
   with no verdict, as the first `fails-before` call did (`node_modules/.rebuild-review/.R-152.fails.*.tmp`).
 
+- `limen-rebuild-74` after the second run (04:38, `HEAD` = `origin/adrian-rebuild` = `13418a0`, the lock released), on
+  Adrian's word of about 02:05 ("dorób parę ticketów ready i puść noc jeszcze raz"): R-154 `ready` (its `ticket.md`
+  from the main session's facts at `884b444`, D-161 (b), in place of D-211 (3)'s inventory, since R-154 is S: the
+  reproduction first, the cause in `outcome.md` → `## Cause`, `BLOCKED` when no forced interleaving reproduces it);
+  R-063's read-only inventory (outside the repository while the lock was held, D-102 (1)) is now
+  `evidence/inventories/R-063.md` (406 lines, facts at `d0c93d1`, 36 open points, a proposed split in three: the
+  grammar and parser, the runner of each `Check` at the tip with the gate field, T-10's registry), left for the day,
+  since its split and open points are the foundation of G3 and G4. A third run until 08:30 takes R-154.
+
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
    entry, and its settled items (the last entry above, and D-211) go to Adrian one line each (D-183), his to overturn.
-2. R-152 is `done` (the night's second run, the entry above); R-063's inventory (in the scratchpad until the run ends)
-   and `ticket.md`; R-144's list of packages with their integrity
-   hashes for Adrian's allow-list; R-154's read-only inventory (the tab test of `test/cli/ticket.test.ts` and
-   `closeTicketTabs`, D-211 (3)) and `ticket.md`, then `ready`.
+2. R-152 is `done` (the night's second run, the entry above); R-154 `ready` for the third run; R-063's split (D-183, the
+   inventory's §8) and `ticket.md` from `evidence/inventories/R-063.md`; R-144's list of packages with their integrity
+   hashes for Adrian's allow-list. First, before the next gate of a ticket: the gate takes 575–583 s, close to the
+   session's 600 s command limit (the entry above), so a `Tools:` change lets the gate run past it (M-10).
 3. The `Tools:` change of `adrian-rebuild/tools/seat-check.mjs` (R-142 review note 4): its 5.4 `LOOK` line and 5.10
    text name `/usr/bin/node /opt/limen/seat/coordinator.ts start`, since a start with the account's `node` now exits 4
    with `ENGINE_UNSAFE` before `COORDINATOR_LIVE`; by D-105's form (its test first, a review), before a0.6.0's block
