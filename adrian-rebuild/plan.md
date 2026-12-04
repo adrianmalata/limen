@@ -375,7 +375,8 @@ w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie ru
 (natywne binarium Claude Code linkowane przez instalację, bramka 2662/2662 za drugim razem); D-211: jednorazowa
 porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154; R-142
 zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`, bramka 2668/2668); noc skończona
-powodem `no-ticket`, bramka 5.6 jeszcze nie należna. -->
+powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `routes.json`) gotowy na drugi
+przebieg nocy. -->
 
 
 
@@ -3199,7 +3200,7 @@ Columns:
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
-| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | planned |
+| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | ready |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -3936,6 +3937,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     route with null fields, the timeout in the record, the claim text of `src/integrations/github-claims.ts`).
   - R-153 (D-210): from the same inventory, §3 and open points 1, 4–6 and 20–24; its variants sheet (D-054 (3)) goes to
     Adrian once R-062 and R-152 are `done`.
+  - R-077 (R-152 Decision 3, D-210): groups keep `--team ENGINE:PROVIDER/MODEL:THINKING` and `GROUP_ROUTE` until
+    R-077 rewrites the group module, which carries A-030's "groups take the route from the file" (with keys of their own
+    in `routes.json`, none named `coordinator`, which there is the owner-facing coordinator).
   - R-144: its contract test runs `core/auth-storage.js`, `core/trust-manager.js` and `core/models-store.js` of the
     vendored Pi, which import `proper-lockfile` (4.1.2 in Pi's `package.json`) and, through `utils/child-process.js`,
     `cross-spawn` (7.0.6), with their own dependencies; D-203 brings them by `npm pack` into
@@ -11350,11 +11354,21 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
   first job-folder write); R-141 Decisions 1–2 and D-211 with A-097 and the new R-154 (a one-off failure of an
   unrelated `ticket done` test, measured by D-133's method, not rerun for a green result); R-142 Decisions 2–3.
 
+- The night's first run ended at 02:17 with `no-ticket` (`status.json` modified 02:17:40, the run's end 02:17:59 in
+  `.night/launcher.log`), all four tickets `done`, `HEAD` = `origin/adrian-rebuild` = `3a726d2`, the lock released.
+  Adrian (2026-12-04, about 02:05): "dorób parę ticketów ready i puść noc jeszcze raz", D-024's word for a second run.
+  `limen-rebuild-74` made R-152 `ready` (its `ticket.md` from `evidence/inventories/R-062.md`, Decisions 1–6 settled
+  under D-183: the coordinator's route into `routes.json`, the role keys, groups on `--team` until R-077 with a note
+  there, every route flag `--timeout` included refused by `OLD_FLAGS`, `continue` and resume on the parent's recorded
+  route with a null field from the file, `LIMEN_WORKER_MODEL` removed). R-063's read-only inventory runs outside the
+  repository (the scratchpad, D-102 (1)); its `ticket.md` follows after this run, for a third start before 08:30 if
+  the night has room.
+
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
    entry, and its settled items (the last entry above, and D-211) go to Adrian one line each (D-183), his to overturn.
-2. R-152's `ticket.md` (L: from `evidence/inventories/R-062.md`, settling the open points its note names, and the
-   R-062 pointers of its note), then R-063's inventory and `ticket.md`; R-144's list of packages with their integrity
+2. R-152 is `ready` (the night's second run takes it); R-063's inventory (in the scratchpad until the run ends) and
+   `ticket.md`; R-144's list of packages with their integrity
    hashes for Adrian's allow-list; R-154's read-only inventory (the tab test of `test/cli/ticket.test.ts` and
    `closeTicketTabs`, D-211 (3)) and `ticket.md`, then `ready`.
 3. The `Tools:` change of `adrian-rebuild/tools/seat-check.mjs` (R-142 review note 4): its 5.4 `LOOK` line and 5.10
