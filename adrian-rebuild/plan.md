@@ -11772,6 +11772,9 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", 
   `--test-timeout=2000` still open at 25 s), F927's reason. Finding A-098 (critical, `fix`); R-158 `ready` (M,
   `delegated`, `night`, no dependency): `R-158-test-runs-without-force-exit/ticket.md` (the flag leaves `package.json`,
   `until()` ends its handles with its test, the cause of the short count in `outcome.md`); `fails-before.mjs` and the
-  comment of `gate.mjs:88-90` (wrong for an open handle) are a `Tools:` change after R-158's commit. Stage 6: 19
+  comment of `gate.mjs` on the tools' run (wrong for an open handle) are a `Tools:` change after R-158's commit. The
+  commit of this entry (`2b0fe9e`) passed one `check.mjs` error (this line named a tool's line as if at
+  `rebuild-base`), since the session piped `check.mjs` into `grep`, which hid its exit code; fixed in the next
+  commit, and D-192's chain is used as written from here on. Stage 6: 19
   tickets (6 S, 7 M, 6 L; 6 pair). An experiment to tell skipped tests from lost reports was refused by the permission
   layer (it removed a scratch file with `rm`) and not retried; it is R-158's Change 1.
