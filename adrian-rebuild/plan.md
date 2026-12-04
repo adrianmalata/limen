@@ -5055,6 +5055,14 @@ terminal is active); `handover.mjs close-previous`: "closed tmux session limen-r
   `Edit(./.claude/**)` and `Edit(./adrian-rebuild/input/**)` are denied to it; Adrian copied them himself (`cmp`:
   identical) and answered "zgoda na rekomendacje" → D-221: R-065's A-099 occurrences are R-161's data
   (`test/cli/land.test.ts` joins R-161's Change 3, its Decision 3), and a night until 08:30.
+- Night preflight at `89df4739` (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → exit 0 (44/44); `node
+  --test adrian-rebuild/tools/test-handover.mjs` → exit 0 (28/28, `log-previous` among them); `night.mjs` last changed
+  at `18253438`; `node adrian-rebuild/tools/check.mjs` → exit 0 (8 `ready` tickets, their criteria against the
+  allow-list); `HEAD` equal to `origin/adrian-rebuild` after a fetch, clean tree; a new `claude -p` session listed
+  `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no `night.mjs` running (the old `status.json` of
+  05:10 counts only when written after the run's start). Use at 21:31 CET: five-hour window 13 %, weekly 87 % (no
+  constraint, Adrian resets it); context of `limen-rebuild-80` 37 %. While the runner's `.night/lock` is held,
+  `limen-rebuild-80` only reads (D-102 (1)); the runner's end wakes it.
 
 Next (for the night of 2026-12-04/05 until 08:30, then the day session of 2026-12-05 with Adrian at the terminal):
 1. The night (D-221 (2)), its first act `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above):
