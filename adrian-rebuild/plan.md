@@ -3292,7 +3292,7 @@ Columns:
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | ready |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
-| R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | planned |
+| R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | ready |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | ready |
@@ -11832,3 +11832,23 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", 
   `Judgment [paths: …]:` (a `Check` passes on exit 0; no `→ exit` form); Decision 4, a task naming more than one ticket
   refuses at spawn; Decision 8, the fixed judgments and the carry-over go to R-064; Decision 9, the specs register
   drops "three to six" (T-10: Acceptance excluded).
+- `Next` 4, R-155 `ready` (M, `delegated`, `night`): `R-155-ticket-check-t22-rules/ticket.md`, facts at `c41f731`;
+  Decisions 1–4 settled under D-183 and D-186, each Adrian's to overturn: the rules run in the strict check of the
+  changed tickets, not in `parseTicket` (old tickets keep reading for the board); eight rule IDs `ticket.<rule>` with
+  what each matches; the Outcome's sentence count stays a judgment (counting sentences would refuse on abbreviations);
+  the register keeps the judgment rules. Ready for a night now: R-144, R-158, R-063, R-155 (`delegated`) and R-153,
+  R-065, R-068 (`pair`, `night`), no two depending on each other.
+
+Next (for `limen-rebuild-77` or `-78`, 2026-12-04, by day):
+1. Adrian's answer on a night tonight (asked again with the seven `ready` tickets above); the night's start by his
+   word, protocol step 4 passing the Bash `timeout` of 1800000 ms at night (D-212).
+2. R-064's `ticket.md` (M, `delegated`; facts by `git grep` and `sed -n`, D-161 (b); A-013, T-08, G4, step 6.3, and
+   R-063's Decision 8: the fixed judgments of A-031 (5) with T-06's scopes, the carry-over of a `met`), then `ready`.
+3. After R-158's commit, D-216 (3)'s `Tools:` change: `fails-before.mjs` without `--test-force-exit`, and the comment
+   of `gate.mjs` on the tools' run made true.
+4. On the seat with Adrian after about 17:10 CET (16:10 UTC), paste-ready: `Next` 6 of `limen-rebuild-75`'s list (the
+   scratch project's daily retire, the owner channel's install again, blocks `publish`, `egress`, `github`, `reboot`).
+5. Commit only with D-192's chain as written: `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z
+   "$(git status --porcelain | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …`, never with
+   `check.mjs` piped.
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
