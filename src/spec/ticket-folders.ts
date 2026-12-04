@@ -1,7 +1,8 @@
-// The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one with the next free number, its
-// front matter through the one writer (src/spec/front-matter.ts), and `limen ticket done` closes active ones as `limen
-// land` does. `--touches` names map places, which the Picture module checks against its map only while it is on
-// (src/spec/map-check.ts, A-048).
+// The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one in `planned/` with the next free
+// number, its front matter through the one writer (src/spec/front-matter.ts), and `limen ticket done` closes active
+// ones as `limen land` does, with an `outcome.md` of its title and landed date (src/spec/ticket-outcome.ts, R-065
+// Change 6). `limen ticket start` moves a planned ticket to `active/` (src/spec/ticket-moves.ts, R-065). `--touches`
+// names map places, which the Picture module checks against its map only while it is on (src/spec/map-check.ts, A-048).
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -35,14 +36,19 @@ import {
 } from "./lanes.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { withNextTicketCode } from "./series.ts";
+import { landedOutcome } from "./ticket-outcome.ts";
 import { ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
 
-/** What `limen ticket new` was asked: the title, the lane it starts in, and the map places it touches. */
-export type NewTicket = { readonly title: string; readonly lane: string; readonly touches: readonly string[] };
+/** What `limen ticket new` was asked: the title and the map places it touches. */
+export type NewTicket = { readonly title: string; readonly touches: readonly string[] };
 
-/** Writes a ticket with the next free number; its success names it in `ids.ticket` and its path in the text. */
+/**
+ * Writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket start`
+ * moves it to `active/` (R-065 Change 9); its success names it in `ids.ticket` and its path in the text.
+ */
 export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
-	const { title, lane, touches } = request;
+	const { title, touches } = request;
+	const lane = "planned";
 	if (/[\r\n]/.test(title) || !title.trim()) {
 		throw new Error("a ticket's title is one line that says what becomes true");
 	}
@@ -97,14 +103,14 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 /**
  * `limen ticket done`: the close `limen land` makes, for work that landed by a hand merge or needed no code, as an
  * operation of T-38 (src/operation.ts). Its validate refuses a number with no active ticket, and a ticket or board with
- * uncommitted changes or a file where a ticket moves, before any folder moves (D-061); it also reads there the
- * finished jobs of those tickets, so a refusal of that read comes before the commit too. It is the one close
- * operation of src/project/lanes.ts, whose apply runs under the lock of the ticket lanes once the tickets, their jobs
- * and HEAD are still the ones validate read: one closing commit through the project's hooks, then the checkout. It
- * says each closed ticket in `out`, then writes the `landed` marker, with its closing commit, on those jobs that
- * hold no unlanded work (A-002), and closes the Herdr tabs of the finished jobs of the tickets it closed. The markers
- * are a step that a run again goes on with (T-38 (3), R-103): a number whose ticket an earlier `ticket done` closed
- * takes that close's commit for the jobs it still finds, and with none left it says so and exits 0.
+ * uncommitted changes, a file where a ticket moves or an `outcome.md` the folder holds already, before any folder moves
+ * (D-061); it also reads there the finished jobs of those tickets, so a refusal of that read comes before the commit
+ * too. It is the one close operation of src/spec/lanes.ts, whose apply runs under the lock of the ticket lanes once the
+ * tickets, their jobs and HEAD are still the ones validate read: one closing commit through the project's hooks, then
+ * the checkout. It says each closed ticket in `out`, then writes the `landed` marker, with its closing commit, on those
+ * jobs that hold no unlanded work (A-002), and closes the Herdr tabs of the finished jobs of the tickets it closed. The
+ * markers are a step that a run again goes on with (T-38 (3), R-103): a number whose ticket an earlier `ticket done`
+ * closed takes that close's commit for the jobs it still finds, and with none left it says so and exits 0.
  */
 export async function closeDoneTickets(
 	codes: readonly string[],
@@ -184,9 +190,9 @@ type DoneJobs = {
 };
 
 /**
- * The operation of `limen ticket done`: the one close operation of src/project/lanes.ts (T-25), with the call's date
+ * The operation of `limen ticket done`: the one close operation of src/spec/lanes.ts (T-25), with the call's date
  * checked first and the reads of the jobs it marks added; `again` is its command line, the `next` of a STATE_CHANGED
- * and a HOOK_REJECTED.
+ * and a HOOK_REJECTED. Its `outcome.md` holds the ticket's title and its landed date, since no job's record is there.
  */
 export function ticketDoneOperation(
 	codes: readonly string[],
@@ -210,6 +216,7 @@ export function ticketDoneOperation(
 		again,
 		// D-182 (2): the closing commit names its command with the codes it closes, joined by commas.
 		trailer: (closing) => commandTrailer("ticket done", closing.join(",")),
+		outcome: (ticket, day) => landedOutcome(ticket, day),
 		added: async (view, close) => {
 			const missing = codes.filter((code) => !close.tickets.some((ticket) => sameCode(ticket.code, code)));
 			const earlier = await earlierCloses(view, close.root, missing, again);

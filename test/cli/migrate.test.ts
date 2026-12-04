@@ -944,6 +944,51 @@ test("both runs of migrate name each open ticket whose ## Acceptance is missing 
 	);
 });
 
+// R-065 Change 11, step 6.1: a close writes its ticket's outcome.md and refuses one an open folder holds already, so
+// both runs name each such file for the owner or the coordinator to remove; one in done/ is history and stays.
+test("both runs of migrate name each outcome.md in a planned or active ticket folder, which a close would refuse, and remove none", async (t) => {
+	const p = await project(t);
+	const outcomes = {
+		"spec/features/planned/F005-next/outcome.md": "# Outcome\n\nDrafted early.\n",
+		"spec/features/done/2026-10/F007-old/outcome.md": "# Outcome\n\nLanded long ago.\n",
+	};
+	await commitTickets(p, { ...outcomes, [join(dirname(TICKET), "outcome.md")]: "# Outcome\n" });
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	const remove = (path: string, code: string) =>
+		`outcome: ${path}: Limen writes a ticket's outcome.md when it lands or is dropped, so its close refuses while this file is there; delete it, then run limen ticket commit ${code}`;
+	assert.deepEqual(
+		[
+			runs.map((run) => [
+				run.status,
+				outputText(run)
+					.split("\n")
+					.filter((line) => line.startsWith("outcome: ")),
+			]),
+			existsSync(join(p.root, "spec/features/planned/F005-next/outcome.md")),
+		],
+		[
+			[
+				[
+					0,
+					[
+						remove("spec/features/planned/F005-next/outcome.md", "F005"),
+						remove(join(dirname(TICKET), "outcome.md"), "F001"),
+					],
+				],
+				[
+					0,
+					[
+						remove("spec/features/planned/F005-next/outcome.md", "F005"),
+						remove(join(dirname(TICKET), "outcome.md"), "F001"),
+					],
+				],
+			],
+			true,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
 /** Tickets of older shapes: a planned one with no front matter, and an active one with a BOM, CRLF and quotes. */
 const OLD_TICKETS = {
 	"spec/features/planned/F002-next/ticket.md": "# F002 · Next\n\n## Outcome\n\nIt runs.\n",

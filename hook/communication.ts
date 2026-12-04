@@ -3,12 +3,14 @@ import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/record.ts";
-import { runsLimen, simpleCommands } from "../src/job/session-commands.ts";
+import { callWords, runsLimen, simpleCommands } from "../src/job/session-commands.ts";
 import { environmentError } from "../src/outcome.ts";
+import { tryParse } from "../src/parser.ts";
 import { readOptional } from "../src/project/inherit.ts";
 import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
 import { moduleTitle } from "../src/project/modules.ts";
 import { ticketPointers } from "../src/project/planning.ts";
+import { REGISTRY } from "../src/registry.ts";
 import {
 	boundLines,
 	boundText,
@@ -100,10 +102,8 @@ type Guide = { readonly shown: string; readonly lines: readonly string[]; readon
 const LABELS: Readonly<Record<ReminderKind, string>> = { specs: "Specs", style: "Styleguide", vision: "Vision" };
 /** The vision is one section, which no path scopes. */
 const VISION_ASK: Ask = { kind: "vision", paths: [] };
-/** A limen call that writes a ticket: its next two words are `ticket` and `new`. */
-const TICKET_NEW = /^\S+ ticket new(?: |$)/;
-/** A call's own `--lane active`, its word quoted or not, or `--lane=active`: the ticket starts active, not planned. */
-const ACTIVE_LANE = / --lane(?: |=)(["']?)active\1(?: |$)/;
+/** The registry's entry of `limen ticket new`, the one command that writes a planned ticket. */
+const TICKET_NEW = REGISTRY.find((entry) => entry.name === "ticket new");
 
 /**
  * Limen's standing text is the session's context message (A-086), which Pi's system prompt cannot carry under the
@@ -584,21 +584,31 @@ function isCodePath(path: string): boolean {
 }
 
 /**
- * `limen ticket new` writes spec/features/planned/FNNN-…/ticket.md unless the ticket starts active
- * (src/spec/ticket-folders.ts); a command that makes, copies or moves a file names that folder itself. The command
- * is read as its simple commands through `simpleCommands`, the one reader of a shell call (T-25 (1)), and one whose
- * first word is `limen` or a path ending in `/limen` is a limen call (`runsLimen`), so a folder named limen in an
- * argument is none.
- * A command that holds a limen call writes a ticket only when one of its limen calls is `limen ticket new` with no
- * `--lane active` of its own; any other limen call writes none, whatever its arguments name (a spawn's note, H-12). A
- * line end so ends a call as `;` does, and a quoted text in a call is that call's argument (R-043 Open points 6 and 7).
+ * `limen ticket new` writes spec/features/planned/FNNN-…/ticket.md (src/spec/ticket-folders.ts); a command that makes,
+ * copies or moves a file names that folder itself. The command is read as its simple commands through
+ * `simpleCommands`, the one reader of a shell call (T-25 (1)), and one whose first word is `limen` or a path ending in
+ * `/limen` is a limen call (`runsLimen`), so a folder named limen in an argument is none.
+ * A command that holds a limen call writes a ticket only when one of its limen calls is `limen ticket new` as the
+ * registry's parser reads its words (`writesTicket`); any other limen call writes none, whatever its arguments name (a
+ * spawn's note, H-12). A line end so ends a call as `;` does, and a quoted text in a call is that call's argument
+ * (R-043 Open points 6 and 7).
  */
 function createsPlannedTicket(command: string): boolean {
 	const calls = simpleCommands(command).filter(runsLimen);
 	if (calls.length) {
-		return calls.some((call) => TICKET_NEW.test(call) && !ACTIVE_LANE.test(call));
+		return calls.some(writesTicket);
 	}
 	return /\b(?:mkdir|cp|mv|touch|install)\b/.test(command) && /spec\/features\/planned\//.test(command);
+}
+
+/**
+ * Whether the limen call `call` writes a ticket: its words after `limen` are `ticket new` and the rest parse by that
+ * entry's schema in the registry (T-19, R-115 OP 1), so a call the parser refuses, a removed `--lane` among them
+ * (R-065 Change 9), or one that asks for the help writes none.
+ */
+function writesTicket(call: string): boolean {
+	const [, group, name, ...rest] = callWords(call);
+	return TICKET_NEW !== undefined && group === "ticket" && name === "new" && tryParse(TICKET_NEW, rest) !== undefined;
 }
 
 /**

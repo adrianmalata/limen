@@ -1,5 +1,5 @@
 ## Specs
-<!-- source: AU-129, AU-130, AU-131, T-22, T-21, A-031, T-10 -->
+<!-- source: AU-129, AU-130, AU-131, T-22, T-21, A-031, T-10, A-070 -->
 
 Write a ticket for two readers: the worker who implements it in a new worktree, and the owner who decides whether it is worth doing. Remove each line that serves neither of them, and repeat nothing that the folder, the board, Git or the vision already says, because a fact kept in two places goes out of date in one of them.
 
@@ -21,4 +21,4 @@ Keep the following out of a ticket's body, because each goes out of date there o
 - The shape of the implementation, branch names, diagrams of internals or a long rationale: they belong in the worker's notes file, except a diagram that is itself the decision.
 - Anything that the worker learns faster by editing than by reading.
 
-The same rules apply to the other files of a ticket's folder, because each has one reader too. An outcome file is three to six sentences: what landed in product words, the merge commit, and what the next reader must know, or why the work was dropped. A notes file lists seams, decisions and open questions for the next worker, with no story. A review file is the reviewer's verdict, word for word. A board line is one clause.
+The same rules apply to the other files of a ticket's folder, because each has one reader too. Limen writes the outcome file when the ticket lands or is dropped, one fact a line; the coordinator's note in it says what the next reader must know. A notes file lists seams, decisions and open questions for the next worker, with no story. A review file is the reviewer's verdict, word for word. A board line is one clause.

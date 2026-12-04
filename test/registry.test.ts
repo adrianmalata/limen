@@ -48,7 +48,12 @@ const MOVED = {
 };
 // Change 1: the entries that return identifiers, with their keys; every other entry returns none (D-022).
 const IDS = { spawn: ["job"], continue: ["job"], keeper: ["job"], "github review": ["job"], "github work": ["job"] };
-const TICKET_IDS = { "ticket new": ["ticket"] };
+const TICKET_IDS = {
+	"ticket new": ["ticket"],
+	"ticket start": ["ticket"],
+	"ticket drop": ["ticket"],
+	"ticket commit": ["ticket"],
+};
 
 const byName = (name: string): Entry | undefined => REGISTRY.find((entry) => entry.name === name);
 
@@ -144,6 +149,28 @@ const IRREVERSIBLE = {
 		file: "test/cli/replay.test.ts",
 		again: "a second replay recreates nothing, exits 0 and leaves main as it was",
 		kept: "replay keeps every commit of the held branch: each is on main by its patch-id or named as left, and the branch stays",
+	},
+	"ticket start": {
+		file: "test/cli/ticket.test.ts",
+		again: "a second ticket start of a started ticket says so, exits 0 and changes nothing",
+		kept: "ticket start keeps every committed file of the ticket's folder byte for byte in active/",
+	},
+	"ticket drop": {
+		file: "test/cli/ticket.test.ts",
+		again: "a second ticket drop of a dropped ticket says so, exits 0 and changes nothing",
+		kept: "ticket drop keeps every committed file of the ticket's folder byte for byte in dropped/",
+	},
+	"ticket commit": {
+		file: "test/cli/ticket.test.ts",
+		again: "a second ticket commit with nothing changed in the ticket's folder says so, exits 0 and changes nothing",
+		kept: "T-22: ticket commit commits only the ticket folder, and every other change of the checkout stays uncommitted and untouched",
+	},
+	// D-075: the irreversible mark of `ticket done` comes with R-065.
+	"ticket done": {
+		file: "test/cli/ticket.test.ts",
+		again:
+			"ticket done run again on a ticket its own close closed, with no job left to mark, says so, exits 0 and changes nothing",
+		kept: "ticket done keeps every committed file of the ticket's folder byte for byte in done/",
 	},
 };
 

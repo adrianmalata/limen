@@ -651,8 +651,10 @@ const UNPUBLISHED = new Set([".git", ".limen"]);
  * the project's files as its checkout holds them now, its `.git` and `.limen` aside, in a new tree `.<id>-<sha>`, then
  * a new link renamed over `<id>`, then every older tree but the one the link named before removed, as the owner channel
  * keeps it for a reader that resolved the old link. The sha is a fresh id, not the checkout's commit, since a test's
- * edit is often not committed. A test that edits an owner file or the board mid-run calls it again, as a publication
- * brings the edit to the prompts (R-133). It returns the copy's stable path, the link.
+ * edit is often not committed: in a repository with a commit, a new commit of HEAD's tree whose parent is HEAD
+ * (`publishedCommit`), so every commit of HEAD is in the copy's history, as a ticket's must be for a spawn of it (T-22
+ * (2), R-065 Change 8); else a random one. A test that edits an owner file or the board mid-run calls it again, as a
+ * publication brings the edit to the prompts (R-133). It returns the copy's stable path, the link.
  */
 export async function republish(root: string, folder = copyFolder()): Promise<string> {
 	if (folder === COPY_FOLDER) {
@@ -661,7 +663,7 @@ export async function republish(root: string, folder = copyFolder()): Promise<st
 	const layout = copyLayout(await realpath(root), folder);
 	await mkdir(folder, { recursive: true });
 	const before = await readCopy(layout);
-	const sha = randomBytes(20).toString("hex");
+	const sha = publishedCommit(root) ?? randomBytes(20).toString("hex");
 	await cp(root, join(folder, treeName(layout, sha)), {
 		recursive: true,
 		filter: (source) => !UNPUBLISHED.has(relative(root, source)),
@@ -675,6 +677,34 @@ export async function republish(root: string, folder = copyFolder()): Promise<st
 		}
 	}
 	return layout.link;
+}
+
+/**
+ * A new commit in the repository at `root` of the tree of its HEAD, whose one parent is HEAD and whose message holds a
+ * random word, so each publication has its own; it moves no ref. Undefined in a folder with no commit, a repository
+ * with none or a workspace with no Git.
+ */
+function publishedCommit(root: string): string | undefined {
+	const env = {
+		...process.env,
+		GIT_CONFIG_GLOBAL: "/dev/null",
+		GIT_CONFIG_NOSYSTEM: "1",
+		GIT_AUTHOR_NAME: "Limen Test",
+		GIT_AUTHOR_EMAIL: "limen@example.test",
+		GIT_COMMITTER_NAME: "Limen Test",
+		GIT_COMMITTER_EMAIL: "limen@example.test",
+	};
+	const head = spawnSync("git", ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], {
+		cwd: root,
+		encoding: "utf8",
+		env,
+	});
+	if (head.status !== 0) {
+		return undefined;
+	}
+	const commit = head.stdout.trim();
+	const words = ["commit-tree", `${commit}^{tree}`, "-p", commit, "-m", `published ${randomBytes(8).toString("hex")}`];
+	return execFileSync("git", words, { cwd: root, encoding: "utf8", env }).trim();
 }
 
 /** The commit of the plant's published copy, which its link names (`republish`); undefined while it has none. */

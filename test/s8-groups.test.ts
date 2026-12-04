@@ -54,10 +54,11 @@ before(async () => {
 	}
 	await writeFile(join(p.root, FEATURE, "group/teams/team-1.md"), `say ${FINAL.line}\n`); // team 1's draft result
 	await mkdir(join(p.root, ROUNDS));
-	// A team's job records its ticket's criteria from the published copy, so the ticket is typed and published (R-063).
+	// A team's job records its ticket's criteria from the published copy, so the ticket is typed and published (R-063),
+	// with the front matter `ticket new` writes, which the ticket check a spawn runs requires (R-065).
 	await writeFile(
 		join(p.root, ROUNDS, "ticket.md"),
-		"# F002 · rounds\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n",
+		"---\nopened: 2026-12-04\n---\n\n# F002 · rounds\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n",
 	);
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "group packet");

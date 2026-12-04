@@ -618,7 +618,8 @@ type CriteriaInput = {
 };
 /**
  * The tickets of a spawn's `task`: each pointer under `spec/` must be at the base commit, and the criteria of the one
- * ticket it names come from the published copy, so the job's branch cannot change them (A-031 (2), R-063); none for a
+ * ticket it names come from the published copy, which must hold the ticket's last commit on main, after the one check
+ * of a ticket on the copy's text, so the job's branch cannot change them (A-031 (2), R-063, R-065); none for a
  * task that names no ticket (Decision 5). A review's come from the job it reviews instead, its task's own pointers
  * left unread (R-064 Decisions 1 and 12 (2)); validate holds them with that job, so a newer job on the branch before
  * apply, such as a continuation, ends the spawn in STATE_CHANGED.
@@ -632,7 +633,7 @@ async function taskCriteria(view: StateView, input: CriteriaInput): Promise<Reco
 		return (await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read)).criteria;
 	}
 	const ticket = taskTicket(task);
-	return ticket === undefined ? undefined : copiedCriteria(place.root, ticket, input.again);
+	return ticket === undefined ? undefined : copiedCriteria(place, ticket, input.again);
 }
 function assertTicketsAtBase(repository: string, baseCommit: string, task: string): void {
 	for (const { path } of ticketPointers(task)) {

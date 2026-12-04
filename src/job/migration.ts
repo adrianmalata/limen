@@ -11,7 +11,8 @@
 // the checkout differs from what the readers take, for step 5.1 (src/project/owner-drift.ts, R-137), and each owner
 // setting the owner must set for step 6.1: a missing maxJobs and the vision's old test cap (R-062); after them, each
 // open ticket whose `## Acceptance` is missing or untyped, which a spawn refuses until it is typed by hand for step
-// 6.2 (R-063 Decision 11), which the report rewrites none of and changes no exit code for. Before the job
+// 6.2 (R-063 Decision 11), and each `outcome.md` in an open ticket folder, which a close of it refuses since Limen
+// writes that file (R-065 Change 11), neither of which the report rewrites or changes an exit code for. Before the job
 // steps comes the tickets step for step 6.2, a module of its own (src/spec/ticket-migration.ts, R-140): planned and
 // committed before their first write, so a ticket it cannot convert, or a failure of its commit, stops the migration
 // before it writes anything.
@@ -38,6 +39,7 @@ import {
 	ticketLines,
 	ticketsRefusal,
 } from "../spec/ticket-migration.ts";
+import { openOutcomes } from "../spec/ticket-outcome.ts";
 import { untypedTickets } from "../spec/tickets.ts";
 import { hasCode } from "../system-error.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
@@ -175,6 +177,8 @@ export type MigrationReport = {
 	 * Decision 11).
 	 */
 	readonly acceptance: readonly string[];
+	/** The lines of the `outcome.md` files in planned and active ticket folders, which a close refuses (R-065). */
+	readonly outcomes: readonly string[];
 	/** The tickets step's plan, and its commit, short, when the run made one (R-140). */
 	readonly tickets: TicketPlan;
 	readonly ticketCommit: string | undefined;
@@ -249,6 +253,10 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	const drift = ownerDrift(root);
 	const settings = settingLines(root);
 	const acceptance = await acceptanceLines(root);
+	const outcomes = openOutcomes(root).map(
+		({ path, code }) =>
+			`outcome: ${path}: Limen writes a ticket's outcome.md when it lands or is dropped, so its close refuses while this file is there; delete it, then run limen ticket commit ${code}`,
+	);
 	// The tickets step is planned before the first write too: a ticket it cannot convert, or a ticket file the checkout
 	// changes, stops the whole run here, so no project is half migrated (R-140 Decision 1).
 	const tickets = planTicketMigration(root);
@@ -285,6 +293,7 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 		drift,
 		settings,
 		acceptance,
+		outcomes,
 		tickets,
 		ticketCommit,
 		...tokens,
@@ -848,6 +857,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...driftLines(report.drift),
 		...report.settings,
 		...report.acceptance,
+		...report.outcomes,
 		...ticketLines(report.tickets, report.dryRun, report.ticketCommit),
 	];
 	const would = report.dryRun ? "would " : "";

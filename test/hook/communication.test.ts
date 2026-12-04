@@ -823,7 +823,8 @@ test("H-12: a job's write of a planned ticket appends the vision's text after it
 	assert.equal(text.endsWith(`\n\n${VISION_REMINDER}`), true, text);
 });
 
-// H-12: `limen ticket new` writes spec/features/planned/FNNN-…/ticket.md unless the ticket starts active.
+// H-12: `limen ticket new` writes spec/features/planned/FNNN-…/ticket.md; since R-065 a call with `--lane active` is
+// refused as a removed flag, so it writes none.
 test("H-12: a Bash limen ticket new appends the vision, and one with --lane active appends none", async (t) => {
 	const planned = await coordinatorWithVision(t);
 	const active = await coordinatorWithVision(t);
@@ -876,7 +877,18 @@ test("H-12: a Bash limen spawn whose note names limen ticket new gets no vision"
 	assert.equal(tool("bash", { command }), undefined);
 });
 
-// R-043 Open point 7: `--lane active` is read from the limen call it belongs to, so another call's lane leaves this one.
+// R-115 OP 1, T-19: the reminder reads the call as the registry's parser reads it, so a call that writes no ticket gets
+// none: one the parser refuses, as a ticket new with no title, and one that asks for the help.
+test("H-12: a Bash limen ticket new with no title, or with --help, writes no ticket and appends no vision", async (t) => {
+	const bare = await coordinatorWithVision(t);
+	const help = await coordinatorWithVision(t);
+	assert.deepEqual(
+		[bare.tool("bash", { command: "limen ticket new" }), help.tool("bash", { command: "limen ticket new --help" })],
+		[undefined, undefined],
+	);
+});
+
+// R-043 Open point 7: each limen call is read alone, so another call's refused `--lane` leaves this one.
 test("H-12: a Bash limen ticket new followed by one with --lane active appends the vision", async (t) => {
 	const { tool } = await coordinatorWithVision(t);
 	const command = 'limen ticket new "a" && limen ticket new "b" --lane active';

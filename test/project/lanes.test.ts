@@ -22,9 +22,21 @@ const BOARD = "spec/build.md";
 /** The trailer of the command that closes, which ends the closing commit's message (R-055, D-182 (2)). */
 const TRAILER = "Limen-Command: ticket done F001";
 
+/** The outcome.md the close writes for a ticket on its day, as `limen ticket done` writes it (R-065 Change 6). */
+const outcome = (ticket: { readonly code: string; readonly title: string }, day: string) =>
+	`# ${ticket.code} · ${ticket.title}\n\nLanded: ${day}\n`;
+
 /** What the close of the plant's ticket F001 on `DAY` is asked, with no command that runs it again. */
 function requestF001(root: string) {
-	return { root: () => root, codes: ["F001"], reason: "landed", today: DAY, again: null, trailer: () => TRAILER };
+	return {
+		root: () => root,
+		codes: ["F001"],
+		reason: "landed",
+		today: DAY,
+		again: null,
+		trailer: () => TRAILER,
+		outcome,
+	};
 }
 
 /** The close of the plant's ticket F001 on `DAY`, validated and applied by the runner as `limen ticket done` runs it. */
@@ -43,7 +55,7 @@ async function rejection(promise: Promise<unknown>): Promise<LimenError> {
 	assert.fail("the close succeeded");
 }
 
-test("a close commits on HEAD alone the moved ticket with its landed date and the board that limen board --write writes, and keeps another session's edit", async (t) => {
+test("a close commits on HEAD alone the moved ticket with its landed date and outcome.md and the board that limen board --write writes, and keeps another session's edit", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const head = git(p.root, "rev-parse", "HEAD");
@@ -63,7 +75,7 @@ test("a close commits on HEAD alone the moved ticket with its landed date and th
 			git(p.root, "diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-status", "HEAD"),
 			git(p.root, "show", `HEAD:${DONE}/ticket.md`).includes(`\nlanded: ${DAY}\n---\n`),
 		],
-		[head, `M\t${BOARD}\nD\t${TICKET}\nA\t${DONE}/ticket.md`, true],
+		[head, `M\t${BOARD}\nD\t${TICKET}\nA\t${DONE}/outcome.md\nA\t${DONE}/ticket.md`, true],
 	);
 	// The status shows the board the checkout holds is the commit's, and `limen board --write` finds nothing to change.
 	assert.deepEqual(

@@ -4,9 +4,9 @@
 You implement your task in this Git worktree, and its ticket is the source of truth for the asked outcome. Read the code only to answer a question that your next edit raises, because a read without an edit costs tokens and proves nothing.
 
 ## Ticket contract
-<!-- source: A-085, D-143, removed by R-065 (A-072) -->
+<!-- source: A-085, D-143, removed by R-066 (A-072) -->
 
-- New ticket: `limen ticket new "what becomes true" [--lane planned|active] [--touches id,id]` writes `spec/features/<lane>/FNNN-<slug>/ticket.md` from `spec/features/_template/ticket.md`, with the next number that no lane, archive row, `limen/*` branch or job label uses (source: `limen ticket new`).
+- New ticket: `limen ticket new "what becomes true" [--touches id,id]` writes `spec/features/planned/FNNN-<slug>/ticket.md` from `spec/features/_template/ticket.md`, with the next number that no lane, archive row, `limen/*` branch or job label uses (source: `limen ticket new`).
 - Check: `limen ticket check` checks the tickets your branch adds or changes, as `limen land` will. Each diagnostic names the file, the line and the fix (source: `limen ticket check`).
 
 ## How to work

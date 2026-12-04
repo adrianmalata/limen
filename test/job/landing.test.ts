@@ -27,7 +27,16 @@ test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note,
 		questions.push(question);
 		return false;
 	};
-	const request = { query: { word: id }, yes: false, keepOpen: false, onto: undefined, again: `limen land ${id}` };
+	const again = `limen land ${id}`;
+	const request = {
+		query: { word: id },
+		yes: false,
+		keepOpen: false,
+		onto: undefined,
+		note: undefined,
+		again,
+		withoutNote: again,
+	};
 	const before = snapshot(p.root);
 	const refused = await landJob(request, p.root, out, ask).then(
 		() => undefined,
@@ -69,7 +78,16 @@ test("a commit added to the job's branch after land's checks is not merged: the 
 		git(worktree, "commit", "-q", "--allow-empty", "-m", "a commit after the checks");
 		return true;
 	};
-	const request = { query: { word: id }, yes: false, keepOpen: false, onto: undefined, again: `limen land ${id}` };
+	const again = `limen land ${id}`;
+	const request = {
+		query: { word: id },
+		yes: false,
+		keepOpen: false,
+		onto: undefined,
+		note: undefined,
+		again,
+		withoutNote: again,
+	};
 	const before = git(p.root, "rev-parse", "HEAD");
 	const failed = await landJob(request, p.root, out, ask).then(
 		() => undefined,

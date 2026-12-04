@@ -6,6 +6,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { Landed } from "../../src/job/record.ts";
 import { type GitReader, type Judgment, judgeCommits, judgeTips } from "../../src/project/coverage-rule.ts";
 import { git, repository } from "../plant.ts";
@@ -176,10 +177,10 @@ test("a commit whose trailer names land but that also changes src/ is held as un
 	assert.deepEqual(verdict(judged(root, base, [])), { target: base, blocked: { sha: close, reason: "uncovered" } });
 });
 
-test("a trailer that names an unknown command covers nothing, so a close of ticket folders falls to the temporary rule", async (t) => {
+test("a trailer that names an unknown command covers nothing, so a close of ticket folders by it is held as uncovered", async (t) => {
 	const { root, base } = await fixture(t);
 	const close = await closeCommit(root, "Close F001: landed\n\nLimen-Command: deploy F001");
-	assert.equal(judged(root, base, []).covered.get(close), "ticket-folders");
+	assert.deepEqual(verdict(judged(root, base, [])), { target: base, blocked: { sha: close, reason: "uncovered" } });
 });
 
 test("a commit with two Limen-Command trailers is covered by no command", async (t) => {
@@ -188,7 +189,7 @@ test("a commit with two Limen-Command trailers is covered by no command", async 
 		root,
 		"Close F001: landed\n\nLimen-Command: ticket done F001\nLimen-Command: land a-job",
 	);
-	assert.equal(judged(root, base, []).covered.get(close), "ticket-folders");
+	assert.deepEqual(verdict(judged(root, base, [])), { target: base, blocked: { sha: close, reason: "uncovered" } });
 });
 
 /** The message of the tickets step's commit of `limen migrate` (R-140 Change 2). */
@@ -222,23 +223,92 @@ test("a commit whose trailer names migrate tickets is covered by no command when
 		const tips = { git: reader(root), base, markers: [], held: [], ownerChanges: [] };
 		judgments.push(judgeCommits(tips, [made]).get(made));
 	}
-	assert.deepEqual(judgments, ["ticket-folders", "ticket-folders", "uncovered", "uncovered"]);
+	assert.deepEqual(judgments, ["uncovered", "uncovered", "uncovered", "uncovered"]);
 });
 
-// D-182 (1): the temporary rule, marked in src/project/coverage-rule.ts as removed by R-065.
-test("R-065 removes this: a hand commit that changes only ticket folders and spec/build.md is covered by the temporary rule", async (t) => {
+// D-182 (1): until R-065 a temporary rule covered a hand commit of ticket folders and the board; `limen ticket commit`
+// takes its place, so such a commit holds publication.
+test("a hand commit that changes only a ticket folder, or only spec/build.md, is held as uncovered", async (t) => {
+	const judgments: unknown[] = [];
+	for (const path of ["spec/features/planned/F002-next/ticket.md", "spec/build.md"]) {
+		const { root, base } = await fixture(t);
+		const made = await commit(root, { [path]: "# F002\n" }, "a ticket by hand");
+		judgments.push(
+			isDeepStrictEqual(verdict(judged(root, base, [])), { target: base, blocked: { sha: made, reason: "uncovered" } }),
+		);
+	}
+	assert.deepEqual(judgments, [true, true]);
+});
+
+/** A commit of `files`, each a path and its text or null to remove it, with the trailer `Limen-Command: <command>`. */
+async function commandCommit(
+	root: string,
+	command: string,
+	files: Readonly<Record<string, string | null>>,
+): Promise<string> {
+	for (const [path, text] of Object.entries(files)) {
+		if (text === null) {
+			git(root, "rm", "-q", path);
+			continue;
+		}
+		await mkdir(dirname(join(root, path)), { recursive: true });
+		await writeFile(join(root, path), text);
+		git(root, "add", path);
+	}
+	git(root, "commit", "-q", "-m", `A ticket's commit\n\nLimen-Command: ${command}`);
+	return git(root, "rev-parse", "HEAD");
+}
+
+const PLANNED = "spec/features/planned/F002-next/ticket.md";
+
+// R-065 Change 5, D-182 (2): `ticket start` moves its ticket's folder from planned/ to active/ and writes the board.
+test("a commit whose trailer names ticket start and that changes only that ticket's folders and the board is covered by its command", async (t) => {
 	const { root, base } = await fixture(t);
-	const ticket = await commit(root, { "spec/features/planned/F002-next/ticket.md": "# F002\n" }, "F002: a ticket");
-	const board = await commit(root, { "spec/build.md": "# Board\n\nedited\n" }, "the board by hand");
+	await commandCommit(root, "ticket commit F002", { [PLANNED]: "# F002\n" });
+	const started = await commandCommit(root, "ticket start F002", {
+		[PLANNED]: null,
+		"spec/features/active/F002-next/ticket.md": "# F002\n",
+		"spec/build.md": "# Board\n\nF002 active\n",
+	});
 	const judgment = judged(root, base, []);
 	assert.deepEqual(
-		[verdict(judgment), judgment.covered.get(ticket), judgment.covered.get(board)],
-		[{ target: board, blocked: undefined }, "ticket-folders", "ticket-folders"],
+		[verdict(judgment), judgment.covered.get(started)],
+		[{ target: started, blocked: undefined }, "command"],
 	);
 });
 
+// R-065 Change 5: `ticket drop` moves its ticket's folder to its month in dropped/ with its outcome.md, and the board.
+test("a commit whose trailer names ticket drop and that changes only that ticket's folders and the board is covered by its command", async (t) => {
+	const { root, base } = await fixture(t);
+	const dropped = "spec/features/dropped/2026-12/F001-demo";
+	const made = await commandCommit(root, "ticket drop F001", {
+		[TICKET]: null,
+		[`${dropped}/ticket.md`]: "# F001\n",
+		[`${dropped}/outcome.md`]: "# F001 · Demo\n",
+		"spec/build.md": "# Board\n\nF001 dropped\n",
+	});
+	assert.equal(judged(root, base, []).covered.get(made), "command");
+});
+
+// R-065 Change 5, T-22 (1): `ticket commit` commits its ticket's open folder alone, so nothing else rides on its trailer.
+test("a commit whose trailer names ticket commit is covered only while it changes that ticket's folders in planned/ or active/", async (t) => {
+	const reasons: unknown[] = [];
+	for (const extra of [
+		{},
+		{ "spec/build.md": "# Board\n\nedited\n" },
+		{ "spec/features/planned/F003-other/ticket.md": "# F003\n" },
+		{ "spec/features/done/2026-12/F002-next/outcome.md": "# F002\n" },
+		{ "src/a.ts": "code\n" },
+	]) {
+		const { root, base } = await fixture(t);
+		await commandCommit(root, "ticket commit F002", { [PLANNED]: "# F002\n", ...extra });
+		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+	}
+	assert.deepEqual(reasons, ["covered", "uncovered", "uncovered", "uncovered", "uncovered"]);
+});
+
 // R-055, Decision 14 (F2): an empty hand commit passed the trailer rule and the temporary rule, both true of no path.
-test("a commit that changes no path is covered neither by a trailer nor by the temporary rule", async (t) => {
+test("a commit that changes no path is covered by no trailer", async (t) => {
 	for (const message of ["an empty commit by hand", "Close F001: landed\n\nLimen-Command: ticket done F001"]) {
 		const { root, base } = await fixture(t);
 		const empty = await commit(root, {}, message);
@@ -286,9 +356,11 @@ test("an uncovered commit that a merge's second parent brings holds the merge an
 	git(root, "checkout", "-q", "-b", "side", base);
 	const hand = await commit(root, { "src/side.ts": "by hand\n" }, "an uncovered commit on a side branch");
 	git(root, "checkout", "-q", "main");
-	const before = await commit(root, { "spec/build.md": "# Board\n\nbefore\n" }, "the board by hand");
+	// Commits that the trailer of `ticket done` covers, since it changes only the board, on either side of the merge.
+	const covered = "Close F001: landed\n\nLimen-Command: ticket done F001";
+	const before = await commit(root, { "spec/build.md": "# Board\n\nbefore\n" }, covered);
 	git(root, "merge", "-q", "--no-edit", "side");
-	await commit(root, { "spec/build.md": "# Board\n\nafter\n" }, "the board again");
+	await commit(root, { "spec/build.md": "# Board\n\nafter\n" }, covered);
 	assert.deepEqual(verdict(judged(root, base, [])), { target: before, blocked: { sha: hand, reason: "uncovered" } });
 });
 

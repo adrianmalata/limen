@@ -1,18 +1,18 @@
 // The coverage rule (A-006, D-182, R-055): the one module that decides which commits of a project's `main` the owner
 // channel may publish (T-25 (1)); the owner channel reads it at each run, and `limen replay` judges each commit it
 // recreates by it (R-134). A commit is covered by a `limen land` whose `landed` marker names where `main` was when it
-// merged (rule (1)), by `limen replay` when it recreates a covered original with the same patch-id (T-22 (2)), by the
-// trailer of the Limen command that made it when it changes nothing that command may not change (rule (2)), or, until
-// R-065's `ticket commit`, by the temporary rule for ticket folders and the board (D-182 (1)); one that changes no path,
-// by rule (1) alone. A commit that changes an owner file is covered only by rule (3): the owner's land-owner record of
-// it, or of the one commit the seat sweep's merge of it brings, which the caller passes as it passes the held names
-// (D-182 (3), R-135). A land that brought back a commit a hold moved off `main` covers nothing, so a held commit never
-// rides on a later land (R-134 Decision 14). Publication moves `main` by fast-forward alone, so it stops before the
-// first commit no rule covers, which it names with its reason. The repository the rule reads holds both tips; it reads
-// it through the caller's git, so the owner channel's own clone and environment serve it, and so does the agents'
-// checkout for `limen replay`.
+// merged (rule (1)), by `limen replay` when it recreates a covered original with the same patch-id (T-22 (2)), or by
+// the trailer of the Limen command that made it when it changes nothing that command may not change (rule (2)), the
+// ticket commands' own commits among them, which since R-065 are the one covered way a ticket's folder changes outside
+// a land (D-182 (1)); one that changes no path, by rule (1) alone. A commit that changes an owner file is covered only
+// by rule (3): the owner's land-owner record of it, or of the one commit the seat sweep's merge of it brings, which the
+// caller passes as it passes the held names (D-182 (3), R-135). A land that brought back a commit a hold moved off
+// `main` covers nothing, so a held commit never rides on a later land (R-134 Decision 14). Publication moves `main` by
+// fast-forward alone, so it stops before the first commit no rule covers, which it names with its reason. The
+// repository the rule reads holds both tips; it reads it through the caller's git, so the owner channel's own clone
+// and environment serve it, and so does the agents' checkout for `limen replay`.
 import type { Landed } from "../job/record.ts";
-import { TICKET_FORM } from "../spec/ticket-number.ts";
+import { TICKET_FOLDER_NAME, TICKET_FORM } from "../spec/ticket-number.ts";
 import { ticketFileLane } from "../spec/tickets.ts";
 import { isOwnerPath } from "./owner-files.ts";
 
@@ -56,18 +56,38 @@ function isTicketFile(path: string): boolean {
 }
 
 /**
- * The commands that cover their own commits, each with the paths it may change (D-182 (2)): `limen land` and `limen
- * ticket done` close tickets, so their closing commits change ticket folders and the board alone; the tickets step of
- * `limen migrate` converts ticket files, so its commit changes those alone (R-140 Change 3). R-065, R-066 and R-070
- * add their commands here; `limen replay` and the owner step's merge of a land-owner record's commit have rules of
- * their own (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of
- * paths.
+ * Whether `path` is inside a folder of the ticket `code`, `spec/features/<lane>/[<month>/]<code>-slug/…`, in one of
+ * `lanes`: a ticket command's own folders, whatever the slug, so a folder renamed by hand is the ticket's too.
+ */
+function inTicketFolder(path: string, code: string, lanes: readonly string[]): boolean {
+	const [spec, features, lane = "", ...rest] = path.split("/");
+	if (spec !== "spec" || features !== "features" || !lanes.includes(lane)) {
+		return false;
+	}
+	const months = lane === "done" || lane === "dropped";
+	const [month = "", name = "", ...below] = months ? rest : ["", ...rest];
+	const placed = !months || /^\d{4}-\d{2}$/.test(month);
+	return placed && below.length > 0 && TICKET_FOLDER_NAME.exec(name)?.[1] === code;
+}
+
+/**
+ * The commands that cover their own commits, each with the paths it may change for its argument (D-182 (2)): `limen
+ * land` and `limen ticket done` close tickets, so their closing commits change ticket folders and the board alone; the
+ * tickets step of `limen migrate` converts ticket files, so its commit changes those alone (R-140 Change 3); `limen
+ * ticket start` and `limen ticket drop` move their ticket's folder out of `planned/` or `active/` and write the board,
+ * a drop into its month of `dropped/`; `limen ticket commit` commits its ticket's folders in `planned/` and `active/`
+ * alone (T-22 (1), R-065 Change 5). R-066 and R-070 add their commands here; `limen replay` and the owner step's merge
+ * of a land-owner record's commit have rules of their own (`replayCovered`, `ownerCovered`), since what each may
+ * change is another commit's change, not a set of paths.
  */
 const COMMANDS = {
 	land: isClosePath,
 	"ticket done": isClosePath,
 	migrate: isTicketFile,
-} as const satisfies Readonly<Record<string, (path: string) => boolean>>;
+	"ticket start": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active"]),
+	"ticket drop": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active", "dropped"]),
+	"ticket commit": (path, code) => inTicketFolder(path, code, ["planned", "active"]),
+} as const satisfies Readonly<Record<string, (path: string, argument: string) => boolean>>;
 
 /** A command that covers its own commit by its trailer. */
 export type CoveringCommand = keyof typeof COMMANDS;
@@ -102,10 +122,9 @@ export const COVERAGE_REASONS = ["uncovered", "owner-files", "diverged"] as cons
 export type CoverageReason = (typeof COVERAGE_REASONS)[number];
 /**
  * The rule that covers a commit: `land`, rule (1); `replay`, a covered original that `limen replay` recreated with the
- * same patch-id; `command`, rule (2), its command's trailer; `land-owner`, rule (3), the owner's land-owner record;
- * `ticket-folders`, the temporary rule of D-182 (1), which R-065 removes.
+ * same patch-id; `command`, rule (2), its command's trailer; `land-owner`, rule (3), the owner's land-owner record.
  */
-export type CoveringRule = "land" | "replay" | "command" | "land-owner" | "ticket-folders";
+export type CoveringRule = "land" | "replay" | "command" | "land-owner";
 /** What the rule says of one commit: the rule that covers it, or why none does. */
 export type CommitJudgment = CoveringRule | Exclude<CoverageReason, "diverged">;
 /** The first commit that publication stops before, and why. */
@@ -208,9 +227,9 @@ export function heldAmong(commits: readonly string[], held: readonly string[]): 
 /**
  * The rule that covers `commit`, or why none does: rule (3) by the land-owner records of `covers` first, then an owner
  * file, which no other rule covers, then rule (1) by the commits the lands of `covers` brought, then a replay of a
- * covered original, then rule (2), then the temporary rule. A commit that changes no path is covered by rule (1) alone:
- * the other rules judge the paths or the patch a commit changes, so with none they would publish an empty hand commit
- * and its message unjudged (R-055, Decision 14, F2). `depth` counts the replays the rule followed to get to `commit`.
+ * covered original, then rule (2). A commit that changes no path is covered by rule (1) alone: the other rules judge
+ * the paths or the patch a commit changes, so with none they would publish an empty hand commit and its message
+ * unjudged (R-055, Decision 14, F2). `depth` counts the replays the rule followed to get to `commit`.
  */
 function ruleOf(git: GitReader, commit: string, covers: Covers, depth: number): CommitJudgment {
 	const paths = changedPaths(git, commit);
@@ -230,10 +249,7 @@ function ruleOf(git: GitReader, commit: string, covers: Covers, depth: number): 
 	if (replayCovered(git, { commit, values, depth }, covers)) {
 		return "replay";
 	}
-	if (coveredByTrailer(values, paths)) {
-		return "command";
-	}
-	return coveredUntilTicketCommit(paths) ? "ticket-folders" : "uncovered";
+	return coveredByTrailer(values, paths) ? "command" : "uncovered";
 }
 
 /**
@@ -384,7 +400,7 @@ function commandValues(git: GitReader, commit: string): readonly string[] {
 /**
  * Rule (2): a commit whose message holds exactly one `Limen-Command:` trailer, of the values `values`, that names a
  * command of `COMMANDS` with an argument is covered when every path it changes, `paths`, is one that command may
- * change (D-182 (2)).
+ * change for that argument (D-182 (2)).
  */
 function coveredByTrailer(values: readonly string[], paths: readonly string[]): boolean {
 	if (values.length !== 1) {
@@ -394,15 +410,12 @@ function coveredByTrailer(values: readonly string[], paths: readonly string[]): 
 	const command = Object.entries(COMMANDS).find(
 		([name]) => value.startsWith(`${name} `) && value.length > name.length + 1,
 	);
-	return command !== undefined && paths.every(command[1]);
-}
-
-/**
- * The temporary rule of D-182 (1), removed by R-065: until `limen ticket commit` commits a ticket, a commit that changes
- * only ticket folders and the board is covered, as the coordinator commits a ticket by hand.
- */
-function coveredUntilTicketCommit(paths: readonly string[]): boolean {
-	return paths.every(isClosePath);
+	if (command === undefined) {
+		return false;
+	}
+	const [name, may] = command;
+	const argument = value.slice(name.length + 1);
+	return paths.every((path) => may(path, argument));
 }
 
 /**

@@ -9,9 +9,21 @@
 
 /**
  * The keys a ticket's front matter may hold (R-061 Decisions 6 and 7): the map places it touches, its dates, the owner's
- * open question (until R-075) and a known problem. A new key, such as R-066's `milestone`, joins here.
+ * open question (until R-075) and a known problem. The dates are the days Limen's commands write: `ticket new` the
+ * opened one, `ticket start` the started one, a close the landed one and `ticket drop` the dropped one (R-065 Change 10).
+ * A new key, such as R-066's `milestone`, joins here.
  */
-export const TICKET_KEYS = ["touches", "opened", "landed", "needs-adam", "needs-adam-on", "wrong", "wrong-on"] as const;
+export const TICKET_KEYS = [
+	"touches",
+	"opened",
+	"started",
+	"landed",
+	"dropped",
+	"needs-adam",
+	"needs-adam-on",
+	"wrong",
+	"wrong-on",
+] as const;
 export type TicketKey = (typeof TICKET_KEYS)[number];
 /** A key's value: the rest of its line, or the items of its block list. */
 export type FrontMatterValue = string | readonly string[];

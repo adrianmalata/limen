@@ -71,7 +71,6 @@ async function initialize(root: string, repository: boolean, out: CommandText): 
 		[`${ROOT}/templates/spec/build.md`, `${root}/spec/build.md`],
 		...(repository ? [] : ([[`${ROOT}/templates/spec/workspace.md`, `${root}/spec/workspace.md`]] as const)),
 		[`${ROOT}/templates/spec/features/_template/ticket.md`, `${root}/spec/features/_template/ticket.md`],
-		[`${ROOT}/templates/spec/features/_template/outcome.md`, `${root}/spec/features/_template/outcome.md`],
 		...(["planned", "active", "done", "dropped"] as const).map(
 			(lane) => [`${ROOT}/templates/spec/features/${lane}/.gitkeep`, `${root}/spec/features/${lane}/.gitkeep`] as const,
 		),

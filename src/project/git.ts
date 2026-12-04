@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { transport } from "../config.ts";
 import { environmentError, refused, usageError } from "../outcome.ts";
 import { gitStartFailure } from "../platform/requirements.ts";
@@ -556,6 +556,15 @@ export function isAncestor(cwd: string, ancestor: string, commit: string): boole
 	}
 	throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git merge-base failed");
 }
+/**
+ * The last commit of the history of `commit` that changed a path below the folder `folder`, or undefined when none
+ * did: the ticket commit that main holds for the ticket's folder, which a spawn needs published (T-22 (2), R-065
+ * Decision 8).
+ */
+export function lastCommitOf(cwd: string, commit: string, folder: string): string | undefined {
+	const words = ["log", "-1", "--no-show-signature", "--format=%H", commit, "--", `:(literal)${folder}`];
+	return requireGit(cwd, words).stdout.trim() || undefined;
+}
 /** The commit the branch `branch` points at, or undefined when there is no such branch. */
 export function branchTip(cwd: string, branch: string): string | undefined {
 	const result = git(cwd, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`]);
@@ -637,6 +646,71 @@ export function indexEntries(cwd: string, index: string, pathspec: string): read
 export function editIndex(cwd: string, index: string, entries: readonly IndexEntry[]): void {
 	const input = entries.map(({ mode, oid, path }) => `${mode} ${oid}\t${path}\0`).join("");
 	requireGit(cwd, ["update-index", "-z", "--index-info"], input, indexEnvironment(index));
+}
+/**
+ * Adds to the index file `index` the checkout's whole state of the folders `folders`, each a literal path from the
+ * root: every change, deletion and untracked file in them, ignored files left out (`add -A`), as `limen ticket commit`
+ * commits a ticket's folder (T-22 (1)). The checkout's own index stays as it is.
+ */
+export function addFoldersToIndex(cwd: string, index: string, folders: readonly string[]): void {
+	const specs = folders.map((folder) => `:(literal)${folder}`);
+	requireGit(cwd, ["add", "-A", "--", ...specs], undefined, indexEnvironment(index));
+}
+/**
+ * What the checkout at `cwd` holds uncommitted in the folders `folders`: each path `git status` lists there, ignored
+ * files left out, with its two-letter code and the id its file would have, or none for a file the checkout lacks
+ * (`hash-object`, which writes no object). Two equal answers mean the folders hold the same uncommitted content.
+ */
+export function folderChanges(
+	cwd: string,
+	folders: readonly string[],
+): readonly { readonly code: string; readonly path: string; readonly oid: string }[] {
+	if (folders.length === 0) {
+		return [];
+	}
+	const specs = folders.map((folder) => `:(literal)${folder}`);
+	const entries = parsedStatus(requireGit(cwd, [...STATUS, "--", ...specs]).stdout);
+	const present = entries.filter((entry) => existsSync(join(resolve(cwd), entry.path)));
+	const oids =
+		present.length === 0
+			? []
+			: requireGit(cwd, ["hash-object", "--", ...present.map((entry) => entry.path)])
+					.stdout.trim()
+					.split("\n");
+	return entries.map(({ code, path }) => ({ code, path, oid: oids[present.findIndex((p) => p.path === path)] ?? "" }));
+}
+/**
+ * Brings the entries of `paths` in the checkout's own index to those of the commit `commit`, a path it lacks removed,
+ * and refreshes the index: the catch-up of a commit made of the checkout's own files, whose working tree already holds
+ * them, so no file of the working tree changes and every other index entry stays (`limen ticket commit`, T-22 (1)). A
+ * removed entry's line has mode 0 and a zero id as long as the entry's own, 40 hex digits for SHA-1 and 64 for SHA-256
+ * (R-065 Decisions (9) 6); a path the commit lacks and the index does not hold has nothing to remove.
+ */
+export function indexFollows(cwd: string, commit: string, paths: readonly string[]): void {
+	if (paths.length === 0) {
+		return;
+	}
+	const listed = requireGit(cwd, ["ls-tree", "-r", "-z", "--full-tree", commit, "--", ...paths]).stdout;
+	const held = new Map(
+		zEntries(listed).map(([meta, path]) => {
+			const [mode = "", , oid = ""] = meta.split(" ");
+			return [path, { mode, oid, path }] as const;
+		}),
+	);
+	const lacking = paths.filter((path) => !held.has(path)).map((path) => `:(literal)${path}`);
+	const staged = lacking.length === 0 ? "" : requireGit(cwd, ["ls-files", "-s", "-z", "--", ...lacking]).stdout;
+	// A path of a merge in progress has an entry per stage, each with an id of the same length, so one line removes it.
+	const removed = new Map(
+		zEntries(staged).map(([meta, path]) => {
+			const [, oid = ""] = meta.split(" ");
+			return [path, { mode: "0", oid: "0".repeat(oid.length), path }] as const;
+		}),
+	);
+	const input = [...paths.flatMap((path) => held.get(path) ?? []), ...removed.values()]
+		.map(({ mode, oid, path }) => `${mode} ${oid}\t${path}\0`)
+		.join("");
+	requireGit(cwd, ["update-index", "-z", "--index-info"], input);
+	requireGit(cwd, ["update-index", "-q", "--refresh"]);
 }
 /** The tree of the index file `index`, written to the object store. */
 export function indexTree(cwd: string, index: string): string {

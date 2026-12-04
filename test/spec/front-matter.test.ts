@@ -65,6 +65,17 @@ test("T-12: the parser reads each known key's literal value, an empty value and 
 	);
 });
 
+// R-065 Change 10: `limen ticket start` and `limen ticket drop` write the day of each in the front matter.
+test("T-12: the parser reads started and dropped, the dates ticket start and ticket drop write, with no refusal", () => {
+	const parsed = parseFrontMatter(
+		"---\nopened: 2026-12-01\nstarted: 2026-12-02\ndropped: 2026-12-04\n---\n# F001 · A\n",
+	);
+	assert.deepEqual(
+		[parsed.errors, readOf(parsed).fields],
+		[[], { opened: "2026-12-01", started: "2026-12-02", dropped: "2026-12-04" }],
+	);
+});
+
 test("T-12: a text whose first line is no fence has no front matter, and all of it is the body", () => {
 	const text = "# F783 Legacy ticket\n\n---\nopened: 2026-10-06\n---\n";
 	const parsed = parseFrontMatter(text);

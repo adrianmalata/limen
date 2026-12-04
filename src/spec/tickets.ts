@@ -177,6 +177,31 @@ export async function untypedTickets(
 	return found;
 }
 
+/**
+ * The faults of the one ticket `text` whose file is `path`, from the project's root, as `readTickets` reports them for
+ * it: the reading of a single ticket that the ticket check of `limen ticket commit`, of a spawn and of `limen land`
+ * shares (src/spec/ticket-check.ts, R-065 Decision 7 (b)). A path that is no ticket file of the lanes
+ * (`ticketFileLane`) has none, since the reader would not read it.
+ */
+export function ticketTextDiagnostics(path: string, text: string): Diagnostic[] {
+	const lane = ticketFileLane(path);
+	const [, code, slug] = TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "") ?? [];
+	if (lane === undefined || code === undefined || slug === undefined) {
+		return [];
+	}
+	const diagnostics: Diagnostic[] = [];
+	parseTicket(text, path, { lane, path: path.slice(0, path.lastIndexOf("/")), code, slug }, diagnostics);
+	return diagnostics;
+}
+
+/**
+ * The title of the ticket `text` in a folder of the slug `slug`: the words after the number of its first `# FNNN ·
+ * title` heading below its front matter, or the slug's words when it has none.
+ */
+export function ticketTitle(text: string, slug: string): string {
+	return TITLE.exec(parseFrontMatter(text).body)?.[1]?.trim() ?? slug.replaceAll("-", " ");
+}
+
 /** Reports a fault of one ticket: its level, code, problem, fix and line. */
 type Report = (level: Diagnostic["level"], code: string, problem: string, fix: string, line: number) => void;
 
@@ -193,7 +218,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		return { level: "error", code: "ticket.bad-field", message, source: path, id, line: error.line };
 	});
 	diagnostics.push(...unparsed);
-	const title = TITLE.exec(front.body)?.[1]?.trim() ?? slug.replaceAll("-", " ");
+	const title = ticketTitle(text, slug);
 	const ticket: TicketRecord = {
 		id,
 		code,
@@ -233,7 +258,11 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 }
 
 /** The date `key` of `front` when it is a real `YYYY-MM-DD` day; an error and null when it is another value. */
-function dateOf(front: FrontMatter, key: "opened" | "landed" | "needs-adam-on" | "wrong-on", report: Report) {
+function dateOf(
+	front: FrontMatter,
+	key: "opened" | "started" | "landed" | "dropped" | "needs-adam-on" | "wrong-on",
+	report: Report,
+) {
 	const value = front.fields.get(key);
 	if (value === undefined) {
 		return null;
@@ -252,13 +281,23 @@ function dateOf(front: FrontMatter, key: "opened" | "landed" | "needs-adam-on" |
 	return value;
 }
 
-/** Sets the ticket's `opened` and `landed` dates; a `landed` date outside `done/` is an error. */
+/**
+ * Sets the ticket's `opened` and `landed` dates and checks its `started` and `dropped` ones (R-065 Change 10): a
+ * `landed` date outside `done/` and a `dropped` one outside `dropped/` are errors, since a close and a drop write each
+ * as they move the folder there.
+ */
 function readDates(ticket: TicketRecord, front: FrontMatter, report: Report): void {
 	ticket.opened = dateOf(front, "opened", report);
 	ticket.landed = dateOf(front, "landed", report);
+	dateOf(front, "started", report);
+	const dropped = dateOf(front, "dropped", report);
 	if (ticket.landed && ticket.lane !== "done") {
 		const fix = 'remove "landed" until the ticket moves to done/';
 		report("error", "ticket.bad-field", "landed is only for done tickets", fix, front.keyLines.get("landed") ?? 1);
+	}
+	if (dropped && ticket.lane !== "dropped") {
+		const fix = 'remove "dropped"; limen ticket drop writes it as it moves the folder to dropped/';
+		report("error", "ticket.bad-field", "dropped is only for dropped tickets", fix, front.keyLines.get("dropped") ?? 1);
 	}
 }
 

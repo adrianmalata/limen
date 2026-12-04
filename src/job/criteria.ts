@@ -4,11 +4,13 @@
 // parent's, which a continuation names (Decision 7). A continuation finds its parent's ticket by its folder's name
 // when a commit on main moved it between the open lanes. Spawn and continue call this in their validate, so each
 // refusal here comes before any write (T-38): a task that names more than one ticket, a ticket the copy lacks, and an
-// `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule. A review's criteria come from
-// the record of the job it reviews instead, with Limen's fixed judgments after them (R-064 Decisions 1–3).
+// `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule. A spawn also refuses a ticket
+// whose last commit on main the copy does not hold yet, and runs the one check of a ticket on the copy's text (T-22
+// (2), R-065 Change 8 and Decision 8). A review's criteria come from the record of the job it reviews instead, with
+// Limen's fixed judgments after them (R-064 Decisions 1–3).
 import { basename, dirname } from "node:path";
 import { refused } from "../outcome.ts";
-import { changedPaths } from "../project/git.ts";
+import { changedPaths, headRef, holdsCommit, isAncestor, lastCommitOf } from "../project/git.ts";
 import { ticketPointers } from "../project/planning.ts";
 import { type CopiedTree, copiedText, copiedTree } from "../project/published-copy.ts";
 import {
@@ -19,6 +21,8 @@ import {
 	TESTS_JUDGMENT,
 	ticketAcceptance,
 } from "../spec/acceptance.ts";
+import { checkTicketText } from "../spec/ticket-check.ts";
+import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import type { JobRecord } from "./record.ts";
 import { type JobReader, newestOnBranch } from "./unlanded.ts";
@@ -60,15 +64,45 @@ export function taskTicket(task: string): string | undefined {
 }
 
 /**
- * The criteria of `ticket` in the published copy of the project at `root`, with the commit of the copy (A-031 (2),
- * Decision 6). A copy that holds no such file refuses with TICKET_NOT_PUBLISHED, whose `next` is `again`, the same
- * command, since the owner channel publishes main on its next run; an `## Acceptance` that is missing or untyped
- * refuses with ACCEPTANCE_INVALID, naming each refused line with its rule (A-031 (1)), and its fix is an edit, so it
- * names no command. With no copy it ends NO_PUBLISHED_COPY (exit code 4), as the job's prompts do.
+ * The criteria a spawn records for `ticket` from the published copy of the project at `place.root`, with the commit of
+ * the copy (A-031 (2), Decision 6). The last commit that changed the ticket's folder on the plant's branch, the one
+ * HEAD of the project's checkout names (main, which `ticket check` compares with), must be the copy's commit or one of
+ * its ancestors, so a ticket committed again after the publication is not read stale (T-22 (2), R-065 Decision 7 (a)).
+ * Not the spawn's base: a job's branch commits in its ticket folder, as a review file before a repair, and those reach
+ * main only at land (R-065 Decision 8). In a workspace with no Git that branch is the one of `place.repository`. A
+ * commit the copy lacks, and a ticket the copy holds no file of, refuse with TICKET_NOT_PUBLISHED, whose `next` is
+ * `again`, the same command, since the owner channel publishes main on its next run. Then the one check of a ticket
+ * runs on the copy's text (R-065 Decision 7 (b)): a fault of its fields refuses with TICKET_CHECK_FAILED, and an
+ * `## Acceptance` that is missing or untyped alone with ACCEPTANCE_INVALID, naming each refused line with its rule
+ * (A-031 (1)); either fix is an edit, so neither names a command. With no copy it ends NO_PUBLISHED_COPY (exit code 4),
+ * as the job's prompts do.
  */
-export function copiedCriteria(root: string, ticket: string, again: string | null): TicketCriteria {
-	const tree = copiedTree(root);
-	return treeCriteria(tree, ticket, copiedText(tree, ticket), again);
+export function copiedCriteria(
+	place: { readonly root: string; readonly repository: string; readonly workspace: string | undefined },
+	ticket: string,
+	again: string | null,
+): TicketCriteria {
+	const tree = copiedTree(place.root);
+	const checkout = place.workspace === undefined ? place.root : place.repository;
+	const last = lastCommitOf(checkout, "HEAD", dirname(ticket));
+	const inCopy = last === undefined || (holdsCommit(checkout, tree.commit) && isAncestor(checkout, last, tree.commit));
+	if (!inCopy) {
+		const branch = headRef(checkout)?.replace(/^refs\/heads\//, "") ?? "HEAD";
+		throw refused(
+			"TICKET_NOT_PUBLISHED",
+			`ticket ${ticket} changed in ${last?.slice(0, 12)} on ${branch}, which the published copy of main at ${tree.commit.slice(0, 12)} does not hold yet, and a job's criteria come from that copy; the owner channel publishes main on its next run, so run this command again once it has`,
+			again,
+		);
+	}
+	const text = copiedText(tree, ticket);
+	const findings = text === undefined ? undefined : checkTicketText(ticket, text);
+	if (findings !== undefined && findings.errors.length > 0) {
+		const code = TICKET_FOLDER_NAME.exec(basename(dirname(ticket)))?.[1];
+		const commit = code === undefined ? "a ticket commit" : `limen ticket commit ${code}`;
+		const head = `ticket ${ticket} in the published copy of main at ${tree.commit} fails the ticket check, so no job of it starts; fix the lines below with ${commit}, then run this command again once the owner channel has published the fix:`;
+		throw refused("TICKET_CHECK_FAILED", [head, ...findings.errors, ...findings.acceptance].join("\n"));
+	}
+	return treeCriteria(tree, ticket, text, again);
 }
 
 /**

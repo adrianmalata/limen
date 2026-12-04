@@ -160,6 +160,24 @@ test("limen init: in a new repository it writes no .pi/extensions/limen.ts and n
 	);
 });
 
+// R-065 Change 11: Limen writes a ticket's outcome.md when it closes or drops the ticket, so no template of it is copied.
+test("limen init in a new repository writes the ticket template and no outcome template", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[
+			run.status,
+			existsSync(join(fresh, "spec/features/_template/ticket.md")),
+			existsSync(join(fresh, "spec/features/_template/outcome.md")),
+		],
+		[0, true, false],
+		run.stderr,
+	);
+});
+
 // R-130 Decision 1: no copy loads under --no-extensions, edited or not, so the drop takes the file whatever it holds
 // and leaves the project's own files beside it.
 test("limen init --drop-leftovers drops an edited .pi/extensions/limen.ts as the cut project stub and keeps the project's other extension", async (t) => {

@@ -278,6 +278,41 @@ test("a second land after all its steps prints the steps' line, exits 0 and chan
 	);
 });
 
+/** The `Commits:` items of an outcome for the record's `commits`, each its 7-character commit and its subject. */
+const commitItems = (commits: readonly string[]): string =>
+	commits.map((line) => `${line.slice(0, 7)}${line.slice(line.indexOf(" "))}`).join("; ");
+
+// A-070, D-214 65.1 (a): before R-065 no code wrote outcome.md; the coordinator wrote prose in it by hand after a land.
+test("land writes the closed ticket's outcome.md in its closing commit: the title, the land's date, merge and job, and the job's commits", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = ticketJob(p);
+	const run = limen(p, ["land", id]);
+	assert.equal(run.status, 0, run.stderr);
+	const day = localDay();
+	const merge = git(p.root, "rev-parse", "HEAD~1");
+	assert.equal(
+		git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), day)}/outcome.md`),
+		[
+			"# F001 · The demo plant has one ticket",
+			"",
+			`Landed: ${day}, merge ${merge.slice(0, 12)}, job ${id}`,
+			`Commits: ${commitItems(jobRecord(p, id)?.commits ?? [])}`,
+		].join("\n"),
+	);
+});
+
+// D-214 (2): the coordinator's note is part of the closing commit, not an edit after it.
+test("land --note writes the coordinator's note as the last line of the closed ticket's outcome.md", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = ticketJob(p);
+	const run = limen(p, ["land", id, "--note", "The flag stays until the next release."]);
+	assert.equal(run.status, 0, run.stderr);
+	const outcome = git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), localDay())}/outcome.md`);
+	assert.equal(outcome.split("\n").at(-1), "Note: The flag stays until the next release.", outcome);
+});
+
 // T-28 (3), z. 29: land deletes the branch only once its tip is in the target's history.
 test("land keeps the merge, the closed ticket and every commit of the job's branch on the target, so the branch it deletes loses nothing", async (t) => {
 	const p = await plant();

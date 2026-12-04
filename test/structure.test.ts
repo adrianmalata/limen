@@ -1425,8 +1425,9 @@ function readReach(reads: readonly ReadCommand[], sources: ReadonlyMap<string, s
  * The command files that hold read and change commands, whose read commands reach a state-transition function through
  * the modules of the change commands, each with the ticket that ends it (D-116 (2)): a ratchet that may only shrink. An
  * entry covers what the read commands of its file reach, transitions and waits alike, until its ticket splits the file.
+ * R-065 split src/commands/ticket.ts, whose read command is in src/commands/ticket-read.ts, so none is left.
  */
-const MIXED_COMMAND_FILES: ReadonlyMap<string, string> = new Map([["src/commands/ticket.ts", "R-065"]]);
+const MIXED_COMMAND_FILES: ReadonlyMap<string, string> = new Map();
 /**
  * The modules with a wait that a read command outside `MIXED_COMMAND_FILES` reaches (D-116 (1)), each with its reason:
  * a bounded reading of an outside system that T-04 names (D-107 (3)), or a wait that only a change operation of the

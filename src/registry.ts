@@ -46,7 +46,14 @@ import { statusCommand } from "./commands/status.ts";
 import { steerCommand } from "./commands/steer.ts";
 import { stopCommand } from "./commands/stop.ts";
 import { seatSweepCommand } from "./commands/sweep.ts";
-import { ticketCheckCommand, ticketDoneCommand, ticketNewCommand } from "./commands/ticket.ts";
+import {
+	ticketCommitCommand,
+	ticketDoneCommand,
+	ticketDropCommand,
+	ticketNewCommand,
+	ticketStartCommand,
+} from "./commands/ticket.ts";
+import { ticketCheckCommand } from "./commands/ticket-read.ts";
 import { RESULT_SHOWN } from "./job/result.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
 import type { Command, Flag, Parsed, Positional, Removed } from "./parser.ts";
@@ -176,8 +183,8 @@ const MODULE_SWITCH = ["MODULE_OFF"];
 /** `holdJobSlots` (src/job/job-slots.ts): a start past the project's job limit, `maxJobs` (A-014). */
 const JOB_LIMIT = ["MAX_JOBS"];
 /**
- * `copiedCriteria` (src/job/criteria.ts): the job's ticket is missing from the published copy, or its
- * `## Acceptance` is missing or untyped there (A-031 (1), (2), R-063).
+ * `copiedCriteria` (src/job/criteria.ts): the job's ticket, or its last commit on main, is missing from the
+ * published copy, or its `## Acceptance` is missing or untyped there (A-031 (1), (2), R-063, R-065).
  */
 const TICKET_CRITERIA = ["ACCEPTANCE_INVALID", "TICKET_NOT_PUBLISHED"];
 
@@ -320,6 +327,8 @@ const SPAWN: Entry = {
 		"ROLE_UNKNOWN",
 		"SEVERAL_TICKETS",
 		"SPAWN_LEAD_ROLE",
+		// The one check of a ticket, on the published text its criteria come from (R-065 Decision 7 (b)).
+		"TICKET_CHECK_FAILED",
 		"TICKET_NOT_AT_BASE",
 		"TITLE_TWICE",
 		"UNLANDED_WORK",
@@ -466,6 +475,7 @@ const JOBS: readonly Entry[] = [
 			{ flag: "onto", value: "branch", about: "refuse unless <branch> is the checked-out branch" },
 			{ flag: "yes", about: "do not ask for confirmation in a terminal" },
 			{ flag: "keep-open", about: "keep the ticket active, because more slices remain" },
+			{ flag: "note", value: "text", about: "at most 120 words the closed ticket's outcome.md ends with" },
 		],
 		ids: [],
 		// A group member is refused before its job is resolved; the merge's checks, the close's refusals, a branch that
@@ -473,7 +483,10 @@ const JOBS: readonly Entry[] = [
 		// among them, refuse before the merge while the record holds no `merged` step, and the terminal question's no
 		// after them. A step that fails after the merge keeps its class and names the land itself, which goes on from the
 		// first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
+		// A job that names a ticket outside active/ (A-070), a hand-written outcome.md in its folder and a note that the
+		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7).
 		refuses: refusals(JOB_WORD, [
+			"BAD_NOTE",
 			"BAD_REPO",
 			"HELD_COMMIT",
 			"JOB_NOT_DONE",
@@ -481,9 +494,11 @@ const JOBS: readonly Entry[] = [
 			"JOB_NO_BRANCH",
 			"LAND_CANCELLED",
 			"LAND_IN_GROUP",
+			"NOTE_WITHOUT_CLOSE",
 			"NOTHING_TO_LAND",
 			"NOT_A_PROJECT",
 			"ON_JOB_BRANCH",
+			"OUTCOME_EXISTS",
 			"OWNER_FILES",
 			"PICTURE_NOT_A_FOLDER",
 			"TARGET_NOT_CHECKED_OUT",
@@ -491,6 +506,7 @@ const JOBS: readonly Entry[] = [
 			"TEST_LINE_CAP",
 			"TICKETS_UNCOMMITTED",
 			"TICKET_CHECK_FAILED",
+			"TICKET_NOT_ACTIVE",
 			"UNCOMMITTED_OVERLAP",
 		]),
 		example: "limen land a1b2c3d4",
@@ -646,13 +662,21 @@ const PROJECT: readonly Entry[] = [
 	},
 ];
 
+/** A ticket command's one ticket, by its number. */
+const ONE_TICKET: Positional = { positional: "ticket", type: "ticket", about: "the ticket's number" };
+/**
+ * `ticketFolders` and `openTicket` of src/spec/ticket-moves.ts: a number with no ticket folder, or with one in done/ or
+ * dropped/, which changes only by Limen's own commits.
+ */
+const TICKET_FOUND = ["NO_TICKET", "TICKET_CLOSED"];
+
 const TICKETS: readonly Entry[] = [
 	{
 		name: "ticket new",
 		object: "ticket",
 		kind: "change",
 		visibility: "public",
-		summary: "write a ticket with the next free number",
+		summary: "write a ticket in planned/ with the next free number",
 		schema: [
 			{
 				positional: "title",
@@ -660,14 +684,66 @@ const TICKETS: readonly Entry[] = [
 				shown: "what becomes true",
 				about: "the title: what is true once it is done",
 			},
-			{ flag: "lane", choices: ["planned", "active"], about: "the folder the ticket starts in; default planned" },
+			// R-065 Change 9: a ticket starts in planned/, and `ticket start` moves it to active/.
+			{ removed: "lane" },
 			{ flag: "touches", value: "ids", about: "the map places it changes, as module ids joined by commas" },
 		],
 		ids: ["ticket"],
 		// --touches reads the map its places come from, only while the picture module is on (A-048).
 		refuses: refusals(MAP_FOLDER, ["NOT_A_PROJECT"]),
-		example: 'limen ticket new "Spawn names every missing route flag" --lane active',
+		example: 'limen ticket new "Spawn names every missing route flag"',
 		handler: ticketNewCommand,
+	},
+	{
+		name: "ticket start",
+		object: "ticket",
+		kind: "change",
+		visibility: "public",
+		summary: "move a planned ticket to active/ in one commit, when its work begins",
+		schema: [ONE_TICKET],
+		ids: ["ticket"],
+		// Its folder or the board with uncommitted changes, and a front matter that does not parse, refuse before it
+		// moves (R-065 Change 2); a folder moved to active/ by hand is checked as a ticket commit checks it (Decisions
+		// (10) 1).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, ["TICKETS_UNCOMMITTED", "TICKET_CHECK_FAILED"]),
+		example: "limen ticket start F012",
+		// The folder moves in a commit whose files are those it held; a run again on a started ticket changes nothing.
+		irreversible: true,
+		handler: ticketStartCommand,
+	},
+	{
+		name: "ticket drop",
+		object: "ticket",
+		kind: "change",
+		visibility: "public",
+		summary: "give up on a planned or active ticket: it moves to dropped/ with why, in one commit",
+		schema: [
+			ONE_TICKET,
+			{ positional: "why", type: "text", about: "why the work stops; its outcome.md and its commit keep it" },
+		],
+		ids: ["ticket"],
+		// An outcome.md its folder holds already refuses, since the drop writes its own (R-065 Change 6).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, ["OUTCOME_EXISTS", "TICKETS_UNCOMMITTED", "TICKET_CHECK_FAILED"]),
+		example: 'limen ticket drop F012 "the owner chose another way"',
+		// The folder moves in a commit whose files are those it held; a run again on a dropped ticket changes nothing.
+		irreversible: true,
+		handler: ticketDropCommand,
+	},
+	{
+		name: "ticket commit",
+		object: "ticket",
+		kind: "change",
+		visibility: "public",
+		summary: "commit a planned or active ticket's folder after an edit, once its ticket check passes",
+		schema: [ONE_TICKET],
+		ids: ["ticket"],
+		// A workspace with no Git has no commit to make (R-065 Change 4), and a folder moved to another lane by hand is
+		// no ticket commit, since `ticket start` is the one move to active/ (R-065 Decisions (9) 4).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, ["NOT_A_REPOSITORY", "TICKET_CHECK_FAILED", "TICKET_MOVED"]),
+		example: "limen ticket commit F012",
+		// It commits the folder's files as the checkout holds them; a run again with nothing changed commits nothing.
+		irreversible: true,
+		handler: ticketCommitCommand,
 	},
 	{
 		name: "ticket check",
@@ -700,9 +776,18 @@ const TICKETS: readonly Entry[] = [
 			{ flag: "on", value: "date", about: "the landed date, YYYY-MM-DD; default today" },
 		],
 		ids: [],
-		// A ticket whose front matter does not parse is no ticket it rewrites (R-061 Decision 14).
-		refuses: refusals(IN_PROJECT, ["BAD_DATE", "NO_ACTIVE_TICKET", "TICKETS_UNCOMMITTED", "TICKET_CHECK_FAILED"]),
+		// A ticket whose front matter does not parse is no ticket it rewrites (R-061 Decision 14), and an outcome.md its
+		// folder holds already refuses, since the close writes its own (R-065 Change 6).
+		refuses: refusals(IN_PROJECT, [
+			"BAD_DATE",
+			"NO_ACTIVE_TICKET",
+			"OUTCOME_EXISTS",
+			"TICKETS_UNCOMMITTED",
+			"TICKET_CHECK_FAILED",
+		]),
 		example: "limen ticket done F012",
+		// The close's commit moves the folder with the files it held; a run again goes on with the markers (D-075).
+		irreversible: true,
 		handler: ticketDoneCommand,
 	},
 	{

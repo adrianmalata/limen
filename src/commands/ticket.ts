@@ -1,18 +1,43 @@
+// The change commands of the ticket group, apart from its read command in src/commands/ticket-read.ts (D-116 (2),
+// R-065).
 import { operationHandler } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
 import type { Parsed } from "../parser.ts";
-import { checkBranchTickets } from "../spec/ticket-check.ts";
 import { closeDoneTickets, newTicket } from "../spec/ticket-folders.ts";
+import { commitTicket, dropTicket, startTicket } from "../spec/ticket-moves.ts";
 
-/** `limen ticket new`: writes a ticket with the next free number; its success names it in `ids.ticket`. */
+/** `limen ticket new`: writes a ticket in planned/ with the next free number; its success names it in `ids.ticket`. */
 export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {
-	const request = {
-		title: values.get("title") ?? "",
-		lane: values.get("lane") ?? "planned",
-		touches: values.get("touches")?.split(",") ?? [],
-	};
+	const request = { title: values.get("title") ?? "", touches: values.get("touches")?.split(",") ?? [] };
 	return newTicket(request, cwd);
 }
+
+/** `limen ticket start`: moves a planned ticket to active/ in one commit, through the runner of T-38. */
+export const ticketStartCommand = operationHandler(async function ticketStartCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<Success> {
+	return startTicket(values.get("ticket") ?? "", cwd, out, values.commandLine());
+});
+
+/** `limen ticket drop`: moves a planned or active ticket to dropped/ with its outcome.md in one commit. */
+export const ticketDropCommand = operationHandler(async function ticketDropCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<Success> {
+	return dropTicket(values.get("ticket") ?? "", values.get("why") ?? "", cwd, out, values.commandLine());
+});
+
+/** `limen ticket commit`: commits a planned or active ticket's folder alone, once the ticket check passes. */
+export const ticketCommitCommand = operationHandler(async function ticketCommitCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<Success> {
+	return commitTicket(values.get("ticket") ?? "", cwd, out, values.commandLine());
+});
 
 /**
  * `limen ticket done`: the close `limen land` makes, for work that landed by a hand merge or needed no code, through
@@ -25,8 +50,3 @@ export const ticketDoneCommand = operationHandler(async function ticketDoneComma
 ): Promise<undefined> {
 	await closeDoneTickets(values.list("tickets"), values.get("on"), cwd, out, values.commandLine());
 });
-
-/** `limen ticket check`: the land gate on demand, for the tickets a branch changes. */
-export async function ticketCheckCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {
-	await checkBranchTickets(values.get("branch"), cwd, out);
-}

@@ -14,6 +14,7 @@ import {
 	limen,
 	plant,
 	type RunOptions,
+	republish,
 	startedJob,
 	TICKET,
 	waitJob,
@@ -43,6 +44,8 @@ async function fixture() {
 	}
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "group packet");
+	// The packet is in the ticket's folder, and a team's job needs the folder's last commit on main published (R-065).
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	await mkdir(join(p.root, ".limen/group-leads"), { recursive: true });
 	await writeFile(join(p.root, ".limen/group-leads/extension-lead"), `${process.pid}\n`);
 	// A job loads only extensions that root alone can change, which the plant's own account stands in for up to the

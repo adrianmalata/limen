@@ -200,6 +200,63 @@ test("UNCOMMITTED_OVERLAP: land whose merge would change a file with uncommitted
 	);
 });
 
+// A-070: before R-065 such a land merged, printed "land: no active ticket for F002; nothing closed" and exited 0.
+test("TICKET_NOT_ACTIVE: land of a job whose ticket is in planned/ exits 1 before its merge, names the ticket and its folder, has limen ticket start in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const planned = "spec/features/planned/F002-next/ticket.md";
+	await mkdir(join(p.root, dirname(planned)), { recursive: true });
+	await writeFile(join(p.root, planned), "---\nopened: 2026-12-01\n---\n\n# F002 · Next\n");
+	git(p.root, "add", "-A", "spec");
+	git(p.root, "commit", "-qm", "F002: a planned ticket");
+	const id = done(p, "commit", ["--label", "F002 next work"]);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(`F002 is in ${dirname(planned)}`), after],
+		[1, { class: "refused", code: "TICKET_NOT_ACTIVE", next: "limen ticket start F002" }, true, before],
+		run.stderr,
+	);
+});
+
+// Change 6, T-01: the closing commit writes the ticket's outcome.md, and never over one written by hand.
+test("OUTCOME_EXISTS: land of a job whose active ticket's folder holds an outcome.md exits 1 before its merge, names the file, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const outcome = join(dirname(TICKET), "outcome.md");
+	await writeFile(join(p.root, outcome), "# Outcome\n\nWritten by hand.\n");
+	git(p.root, "add", outcome);
+	git(p.root, "commit", "-qm", "F001: an outcome by hand");
+	const id = done(p, "commit", ["--label", "F001 demo work"]);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(outcome), after],
+		[1, { class: "refused", code: "OUTCOME_EXISTS", next: "limen ticket commit F001" }, true, before],
+		run.stderr,
+	);
+});
+
+// T-07's limit of a coordinator's note, which the outcome.md of the closing commit holds (D-214 (2)).
+test("BAD_NOTE: land --note of more than 120 words exits 1 before its merge, counts them, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = done(p, "commit", ["--label", "F001 demo work"]);
+	const { run, before, after } = refusedLand(p, [id, "--note", Array.from({ length: 121 }, () => "word").join(" ")]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("121 words"), after],
+		[1, { class: "refused", code: "BAD_NOTE", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// The note goes into the outcome.md of the tickets the land closes, so a land that closes none would lose it (T-01).
+test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge, names the land without the note in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = done(p, "commit", ["--label", "F001 demo work"]);
+	const { run, before, after } = refusedLand(p, [id, "--keep-open", "--note", "More slices remain."]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after],
+		[1, { class: "refused", code: "NOTE_WITHOUT_CLOSE", next: `limen land ${id} --keep-open` }, before],
+		run.stderr,
+	);
+});
+
 // The ticket fails on a place id the map lacks, which land checks only with the picture module on (A-048).
 test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the keeper command and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["picture"] });

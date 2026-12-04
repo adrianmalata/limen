@@ -3,8 +3,10 @@
 // commit that the refusal of owner files (R-054), the ticket check, the test-line cap and the refusals of its ticket
 // close read (R-055, Decision 9), with the `landed` marker (A-002) and where the target was when it merged (R-055);
 // `closed`, the close of the job's active tickets that `limen ticket done` makes, under the same lock (R-037), with
-// the trailer `Limen-Command: land <id>`; and `cleaned`, the delete of the branch it merged with its worktree, and the
-// close of the job's Herdr tabs.
+// the trailer `Limen-Command: land <id>` and each ticket's generated `outcome.md`, which holds the merge, the job's
+// commits and the coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change 6); and `cleaned`, the delete of
+// the branch it merged with its worktree, and the close of the job's Herdr tabs. A job that names a ticket outside
+// `active/` refuses before the merge, since its close could not close it (A-070, R-065 Change 7).
 // A land run again goes on from the first step its record does not hold and never merges twice. The module also writes
 // the `landed` marker that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to
 // `out`.
@@ -15,7 +17,7 @@ import { shownField } from "../boundary.ts";
 import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
-import { type CommandText, failureOf, isRefusal, LimenError, refused } from "../outcome.ts";
+import { type CommandText, failureOf, isRefusal, LimenError, type Refusal, refused } from "../outcome.ts";
 import { commandTrailer, heldAmong } from "../project/coverage-rule.ts";
 import {
 	abortMerge,
@@ -59,6 +61,8 @@ import {
 	type TicketsClosed,
 } from "../spec/lanes.ts";
 import { landTicketCheck } from "../spec/ticket-check.ts";
+import { landedOutcome } from "../spec/ticket-outcome.ts";
+import { laneFolders } from "../spec/tickets.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
 import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
@@ -66,15 +70,22 @@ import { hasWork, type JobReader, jobStandings } from "./unlanded.ts";
 
 /**
  * What `limen land` was asked: the job, whether to skip the question in a terminal, the tickets kept open, the branch,
- * and the call's own command line, the `next` of every refusal that a run again mends and of every failed step.
+ * the coordinator's note for the closed tickets' `outcome.md`, and the call's own command line, the `next` of every
+ * refusal that a run again mends and of every failed step, and that line without the note (`withoutNote`), the `next`
+ * of a note that no close would write.
  */
 export type LandRequest = {
 	readonly query: JobArgument;
 	readonly yes: boolean;
 	readonly keepOpen: boolean;
 	readonly onto: string | undefined;
+	readonly note: string | undefined;
 	readonly again: string;
+	readonly withoutNote: string;
 };
+
+/** The most words of a coordinator's note in an outcome, as of a spawn's note (T-07). */
+const NOTE_WORDS = 120;
 
 /** Asks `question` and says whether the answer is yes. */
 export type Ask = (question: string) => Promise<boolean>;
@@ -121,6 +132,8 @@ type LandPlan = {
 	readonly dirty: readonly string[];
 	/** The features whose active tickets the `closed` step closes; undefined with `--keep-open`. */
 	readonly features: readonly string[] | undefined;
+	/** The job's commits as its record holds them, which each closed ticket's `outcome.md` lists. */
+	readonly commits: readonly string[];
 };
 
 /**
@@ -187,6 +200,7 @@ function landOperation(
 			if (transport("LIMEN_GROUP_ID")) {
 				throw refused("LAND_IN_GROUP", "group members cannot land; the owner-facing lead owns landing");
 			}
+			checkNote(request.note);
 			const { id, jobDir } = await resolveJob(cwd, request.query, "control");
 			const steps = await view.hold(`the recorded steps of the land of job ${id}`, async () =>
 				stepsOf(await view.record(jobDir)),
@@ -194,19 +208,22 @@ function landOperation(
 			const record = await view.record(jobDir);
 			const root = limenRoot(cwd);
 			const repository = record?.repo ? workspaceRepository(root, record.repo) : root;
-			const job = { id, jobDir, label: record?.label ?? "", root, repository };
+			const job = { id, jobDir, label: record?.label ?? "", root, repository, commits: record?.commits ?? [] };
 			if (steps.merged === undefined) {
 				return { ...job, steps, ...(await mergeChecks(view, job, record, request, before)) };
 			}
 			const branch = record?.branch ?? "";
 			const features = request.keepOpen ? undefined : [...(await featuresOf(jobDir, record))];
+			if (steps.closed === undefined) {
+				checkNoteClose(request, features);
+			}
 			return { ...job, branch, tip: "", target: currentBranch(repository), steps, dirty: [], features };
 		},
 		lock: (plan) => ({ file: join(plan.jobDir, ".land") }),
 		apply: async (plan) => {
 			const merged = plan.steps.merged ?? (await mergeStep(plan, out));
 			if (plan.steps.closed === undefined) {
-				await closeStep(plan, merged, request.again, out);
+				await closeStep(plan, merged, request, out);
 			}
 			if (!plan.steps.cleaned) {
 				await cleanStep(plan, out);
@@ -216,8 +233,41 @@ function landOperation(
 	};
 }
 
-/** The job a land names: its id and folder, its label, the project's root and the job's repository. */
-type LandingJob = Pick<LandPlan, "id" | "jobDir" | "label" | "root" | "repository">;
+/** The job a land names: its id and folder, its label, the project's root, the job's repository and its commits. */
+type LandingJob = Pick<LandPlan, "id" | "jobDir" | "label" | "root" | "repository" | "commits">;
+
+/**
+ * Refuses a coordinator's note of no word or of more than `NOTE_WORDS` words (BAD_NOTE), before anything is read: the
+ * note is part of the closed tickets' `outcome.md`, and T-07 bounds a note to the same words.
+ */
+function checkNote(note: string | undefined): void {
+	if (note === undefined) {
+		return;
+	}
+	const words = note.trim() === "" ? 0 : note.trim().split(/\s+/).length;
+	if (words === 0 || words > NOTE_WORDS) {
+		throw refused(
+			"BAD_NOTE",
+			`land --note takes 1 to ${NOTE_WORDS} words for the closed ticket's outcome.md, and this note has ${words} words; shorten it`,
+		);
+	}
+}
+
+/**
+ * Refuses a note that no close would write (NOTE_WITHOUT_CLOSE): with `--keep-open`, or for a job that names no
+ * ticket, the land closes none, so the note would vanish (T-01); its `next` is the same land without the note.
+ */
+function checkNoteClose(request: LandRequest, features: readonly string[] | undefined): void {
+	if (request.note === undefined || (features !== undefined && features.length > 0)) {
+		return;
+	}
+	const why = features === undefined ? "--keep-open keeps its tickets open" : "the job names no ticket";
+	throw refused(
+		"NOTE_WITHOUT_CLOSE",
+		`land --note goes into the outcome.md of the tickets the land closes, and this land closes none: ${why}; land without the note`,
+		request.withoutNote,
+	);
+}
 
 /**
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
@@ -262,6 +312,7 @@ async function mergeChecks(
 	}
 	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
 	const features = request.keepOpen ? undefined : await closingTickets(root, repository, job, tip, request.again);
+	checkNoteClose(request, features);
 	return { branch, tip, target, dirty, features };
 }
 
@@ -323,8 +374,9 @@ function mergedFrom(
  * (STATE_CHANGED, exit 3); any other failure keeps its class, and says whether the closing commit is on the branch,
  * which a run again records (R-037, review round 1, note 6).
  */
-async function closeStep(plan: LandPlan, merged: Landed, again: string, out: CommandText): Promise<void> {
+async function closeStep(plan: LandPlan, merged: Landed, land: LandRequest, out: CommandText): Promise<void> {
 	const { id, root, jobDir } = plan;
+	const { again } = land;
 	const found = closingCommitOf(plan, merged);
 	if (found !== undefined) {
 		finishCheckout(plan, found, again);
@@ -336,19 +388,25 @@ async function closeStep(plan: LandPlan, merged: Landed, again: string, out: Com
 		await writeMarker(jobDir, { closed: { sha: null, at: new Date().toISOString() } });
 		return;
 	}
-	// Every command the close names is the land's own call, which goes on from here (R-103, review round 1, F1).
+	// Every command the close names is the land's own call, which goes on from here (R-103, review round 1, F1). A
+	// ticket that left active/ since the land's checks is no ticket the close may skip (A-070).
+	const { features } = plan;
+	const facts = { merge: merged.sha, job: id, commits: plan.commits, note: land.note };
 	const request = {
 		root: () => root,
-		codes: plan.features,
+		codes: features,
 		reason: landReason(id),
 		today: undefined,
 		again,
 		retry: again,
 		trailer: () => commandTrailer("land", id),
+		outcome: (ticket: { readonly code: string; readonly title: string }, day: string) =>
+			landedOutcome(ticket, day, facts),
+		added: async () => notActiveRefusal(root, id, features, again),
 	};
 	let checked: Checked<TicketClose & { readonly added: undefined }, TicketsClosed & { readonly added: undefined }>;
 	try {
-		checked = await validated(closeOperation(request));
+		checked = await validated(closeOperation<undefined>(request));
 	} catch (error) {
 		throw closeFailure(plan, merged, error);
 	}
@@ -524,8 +582,42 @@ async function closingTickets(
 ): Promise<readonly string[]> {
 	const subjects = (commitList(repository, "HEAD", tip) ?? "").split("\n").map((line) => line.replace(/^\S+ /, ""));
 	const features = [...jobFeatures(job.label, job.id, await textFile(join(job.jobDir, "task.md")), subjects)];
+	const inactive = notActiveRefusal(root, job.id, features, again);
+	if (inactive !== undefined) {
+		throw inactive;
+	}
 	await planTicketClose(root, features, landReason(job.id), undefined, again);
 	return features;
+}
+
+/**
+ * The refusal of a land of the job `id` whose tickets `features` hold one that is not in `active/` of the project at
+ * `root`, which its close could not close (TICKET_NOT_ACTIVE, A-070, R-065 Change 7): each such ticket with its folder,
+ * or with none in the lanes; its `next` is `limen ticket start` of a planned one, and null for one closed or missing,
+ * whose work lands with `--keep-open` or under another ticket. A job that names no ticket closes none, as before.
+ */
+function notActiveRefusal(root: string, id: string, features: readonly string[], again: string): Refusal | undefined {
+	const folders = laneFolders(root);
+	const where = (code: string) => folders.filter((folder) => folder.code.toUpperCase() === code.toUpperCase());
+	const inactive = features
+		.map((code) => ({ code, found: where(code) }))
+		.filter(({ found }) => !found.some((folder) => folder.lane === "active"));
+	if (inactive.length === 0) {
+		return undefined;
+	}
+	const said = inactive.map(({ code, found }) =>
+		found.length === 0 ? `${code} has no ticket folder in spec/features/` : `${code} is in ${found[0]?.path}`,
+	);
+	const planned = inactive.find(({ found }) => found[0]?.lane === "planned");
+	const how =
+		planned === undefined
+			? "land the job with --keep-open to close nothing, or name an active ticket"
+			: `start it with limen ticket start ${planned.code}, then run ${again}`;
+	return refused(
+		"TICKET_NOT_ACTIVE",
+		`land refused: job ${id} names tickets that are not in active/, so its close could not close them: ${said.join("; ")}; ${how}`,
+		planned === undefined ? null : `limen ticket start ${planned.code}`,
+	);
 }
 
 /** A finished job of a ticket that `limen ticket done` closes, and whether it holds unlanded work of its own. */

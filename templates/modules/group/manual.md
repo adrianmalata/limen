@@ -10,7 +10,7 @@ limen group start spec/features/active/FNNN-slug \
   --rounds draft,critique,final
 ```
 
-Rounds: `draft` (each team alone), `critique` (each reads the others), `revise` (each fixes its own after critique), `final` (the first team writes the one result). The default is `draft`. Commit the ticket first; `group/brief.md` and `group/teams/team-N.md` are optional. `--workers N` lets each team spawn N workers, `--timeout` defaults to 90m, and each feature holds one open group, so several features run groups at once. You stay the landing owner: read the result, land what you keep, then `limen group close ID`. `limen group status ID` shows the rounds; `limen group stop ID` stops them. Details: `docs/groups.md`.
+Rounds: `draft` (each team alone), `critique` (each reads the others), `revise` (each fixes its own after critique), `final` (the first team writes the one result). The default is `draft`. Commit the ticket first with `limen ticket commit FNNN`; `group/brief.md` and `group/teams/team-N.md` are optional. `--workers N` lets each team spawn N workers, `--timeout` defaults to 90m, and each feature holds one open group, so several features run groups at once. You stay the landing owner: read the result, land what you keep, then `limen group close ID`. `limen group status ID` shows the rounds; `limen group stop ID` stops them. Details: `docs/groups.md`.
 
 Group launches run detached, as every job does, and start at once: they skip the seat's start queue. A group with recorded team selections does not allow a continuation to replace its extension list; the continuation still needs explicit provider/model/thinking choices. In a group, only the lead starts the keeper, with `--group <id>`.
 

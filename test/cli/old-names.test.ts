@@ -473,6 +473,8 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	"group status --json": ["limen group status", "limen group status a1b2c3d4"],
 	// R-136: with no finding the old words do not parse, so next names the new command's help.
 	"group publish": ["limen group share --help", "limen group share a1b2c3d4"],
+	// R-065: the old words without the lane are the same ticket new; with no title they do not parse.
+	"ticket new --lane": ["limen ticket new --help", "limen ticket new a1b2c3d4"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */

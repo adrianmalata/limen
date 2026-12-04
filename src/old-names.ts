@@ -249,8 +249,11 @@ export const OLD_ENGINES: readonly OldValue[] = [
 	{ name: "omp", feature: "the OMP engine", ticket: "R-004", instead: "Pi is the only engine", next: null },
 ];
 
-/** A removed flag: the command that took it, the flag with its dashes, and the fields of `OldName`. */
-export type OldFlag = OldName & { readonly command: string };
+/**
+ * A removed flag: the command that took it, the flag with its dashes, and the fields of `OldName`; `value` marks one
+ * that took a value, which the words its `next` is built from leave out with it, when it stood apart from the flag.
+ */
+export type OldFlag = OldName & { readonly command: string; readonly value?: true };
 
 /** The one removal of `--tab`, on each command that took it. */
 const TAB = {
@@ -328,6 +331,35 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 		ticket: "R-132",
 		instead: 'steer each job by its id: limen steer <job> "text"',
 		next: null,
+	},
+	// R-065 Change 9: a ticket starts in planned/, and `limen ticket start` moves it to active/ in a commit with its date
+	// and the board, so the lane flag goes; the old words without it build the same `ticket new`.
+	{
+		command: "ticket new",
+		name: "--lane",
+		value: true,
+		feature: "tickets written straight into active/",
+		ticket: "R-065",
+		instead:
+			"limen ticket new writes a ticket in planned/, and limen ticket start with its number moves it to active/ in one commit",
+		next: {
+			// The old words without the lane: `"title" [--touches ids]`.
+			words: [
+				{ positional: "title", type: "text", about: "what becomes true" },
+				{ flag: "touches", value: "ids", about: "the map places it changes" },
+			],
+			of: (values) => {
+				if (values === undefined) {
+					return { name: "ticket new", flags: ["--help"] };
+				}
+				const touches = values.get("touches");
+				return {
+					name: "ticket new",
+					flags: touches === undefined ? [] : ["--touches", touches],
+					positionals: [values.get("title") ?? ""],
+				};
+			},
+		},
 	},
 	{
 		command: "picture serve",

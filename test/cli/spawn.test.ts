@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -957,16 +957,115 @@ test("a spawn whose task names a ticket records the ticket, its criteria and the
 	);
 });
 
-// AC-6, A-031 (2): the criteria come from the published copy of main, never from the checkout or the job's worktree.
+// AC-6, A-031 (2): the criteria come from the published copy of main, never from the checkout or the job's worktree;
+// a commit of the ticket that the copy lacks refuses (R-065 Change 8), so the checkout's edit here is not committed.
 test("the criteria a spawn records are the published copy's, not those of the ticket the checkout holds since", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: Published."]);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	await commitTicket(p, TYPED, ["- AC-1 Judgment: Changed after the publication."]);
+	const text = await readFile(join(p.root, TYPED), "utf8");
+	await writeFile(join(p.root, TYPED), text.replace("Published.", "Changed after the publication."));
 	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
 	assert.equal(waitJob(p, id), "done");
 	assert.deepEqual(jobRecord(p, id)?.criteria, [{ id: "AC-1", kind: "judgment", text: "Published." }]);
+});
+
+// T-22 (2), R-065 Change 8 (Decisions 7 (a) and 8): the ticket's last commit on main must be in the published copy, so
+// a ticket committed again after the publication refuses until the owner channel publishes it.
+test("TICKET_NOT_PUBLISHED: a spawn of a ticket whose folder changed on main after the published copy's commit exits 1, names both commits, names the same spawn in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Published."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Changed after the publication."]);
+	const [copied, changed] = [(await copiedSha(p)) ?? "", git(p.root, "rev-parse", "HEAD")];
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			[copied, changed].every((commit) => outputText(run).includes(commit.slice(0, 12))),
+			after,
+			jobs,
+		],
+		[
+			1,
+			{ class: "refused", code: "TICKET_NOT_PUBLISHED", next: `limen spawn 'Implement F002. Ticket: ${TYPED}'` },
+			true,
+			before,
+			[],
+		],
+		run.stderr,
+	);
+});
+
+// R-065 Decision 8: the commit that must be published is the ticket's last on main, not on the spawn's base, since a
+// job's branch commits in its ticket folder (a review file before a repair) and those reach main only at land.
+test("a repair spawn on a job's branch whose ticket folder holds a committed review file starts its job", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	git(p.root, "checkout", "-qb", "limen/candidate-f002");
+	await writeFile(join(p.root, dirname(TYPED), "review-1.md"), "FAIL\n");
+	git(p.root, "add", "-A", "spec");
+	git(p.root, "commit", "-qm", "F002: review 1");
+	git(p.root, "checkout", "-q", "main");
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`, ["--branch", "limen/candidate-f002"]);
+	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.criteriaCommit], ["done", await copiedSha(p)]);
+});
+
+// R-065 Decision 8: a branch made before the ticket's newest commit on main still needs that commit published, since
+// the copy's text is what the job's criteria come from.
+test("TICKET_NOT_PUBLISHED: a spawn on a branch older than the ticket's newest commit on main exits 1 while the copy lacks that commit, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Published."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	git(p.root, "branch", "limen/older-f002");
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Changed after the publication."]);
+	const changed = git(p.root, "rev-parse", "HEAD");
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", "--branch", "limen/older-f002", `Implement F002. Ticket: ${TYPED}`]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(changed.slice(0, 12)), snapshot(p.root), jobFolders(p)],
+		[
+			1,
+			{
+				class: "refused",
+				code: "TICKET_NOT_PUBLISHED",
+				next: `limen spawn 'Implement F002. Ticket: ${TYPED}' --branch limen/older-f002`,
+			},
+			true,
+			before,
+			[],
+		],
+		run.stderr,
+	);
+});
+
+// R-065 Change 8 (Decision 7 (b)): a spawn runs the one check of a ticket on the published text its criteria come from.
+test("TICKET_CHECK_FAILED: a spawn of a ticket whose published front matter fails the ticket check exits 1, names the line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	const text = await readFile(join(p.root, TYPED), "utf8");
+	await writeFile(join(p.root, TYPED), text.replace("---\n", "---\nowner: someone\n"));
+	git(p.root, "commit", "-qam", "the ticket with a key no ticket holds");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`error ${TYPED}:2: unknown ticket field "owner"`),
+			after,
+			jobs,
+		],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: null }, true, before, []],
+		run.stderr,
+	);
 });
 
 // R-063 Decision 5: A-031 (1) speaks of a spawn for a ticket, so a task with no ticket pointer spawns as before.

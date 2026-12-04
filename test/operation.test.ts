@@ -3,9 +3,9 @@
 // (exit code 3) before its first write; the type of the read view leaves validate no write method.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { checkedSpawn, startChecked } from "../src/job/spawning.ts";
 import { lockPath } from "../src/lock.ts";
@@ -22,6 +22,7 @@ import {
 } from "../src/operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError, refused } from "../src/outcome.ts";
 import { ticketDoneOperation } from "../src/spec/ticket-folders.ts";
+import { dropOperation, startOperation, ticketCommitOperation } from "../src/spec/ticket-moves.ts";
 import { withEnvironment } from "./environment.ts";
 import { git, plant, TICKET } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
@@ -280,5 +281,59 @@ test("STATE_CHANGED: a ticket done whose ticket moved between validate and apply
 	git(p.root, "commit", "-qam", "the ticket changed");
 	const changed = snapshot(p.root);
 	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: "limen ticket done F001" });
+	assert.deepEqual(snapshot(p.root), changed);
+});
+
+const PLANNED = "spec/features/planned/F002-next/ticket.md";
+/** Writes the planned ticket F002 of the plant, typed, and commits it on main when `commit` says so. */
+async function plannedTicket(root: string, commit: boolean): Promise<void> {
+	await mkdir(join(root, dirname(PLANNED)), { recursive: true });
+	await writeFile(
+		join(root, PLANNED),
+		"---\nopened: 2026-12-04\n---\n\n# F002 · The next ticket is planned\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n",
+	);
+	if (commit) {
+		git(root, "add", "-A", "spec");
+		git(root, "commit", "-qm", "F002: a planned ticket");
+	}
+}
+
+// T-38's Check (R-065 Decisions (9) 5): the start's validate read the ticket and HEAD, which its commit builds on.
+test("STATE_CHANGED: a ticket start whose HEAD moved between validate and apply exits 3 and moves nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p.root, true);
+	const again = "limen ticket start F002";
+	const checked = await validated(startOperation({ root: () => p.root, code: "F002", again }));
+	git(p.root, "commit", "-q", "--allow-empty", "-m", "another commit on main");
+	const changed = snapshot(p.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: again });
+	assert.deepEqual(snapshot(p.root), changed);
+});
+
+// The drop's outcome.md holds the ticket's title, which a commit of the ticket between validate and apply changed.
+test("STATE_CHANGED: a ticket drop whose ticket changed between validate and apply exits 3 and moves nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const again = "limen ticket drop F001 'another way'";
+	const checked = await validated(dropOperation({ root: () => p.root, code: "F001", again }, "another way"));
+	const text = await readFile(join(p.root, TICKET), "utf8");
+	await writeFile(join(p.root, TICKET), text.replace("has one ticket", "has one ticket, edited"));
+	git(p.root, "commit", "-qam", "the ticket changed");
+	const changed = snapshot(p.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: again });
+	assert.deepEqual(snapshot(p.root), changed);
+});
+
+// The commit's validate held the folder's uncommitted content, so an edit there in between is content no check read.
+test("STATE_CHANGED: a ticket commit whose folder changed between validate and apply exits 3 and commits nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p.root, false);
+	const again = "limen ticket commit F002";
+	const checked = await validated(ticketCommitOperation({ root: () => p.root, code: "F002", again }));
+	await writeFile(join(p.root, dirname(PLANNED), "notes.md"), "written after the check\n");
+	const changed = snapshot(p.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: again });
 	assert.deepEqual(snapshot(p.root), changed);
 });

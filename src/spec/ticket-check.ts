@@ -1,7 +1,9 @@
 // The strict check of the tickets a branch changes (T-26 (2)): `limen land` runs it before it merges, a keeper reads it
 // into its task, and `limen ticket check` runs it on demand. With the picture module on it also checks each changed
 // ticket's `touches:` against the map, through the one seam of src/spec/map-check.ts (A-048); with it off the map is
-// never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063).
+// never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063). The
+// check of one ticket's own text, `checkTicketText`, is the one that `limen ticket commit` and a spawn run too (R-065
+// Decision 7 (b)), where R-155 adds T-22's rules.
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -15,7 +17,43 @@ import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { takenElsewhere } from "./series.ts";
 import { TICKET_FORM } from "./ticket-number.ts";
-import { readTickets, ticketFileLane } from "./tickets.ts";
+import { type Diagnostic, laneFolders, readTickets, ticketFileLane, ticketTextDiagnostics } from "./tickets.ts";
+
+/**
+ * What the check of one ticket's text found, each a print-ready line `<level> <path>:<line>: <message>`: the errors and
+ * warnings of its front matter as the reader reports them, and the errors of its `## Acceptance`, which only a planned
+ * or active ticket must hold typed, since a done or dropped one is history that no spawn reads again (R-063 Decision 3).
+ */
+export type TicketFindings = {
+	readonly errors: readonly string[];
+	readonly warnings: readonly string[];
+	readonly acceptance: readonly string[];
+};
+
+/**
+ * The one check of a ticket's own text `text`, whose file is `path` from the project's root (T-22, R-065 Decision 7
+ * (b)): `limen ticket commit` runs it on the text it commits, a spawn on the published text its criteria come from, and
+ * `landTicketCheck` on each ticket a branch changes. A check that needs other tickets or the map, a duplicate number or
+ * a place of `touches:`, stays the land check's.
+ */
+export function checkTicketText(path: string, text: string): TicketFindings {
+	const diagnostics = ticketTextDiagnostics(path, text);
+	const lane = ticketFileLane(path);
+	const read = lane === "planned" || lane === "active" ? ticketAcceptance(text) : undefined;
+	return {
+		errors: diagnostics.filter((d) => d.level === "error").map(diagnosticLine),
+		warnings: diagnostics.filter((d) => d.level === "warn").map(diagnosticLine),
+		acceptance:
+			read === undefined || read.valid
+				? []
+				: read.problems.map((problem) => `error ${path}:${problem.line}: ${acceptanceMessage(problem)}`),
+	};
+}
+
+/** The print-ready line of the diagnostic `d`: its level, its file and line, and its message with its fix. */
+function diagnosticLine(d: Diagnostic): string {
+	return `${d.level} ${d.source}:${d.line ?? 1}: ${d.message}`;
+}
 
 /** A ticket's file at any depth below spec/features/, with its number: the paths a branch's changes are read by. */
 export const TICKET_PATH = new RegExp(`^spec/features/(?:[^/]+/)*(${TICKET_FORM})-[^/]+/ticket\\.md$`);
@@ -82,23 +120,28 @@ export async function landTicketCheck(
 	const tip = await mkdtemp(join(tmpdir(), "limen-land-"));
 	try {
 		extractTicketsAtTip(repository, branch, tip);
+		const own = await changedFindings(tip, changed);
 		const read = await readTickets(tip);
 		const places = fromMap?.places;
-		const touched = map && places ? map.checkTickets(read.tickets, places) : [];
-		const diagnostics = [...read.diagnostics, ...touched].filter((d) => d.source !== null && changed.has(d.source));
-		const failing = diagnostics.filter((d) => d.level === "error");
-		const errors = failing.map((d) => `error ${d.source}:${d.line ?? 1}: ${d.message}`);
-		let bad = failing[0]?.source ?? undefined;
+		const touched = (map && places ? map.checkTickets(read.tickets, places) : []).filter(
+			(d) => d.source !== null && changed.has(d.source),
+		);
+		// A second folder with a used number is a fault of the tree, not of one ticket's text, so the reader names it.
+		const duplicated = read.diagnostics.filter(
+			(d) => d.code === "ticket.duplicate-id" && d.source !== null && changed.has(d.source),
+		);
+		const failing = touched.filter((d) => d.level === "error");
+		const errors = [...own.flatMap(({ findings }) => findings.errors), ...failing.map(diagnosticLine)];
+		let bad = own.find(({ findings }) => findings.errors.length > 0)?.path ?? failing[0]?.source ?? undefined;
 		for (const duplicate of duplicateTicketErrors(repository, root, branch, changed)) {
 			errors.push(duplicate.error);
 			bad ??= duplicate.path;
 		}
-		for (const d of diagnostics) {
-			if (d.level === "warn") {
-				lines.push(`warn ${d.source}:${d.line ?? 1}: ${d.message}`);
-			}
-		}
-		const untyped = await acceptanceErrors(tip, changed);
+		lines.push(
+			...own.flatMap(({ findings }) => findings.warnings),
+			...[...duplicated, ...touched].filter((d) => d.level === "warn").map(diagnosticLine),
+		);
+		const untyped = own.flatMap(({ findings }) => findings.acceptance);
 		lines.push(...errors, ...untyped);
 		if (errors.length === 0) {
 			return { ok: untyped.length === 0, tickets, lines };
@@ -112,23 +155,21 @@ export async function landTicketCheck(
 	}
 }
 /**
- * The error lines of the `## Acceptance` of each planned or active ticket of `changed`, read at the branch's tip in
- * `tip`: each line the grammar refuses, with its rule (A-031 (1), R-063 Decision 3). A done or dropped ticket is
- * history, which no spawn reads again, so its section stays as it was written (R-061 Decision 4).
+ * The check of each ticket of `changed` that the lanes hold at the branch's tip in `tip` (`checkTicketText`), in the
+ * order the reader reads the lanes; a changed file elsewhere below `spec/features/` is no ticket the reader reads.
  */
-async function acceptanceErrors(tip: string, changed: ReadonlyMap<string, string>): Promise<string[]> {
-	const errors: string[] = [];
-	for (const path of changed.keys()) {
-		const lane = ticketFileLane(path);
-		if (lane !== "planned" && lane !== "active") {
-			continue;
-		}
-		const read = ticketAcceptance(await readFile(join(tip, path), "utf8"));
-		if (!read.valid) {
-			errors.push(...read.problems.map((problem) => `error ${path}:${problem.line}: ${acceptanceMessage(problem)}`));
+async function changedFindings(
+	tip: string,
+	changed: ReadonlyMap<string, string>,
+): Promise<{ readonly path: string; readonly findings: TicketFindings }[]> {
+	const found: { path: string; findings: TicketFindings }[] = [];
+	for (const folder of laneFolders(tip)) {
+		const path = `${folder.path}/ticket.md`;
+		if (changed.has(path) && existsSync(join(tip, path))) {
+			found.push({ path, findings: checkTicketText(path, await readFile(join(tip, path), "utf8")) });
 		}
 	}
-	return errors;
+	return found;
 }
 /** Ticket paths the branch adds, changes or moves against the target, with the first letter of their Git status. */
 function changedTickets(repository: string, branch: string, target: string): Map<string, string> {

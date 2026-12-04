@@ -2806,6 +2806,24 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (T-25), while the runner alone changes no behaviour a coordinator sees but `limen show`. Cost: one more ticket in
   stage 6 (23: 7 S, 9 M, 7 L; 6 pair). Check: `## Tickets` rows R-159, R-162, R-069, R-071;
   `R-159-criteria-runs-at-done/ticket.md`; `evidence/inventories/R-159.md`.
+- 2026-12-04 D-220 (Adrian, on `limen-rebuild-79`'s measurement of the transcripts of 2026-11-30 to 2026-12-04,
+  `evidence/cost-2026-12-04.md`): (1) "1C": the handover bound stays 40–50 % (D-167); a handover at 25 % would save
+  about 4 % of the total, while the implementer is 59 % of it. (2) "2A zgoda": `## State` keeps only the newest entry
+  and `Next`; the older entries move to `adrian-rebuild/state-log.md`, a `Tools:` change with `check.mjs` and
+  `handover.mjs` where they read the section (about 0.7 % of the total, and no session starts from stale entries). (3)
+  A2 ("zgodnie z rekomendacjami"): `rebuild-implementer` reads a generated digest of `taste.md` Part B (each rule's
+  title, `Rule` and `Check`, about 15.5k tokens instead of about 24k), kept current by `check.mjs` as A-084's generated
+  docs are, and no plan Decisions, which `ticket.md` quotes, and `## Engine facts` only for a ticket whose API is not
+  `—`; the reviewer still reads `taste.md` whole (about 3.3 % of the total). Adrian pastes the new implementer
+  definition and the rebuild prompt's sentence, from the texts the session gives. (4) "zgodnie z rekomendacją" (B):
+  by day too, a fresh `rebuild-implementer` started by its name with the paths of `ticket.md`, `review.md`,
+  `outcome.md` and the diff makes each fix round and each fix after a failed gate, never the resumed one (R-065 round
+  1: the fresh run ended at about 286k of context, the resumed one stood at about 740k); a `BLOCKED` answer still
+  resumes the same agent. (5) No cap on the implementer's context yet: a trial on one L ticket with its measurement
+  first (replay: −2.7 % to −9.4 % by the amount re-read); L tickets keep being split. Settled by the session under
+  D-183, Adrian's to overturn: (6) a review never runs beside the gate or `fails-before.mjs`, since in R-065 the
+  reviewer's tests beside the gate brought two `WRAPPER_NOT_READY` (A-099) and a gate of 1886 s instead of about 780 s.
+  Check: `## Agents` steps 3–6; `evidence/cost-2026-12-04.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3329,7 +3347,7 @@ Columns:
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
-| R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | active |
+| R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069, R-159 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | ready |
@@ -4894,13 +4912,16 @@ Protocol per ticket (rebuild stage 5):
    run from that file into the draft `outcome.md` under `## Fails before`, so every failing test is named, not only
    the last of the console's 40 lines (D-146 (7)). Both run as background tasks by day (D-176) and in the foreground
    at night with the Bash tool's `timeout` of 1800000 ms, the limit `night.mjs` raises (D-212). When either
-   fails after `DONE`, the main session resumes the implementer with the output; a second failure of the same step goes
+   fails after `DONE`, the main session starts a fresh `rebuild-implementer` by its name with the paths of `ticket.md`
+   (the failing output in its `## Decisions`), `outcome.md` and the diff, by day as at night (D-220 (4)); a second
+   failure of the same step goes
    to Adrian (z. 1). The main session starts the gate once the subagent's final report (its hand-back) has arrived
    and `compare --git` exits 0, without waiting for the task's completion notification (D-059). A test that failed
    even once without a change of the code it runs
    is a finding: nobody runs it again to get a green gate (z. 17); by day the main session asks Adrian, at night it
    writes a question in `.night/questions.md` and the ticket waits (D-029).
-5. Review: `node adrian-rebuild/tools/review-guard.mjs snapshot --out node_modules/.rebuild-review/R-NNN.before` and
+5. Review, only after the gate and `fails-before.mjs` have ended, never beside them (D-220 (6)):
+   `node adrian-rebuild/tools/review-guard.mjs snapshot --out node_modules/.rebuild-review/R-NNN.before` and
    `node adrian-rebuild/tools/review-guard.mjs diff --out node_modules/.rebuild-review/R-NNN.diff` (an ignored
    directory, like the gate's helper, so the guard does not see the files; `--out` creates it and writes atomically,
    D-018), then `rebuild-reviewer` with the three paths (at effort `high`, D-177), then `node
@@ -4916,7 +4937,8 @@ Protocol per ticket (rebuild stage 5):
    inconsistent verdict, AU-126) rejects the reply, and the review runs again; a second rejected reply goes to Adrian
    (z. 1).
 6. The main session writes the round into `review.md`. It records why it rejects a finding, or adds the findings to fix
-   to `ticket.md` → `## Decisions`; the fixes are made by the resumed implementer (`delegated`) or by the main session
+   to `ticket.md` → `## Decisions`; the fixes are made by a fresh implementer with the paths of
+   `ticket.md`, `review.md`, `outcome.md` and the diff (`delegated`, D-220 (4)) or by the main session
    (`pair`), and the review runs again on the new diff. At most two rounds of fixes; then Adrian decides, and his
    decision goes to `ticket.md` → `## Decisions`. A round whose verdict is `PASS` and whose findings to fix touch only
    `docs/`, `outcome.md` or `review.md` is closed by the main session's own fixes, with no further round; a fix of code
@@ -4931,9 +4953,8 @@ Protocol per ticket (rebuild stage 5):
   on it. There is no night run before that addition. A question of category A of D-054 (2) is decided by the night
   itself, recorded as a night default for Adrian to confirm in the morning, and does not stop the ticket.
 - In a night run subagents run only in the foreground (D-026): `night.mjs` sets `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`,
-  and the main session never resumes a subagent with `SendMessage`. Where steps 4 and 6 resume the implementer, a night
-  run starts a fresh `rebuild-implementer` by its name with the paths of `ticket.md` and `review.md` (and, in step 4,
-  the failing output in `ticket.md` → `## Decisions`); by day `SendMessage` stays. No command stands in for waiting:
+  and the main session never resumes a subagent with `SendMessage`. Steps 4 and 6 start a fresh `rebuild-implementer`
+  by day and by night alike (D-220 (4)). No command stands in for waiting:
   when the session cannot wait for a subagent, it updates `## State` and ends with the reason `cannot-wait`.
 - Resume after a cut run (D-102 (4)): a session that finds a ticket `active` with a changed working tree first runs
   `node adrian-rebuild/tools/review-guard.mjs compare --git node_modules/.rebuild-review/R-NNN.git <ticket.md>`; exit
@@ -12005,3 +12026,12 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-78", 
   answered, so `rebuild-implementer` implements it (D-054 (3)). Its facts checked at `6d076ba2`: all hold but spawn's,
   which R-063 changed; `ticket.md` → Decision 7 fits Change 8 to R-063's `copiedCriteria` and `TICKET_NOT_PUBLISHED`
   (R-063 Decision 6), settled under D-183, Adrian's to overturn.
+- R-065 `done` (pair with its sheet, implemented by `rebuild-implementer`, D-054 (3)): the implementer's `DONE` (all 13
+  Changes); round 1 `FAIL` (a repair spawn refused by Change 8 → Decision 8, `docs/picture.md`, the gate's four group
+  fixtures, seven notes); round 2 `FAIL` only on AC-4: two `WRAPPER_NOT_READY` (A-099) under the load of the review
+  beside the gate (1886 s), not run again (D-029), Adrian's A/B open; round 3 `PASS` (three notes: one fixed in
+  `outcome.md`, two open points). Both fix rounds by a fresh implementer (D-220 (4)); the final gate alone 2833/2833 and
+  tools 689/689, `fails-before.mjs` 64 of 600. New codes for gate 5.6 in `outcome.md`.
+- D-220 (Adrian: "1C", "2A zgoda", A2 "zgodnie z rekomendacjami", B "zgodnie z rekomendacją"; the measurement in
+  `evidence/cost-2026-12-04.md`): the handover bound stays; `## State` cut and Part B's digest as one `Tools:` change;
+  a fresh implementer for every fix round by day too; a review never beside the gate. `## Agents` steps 4–6 amended.

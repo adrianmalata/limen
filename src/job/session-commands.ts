@@ -1,7 +1,8 @@
 // The simple commands of one shell call, by which `limen stats` finds the coordinator's lands in its recorded bash
 // calls (src/job/statistics.ts), the communication hook finds the limen calls of a Bash call for its vision reminder
-// (hook/communication.ts), and the coordinator's mistake guard finds a call that is one limen command and keeps its
-// timeout (src/runtime/mistake-guard.ts). Limen reads the call's text; it never runs or replays it.
+// and reads their words (hook/communication.ts), and the coordinator's mistake guard finds a call that is one limen
+// command and keeps its timeout (src/runtime/mistake-guard.ts). Limen reads the call's text; it never runs or replays
+// it.
 
 // A heredoc body is data, not commands: `<<'EOF'` up to the line that ends it, or to the end of an unfinished one.
 // The rest of the opening line stays. A here-string (`<<<word`) is no heredoc: the pattern takes no `<<` that a `<`
@@ -31,6 +32,38 @@ export function simpleCommands(command: string): string[] {
  */
 export function runsLimen(command: string): boolean {
 	return RUNS_LIMEN.test(command);
+}
+
+/**
+ * The words of the simple command `command`, one that `simpleCommands` gives, as a shell passes them to the program:
+ * split at unquoted spaces, each quote and backslash removed as a shell removes it, so the communication hook reads a
+ * limen call's words through the registry's parser (R-115 OP 1, R-065 Change 9). A variable or a command substitution
+ * stays as its text, since Limen never runs the call.
+ */
+export function callWords(command: string): string[] {
+	const words: string[] = [];
+	let word: string | undefined;
+	let quote = "";
+	for (let index = 0; index < command.length; index += 1) {
+		const char = command.charAt(index);
+		if (quote === "" && /\s/.test(char)) {
+			if (word !== undefined) {
+				words.push(word);
+			}
+			word = undefined;
+		} else if (char === quote) {
+			quote = "";
+		} else if (quote === "" && (char === "'" || char === '"')) {
+			quote = char;
+			word ??= "";
+		} else if (char === "\\" && quote !== "'" && index + 1 < command.length) {
+			index += 1;
+			word = `${word ?? ""}${command.charAt(index)}`;
+		} else {
+			word = `${word ?? ""}${char}`;
+		}
+	}
+	return word === undefined ? words : [...words, word];
 }
 
 /** Splits a shell call at its unquoted separators into the words between them. Comments are dropped. */

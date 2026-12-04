@@ -212,3 +212,40 @@ From Adrian's answers to the variants sheet (D-214, 2026-12-04, "wszystko zgodni
   category-A choice of the implementer (`TICKET_CHECK_FAILED`, the code `ticket check` refuses with, recommended).
   `continue` and a review spawn are unchanged (their criteria paths stay R-063's and R-064's). `templates/manual.md:122`
   now also holds `removed by R-159 (A-031)`, which stays beside Change 13's `removed by R-157 (T-34)`.
+- 2026-12-04 (8) Review round 1, blocking finding 1; settled by `limen-rebuild-79` under D-183, amends (7) (a),
+  Adrian's to overturn: the commit Change 8 checks is the last commit that changed the ticket's folder on the plant's
+  branch (`main`, the branch `ticket check` compares with), not on the spawn's base. A job branch's own commits in its
+  ticket folder (`review-N.md` before a repair, as `templates/manual.md:96` asks; a worker's notes) reach `main` only
+  at land, so the base made every repair spawn refuse for good, while `main`'s tip holds every ticket commit the
+  copy must have, one newer than the base included. The refusal stays `TICKET_NOT_PUBLISHED` with `again`.
+- 2026-12-04 (9) Fixes of review round 1 (`review.md` → Round 1), for the resumed implementer:
+  1. Decision 8, with tests: a repair spawn on a branch whose ticket folder holds a committed `review-1.md` starts
+     (the reviewer's probe: `/tmp/claude-1000/s/182829321318/scratchpad/probe/repair-spawn.test.ts`), and a spawn
+     whose ticket's newest commit on `main` the copy lacks refuses.
+  2. `docs/picture.md:24`: `ticket new` without `--lane`, and the sentences after it that name the lane.
+  3. The gate's four failures (`test/group-extensions.test.ts:94`, `:148`, `:184`; `test/s8-groups.test.ts:251`), each
+     a group spawn refused by Change 8 or by the spawn's ticket check: after Decision 8, fix each fixture that makes a
+     ticket commit on `main` without publishing it, or holds a ticket the check refuses, in the form the plant's
+     fixtures use (`republish`, the front matter `ticket new` writes); a test is not weakened to pass (z. 17). Run both
+     files whole.
+  4. `ticket commit` refuses a ticket folder whose lane differs from its lane at `HEAD`, naming both, with `next`
+     `limen ticket start FNNN` for a move from `planned/` to `active/`, so Change 2's function stays the one path to
+     `active/`; its test.
+  5. A race test per new operation (`ticket start`, `drop`, `commit`): a change between validate and apply ends
+     `STATE_CHANGED` (exit 3) and leaves no trace (T-38's Check).
+  6. `indexFollows` (`src/project/git.ts`) writes a removed entry's zero id at the entry's own id length.
+  7. Measure the hook's load time before and after (the median of 10 imports of `hook/communication.ts` at `HEAD` and
+     in the tree) and record it in `outcome.md`; no change of design.
+  8. The comment lines `src/project/coverage-rule.ts:7` and `src/spec/ticket-folders.ts:111` within 120 columns.
+  Then update `outcome.md` (the deviations and the gate's four failures) and run the tests of the changed files.
+- 2026-12-04 (10) Fixes of review round 2 (`review.md` → Round 2), the last round of fixes (`## Agents` step 6), for a
+  fresh implementer; settled under D-183, Adrian's to overturn:
+  1. `ticket start FNNN` on a ticket the checkout holds in `active/` while `HEAD` holds it in `planned/` (a hand move)
+     makes the start from that folder: `started:`, NOW and PROVEN, one commit with its trailer, as from `planned/`, so
+     `TICKET_MOVED`'s `next` does what it names; "started already" only for a ticket `HEAD` holds in `active/`.
+     `TICKET_MOVED`'s message no longer asks to move the folder back first. Its test: the hand move, then the `next`.
+  2. `templates/manual.md:28`: a ticket's folder changes on `main` only through the ticket commands and land, while
+     step 6's `review-N.md` is committed on the candidate branch, which land brings to `main`; one sentence, so the two
+     places agree. T-09's budget test stays green.
+  Then `outcome.md`: the fix round, the two A-099 occurrences of round 2 (`review.md` → Round 2), and the main
+  session's `fails-before.mjs` run of round 2 (`node_modules/.rebuild-review/R-065.fails`) under `## Fails before`.

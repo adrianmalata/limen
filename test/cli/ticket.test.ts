@@ -1,15 +1,19 @@
 // `limen ticket`: check refuses a failing ticket through the final line, an open ticket's untyped `## Acceptance` among
-// them (R-063), new takes its number under the lock, and done closes a ticket with its board in one commit, marks its
-// landed jobs and closes their Herdr tabs, or refuses before anything moves (T-38), and run again goes on with the
-// markers an earlier close owes.
+// them (R-063), new takes its number under the lock, and done closes a ticket with its board and its outcome.md in one
+// commit, marks its landed jobs and closes their Herdr tabs, or refuses before anything moves (T-38), and run again
+// goes on with the markers an earlier close owes; start, drop and commit each make one commit of the ticket, or move
+// its folder in a workspace with no Git, or refuse with nothing changed (R-065).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { dayOnlyTime } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
-import { outputText, readOutcome } from "../final-line.ts";
+import { judgeCommits } from "../../src/project/coverage-rule.ts";
+import { repositoryReader } from "../../src/project/git.ts";
+import { localDay } from "../../src/spec/lanes.ts";
+import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	git,
 	herdrFake,
@@ -23,6 +27,7 @@ import {
 	spawnJob,
 	TICKET,
 	waitJob,
+	writeRecord,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -460,7 +465,13 @@ test("HOOK_REJECTED: ticket done whose pre-commit hook rejects exits 4 with the 
 			git(p.root, "status", "--porcelain"),
 			git(p.root, "ls-files", "spec/features/done/2026-11"),
 		],
-		[0, head, "Close F001: landed 2026-11-21", "", "spec/features/done/2026-11/F001-demo/ticket.md"],
+		[
+			0,
+			head,
+			"Close F001: landed 2026-11-21",
+			"",
+			"spec/features/done/2026-11/F001-demo/outcome.md\nspec/features/done/2026-11/F001-demo/ticket.md",
+		],
 		again.stderr,
 	);
 });
@@ -496,4 +507,567 @@ test("BAD_DATE: ticket done with --on not in the form YYYY-MM-DD exits 2 and mov
 		[2, { class: "usage", code: "BAD_DATE", next: null }, before],
 		run.stderr,
 	);
+});
+
+// R-061 review note 4: a job's id and branch end in its token, whose hex digits can read as F and digits, so their last
+// part is left out of the numbers in use.
+test("ticket new takes the number after the highest ticket folder, though a job's token such as f1234567 reads as a ticket number", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeRecord(jobDir(p, "2026-12-04-demo-f1234567"), { state: "done", label: "demo" });
+	const run = limen(p, ["ticket", "new", "A ticket after a token"]);
+	assert.deepEqual([run.status, readOutcome(run).ids], [0, { ticket: "F002" }], run.stderr);
+});
+
+// R-065 Change 9, T-18: a ticket starts in planned/, and `ticket start` moves it, so the lane flag goes with a line.
+test("REMOVED: ticket new --lane active exits 2, says the flag was removed, names ticket new with its title in next, and writes no ticket", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "Spawn names every missing route flag", "--lane", "active"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			2,
+			{ class: "usage", code: "REMOVED", next: "limen ticket new 'Spawn names every missing route flag'" },
+			"limen ticket new --lane was removed with tickets written straight into active/ (R-065); limen ticket new writes a ticket in planned/, and limen ticket start with its number moves it to active/ in one commit\n",
+			before,
+		],
+		run.stderr,
+	);
+});
+
+const PLANNED = "spec/features/planned/F002-next/ticket.md";
+const STARTED = "spec/features/active/F002-next/ticket.md";
+/** A planned ticket of the plant that passes the ticket check. */
+const PLANNED_TEXT =
+	"---\nopened: 2026-12-01\n---\n\n# F002 · The next ticket is planned\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
+
+/** Writes the planned ticket F002 and a notes file beside it, and commits both on main as a hand commit. */
+async function plannedTicket(p: Plant): Promise<void> {
+	await mkdir(join(p.root, dirname(PLANNED)), { recursive: true });
+	await writeFile(join(p.root, PLANNED), PLANNED_TEXT);
+	await writeFile(join(p.root, dirname(PLANNED), "notes.md"), "a seam worth a look\n");
+	git(p.root, "add", "-A", "spec");
+	git(p.root, "commit", "-qm", "F002: a planned ticket");
+}
+
+/** The paths the commit at HEAD changes against its parent, each with git's letter of the change. */
+const headChange = (p: Plant): string =>
+	git(p.root, "diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-status", "HEAD");
+
+// A-070: before R-065 the coordinator moved the folder to active/ by hand, with no board line and no commit of its own.
+test("limen ticket start: moves a planned ticket to active/ with its started date and NOW in one commit, its subject Start FNNN: <title> and its trailer", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.equal(run.status, 0, run.stderr);
+	const board = await readFile(join(p.root, "spec/build.md"), "utf8");
+	assert.deepEqual(
+		[
+			readOutcome(run),
+			git(p.root, "log", "-1", "--format=%B"),
+			headChange(p),
+			(await readFile(join(p.root, STARTED), "utf8")).startsWith(
+				`---\nopened: 2026-12-01\nstarted: ${localDay()}\n---\n`,
+			),
+			section(board, "NOW").some((line) => line.includes("`F002-next`")),
+			git(p.root, "status", "--porcelain"),
+		],
+		[
+			{ class: "ok", code: null, next: null, ids: { ticket: "F002" } },
+			"Start F002: The next ticket is planned\n\nLimen-Command: ticket start F002",
+			[
+				"M\tspec/build.md",
+				`A\t${dirname(STARTED)}/notes.md`,
+				`A\t${STARTED}`,
+				`D\t${dirname(PLANNED)}/notes.md`,
+				`D\t${PLANNED}`,
+			].join("\n"),
+			true,
+			true,
+			"",
+		],
+		run.stderr,
+	);
+});
+
+test("a second ticket start of a started ticket says so, exits 0 and changes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	assert.equal(limen(p, ["ticket", "start", "F002"]).status, 0);
+	const before = snapshot(p.root);
+	const again = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[again.status, outputText(again), snapshot(p.root)],
+		[0, `F002 is started already: ${dirname(STARTED)}\n`, before],
+		again.stderr,
+	);
+});
+
+test("ticket start keeps every committed file of the ticket's folder byte for byte in active/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const blob = git(p.root, "rev-parse", `HEAD:${dirname(PLANNED)}/notes.md`);
+	assert.equal(limen(p, ["ticket", "start", "F002"]).status, 0);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", `HEAD:${dirname(STARTED)}/notes.md`),
+			await readFile(join(p.root, dirname(STARTED), "notes.md"), "utf8"),
+			(await readFile(join(p.root, STARTED), "utf8")).endsWith(PLANNED_TEXT.slice(PLANNED_TEXT.indexOf("\n# "))),
+			existsSync(join(p.root, dirname(PLANNED))),
+		],
+		[blob, "a seam worth a look\n", true, false],
+	);
+});
+
+test("NO_TICKET: ticket start of a number with no ticket folder exits 1, names the number, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "start", "F009"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("no ticket F009 in"), snapshot(p.root)],
+		[1, { class: "refused", code: "NO_TICKET", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_CLOSED: ticket start of a ticket in done/ exits 1, names its folder, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "start", "F001"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("spec/features/done/2026-11/F001-demo"), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CLOSED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// T-22: a hand commit of a ticket folder is no longer published, so the refusal names the command that commits it.
+test("TICKETS_UNCOMMITTED: ticket start of a ticket whose folder has uncommitted changes exits 1, names ticket commit in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	await appendFile(join(p.root, PLANNED), "\n## Notes\n\nA decision in progress.\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKETS_UNCOMMITTED", next: "limen ticket commit F002" }, before],
+		run.stderr,
+	);
+});
+
+/** The folder a drop on the local day moves the plant's ticket F001 to. */
+const droppedFolder = () => `spec/features/dropped/${localDay().slice(0, 7)}/F001-demo`;
+
+// A-070, D-214 65.1 (a): before R-065 the coordinator wrote the outcome and moved the folder to dropped/ by hand.
+test("limen ticket drop: moves the ticket to its month in dropped/ with its dropped date and a generated outcome.md in one commit, its subject Drop FNNN: <why>", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "drop", "F001", "the owner chose another way"]);
+	assert.equal(run.status, 0, run.stderr);
+	const folder = droppedFolder();
+	const board = await readFile(join(p.root, "spec/build.md"), "utf8");
+	assert.deepEqual(
+		[
+			readOutcome(run),
+			git(p.root, "log", "-1", "--format=%B"),
+			headChange(p),
+			(await readFile(join(p.root, folder, "ticket.md"), "utf8")).includes(`\ndropped: ${localDay()}\n---\n`),
+			await readFile(join(p.root, folder, "outcome.md"), "utf8"),
+			section(board, "NOW").some((line) => line.includes("F001")),
+			git(p.root, "status", "--porcelain"),
+		],
+		[
+			{ class: "ok", code: null, next: null, ids: { ticket: "F001" } },
+			"Drop F001: the owner chose another way\n\nLimen-Command: ticket drop F001",
+			// The plant's board lists no active ticket yet, so the drop leaves its NOW as it was.
+			[`D\t${TICKET}`, `A\t${folder}/outcome.md`, `A\t${folder}/ticket.md`].join("\n"),
+			true,
+			`# F001 · The demo plant has one ticket\n\nDropped: ${localDay()}\nWhy: the owner chose another way\n`,
+			false,
+			"",
+		],
+		run.stderr,
+	);
+});
+
+test("a second ticket drop of a dropped ticket says so, exits 0 and changes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "drop", "F001", "the owner chose another way"]).status, 0);
+	const before = snapshot(p.root);
+	const again = limen(p, ["ticket", "drop", "F001", "the owner chose another way"]);
+	assert.deepEqual(
+		[again.status, outputText(again), snapshot(p.root)],
+		[0, `F001 is dropped already: ${droppedFolder()}\n`, before],
+		again.stderr,
+	);
+});
+
+test("ticket drop keeps every committed file of the ticket's folder byte for byte in dropped/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const blob = git(p.root, "rev-parse", `HEAD:${dirname(PLANNED)}/notes.md`);
+	assert.equal(limen(p, ["ticket", "drop", "F002", "no longer needed"]).status, 0);
+	const folder = `spec/features/dropped/${localDay().slice(0, 7)}/F002-next`;
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", `HEAD:${folder}/notes.md`),
+			(await readFile(join(p.root, folder, "ticket.md"), "utf8")).endsWith(
+				PLANNED_TEXT.slice(PLANNED_TEXT.indexOf("\n# ")),
+			),
+			existsSync(join(p.root, dirname(PLANNED))),
+		],
+		[blob, true, false],
+	);
+});
+
+// Change 6, T-01: a generated outcome never overwrites a hand-written one, so the drop refuses and names the file.
+test("OUTCOME_EXISTS: ticket drop of a ticket whose folder holds an outcome.md exits 1, names the file, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const outcome = join(dirname(TICKET), "outcome.md");
+	await writeFile(join(p.root, outcome), "# Outcome\n\nWritten by hand.\n");
+	git(p.root, "add", outcome);
+	git(p.root, "commit", "-qm", "F001: an outcome by hand");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "drop", "F001", "no longer needed"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(outcome), snapshot(p.root)],
+		[1, { class: "refused", code: "OUTCOME_EXISTS", next: "limen ticket commit F001" }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_CLOSED: ticket drop of a ticket in done/ exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "drop", "F001", "no longer needed"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CLOSED", next: null }, before],
+		run.stderr,
+	);
+});
+
+/** Writes a new ticket with `ticket new` and types its `## Acceptance`; the ticket's path, which is not committed. */
+async function newTypedTicket(p: Plant): Promise<string> {
+	const made = limen(p, ["ticket", "new", "A ticket the coordinator wrote"]);
+	assert.equal(made.status, 0, made.stderr);
+	const path = outputText(made).split("\n")[0] ?? "";
+	const text = await readFile(join(p.root, path), "utf8");
+	await writeFile(
+		join(p.root, path),
+		`${text.slice(0, text.indexOf("## Acceptance"))}## Acceptance\n\n- AC-1 Judgment: It holds.\n`,
+	);
+	await writeFile(join(p.root, dirname(path), "notes.md"), "where to start\n");
+	return path;
+}
+
+// T-22 (1): before R-065 the coordinator committed a ticket by hand, which the owner channel then did not publish.
+test("limen ticket commit: commits a new ticket's folder, its untracked files included, in one commit, its subject Ticket FNNN: <title> and its trailer", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newTypedTicket(p);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			git(p.root, "log", "-1", "--format=%B"),
+			headChange(p),
+			git(p.root, "status", "--porcelain"),
+		],
+		[
+			0,
+			{ class: "ok", code: null, next: null, ids: { ticket: "F002" } },
+			"Ticket F002: A ticket the coordinator wrote\n\nLimen-Command: ticket commit F002",
+			[`A\t${dirname(path)}/notes.md`, `A\t${path}`].join("\n"),
+			"",
+		],
+		run.stderr,
+	);
+});
+
+// T-22 (1), T-29 (2): the commit holds the ticket's folder alone, and every other change of the checkout stays as it was.
+test("T-22: ticket commit commits only the ticket folder, and every other change of the checkout stays uncommitted and untouched", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newTypedTicket(p);
+	await writeFile(join(p.root, "README.md"), "another session's edit\n");
+	await writeFile(join(p.root, "staged.txt"), "staged by hand\n");
+	git(p.root, "add", "staged.txt");
+	await appendFile(join(p.root, TICKET), "\n## Notes\n\nAnother ticket's edit.\n");
+	assert.equal(limen(p, ["ticket", "commit", "F002"]).status, 0);
+	assert.deepEqual(
+		[
+			git(p.root, "diff-tree", "-r", "--no-commit-id", "--name-only", "HEAD"),
+			git(p.root, "status", "--porcelain")
+				.split("\n")
+				.map((line) => line.trim())
+				.sort(),
+			await readFile(join(p.root, "README.md"), "utf8"),
+		],
+		[
+			[`${dirname(path)}/notes.md`, path].join("\n"),
+			["A  staged.txt", "M README.md", `M ${TICKET}`],
+			"another session's edit\n",
+		],
+	);
+});
+
+test("a second ticket commit with nothing changed in the ticket's folder says so, exits 0 and changes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newTypedTicket(p);
+	assert.equal(limen(p, ["ticket", "commit", "F002"]).status, 0);
+	const before = snapshot(p.root);
+	const again = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[again.status, outputText(again), snapshot(p.root)],
+		[0, `nothing to commit: ${dirname(path)} is as HEAD holds it\n`, before],
+		again.stderr,
+	);
+});
+
+// T-22, T-38: the check runs on the text the command would commit, so a refused ticket leaves no commit and no trace.
+test("TICKET_CHECK_FAILED: ticket commit of a ticket whose front matter does not parse exits 1, names the line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newTypedTicket(p);
+	const text = await readFile(join(p.root, path), "utf8");
+	await writeFile(join(p.root, path), text.replace("---\n", "---\nowner: someone\n"));
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`error ${path}:2: unknown ticket field "owner"`),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket commit F002" }, true, before],
+		run.stderr,
+	);
+});
+
+/** Commits the planned ticket F002 on main, then moves its folder to active/ by hand, with no commit. */
+async function movedByHand(p: Plant): Promise<void> {
+	await plannedTicket(p);
+	await mkdir(join(p.root, "spec/features/active"), { recursive: true });
+	await rename(join(p.root, dirname(PLANNED)), join(p.root, dirname(STARTED)));
+}
+
+// R-065 Decisions (9) 4: ticket start is the one path to active/, which writes started:, so a hand move is no commit.
+test("TICKET_MOVED: ticket commit of a planned ticket moved to active/ by hand exits 1, names both folders and ticket start in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await movedByHand(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			[dirname(PLANNED), dirname(STARTED)].every((folder) => outputText(run).includes(folder)),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKET_MOVED", next: "limen ticket start F002" }, true, before],
+		run.stderr,
+	);
+});
+
+// R-065 Decisions (10) 1: the start that TICKET_MOVED's next names takes the folder where the hand move put it, so
+// nobody moves it back first, and the ticket ends in active/ with its started date, as a start from planned/ leaves it.
+test("ticket start, the next of ticket commit's refusal of a planned ticket moved to active/ by hand, starts it from that folder in one commit with its started date, NOW and its trailer", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await movedByHand(p);
+	const refusal = limen(p, ["ticket", "commit", "F002"]);
+	const { next } = readOutcome(refusal);
+	const run = limen(p, shellWords(next ?? "limen").slice(1));
+	const board = await readFile(join(p.root, "spec/build.md"), "utf8");
+	assert.deepEqual(
+		[
+			next,
+			outputText(refusal).includes("move it back"),
+			run.status,
+			readOutcome(run),
+			git(p.root, "log", "-1", "--format=%B"),
+			headChange(p),
+			(await readFile(join(p.root, STARTED), "utf8")).startsWith(
+				`---\nopened: 2026-12-01\nstarted: ${localDay()}\n---\n`,
+			),
+			section(board, "NOW").some((line) => line.includes("`F002-next`")),
+			git(p.root, "status", "--porcelain"),
+		],
+		[
+			"limen ticket start F002",
+			false,
+			0,
+			{ class: "ok", code: null, next: null, ids: { ticket: "F002" } },
+			"Start F002: The next ticket is planned\n\nLimen-Command: ticket start F002",
+			[
+				"M\tspec/build.md",
+				`A\t${dirname(STARTED)}/notes.md`,
+				`A\t${STARTED}`,
+				`D\t${dirname(PLANNED)}/notes.md`,
+				`D\t${PLANNED}`,
+			].join("\n"),
+			true,
+			true,
+			"",
+		],
+		run.stderr,
+	);
+});
+
+// T-22: a start from a folder moved by hand commits the folder as the checkout holds it, so it checks that text first.
+test("TICKET_CHECK_FAILED: ticket start of a planned ticket moved to active/ by hand, its ## Acceptance edited to an untyped line, exits 1, names the line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await movedByHand(p);
+	await writeFile(join(p.root, STARTED), PLANNED_TEXT.replace("- AC-1 Judgment: It holds.", "- It holds."));
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`error ${STARTED}:13: ticket.acceptance-untyped`),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket start F002" }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_CLOSED: ticket commit of a ticket in done/ exits 1, says only Limen's commits change it, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	await writeFile(join(p.root, "spec/features/done/2026-11/F001-demo/notes.md"), "a late note\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "commit", "F001"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CLOSED", next: null }, before],
+		run.stderr,
+	);
+});
+
+/** A workspace with no Git in the plant's parent folder that holds the planned ticket F002; its root. */
+async function workspaceWithTicket(p: Plant): Promise<string> {
+	const root = join(p.parent, "workspace");
+	await mkdir(join(root, ".agents/limen"), { recursive: true });
+	await mkdir(join(root, dirname(PLANNED)), { recursive: true });
+	await writeFile(join(root, PLANNED), PLANNED_TEXT);
+	return root;
+}
+
+// Change 4: a root that is no Git repository has no commit to make, so the folder moves in place, as the close does.
+test("ticket start in a workspace with no Git moves the ticket's folder to active/ with its started date and makes no commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const root = await workspaceWithTicket(p);
+	const run = limen(p, ["ticket", "start", "F002"], { cwd: root });
+	assert.deepEqual(
+		[
+			run.status,
+			existsSync(join(root, PLANNED)),
+			(await readFile(join(root, STARTED), "utf8")).includes(`\nstarted: ${localDay()}\n---\n`),
+			existsSync(join(root, ".git")),
+		],
+		[0, false, true, false],
+		run.stderr,
+	);
+});
+
+test("NOT_A_REPOSITORY: ticket commit in a workspace with no Git exits 1 and leaves the ticket's folder as it was", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const root = await workspaceWithTicket(p);
+	// The plant's snapshot digests the workspace beside it, which git cannot read as a repository of its own.
+	const before = snapshot(p.root, ["../workspace"]);
+	const run = limen(p, ["ticket", "commit", "F002"], { cwd: root });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root, ["../workspace"]), existsSync(join(root, ".git"))],
+		[1, { class: "refused", code: "NOT_A_REPOSITORY", next: null }, before, false],
+		run.stderr,
+	);
+});
+
+// D-214 65.1 (a): a close with no job writes the fact lines it has, the title and the landed day.
+test("ticket done writes the closed ticket's outcome.md, its title and its Landed date, in the closing commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	assert.equal(
+		git(p.root, "show", "HEAD:spec/features/done/2026-11/F001-demo/outcome.md"),
+		"# F001 · The demo plant has one ticket\n\nLanded: 2026-11-21",
+	);
+});
+
+test("ticket done keeps every committed file of the ticket's folder byte for byte in done/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeFile(join(p.root, dirname(TICKET), "notes.md"), "what the next reader must know\n");
+	git(p.root, "add", "-A", "spec");
+	git(p.root, "commit", "-qm", "F001: notes");
+	const blob = git(p.root, "rev-parse", `HEAD:${dirname(TICKET)}/notes.md`);
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", "HEAD:spec/features/done/2026-11/F001-demo/notes.md"),
+			existsSync(join(p.root, dirname(TICKET))),
+		],
+		[blob, false],
+	);
+});
+
+test("OUTCOME_EXISTS: ticket done of a ticket whose folder holds an outcome.md exits 1, names the file, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const outcome = join(dirname(TICKET), "outcome.md");
+	await writeFile(join(p.root, outcome), "# Outcome\n\nWritten by hand.\n");
+	git(p.root, "add", outcome);
+	git(p.root, "commit", "-qm", "F001: an outcome by hand");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "done", "F001"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(outcome), snapshot(p.root)],
+		[1, { class: "refused", code: "OUTCOME_EXISTS", next: "limen ticket commit F001" }, true, before],
+		run.stderr,
+	);
+});
+
+// AC-7, D-182 (2): each ticket command's own commit is one the owner channel publishes by its trailer, since it
+// changes nothing but what that command may change.
+test("the commits of ticket commit, ticket start and ticket drop are each covered by their trailer under the coverage rule", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await newTypedTicket(p);
+	const made: string[] = [];
+	for (const args of [
+		["commit", "F002"],
+		["start", "F002"],
+		["drop", "F002", "no longer needed"],
+	]) {
+		const run = limen(p, ["ticket", ...args]);
+		assert.equal(run.status, 0, run.stderr);
+		made.push(git(p.root, "rev-parse", "HEAD"));
+	}
+	const tips = { git: repositoryReader(p.root), base: "", markers: [], held: [], ownerChanges: [] };
+	assert.deepEqual([...judgeCommits(tips, made).values()], ["command", "command", "command"]);
 });

@@ -263,13 +263,7 @@ function readFlag(command: Command, args: readonly string[], index: number, flag
 	const name = word.slice(2, equals === -1 ? undefined : equals);
 	const removed = command.schema.some((part) => "removed" in part && part.removed === name);
 	// The command's other words, from which the refusal of a removed flag may build its `next`.
-	const refusal = removed
-		? removedFlagRefusal(
-				command.name,
-				`--${name}`,
-				args.filter((_, at) => at !== index),
-			)
-		: undefined;
+	const refusal = removed ? removedFlagRefusal(command.name, `--${name}`, args, index) : undefined;
 	if (refusal) {
 		throw refusal;
 	}
@@ -387,12 +381,20 @@ export function oldNext(old: OldName, words: readonly string[]): string | null {
 }
 
 /**
- * The refusal of a removed flag of a command, or `undefined`; `words` are the command's other words, from which a
- * `next` such as the group id of `group status` is built. The parser refuses with it when the flag stands as a flag, so
- * a value that looks like it, as in `--label --tab`, still reads as a value.
+ * The refusal of a removed flag of a command, the word `args[index]`, or `undefined`; the command's other words, from
+ * which a `next` such as the group id of `group status` is built, leave out the flag and, for one that took a value
+ * apart from it, the word after it. The parser refuses with it when the flag stands as a flag, so a value that looks
+ * like it, as in `--label --tab`, still reads as a value.
  */
-function removedFlagRefusal(command: string, flag: string, words: readonly string[]): LimenError | undefined {
+function removedFlagRefusal(
+	command: string,
+	flag: string,
+	args: readonly string[],
+	index: number,
+): LimenError | undefined {
 	const old = OLD_FLAGS.find((entry) => entry.command === command && entry.name === flag);
+	const valued = old?.value === true && !(args[index] ?? "").includes("=");
+	const words = args.filter((_, at) => at !== index && !(valued && at === index + 1));
 	return old && removedRefusal(removedFlag(command, flag) ?? flag, oldNext(old, words), "argument");
 }
 

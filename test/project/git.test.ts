@@ -1,6 +1,7 @@
 // src/project/git.ts: the central git runner (a git that cannot start is an environment failure that names git, any
 // other spawn error goes up as it is), the primitives of the closing commit: the branch's compare-and-swap, the
-// checkout's two-way read-tree and the hook run (R-037), and the checkout's changed files among the paths of a move.
+// checkout's two-way read-tree and the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256
+// repositories (R-065), and the checkout's changed files among the paths of a move.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -13,6 +14,7 @@ import {
 	commitHasFile,
 	followCommit,
 	headCommit,
+	indexFollows,
 	isGitRepository,
 	moveHead,
 	runHook,
@@ -62,6 +64,27 @@ test("the compare-and-swap of HEAD leaves a branch that moved where it is and mo
 		[false, moved, true, next, "refs/heads/main"],
 	);
 });
+
+// R-065 Decisions (9) 6: the zero id that removes an index entry has the length of the entry's own id, which is 64 hex
+// digits in a SHA-256 repository, not SHA-1's 40.
+for (const format of ["sha1", "sha256"]) {
+	test(`the index follows a commit that removes a path in a ${format} repository, and the checkout is clean`, async (t) => {
+		const root = await realpath(await mkdtemp(join(tmpdir(), "limen-git-")));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		git(root, "init", "-q", "-b", "main", `--object-format=${format}`);
+		git(root, "config", "user.email", "limen@example.test");
+		git(root, "config", "user.name", "Limen Test");
+		await writeFile(join(root, "README.md"), "plant\n");
+		await writeFile(join(root, "notes.txt"), "a file the next commit removes\n");
+		git(root, "add", ".");
+		git(root, "commit", "-q", "-m", "initial");
+		const next = nextCommit(root, "plant\n");
+		git(root, "update-ref", "HEAD", next);
+		await rm(join(root, "notes.txt"));
+		indexFollows(root, next, ["notes.txt"]);
+		assert.deepEqual([git(root, "ls-files"), git(root, "status", "--porcelain")], ["README.md", ""]);
+	});
+}
 
 test("the two-way read-tree of a new commit keeps an unrelated uncommitted file and brings the commit's paths", async (t) => {
 	const root = await project(t);
