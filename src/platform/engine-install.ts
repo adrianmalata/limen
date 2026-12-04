@@ -6,9 +6,10 @@
 // (T-32 (3)), and every path below the folder is built from their names (T-25 (1)): the system requirements
 // (src/platform/requirements.ts) check what they declare, and the seat tool (seat/engine-setup.ts) installs it. A job
 // and the coordinator run only this code, found by these absolute paths, never a `pi` on PATH or a bridge in the agents'
-// home, which the agents' account can replace (A-025). The tests give their own install root through one test knob,
-// read only in test mode, and its stores lie beside it (T-03). A path a package of another version moves is a change
-// of this module, checked with that version (R-127 Risk).
+// home, which the agents' account can replace (A-025). Pi runs on the Node that runs Limen, which must be root's too, so
+// root's Node, which a refusal of another Node names, is declared here beside the install (D-201). The tests give their
+// own install root through one test knob, read only in test mode, and its stores lie beside it (T-03). A path a package
+// of another version moves is a change of this module, checked with that version (R-127 Risk).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { at, type BadData, object, parseJson, string } from "../boundary.ts";
@@ -69,6 +70,13 @@ const MANIFEST = "package.json";
  * runs the engine, whose stores of logins the install makes (D-202).
  */
 export const ENGINE_SETUP = "node /opt/limen/seat/engine-setup.ts install --account <agents>";
+
+/**
+ * Root's Node on the seat, which the seat's units run and the seat's setup installs (docs/seat/agent-setup.md): the Node
+ * a refusal of the Node that runs Limen names (src/runtime/engine.ts), and the one the coordinator's start tool is run
+ * with (D-201).
+ */
+export const ROOT_NODE = "/usr/bin/node";
 
 /**
  * The engine's install: its root folder, the package folders and Pi's CLI file below it, the job agent folder and the

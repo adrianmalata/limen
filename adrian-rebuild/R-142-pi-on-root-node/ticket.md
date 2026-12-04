@@ -2,8 +2,8 @@
 na którym działa Limen (`process.execPath`), i nie sprawdzają, czy to Node roota; start wpisany w powłoce konta
 agentów uruchamia więc koordynatora na Node, który każdy job może podmienić. Zmiana: kontrola silnika
 (`engineWriter`) obejmuje też Node i odmawia (`ENGINE_UNSAFE`, kod 4), gdy nie należy on wyłącznie do roota, wskazując
-`/usr/bin/node`. Stan: napisany 3.12 przez `limen-rebuild-74`; w nocy 3–4.12 aktywny, miejsca faktów odświeżone
-przy `6430845` po R-062 i R-141 (Decyzja 2), dla `rebuild-implementer`. -->
+`/usr/bin/node`. Stan: napisany 3.12 przez `limen-rebuild-74`; zrobiony w nocy 3–4.12 (miejsca faktów odświeżone po
+R-062 i R-141, Decyzja 2; odchylenia przyjęte po rundzie 1 recenzji, Decyzja 3), zamknięty. -->
 
 # R-142 The coordinator's start, a spawn and a continuation run Pi only on root's Node
 
@@ -107,3 +107,14 @@ and D-201 (1)'s `/usr/bin/node` by hand.
   file) and `docs/seat/agent-setup.md` by R-141 (the native binary); the call sites of fact 2 and the knobs of fact 3
   moved by a few lines, rewritten above, and what they say holds. AC-6's grep at `6430845` finds nothing, as at
   `3cb3e0a`.
+- Decision 3 (2026-12-04, in the night, review round 1: `PASS` with four notes, `review.md`; settled by the session
+  under D-183 and D-186): the implementer's deviations are accepted: (1) the spawn test sets `LIMEN_NODE_TOP=/` rather
+  than Decision 1's foreign uid, since a spawn checks the job agent folder before the engine and a foreign uid would
+  refuse there first; (2) `COORDINATOR_START` (`src/runtime/coordinator-registration.ts`) begins with `/usr/bin/node`,
+  so no hint prints the command now refused; (3) the start tool's own `checkNode` step, so its `next` is the start by
+  root's Node; (4) `ROOT_NODE` in `src/platform/engine-install.ts`, outside `engine.ts`'s import cycle; (5)
+  `docs/groups.md`, `docs/remote.md` and the extra tests of the missing Node and the knob. The four notes need no
+  change (two to `outcome.md` → Open points, the stale `seat-check.mjs` line to a `Tools:` change by day). The
+  implementer's one failure of `test/integrations/github-doctor.test.ts` with `TMPDIR` at `/tmp` is the known
+  environment condition the gate's private `TMPDIR` exists for (`GITHUB_CONFIG` refuses a world-writable parent), not a
+  D-029 finding; the gate passed it.

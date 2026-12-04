@@ -11,9 +11,11 @@
 // seat it is a real state (a removed extension, an install not made yet or one half swapped), which each caller refuses
 // in its own words, never exit 5 (T-01). The selected extensions of a job (src/runtime/worker-extensions.ts), the job agent folder and the engine's
 // install (src/platform/job-agent-folder.ts, src/runtime/engine.ts) walk up to `/`, and so do root's seat tools that
-// install the engine and deploy the release (seat/engine-setup.ts, seat/deploy.ts). No fixture can pass a walk up to
-// `/`, which is uid 0's, while tests run as an ordinary user, so the tests give the uid that stands for root's and the
-// folder where a walk to `/` stops through two test knobs, read only in test mode (T-03, R-128 Decision 4).
+// install the engine and deploy the release (seat/engine-setup.ts, seat/deploy.ts), and so does the Node that runs Limen
+// (src/runtime/engine.ts, D-201). No fixture can pass a walk up to `/`, which is uid 0's, while tests run as an ordinary
+// user, so the tests give the uid that stands for root's and the folder where a walk to `/` stops through two test knobs,
+// and the folder where the Node's walk stops through a third, since that Node lies outside every fixture; each is read
+// only in test mode (T-03, R-128 Decision 4, R-142 Decision 1).
 import { lstatSync, readdirSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { testKnob } from "../config.ts";
@@ -46,6 +48,11 @@ function rootUid(): number {
 /** The top of a walk that must reach `/`: `/`, or in test mode the test knob LIMEN_ROOT_TOP's folder. */
 export function rootOwnedTop(): string {
 	return testKnob("LIMEN_ROOT_TOP") ?? SYSTEM_TOP;
+}
+
+/** The top of the walk of the Node that runs Limen: `/`, or in test mode the test knob LIMEN_NODE_TOP's folder. */
+export function rootOwnedNodeTop(): string {
+	return testKnob("LIMEN_NODE_TOP") ?? SYSTEM_TOP;
 }
 
 /** `read`'s value for a path, or undefined when the path is not there; any other error propagates (T-01). */

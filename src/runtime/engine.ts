@@ -5,10 +5,10 @@ import { exception } from "../config.ts";
 import type { JobRecord } from "../job/record.ts";
 import { refuseRemovedEngine } from "../old-names.ts";
 import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
-import { BRIDGE, ENGINE_SETUP, type EngineInstall, engineInstall, PI } from "../platform/engine-install.ts";
+import { BRIDGE, ENGINE_SETUP, type EngineInstall, engineInstall, PI, ROOT_NODE } from "../platform/engine-install.ts";
 import { checkJobAgentFolder } from "../platform/job-agent-folder.ts";
 import { versionFailure } from "../platform/requirements.ts";
-import { rootOwnedProblem, rootOwnedTop } from "../platform/root-owned.ts";
+import { rootOwnedNodeTop, rootOwnedProblem, rootOwnedTop } from "../platform/root-owned.ts";
 
 export type EngineId = "pi";
 export type EngineProfile = {
@@ -47,7 +47,8 @@ export const ENGINES: { readonly [K in EngineId]: EngineProfile } = {
 /**
  * The words that start the engine `profile`: the Node that runs this process, then the engine's CLI file. Pi's CLI file
  * starts with `#!/usr/bin/env node`, so run by name it would take the first `node` of the job's PATH; Limen starts its
- * own CLI the same way (src/runtime/launcher.ts), so Pi runs on the Node that runs Limen (R-127 Decision 2).
+ * own CLI the same way (src/runtime/launcher.ts), so Pi runs on the Node that runs Limen (R-127 Decision 2), which the
+ * engine's check requires to be root's alone (`nodeWriter`).
  */
 export function engineCommand(profile: EngineProfile): readonly [string, string] {
 	return [process.execPath, profile.cli()];
@@ -87,7 +88,8 @@ export function defaultModel(): string {
  * Before a job exists: root's install holds the bridge's folder for a bridged route and the engine's CLI file, each
  * an environment failure naming its path and the seat step that installs it when missing; the job agent folder that
  * every job runs Pi with is safe (src/platform/job-agent-folder.ts, R-048), with what it names on a bridged route; the
- * install root, Pi's CLI file and on a bridged route the bridge's folder are root's alone up to `/` (`engineWriter`);
+ * Node that runs Limen, the install root, Pi's CLI file and on a bridged route the bridge's folder are root's alone up to
+ * `/` (`engineWriter`);
  * and Pi, and on a bridged route the bridge, are the versions that Limen supports (T-32 (3)). Nothing is looked up
  * where the agents' account can put another program (A-025, R-127). No `pi auth check` runs (R-015): a job whose
  * engine cannot sign in fails on its own record.
@@ -117,13 +119,42 @@ export function preflightEngine(profile: EngineProfile, model?: string, provider
 }
 
 /**
- * The failure of the first of the install root, Pi's CLI file and on a bridged route the bridge's folder that is not
- * root's alone with every folder above it up to `/`: ENGINE_UNSAFE, naming its part, or for a part that went missing
- * ENGINE_MISSING or BRIDGE_MISSING (T-01); each names the seat step. The check covers these entry points,
- * not every file below them: the seat tool, the tree's only writer, sets and checks the whole tree (D-178 (3)). Spawn
- * runs it before a job, and the coordinator's start tool (seat/coordinator.ts) before each start (A-025).
+ * The failure of the Node that runs Limen, `process.execPath`, while it is not root's alone with every folder above it
+ * up to `/`: ENGINE_UNSAFE, or ENGINE_MISSING for a part that went missing, each naming the Node's path and the part, and
+ * root's Node to start Limen with, since installing the engine again would not help (T-01). Pi runs on that Node
+ * (`engineCommand`), so a Node of the agents' account would let any job change what the coordinator and every job run;
+ * it is refused, never replaced by root's in silence (A-025, D-201, R-128 Decision 3). The tests' Node lies outside
+ * every fixture, so its walk has a top of its own (`rootOwnedNodeTop`, R-142 Decision 1).
+ */
+export function nodeWriter(): LimenError | undefined {
+	const node = process.execPath;
+	const problem = rootOwnedProblem(node, rootOwnedNodeTop());
+	if (problem === undefined) {
+		return undefined;
+	}
+	const fix = `Start Limen with root's Node, ${ROOT_NODE}, by its absolute path.`;
+	if (problem.kind === "missing") {
+		return environmentError("ENGINE_MISSING", `the Node that runs Limen, ${node}, is missing: ${problem.text}. ${fix}`);
+	}
+	return environmentError(
+		"ENGINE_UNSAFE",
+		`the Node that runs Limen, ${node}, is not root's alone: ${problem.text}, so an account other than root could change the program that runs Pi for every job and the coordinator. ${fix}`,
+	);
+}
+
+/**
+ * The failure of the first of the Node that runs Limen (`nodeWriter`), the install root, Pi's CLI file and on a bridged
+ * route the bridge's folder that is not root's alone with every folder above it up to `/`: ENGINE_UNSAFE, naming its
+ * part, or for a part that went missing ENGINE_MISSING or BRIDGE_MISSING (T-01); each part of the install names the seat
+ * step. The check covers these entry points, not every file below them: the seat tool, the tree's only writer, sets and
+ * checks the whole tree (D-178 (3)). Spawn runs it before a job, and the coordinator's start tool (seat/coordinator.ts)
+ * before each start (A-025).
  */
 export function engineWriter(install: EngineInstall, bridged: boolean): LimenError | undefined {
+	const node = nodeWriter();
+	if (node !== undefined) {
+		return node;
+	}
 	const parts: ReadonlyArray<{ name: string; path: string; missing: "ENGINE_MISSING" | "BRIDGE_MISSING" }> = [
 		{ name: "the engine's install folder", path: install.root, missing: "ENGINE_MISSING" },
 		{ name: "Pi's CLI file", path: install.piCli, missing: "ENGINE_MISSING" },

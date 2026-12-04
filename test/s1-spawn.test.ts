@@ -111,6 +111,37 @@ test("each spawn refusal exits with its class's code, names its cause and its ow
 	}
 });
 
+/** The names in the plant's folder of jobs, none while it does not exist. */
+const plantJobs = () => {
+	const folder = join(p.root, ".limen", "jobs");
+	return existsSync(folder) ? readdirSync(folder).sort() : [];
+};
+
+// A-025, D-201: a spawn typed in the agents' shell runs on the account's own Node, which any job can replace, and its job
+// would run Pi on that Node (`engineCommand`). The plant's knob stops the Node's walk at the Node's folder (R-142
+// Decision 1); `/`, the top outside test mode, takes the walk up to a folder that the test account does not own. The uid
+// accepted as root's stays the test account's, since the job agent folder's check comes first in a spawn.
+test("ENGINE_UNSAFE: spawn exits 4 on a Node that is not root's alone, naming it and /usr/bin/node, makes no job folder and leaves the snapshot identical", (t) => {
+	if (process.getuid?.() === 0) {
+		t.skip("root owns the folders above the Node");
+		return;
+	}
+	const [clean, jobs] = [snapshot(p.root), plantJobs()];
+	const run = limen(p, ["spawn", ...routed([]), "say never"], { env: { LIMEN_NODE_TOP: "/" } });
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			run.stderr.includes(`the Node that runs Limen, ${process.execPath}, is not root's alone: `),
+			run.stderr.includes("Start Limen with root's Node, /usr/bin/node"),
+			plantJobs(),
+			snapshot(p.root),
+		],
+		[4, "ENGINE_UNSAFE", true, true, jobs, clean],
+		run.stderr,
+	);
+});
+
 test("limen spawn: a detached job runs in its own worktree from the base with the exact task and a clean engine environment", async () => {
 	const base = git(p.root, "rev-parse", "HEAD");
 	const task = `block\ncommit\nsay all done\n\nTicket: ${TICKET}  \n\t'quoted' $HOME \`tick\`\n`;
@@ -192,6 +223,7 @@ const PLANT_NAMES = [
 	"LIMEN_ENGINE_DIR",
 	"LIMEN_ROOT_UID",
 	"LIMEN_ROOT_TOP",
+	"LIMEN_NODE_TOP",
 	"LIMEN_COPY_ROOT",
 ];
 /**

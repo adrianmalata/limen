@@ -30,6 +30,7 @@ import { SESSION_ID } from "../job/job.ts";
 import { ownerFields, ownerGoneNow, ownIdentity, type ProcessOwner, withLock } from "../lock.ts";
 import { LimenError, type Refusal, refused } from "../outcome.ts";
 import { ancestorPids } from "../platform/ancestry.ts";
+import { ROOT_NODE } from "../platform/engine-install.ts";
 import { missingPath } from "../system-error.ts";
 import { ownJobScope } from "./launcher.ts";
 
@@ -41,9 +42,10 @@ const SESSION_EXPECTED = "a Pi session id";
 /**
  * The start tool's command (seat/coordinator.ts), which every text that tells how to start a coordinator names with
  * the project root, since only it registers one: written once, beside the registration it writes (T-25 (2); R-131
- * review round 2, note 2).
+ * review round 2, note 2). It runs the tool with root's Node by its absolute path, since the tool refuses another Node,
+ * such as the agents' account's own `node` on its PATH (D-201).
  */
-export const COORDINATOR_START = "node /opt/limen/seat/coordinator.ts start";
+export const COORDINATOR_START = `${ROOT_NODE} /opt/limen/seat/coordinator.ts start`;
 
 /** A project's registered coordinator: its root, its process, when it started, its pane in Herdr and its sessions. */
 export type Registration = ProcessOwner & {

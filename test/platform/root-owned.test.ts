@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import {
 	type RootOwnedProblem,
+	rootOwnedNodeTop,
 	rootOwnedProblem,
 	rootOwnedTop,
 	rootOwnedTreeProblem,
@@ -141,6 +142,21 @@ test("in test mode LIMEN_ROOT_TOP names the top in place of /, and without it th
 	const given = rootOwnedTop();
 	delete process.env.LIMEN_ROOT_TOP;
 	assert.deepEqual([given, rootOwnedTop()], ["/fixture/top", "/"]);
+});
+
+// R-142 Decision 1: the Node that runs the tests lies outside every fixture, so its walk has a top of its own, which
+// LIMEN_ROOT_TOP does not move.
+test("in test mode LIMEN_NODE_TOP names the top of the Node's walk in place of /, and without it the top is /", (t) => {
+	withEnvironment(t, { LIMEN_NODE_TOP: "/fixture/node", LIMEN_ROOT_TOP: "/fixture/top" });
+	const given = rootOwnedNodeTop();
+	delete process.env.LIMEN_NODE_TOP;
+	assert.deepEqual([given, rootOwnedNodeTop()], ["/fixture/node", "/"]);
+});
+
+// T-03: outside test mode nothing but / ends the walk of the Node that runs Limen, whatever the environment holds.
+test("outside test mode the top of the Node's walk is /, whatever LIMEN_NODE_TOP says", (t) => {
+	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_NODE_TOP: "/fixture/node" });
+	assert.equal(rootOwnedNodeTop(), "/");
 });
 
 // T-01: a missing part is a real state on the seat (a removed extension, an install not made yet, one half

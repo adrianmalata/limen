@@ -374,7 +374,8 @@ na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-1
 w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji); R-141 zamknięty
 (natywne binarium Claude Code linkowane przez instalację, bramka 2662/2662 za drugim razem); D-211: jednorazowa
 porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154; R-142
-aktywny. -->
+zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`, bramka 2668/2668); noc skończona
+powodem `no-ticket`, bramka 5.6 jeszcze nie należna. -->
 
 
 
@@ -3187,7 +3188,7 @@ Columns:
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | done |
-| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | active |
+| R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | done |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
@@ -4374,8 +4375,10 @@ The window, in order; each block is one run as root and one output that Adrian p
   removes them, and block `coordinator` checks that no memory file of the agents' Claude Code changed since the newest
   coordinator start.
 - **5.4** Coordinators start only through the start script, never by exporting `LIMEN_COORDINATOR`: in each project's
-  Herdr pane, as the agents' account, `node /opt/limen/seat/coordinator.ts start <project root>` with root's Node by its
-  absolute path, `/usr/bin/node`, until R-142 refuses any other (D-201) (item 4; R-050), the
+  Herdr pane, as the agents' account, `/usr/bin/node /opt/limen/seat/coordinator.ts start <project root>`, root's Node
+  by its absolute path (D-201); from a0.6.0 a start, spawn or continuation on any other Node exits 4 with
+  `ENGINE_UNSAFE` naming it and `/usr/bin/node` (R-142; the same command with the account's `node` is a `LOOK` line)
+  (item 4; R-050), the
   scratch project's too (5.15); a second start for the same project refuses and names the PID. Note what Herdr shows
   for the coordinator pane without Herdr's own extension (D-179 (5)), and whether the coordinator keeps working when
   Pi cannot save to its root-owned agent folder (D-179 (2)). Once its coordinator runs, `limen init --drop-leftovers`
@@ -11327,22 +11330,46 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
 - R-142 `active` at `6430845` (protocol step 1; step 2, S, the facts gathered by the main session, D-161 (b)): its
   `ticket.md` → Decision 2: of its files R-062 changed the spawn, continuation and group start modules and the plant,
   and R-141 the agents' setup doc; the places of facts 2 and 3 moved by a few lines and are rewritten; AC-6's grep at
-  `6430845` finds nothing, as at `3cb3e0a`.
+  `6430845` finds nothing, as at `3cb3e0a`. Committed as `d0c93d1` and pushed.
+- R-142 `done` (delegated): one implementer run, no `BLOCKED`, `DONE` with deviations 1–5 (accepted, Decision 3: the
+  spawn test bounds the walk at `/`, since a spawn checks the job agent folder first; `COORDINATOR_START` names
+  `/usr/bin/node`; the start tool's own `checkNode`; `ROOT_NODE` in `src/platform/engine-install.ts`; two more docs);
+  `compare --git` exit 0; gate 2668/2668 (567.8 s), `fails-before` exit 0 (9 of 99 tests in 5 files). The
+  implementer's one failure of `test/integrations/github-doctor.test.ts` with `TMPDIR` at `/tmp` is the known
+  condition of the gate's private `TMPDIR`, not a D-029 finding. Review round 1 `PASS` with four notes, no change: the
+  plant's portability and the other `/usr/bin/node` literals to `outcome.md` → Open points 1 and 7, `next` null as for
+  every engine refusal, and `adrian-rebuild/tools/seat-check.mjs`'s 5.4 `LOOK` line and 5.10 text, which still name a
+  bare `node … coordinator.ts start`, to a `Tools:` change by day (Next 3). `## Deployment` 5.4 names the start by
+  `/usr/bin/node` and the refusal from a0.6.0. For gate 5.6: R-142 `outcome.md` → Open points and `## Unmeasured`
+  (step 5.4's `LOOK` line).
+- The night ends with `no-ticket` (`.night/status.json`): stage 6 has no `ready` ticket left. Gate 5.6 is not due:
+  R-063, R-064, R-144, R-152 and R-154 (`delegated`, `night`) are `planned`, and R-065, R-066, R-068 and R-153 are
+  `pair`. Settled by this night under D-183 and D-186, each Adrian's to overturn (listed for the morning): R-062
+  Decisions 8–9 (review fixes: the group start's race in its comment and docs, T-11's scan of reads of numbers from the
+  vision, a deterministic slot-race test); R-140 Decisions 2–3 (the facts after R-062; the tickets commit before the
+  first job-folder write); R-141 Decisions 1–2 and D-211 with A-097 and the new R-154 (a one-off failure of an
+  unrelated `ticket done` test, measured by D-133's method, not rerun for a green result); R-142 Decisions 2–3.
 
 Next (for the day of 2026-12-04):
-1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each
-   `ticket.md` → `## Decisions` (D-163's form); a blocked ticket goes on by day.
-2. R-152's `ticket.md` (L: from `evidence/inventories/R-062.md`, settling the open points its note names), then R-063's
-   inventory and `ticket.md`; R-144's list of packages with their integrity hashes for Adrian's allow-list.
-3. R-153's variants sheet (D-054 (3)) once R-062 and R-152 are `done`; the variants sheets of R-065, R-066, R-068 once
+1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
+   entry, and its settled items (the last entry above, and D-211) go to Adrian one line each (D-183), his to overturn.
+2. R-152's `ticket.md` (L: from `evidence/inventories/R-062.md`, settling the open points its note names, and the
+   R-062 pointers of its note), then R-063's inventory and `ticket.md`; R-144's list of packages with their integrity
+   hashes for Adrian's allow-list; R-154's read-only inventory (the tab test of `test/cli/ticket.test.ts` and
+   `closeTicketTabs`, D-211 (3)) and `ticket.md`, then `ready`.
+3. The `Tools:` change of `adrian-rebuild/tools/seat-check.mjs` (R-142 review note 4): its 5.4 `LOOK` line and 5.10
+   text name `/usr/bin/node /opt/limen/seat/coordinator.ts start`, since a start with the account's `node` now exits 4
+   with `ENGINE_UNSAFE` before `COORDINATOR_LIVE`; by D-105's form (its test first, a review), before a0.6.0's block
+   `coordinator`.
+4. R-153's variants sheet (D-054 (3)) once R-062 and R-152 are `done`; the variants sheets of R-065, R-066, R-068 once
    their dependencies are `done`.
-4. On the seat with Adrian (paste-ready, the project memory note on intervention info): after about 16:10 UTC the
+5. On the seat with Adrian (paste-ready, the project memory note on intervention info): after about 16:10 UTC the
    scratch project's daily retire makes `.limen/archive` (F001's land), then the owner channel's install again (5.1's
    ACL on it), block `publish` (the hold record and `limen/held/75d214eaf709`, the pack hook with a publication after
    it), then the pack hook removed from the scratch checkout's `.git/config` and the held branch deleted by Adrian;
    blocks `egress`, `github`, `reboot` by the window's order. A real `FAIL` is a fix ticket (D-186), a false one a
    `Tools:` commit.
-5. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+6. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
    | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
-6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167). The
+7. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167). The
    handover after this session is `limen-rebuild-75`.

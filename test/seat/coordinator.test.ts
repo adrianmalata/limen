@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type CoordinatorInput, runCoordinator } from "../../seat/coordinator.ts";
@@ -47,7 +47,8 @@ type Fixture = {
  * A folder of the test, root's alone as far as the root-owned check goes (LIMEN_ROOT_UID, LIMEN_ROOT_TOP), holding an
  * install of the engine as root lays it out, with Pi's CLI file, the bridge and a coordinator agent folder that is
  * root's with its two files, a seat folder, root's route file with `route` as its text, a project, and the folder of
- * the copies (LIMEN_COPY_ROOT) with the project's published copy.
+ * the copies (LIMEN_COPY_ROOT) with the project's published copy. The Node that runs the tests lies outside it, so the
+ * Node's walk stops at that Node's folder (LIMEN_NODE_TOP, R-142 Decision 1).
  */
 async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): Promise<Fixture> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-coordinator-tool-")));
@@ -60,6 +61,7 @@ async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): P
 	withEnvironment(t, {
 		LIMEN_ROOT_UID: String(UID),
 		LIMEN_ROOT_TOP: dir,
+		LIMEN_NODE_TOP: dirname(process.execPath),
 		LIMEN_ENGINE_DIR: engine,
 		LIMEN_HOME: home,
 		LIMEN_COPY_ROOT: copies,
@@ -294,7 +296,7 @@ test("PI_SIGNALLED: Pi ended by a signal ends the tool with exit 4 naming the si
 			run.code,
 			run.stderr.startsWith("PI_SIGNALLED: "),
 			run.stderr.includes("SIGTERM"),
-			run.stderr.endsWith(`\nnext: node /opt/limen/seat/coordinator.ts start ${f.project}\n`),
+			run.stderr.endsWith(`\nnext: /usr/bin/node /opt/limen/seat/coordinator.ts start ${f.project}\n`),
 		],
 		[4, true, true, true],
 		run.stderr,
@@ -381,7 +383,7 @@ test("any other words than start and one folder exit 2 with the usage, and run n
 	assert.deepEqual(
 		runs.map((run) => [
 			run.code,
-			run.stderr.startsWith("usage: node /opt/limen/seat/coordinator.ts start <project folder>"),
+			run.stderr.startsWith("usage: /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>"),
 		]),
 		runs.map(() => [2, true]),
 	);
@@ -611,6 +613,30 @@ test("COORDINATOR_AGENT_FOLDER: a missing coordinator agent folder exits 4 namin
 			run.stderr.includes("node /opt/limen/seat/engine-setup.ts install"),
 		],
 		[4, true, true],
+		run.stderr,
+	);
+});
+
+// A-025, D-201: the coordinator's Pi runs on the Node that runs the tool, so a start typed with the agents' own `node`
+// would run the coordinator on a Node any job can replace; the start refuses it, as spawn does, and names the start by
+// root's Node, never the engine's install, which would not help.
+test("ENGINE_UNSAFE: a Node that the uid accepted as root's does not own exits 4 naming it and /usr/bin/node, with the start by root's Node next, and runs and registers nothing", async (t) => {
+	const f = await fixture(t);
+	// A uid that owns neither the Node nor any part of the fixture; the fixture's restore removes it after the test.
+	process.env.LIMEN_ROOT_UID = String(UID + 1);
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[
+			run.code,
+			run.stderr.startsWith(`ENGINE_UNSAFE: the Node that runs Limen, ${process.execPath}, is not root's alone: `),
+			run.stderr.includes("Start Limen with root's Node, /usr/bin/node"),
+			run.stderr.endsWith(`\nnext: /usr/bin/node /opt/limen/seat/coordinator.ts start ${f.project}\n`),
+			run.stderr.includes("engine-setup.ts install"),
+			runner.calls,
+			existsSync(registrationFile(f.project)),
+		],
+		[4, true, true, true, false, [], false],
 		run.stderr,
 	);
 });

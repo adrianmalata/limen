@@ -119,6 +119,10 @@ export const ENVIRONMENT = {
 	},
 	LIMEN_ROOT_UID: { kind: "test", carries: "the uid accepted as root's, in place of 0" },
 	LIMEN_ROOT_TOP: { kind: "test", carries: "the folder where a root-owned check stops, in place of /" },
+	LIMEN_NODE_TOP: {
+		kind: "test",
+		carries: "the folder where the root-owned check of the Node that runs Limen stops, in place of /",
+	},
 	LIMEN_GITHUB_SETTINGS: {
 		kind: "test",
 		carries: "a file in place of /etc/limen-github/poller.json, which the tests' own account owns in place of root",

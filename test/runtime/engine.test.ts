@@ -3,12 +3,19 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
 import { ENGINE_SETUP, type EngineInstall, engineInstallAt } from "../../src/platform/engine-install.ts";
-import { argvFor, ENGINES, engineRoute, preflightEngine, runsBridgeIsolated } from "../../src/runtime/engine.ts";
+import {
+	argvFor,
+	ENGINES,
+	engineRoute,
+	engineWriter,
+	preflightEngine,
+	runsBridgeIsolated,
+} from "../../src/runtime/engine.ts";
 import { JOB_ROLES } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
 import { engineInstallRoot, folderWithPi } from "../plant.ts";
@@ -85,9 +92,13 @@ test("BRIDGE_MISSING: the engine's check refuses a pi-claude route when the brid
 	);
 });
 
+/** The test's uid, which the fixtures count as root's. */
+const UID = process.getuid?.() ?? 0;
+
 /**
  * An install root `name` below `made`, as root's install lays it out, with `open`, a part of it, made writable by its
- * group, the folder where the root-owned check stops at `made` and the test's uid counted as root's; its path.
+ * group, the folder where the root-owned check stops at `made`, the Node's walk stopping at the folder of the Node that
+ * runs the tests, which lies outside every fixture (R-142 Decision 1), and the test's uid counted as root's; its path.
  */
 async function installWithOpen(
 	t: TestContext,
@@ -97,7 +108,12 @@ async function installWithOpen(
 ): Promise<string> {
 	const root = await engineInstallRoot(made, name);
 	await chmod(open(engineInstallAt(root)), 0o775);
-	withEnvironment(t, { LIMEN_ENGINE_DIR: root, LIMEN_ROOT_UID: String(process.getuid?.() ?? 0), LIMEN_ROOT_TOP: made });
+	withEnvironment(t, {
+		LIMEN_ENGINE_DIR: root,
+		LIMEN_ROOT_UID: String(UID),
+		LIMEN_ROOT_TOP: made,
+		LIMEN_NODE_TOP: dirname(process.execPath),
+	});
 	return root;
 }
 
@@ -131,6 +147,65 @@ test("the engine's check passes a route that is not bridged when only the bridge
 	const made = await folder(t);
 	await installWithOpen(t, made, "bridge-open", (install) => install.bridge);
 	assert.doesNotThrow(() => preflightEngine(ENGINES.pi));
+});
+
+/** What the engine's check of `root`'s install gives on a bridged route, which must be a Limen error. */
+function writerOf(root: string): LimenError {
+	const failure = engineWriter(engineInstallAt(root), true);
+	assert.ok(failure instanceof LimenError, String(failure));
+	return failure;
+}
+
+// A-025, D-201: Pi runs on the Node that runs Limen (`engineCommand`), so a Node that another account owns could change
+// the code of every job and of the coordinator. The check names it before the install's parts, which fail here too, and
+// says to start Limen with root's Node, not to install the engine again: refused, never replaced (R-128 Decision 3).
+test("ENGINE_UNSAFE: the engine's check refuses a Node that the uid accepted as root's does not own, naming its path and /usr/bin/node, before the install's parts", async (t) => {
+	const made = await folder(t);
+	const root = await engineInstallRoot(made, "engine");
+	withEnvironment(t, {
+		LIMEN_ENGINE_DIR: root,
+		LIMEN_ROOT_UID: String(UID + 1),
+		LIMEN_ROOT_TOP: made,
+		LIMEN_NODE_TOP: dirname(process.execPath),
+	});
+	const refusal = writerOf(root);
+	assert.deepEqual(
+		[
+			refusal.class,
+			refusal.code,
+			refusal.message.startsWith(`the Node that runs Limen, ${process.execPath}, is not root's alone: `),
+			refusal.message.includes(`, not by uid ${UID + 1}`),
+			refusal.message.includes("Start Limen with root's Node, /usr/bin/node"),
+			refusal.message.includes(root),
+			refusal.message.includes(ENGINE_SETUP),
+		],
+		["environment", "ENGINE_UNSAFE", true, true, true, false, false],
+		refusal.message,
+	);
+});
+
+// T-01: a Node gone from its path is a real state of a seat (an upgrade half done), refused in words of its own.
+test("ENGINE_MISSING: the engine's check refuses a Node that is missing, naming its path, its first missing part and /usr/bin/node", async (t) => {
+	const made = await folder(t);
+	const root = await engineInstallRoot(made, "engine");
+	withEnvironment(t, { LIMEN_ENGINE_DIR: root, LIMEN_ROOT_UID: String(UID), LIMEN_ROOT_TOP: made });
+	const gone = join(made, "gone", "bin", "node");
+	const own = process.execPath;
+	process.execPath = gone;
+	let refusal: LimenError;
+	try {
+		refusal = writerOf(root);
+	} finally {
+		process.execPath = own;
+	}
+	assert.deepEqual(
+		[refusal.class, refusal.code, refusal.message],
+		[
+			"environment",
+			"ENGINE_MISSING",
+			`the Node that runs Limen, ${gone}, is missing: ${join(made, "gone")} is missing. Start Limen with root's Node, /usr/bin/node, by its absolute path.`,
+		],
+	);
 });
 
 /** The value of each `flag` in `argv`, in order. */

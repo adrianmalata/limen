@@ -715,6 +715,9 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 		LIMEN_ROOT_UID: String(process.getuid?.() ?? 0),
 		// The folders above the plant are not the test account's, so a root-owned check stops at the plant's own.
 		LIMEN_ROOT_TOP: parent,
+		// The Node that runs the tests, and so every Limen process of the plant and every job's Pi, lies outside the plant,
+		// below folders that are not the test account's, so the check of that Node stops at its own folder (R-142).
+		LIMEN_NODE_TOP: nodeFolder,
 		// The folder of the projects' published copies, whose copy of the plant's project its prompts read (R-133).
 		LIMEN_COPY_ROOT: join(parent, "published"),
 		NODE_NO_WARNINGS: "1",

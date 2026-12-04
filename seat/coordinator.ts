@@ -6,18 +6,18 @@
  * must be the account that runs the tool, checked before any git call on it, and which is its own workspace root or
  * Git top-level, so the coordinator's hooks, its context message and its commands read one root (D-179 (1)); the
  * project's published copy, from which its hooks read every project file of its prompts, so a start with none refuses
- * before it registers anything (A-011 (a), D-181 (3)); Pi's CLI file and the bridge of root's install, checked as
- * spawn checks them (A-025); the coordinator agent folder, root's alone with what it holds and every folder above it
- * but for root's link to the coordinator's store of logins (A-094, R-128, D-202); the route of root's seat file (T-03,
- * A-030); the
- * registration, which refuses a second live coordinator of the project and replaces a gone one (A-033); in a Herdr
+ * before it registers anything (A-011 (a), D-181 (3)); the Node that runs the tool, on which Pi runs, then Pi's CLI file
+ * and the bridge of root's install, checked as spawn checks them (A-025, D-201); the coordinator agent folder, root's
+ * alone with what it holds and every folder above it but for root's link to the coordinator's store of logins (A-094,
+ * R-128, D-202); the route of root's seat file (T-03, A-030); the registration, which refuses a second live
+ * coordinator of the project and replaces a gone one (A-033); in a Herdr
  * pane, the tab's name, the project folder's name (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope
  * (A-029) on this terminal, in the project root, with the coordinator's argv (src/runtime/coordinator-session.ts) and
  * an allow-list environment, which passes no test knob (src/config.ts, D-179 (4), T-03). The tool's own process is
  * the registered one and the parent of the scope; it ends with Pi's exit code, or with a seat failure of T-02's
  * classes when a signal ended Pi, and leaves the registration, which the next start finds gone. A refusal runs nothing.
  *
- *   node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
+ *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
  */
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
@@ -43,7 +43,7 @@ import {
 	coordinatorScope,
 	coordinatorSessions,
 } from "../src/runtime/coordinator-session.ts";
-import { engineWriter } from "../src/runtime/engine.ts";
+import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
 import { missingPath } from "../src/system-error.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { printable, reason, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
@@ -119,6 +119,7 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 		() => promptRoot(root),
 		() => `as root: ${COPY_INSTALL} (step 5.1 of the deployment), then run ${retry}`,
 	);
+	await asSeatFailure(checkNode, () => retry);
 	const install = engineInstall();
 	await asSeatFailure(
 		() => checkEngine(install),
@@ -246,6 +247,20 @@ function checkAccount(root: string, uid: number, retry: string): void {
 		`COORDINATOR_ACCOUNT: the project root ${root} belongs to uid ${owner}, and the tool runs as uid ${uid}; the coordinator runs as the account that owns its project`,
 		`as the account of uid ${owner}, run ${retry}`,
 	);
+}
+
+/**
+ * Throws spawn's failure for the Node that runs the tool (`nodeWriter`, src/runtime/engine.ts) while it is missing or
+ * not root's alone up to `/`: the coordinator's Pi runs on it (src/runtime/coordinator-session.ts), and a start typed
+ * with the agents' own `node` would run the coordinator on a Node any job can replace (D-201). Its own step, ahead of
+ * the install's, so the next step is the start with root's Node, which `COORDINATOR_START` holds, not the engine's
+ * install, which would not help.
+ */
+function checkNode(): void {
+	const failure = nodeWriter();
+	if (failure !== undefined) {
+		throw failure;
+	}
 }
 
 /**

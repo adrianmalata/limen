@@ -7,7 +7,7 @@ R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-0
 R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
-R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141. -->
+R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142. -->
 
 # Changes
 
@@ -1003,3 +1003,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time; no metric covers the seat's real layout, the 420 MB link and Claude Code's `--version` as the agents' account, which block `engine` at step 5.3 shows)
 - Commit: R-141
 - Rollback: git revert $(git log --format=%H --grep='^R-141:' adrian-rebuild --) (no file on disk changed; on the seat, the deployment of the tag before and D-199 (1)'s hand link after each install)
+
+## 2026-12-04 R-142 The coordinator's start, a spawn and a continuation run Pi only on root's Node
+- What: `src/runtime/engine.ts` (`nodeWriter`, first in `engineWriter`: `ENGINE_UNSAFE` or `ENGINE_MISSING` for a Node that is not root's alone, naming it and `/usr/bin/node`), `src/platform/engine-install.ts` (`ROOT_NODE`), `src/platform/root-owned.ts` and `src/config.ts` (the test knob `LIMEN_NODE_TOP`), `seat/coordinator.ts` (`checkNode`), `src/runtime/coordinator-registration.ts` (`COORDINATOR_START` with `/usr/bin/node`), `docs/jobs.md`, `docs/setup.md`, `docs/groups.md`, `docs/remote.md`, `docs/seat/README.md`, `docs/seat/agent-setup.md`; `test/plant.ts`, the engine, coordinator, s1-spawn, root-owned and config tests
+- Why: A-025, D-201
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-142.gate` → exit 0 (2668/2668); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-142.fails` → exit 0 (9 of 99 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's run time; no metric covers step 5.4's start by `/usr/bin/node` and the refusal of the account's `node`, a `LOOK` line on the seat)
+- Commit: R-142
+- Rollback: git revert $(git log --format=%H --grep='^R-142:' adrian-rebuild --) (no file on disk changed; on the seat, the deployment of the tag before and D-201 (1)'s `/usr/bin/node` by hand)
