@@ -2759,6 +2759,26 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   a failure but keeps the silent loss. Why: the flag causes the false pass, while a hang without it is loud, and the
   known source of the hang is one helper. Cost: one more ticket in stage 6 (19: 6 S, 7 M, 6 L; 6 pair). Check:
   `audit.md` → A-098; `## Tickets` row R-158; `R-158-test-runs-without-force-exit/ticket.md`.
+- 2026-12-04 D-217 (settled by `limen-rebuild-77` under D-183 and D-186 while writing R-063's `ticket.md` from
+  `evidence/inventories/R-063.md`, its §8 and open point 32, as D-198, D-185 and D-210 split R-061, R-133 and R-062;
+  Adrian may overturn it): R-063 (L) is split in three. The inventory found nine parts and 36 open points.
+  (1) R-063 (L, `delegated`, `night`, after R-061 and R-062): the line grammar of `## Acceptance` and its parser in
+  `src/spec/`, `ticket check`'s validation with T-06's scope syntax, the spawn's refusal of an untyped ticket and its copy
+  of the criteria from the published copy into the record, the copy again at `continue`, the template and register
+  texts, and `limen migrate`'s report of untyped open tickets; its `ticket.md` settles open points 1–7, 19, 20, 25–27,
+  33 and 34. (2) R-159 (L, `delegated`, `night`, after R-063): the project gate command in `limits.json` (no part of
+  `limen init`, step 6.1, D-214; `limen migrate --dry-run` names it while it is missing, T-03's refusal at the run),
+  added as a fixed `Check` (A-031 (6)); a runner that runs every `Check` once per tip when a job reaches `done`, outside
+  the job's scope, on the agents' account, with its timeout, environment and output tail, one result per ID and tip in
+  the record (A-031 (3), (7), (8)); the review spawn refused until they pass (A-031 (7)); the wake's header line,
+  `limen show` and the steer's text (D-121); open points 8–18, 23, 26 (its own words), 29–31 and 35–36 go to its
+  `ticket.md`. (3) R-160 (M, `delegated`, `night`, no dependency): T-10's registry of limits in code (value, place of
+  enforcement, reason), generated into the docs, with T-10's `Check` script over `templates/` (open point 24; the notes
+  of R-046 and R-135). R-067, R-069 and R-071 depend on R-159 too, since each needs the runs' results; R-064 keeps
+  R-063 alone. Why: one L of nine parts does not fit a night, as D-210 found; the grammar and the copy are what R-064 and
+  R-157 need first; the registry touches none of R-063's modules. Cost: two more tickets in stage 6 (21: 6 S, 8 M,
+  7 L; 6 pair). Check: `## Tickets` rows R-063, R-159, R-160, R-067, R-069, R-071 and the notes of D-217;
+  `## Deployment` 6.1 and 6.5; `R-063-typed-acceptance/ticket.md` → `## Decisions`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3003,7 +3023,7 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 19: 6 / 7 / 6 | 6: R-065, R-066, R-068, R-153, R-156, R-157 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 21: 6 / 8 / 7 | 6: R-065, R-066, R-068, R-153, R-156, R-157 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
@@ -3093,7 +3113,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098), and R-159 and R-160 (D-217: R-063's runner and T-10's registry of limits, split off R-063).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3276,15 +3296,17 @@ Columns:
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | ready |
-| R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
+| R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | ready |
+| R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
+| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
-| R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069 | M | delegated | night | yes | herdr | 7.4 | planned |
+| R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069, R-159 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | ready |
-| R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-135, R-064, R-068 | M | delegated | night | — | — | — | planned |
+| R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-135, R-064, R-068, R-159 | M | delegated | night | — | — | — | planned |
 | R-070 | Limen files the review and research reports itself | 7 | A-035, A-046 | R-064, R-065 | M | delegated | night | — | — | — | planned |
-| R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070 | M | delegated | night | — | — | 7.5 | planned |
+| R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070, R-159 | M | delegated | night | — | — | 7.5 | planned |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42 | R-068 | L | delegated | night | — | pi | 7.3 | planned |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05 | R-065, R-068 | S | delegated | night | — | — | — | planned |
@@ -3722,8 +3744,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   branches; a project's wake, which R-122 reuses, and `replay` coordinator-only through R-131's function (D-184 (4)).
 - R-135 (D-182 (3), (5); T-10; the inventory's open points 3 and 13): the forced command's `land-owner <project>
   <sha>` action, its record beside the copy, the sweep's merge of exactly that commit when it changes owner files
-  alone, its coverage; T-10's size refusal at the action, the limit the context message's 1,000 lines until R-063's
-  registry.
+  alone, its coverage; T-10's size refusal at the action, the limit the context message's 1,000 lines until R-160's
+  registry (D-217).
 - R-122 (D-184 (4)): its wake for a failed check run is R-134's project wake.
 - R-136 (D-184 (3); T-18): a job folder is created (`createJob`, `.creating-`, prune reading both prefixes) and a group
   finding is shared (`limen group share`, the old form exit 2); a scan keeps `publish` to the owner channel's modules.
@@ -3816,7 +3838,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-081 (the session, 2026-11-25; `## State`, "`limen-rebuild-34`"): `limen diff` opens a Herdr tab only when Hunk's
   binary is on `PATH` and prints the git command otherwise (`showJobDiff`, `src/integrations/hunk.ts` line 44 at
   `a0.3.0`), and no doc names Hunk; the docs name it as optional, with what `limen diff` does without it.
-- R-063 (D-121): the 80 % steer gains A-059's "Limen runs the checks" for the writing roles and "the judgments" for the
+- R-159 (D-121; R-063's before D-217): the 80 % steer gains A-059's "Limen runs the checks" for the writing roles and "the judgments" for the
   reviewer once Limen runs the job's checks, in the module R-042 leaves for the steer's text, with its test.
 - R-135, R-062 (D-122 (1)): the modules header of `limen --help` names the owner channel (R-135, which brings the owner's
   `land-owner`; moved from R-055 by R-055 `ticket.md` → Decision 10) and `limen init` (R-062) in the ticket that brings
@@ -3832,15 +3854,15 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-077 (R-051 `review.md` → Round 1, note 5; D-092): the group lead's fallback prompt through Herdr
   (`src/job/group-rounds.ts`, line 261 at `d3759eb`) enters the lead's session as a user message; T-16 asks for a `limen-*` custom
   message, so the group's rewrite sends the lead its round results as one.
-- R-063, R-064, R-069 (R-051 `review.md` → Round 2, note 4; D-092): the wake's header (`completionWake`,
+- R-159, R-064, R-069 (R-051 `review.md` → Round 2, note 4; D-092; R-063's part moved by D-217): the wake's header (`completionWake`,
   `src/job/wake-text.ts`) leaves out the check and judgment results, the review verdict and the round because no record
   holds them at `d3759eb` (R-051 `outcome.md` → Deviation 1); each of these tickets adds its line to the header,
-  with a golden, when it adds the field (R-063 the checks, R-064 the verdict, R-069 the round).
+  with a golden, when it adds the field (R-159 the checks, R-064 the verdict, R-069 the round).
 - R-062 (R-137 `review.md` → Round 3, note 1; D-092): the test-line cap reads the copy's `spec/vision.md` through
   `readOptional` (`src/project/inherit.ts`), which catches every error, so a vision that exists but cannot be read
   switches the cap off without a word; `testLineCap` in `limits.json` replaces that read and its failure is
   `LIMITS_UNREADABLE`.
-- R-063 (R-135 `review.md` → Round 2, note 2; D-092): the owner channel's `land-owner` action refuses an owner file
+- R-160 (R-135 `review.md` → Round 2, note 2; D-092; R-063's before D-217): the owner channel's `land-owner` action refuses an owner file
   over 1,000 lines (`MAX_CONTEXT_LINES`) and one over the runner's 16 MiB output (`MAX_OUTPUT_BYTES`,
   `seat/program.ts`); both join T-10's registry of limits.
 - R-082 (R-051 `review.md` → Round 3, notes 2 and 3; R-132 `outcome.md` → Open point 8; D-092): in the wake hook
@@ -3894,11 +3916,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-083 (R-111 OP 9): the A-089 test releases its held settle by writing a FIFO (`test/hook/wake.test.ts` line 687 at a0.4.0 makes
     it, line 704 writes it), which blocks with no bound of its own if the engine died after its sends; the scan of
     waiting in tests (T-31 (4)) covers it.
-  - R-050, R-051, R-058, R-062, R-063, R-065, R-066, R-067, R-068, R-069, R-070, R-071, R-073, R-075, R-077, R-078,
-    R-079, R-080 (R-114 OP 4, R-046 Dev 4): `templates/` holds 47 passages kept in their words whose source comment
+  - R-050, R-051, R-058, R-062, R-159 (R-063's marker, moved by its Decision 9), R-065, R-066, R-067, R-068, R-069,
+    R-070, R-071, R-073, R-075, R-077, R-078, R-079, R-080 (R-114 OP 4, R-046 Dev 4): `templates/` holds 47 passages kept in their words whose source comment
     says `removed by R-NNN (<ID>)` (D-142 V-10 (a)); the ticket each names removes them and keeps the budget test of
     T-09 green or records a raise; `test/templates.test.ts` checks only that the named ticket is in this table.
-  - R-063 (`limen-rebuild-45`'s inventory of R-046; R-046 Dev 8): T-10's registry of limits in code and its Check, a
+  - R-160 (`limen-rebuild-45`'s inventory of R-046; R-046 Dev 8; R-063's before D-217): T-10's registry of limits in code and its Check, a
     script that requires every number in `templates/` to come from the registry or carry the judgment-rule mark;
     neither exists, and R-114 built only the budgets.
   - R-085 (D-146 (2)): it renames T-18's code identifiers left at its time (`pulse`, `keeper`, `cabinet`, `doorbell`,
@@ -4050,6 +4072,22 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     folder exists and is not empty" and the `Judgment` "the notes answer the ticket's questions" in R-063's grammar;
     the file is `notes.md`, the questions stand in the Outcome section; "survey ticket" everywhere
     (`templates/registers/specs.md`, `src/old-names.ts`); the manual keeps T-34 (2)'s sentence.
+- Notes of D-217 (R-063's split; `evidence/inventories/R-063.md`, read at `d0c93d1`, so each `ticket.md` checks its
+  lines again):
+  - R-159: the open points 8 and 10–18 (the gate command's field and refusal, where and in which process a run starts,
+    its environment, timeout, output tail, the record's runs, the wake's timing), 23 (the steer per role; roles with no
+    ticket), 26 (its record field and wake line take no word that R-122's GitHub checks use, T-18), 29–31 (a run and
+    `maxJobs`, a workspace without Git, the scope as systemd behaviour with step 6.5) and 35–36 (once per tip; a job's
+    own record is gate 2 §2's accepted risk). The fixed `Check` of the gate command (A-031 (6)) joins the recorded
+    criteria at the run. The "full checks" sentences of `templates/worker.md` and `templates/reviewer.md` leave when
+    the runner guarantees them (T-09). `limen stats`' check results and times (point 34) stay with R-076.
+  - R-160: the notes of R-046 (Deviation 8) and R-135 (the size refusal's limit, "until R-063's registry") now name
+    R-160; it gathers the limits that exist when it runs (R-155's counts included, whichever lands first) and moves
+    the owner channel's `MAX_CONTEXT_LINES` and `MAX_OUTPUT_BYTES` into it.
+  - R-064: the fixed judgments of A-031 (5) with T-06's automatic scopes, and the carry-over of a `met` outside a
+    scope (R-063 Decisions 7 and 8).
+  - R-071: a job done before a0.6.0 has no recorded criteria (point 28); land is unchanged until R-071, which decides
+    such a job's land.
 - Notes of R-152 (review round 1, notes 3 and 4; outcome Open point 1; D-092's destination, settled by the night of
   2026-12-04 under D-183):
   - R-077: `templates/coordinator.md` and `templates/group-member.md` still tell a team to launch its workers "with
@@ -4652,8 +4690,9 @@ The window, in order; each block is one run as root and one output that Adrian p
   .agents/limen/limits.json` and `kept .agents/limen/routes.json` and changes neither; in a new scratch checkout it
   prints `created` with each proposed value (`maxJobs` 1, every module off, the routes of `coordinator`, `worker`,
   `reviewer` and `keeper`), and `getfacl` of the agents' `~/.limen/projects` after it still shows the alerts', the
-  poller's and the owner channel's `r--`. The gate command (R-063), the test-line cap (R-062, optional) and the round
-  limit (R-069, stage 7) are no part of init (item 9; D-004; D-210; D-214). Each coordinator
+  poller's and the owner channel's `r--`. The gate command (R-159, D-217), the test-line cap (R-062, optional) and the
+  round limit (R-069, stage 7) are no part of init (item 9; D-004; D-210; D-214); `limen migrate --dry-run` names a
+  missing gate command, which Adrian sets through the owner channel. Each coordinator
   starts by its start tool on its copy's `coordinator` route; then root removes `/etc/limen/coordinator-route.json`,
   which no code reads from a0.6.0 (R-152), and `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` leave the environment
   (item 5).
@@ -4663,6 +4702,9 @@ The window, in order; each block is one run as root and one output that Adrian p
   one answer per criterion (item 12; A-086, A-051; R-064).
 - **6.4** The board migration of R-066 prints the old prose sections; what should stay goes into the milestone plan in
   `docs/` through a normal ticket.
+- **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
+  the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
+  the job's tip (R-159, D-217; its `ticket.md` fills in the commands and their expected lines).
 
 ### After stage 7 (a0.7.0)
 
@@ -11778,3 +11820,15 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", 
   commit, and D-192's chain is used as written from here on. Stage 6: 19
   tickets (6 S, 7 M, 6 L; 6 pair). An experiment to tell skipped tests from lost reports was refused by the permission
   layer (it removed a scratch file with `rm`) and not retried; it is R-158's Change 1.
+- `Next` 3, D-217 (settled under D-183 and D-186, Adrian's to overturn): R-063 split in three by its inventory's §8:
+  R-063 (L, `ready`) the grammar, `ticket check`, the spawn's refusal and copy into the record, the copy at `continue`,
+  the texts, the migration report; R-159 (L, `delegated`, `night`, after R-063, `planned`; API systemd, steps 6.1 and a
+  new 6.5) the gate command in `limits.json` (no part of init, as 6.1 already said) and the runner at a job's end; R-160
+  (M, `delegated`, `night`, `planned`) T-10's registry of limits. R-067, R-069 and R-071 depend on R-159; the notes that
+  named R-063 for the steer, the wake's check line, the owner channel's limits and T-10's registry name R-159 or R-160.
+  Stage 6: 21 tickets (6 S, 8 M, 7 L; 6 pair). `R-063-typed-acceptance/ticket.md`, facts checked again at `fda16e2`,
+  with Decisions 1–14 settled from the inventory's open points, each Adrian's to overturn. The ones he may most want to
+  see: Decision 1, the grammar `- AC-<n> Check: \`<command>\``, `Check [timeout: <m>m]:`, `Judgment:` and
+  `Judgment [paths: …]:` (a `Check` passes on exit 0; no `→ exit` form); Decision 4, a task naming more than one ticket
+  refuses at spawn; Decision 8, the fixed judgments and the carry-over go to R-064; Decision 9, the specs register
+  drops "three to six" (T-10: Acceptance excluded).
