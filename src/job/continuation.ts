@@ -2,8 +2,9 @@
 // driver and the seat sweep's resume after the subscription limit (src/runtime/resuming.ts) start one through
 // `startContinue`. It is an operation of T-38 (src/operation.ts), as a spawn is: its validate makes every check, its
 // apply names and creates the job under the jobs lock after the re-check, and the restored worktree and the wrapper
-// follow. A continuation runs on its parent's recorded route (A-030), so no flag gives it one. Its text goes to `out`,
-// which the shared wrapper prints at the end.
+// follow. A continuation runs on its parent's recorded route (A-030), so no flag gives it one, and records the criteria
+// of its parent's ticket read from the published copy again (R-063). Its text goes to `out`, which the shared wrapper
+// prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -31,6 +32,7 @@ import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/role
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { createJob, spawnerLine } from "./creation.ts";
+import { continuedCriteria, criteriaChange, type TicketCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import {
 	claimMember,
@@ -101,7 +103,7 @@ export function checkContinue(
 	again: string | null = null,
 ): Promise<CheckedContinuation> {
 	return validated({
-		validate: (view: StateView) => validateContinue(view, request, cwd, out, round),
+		validate: (view: StateView) => validateContinue(view, request, cwd, out, round, again),
 		lock: (plan: ContinuePlan) => jobsLock(plan.root),
 		apply: createContinue,
 		again,
@@ -182,6 +184,7 @@ type ContinuationRecord = {
 	readonly group: ContinuationGroup | undefined;
 	readonly quotaAttempt: number | undefined;
 	readonly startState: Uint8Array | undefined;
+	readonly criteria: TicketCriteria | undefined;
 };
 /**
  * The route a continuation runs on (A-030): its provider, model and reasoning level, and its time limit in
@@ -225,16 +228,27 @@ type ContinuePlan = {
 	 */
 	readonly startState: Uint8Array | undefined;
 	readonly repository: string;
+	/**
+	 * The parent's ticket with its criteria read from the published copy again (R-063 Decision 7), which the continuation
+	 * records; none for a parent whose record names no ticket.
+	 */
+	readonly criteria: TicketCriteria | undefined;
+	/** The line naming the criteria that changed since the parent's, printed once the continuation is created. */
+	readonly criteriaLine: string | undefined;
 };
 /** What continue's apply created: the job's id and folder, and its place in a group. */
 type ContinuedRecord = { readonly id: string; readonly jobDir: string; readonly group: ContinuationGroup | undefined };
-/** Every check of a continuation, in the order the author's continue made them; it writes nothing (T-38 (1)). */
+/**
+ * Every check of a continuation, in the order the author's continue made them; it writes nothing (T-38 (1)). `again` is
+ * the command line that runs it again, which a ticket the published copy lacks names in its `next`.
+ */
 async function validateContinue(
 	view: StateView,
 	request: ContinueRequest,
 	cwd: string,
 	out: CommandText,
 	round: number | undefined,
+	again: string | null,
 ): Promise<ContinuePlan> {
 	const options = continueOptions(request);
 	// A job that continues from its own worktree resolves jobs in its canonical root.
@@ -257,6 +271,11 @@ async function validateContinue(
 	// refuses without one here, before any write, as a spawn's message does, also for a parent whose message it carries
 	// (A-011 (a), D-181 (3)).
 	promptRoot(root);
+	// The parent's ticket is read from the published copy again, in the open lane a commit on main moved it to, so a
+	// change of its criteria on main since the parent's spawn reaches the continuation, which names it, and a section
+	// left untyped refuses as at a spawn (R-063 Decision 7).
+	const { ticket } = parent.record;
+	const criteria = ticket === undefined ? undefined : continuedCriteria(root, ticket, again);
 	// A role a cut removed refuses here with its line, also for a parent whose context message the continuation carries,
 	// before the routes file is read for it.
 	resolvePreamble(root, role, "record");
@@ -304,6 +323,8 @@ async function validateContinue(
 		spawner: await spawnerLine(root),
 		startState: carriedStartState(parentDir),
 		repository,
+		criteria,
+		criteriaLine: criteriaChange(parent.record, criteria),
 	};
 }
 /**
@@ -379,13 +400,20 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		group,
 		quotaAttempt: plan.options.quotaAttempt,
 		startState: plan.startState,
+		criteria: plan.criteria,
 	});
 	return { id, jobDir, group };
 }
-/** The steps after continue's apply: the parent's worktree restored when a prune took it, then the wrapper. */
+/**
+ * The steps after continue's apply: the line naming the criteria that changed since the parent's, the parent's worktree
+ * restored when a prune took it, then the wrapper.
+ */
 async function launchContinued(checked: CheckedContinuation): Promise<string> {
 	const { plan } = checked;
 	const record = await checked.apply();
+	if (plan.criteriaLine !== undefined) {
+		plan.out.line(plan.criteriaLine);
+	}
 	try {
 		return await startContinued(plan, record);
 	} catch (error) {
@@ -565,6 +593,7 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 		...(record.group ? { group: { id: record.group.id, team: record.group.team } } : {}),
 		...(record.quotaAttempt === undefined ? {} : { quotaAttempt: record.quotaAttempt }),
 		...(record.startState === undefined ? {} : { startState: record.startState }),
+		...(record.criteria === undefined ? {} : { criteria: record.criteria }),
 	});
 }
 async function restoreParentWorktree(

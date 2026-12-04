@@ -123,6 +123,7 @@ export type RunOptions = { readonly cwd?: string; readonly env?: Readonly<Record
 export const TICKET = "spec/features/active/F001-demo/ticket.md";
 const report = `Done: ż € 🦀 stay whole.\n${"Done: one report line, long enough to count.\n".repeat(200)}Note check: not proven yet: none`;
 export const FINAL = { text: report, line: report.replaceAll("\n", "\\n") };
+/** The plant's one ticket, its `## Acceptance` typed, since a spawn of a job of it records its criteria (R-063). */
 const ticket = `---
 touches:
   - demo.place
@@ -134,6 +135,10 @@ opened: 2026-10-06
 ## Outcome
 
 A throwaway plant for one test file.
+
+## Acceptance
+
+- AC-1 Judgment: The plant holds this one ticket.
 `;
 const node = (kind: string, id: string, parent: string) => `---
 schema: architecture-map/1
@@ -670,6 +675,11 @@ export async function republish(root: string, folder = copyFolder()): Promise<st
 		}
 	}
 	return layout.link;
+}
+
+/** The commit of the plant's published copy, which its link names (`republish`); undefined while it has none. */
+export async function copiedSha(plant: Plant): Promise<string | undefined> {
+	return (await readCopy(copyLayout(plant.root, plant.env.LIMEN_COPY_ROOT)))?.sha;
 }
 
 /** The folder of the published copies of each in-process test, by the test's context (`testCopyRoot`). */

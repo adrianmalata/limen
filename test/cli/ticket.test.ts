@@ -1,6 +1,7 @@
-// `limen ticket`: check refuses a failing ticket through the final line, new takes its number under the lock, and done
-// closes a ticket with its board in one commit, marks its landed jobs and closes their Herdr tabs, or refuses before
-// anything moves (T-38), and run again goes on with the markers an earlier close owes.
+// `limen ticket`: check refuses a failing ticket through the final line, an open ticket's untyped `## Acceptance` among
+// them (R-063), new takes its number under the lock, and done closes a ticket with its board in one commit, marks its
+// landed jobs and closes their Herdr tabs, or refuses before anything moves (T-38), and run again goes on with the
+// markers an earlier close owes.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -107,6 +108,94 @@ test("A-048: ticket check with the picture module off passes a ticket that touch
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).trimEnd().split("\n").at(-1)],
 		[0, { class: "ok", code: null, next: null }, "ticket check: 1 changed ticket on bad pass against main"],
+		run.stderr,
+	);
+});
+
+/** Commits `files`, each a ticket's path and its text, on the new branch `branch`, and returns to `main`. */
+async function ticketBranch(p: Plant, branch: string, files: Readonly<Record<string, string>>): Promise<void> {
+	git(p.root, "checkout", "-qb", branch);
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(join(p.root, dirname(path)), { recursive: true });
+		await writeFile(join(p.root, path), text);
+		git(p.root, "add", path);
+	}
+	git(p.root, "commit", "-qm", `tickets of ${branch}`);
+	git(p.root, "checkout", "-q", "main");
+}
+
+// A-031 (1), R-063 Decision 3: ticket check and land's check refuse every untyped line of a changed ticket's section,
+// each with its line and rule.
+test("TICKET_CHECK_FAILED: ticket check of a branch whose active ticket has an untyped ## Acceptance line exits 1, names the line and its rule, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const text = await readFile(join(p.root, TICKET), "utf8");
+	await ticketBranch(p, "prose", { [TICKET]: `${text}- The tests pass.\n` });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "prose"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.includes("ticket.acceptance-")),
+			snapshot(p.root),
+		],
+		[
+			1,
+			{ class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket check prose" },
+			[
+				`error ${TICKET}:16: ticket.acceptance-untyped: "- The tests pass." is no criterion; fix: write it as - AC-<n> Check: \`<command>\` or - AC-<n> Judgment: <criterion>, or remove it`,
+			],
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-063 Decision 9: the template's placeholder is a comment that shows the grammar, which the check refuses as filler,
+// so a ticket that `ticket new` made keeps it only until its criteria are written.
+test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket from ticket new, its template's comment still in ## Acceptance, exits 1 and names that line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	git(p.root, "checkout", "-qb", "new-ticket");
+	const made = limen(p, ["ticket", "new", "A new ticket"]);
+	const path = outputText(made).split("\n")[0] ?? "";
+	const line = (await readFile(join(p.root, path), "utf8"))
+		.split("\n")
+		.findIndex((each) => each.startsWith("<!-- Replace this comment"));
+	git(p.root, "add", path);
+	git(p.root, "commit", "-qm", "a new ticket");
+	git(p.root, "checkout", "-q", "main");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "new-ticket"]);
+	assert.deepEqual(
+		[
+			made.status,
+			line > 0,
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes(`error ${path}:${line + 1}: ticket.acceptance-untyped: "<!-- Replace this comment`),
+			snapshot(p.root),
+		],
+		[0, true, 1, "TICKET_CHECK_FAILED", true, before],
+		run.stderr,
+	);
+});
+
+// R-063 Decision 3, R-061 Decision 4: a done ticket is history, which no spawn reads again, so its prose stays.
+test("ticket check passes a branch that changes a done ticket whose ## Acceptance is prose", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const done = "spec/features/done/2026-10/F004-old/ticket.md";
+	const text =
+		"---\nopened: 2026-10-01\nlanded: 2026-10-02\n---\n\n# F004 · Old\n\n## Acceptance\n\n- The tests pass.\n";
+	await ticketBranch(p, "history", { [done]: text });
+	const run = limen(p, ["ticket", "check", "history"]);
+	assert.deepEqual(
+		[run.status, outputText(run).trimEnd().split("\n").at(-1)],
+		[0, "ticket check: 1 changed ticket on history pass against main"],
 		run.stderr,
 	);
 });

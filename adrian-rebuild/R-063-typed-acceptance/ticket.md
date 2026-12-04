@@ -182,3 +182,16 @@ each is Adrian's to overturn.
   `criteria` (each with `id`, `kind` `check` or `judgment`, `text`, and `timeoutMinutes` or `paths` when given) and
   `criteriaCommit` (the copy's commit). Its version stays 1 (fact 5). The runs per tip are R-159's.
 - Decision 14 (point 33): R-157's `--survey` already depends on R-063 (D-215), so nothing changes.
+- Review round 1 (2026-12-04, `review.md`), the findings to fix, by the resumed implementer:
+  - F1 (note 10): the header comment of `src/job/spawning.ts` (line 5, 156 columns) is wrapped at 120, and the header
+    of `test/cli/show.test.ts` no longer breaks off mid-paragraph.
+  - F2 (note 6; Decision 7 reads "the parent's ticket", not its path): when the published copy no longer holds the
+    parent's recorded `ticket` path, `continue` looks for the same ticket folder (its `F…-slug` name) in the copy's
+    `planned/` and `active/` lanes, records the path it finds and reads the criteria there; only a ticket found in
+    neither refuses `TICKET_NOT_PUBLISHED` as now. A test first: a parent spawned on a `planned/` ticket that a later
+    commit on `main`, published, moved to `active/` continues and records the `active/` path; it fails at `8dd06ee5`.
+- Review round 1, the notes kept as they are, each with its reason in `review.md`: Deviations 1–3 confirmed; the
+  keeper's refusal (R-066 cuts the keeper); criteria read at validate, not again under the jobs lock (one reading of
+  the link gives the text and its commit together); `limen show`'s criteria line over 100 characters (T-10 names
+  `status`); `status --ticket` placed in R-067, which owns T-24 and depends on R-063 (D-061's assignment was the
+  session's reading, settled again under D-183).

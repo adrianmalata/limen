@@ -1,20 +1,21 @@
 // The strict check of the tickets a branch changes (T-26 (2)): `limen land` runs it before it merges, a keeper reads it
 // into its task, and `limen ticket check` runs it on demand. With the picture module on it also checks each changed
 // ticket's `touches:` against the map, through the one seam of src/spec/map-check.ts (A-048); with it off the map is
-// never read.
+// never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transport } from "../config.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { currentBranch, gitText, limenRoot, repoRoot } from "../project/git.ts";
+import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { takenElsewhere } from "./series.ts";
 import { TICKET_FORM } from "./ticket-number.ts";
-import { readTickets } from "./tickets.ts";
+import { readTickets, ticketFileLane } from "./tickets.ts";
 
 /** A ticket's file at any depth below spec/features/, with its number: the paths a branch's changes are read by. */
 export const TICKET_PATH = new RegExp(`^spec/features/(?:[^/]+/)*(${TICKET_FORM})-[^/]+/ticket\\.md$`);
@@ -60,7 +61,8 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 
 /**
  * The strict ticket check for tickets that `branch` adds, changes or moves against `target`, read at the branch tip.
- * `lines` is print-ready: the no-map note, warnings, errors, then the keeper command when the check refuses.
+ * `lines` is print-ready: the no-map note, warnings, errors, the errors of each open ticket's `## Acceptance`, then
+ * the keeper command when another error refuses: a keeper never rewrites an Acceptance (templates/keeper.md).
  */
 export async function landTicketCheck(
 	repository: string,
@@ -96,9 +98,10 @@ export async function landTicketCheck(
 				lines.push(`warn ${d.source}:${d.line ?? 1}: ${d.message}`);
 			}
 		}
-		lines.push(...errors);
+		const untyped = await acceptanceErrors(tip, changed);
+		lines.push(...errors, ...untyped);
 		if (errors.length === 0) {
-			return { ok: true, tickets, lines };
+			return { ok: untyped.length === 0, tickets, lines };
 		}
 		bad ??= tickets[0];
 		// The keeper runs on the keeper's route of the routes file, so its command names no route (R-152).
@@ -107,6 +110,25 @@ export async function landTicketCheck(
 	} finally {
 		await rm(tip, { recursive: true, force: true });
 	}
+}
+/**
+ * The error lines of the `## Acceptance` of each planned or active ticket of `changed`, read at the branch's tip in
+ * `tip`: each line the grammar refuses, with its rule (A-031 (1), R-063 Decision 3). A done or dropped ticket is
+ * history, which no spawn reads again, so its section stays as it was written (R-061 Decision 4).
+ */
+async function acceptanceErrors(tip: string, changed: ReadonlyMap<string, string>): Promise<string[]> {
+	const errors: string[] = [];
+	for (const path of changed.keys()) {
+		const lane = ticketFileLane(path);
+		if (lane !== "planned" && lane !== "active") {
+			continue;
+		}
+		const read = ticketAcceptance(await readFile(join(tip, path), "utf8"));
+		if (!read.valid) {
+			errors.push(...read.problems.map((problem) => `error ${path}:${problem.line}: ${acceptanceMessage(problem)}`));
+		}
+	}
+	return errors;
 }
 /** Ticket paths the branch adds, changes or moves against the target, with the first letter of their Git status. */
 function changedTickets(repository: string, branch: string, target: string): Map<string, string> {

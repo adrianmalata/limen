@@ -9,7 +9,9 @@
 // `## Deployment` 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do.
 // `--dry-run` plans the same steps and writes nothing. Its report also names each owner file and module switch in which
 // the checkout differs from what the readers take, for step 5.1 (src/project/owner-drift.ts, R-137), and each owner
-// setting the owner must set for step 6.1: a missing maxJobs and the vision's old test cap (R-062). Before the job
+// setting the owner must set for step 6.1: a missing maxJobs and the vision's old test cap (R-062); after them, each
+// open ticket whose `## Acceptance` is missing or untyped, which a spawn refuses until it is typed by hand for step
+// 6.2 (R-063 Decision 11), which the report rewrites none of and changes no exit code for. Before the job
 // steps comes the tickets step for step 6.2, a module of its own (src/spec/ticket-migration.ts, R-140): planned and
 // committed before their first write, so a ticket it cannot convert, or a failure of its commit, stops the migration
 // before it writes anything.
@@ -27,6 +29,7 @@ import { driftLines, type OwnerDrift, ownerDrift, settingLines } from "../projec
 import { startingJob } from "../runtime/liveness.ts";
 import { holdsProcesses, STARTUP_GRACE_MS } from "../runtime/reap.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
+import { acceptanceMessage } from "../spec/acceptance.ts";
 import { landClosingCommits } from "../spec/lanes.ts";
 import {
 	migrateTickets,
@@ -35,6 +38,7 @@ import {
 	ticketLines,
 	ticketsRefusal,
 } from "../spec/ticket-migration.ts";
+import { untypedTickets } from "../spec/tickets.ts";
 import { hasCode } from "../system-error.ts";
 import { hexEndOf, TOKEN, tokenOf } from "./id.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
@@ -166,6 +170,11 @@ export type MigrationReport = {
 	readonly drift: OwnerDrift;
 	/** The lines of the owner settings the readers lack or no longer read: maxJobs and the vision's test cap (R-062). */
 	readonly settings: readonly string[];
+	/**
+	 * The lines of the open tickets whose `## Acceptance` a spawn refuses, each with its first refused line (R-063
+	 * Decision 11).
+	 */
+	readonly acceptance: readonly string[];
 	/** The tickets step's plan, and its commit, short, when the run made one (R-140). */
 	readonly tickets: TicketPlan;
 	readonly ticketCommit: string | undefined;
@@ -204,6 +213,17 @@ export async function migrateProjectAt(cwd: string, dryRun: boolean): Promise<Su
 	return { next: dryRun && runs ? "limen migrate" : null, text: reportLines(report).join("\n") };
 }
 
+/**
+ * The report's line of each open ticket of the checkout at `root` whose `## Acceptance` is missing or untyped (R-063
+ * Decision 11): its path, its first refused line with its rule and fix, and that a spawn of it refuses until then.
+ */
+async function acceptanceLines(root: string): Promise<string[]> {
+	return (await untypedTickets(root)).map(
+		({ path, problem }) =>
+			`acceptance: ${path}:${problem.line}: ${acceptanceMessage(problem)}; until then a spawn of it refuses`,
+	);
+}
+
 /** Whether the marker step writes a marker, or with a dry run would write one. */
 function marksAny(markers: readonly MarkerStep[]): boolean {
 	return markers.some((step) => step.landed !== undefined || step.abandoned !== undefined);
@@ -228,6 +248,7 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	// Read before the first write, so a failure of it leaves no folder half migrated.
 	const drift = ownerDrift(root);
 	const settings = settingLines(root);
+	const acceptance = await acceptanceLines(root);
 	// The tickets step is planned before the first write too: a ticket it cannot convert, or a ticket file the checkout
 	// changes, stops the whole run here, so no project is half migrated (R-140 Decision 1).
 	const tickets = planTicketMigration(root);
@@ -263,6 +284,7 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 		damagedRecords,
 		drift,
 		settings,
+		acceptance,
 		tickets,
 		ticketCommit,
 		...tokens,
@@ -825,6 +847,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...moduleLines(report.modules, report.damagedRecords),
 		...driftLines(report.drift),
 		...report.settings,
+		...report.acceptance,
 		...ticketLines(report.tickets, report.dryRun, report.ticketCommit),
 	];
 	const would = report.dryRun ? "would " : "";

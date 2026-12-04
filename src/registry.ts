@@ -175,6 +175,11 @@ const MAP_FOLDER = ["PICTURE_NO_MAP", "PICTURE_NOT_A_FOLDER"];
 const MODULE_SWITCH = ["MODULE_OFF"];
 /** `holdJobSlots` (src/job/job-slots.ts): a start past the project's job limit, `maxJobs` (A-014). */
 const JOB_LIMIT = ["MAX_JOBS"];
+/**
+ * `copiedCriteria` (src/job/criteria.ts): the job's ticket is missing from the published copy, or its
+ * `## Acceptance` is missing or untyped there (A-031 (1), (2), R-063).
+ */
+const TICKET_CRITERIA = ["ACCEPTANCE_INVALID", "TICKET_NOT_PUBLISHED"];
 
 const JOB: Positional = { positional: "job", type: "job", about: "the job's full id or its 8-character token" };
 /**
@@ -285,7 +290,7 @@ const SPAWN: Entry = {
 	],
 	ids: ["job"],
 	// A spawn from a group member's environment launches into its group (`spawnGroup`), so the group's codes are its own.
-	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, [
+	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, TICKET_CRITERIA, [
 		"BAD_BRANCH",
 		"BAD_COMMIT",
 		"BAD_LABEL",
@@ -313,6 +318,7 @@ const SPAWN: Entry = {
 		"REVIEW_NEEDS_BRANCH",
 		"REVIEW_WITH_ROLE",
 		"ROLE_UNKNOWN",
+		"SEVERAL_TICKETS",
 		"SPAWN_LEAD_ROLE",
 		"TICKET_NOT_AT_BASE",
 		"TITLE_TWICE",
@@ -352,26 +358,37 @@ const CONTINUE: Entry = {
 		TIMEOUT_REMOVED,
 	],
 	ids: ["job"],
-	refuses: refusals(IN_PROJECT, OWN_JOB, GROUP_RUN, RECORDED_GROUP, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, [
-		"BAD_LABEL",
-		"BAD_PRIORITY",
-		"BAD_REPO",
-		"ENGINE_UNKNOWN",
-		"GROUP_EXTENSIONS",
-		"GROUP_EXTENSIONS_PARENT",
-		"GROUP_NO_ROUTE",
-		"GROUP_NOT_ALLOWED",
-		"GROUP_OTHER_LEAD",
-		"GROUP_TEAM_JOB",
-		"JOB_NO_BRANCH",
-		"JOB_NO_SESSION",
-		"JOB_NO_WORKTREE",
-		"JOB_NOT_FINISHED",
-		"JOB_TREE_GONE",
-		"LIVE_CONTINUATION",
-		"NO_INSTRUCTION",
-		"ROLE_UNKNOWN",
-	]),
+	refuses: refusals(
+		IN_PROJECT,
+		OWN_JOB,
+		GROUP_RUN,
+		RECORDED_GROUP,
+		MEMBER_SLOT,
+		EXTENSIONS,
+		MODULE_SWITCH,
+		JOB_LIMIT,
+		TICKET_CRITERIA,
+		[
+			"BAD_LABEL",
+			"BAD_PRIORITY",
+			"BAD_REPO",
+			"ENGINE_UNKNOWN",
+			"GROUP_EXTENSIONS",
+			"GROUP_EXTENSIONS_PARENT",
+			"GROUP_NO_ROUTE",
+			"GROUP_NOT_ALLOWED",
+			"GROUP_OTHER_LEAD",
+			"GROUP_TEAM_JOB",
+			"JOB_NO_BRANCH",
+			"JOB_NO_SESSION",
+			"JOB_NO_WORKTREE",
+			"JOB_NOT_FINISHED",
+			"JOB_TREE_GONE",
+			"LIVE_CONTINUATION",
+			"NO_INSTRUCTION",
+			"ROLE_UNKNOWN",
+		],
+	),
 	example: 'limen continue a1b2c3d4 "Fix the test the review names, then commit"',
 	handler: continueCommand,
 };

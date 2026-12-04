@@ -12,7 +12,8 @@
 // the forced command's `land-owner` writes, the seat sweep's owner step reads and the coverage rule covers by (R-135).
 // The readers of the state files take only `<id>.state`, so an older Limen ignores the other files. A prompt reader
 // finds the copy of its project root through `promptRoot`, which refuses with exit code 4 while there is none or its
-// link names no folder, since no reader falls back to the checkout that every job can write (D-181 (3)).
+// link names no folder, since no reader falls back to the checkout that every job can write (D-181 (3)); a spawn and a
+// continuation read their ticket's criteria with the commit beside them through `copiedTree` (R-063).
 import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -345,6 +346,45 @@ export function copiedCommit(projectRoot: string): string {
 		throw noPublishedCopy(real, { link: layout.link, target: undefined });
 	}
 	return linkedCommit(layout, target);
+}
+
+/** A tree of a published copy, `.<id>-<sha>`: its folder, and the commit it holds. */
+export type CopiedTree = { readonly commit: string; readonly folder: string };
+
+/**
+ * The tree the link of the published copy of the project at `projectRoot` names, with its commit: one reading of the
+ * link gives both, so a publication after it cannot pair a text read from the tree with another commit, as the
+ * criteria of a job and their commit must not be (R-063 Decision 6). NO_PUBLISHED_COPY (exit code 4) and BAD_DATA as in
+ * `promptRoot`.
+ */
+export function copiedTree(projectRoot: string): CopiedTree {
+	const real = realpathSync(projectRoot);
+	const layout = copyLayout(real);
+	const target = linkTarget(layout);
+	if (target === undefined) {
+		throw noPublishedCopy(real, { link: layout.link, target: undefined });
+	}
+	const commit = linkedCommit(layout, target);
+	const folder = join(layout.folder, target);
+	if (!isFolder(folder)) {
+		throw noPublishedCopy(real, { link: layout.link, target });
+	}
+	return { commit, folder };
+}
+
+/**
+ * The text of the file at `path`, from the root of the copy's tree `tree` (`copiedTree`); undefined when the tree holds
+ * no such file, and any other failed read is the file system's.
+ */
+export function copiedText(tree: CopiedTree, path: string): string | undefined {
+	try {
+		return readFileSync(join(tree.folder, path), "utf8");
+	} catch (error) {
+		if (missingPath(error)) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 
 /** The version of the hold record's schema (R-134 Change 1). */

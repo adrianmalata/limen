@@ -1,7 +1,8 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
-// the kind and the reset time of its failure, an older record's open checks, and the cost of its turns (R-129); of a
-// running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts), the
-// result a job wrote, whole or cut, with its file's path (A-008).
+// the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
+// published copy's commit (R-063), and the cost of its turns (R-129); of a running job whose wrapper is dead, which it
+// shows and does not end (T-04); and `--result` (src/job/result.ts), the result a job wrote, whole or cut, with its
+// file's path (A-008).
 import assert from "node:assert/strict";
 import { link, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -106,6 +107,36 @@ test("the detail of a done job whose older record holds open checks shows it don
 	assert.deepEqual(
 		[run.status, lines[0]?.startsWith("DONE demo · "), lines.slice(at + 1, at + 3), /open checks/i.test(run.stdout)],
 		[0, true, open.map((line) => `    ${line}`), false],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-063 Decision 12: the coordinator reads what a job is checked against, and which publication of main it came from.
+test("the detail of a job whose record names a ticket shows each recorded criterion with its ID and kind, and the published copy's commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const commit = "0123456789abcdef0123456789abcdef01234567";
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		ticket: "spec/features/active/F001-demo/ticket.md",
+		criteria: [
+			{ id: "AC-1", kind: "check", text: "npm test", timeoutMinutes: 5 },
+			{ id: "AC-2", kind: "judgment", text: "It holds.", paths: ["src/", "docs/jobs.md"] },
+		],
+		criteriaCommit: commit,
+	});
+	const run = limen(p, ["show", READ]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("  criteria:");
+	assert.deepEqual(
+		[run.status, lines.slice(at + 1, at + 4)],
+		[
+			0,
+			[
+				`    spec/features/active/F001-demo/ticket.md in the published copy at ${commit}`,
+				"    AC-1 Check [timeout: 5m]: `npm test`",
+				"    AC-2 Judgment [paths: src/, docs/jobs.md]: It holds.",
+			],
+		],
 		`${run.stdout}${run.stderr}`,
 	);
 });

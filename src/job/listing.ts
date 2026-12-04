@@ -6,6 +6,7 @@ import { LimenError } from "../outcome.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
+import { criterionLine } from "../spec/acceptance.ts";
 import {
 	derivePulse,
 	formatDuration,
@@ -194,15 +195,32 @@ function queuedText(queued: Queued): string {
 	return queued.detail ? `waiting${wait}: ${queued.detail}, ${queued.ahead ?? 0} ahead` : `waiting${wait}: deciding`;
 }
 /**
- * The open checks an older record holds, history of the cut task note (A-044), its commits, and its side failures, as
- * text blocks.
+ * The criteria its ticket gave the job, the open checks an older record holds, history of the cut task note (A-044),
+ * its commits, and its side failures, as text blocks.
  */
-function recordTexts(record: JobRecord): { openChecks: string; commits: string; sideFailures: string } {
+function recordTexts(record: JobRecord): {
+	criteria: string;
+	openChecks: string;
+	commits: string;
+	sideFailures: string;
+} {
 	return {
+		criteria: criteriaText(record),
 		openChecks: (record.openChecks ?? []).join("\n"),
 		commits: (record.commits ?? []).join("\n"),
 		sideFailures: record.sideFailures.map(({ channel, message }) => `${channel}: ${message}`).join("\n"),
 	};
+}
+/**
+ * The criteria the job's record holds (R-063 Decision 12): its ticket and the commit of the published copy they came
+ * from, then each criterion as the ticket writes it, its ID and kind first; "" for a job whose task named no ticket.
+ */
+function criteriaText(record: JobRecord): string {
+	if (record.ticket === undefined || record.criteria === undefined) {
+		return "";
+	}
+	const from = `${record.ticket} in the published copy at ${record.criteriaCommit ?? "an unknown commit"}`;
+	return [from, ...record.criteria.map(criterionLine)].join("\n");
 }
 /**
  * The readings of a finished job's systemd user scope (M-09): its memory peak, its CPU time with the peak CPU share of
@@ -265,6 +283,8 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 	}
 	const sections: ReadonlyArray<readonly [string, string]> = [
 		["stop-reason", record.stopReason ?? ""],
+		// What the job is checked against, from its record (R-063 Decision 12), in the detail alone.
+		["criteria", detailed ? texts.criteria : ""],
 		// The detail alone: `limen status` shows a done job as done, whatever its older record holds.
 		["open-checks", detailed ? texts.openChecks : ""],
 		["versions", detailed ? (record.versions ?? "") : ""],
@@ -317,6 +337,7 @@ function shownEvidence(loaded: LoadedJob, texts: ReturnType<typeof recordTexts>,
 		...(record.stopReason ? { stopReason: record.stopReason } : {}),
 		...(detailed && record.versions ? { versions: record.versions.trimEnd() } : {}),
 		...(detailed && texts.commits ? { commits: texts.commits } : {}),
+		...(detailed && texts.criteria ? { criteria: texts.criteria } : {}),
 		...(detailed && texts.openChecks ? { openChecks: texts.openChecks } : {}),
 		...(texts.sideFailures ? { sideFailures: texts.sideFailures } : {}),
 		...(evidence.result ? { result: evidence.result } : {}),

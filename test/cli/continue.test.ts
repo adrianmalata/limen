@@ -1,8 +1,8 @@
 // `limen continue`: its start, the transcript it copies with the same mode, the context message it carries and the
 // note files it does not, its engine's environment, its refusals, the job limit among them (A-014), and the unlanded
 // work of its parent that it takes (A-001), the module check of its role (G1.10), the published copy it needs
-// (R-133), a read-only parent's start state and tools it keeps (A-081), and a damaged coordinator registration that
-// fails it in its checks (R-131).
+// (R-133), a read-only parent's start state and tools it keeps (A-081), a damaged coordinator registration that fails
+// it in its checks (R-131), and the criteria of its parent's ticket, read from the published copy again (R-063).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -17,9 +17,11 @@ import { copyLayout } from "../../src/project/published-copy.ts";
 import type { BridgeView } from "../../src/runtime/bridge-view.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
+import type { Criterion } from "../../src/spec/acceptance.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	BRIDGED,
+	copiedSha,
 	editRecord,
 	engineInstallRoot,
 	engineViews,
@@ -30,6 +32,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	type Run,
 	release,
 	repository,
 	republish,
@@ -811,6 +814,156 @@ test("BAD_DATA: a continuation whose project holds a damaged coordinator registr
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes(registrationFile(p.root)), after],
 		[4, "BAD_DATA", true, before],
+		run.stderr,
+	);
+});
+
+/** The plant's ticket with `acceptance` as the lines of its `## Acceptance`, written in its checkout and published. */
+async function publishTicket(p: Plant, acceptance: readonly string[]): Promise<void> {
+	const text = readFileSync(join(p.root, TICKET), "utf8");
+	await writeFile(
+		join(p.root, TICKET),
+		`${text.slice(0, text.indexOf("## Acceptance"))}## Acceptance\n\n${acceptance.join("\n")}\n`,
+	);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
+
+/** The criteria of the plant's ticket as its spawn records them. */
+const PLANT_CRITERIA: readonly Criterion[] = [
+	{ id: "AC-1", kind: "judgment", text: "The plant holds this one ticket." },
+];
+
+/**
+ * A finished worker of `p` whose record names `ticket` with `criteria` and a commit of an earlier copy, as a spawn
+ * writes them.
+ */
+async function ticketParent(p: Plant, criteria: readonly Criterion[], ticket = TICKET): Promise<string> {
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	await editRecord(jobDir(p, parent), () => ({ ticket, criteria, criteriaCommit: "0".repeat(40) }));
+	return parent;
+}
+
+/** The text lines of a run that name a change of criteria. */
+const criteriaLines = (run: Run) =>
+	outputText(run)
+		.split("\n")
+		.filter((line) => line.startsWith("criteria "));
+
+// A-031 (2), R-063 Decision 7: a change of the criteria after the spawn is a ticket change on main and a continue, and
+// the continue names what changed.
+test("a continuation reads its parent's ticket from the published copy again, records its criteria and the copy's commit, and names the IDs added, removed and changed", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, [
+		{ id: "AC-1", kind: "judgment", text: "The first wording." },
+		{ id: "AC-2", kind: "check", text: "true" },
+		{ id: "AC-3", kind: "judgment", text: "It stays." },
+	]);
+	await publishTicket(p, [
+		"- AC-1 Judgment: The second wording.",
+		"- AC-3 Judgment: It stays.",
+		"- AC-4 Check: `true`",
+	]);
+	const run = limen(p, ["continue", parent, "say next"]);
+	const child = startedJob(run);
+	assert.equal(waitJob(p, child), "done");
+	const record = jobRecord(p, child);
+	assert.deepEqual(
+		[record?.ticket, record?.criteria, record?.criteriaCommit, criteriaLines(run)],
+		[
+			TICKET,
+			[
+				{ id: "AC-1", kind: "judgment", text: "The second wording." },
+				{ id: "AC-3", kind: "judgment", text: "It stays." },
+				{ id: "AC-4", kind: "check", text: "true" },
+			],
+			await copiedSha(p),
+			[`criteria of ${TICKET} changed since job ${parent}: added AC-4; removed AC-2; changed AC-1`],
+		],
+		run.stderr,
+	);
+});
+
+test("a continuation whose parent's criteria the published copy still holds records them with the copy's commit and names no change", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const run = limen(p, ["continue", parent, "say next"]);
+	const child = startedJob(run);
+	assert.equal(waitJob(p, child), "done");
+	const record = jobRecord(p, child);
+	assert.deepEqual(
+		[record?.ticket, record?.criteria, record?.criteriaCommit, criteriaLines(run)],
+		[TICKET, PLANT_CRITERIA, await copiedSha(p), []],
+		run.stderr,
+	);
+});
+
+/** Writes the ticket at `path` of `p`'s checkout with one Judgment, `criterion`, and commits it on main. */
+async function commitTicket(p: Plant, path: string, criterion: string): Promise<void> {
+	await mkdir(join(p.root, dirname(path)), { recursive: true });
+	const head = "---\nopened: 2026-12-04\n---\n\n# F002 · A ticket that moves\n\n## Acceptance\n\n";
+	await writeFile(join(p.root, path), `${head}- AC-1 Judgment: ${criterion}\n`);
+	git(p.root, "add", "-A", dirname(dirname(path)));
+	git(p.root, "commit", "-qm", `the ticket ${path}`);
+}
+
+// R-063 Decision 7, review round 1, F2: a continuation reads its parent's ticket, not its path, so a ticket that a
+// commit on main moved from planned/ to active/ since the spawn is found by its folder's name in the copy's open lanes.
+test("a continuation of a job whose ticket moved from planned/ to active/ on main reads it in active/ and records that path", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const planned = "spec/features/planned/F002-moves/ticket.md";
+	const active = "spec/features/active/F002-moves/ticket.md";
+	await commitTicket(p, planned, "Planned wording.");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const parent = spawnJob(p, `say first\nTicket: ${planned}`);
+	assert.equal(waitJob(p, parent), "done");
+	git(p.root, "mv", dirname(planned), dirname(active));
+	git(p.root, "commit", "-qm", "the ticket starts");
+	await commitTicket(p, active, "Active wording.");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const run = limen(p, ["continue", parent, "say next"]);
+	const child = startedJob(run);
+	assert.equal(waitJob(p, child), "done");
+	const record = jobRecord(p, child);
+	assert.deepEqual(
+		[jobRecord(p, parent)?.ticket, record?.ticket, record?.criteria, record?.criteriaCommit],
+		[planned, active, [{ id: "AC-1", kind: "judgment", text: "Active wording." }], await copiedSha(p)],
+		run.stderr,
+	);
+});
+
+// R-063 Decision 7: the continuation reads the ticket as a spawn does, so a section a later edit left untyped refuses.
+test("ACCEPTANCE_INVALID: continue of a job whose ticket the published copy now holds untyped exits 1, names the line and its rule, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA);
+	await publishTicket(p, ["Prose written since the spawn."]);
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${TICKET}:15: ticket.acceptance-untyped: `),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "ACCEPTANCE_INVALID", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_NOT_PUBLISHED: continue of a job whose ticket the published copy no longer holds exits 1, names the same continue in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA, "spec/features/active/F009-gone/ticket.md");
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_NOT_PUBLISHED", next: `limen continue ${parent} 'say next'` }, before],
 		run.stderr,
 	);
 });

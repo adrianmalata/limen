@@ -36,6 +36,7 @@ import {
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
+import { CRITERION_ID, type Criterion } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { QUOTA_RESUMES } from "./quota.ts";
@@ -261,6 +262,15 @@ export type JobRecord = Facts & {
 	readonly quotaAttempt?: number;
 	/** Set while a wake of the job is owed (A-016 (2)); only `writeOwedWake` writes it, in any state. */
 	readonly owedWake?: OwedWake;
+	/**
+	 * The ticket the job's task names, its one `Ticket:` path under `spec/` (R-063 Decision 4), which its creation
+	 * writes with `criteria` and `criteriaCommit`; a job whose task names none has none of the three (Decision 5).
+	 */
+	readonly ticket?: string;
+	/** The criteria of the ticket's `## Acceptance` as the published copy held them at the job's creation (A-031 (2)). */
+	readonly criteria?: readonly Criterion[];
+	/** The commit of the published copy the criteria were read from (R-063 Decision 6). */
+	readonly criteriaCommit?: string;
 };
 
 /**
@@ -309,9 +319,26 @@ export type Marker =
 	| { readonly closed: LandClosed }
 	| { readonly cleaned: LandCleaned };
 
-/** The fields a change may set; the state, the transitions and the markers are the record module's own. */
+/**
+ * The fields a change may set; the state, the transitions and the markers are the record module's own, and the ticket
+ * with its criteria is written once, by the job's creation (R-063 Decision 13).
+ */
 export type Fields = Partial<
-	Omit<JobRecord, "version" | "id" | "state" | "transitions" | "landed" | "land" | "abandoned" | "stuck" | "owedWake">
+	Omit<
+		JobRecord,
+		| "version"
+		| "id"
+		| "state"
+		| "transitions"
+		| "landed"
+		| "land"
+		| "abandoned"
+		| "stuck"
+		| "owedWake"
+		| "ticket"
+		| "criteria"
+		| "criteriaCommit"
+	>
 >;
 
 /**
@@ -369,6 +396,9 @@ const RECORD_FIELDS = [
 	"stuck",
 	"quotaAttempt",
 	"owedWake",
+	"ticket",
+	"criteria",
+	"criteriaCommit",
 ] as const;
 
 /**
@@ -1013,12 +1043,13 @@ async function writeDeadClaim(jobDir: string): Promise<boolean> {
 
 /**
  * The first record of a job (state `starting`), which its creation writes once into its creation folder `folder`, with
- * `quotaAttempt` when the job is a resume after the subscription limit.
+ * `quotaAttempt` when the job is a resume after the subscription limit, and its ticket's criteria when its task names a
+ * ticket (R-063).
  */
 export async function createRecord(
 	folder: string,
 	id: string,
-	facts: Facts & Pick<JobRecord, "quotaAttempt">,
+	facts: Facts & Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit">,
 ): Promise<void> {
 	const at = new Date().toISOString();
 	const record: JobRecord = {
@@ -1499,6 +1530,51 @@ function scopeOf(value: unknown, field: string): Scope {
 	};
 }
 
+/** The fields of a recorded criterion of each kind (R-063 Decision 13): a Check's time limit, a Judgment's paths. */
+const CRITERION_FIELDS = {
+	check: ["id", "kind", "text", "timeoutMinutes"],
+	judgment: ["id", "kind", "text", "paths"],
+} as const;
+/** A ticket's path as a job's record names it: a path under `spec/` on one line. */
+const TICKET_FILE = /^spec\/[^\n]+$/;
+
+/** The validator of one recorded criterion: its ID, its kind, its text, and only the field its kind may have. */
+function criterionOf(value: unknown, field: string): Criterion {
+	const kind = oneOf(["check", "judgment"])(object()(value, field).get("kind"), at(field, "kind"));
+	const fields = object(CRITERION_FIELDS[kind])(value, field);
+	const id = matching(CRITERION_ID, "a criterion ID, AC- and a positive integer")(fields.get("id"), at(field, "id"));
+	const text = string(fields.get("text"), at(field, "text"));
+	if (kind === "judgment") {
+		const paths = fields.has("paths") ? { paths: arrayOf(string)(fields.get("paths"), at(field, "paths")) } : {};
+		return { id, kind, text, ...paths };
+	}
+	const minutes = numberIn({ integer: true, min: 1 });
+	const timeout = fields.has("timeoutMinutes")
+		? { timeoutMinutes: minutes(fields.get("timeoutMinutes"), at(field, "timeoutMinutes")) }
+		: {};
+	return { id, kind, text, ...timeout };
+}
+
+/**
+ * The ticket, criteria and commit a job's creation wrote (R-063 Decision 13), each optional, since a field added after
+ * the record's version is (D-079).
+ */
+function criteriaFields(
+	fields: ReadonlyMap<string, unknown>,
+	field: string,
+): Pick<JobRecord, "ticket" | "criteria" | "criteriaCommit"> {
+	const ticket = matching(TICKET_FILE, "a ticket's path under spec/");
+	return {
+		...(fields.has("ticket") ? { ticket: ticket(fields.get("ticket"), at(field, "ticket")) } : {}),
+		...(fields.has("criteria")
+			? { criteria: arrayOf(criterionOf)(fields.get("criteria"), at(field, "criteria")) }
+			: {}),
+		...(fields.has("criteriaCommit")
+			? { criteriaCommit: commitOf(fields.get("criteriaCommit"), at(field, "criteriaCommit")) }
+			: {}),
+	};
+}
+
 /** Each field of the record with its validator, in the order the file holds them. */
 function recordOf(value: unknown, field: string): JobRecord {
 	const fields = object(RECORD_FIELDS)(value, field);
@@ -1563,6 +1639,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...stuck,
 		...quotaAttempt,
 		...owedWake,
+		...criteriaFields(fields, field),
 	};
 }
 function progressOf(value: unknown, field: string): Progress {

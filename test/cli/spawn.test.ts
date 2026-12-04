@@ -3,7 +3,9 @@
 // among them (R-133), the job limit of the copy's limits file, two spawns at once included (A-014), the context message
 // it saves, and what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job
 // only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
-// job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131).
+// job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131); the
+// criteria of the one ticket its task names, read from the published copy into the record, and its refusals of an
+// untyped, unpublished or second ticket (R-063).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -19,6 +21,7 @@ import { type BridgeView, SUMMARY_PREFIX } from "../../src/runtime/bridge-view.t
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	copiedSha,
 	engineViews,
 	git,
 	jobDir,
@@ -911,6 +914,163 @@ test("BAD_DATA: a spawn whose project holds a damaged coordinator registration e
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes(registrationFile(p.root)), after],
 		[4, "BAD_DATA", true, before],
+		run.stderr,
+	);
+});
+
+/**
+ * Writes a ticket at `path` in `p`'s checkout whose `## Acceptance` holds `acceptance`, or that has no such section
+ * when it is undefined, and commits it on main, so the spawn's check of its tickets at the base finds it. Its criteria
+ * reach a spawn only once a test publishes it (`republish`), as the owner channel publishes main.
+ */
+async function commitTicket(p: Plant, path: string, acceptance: readonly string[] | undefined): Promise<void> {
+	await mkdir(join(p.root, dirname(path)), { recursive: true });
+	const section = acceptance === undefined ? "" : `\n## Acceptance\n\n${acceptance.join("\n")}\n`;
+	const head = "---\nopened: 2026-12-04\n---\n\n# F002 · A ticket of the test\n\n## Outcome\n\nIt works.\n";
+	await writeFile(join(p.root, path), `${head}${section}`);
+	git(p.root, "add", path);
+	git(p.root, "commit", "-qm", `the ticket ${path}`);
+}
+
+const TYPED = "spec/features/active/F002-typed/ticket.md";
+
+// A-031 (2), R-063 Decision 13: the record holds what the job is checked against, so the job's branch cannot change it.
+test("a spawn whose task names a ticket records the ticket, its criteria and the commit of the published copy they come from", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Check [timeout: 5m]: `npm test`", "- AC-2 Judgment [paths: src/]: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
+	assert.equal(waitJob(p, id), "done");
+	const record = jobRecord(p, id);
+	assert.deepEqual(
+		[record?.ticket, record?.criteria, record?.criteriaCommit],
+		[
+			TYPED,
+			[
+				{ id: "AC-1", kind: "check", text: "npm test", timeoutMinutes: 5 },
+				{ id: "AC-2", kind: "judgment", text: "It holds.", paths: ["src/"] },
+			],
+			await copiedSha(p),
+		],
+	);
+});
+
+// AC-6, A-031 (2): the criteria come from the published copy of main, never from the checkout or the job's worktree.
+test("the criteria a spawn records are the published copy's, not those of the ticket the checkout holds since", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Published."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Changed after the publication."]);
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
+	assert.equal(waitJob(p, id), "done");
+	assert.deepEqual(jobRecord(p, id)?.criteria, [{ id: "AC-1", kind: "judgment", text: "Published." }]);
+});
+
+// R-063 Decision 5: A-031 (1) speaks of a spawn for a ticket, so a task with no ticket pointer spawns as before.
+test("a spawn whose task names no ticket starts its job and records no ticket and no criteria", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "say done");
+	assert.equal(waitJob(p, id), "done");
+	const record = jobRecord(p, id) ?? {};
+	assert.deepEqual(
+		["ticket", "criteria", "criteriaCommit"].filter((field) => field in record),
+		[],
+	);
+});
+
+/** A spawn of a job of the ticket `path` in `p`, with both snapshots and the job folders after it. */
+function ticketSpawn(p: Plant, path: string) {
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", `Implement F002. Ticket: ${path}`]);
+	return { run, before, after: snapshot(p.root), jobs: jobFolders(p) };
+}
+
+// A-031 (1), R-063 Change 3: the refusal names the ticket, the line and the rule, so the coordinator fixes that line.
+test("ACCEPTANCE_INVALID: a spawn of a ticket whose published ## Acceptance has an untyped line exits 1, names the ticket, the line and its rule, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds.", "The tests pass."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`${TYPED}:14: ticket.acceptance-untyped: "The tests pass." is no criterion`),
+			after,
+			jobs,
+		],
+		[1, { class: "refused", code: "ACCEPTANCE_INVALID", next: null }, true, before, []],
+		run.stderr,
+	);
+});
+
+// A-031 (1): "a spawn for a ticket without a valid section refuses"; an existing ticket is typed by hand at its next
+// spawn (step 6.2), which names the first line to write.
+test("ACCEPTANCE_INVALID: a spawn of a ticket with no ## Acceptance exits 1, names the missing section's rule, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, undefined);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes(`${TYPED}:1: ticket.acceptance-missing: `),
+			after,
+			jobs,
+		],
+		[1, "ACCEPTANCE_INVALID", true, before, []],
+		run.stderr,
+	);
+});
+
+// R-063 Decision 6: the criteria come from the published copy alone, so a ticket committed but not yet published
+// refuses until the owner channel's next run publishes main, and the same spawn then starts.
+test("TICKET_NOT_PUBLISHED: a spawn of a ticket the published copy lacks exits 1, says the owner channel publishes main on its next run, names the same spawn in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes("the owner channel publishes main on its next run"),
+			after,
+			jobs,
+		],
+		[
+			1,
+			{ class: "refused", code: "TICKET_NOT_PUBLISHED", next: `limen spawn 'Implement F002. Ticket: ${TYPED}'` },
+			true,
+			before,
+			[],
+		],
+		run.stderr,
+	);
+});
+
+// R-063 Decision 4: a job's record holds one ticket's criteria, so a task that names two tickets refuses, naming both.
+test("SEVERAL_TICKETS: a spawn whose task names two tickets exits 1, names both, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", `Implement F001 and F002. Ticket: ${TICKET} Ticket: ${TYPED}`]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			[TICKET, TYPED].every((path) => outputText(run).includes(path)),
+			snapshot(p.root),
+		],
+		[1, "SEVERAL_TICKETS", true, before],
 		run.stderr,
 	);
 });

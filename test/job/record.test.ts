@@ -483,6 +483,47 @@ test("BAD_DATA: an owedWake whose since is no ISO time gives a typed error that 
 	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "owedWake.since"]);
 });
 
+/** The fields a spawn of a ticket's job writes (R-063 Decision 13): the ticket, its criteria and the copy's commit. */
+const CRITERIA: Partial<JobRecord> = {
+	ticket: "spec/features/active/F001-demo/ticket.md",
+	criteria: [
+		{ id: "AC-1", kind: "check", text: "npm test", timeoutMinutes: 5 },
+		{ id: "AC-2", kind: "judgment", text: "It holds.", paths: ["src/"] },
+		{ id: "AC-3", kind: "judgment", text: "It reads well." },
+	],
+	criteriaCommit: "0123456789abcdef0123456789abcdef01234567",
+};
+
+// D-079, R-063 Decision 13: the three fields are optional, so a record written before R-063 reads as before.
+test("a record reads with its optional ticket, criteria and criteriaCommit, and a record without them reads with none", async (t) => {
+	const full = await readRecord(await recorded(t, { ...RUNNING, ...CRITERIA }));
+	const plain = await readRecord(await recorded(t, RUNNING));
+	assert.deepEqual(
+		[
+			[full?.ticket, full?.criteria, full?.criteriaCommit],
+			plain && ["ticket", "criteria", "criteriaCommit"].filter((field) => field in plain),
+		],
+		[[CRITERIA.ticket, CRITERIA.criteria, CRITERIA.criteriaCommit], []],
+	);
+});
+
+test("BAD_DATA: a criterion whose kind is neither check nor judgment gives a typed error that names the field", async (t) => {
+	const dir = await recorded(t, { ...RUNNING, ...CRITERIA });
+	const text = (await readFile(join(dir, "record.json"), "utf8")).replace('"kind": "check"', '"kind": "test"');
+	await writeFile(join(dir, "record.json"), text);
+	const error = await thrown(() => readRecord(dir));
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "criteria.0.kind"]);
+});
+
+test("BAD_DATA: a Check criterion that holds a Judgment's paths gives a typed error that names the field", async (t) => {
+	const check = { id: "AC-1", kind: "check", text: "npm test", paths: ["src/"] } as const;
+	const dir = await recorded(t, { ...RUNNING, ...CRITERIA });
+	const record = JSON.parse(await readFile(join(dir, "record.json"), "utf8"));
+	await writeFile(join(dir, "record.json"), JSON.stringify({ ...record, criteria: [check] }));
+	const error = await thrown(() => readRecord(dir));
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "criteria.0.paths"]);
+});
+
 const DONE: Partial<JobRecord> = { ...RUNNING, state: "done", finishedAt: "2026-11-21T11:00:00.000Z" };
 
 // D-097 (5) (h): an owed wake is written as R-032's `stuck` is, so a finished record takes it with no transition.

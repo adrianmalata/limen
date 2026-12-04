@@ -26,6 +26,11 @@ export type ShownJob = {
 	readonly versions?: string;
 	readonly commits?: string;
 	readonly result?: string;
+	/**
+	 * Detail only: the ticket and the published copy's commit the job's criteria came from, then each criterion, one per
+	 * line (R-063 Decision 12).
+	 */
+	readonly criteria?: string;
 	/** Detail only: the open checks an older record holds, history of the cut task note (A-044), one per line. */
 	readonly openChecks?: string;
 	/** The side channels of the job's end that failed (T-01), one `<channel>: <message>` per line. */
@@ -108,6 +113,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("versions", record.versions);
 	put("commits", record.commits);
 	put("stop-reason", record.stopReason);
+	put("criteria", record.criteria);
 	put("open-checks", record.openChecks);
 	put("side-failures", record.sideFailures);
 	put("result", record.result);

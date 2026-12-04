@@ -6,7 +6,8 @@
 // report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
 // while there is none (R-137). It also names the owner settings to set (R-062): maxJobs when the limits file has no
 // valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads, and
-// the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152). Its
+// the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152), and then
+// each open ticket whose `## Acceptance` is missing or untyped, which a spawn of it refuses (R-063). Its
 // tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
 // refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file.
 import assert from "node:assert/strict";
@@ -900,6 +901,49 @@ test("the report names no owner setting while the published limits file sets max
 	assert.deepEqual([run.status, settingLines(outputText(run))], [0, []], run.stderr);
 });
 
+/** Open tickets in the narrow front matter: an untyped planned one, an active one with no section, and a done one. */
+const UNTYPED_TICKETS = {
+	"spec/features/planned/F005-prose/ticket.md":
+		"---\nopened: 2026-12-01\n---\n\n# F005 · Prose\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n- The tests pass.\n- The build passes.\n",
+	"spec/features/active/F006-bare/ticket.md":
+		"---\nopened: 2026-12-01\n---\n\n# F006 · Bare\n\n## Outcome\n\nIt runs.\n",
+	"spec/features/done/2026-10/F007-old/ticket.md": "# F007 · Old\n\n## Acceptance\n\n- The tests pass.\n",
+};
+
+// R-063 Decision 11, step 6.2: a spawn of an open ticket whose section is missing or untyped refuses, so both runs name
+// each such ticket after the settings lines, for the owner to see which ones get typed by hand.
+test("both runs of migrate name each open ticket whose ## Acceptance is missing or untyped with its first refused line, after the settings lines, and rewrite none", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, ".agents/limen/limits.json"), "{}\n");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await commitTickets(p, UNTYPED_TICKETS);
+	const texts = () => Promise.all(Object.keys(UNTYPED_TICKETS).map((path) => readFile(join(p.root, path), "utf8")));
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	/** The acceptance lines of `report` that follow its maxJobs line, up to its first other line. */
+	const afterSettings = (report: string) => {
+		const lines = report.split("\n");
+		const rest = lines.slice(lines.findIndex((line) => line.startsWith("maxJobs: ")) + 1);
+		const end = rest.findIndex((line) => !line.startsWith("acceptance: "));
+		return rest.slice(0, end === -1 ? rest.length : end);
+	};
+	const fix = "write it as - AC-<n> Check: `<command>` or - AC-<n> Judgment: <criterion>, or remove it";
+	const expected = [
+		`acceptance: spec/features/planned/F005-prose/ticket.md:10: ticket.acceptance-untyped: "- The tests pass." is no criterion; fix: ${fix}; until then a spawn of it refuses`,
+		"acceptance: spec/features/active/F006-bare/ticket.md:1: ticket.acceptance-missing: the ticket has no ## Acceptance section; fix: add a ## Acceptance section with one criterion per line: - AC-<n> Check: `<command>` or - AC-<n> Judgment: <criterion>; until then a spawn of it refuses",
+	];
+	assert.deepEqual(
+		[runs.map((run) => [run.status, afterSettings(outputText(run))]), await texts()],
+		[
+			[
+				[0, expected],
+				[0, expected],
+			],
+			Object.values(UNTYPED_TICKETS),
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
 /** Tickets of older shapes: a planned one with no front matter, and an active one with a BOM, CRLF and quotes. */
 const OLD_TICKETS = {
 	"spec/features/planned/F002-next/ticket.md": "# F002 · Next\n\n## Outcome\n\nIt runs.\n",
@@ -1067,11 +1111,16 @@ test("--dry-run names each ticket line it cannot convert and each ticket file th
 	);
 });
 
-// R-140 Change 8: what the step writes passes the ticket check that land runs, on a branch that adds the tickets.
+// R-140 Change 8: what the step writes passes the ticket check that land runs, on a branch that adds the tickets. The
+// step converts no `## Acceptance`, which the check refuses untyped (R-063), so each open ticket's is typed here.
 test("limen ticket check passes every ticket the migration converted on a branch", async (t) => {
 	const p = await project(t);
 	git(p.root, "checkout", "-q", "-b", "older");
-	await commitTickets(p, OLD_TICKETS);
+	const typed = Object.entries(OLD_TICKETS).map(([path, text]) => {
+		const end = text.endsWith("\r\n") ? "\r\n" : "\n";
+		return [path, `${text}${end}## Acceptance${end}${end}- AC-1 Judgment: It holds.${end}`];
+	});
+	await commitTickets(p, Object.fromEntries(typed));
 	const migrated = limen(p, ["migrate"]);
 	assert.equal(migrated.status, 0, migrated.stderr);
 	git(p.root, "checkout", "-q", "main");

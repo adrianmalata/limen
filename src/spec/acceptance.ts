@@ -1,0 +1,250 @@
+// A ticket's `## Acceptance` (A-031 (1), T-06, T-12 (1)): its line grammar, its one parser, on top of the one section
+// reader (src/spec/sections.ts, T-25), and its one writer of a criterion. One criterion per line, each a list item
+// with an ID and a type (R-063 Decision 1):
+//   - AC-<n> Check: `<command>`                        passes when the command exits 0
+//   - AC-<n> Check [timeout: <minutes>m]: `<command>`  with its own time limit, whose default and bound are R-159's
+//   - AC-<n> Judgment: <criterion>                     judged by the reviewer
+//   - AC-<n> Judgment [paths: <path>, …]: <criterion>  limited to those paths of the repository (T-06)
+// `<n>` is a positive integer with no leading zero, each ID once, and the command is one backtick span with nothing
+// after it. Blank lines may stand between the items; every other line is refused, the template's comment among them,
+// so no filler stays (Decision 3). A refusal is a problem with its rule, `ticket.acceptance-<rule>`, its line in the
+// ticket's text and its fix; the parser goes on after a refused line, so each one is named. There is no count limit
+// (T-10: Acceptance excluded). It imports only the section reader.
+import { sectionNamed } from "./sections.ts";
+
+/** A criterion's ID: `AC-` and a positive integer with no leading zero; the record's reader checks it too. */
+export const CRITERION_ID = /^AC-[1-9]\d*$/;
+
+/**
+ * One criterion as the job's record keeps it (R-063 Decision 13): a Check's text is its command, and a Judgment's its
+ * criterion; a Check may have its time limit in minutes, and a Judgment the paths of its scope, a folder ending in `/`.
+ */
+export type Criterion =
+	| { readonly id: string; readonly kind: "check"; readonly text: string; readonly timeoutMinutes?: number }
+	| { readonly id: string; readonly kind: "judgment"; readonly text: string; readonly paths?: readonly string[] };
+
+/** The rules a section or a line of it can break, each the code `ticket.acceptance-<rule>` (Decision 3). */
+export type AcceptanceRule =
+	| "missing"
+	| "empty"
+	| "untyped"
+	| "duplicate-id"
+	| "bad-command"
+	| "bad-timeout"
+	| "bad-path";
+
+/** A refusal of the section: its rule's code, its line in the ticket's text from 1, what is wrong, and the fix. */
+export type AcceptanceProblem = {
+	readonly code: `ticket.acceptance-${AcceptanceRule}`;
+	readonly line: number;
+	readonly problem: string;
+	readonly fix: string;
+};
+
+/** What the parser read: every criterion of a section it takes, or every problem of one it refuses. */
+export type Acceptance =
+	| { readonly valid: true; readonly criteria: readonly Criterion[] }
+	| { readonly valid: false; readonly problems: readonly AcceptanceProblem[] };
+
+const SECTION = "Acceptance";
+/** The two forms of a criterion, which a fix names. */
+const GRAMMAR = "- AC-<n> Check: `<command>` or - AC-<n> Judgment: <criterion>";
+/** A list item with a word and a type: the ID, the type, its bracket when it has one, and what follows the colon. */
+const ITEM = /^- (\S+) (Check|Judgment)( \[[^\]]*\])?:(.*)$/;
+/** A bracket's key and value. */
+const BRACKET = /^ \[(timeout|paths): (.*)\]$/;
+/** A time limit: a positive whole number of minutes with no leading zero, and `m`. */
+const MINUTES = /^([1-9]\d*)m$/;
+/** A command: one backtick span with no backtick inside it, and nothing after it. */
+const SPAN = /^`([^`]+)`$/;
+/** The characters of a glob, which a scope path does not hold (Decision 1). */
+const GLOB = /[*?[\]{}]/;
+/** The longest part of a line a problem quotes. */
+const QUOTED = 60;
+
+/** The criteria of the first `## Acceptance` section of a ticket's `text`, or each problem of it (A-031 (1)). */
+export function ticketAcceptance(text: string): Acceptance {
+	const lines = text.split("\n");
+	const section = sectionNamed(lines, SECTION);
+	if (section === undefined) {
+		const fix = `add a ## Acceptance section with one criterion per line: ${GRAMMAR}`;
+		return { valid: false, problems: [problemOf("missing", 1, "the ticket has no ## Acceptance section", fix)] };
+	}
+	const criteria: Criterion[] = [];
+	const problems: AcceptanceProblem[] = [];
+	const lineOf = new Map<string, number>();
+	for (let index = section.start + 1; index < section.end; index += 1) {
+		const line = (lines[index] ?? "").replace(/[ \t\r]+$/, "");
+		if (line === "") {
+			continue;
+		}
+		const read = lineCriterion(line, index + 1);
+		if (!("id" in read)) {
+			problems.push(read);
+			continue;
+		}
+		const first = lineOf.get(read.id);
+		if (first !== undefined) {
+			const fix = "give this criterion an ID that no other line of the section has";
+			problems.push(problemOf("duplicate-id", index + 1, `${read.id} is also the ID of line ${first}`, fix));
+			continue;
+		}
+		lineOf.set(read.id, index + 1);
+		criteria.push(read);
+	}
+	if (problems.length > 0) {
+		return { valid: false, problems };
+	}
+	if (criteria.length === 0) {
+		const fix = `write one criterion per line: ${GRAMMAR}`;
+		return { valid: false, problems: [problemOf("empty", section.start + 1, "## Acceptance holds no criterion", fix)] };
+	}
+	return { valid: true, criteria };
+}
+
+/** The line of `criterion` in the grammar, without the list's `- `: what a ticket holds and `limen show` prints. */
+export function criterionLine(criterion: Criterion): string {
+	if (criterion.kind === "check") {
+		const timeout = criterion.timeoutMinutes === undefined ? "" : ` [timeout: ${criterion.timeoutMinutes}m]`;
+		return `${criterion.id} Check${timeout}: \`${criterion.text}\``;
+	}
+	const paths = criterion.paths === undefined ? "" : ` [paths: ${criterion.paths.join(", ")}]`;
+	return `${criterion.id} Judgment${paths}: ${criterion.text}`;
+}
+
+/** The one text of a problem, its rule first, that `ticket check`, spawn and `limen migrate` print after its place. */
+export function acceptanceMessage(problem: AcceptanceProblem): string {
+	return `${problem.code}: ${problem.problem}; fix: ${problem.fix}`;
+}
+
+/** The problem of `rule` at `line`. */
+function problemOf(rule: AcceptanceRule, line: number, problem: string, fix: string): AcceptanceProblem {
+	return { code: `ticket.acceptance-${rule}`, line, problem, fix };
+}
+
+/** `text` in quotes, cut after `QUOTED` characters with a visible `…`. */
+function quoted(text: string): string {
+	const points = [...text];
+	return `"${points.length > QUOTED ? `${points.slice(0, QUOTED - 1).join("")}…` : text}"`;
+}
+
+/** The criterion of `line`, the line `number` of the section with no trailing blanks, or its problem. */
+function lineCriterion(line: string, number: number): Criterion | AcceptanceProblem {
+	if (!line.startsWith("- ")) {
+		return problemOf("untyped", number, `${quoted(line)} is ${notAnItem(line)}`, notAnItemFix(line));
+	}
+	const [, id = "", kind = "", bracket, rest = ""] = ITEM.exec(line) ?? [];
+	if (kind === "") {
+		return problemOf("untyped", number, `${quoted(line)} is no criterion`, `write it as ${GRAMMAR}, or remove it`);
+	}
+	if (!CRITERION_ID.test(id)) {
+		const fix = "number it AC-<n>, with n a positive integer with no leading zero";
+		return problemOf("untyped", number, `${quoted(id)} is no criterion ID`, fix);
+	}
+	const content = rest.trim();
+	return kind === "Check" ? checkOf(id, bracket, content, number) : judgmentOf(id, bracket, content, number);
+}
+
+/** What a line that is no list item of the grammar is. */
+function notAnItem(line: string): string {
+	if (line.startsWith("<!--")) {
+		return "an HTML comment, not a criterion";
+	}
+	return /^\s/.test(line) ? "an indented line: a nested item or a continuation" : "no criterion";
+}
+
+/** The fix of a line that is no list item of the grammar. */
+function notAnItemFix(line: string): string {
+	if (line.startsWith("<!--")) {
+		return `replace it with criteria, one per line: ${GRAMMAR}`;
+	}
+	return /^\s/.test(line)
+		? "write each criterion whole on one line of its own, with no item nested under it"
+		: `write it as ${GRAMMAR}, or remove it`;
+}
+
+/** The key and value of `bracket`, ` [key: value]`, or undefined for any other bracket. */
+function bracketOf(bracket: string): { readonly key: string; readonly value: string } | undefined {
+	const [, key, value = ""] = BRACKET.exec(bracket) ?? [];
+	return key === undefined ? undefined : { key, value };
+}
+
+/** The Check `id` of the line `number`, with its bracket and what follows its colon, or its problem. */
+function checkOf(
+	id: string,
+	bracket: string | undefined,
+	content: string,
+	number: number,
+): Criterion | AcceptanceProblem {
+	let timeoutMinutes: number | undefined;
+	if (bracket !== undefined) {
+		const read = bracketOf(bracket);
+		if (read?.key !== "timeout") {
+			const fix = "give a Check only [timeout: <minutes>m], or no bracket";
+			return problemOf("untyped", number, `${id} Check has the bracket ${quoted(bracket.trim())}`, fix);
+		}
+		const minutes = Number(MINUTES.exec(read.value)?.[1]);
+		if (!Number.isSafeInteger(minutes)) {
+			const fix = "write it as [timeout: <minutes>m], with minutes a positive whole number";
+			return problemOf("bad-timeout", number, `${id} has the time limit ${quoted(read.value)}`, fix);
+		}
+		timeoutMinutes = minutes;
+	}
+	const command = SPAN.exec(content)?.[1];
+	if (command === undefined || command.trim() === "") {
+		const fix = "write the command as one backtick span with no backtick inside it, and nothing after it";
+		return problemOf("bad-command", number, `${id} Check has no command in ${quoted(content)}`, fix);
+	}
+	return { id, kind: "check", text: command, ...(timeoutMinutes === undefined ? {} : { timeoutMinutes }) };
+}
+
+/** The Judgment `id` of the line `number`, with its bracket and what follows its colon, or its problem. */
+function judgmentOf(
+	id: string,
+	bracket: string | undefined,
+	content: string,
+	number: number,
+): Criterion | AcceptanceProblem {
+	let paths: string[] | undefined;
+	if (bracket !== undefined) {
+		const read = bracketOf(bracket);
+		if (read?.key !== "paths") {
+			const fix = "give a Judgment only [paths: <path>, …], or no bracket";
+			return problemOf("untyped", number, `${id} Judgment has the bracket ${quoted(bracket.trim())}`, fix);
+		}
+		paths = read.value.split(",").map((path) => path.trim());
+		const wrong = paths.map(scopePathProblem).find((problem) => problem !== undefined);
+		if (wrong !== undefined) {
+			const fix =
+				"name each path from the repository's root, with no leading /, no .. and no glob; end a folder with /";
+			return problemOf("bad-path", number, `${id} names ${wrong}`, fix);
+		}
+	}
+	if (content === "") {
+		return problemOf("untyped", number, `${id} Judgment has no criterion`, "write the criterion after Judgment:");
+	}
+	return { id, kind: "judgment", text: content, ...(paths === undefined ? {} : { paths }) };
+}
+
+/**
+ * What is wrong with the scope path `path`, or undefined when it is a path of the repository in its own form, as a
+ * diff names one: relative, with no `..`, no glob and no empty or `.` part; a trailing `/` makes it a folder.
+ */
+function scopePathProblem(path: string): string | undefined {
+	if (path === "") {
+		return "an empty path";
+	}
+	if (path.startsWith("/")) {
+		return `the path ${quoted(path)}, which starts with /`;
+	}
+	if (GLOB.test(path)) {
+		return `the path ${quoted(path)}, which holds a glob`;
+	}
+	const parts = (path.endsWith("/") ? path.slice(0, -1) : path).split("/");
+	if (parts.includes("..")) {
+		return `the path ${quoted(path)}, which climbs with ..`;
+	}
+	return parts.some((part) => part === "" || part === ".")
+		? `the path ${quoted(path)}, which has an empty or . part`
+		: undefined;
+}

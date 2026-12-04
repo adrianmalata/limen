@@ -1036,3 +1036,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-158
 - Rollback: git revert $(git log --format=%H --grep='^R-158:' adrian-rebuild --) (no file on disk changed)
+
+## 2026-12-04 R-063 Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn
+- What: `src/spec/acceptance.ts` (the grammar and its one parser, seven `ticket.acceptance-*` codes), `src/job/criteria.ts` (the job's one ticket, `SEVERAL_TICKETS`; the criteria from the published copy, `TICKET_NOT_PUBLISHED`, `ACCEPTANCE_INVALID`; continue's re-read, a ticket moved between `planned/` and `active/` found by its folder), `src/job/record.ts` (optional `ticket`, `criteria`, `criteriaCommit`), `src/job/spawning.ts`, `creation.ts`, `continuation.ts`, `src/project/published-copy.ts` (`copiedTree`, `copiedText`), `src/spec/ticket-check.ts` (open tickets' sections), `limen show`'s criteria block, `limen migrate`'s `acceptance:` lines, `src/registry.ts`, the specs register, the ticket template and the manual's marker; tests in `test/spec/acceptance.test.ts` and seven test files
+- Why: A-031 (1), (2), T-06, T-12, D-217
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-063.gate2` → exit 0 (2739/2739, tools 689/689); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-063.fails2` → exit 0 (20 of 246 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01, M-13: the register line adds 3 bytes to the coordinator's and the keeper's fixed context)
+- Commit: R-063
+- Rollback: git revert $(git log --format=%H --grep='^R-063:' adrian-rebuild --) (the record's three fields are optional; records written with them still read)

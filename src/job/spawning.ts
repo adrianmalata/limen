@@ -1,10 +1,11 @@
 // The spawn of a job (T-26 (2)): `limen spawn`, keeper, group start and the GitHub jobs start one through
-// `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38
-// (src/operation.ts): its validate makes every check, builds the job's context message (src/runtime/context-message.ts)
-// and writes nothing, its apply names and creates the job, its context message with it, under the jobs lock after
-// reading again what the checks relied on, and only then are the GitHub review's branch and the worktree made and the
-// wrapper started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)).
-// The text a spawn reports goes to `out`, and the shared wrapper prints it when the command ends (D-061 (3)).
+// `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
+// its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
+// criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063) and writes nothing, its
+// apply names and creates the job, its context message and criteria with it, under the jobs lock after reading again
+// what the checks relied on, and only then are the GitHub review's branch and the worktree made and the wrapper
+// started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)). The text a
+// spawn reports goes to `out`, and the shared wrapper prints it when the command ends (D-061 (3)).
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
@@ -46,6 +47,7 @@ import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-qu
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { codeOf, hasCode } from "../system-error.ts";
 import { createJob, spawnerLine } from "./creation.ts";
+import { copiedCriteria, type TicketCriteria, taskTicket } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
 import {
@@ -222,6 +224,8 @@ export type SpawnPlan = {
 	readonly base: string;
 	readonly candidate: string | undefined;
 	readonly branchAt: string | undefined;
+	/** The ticket the task names with its criteria from the published copy, which apply records; none for no ticket. */
+	readonly criteria: TicketCriteria | undefined;
 };
 /** What a job spawn's apply created: its id and folder, the branch its record names, the worktree to make, its slot. */
 export type SpawnedRecord = {
@@ -261,19 +265,23 @@ function spawnOperation(
 	{ team, firstWrite, again = null }: SpawnCall,
 ): Operation<SpawnPlan, SpawnedRecord> {
 	return {
-		validate: (view) => validateSpawn(view, request, cwd, out, team),
+		validate: (view) => validateSpawn(view, request, cwd, out, team, again),
 		lock: (plan) => jobsLock(plan.place.root),
 		apply: (plan) => (firstWrite ? firstWrite().then(() => createSpawn(plan)) : createSpawn(plan)),
 		again,
 	};
 }
-/** Every check of a spawn, in the order the author's spawn made them; it writes nothing (T-38 (1)). */
+/**
+ * Every check of a spawn, in the order the author's spawn made them; it writes nothing (T-38 (1)). `again` is the
+ * command line that runs the spawn again, which a ticket the published copy lacks names in its `next`.
+ */
 async function validateSpawn(
 	view: StateView,
 	request: SpawnRequest,
 	cwd: string,
 	out: CommandText,
 	coordinator: TeamLaunch | undefined,
+	again: string | null,
 ): Promise<SpawnPlan> {
 	const group = await spawnGroup(cwd, coordinator);
 	const parsed = spawnOptions(request);
@@ -327,7 +335,7 @@ async function validateSpawn(
 		throw refused("REVIEW_HEAD_MOVED", `pinned review head moved before spawn: ${branch} is not at ${pinnedHead}`);
 	}
 	const task = spawnTaskText(loaded, options.repo, place);
-	assertTicketsAtBase(repository, baseCommit, task);
+	const criteria = taskCriteria(place, baseCommit, task, again);
 	if (role === "worker") {
 		const reuses = worktree.kind === "reuse" ? worktree.path : undefined;
 		await checkNoUnlandedWork(view, root, options.branch ? { repository, branch: options.branch, reuses } : undefined);
@@ -357,6 +365,7 @@ async function validateSpawn(
 		base: pinnedBase ?? baseCommit,
 		candidate: options.review ? baseCommit : undefined,
 		branchAt,
+		criteria,
 	};
 }
 /**
@@ -592,6 +601,21 @@ function worktreePlan(choice: WorktreeChoice, path: string, branch: string, base
 	}
 	return { kind: "add-new", path, branch: choice.branch ?? branch, base };
 }
+/**
+ * The tickets of a spawn's `task`: each pointer under `spec/` must be at the base commit, and the criteria of the one
+ * ticket it names come from the published copy, so the job's branch cannot change them (A-031 (2), R-063); none for a
+ * task that names no ticket (Decision 5).
+ */
+function taskCriteria(
+	place: SpawnPlace,
+	baseCommit: string,
+	task: string,
+	again: string | null,
+): TicketCriteria | undefined {
+	assertTicketsAtBase(place.repository, baseCommit, task);
+	const ticket = taskTicket(task);
+	return ticket === undefined ? undefined : copiedCriteria(place.root, ticket, again);
+}
 function assertTicketsAtBase(repository: string, baseCommit: string, task: string): void {
 	for (const { path } of ticketPointers(task)) {
 		if (path.startsWith("spec/") && !commitHasFile(repository, baseCommit, path)) {
@@ -667,6 +691,7 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 		...(place.repo ? { repo: place.repo } : {}),
 		...(group && member ? { group: { id: group.run.id, team: group.team } } : {}),
 		...(candidate ? { candidate } : {}),
+		...(plan.criteria ? { criteria: plan.criteria } : {}),
 	});
 }
 /** Starts the created job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */

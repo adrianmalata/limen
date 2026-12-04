@@ -4,11 +4,13 @@
 // needs one; a done or dropped one is history and may have none (R-140 Change 4, R-061 Decision 4). A fault in a ticket
 // is a diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing
 // file throws (T-01). It checks only the syntax of `touches:`; the Picture module checks its places against the map
-// while it is on (src/spec/map-check.ts), and reads the same records for its model.
+// while it is on (src/spec/map-check.ts), and reads the same records for its model. It also names the open tickets
+// whose `## Acceptance` is missing or untyped, for the report of `limen migrate` (R-063).
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hasCode, missingPath } from "../system-error.ts";
+import { type AcceptanceProblem, ticketAcceptance } from "./acceptance.ts";
 import { type FrontMatter, parseFrontMatter } from "./front-matter.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
 
@@ -147,6 +149,32 @@ export async function readTickets(root: string): Promise<{ tickets: TicketRecord
 		tickets.push(ticket);
 	}
 	return { tickets, diagnostics };
+}
+
+/**
+ * Each open ticket of the project at `root`, in `planned/` and `active/` in the lanes' order, whose `## Acceptance`
+ * the grammar refuses (src/spec/acceptance.ts), with its first refused line: a spawn of it refuses until it is typed
+ * by hand, so `limen migrate` names it (R-063 Decision 11). Done and dropped tickets are history and are not read.
+ */
+export async function untypedTickets(
+	root: string,
+): Promise<{ readonly path: string; readonly problem: AcceptanceProblem }[]> {
+	const found: { path: string; problem: AcceptanceProblem }[] = [];
+	for (const folder of laneFolders(root).filter((each) => each.lane === "planned" || each.lane === "active")) {
+		const path = `${folder.path}/ticket.md`;
+		const text = await readFile(join(root, path), "utf8").catch((error: unknown) => {
+			if (hasCode(error, "ENOENT")) {
+				return null;
+			}
+			throw error;
+		});
+		const read = text === null ? undefined : ticketAcceptance(text);
+		const [problem] = read === undefined || read.valid ? [] : read.problems;
+		if (problem !== undefined) {
+			found.push({ path, problem });
+		}
+	}
+	return found;
 }
 
 /** Reports a fault of one ticket: its level, code, problem, fix and line. */

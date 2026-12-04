@@ -20,7 +20,7 @@ opened: YYYY-MM-DD
 
 ## Acceptance
 
-- <!-- One observable result or check per line. -->
+<!-- Replace this comment with one criterion per line: - AC-<n> Check: `<command>` passes when the command exits 0, and - AC-<n> Judgment: <criterion> is judged by the reviewer. After Check, [timeout: <minutes>m] sets its time limit; after Judgment, [paths: <path>, …] names the paths it covers, a folder ending in /. limen ticket check refuses any other line, this comment too. -->
 
 ## Notes
 

@@ -1,0 +1,130 @@
+// The criteria a job records (A-031 (2), R-063): those of the one ticket its task names, read from the project's
+// published copy of main, never from its checkout or the job's worktree, so the job's branch cannot change what the
+// job is checked against, with the commit of that copy beside them (Decisions 4, 6 and 13); and what changed since a
+// parent's, which a continuation names (Decision 7). A continuation finds its parent's ticket by its folder's name
+// when a commit on main moved it between the open lanes. Spawn and continue call this in their validate, so each
+// refusal here comes before any write (T-38): a task that names more than one ticket, a ticket the copy lacks, and an
+// `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule.
+import { basename, dirname } from "node:path";
+import { refused } from "../outcome.ts";
+import { ticketPointers } from "../project/planning.ts";
+import { type CopiedTree, copiedText, copiedTree } from "../project/published-copy.ts";
+import { acceptanceMessage, type Criterion, criterionLine, ticketAcceptance } from "../spec/acceptance.ts";
+import { laneFolders } from "../spec/tickets.ts";
+import type { JobRecord } from "./record.ts";
+
+/** A job's ticket, its criteria and the commit of the copy they came from, as its record keeps them (Decision 13). */
+export type TicketCriteria = {
+	readonly ticket: string;
+	readonly criteria: readonly Criterion[];
+	readonly criteriaCommit: string;
+};
+
+/**
+ * The ticket that `task` names: its one `Ticket:` path under `spec/`, the pointers whose files the spawn finds at its
+ * base commit, a path named twice counted once (Decision 4); undefined when it names none, so its job records no
+ * criteria (Decision 5). A task that names more than one refuses with SEVERAL_TICKETS, naming them, since a record
+ * holds the criteria of one ticket. A-073's "exactly one" for worker and repair spawns is R-067's.
+ */
+export function taskTicket(task: string): string | undefined {
+	const paths = ticketPointers(task).map(({ path }) => path);
+	const tickets = [...new Set(paths.filter((path) => path.startsWith("spec/")))];
+	if (tickets.length > 1) {
+		throw refused(
+			"SEVERAL_TICKETS",
+			`the task names ${tickets.length} tickets, ${tickets.join(", ")}, and a job's record holds the criteria of one; name one Ticket: in the task, and spawn a job of its own for each other ticket`,
+		);
+	}
+	return tickets[0];
+}
+
+/**
+ * The criteria of `ticket` in the published copy of the project at `root`, with the commit of the copy (A-031 (2),
+ * Decision 6). A copy that holds no such file refuses with TICKET_NOT_PUBLISHED, whose `next` is `again`, the same
+ * command, since the owner channel publishes main on its next run; an `## Acceptance` that is missing or untyped
+ * refuses with ACCEPTANCE_INVALID, naming each refused line with its rule (A-031 (1)), and its fix is an edit, so it
+ * names no command. With no copy it ends NO_PUBLISHED_COPY (exit code 4), as the job's prompts do.
+ */
+export function copiedCriteria(root: string, ticket: string, again: string | null): TicketCriteria {
+	const tree = copiedTree(root);
+	return treeCriteria(tree, ticket, copiedText(tree, ticket), again);
+}
+
+/**
+ * The criteria of the ticket that a continued parent's record names (Decision 7): the parent's ticket, not its path, so
+ * when the copy no longer holds `ticket`, the ticket folder of the same `FNNN-slug` name in the copy's `planned/` or
+ * `active/` lane, where a commit on main moved it since the spawn, and the path found there is the one the continuation
+ * records (review round 1, F2). A ticket found in neither place refuses as at a spawn (`copiedCriteria`).
+ */
+export function continuedCriteria(root: string, ticket: string, again: string | null): TicketCriteria {
+	const tree = copiedTree(root);
+	const text = copiedText(tree, ticket);
+	const moved = text === undefined ? movedTicket(tree, ticket) : undefined;
+	return moved === undefined
+		? treeCriteria(tree, ticket, text, again)
+		: treeCriteria(tree, moved, copiedText(tree, moved), again);
+}
+
+/** The path of the ticket folder named as `ticket`'s in the `planned/` or `active/` lane of the copy's tree `tree`. */
+function movedTicket(tree: CopiedTree, ticket: string): string | undefined {
+	const name = basename(dirname(ticket));
+	const open = laneFolders(tree.folder).filter((folder) => folder.lane === "planned" || folder.lane === "active");
+	const found = open.find((folder) => basename(folder.path) === name);
+	return found === undefined ? undefined : `${found.path}/ticket.md`;
+}
+
+/**
+ * The criteria of `ticket`, whose text in the copy's tree `tree` is `text`, with the tree's commit:
+ * TICKET_NOT_PUBLISHED for no text, ACCEPTANCE_INVALID for a section the grammar refuses (`copiedCriteria`).
+ */
+function treeCriteria(
+	tree: CopiedTree,
+	ticket: string,
+	text: string | undefined,
+	again: string | null,
+): TicketCriteria {
+	const { commit } = tree;
+	if (text === undefined) {
+		throw refused(
+			"TICKET_NOT_PUBLISHED",
+			`ticket ${ticket} is not in the published copy of main at ${commit}, which a job's criteria come from; the owner channel publishes main on its next run, so run this command again once it has`,
+			again,
+		);
+	}
+	const read = ticketAcceptance(text);
+	if (!read.valid) {
+		const lines = read.problems.map((problem) => `error ${ticket}:${problem.line}: ${acceptanceMessage(problem)}`);
+		const head = `ticket ${ticket} in the published copy of main at ${commit} has no valid ## Acceptance, so a job of it cannot record its criteria; fix the lines below on main, then run this command again once the owner channel has published the fix:`;
+		throw refused("ACCEPTANCE_INVALID", [head, ...lines].join("\n"));
+	}
+	return { ticket, criteria: read.criteria, criteriaCommit: commit };
+}
+
+/**
+ * The line a continuation prints when the criteria it read, `read`, differ from those of its parent `parent` (Decision
+ * 7): the IDs added, removed and changed, each part only when it holds one; undefined when none differs, or with no
+ * criteria read. A criterion has changed when its line in the grammar has (`criterionLine`).
+ */
+export function criteriaChange(parent: JobRecord, read: TicketCriteria | undefined): string | undefined {
+	if (read === undefined) {
+		return undefined;
+	}
+	const before = new Map((parent.criteria ?? []).map((criterion) => [criterion.id, criterionLine(criterion)]));
+	const after = new Map(read.criteria.map((criterion) => [criterion.id, criterionLine(criterion)]));
+	const parts: string[] = [];
+	const added = [...after.keys()].filter((id) => !before.has(id));
+	const removed = [...before.keys()].filter((id) => !after.has(id));
+	const changed = [...after].filter(([id, line]) => before.has(id) && before.get(id) !== line).map(([id]) => id);
+	for (const [word, ids] of [
+		["added", added],
+		["removed", removed],
+		["changed", changed],
+	] as const) {
+		if (ids.length > 0) {
+			parts.push(`${word} ${ids.join(", ")}`);
+		}
+	}
+	return parts.length === 0
+		? undefined
+		: `criteria of ${read.ticket} changed since job ${parent.id}: ${parts.join("; ")}`;
+}

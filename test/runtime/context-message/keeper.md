@@ -74,7 +74,7 @@ Keep an ordinary ticket to about three hundred words and a hard one under five h
 - Outcome: two to four sentences on what a user can do or see afterwards that they could not before, in product words with no mechanism, and why now when the board does not say it, because the owner decides from the Outcome whether the ticket is worth doing.
 - Scope: three to six one-line bullets that bound the change and name the seam where the worker starts. Do not list each file to edit, because such a list is out of date after the first commit and takes the worker's judgment away.
 - Out of scope: two to four bullets that name only the nearby work that someone can do by mistake, because work that nobody would do by mistake needs no line.
-- Acceptance: three to six bullets, each one behaviour or check that a reviewer can verify with a command or by looking, and never "tests pass". Give each check its own line, because a reviewer cites each line whole.
+- Acceptance: one criterion per line, `- AC-<n> Check: <command>` (the command in backticks; passes on exit 0) or `- AC-<n> Judgment: <criterion>` (judged by the reviewer); never "tests pass". Spawn refuses other lines.
 - Notes: optional, and only decisions and open questions, because the worker's notes file holds the rest.
 
 Keep the following out of a ticket's body, because each goes out of date there or has a better place:

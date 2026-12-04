@@ -20,6 +20,7 @@ import {
 	type Plant,
 	plant,
 	release,
+	republish,
 	scopeCalls,
 	start,
 	startedJob,
@@ -53,9 +54,14 @@ before(async () => {
 	}
 	await writeFile(join(p.root, FEATURE, "group/teams/team-1.md"), `say ${FINAL.line}\n`); // team 1's draft result
 	await mkdir(join(p.root, ROUNDS));
-	await writeFile(join(p.root, ROUNDS, "ticket.md"), "# F002 · rounds\n");
+	// A team's job records its ticket's criteria from the published copy, so the ticket is typed and published (R-063).
+	await writeFile(
+		join(p.root, ROUNDS, "ticket.md"),
+		"# F002 · rounds\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n",
+	);
 	git(p.root, "add", "-A");
 	git(p.root, "commit", "-q", "-m", "group packet");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// The owner-facing lead: an interactive session with the group hook, held open on a FIFO until the story ends.
 	lead = join(p.parent, "lead");
 	await mkdir(lead);

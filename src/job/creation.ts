@@ -8,6 +8,7 @@ import { platform } from "../platform/platform.ts";
 import { CONTEXT_FILE } from "../runtime/context-message.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import type { EngineId } from "../runtime/engine.ts";
+import type { TicketCriteria } from "./criteria.ts";
 import { groupLock } from "./group-cabinet.ts";
 import { SESSION_ID } from "./job.ts";
 import { START_STATE_FILE } from "./read-only.ts";
@@ -97,6 +98,8 @@ type NewJob = {
 	readonly quotaAttempt?: number;
 	/** A read-only parent's start state, which a continuation carries (src/job/read-only.ts, R-045 Decision 14). */
 	readonly startState?: Uint8Array;
+	/** The ticket the task names with its criteria and the published copy's commit, which the record keeps (R-063). */
+	readonly criteria?: TicketCriteria;
 };
 
 /**
@@ -134,7 +137,8 @@ export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 		}
 		await mkdir(`${creating}/notify`, { recursive: true });
 		const attempt = job.quotaAttempt === undefined ? {} : { quotaAttempt: job.quotaAttempt };
-		await createRecord(creating, basename(jobDir), { ...startingFacts(job, startedAt), ...attempt });
+		const facts = { ...startingFacts(job, startedAt), ...attempt, ...(job.criteria ?? {}) };
+		await createRecord(creating, basename(jobDir), facts);
 		await writeProgress(creating, { activity: "think", lastTool: "", toolCalls: 0 });
 		// Sequential writes settle before cleanup on failure; no write can outlive the hidden directory.
 		for (const [name, body] of Object.entries(files)) {
