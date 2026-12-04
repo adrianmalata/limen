@@ -371,7 +371,7 @@ dotykający API Pi albo bridge'a cytuje ich kod z `vendor/`; inwentarza Claude C
 na R-062 (limity `maxJobs` i `testLineCap`), R-152 (trasy z `routes.json`) i R-153 (`limen init`, pair); etap 6 ruszył
 3.12 wieczorem, R-062, R-140, R-141 i R-142 gotowe na noc; noc 3–4.12 do 08:30: R-062 zamknięty (wymagane `maxJobs` w każdej ścieżce startu,
 `testLineCap` zamiast zdania w wizji, bramka 2605/2605, trzy rundy recenzji); R-140 zamknięty (krok ticketów
-w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji). -->
+w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie rundy recenzji); R-141 aktywny. -->
 
 
 
@@ -3171,7 +3171,7 @@ Columns:
 | R-139 | The mistake guard reads a here-string as one and refuses every timer an agent's Bash call makes | 6 | T-42, T-34, D-153, D-092, D-196 | — | S | delegated | night | — | — | — | done |
 | R-061 | Tickets and the board are a core spec module with narrow parsers | 6 | A-048, T-12, D-198 | R-016, R-023 | L | delegated | night | — | — | — | done |
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
-| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | ready |
+| R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | active |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | ready |
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
@@ -11290,6 +11290,11 @@ Night run 1 of 2026-12-03/04 (started 21:32:07 by `night.mjs`, until 08:30; `HEA
   rewritten by the main session; gate 2654/2654 (560.4 s), `fails-before` exit 0 (16 of 145). Round 2 `PASS` with two
   notes: `outcome.md`'s stale sentence fixed by the main session (D-053 (2)), a `CHECKOUT_BEHIND` after the tickets
   commit no change. For gate 5.6: R-140 `outcome.md` → Open points 1, 3–6 and `## Unmeasured` (step 6.2's dry run).
+- R-140 committed (`9ed1173`) and pushed.
+- R-141 `active` at `9ed1173` (protocol step 1; step 2, S, the facts gathered by the main session, D-161 (b)): its
+  `ticket.md` as written at `3cb3e0a`, since of its files only `docs/seat/README.md` changed after it, one line of the
+  owner channel's rule list (R-140), outside its Engine section; AC-5's grep at `9ed1173` finds the flag in
+  `NPM_FLAGS` of `seat/engine-setup.ts`.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json`, `.night/questions.md` and the night's commits; Adrian's answers into each

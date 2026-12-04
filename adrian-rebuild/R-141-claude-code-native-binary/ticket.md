@@ -2,7 +2,8 @@
 pakiecie Claude Code 500-bajtowy zastępnik `bin/claude.exe`, bo binarium natywne kopiuje dopiero skrypt `postinstall`,
 którego root nie uruchamia. Przy a0.5.0 root podlinkował je ręcznie; ten ticket robi to w kodzie: po npm narzędzie
 znajduje pakiet platformy hosta i linkuje jego `claude` w miejsce, które wskazuje `bin.claude`, a bez pakietu kończy
-kodem 4. Stan: napisany 3.12 przez `limen-rebuild-74`, gotowy na noc dla `rebuild-implementer`. -->
+kodem 4. Stan: napisany 3.12 przez `limen-rebuild-74`; w nocy 3–4.12 aktywny przy `9ed1173` (fakty bez zmian), dla
+`rebuild-implementer`. -->
 
 # R-141 The engine install places Claude Code's native binary without its install script
 
