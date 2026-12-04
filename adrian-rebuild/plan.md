@@ -2727,6 +2727,22 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   sheets listed as settled by the sources stands (D-183). The sheets' texts: `/tmp/claude-1000/s/611066854767/
   scratchpad/sheets/` (`R-153.md`, `R-065.md`, `R-068.md`). Each ticket keeps `pair`, and its `Run` becomes `night`
   once its `ticket.md` holds these answers. Check: each `ticket.md` → `## Decisions`.
+- 2026-12-04 D-215 (settled by `limen-rebuild-76` under D-183 while writing R-065's `ticket.md` from
+  `evidence/inventories/R-065.md`, open point 1, by the R-065 sheet's proposal that D-214 accepted; Adrian may overturn
+  it): R-065 (L) is split in four, as D-210 split R-062. (1) R-065 (L, `pair`, `night` by D-214): `limen ticket start`,
+  `drop` and `commit`, the generated `outcome.md` (land, `ticket done`, `ticket drop`; `land --note`), land's refusal of
+  a ticket it cannot close, `ticket new --lane` refused, the `started:` and `dropped:` keys, spawn's refusal until the
+  ticket's commit is published (T-22 (2)), D-182 (1)'s temporary rule out; `ticket commit` and spawn run today's
+  `ticket check`. (2) R-155 (M, `delegated`, `night`, after R-061): T-22's rules that code can check, in the one
+  `ticket check` that land, spawn and `ticket commit` run (codes `ticket.*`, rule ID, line, fragment and fix; only the
+  tickets a commit or branch adds or changes). (3) R-156 (M, `pair`, after R-065): T-22 (3)'s hook on `main`
+  (`reference-transaction`, installed by `limen init` and `limen migrate`), its event `publish:diverged` with the repair
+  in `docs/seat/README.md`, and its seat check (a `Tools:` change by D-105's form). (4) R-157 (S, `pair`, after R-063
+  and R-065): `limen ticket new --survey` (T-34 (2)), whose criteria take R-063's grammar. The sheet's settled points
+  go with the part they name, each dated in that ticket's `## Decisions` from D-214. Why: the sheet proposed the hook as
+  a ticket after R-065; `--survey` needs R-063, which is not `ready`, and alone it would hold the rest of R-065 behind
+  R-063; T-22's rules need nothing of R-065, so they run as a night branch of their own (D-054 (1)). Cost: three more
+  tickets in stage 6 (18: 6 S, 6 M, 6 L; 6 pair). Check: `## Tickets` rows R-065, R-155–R-157 and their notes.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2971,7 +2987,7 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 14: 4 / 4 / 6 | 4: R-065, R-066, R-068, R-153 (day-after) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); `limen init`'s questions (R-153); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 18: 6 / 6 / 6 | 6: R-065, R-066, R-068, R-153, R-156, R-157 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
@@ -3240,9 +3256,12 @@ Columns:
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | ready |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
+| R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | planned |
+| R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
+| R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
-| R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
+| R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15 | R-051, R-133, R-062 | L | pair | day-after | — | — | — | planned |
@@ -3692,7 +3711,7 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-136 (D-184 (3); T-18): a job folder is created (`createJob`, `.creating-`, prune reading both prefixes) and a group
   finding is shared (`limen group share`, the old form exit 2); a scan keeps `publish` to the owner channel's modules.
 - R-065 (D-182 (1)): `ticket commit` ends the temporary coverage of hand commits in ticket folders and `spec/build.md`,
-  and brings T-22 (3)'s hook on `main` with a seat check (moved from step 5.15).
+  and brings T-22 (3)'s hook on `main` with a seat check (moved from step 5.15), which D-215 moves to R-156.
 - R-068 (D-183): which questions reach Adrian follows D-183's threshold; `limen ask`'s kinds are measured against it.
 - R-066 (D-181 (5)): with the keeper's cut, land's owner-file refusal also covers `spec/build.md` (A-011 (b)).
 - R-133 (D-181; `evidence/inventories/R-054.md` → open points 11–14 and 17): the readers that switch to the copy
@@ -3814,8 +3833,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   failure of one job as that job's damage and goes on with the others (T-01).
 - R-065 (R-114 `review.md` → Round 1, note 4): the manual's Own work section, whose source comment names
   `removed by R-065 (T-34)`, holds T-34 (2)'s sentence "A question you cannot answer from a few files is a survey
-  ticket.", which stays when R-065 rewrites that passage for `--survey`; T-34 (1)'s sentence in the Default loop is
-  kept by a test of `test/templates.test.ts` (R-114 H4).
+  ticket.", which stays when R-157 (D-215) rewrites that passage for `--survey`; T-34 (1)'s sentence in the Default
+  loop is kept by a test of `test/templates.test.ts` (R-114 H4).
 - R-050 (D-123): the coordinator start script starts the coordinator with the role table's coordinator entry (R-045):
   its tools by `--tools` and no skills, with a test of the argv.
 - R-050 (D-156; R-039 `outcome.md` → Open point 1): the undelivered wakes the hook delivers at `session_start` (A-033)
@@ -3952,8 +3971,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `sortUnlandedBranches` (`src/project/summary.ts`) reads only whether the job's own branch, which abandon leaves,
     holds commits HEAD lacks, not the marker; the one renderer over records lists an abandoned job with its marker and
     no longer as a candidate (until its daily retire).
-  - R-065: T-22 (3)'s hook on `main` also refuses a rewrite of `main` (amend, reset, rebase: a non-fast-forward of
-    `refs/heads/main` outside the sweep's hold step), since the scratch coordinator's `git commit --amend`, 3 s after
+  - R-156 (D-215; R-065's before): T-22 (3)'s hook on `main` also refuses a rewrite of `main` (amend, reset, rebase:
+    a non-fast-forward of `refs/heads/main` outside the sweep's hold step), since the scratch coordinator's `git commit --amend`, 3 s after
     its ticket commit `9ab9da3`, which the owner channel had fetched and published meanwhile, left the agents' `main`
     without the published commit and held publication as `diverged` for 31 minutes; the block rang as
     `uncovered-commit 66e10855159c diverged`, which names no remedy: the block gets an event of its own, and
@@ -3961,12 +3980,12 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     commits after it again on top).
 - Notes seen on the seat at a0.5.3 (settled by the session under D-183, `limen-rebuild-73`):
   - R-073: the abandoned F003 is listed under "Candidates to inspect" too, by the same cause as F002 above.
-  - R-065: after F004's and F005's lands the scratch coordinator told the owner "local `main` is 15 commits ahead of
-    `origin/main`, since you did not ask for a push", while the owner channel publishes `main` by the coverage rule
+  - R-156 (D-215; R-065's before): after F004's and F005's lands the scratch coordinator told the owner "local `main`
+    is 15 commits ahead of `origin/main`, since you did not ask for a push", while the owner channel publishes `main` by the coverage rule
     and the checkout's `origin/main` is a tracking ref no session updates; the agents' memory note
     `main-published-by-owner-channel.md`, removed at a0.5.3 (D-208), had held that fact. The manual says that the owner
     channel publishes `main` and that no session pushes, and the coordinator reports publication from the channel's
-    state, not from `origin/main`, with R-065's hook on `main`.
+    state, not from `origin/main`, with R-156's hook on `main`.
 - Notes of stage 6's start (settled by the session under D-183, `limen-rebuild-74`):
   - R-152 (D-210): its `ticket.md` starts from `evidence/inventories/R-062.md` (§2, §4, §7 and open points 7–14, 25,
     26 and 28: the coordinator's route file and `COORDINATOR_ROUTE`, the role keys against `JOB_ROLES`'s group
@@ -3993,6 +4012,25 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `templates/manual.md` (Policy precedence, Routes, Default loop, Recovery). R-152 removes `LIMEN_WORKER_MODEL` and
     its `until` with them.
   - R-153: the modules-header comment of `src/registry.ts` that names R-062 for `limen init`.
+- Notes of D-215 (R-065's split; the points of the R-065 sheet that D-214 accepted, by the part each names; the sheet:
+  `/tmp/claude-1000/s/611066854767/scratchpad/sheets/R-065.md`, outside the repository, in Polish):
+  - R-155: T-22's rules in `ticket check` (codes `ticket.*` of `src/spec/tickets.ts`; a refusal names the rule ID, the
+    line, the fragment and the fix; the item counts of the specs register, Acceptance excepted; only the tickets a
+    commit or branch adds or changes, `src/spec/ticket-check.ts`; the length refusal says "split into two tickets or a
+    survey ticket"); its fixtures as T-22's `Check` lists them; the specs register keeps only the judgment rules, its
+    tokens measured before and after.
+  - R-156: the hook is a `reference-transaction` hook that lets Limen's own git calls pass by a variable Limen sets (a
+    mistake guard, T-22 (3)); `limen init` and `limen migrate` install it, and the leftover rule
+    (`src/project/leftovers.ts`) stops removing that name; it refuses a commit on `main` no Limen command made, naming
+    `limen ticket commit FNNN` for a ticket folder and `limen ticket new` for any other path, and a non-fast-forward of
+    `refs/heads/main` outside the sweep's hold step; a rewrite rings its own event `<project> publish:diverged
+    <sha12>`, whose repair `docs/seat/README.md` → The owner channel gives; the seat check is a block `publish` line of
+    `seat-check.mjs` and a step after stage 6, by a `Tools:` change of D-105's form; the manual says the owner channel
+    publishes `main` and no session pushes (the notes of a0.5.2 and a0.5.3 below).
+  - R-157: `--survey` is a flag of `ticket new`, with `--touches`; it writes the `Check` "the notes file in the ticket
+    folder exists and is not empty" and the `Judgment` "the notes answer the ticket's questions" in R-063's grammar;
+    the file is `notes.md`, the questions stand in the Outcome section; "survey ticket" everywhere
+    (`templates/registers/specs.md`, `src/old-names.ts`); the manual keeps T-34 (2)'s sentence.
 - Notes of R-152 (review round 1, notes 3 and 4; outcome Open point 1; D-092's destination, settled by the night of
   2026-12-04 under D-183):
   - R-077: `templates/coordinator.md` and `templates/group-member.md` still tell a team to launch its workers "with
@@ -11638,3 +11676,15 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-75", 
   ACL on `~/.limen/`, a world-readable registry, a write in place); Decision 4, the Modules header keeps its text,
   since init switches no module on (D-122 (1)), recorded in `taste.md` → T-19. `## Deployment` 6.1 now says what
   `limen init` prints in each project (`kept`) and in a new scratch checkout (`created`, the registry's ACL kept).
+- R-065 split in four (D-215, settled under D-183 by the R-065 sheet's proposal that D-214 accepted, Adrian's to
+  overturn): R-065 (L, `pair`, `night`) keeps the ticket commands, the generated outcome and land's refusal; R-155 (M,
+  `delegated`, `night`, after R-061, `planned`) takes T-22's rules in `ticket check`; R-156 (M, `pair`, after R-065,
+  `planned`) the hook on `main` with `publish:diverged` and its seat check; R-157 (S, `pair`, after R-063 and R-065,
+  `planned`) `ticket new --survey`. The sheet's settled points went to each part (the notes of D-215 under
+  `## Tickets`), and the notes of the hook and of `--survey` now name R-156 and R-157. Stage 6: 18 tickets (6 S, 6 M,
+  6 L; 6 pair).
+- R-065 `ready` (`night`, D-054 (3)): `R-065-ticket-start-drop-commit-outcome/ticket.md`, from
+  `evidence/inventories/R-065.md` (no product file changed since `d0db20c`) with D-214's answers dated; three points
+  settled under D-183, each Adrian's to overturn: a land whose job names no ticket lands as today until R-067 requires
+  `Ticket:` (Decision 3); an `outcome.md` already in an open folder refuses the close, and `limen migrate --dry-run`
+  names it (Decision 4); `Commits:` lines stay within 100 characters (Decision 5, T-10).
