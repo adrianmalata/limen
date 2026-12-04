@@ -3243,7 +3243,7 @@ Columns:
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | done |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | done |
-| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | planned |
+| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | ready |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
@@ -4002,7 +4002,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `cross-spawn` (7.0.6), with their own dependencies; D-203 brings them by `npm pack` into
     `adrian-rebuild/input/vendor/`, each checked by its integrity hash, which no stage-6 row of `## Commands` allows and
     no night can do. By day the session lists the exact packages and their hashes, Adrian adds the command to the
-    allow-list, and only then is R-144 `ready`.
+    allow-list, and only then is R-144 `ready`. Done on 2026-12-04 (`limen-rebuild-77`): Adrian added the command,
+    the session packed the ten packages, each tarball's SHA-512 matched, and they lie unpacked in
+    `adrian-rebuild/input/vendor/node_modules/` (R-144's Decision 1); R-144 is `ready`.
 - Notes of R-062 (review round 1, note 5; outcome Open point 1; D-092's destination, settled by the night of
   2026-12-03/04 under D-183):
   - R-152: the pointers that still name R-062 for the routes, which D-210 moved to R-152: the `until: "R-062"` of
@@ -11735,3 +11737,15 @@ adrian-rebuild/tools/handover.mjs start 77` and ends its turn. The next session'
    info).
 2. `Next` 1–7 above, in that order as Adrian's answers allow.
 The handover after it is `limen-rebuild-78`.
+
+`limen-rebuild-77` (2026-12-04, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", "stopped claude 4062373 (claude
+--remote-control Limen rebuild 76 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `c965a68`, the tree clean.
+- `Next` 1, R-144 `ready` (`delegated`, `night`): Adrian added the `npm pack` line to `.claude/settings.local.json`
+  (10:44); the session packed the ten packages into `adrian-rebuild/input/vendor/`, each tarball's SHA-512 matched the
+  list of "Act 5" above (10 of 10), and unpacked them into `adrian-rebuild/input/vendor/node_modules/<name>/`; the
+  three Pi modules import and resolve `proper-lockfile` and `cross-spawn` there. `R-144-pi-stores-contract/ticket.md`,
+  facts at `c965a68`; two points settled under D-183 and D-186, each Adrian's to overturn: Decision 1, npm's flat
+  layout above Pi's copy (Pi's `dist/` is an ES module, whose bare imports resolve only through `node_modules`
+  folders); Decision 2, no `fails-before.mjs` run (a contract of today's behaviour, no fix), a negative control
+  instead. The night's answer from Adrian is still open.
