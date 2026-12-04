@@ -11891,3 +11891,13 @@ adrian-rebuild/tools/handover.mjs start 78` and ends its turn. The next session'
    commands paste-ready with real names (the project memory note on intervention info).
 2. `Next` 1–8 above, in that order.
 The handover after it is `limen-rebuild-79`.
+
+`limen-rebuild-78` (2026-12-04, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", "stopped claude 213272 (claude
+--remote-control Limen rebuild 77 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `c3b6d58`, the tree clean.
+- `Next` 1, D-216 (3)'s `Tools:` change (`evidence/fails-before-no-force-exit/`): `fails-before.mjs` runs without
+  `--test-force-exit`; its new test (a fixture file whose timer writes a probe after its test) failed 3 of 3 against
+  `c3b6d58`'s tool and passes after; the comment of `gate.mjs` on the tools' run now says that the test timeout names a
+  hanging test while a handle it leaves open still holds the gate (R-158, fact 3), a comment only (Decision 2, D-216's
+  rejected (b)). Tools' tests 689/689, Biome and `check.mjs` exit 0; review `PASS` in round 1, two notes (the outcome
+  written; the test's name kept, with its reason).

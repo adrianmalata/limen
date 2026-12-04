@@ -5,7 +5,9 @@
    dłuższy niż 40 linii ogona konsoli, werdykt i kod wyjścia, który się nie zmienia; `--out` bez pliku, nieznana opcja
    i plik `--out` w checkoucie poza `node_modules/` (śledzony, nowy test albo ignorowany plik lokalny) niczego nie
    uruchamiają i niczego nie zmieniają, plik poza
-   checkoutem jest zapisywany, a stary plik nie przetrwa biegu, który skończył się przed zapisem. Stan: działa. */
+   checkoutem jest zapisywany, a stary plik nie przetrwa biegu, który skończył się przed zapisem. Od D-216 (3) także,
+   że proces pliku testów kończy się sam, a nie wymuszonym wyjściem (jego timer po teście zdąży zapisać sondę).
+   Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-fails-before.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -111,6 +113,24 @@ test("D-015: a test that passes at HEAD is an error", () => {
 	const result = run("test/trivial.test.mjs");
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /pass at HEAD/);
+});
+
+test("D-216 (3): a changed test file's process ends by itself, not by a forced exit, so its reports all reach the run", () => {
+	// A forced exit ends the file's process once its last test has reported, with reports still queued on its stdout
+	// lost (A-098, R-158 → Cause); the timer below runs only in a process that ends when its event loop is empty.
+	const probe = join(work, ".probe-ends-by-itself");
+	write(
+		"test/ends.test.mjs",
+		testOf(
+			'import { writeFileSync } from "node:fs";\n' +
+				'test("fails at HEAD and leaves a timer", () => {\n' +
+				`\tsetTimeout(() => writeFileSync(${JSON.stringify(probe)}, "ended by itself"), 1000);\n` +
+				'\tassert.fail("on purpose");\n});',
+		),
+	);
+	const result = run("test/ends.test.mjs");
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(existsSync(probe), true, "the file's process was ended before its timer ran");
 });
 
 const outOf = (path) => readFileSync(join(work, path), "utf8");

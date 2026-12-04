@@ -4,7 +4,8 @@
    i zmienione pliki testów w środowisku bramki. Kod 0, gdy padają (oczekiwane); kod 1, gdy przechodzą na HEAD albo gdy
    nie ma żadnego testu. Od D-146 (7) z `--out <plik>` zapisuje cały przebieg (stdout i stderr w kolejności), werdykt
    i kod wyjścia atomowo do pliku, bo konsola dostaje tylko 40 ostatnich linii; nieznana opcja, `--out` bez pliku
-   i plik `--out` w checkoucie poza `node_modules/` (np. pomyłkowo podana ścieżka testu) dają kod 2.
+   i plik `--out` w checkoucie poza `node_modules/` (np. pomyłkowo podana ścieżka testu) dają kod 2. Od D-216 (3) testy
+   biegną bez `--test-force-exit`, bo wymuszone wyjście gubi raporty z kolejki stdout pliku (A-098, R-158).
    Stan: działa; test w tools/test-fails-before.mjs. */
 // Usage: node adrian-rebuild/tools/fails-before.mjs [--out <file>] [<test path>…]
 //   Without paths it takes every new or changed file under test/ from `git status`.
@@ -121,8 +122,10 @@ const env = gateEnv(repo, base);
 // The copy lies in the gate's private TMPDIR, where the tests run: the code under test refuses a path below a folder
 // other users can write, as the GitHub poller's `privatePath` does with its own module path (R-018, open point 3).
 const work = mkdtempSync(join(env.TMPDIR, "fails-before-"));
+// No `--test-force-exit` (A-098, D-216 (3)): its exit drops the reports still queued on a file's stdout, so a run could
+// count fewer tests than it ran (R-158 → Cause); a file's process ends by itself once its event loop is empty.
 const testRun = (stdio) =>
-	spawnSync("node", ["--test", "--test-timeout=180000", "--test-force-exit", ...tests], {
+	spawnSync("node", ["--test", "--test-timeout=180000", ...tests], {
 		cwd: work,
 		env,
 		stdio,
