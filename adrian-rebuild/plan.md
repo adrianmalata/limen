@@ -3299,7 +3299,7 @@ Columns:
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | ready |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
-| R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
+| R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | ready |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069, R-159 | M | delegated | night | yes | herdr | 7.4 | planned |
@@ -4084,8 +4084,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-160: the notes of R-046 (Deviation 8) and R-135 (the size refusal's limit, "until R-063's registry") now name
     R-160; it gathers the limits that exist when it runs (R-155's counts included, whichever lands first) and moves
     the owner channel's `MAX_CONTEXT_LINES` and `MAX_OUTPUT_BYTES` into it.
-  - R-064: the fixed judgments of A-031 (5) with T-06's automatic scopes, and the carry-over of a `met` outside a
-    scope (R-063 Decisions 7 and 8).
+  - R-064: the fixed judgments of A-031 (5) (R-063 Decision 8). R-069: the carry-over of a `met` outside a scope
+    (R-063 Decision 7; moved from R-064 by its Decision 3, 2026-12-04, under D-183).
   - R-071: a job done before a0.6.0 has no recorded criteria (point 28); land is unchanged until R-071, which decides
     such a job's land.
 - Notes of R-152 (review round 1, notes 3 and 4; outcome Open point 1; D-092's destination, settled by the night of
@@ -11901,3 +11901,11 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", 
   hanging test while a handle it leaves open still holds the gate (R-158, fact 3), a comment only (Decision 2, D-216's
   rejected (b)). Tools' tests 689/689, Biome and `check.mjs` exit 0; review `PASS` in round 1, two notes (the outcome
   written; the test's name kept, with its reason).
+- `Next` 3, R-064 `ready` (M, `delegated`, `night`, after R-063): `R-064-review-verdict-parsed/ticket.md`, facts at
+  `ad0ab96` with the bridge's `mapToolArgs` quoted from the vendored tarball; Decisions 1–10 settled under D-183 and
+  D-186, each Adrian's to overturn. The ones he may most want to see: Decision 1, the asked criteria are the reviewed
+  job's, copied into the reviewer's record at the review's spawn (not read at its end, not from the review task's
+  `Ticket:`); Decision 3, the fixed judgments `AC-tests` (always) and `AC-docs` (when the diff touches `docs/`), and the
+  carry-over of a `met` moves to R-069 (R-063 Decision 8 and the `## Tickets` note amended); Decision 5, the seven
+  mismatches that give no verdict; Decision 8, the wake's line `Verdict: PASS <sha>` / `FAIL <sha> (<n> blocking)` /
+  `none (<reason>)`; Decision 10, the reviewer template's last paragraph word for word.

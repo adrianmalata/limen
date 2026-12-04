@@ -161,7 +161,9 @@ each is Adrian's to overturn.
   removed or changed. The wake's line is R-159's.
 - Decision 8 (points 19 and 20): the fixed judgments of A-031 (5), with T-06's automatic scopes, and the carry-over of a
   `met` outside a scope are R-064's, which parses the answers and knows the diff. A-031 (5)'s `docs/` judgment depends
-  on the diff, which is known only at review. R-063 parses and records `[paths: …]`.
+  on the diff, which is known only at review. R-063 parses and records `[paths: …]`. Changed on 2026-12-04 by R-064
+  Decision 3 (`limen-rebuild-78`, under D-183): the carry-over of a `met` is R-069's, which knows the previous review
+  of a ticket; the fixed judgments stay R-064's.
 - Decision 9 (point 25):
   - `templates/registers/specs.md:12` states the grammar and drops "three to six" (T-10).
   - The template's placeholder becomes a comment that shows the grammar. `ticket check` refuses it as filler, so a new
