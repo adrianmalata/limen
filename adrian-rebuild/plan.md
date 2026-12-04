@@ -11972,3 +11972,28 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", 
 - D-219: R-159's inventory (`evidence/inventories/R-159.md`, read-only at `677a881c` during R-064's run) and
   `R-159-criteria-runs-at-done/ticket.md` (Decisions 1–14 from the inventory's open points under D-183 and D-186, each
   Adrian's to overturn); R-159 `ready`; R-162 `planned` (its `ticket.md` by day after R-064, which is now done).
+
+Next (for `limen-rebuild-79`, 2026-12-04, by day; Adrian at the terminal since about 12:00):
+1. Protocol step 1 by day: the lowest `ready` ID whose dependencies are `done` is R-065 (L, `pair`; its variants sheet
+   answered "wszystko zgodnie z rekomendacjami", D-054 (3)), then R-068 (L, `pair`), R-144 (S), R-153 (M, `pair`),
+   R-155 (M), R-159 (L), R-161 (S). `pair` ones with Adrian at the terminal; delegated ones by the protocol.
+2. By day, for the night: R-162's `ticket.md` (M; facts from R-159's inventory §6–§7 and R-064's code at `c6c13ba8`:
+   `newestOnBranch`, the wake's verdict line) and R-160's (M, no dependency), each then `ready`.
+3. On the seat with Adrian after about 17:10 CET (16:10 UTC), paste-ready: `Next` 6 of `limen-rebuild-75`'s list (the
+   scratch project's daily retire, the owner channel's install again, blocks `publish`, `egress`, `github`, `reboot`).
+4. In the evening: the night question to Adrian with the `ready` set. The weekly limit is no constraint (Adrian,
+   2026-12-04: he resets it himself at 9x %; project memory note).
+5. Commit only with D-192's chain as written: `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z
+   "$(git status --porcelain | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …`, never with
+   `check.mjs` piped.
+6. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+
+Handover of 2026-12-04 (D-047, D-167, at 39 % of context, after D-219's commit, with the tree clean and pushed, no
+subagent and no night running; the next ticket, R-065, is an L `pair` that would cross 50 % before its end):
+`limen-rebuild-78` starts `limen-rebuild-79` with `node adrian-rebuild/tools/handover.mjs start 79` and ends its
+turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous`, whose lines go into this section. Write to Adrian in Polish only; D-186 and D-187 as before; seat
+   commands paste-ready with real names (the project memory note on intervention info).
+2. `Next` 1–6 above, in that order.
+The handover after it is `limen-rebuild-80`.
