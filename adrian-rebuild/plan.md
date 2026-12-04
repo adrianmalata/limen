@@ -3312,7 +3312,7 @@ Columns:
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
-| R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | ready |
+| R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | active |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069, R-159 | M | delegated | night | yes | herdr | 7.4 | planned |
@@ -11942,3 +11942,4 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", 
   resumed implementer; the gate again 2739/2739 and tools 689/689 (798.9 s, the review beside it), `fails-before.mjs`
   exit 0 (20 of 246); round 2 `PASS`, five notes, no change. Settled under D-183 from its notes: `status --ticket` to
   R-067; Deviations 1–3 kept (`review.md`). R-064's note: the validator's ID form and the reviewer's copy.
+- R-064 `active` by day (protocol step 1), `delegated`.
