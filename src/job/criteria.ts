@@ -4,14 +4,24 @@
 // parent's, which a continuation names (Decision 7). A continuation finds its parent's ticket by its folder's name
 // when a commit on main moved it between the open lanes. Spawn and continue call this in their validate, so each
 // refusal here comes before any write (T-38): a task that names more than one ticket, a ticket the copy lacks, and an
-// `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule.
+// `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule. A review's criteria come from
+// the record of the job it reviews instead, with Limen's fixed judgments after them (R-064 Decisions 1–3).
 import { basename, dirname } from "node:path";
 import { refused } from "../outcome.ts";
+import { changedPaths } from "../project/git.ts";
 import { ticketPointers } from "../project/planning.ts";
 import { type CopiedTree, copiedText, copiedTree } from "../project/published-copy.ts";
-import { acceptanceMessage, type Criterion, criterionLine, ticketAcceptance } from "../spec/acceptance.ts";
+import {
+	acceptanceMessage,
+	type Criterion,
+	criterionLine,
+	DOCS_JUDGMENT,
+	TESTS_JUDGMENT,
+	ticketAcceptance,
+} from "../spec/acceptance.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import type { JobRecord } from "./record.ts";
+import { type JobReader, newestOnBranch } from "./unlanded.ts";
 
 /** A job's ticket, its criteria and the commit of the copy they came from, as its record keeps them (Decision 13). */
 export type TicketCriteria = {
@@ -19,6 +29,17 @@ export type TicketCriteria = {
 	readonly criteria: readonly Criterion[];
 	readonly criteriaCommit: string;
 };
+/**
+ * The criteria a job's creation records: a ticket's (`TicketCriteria`), or a review's, whose ticket and commit are the
+ * reviewed job's and stand only when that job recorded criteria (R-064 Decision 1).
+ */
+export type RecordedCriteria = Pick<JobRecord, "ticket" | "criteriaCommit"> & {
+	readonly criteria: readonly Criterion[];
+};
+/** The criteria a review records, and the id of the job it reviews, none for a branch no record names. */
+export type ReviewCriteria = { readonly reviewed: string | null; readonly criteria: RecordedCriteria };
+/** The folder of a repository whose change a review asks the fixed judgment on `docs/` of (A-031 (5)). */
+const DOCS = "docs/";
 
 /**
  * The ticket that `task` names: its one `Ticket:` path under `spec/`, the pointers whose files the spawn finds at its
@@ -48,6 +69,40 @@ export function taskTicket(task: string): string | undefined {
 export function copiedCriteria(root: string, ticket: string, again: string | null): TicketCriteria {
 	const tree = copiedTree(root);
 	return treeCriteria(tree, ticket, copiedText(tree, ticket), again);
+}
+
+/**
+ * The criteria of a review of `branch` at the commit `candidate` in the project at `root` (R-064 Decisions 1–3): the
+ * ticket, criteria and commit of the job it reviews, the newest record that is not a review whose own branch it is in
+ * the repository `repo` names (`newestOnBranch`), read through `reader`, then Limen's fixed judgment on tests, and the
+ * one on `docs/` when the paths changed between that job's base and the candidate in `repository` hold one there. So a
+ * review answers what the worker was held to when the review started; a branch no record names, as a GitHub review's,
+ * or a job that recorded none gets the fixed judgments alone, and with no base to compare, the one on tests alone.
+ */
+export async function reviewCriteria(
+	reader: JobReader,
+	place: { readonly root: string; readonly repo: string | undefined; readonly repository: string },
+	branch: string | undefined,
+	candidate: string,
+): Promise<ReviewCriteria> {
+	const reviewed = branch === undefined ? undefined : await newestOnBranch(place.root, place.repo, branch, reader);
+	const record = reviewed?.record;
+	const base = record?.base;
+	const docs = base ? changedPaths(place.repository, base, candidate).some((path) => path.startsWith(DOCS)) : false;
+	const fixed = docs ? [TESTS_JUDGMENT, DOCS_JUDGMENT] : [TESTS_JUDGMENT];
+	const copied = record?.criteria === undefined ? {} : copiedFields(record);
+	return {
+		reviewed: reviewed?.id ?? null,
+		criteria: { ...copied, criteria: [...(record?.criteria ?? []), ...fixed] },
+	};
+}
+
+/** The ticket and commit of the criteria `record` holds, each when it holds one. */
+function copiedFields(record: JobRecord): Pick<JobRecord, "ticket" | "criteriaCommit"> {
+	return {
+		...(record.ticket === undefined ? {} : { ticket: record.ticket }),
+		...(record.criteriaCommit === undefined ? {} : { criteriaCommit: record.criteriaCommit }),
+	};
 }
 
 /**

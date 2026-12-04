@@ -4,7 +4,8 @@
 // named, as z. 6 asks of a large result and T-10 of every content a command fetches. One rule says whether a result
 // reads, for both (R-051 Decision 8, F8): a regular file with one name, never followed through a link
 // (`jobFolderFileStart`), since the job can put anything at that path; and the command reads a bounded start of it,
-// since the job can give it any size (F7).
+// since the job can give it any size (F7). A reviewer's verdict is read from the same file by the same rule, whole up to
+// its own bound (R-064).
 import { basename, join } from "node:path";
 import { LimenError } from "../outcome.ts";
 import { type FileStart, jobFolderFileStart } from "./record.ts";
@@ -16,6 +17,13 @@ import { type FileStart, jobFolderFileStart } from "./record.ts";
 export const RESULT_SHOWN = 8_000;
 /** The most bytes `limen show --result` reads: what `RESULT_SHOWN` characters can take, four bytes each in UTF-8. */
 const RESULT_READ = RESULT_SHOWN * 4;
+
+/**
+ * The most bytes of a reviewer's result that its verdict is read from (R-064 Decision 12 (5)): a mechanic, not a
+ * setting (T-03), far above a review's few thousand characters, and small enough that the answers and findings it
+ * holds keep the record well below the bound of its read.
+ */
+export const VERDICT_READ = 65_536;
 
 /** A number as the texts of a result write it, with a comma between thousands. */
 const counted = (count: number) => count.toLocaleString("en-US");
@@ -53,6 +61,34 @@ export function resultLine(jobDir: string): string | undefined {
 	}
 	const id = basename(jobDir);
 	return `Result: ${resultPath(jobDir)}, ${counted(found.size)} bytes; limen show ${id} --result prints it.`;
+}
+
+/**
+ * The text of the result of the job folder `jobDir` that a reviewer's verdict is read from (src/job/verdict.ts), under
+ * the one rule and whole, or why there is none, which the review records as its reason (R-064 Decisions 5 and 6): no
+ * result, a result the rule refuses, or one larger than `VERDICT_READ`, whose verdict a cut could hide. Its reason
+ * names only the file and Limen's words, never the result's text. Any other failure to read it goes on.
+ */
+export function verdictSource(jobDir: string): string | { readonly missing: string } {
+	let found: FileStart | undefined;
+	try {
+		found = readResult(jobDir, VERDICT_READ);
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "BAD_DATA") {
+			return { missing: `the result is not readable: ${error.message}` };
+		}
+		throw error;
+	}
+	if (found === undefined) {
+		return { missing: "no result" };
+	}
+	if (found.size > VERDICT_READ) {
+		const bound = counted(VERDICT_READ);
+		return {
+			missing: `the result holds ${counted(found.size)} bytes, more than the ${bound} Limen reads for a verdict`,
+		};
+	}
+	return found.start.toString("utf8");
 }
 
 /**

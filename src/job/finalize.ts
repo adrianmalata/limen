@@ -7,7 +7,9 @@
 // last resume is `quota-exhausted` (src/job/quota.ts). A side channel that fails there is written with the terminal
 // state in `sideFailures`. A read-only role's `done` end becomes `failed`, kind `read-only-violation`, when its
 // worktree or its own branch changed since its start state, or when that cannot be proven (src/job/read-only.ts,
-// A-081); any other end keeps its cause and logs the difference. The
+// A-081); any other end keeps its cause and logs the difference. A reviewer that ends `done` gets its reply parsed into
+// its record's `review` in that same transition, from its result and its record's candidate and criteria
+// (src/job/verdict.ts, R-064 Decision 6), so no reader sees the `done` without the verdict. The
 // transition is the commit point: a finisher that loses it writes nothing, and the group's events, the next round of
 // its group and the job's tab, which read the terminal record, follow only the winner;
 // their failures go to the job's log, since nothing writes the record after a terminal state. The winner's last step,
@@ -19,6 +21,7 @@ import { settleJobTab } from "../integrations/herdr.ts";
 import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
 import { jobScope } from "../runtime/launcher.ts";
+import { askedJudgments } from "../spec/acceptance.ts";
 import { jobMembership, startGroupAdvance } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
 import { limitKind } from "./quota.ts";
@@ -33,6 +36,8 @@ import {
 	type SideFailure,
 	transition,
 } from "./record.ts";
+import { verdictSource } from "./result.ts";
+import { type Review, reviewVerdict } from "./verdict.ts";
 
 /** The readings of a scope that could not be read. */
 const UNREAD: ScopeReadings = { memoryPeakBytes: null, cpuMicroseconds: null, oomKills: null };
@@ -148,6 +153,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 			...queueLeft(current, new Date().toISOString()),
 			sideFailures: [...current.sideFailures, ...sideFailures],
 			...(current.scope ? { scope: { ...current.scope, ...readings, ...peak } } : {}),
+			...(state === "done" && current.role === "reviewer" ? { review: endedReview(jobDir, current) } : {}),
 		}),
 	});
 	if (!ended) {
@@ -161,6 +167,16 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 		await endJobScope(jobDir, ended, options.onScopeNotEnded);
 	}
 	return true;
+}
+
+/**
+ * The review of the reviewer of `jobDir` whose record, as its terminal transition finds it, is `record`: its result
+ * parsed against the candidate and the judgments that record holds (R-064 Decisions 1 and 2), never anything the
+ * worktree holds.
+ */
+function endedReview(jobDir: string, record: JobRecord): Review {
+	const asked = askedJudgments(record.criteria).map(({ id }) => id);
+	return reviewVerdict(verdictSource(jobDir), record.candidate, asked);
 }
 
 /**

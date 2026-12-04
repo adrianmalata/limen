@@ -526,6 +526,58 @@ test("BAD_DATA: a Check criterion that holds a Judgment's paths gives a typed er
 
 const DONE: Partial<JobRecord> = { ...RUNNING, state: "done", finishedAt: "2026-11-21T11:00:00.000Z" };
 
+/** The criteria a review spawn copies from the reviewed job, then Limen's two fixed judgments (R-064 Decision 3). */
+const FIXED: NonNullable<JobRecord["criteria"]> = [
+	{ id: "AC-1", kind: "judgment", text: "It holds." },
+	{ id: "AC-tests", kind: "judgment", text: "No existing test was removed or weakened unless the ticket requires it." },
+	{ id: "AC-docs", kind: "judgment", text: "The docs/ changes describe what the ticket requires.", paths: ["docs/"] },
+];
+
+// R-064 Decision 3: a ticket's IDs are AC-<n>, so the fixed judgments' IDs stand only where a review records them.
+test("a reviewer's record reads with the fixed judgments AC-tests and AC-docs among its criteria", async (t) => {
+	const record = await readRecord(await recorded(t, { ...RUNNING, role: "reviewer", criteria: FIXED }));
+	assert.deepEqual(record?.criteria, FIXED);
+});
+
+test("BAD_DATA: a worker's record whose criteria hold AC-tests gives a typed error that names the field", async (t) => {
+	const dir = await recorded(t, { ...RUNNING, role: "worker", criteria: FIXED });
+	const error = await thrown(() => readRecord(dir));
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "criteria.1.id"]);
+});
+
+/** A review with a verdict, and one without, as a reviewer's done end writes them (R-064 Decision 7). */
+const PASSED: NonNullable<JobRecord["review"]> = {
+	verdict: "PASS",
+	sha: "0123456789ab",
+	reason: null,
+	answers: [{ id: "AC-1", answer: "met", evidence: "src/job/verdict.ts:40" }],
+	findings: [{ weight: "note", certainty: "guessed", text: "a race", evidence: "log line 4" }],
+};
+const NO_VERDICT: NonNullable<JobRecord["review"]> = {
+	verdict: null,
+	sha: null,
+	reason: "no result",
+	answers: [],
+	findings: [],
+};
+
+// D-079: the review is optional, so a reviewer's record written before R-064 reads as before.
+test("a record reads with its optional review, with or without a verdict, and a record without one reads with none", async (t) => {
+	const passed = await readRecord(await recorded(t, { ...DONE, role: "reviewer", review: PASSED }));
+	const none = await readRecord(await recorded(t, { ...DONE, role: "reviewer", review: NO_VERDICT }));
+	const plain = await readRecord(await recorded(t, { ...DONE, role: "reviewer" }));
+	assert.deepEqual([passed?.review, none?.review, plain && "review" in plain], [PASSED, NO_VERDICT, false]);
+});
+
+// R-064 Decision 7: a reason stands only without a verdict, so a review that holds both is damaged data.
+test("BAD_DATA: a review with a verdict and a reason gives a typed error that names the field", async (t) => {
+	const dir = await recorded(t, { ...DONE, role: "reviewer", review: PASSED });
+	const record = JSON.parse(await readFile(join(dir, "record.json"), "utf8"));
+	await writeFile(join(dir, "record.json"), JSON.stringify({ ...record, review: { ...PASSED, reason: "no result" } }));
+	const error = await thrown(() => readRecord(dir));
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "review.reason"]);
+});
+
 // D-097 (5) (h): an owed wake is written as R-032's `stuck` is, so a finished record takes it with no transition.
 test("writeOwedWake sets owedWake on a finished record and removes it, and changes no other field", async (t) => {
 	// Imported here, so that the file's other tests run on a record module that has no such writer.

@@ -5,7 +5,8 @@
 // only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
 // job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131); the
 // criteria of the one ticket its task names, read from the published copy into the record, and its refusals of an
-// untyped, unpublished or second ticket (R-063).
+// untyped, unpublished or second ticket (R-063); a review's criteria from the job it reviews with Limen's fixed
+// judgments, listed in its task, and the verdict its end records (R-064).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -1073,4 +1074,149 @@ test("SEVERAL_TICKETS: a spawn whose task names two tickets exits 1, names both,
 		[1, "SEVERAL_TICKETS", true, before],
 		run.stderr,
 	);
+});
+
+/** The text of Limen's fixed judgment on tests, which every review asks (R-064 Decision 3). */
+const TESTS_TEXT = "No existing test was removed or weakened unless the ticket requires it.";
+/** The line a review's task lists the asked judgments under (R-064 Decision 9). */
+const ANSWER_LINE = "Answer each criterion on a line of its own: <ID>: met | not met | unknown: <evidence>.";
+
+/**
+ * A done worker of the ticket `TYPED`, published with a Check and a Judgment, whose task's script is `script`; its id
+ * and its branch, which a review then names.
+ */
+async function ticketWorker(p: Plant, script: string): Promise<{ readonly id: string; readonly branch: string }> {
+	await commitTicket(p, TYPED, ["- AC-1 Check: `npm test`", "- AC-2 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, `${script}\nTicket: ${TYPED}`);
+	assert.equal(waitJob(p, id), "done");
+	return { id, branch: jobRecord(p, id)?.branch ?? "" };
+}
+
+// R-064 Decision 1, AC-6: a review answers what the worker was held to, from the worker's record, fixed at its spawn.
+test("a review spawn records the reviewed job's ticket, criteria and their commit, then the fixed judgment AC-tests", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { branch } = await ticketWorker(p, "commit");
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
+	assert.equal(waitJob(p, review), "done");
+	const record = jobRecord(p, review);
+	assert.deepEqual(
+		[record?.ticket, record?.criteria, record?.criteriaCommit],
+		[
+			TYPED,
+			[
+				{ id: "AC-1", kind: "check", text: "npm test" },
+				{ id: "AC-2", kind: "judgment", text: "It holds." },
+				{ id: "AC-tests", kind: "judgment", text: TESTS_TEXT },
+			],
+			await copiedSha(p),
+		],
+	);
+});
+
+// R-064 Decision 3, A-031 (5): the judgment on docs/ is asked only of a diff that changes docs/, scoped to docs/ (T-06).
+test("a review spawn adds the fixed judgment AC-docs, scoped to docs/, when the reviewed job's diff touches docs/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = spawnJob(p, "write docs/guide.md\ncommit");
+	assert.equal(waitJob(p, worker), "done");
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", jobRecord(p, worker)?.branch ?? ""]);
+	assert.equal(waitJob(p, review), "done");
+	const docs = {
+		id: "AC-docs",
+		kind: "judgment",
+		text: "The `docs/` changes describe what the ticket requires; no requirement was weakened or removed to fit the code unless the ticket requires it.",
+		paths: ["docs/"],
+	};
+	assert.deepEqual(jobRecord(p, review)?.criteria, [{ id: "AC-tests", kind: "judgment", text: TESTS_TEXT }, docs]);
+});
+
+// R-064 Decision 1: a branch no job's record names, such as a GitHub review's, gets the fixed judgments alone.
+test("a review of a branch no job's record names records AC-tests alone, and no ticket and no commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	featureBranch(p);
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", "feature"]);
+	assert.equal(waitJob(p, review), "done");
+	const record = jobRecord(p, review) ?? {};
+	assert.deepEqual(
+		[jobRecord(p, review)?.criteria, ["ticket", "criteriaCommit"].filter((field) => field in record)],
+		[[{ id: "AC-tests", kind: "judgment", text: TESTS_TEXT }], []],
+	);
+});
+
+// R-064 Decision 2 and 9: the reviewer answers the judgments, which the task lists after the candidate; a Check is run.
+test("a review's task lists each asked judgment and no Check, under the answer line, after its candidate line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { branch } = await ticketWorker(p, "commit");
+	const candidate = git(p.root, "rev-parse", branch);
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
+	assert.equal(waitJob(p, review), "done");
+	assert.equal(
+		jobFile(p, review, "task.md"),
+		[
+			"say reviewed",
+			"",
+			`Candidate commit: ${candidate}.`,
+			"",
+			ANSWER_LINE,
+			"AC-2: It holds.",
+			`AC-tests: ${TESTS_TEXT}`,
+		].join("\n"),
+	);
+});
+
+// R-064 Decision 12 (4): a task file's bytes stay as they are, and the candidate and the criteria follow them.
+test("a review spawned with --task-file gets its candidate line and the asked judgments after the file's bytes", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	featureBranch(p);
+	const file = join(p.parent, "review-task.md");
+	await writeFile(file, "say reviewed\n");
+	const review = spawnJob(p, "review", ["--review", "--branch", "feature", "--task-file", file]);
+	assert.equal(waitJob(p, review), "done");
+	assert.equal(
+		jobFile(p, review, "task.md"),
+		[
+			"say reviewed",
+			"",
+			`Candidate commit: ${git(p.root, "rev-parse", "feature")}.`,
+			"",
+			ANSWER_LINE,
+			`AC-tests: ${TESTS_TEXT}`,
+		].join("\n"),
+	);
+});
+
+// R-064 Decision 12 (2): a review's criteria come from the reviewed job, so its task's own pointers are not read.
+test("a review whose task names two tickets, one the published copy lacks, starts and records no ticket", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	featureBranch(p);
+	const review = spawnJob(p, `say reviewed\nTicket: ${TICKET} Ticket: ${TYPED}`, ["--review", "--branch", "feature"]);
+	assert.deepEqual([waitJob(p, review), jobRecord(p, review)?.ticket], ["done", undefined]);
+});
+
+// A-013, R-064 Decision 6: the verdict is read at the review's end from the result its finish wrote.
+test("a review job that finishes PASS at its candidate with every asked judgment met ends done with the verdict PASS", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	featureBranch(p);
+	const sha = git(p.root, "rev-parse", "feature").slice(0, 12);
+	const review = spawnJob(p, `finish PASS ${sha}\\nAC-tests: met: no test file changed`, [
+		"--review",
+		"--branch",
+		"feature",
+	]);
+	assert.equal(waitJob(p, review), "done");
+	assert.deepEqual(jobRecord(p, review)?.review, {
+		verdict: "PASS",
+		sha,
+		reason: null,
+		answers: [{ id: "AC-tests", answer: "met", evidence: "no test file changed" }],
+		findings: [],
+	});
 });

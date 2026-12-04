@@ -1,5 +1,6 @@
 // src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), and two
-// spawns of one project whose checks both ran before either wrote, in a plant in the OS temporary folder (A-014).
+// spawns of one project whose checks both ran before either wrote (A-014), and a review whose branch gained a newer job
+// in between (R-064), in a plant in the OS temporary folder.
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -12,12 +13,14 @@ import { withEnvironment } from "../environment.ts";
 import {
 	CLAUDE_CODE_VERSION,
 	engineInstallRoot,
+	git,
 	jobDir,
 	plant,
 	release,
 	republish,
 	waitJob,
 	writeLimits,
+	writeRecord,
 } from "../plant.ts";
 
 // D-178 (4): the versions come from the package.json files of root's install, so no process starts for them,
@@ -97,4 +100,37 @@ test("two spawns of one project checked before either writes while one job slot 
 	assert.deepEqual(readdirSync(join(p.root, ".limen", "jobs")), [id]);
 	await release(jobDir(p, id), t.signal);
 	assert.equal(waitJob(p, id), "done");
+});
+
+// R-064 Decision 12 (3), T-38 (2): the reviewed job is a fact the review's validate holds, so a job a `continue` creates
+// on the branch after the checks, whose criteria the review would then miss, ends it before its first write.
+test("a review whose branch gains a newer job between its checks and its writes ends in STATE_CHANGED and writes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	git(p.root, "branch", "feature");
+	const worker = { state: "done", role: "worker", branch: "feature" } as const;
+	await writeRecord(jobDir(p, "2026-12-04-worker-1a2b3c4d"), { ...worker, startedAt: "2026-12-04T10:00:00.000Z" });
+	withEnvironment(t, {
+		...p.env,
+		PI_SESSION_ID: "",
+		HERDR_ENV: "",
+		HERDR_PANE_ID: "",
+		LIMEN_JOB: "",
+		LIMEN_JOB_ID: "",
+	});
+	const quiet = { line: () => undefined, diagnostic: () => undefined };
+	const again = "limen spawn --review --branch feature review";
+	const checked = await checkedSpawn({ task: ["review"], review: true, branch: "feature" }, p.root, quiet, { again });
+	await writeRecord(jobDir(p, "2026-12-04-worker-5e6f7a8b"), { ...worker, startedAt: "2026-12-04T11:00:00.000Z" });
+	await assert.rejects(startChecked(checked), {
+		class: "transient",
+		code: "STATE_CHANGED",
+		message:
+			"the reviewed job of branch feature changed since the command checked it, so it wrote nothing; run it again",
+		next: again,
+	});
+	assert.deepEqual(readdirSync(join(p.root, ".limen", "jobs")).sort(), [
+		"2026-12-04-worker-1a2b3c4d",
+		"2026-12-04-worker-5e6f7a8b",
+	]);
 });

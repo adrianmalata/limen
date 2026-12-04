@@ -1,7 +1,8 @@
 // The text of a job's wake: a header Limen computes from the job's record and its own counts (A-008, A-078), never
 // text the job wrote, since a wake reaches the coordinator's model as a message it reads as its owner's (E-1, z. 15).
-// A part the record does not hold is left out, and so is a part no record holds at this commit (D-121), such as a
-// review's verdict. The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
+// A part the record does not hold is left out, and so is a part no record holds at this commit (D-121). A review's
+// verdict is Limen's parse of the reply (src/job/verdict.ts), never the reply, and `limen show` prints its line too.
+// The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { TEMPORARY_NAME } from "../atomic-write.ts";
@@ -17,6 +18,7 @@ import {
 	recordPath,
 } from "./record.ts";
 import { resultLine } from "./result.ts";
+import type { Review } from "./verdict.ts";
 import { claimSlots, deliveredSlots, receiptFamily, slotsIn } from "./wake-delivery.ts";
 
 /**
@@ -77,14 +79,33 @@ function place(record: JobRecord): string {
 	return `${branch}${record.repo ? ` in repository ${record.repo}` : ""}`;
 }
 /**
+ * The line of a review's verdict, in the wake's header and in `limen show` (R-064 Decision 8): PASS or FAIL with the
+ * first 12 characters of the sha line 1 named, a FAIL with its number of blocking findings, or none with the reason.
+ */
+export function verdictLine(review: Review): string {
+	if (review.verdict === null) {
+		return `Verdict: none (${review.reason})`;
+	}
+	const sha = review.sha.slice(0, 12);
+	if (review.verdict === "PASS") {
+		return `Verdict: PASS ${sha}`;
+	}
+	const blocking = review.findings.filter(({ weight }) => weight === "blocking").length;
+	return `Verdict: FAIL ${sha} (${blocking} blocking)`;
+}
+/**
  * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
- * it: its role, its failure's kind, how the subscription limit stopped it, whether it produced nothing (`empty`) or how
- * many commits it made, the steers that never reached it, counted and not quoted, and where its result is.
+ * it: its role, a review's verdict, its failure's kind, how the subscription limit stopped it, whether it produced
+ * nothing (`empty`) or how many commits it made, the steers that never reached it, counted and not quoted, and where
+ * its result is.
  */
 function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean): string[] {
 	const lines: string[] = [];
 	if (record.role) {
 		lines.push(`Role: ${record.role}`);
+	}
+	if (record.review) {
+		lines.push(verdictLine(record.review));
 	}
 	if (record.failure?.kind) {
 		lines.push(`Failure: ${record.failure.kind}`);

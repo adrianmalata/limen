@@ -105,7 +105,9 @@ from before this ticket has no `review`, which reads as no verdict; what land do
 
 ## Rollback
 
-`git revert` of the R-064 commit: the field is optional, so records written with it still read.
+`git revert` of the R-064 commit. After a revert, a reviewer record this change wrote holds `review` and the criteria
+`AC-tests` and `AC-docs`, which the older reader refuses as `BAD_DATA` (review round 1, note 2), as R-063's fields are;
+the rollback of that format is the snapshot of `## Deployment` 0.1 (`## Stages` → conventions).
 
 ## Decisions
 
@@ -157,3 +159,27 @@ facts gathered by `limen-rebuild-77`; each is Adrian's to overturn.
   least one blocking finding, and a blocking finding is always proven. The coordinator files the whole message verbatim
   as `review-<n>.md`. After these lines, give the checks you could not run, then every check you ran with its real
   result."
+- Decision 11 (2026-12-04, settled by the main session under D-183 on the implementer's `BLOCKED`, as R-149 Decision 2
+  settled the same conflict; Adrian may overturn it): Decision 10's paragraph (765 bytes against the old 642) takes the
+  reviewer's context message to 2,231 of its 2,202 ≈tokens (T-09's budget test, every module on). The budgets stay
+  (T-09; D-142 V-5 (a): no headroom until R-086; gate 2 §5 #4), and the paragraph is, word for word, the implementer's
+  648-byte text, which keeps every rule the parser checks: "The first line of the final message is `PASS <sha>` or
+  `FAIL <sha>`, the candidate's sha with nothing before it. Then answer each criterion the task lists on its own line,
+  `<ID>: met | not met | unknown: <evidence>`, and give each finding on its own line, `blocking|note ·
+  proven|observed|guessed · <finding> · <evidence>`. Limen records no verdict when these lines disagree: a PASS needs
+  every criterion met and no blocking finding, a FAIL a blocking finding, and a blocking finding is proven. The
+  coordinator files the message verbatim as `review-<n>.md`. Last, give the checks you could not run, then every check
+  you ran with its real result." AC-6's "Decision 10's text" means this text. Rejected: raising the budget (against
+  T-09 and D-142, as R-149 rejected it); cutting another reviewer sentence (a role-text choice outside `## Change`).
+- Decision 12 (2026-12-04, the implementer's readings of its `BLOCKED` reply, accepted by the main session under D-183):
+  (1) the reviewer's record takes the reviewed job's `ticket` with `criteria` and `criteriaCommit`; (2) for a reviewer,
+  neither `copiedCriteria` nor `SEVERAL_TICKETS` applies to the task's own `Ticket:` pointer, `TICKET_NOT_AT_BASE`
+  stays; (3) the reviewed job is the newest non-review record on the branch in its repository, by the ordering of
+  `src/job/unlanded.ts` exported as one function; validate holds it, so a `continue` before apply ends the spawn in
+  `STATE_CHANGED`; `AC-docs` from the paths changed between that job's `base` and the candidate; with no reviewed job
+  only `AC-tests`; (4) a review spawned with `--task-file` also gets the candidate line and Decision 9's block after its
+  bytes; (5) the result is read through the one read rule with a bound of 64 KiB, and a missing, refused or oversized
+  file is no verdict with its reason; (6) no reason or wake line quotes the reviewer's text (A-008, z. 15); (7) a
+  continued reviewer has no `candidate`, so its `done` is no verdict with that reason; carrying the candidate into a
+  continuation is R-069's or R-071's; (8) the record validator accepts `AC-tests` and `AC-docs` only in a reviewer's
+  record, their IDs, texts and paths beside `CRITERION_ID` in `src/spec/acceptance.ts`.

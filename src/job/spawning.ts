@@ -1,7 +1,8 @@
 // The spawn of a job (T-26 (2)): `limen spawn`, keeper, group start and the GitHub jobs start one through
 // `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
 // its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
-// criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063) and writes nothing, its
+// criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
+// of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), and writes nothing, its
 // apply names and creates the job, its context message and criteria with it, under the jobs lock after reading again
 // what the checks relied on, and only then are the GitHub review's branch and the worktree made and the wrapper
 // started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)). The text a
@@ -45,9 +46,10 @@ import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/re
 import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { askedJudgments } from "../spec/acceptance.ts";
 import { codeOf, hasCode } from "../system-error.ts";
 import { createJob, spawnerLine } from "./creation.ts";
-import { copiedCriteria, type TicketCriteria, taskTicket } from "./criteria.ts";
+import { copiedCriteria, type RecordedCriteria, reviewCriteria, taskTicket } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
 import {
@@ -65,6 +67,7 @@ import { holdJobSlots } from "./job-slots.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { type Takeover, takesOver, unlandedSummary, unlandedWork } from "./unlanded.ts";
+import { ANSWER_FORM } from "./verdict.ts";
 
 /**
  * A spawn as its flags give it, before any check: the handler reads it from the command line, and keeper, group start
@@ -224,8 +227,11 @@ export type SpawnPlan = {
 	readonly base: string;
 	readonly candidate: string | undefined;
 	readonly branchAt: string | undefined;
-	/** The ticket the task names with its criteria from the published copy, which apply records; none for no ticket. */
-	readonly criteria: TicketCriteria | undefined;
+	/**
+	 * The ticket the task names with its criteria from the published copy, which apply records; none for no ticket. A
+	 * review's are the reviewed job's with the fixed judgments (R-064 Decision 1), which its task lists.
+	 */
+	readonly criteria: RecordedCriteria | undefined;
 };
 /** What a job spawn's apply created: its id and folder, the branch its record names, the worktree to make, its slot. */
 export type SpawnedRecord = {
@@ -335,7 +341,7 @@ async function validateSpawn(
 		throw refused("REVIEW_HEAD_MOVED", `pinned review head moved before spawn: ${branch} is not at ${pinnedHead}`);
 	}
 	const task = spawnTaskText(loaded, options.repo, place);
-	const criteria = taskCriteria(place, baseCommit, task, again);
+	const criteria = await taskCriteria(view, { place, role, branch: options.branch, baseCommit, task, again });
 	if (role === "worker") {
 		const reuses = worktree.kind === "reuse" ? worktree.path : undefined;
 		await checkNoUnlandedWork(view, root, options.branch ? { repository, branch: options.branch, reuses } : undefined);
@@ -601,20 +607,32 @@ function worktreePlan(choice: WorktreeChoice, path: string, branch: string, base
 	}
 	return { kind: "add-new", path, branch: choice.branch ?? branch, base };
 }
+/** What a spawn's criteria come from: its place, its role, its `--branch`, its base commit, its task and its rerun. */
+type CriteriaInput = {
+	readonly place: SpawnPlace;
+	readonly role: string;
+	readonly branch: string | undefined;
+	readonly baseCommit: string;
+	readonly task: string;
+	readonly again: string | null;
+};
 /**
  * The tickets of a spawn's `task`: each pointer under `spec/` must be at the base commit, and the criteria of the one
  * ticket it names come from the published copy, so the job's branch cannot change them (A-031 (2), R-063); none for a
- * task that names no ticket (Decision 5).
+ * task that names no ticket (Decision 5). A review's come from the job it reviews instead, its task's own pointers
+ * left unread (R-064 Decisions 1 and 12 (2)); validate holds them with that job, so a newer job on the branch before
+ * apply, such as a continuation, ends the spawn in STATE_CHANGED.
  */
-function taskCriteria(
-	place: SpawnPlace,
-	baseCommit: string,
-	task: string,
-	again: string | null,
-): TicketCriteria | undefined {
+async function taskCriteria(view: StateView, input: CriteriaInput): Promise<RecordedCriteria | undefined> {
+	const { place, baseCommit, task } = input;
 	assertTicketsAtBase(place.repository, baseCommit, task);
+	if (input.role === "reviewer") {
+		const { branch } = input;
+		const read = () => reviewCriteria(view, place, branch, baseCommit);
+		return (await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read)).criteria;
+	}
 	const ticket = taskTicket(task);
-	return ticket === undefined ? undefined : copiedCriteria(place.root, ticket, again);
+	return ticket === undefined ? undefined : copiedCriteria(place.root, ticket, input.again);
 }
 function assertTicketsAtBase(repository: string, baseCommit: string, task: string): void {
 	for (const { path } of ticketPointers(task)) {
@@ -649,16 +667,31 @@ async function jobTaskBody(
 	member: GroupMember | undefined,
 ): Promise<string | Uint8Array> {
 	const { task, loaded, group } = plan;
+	const review = candidate === undefined ? undefined : reviewTail(candidate, plan.criteria);
 	let taskBody: string | Uint8Array = `${task.trim()}\n`;
 	if (loaded.raw) {
-		taskBody = loaded.bytes;
-	} else if (candidate) {
-		taskBody = `${task.trim()}\n\nCandidate commit: ${candidate}.\n`;
+		// A task file's bytes stay as they are, and a review's tail follows them after a blank line (R-064 Decision 12 (4)).
+		const gap = loaded.bytes.at(-1) === NEWLINE ? "\n" : "\n\n";
+		taskBody = review === undefined ? loaded.bytes : Buffer.concat([loaded.bytes, Buffer.from(`${gap}${review}`)]);
+	} else if (review !== undefined) {
+		taskBody = `${task.trim()}\n\n${review}`;
 	}
 	if (group && member) {
 		taskBody = `${await memberPacket(group.run, group.team, member)}\n\n${taskBody}`;
 	}
 	return taskBody;
+}
+/** The byte of a line end, which a task file's last byte is when it ends its last line. */
+const NEWLINE = 0x0a;
+/**
+ * What a review's task ends with (R-064 Decision 9): its candidate, then each judgment the review asks, one line
+ * `<ID>: <text>` each, under the line that gives the answer's form; a Check is Limen's to run, so none is listed.
+ */
+function reviewTail(candidate: string, criteria: RecordedCriteria | undefined): string {
+	const asked = askedJudgments(criteria?.criteria).map(({ id, text }) => `${id}: ${text}\n`);
+	const answers =
+		asked.length === 0 ? "" : `\nAnswer each criterion on a line of its own: ${ANSWER_FORM}.\n${asked.join("")}`;
+	return `Candidate commit: ${candidate}.\n${answers}`;
 }
 /**
  * The time limit of a spawn's job in milliseconds: its route's, or for a group's job what its member's deadline, else

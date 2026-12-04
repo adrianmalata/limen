@@ -1044,3 +1044,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, M-13: the register line adds 3 bytes to the coordinator's and the keeper's fixed context)
 - Commit: R-063
 - Rollback: git revert $(git log --format=%H --grep='^R-063:' adrian-rebuild --) (the record's three fields are optional; records written with them still read)
+
+## 2026-12-04 R-064 The review verdict and findings are parsed from the reviewer's result
+- What: `src/job/verdict.ts` (one pure parser: the first line, the answers per asked ID, the finding lines, and no verdict with its reason), `src/job/finalize.ts` (the `review` field written in a reviewer's `done` transition), `src/job/result.ts` (`verdictSource`, 64 KiB), `src/job/spawning.ts` and `src/job/criteria.ts` (a reviewer's criteria from the reviewed job, held for apply, with the fixed judgments `AC-tests` and `AC-docs`; the candidate line and the criteria block in the review task, a task file included), `src/job/unlanded.ts` (`newestOnBranch`), `src/job/record.ts` (`review`, the fixed IDs in a reviewer's record), the wake's verdict line, `limen show`'s review block, `templates/reviewer.md`'s last paragraph (Decision 11), `templates/manual.md:95`; tests in `test/job/verdict.test.ts` and seven test files
+- Why: A-013 (V1), A-031 (4), (5), T-06, T-08, G4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-064.gate` → exit 0 (2777/2777, tools 689/689); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-064.fails` → exit 0 (20 of 179 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01, M-13: the reviewer's and the coordinator's fixed context; the model's adherence to the reply form is `## Deployment` 6.3)
+- Commit: R-064
+- Rollback: git revert $(git log --format=%H --grep='^R-064:' adrian-rebuild --) (the older reader refuses `review` and `AC-tests` as `BAD_DATA`, as it refuses R-063's fields, which R-063's entry above misstates; the rollback of that format is the snapshot of `## Deployment` 0.1)

@@ -1,8 +1,8 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
-// published copy's commit (R-063), and the cost of its turns (R-129); of a running job whose wrapper is dead, which it
-// shows and does not end (T-04); and `--result` (src/job/result.ts), the result a job wrote, whole or cut, with its
-// file's path (A-008).
+// published copy's commit (R-063), a review's verdict, answers and findings (R-064), and the cost of its turns (R-129);
+// of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
+// the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
 import { link, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -135,6 +135,47 @@ test("the detail of a job whose record names a ticket shows each recorded criter
 				`    spec/features/active/F001-demo/ticket.md in the published copy at ${commit}`,
 				"    AC-1 Check [timeout: 5m]: `npm test`",
 				"    AC-2 Judgment [paths: src/, docs/jobs.md]: It holds.",
+			],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// A-013, R-064 Decision 8: the coordinator reads the verdict Limen parsed, each answer and the count of findings.
+test("the detail of a done review shows its verdict line, one line per answer and its findings by weight", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const finding = { certainty: "observed", text: "a slow test", evidence: "test/a.test.ts:3" } as const;
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		role: "reviewer",
+		candidate: "0123456789abcdef0123456789abcdef01234567",
+		review: {
+			verdict: "FAIL",
+			sha: "0123456789abcdef",
+			reason: null,
+			answers: [
+				{ id: "AC-1", answer: "not met", evidence: "the lock is never taken" },
+				{ id: "AC-tests", answer: "met", evidence: "no test changed" },
+			],
+			findings: [
+				{ ...finding, weight: "blocking", certainty: "proven" },
+				{ ...finding, weight: "note" },
+				{ ...finding, weight: "note" },
+			],
+		},
+	});
+	const run = limen(p, ["show", READ]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("  review:");
+	assert.deepEqual(
+		[run.status, lines.slice(at + 1, at + 5)],
+		[
+			0,
+			[
+				"    Verdict: FAIL 0123456789ab (1 blocking)",
+				"    AC-1: not met",
+				"    AC-tests: met",
+				"    Findings: 1 blocking, 2 notes",
 			],
 		],
 		`${run.stdout}${run.stderr}`,

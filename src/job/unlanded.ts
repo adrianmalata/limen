@@ -179,6 +179,23 @@ export async function newestOnWorktree(
 	return (worktree) => worktrees.get(pathKey(worktree))?.id;
 }
 
+/**
+ * The newest record of the project at `root` whose own branch is `branch` in the workspace repository `repo` names, or
+ * the project's own for none, with its job's id: the later start, then the later id, a review's left out, since its
+ * branch is its candidate's. It is the job a review of that branch reviews (R-064 Decision 1); undefined when no
+ * record names the branch.
+ */
+export async function newestOnBranch(
+	root: string,
+	repo: string | undefined,
+	branch: string,
+	reader: JobReader = RECORDS,
+): Promise<{ readonly id: string; readonly record: JobRecord } | undefined> {
+	const { branches } = await projectJobs(root, reader);
+	const entry = branches.get(`${repo ? resolve(root, repo) : root}\0${branch}`);
+	return entry === undefined ? undefined : { id: entry.id, record: entry.record };
+}
+
 /** A record of the project with the keys its work is held by: its worktree's path and its own branch. */
 type Entry = {
 	readonly id: string;

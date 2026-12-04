@@ -22,6 +22,7 @@ import {
 	arrayOf,
 	at,
 	checkValue,
+	either,
 	isoTime,
 	matching,
 	nullOr,
@@ -36,10 +37,11 @@ import {
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
-import { CRITERION_ID, type Criterion } from "../spec/acceptance.ts";
+import { CRITERION_ID, type Criterion, FIXED_IDS } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { QUOTA_RESUMES } from "./quota.ts";
+import { ANSWERS, type Answer, CERTAINTIES, type Finding, type Review, WEIGHTS } from "./verdict.ts";
 
 /** The record's schema version (D-057 (7.8)); a field added later is optional for a record of this version. */
 export const RECORD_VERSION = 1;
@@ -264,13 +266,23 @@ export type JobRecord = Facts & {
 	readonly owedWake?: OwedWake;
 	/**
 	 * The ticket the job's task names, its one `Ticket:` path under `spec/` (R-063 Decision 4), which its creation
-	 * writes with `criteria` and `criteriaCommit`; a job whose task names none has none of the three (Decision 5).
+	 * writes with `criteria` and `criteriaCommit`; a job whose task names none has none of the three (Decision 5). A
+	 * review's creation copies the three from the job it reviews (R-064 Decision 1).
 	 */
 	readonly ticket?: string;
-	/** The criteria of the ticket's `## Acceptance` as the published copy held them at the job's creation (A-031 (2)). */
+	/**
+	 * The criteria of the ticket's `## Acceptance` as the published copy held them at the job's creation (A-031 (2)); a
+	 * review's are the reviewed job's, then Limen's fixed judgments (R-064 Decision 3).
+	 */
 	readonly criteria?: readonly Criterion[];
 	/** The commit of the published copy the criteria were read from (R-063 Decision 6). */
 	readonly criteriaCommit?: string;
+	/**
+	 * A reviewer's reply as Limen parsed it (src/job/verdict.ts, A-013 V1), written in the transition of its `done`
+	 * end, so a reader that sees the state sees it (R-064 Decision 6); a reviewer that ends otherwise, any other role,
+	 * and a reviewer's record from before R-064 have none, which reads as no verdict.
+	 */
+	readonly review?: Review;
 };
 
 /**
@@ -399,6 +411,7 @@ const RECORD_FIELDS = [
 	"ticket",
 	"criteria",
 	"criteriaCommit",
+	"review",
 ] as const;
 
 /**
@@ -1538,41 +1551,87 @@ const CRITERION_FIELDS = {
 /** A ticket's path as a job's record names it: a path under `spec/` on one line. */
 const TICKET_FILE = /^spec\/[^\n]+$/;
 
-/** The validator of one recorded criterion: its ID, its kind, its text, and only the field its kind may have. */
-function criterionOf(value: unknown, field: string): Criterion {
-	const kind = oneOf(["check", "judgment"])(object()(value, field).get("kind"), at(field, "kind"));
-	const fields = object(CRITERION_FIELDS[kind])(value, field);
-	const id = matching(CRITERION_ID, "a criterion ID, AC- and a positive integer")(fields.get("id"), at(field, "id"));
-	const text = string(fields.get("text"), at(field, "text"));
-	if (kind === "judgment") {
-		const paths = fields.has("paths") ? { paths: arrayOf(string)(fields.get("paths"), at(field, "paths")) } : {};
-		return { id, kind, text, ...paths };
-	}
-	const minutes = numberIn({ integer: true, min: 1 });
-	const timeout = fields.has("timeoutMinutes")
-		? { timeoutMinutes: minutes(fields.get("timeoutMinutes"), at(field, "timeoutMinutes")) }
-		: {};
-	return { id, kind, text, ...timeout };
+/** A ticket's criterion ID; a reviewer's record also takes the IDs of Limen's fixed judgments (R-064 Decision 12 (8)). */
+const TICKET_ID = matching(CRITERION_ID, "a criterion ID, AC- and a positive integer");
+const REVIEW_ID = either(TICKET_ID, oneOf(FIXED_IDS));
+
+/**
+ * The validator of one recorded criterion, whose ID `criterionId` checks: its ID, its kind, its text, and only the
+ * field its kind may have.
+ */
+function criterionOf(criterionId: Validator<string>): Validator<Criterion> {
+	return (value, field) => {
+		const kind = oneOf(["check", "judgment"])(object()(value, field).get("kind"), at(field, "kind"));
+		const fields = object(CRITERION_FIELDS[kind])(value, field);
+		const id = criterionId(fields.get("id"), at(field, "id"));
+		const text = string(fields.get("text"), at(field, "text"));
+		if (kind === "judgment") {
+			const paths = fields.has("paths") ? { paths: arrayOf(string)(fields.get("paths"), at(field, "paths")) } : {};
+			return { id, kind, text, ...paths };
+		}
+		const minutes = numberIn({ integer: true, min: 1 });
+		const timeout = fields.has("timeoutMinutes")
+			? { timeoutMinutes: minutes(fields.get("timeoutMinutes"), at(field, "timeoutMinutes")) }
+			: {};
+		return { id, kind, text, ...timeout };
+	};
 }
 
 /**
  * The ticket, criteria and commit a job's creation wrote (R-063 Decision 13), each optional, since a field added after
- * the record's version is (D-079).
+ * the record's version is (D-079); a reviewer's criteria may hold the fixed judgments (R-064 Decision 3).
  */
 function criteriaFields(
 	fields: ReadonlyMap<string, unknown>,
 	field: string,
 ): Pick<JobRecord, "ticket" | "criteria" | "criteriaCommit"> {
 	const ticket = matching(TICKET_FILE, "a ticket's path under spec/");
+	const criterion = criterionOf(fields.get("role") === "reviewer" ? REVIEW_ID : TICKET_ID);
 	return {
 		...(fields.has("ticket") ? { ticket: ticket(fields.get("ticket"), at(field, "ticket")) } : {}),
-		...(fields.has("criteria")
-			? { criteria: arrayOf(criterionOf)(fields.get("criteria"), at(field, "criteria")) }
-			: {}),
+		...(fields.has("criteria") ? { criteria: arrayOf(criterion)(fields.get("criteria"), at(field, "criteria")) } : {}),
 		...(fields.has("criteriaCommit")
 			? { criteriaCommit: commitOf(fields.get("criteriaCommit"), at(field, "criteriaCommit")) }
 			: {}),
 	};
+}
+
+/** A sha that line 1 of a reviewer's reply names (src/job/verdict.ts). */
+const REVIEW_SHA = /^[0-9a-f]{7,40}$/;
+function recordedAnswer(value: unknown, field: string): Answer {
+	const fields = object(["id", "answer", "evidence"])(value, field);
+	return {
+		id: string(fields.get("id"), at(field, "id")),
+		answer: oneOf(ANSWERS)(fields.get("answer"), at(field, "answer")),
+		evidence: string(fields.get("evidence"), at(field, "evidence")),
+	};
+}
+function recordedFinding(value: unknown, field: string): Finding {
+	const fields = object(["weight", "certainty", "text", "evidence"])(value, field);
+	return {
+		weight: oneOf(WEIGHTS)(fields.get("weight"), at(field, "weight")),
+		certainty: oneOf(CERTAINTIES)(fields.get("certainty"), at(field, "certainty")),
+		text: string(fields.get("text"), at(field, "text")),
+		evidence: string(fields.get("evidence"), at(field, "evidence")),
+	};
+}
+/**
+ * The validator of a reviewer's `review` (R-064 Decision 7): a verdict with its sha and a null reason, or a null
+ * verdict and sha with the reason, so a review that holds both, or neither, is damaged data.
+ */
+function recordedReview(value: unknown, field: string): Review {
+	const fields = object(["verdict", "sha", "reason", "answers", "findings"])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	const parts = {
+		answers: read("answers", arrayOf(recordedAnswer)),
+		findings: read("findings", arrayOf(recordedFinding)),
+	};
+	const verdict = read("verdict", nullOr(oneOf(["PASS", "FAIL"])));
+	if (verdict === null) {
+		return { verdict, sha: read("sha", oneOf([null])), reason: read("reason", string), ...parts };
+	}
+	const sha = read("sha", matching(REVIEW_SHA, "7 to 40 lower-case hex digits"));
+	return { verdict, sha, reason: read("reason", oneOf([null])), ...parts };
 }
 
 /** Each field of the record with its validator, in the order the file holds them. */
@@ -1594,6 +1653,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 	const attempt = numberIn({ integer: true, min: 1, max: QUOTA_RESUMES });
 	const quotaAttempt = fields.has("quotaAttempt") ? { quotaAttempt: read("quotaAttempt", attempt) } : {};
 	const owedWake = fields.has("owedWake") ? { owedWake: read("owedWake", owedWakeOf) } : {};
+	const review = fields.has("review") ? { review: read("review", recordedReview) } : {};
 	return {
 		version: read("version", oneOf([RECORD_VERSION])),
 		id: read("id", matching(SESSION_ID, "a job ID")),
@@ -1640,6 +1700,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...quotaAttempt,
 		...owedWake,
 		...criteriaFields(fields, field),
+		...review,
 	};
 }
 function progressOf(value: unknown, field: string): Progress {

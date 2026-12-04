@@ -1,11 +1,12 @@
 // templates/: the package texts that the context message, the turn cue, the reminders and a group's packet read, by
-// their words (T-14, T-08, T-18, T-21), their source comments (T-09, T-30 (2)) and their sentences (A-085), and the
-// coordinator manual's sentence on waiting (T-34 (1)).
+// their words (T-14, T-08, T-18, T-21), their source comments (T-09, T-30 (2)) and their sentences (A-085), the
+// coordinator manual's sentence on waiting (T-34 (1)), and the reviewer's lines that the verdict parser reads (R-064).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { ANSWER_FORM, FINDING_FORM } from "../src/job/verdict.ts";
 import { WAKE_SENTENCE } from "../src/runtime/mistake-guard.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
@@ -229,6 +230,17 @@ test("A-085: no sentence stands twice in the package texts", () => {
 // a section whose source comment names the tickets that remove the rest, so a test keeps it, not a comment (z. 14).
 test("T-34: the coordinator manual holds the mistake guard's sentence on waiting word for word", () => {
 	assert.ok(packageFile("templates/manual.md").includes(WAKE_SENTENCE), `templates/manual.md lacks: ${WAKE_SENTENCE}`);
+});
+
+// A-013, A-031 (4), T-08: Limen parses the reviewer's reply, so the prompt shows each line in the form the parser reads,
+// from the parser's own words, and a change of that form fails here until the prompt follows it (R-064 Decision 11).
+test("A-031: the reviewer's prompt shows the verdict, answer and finding lines in the forms the verdict parser reads", () => {
+	const forms = ["`PASS <sha>`", "`FAIL <sha>`", `\`${ANSWER_FORM}\``, `\`${FINDING_FORM}\``];
+	const reviewer = packageFile("templates/reviewer.md");
+	assert.deepEqual(
+		forms.filter((form) => !reviewer.includes(form)),
+		[],
+	);
 });
 
 /** The glossary, where each line holds a term and its definition (T-14). */

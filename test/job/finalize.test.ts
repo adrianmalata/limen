@@ -3,7 +3,7 @@
 // of the job's systemd user scope it writes with them, the start of its group's next round, and the end of that scope
 // after them.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -11,6 +11,7 @@ import { finalizeJob, requestedEnd } from "../../src/job/finalize.ts";
 import { type JobRecord, readRecord, type Scope } from "../../src/job/record.ts";
 import { withEnvironment } from "../environment.ts";
 import {
+	editRecord,
 	failingSystemdRun,
 	fakeCgroup,
 	fakeSystemd,
@@ -405,5 +406,90 @@ test("a reviewer's failed end keeps its kind and a stopped end its state, and ea
 	assert.deepEqual(ends, [
 		["failed", "timeout", true],
 		["stopped", null, true],
+	]);
+});
+
+/** The judgments a review asks, as its spawn records them (R-064 Decisions 1–3): a ticket's, then the fixed one. */
+const ASKED: NonNullable<JobRecord["criteria"]> = [
+	{ id: "AC-1", kind: "check", text: "npm test" },
+	{ id: "AC-2", kind: "judgment", text: "It holds." },
+	{ id: "AC-tests", kind: "judgment", text: "No existing test was removed or weakened unless the ticket requires it." },
+];
+
+/**
+ * A running reviewer `name` in `folder` as `roleJob` makes it, its candidate the worktree's HEAD and its criteria
+ * `ASKED`, with `result` as the result its `finish` wrote when given.
+ */
+async function reviewerJob(folder: string, name: string, result?: (candidate: string) => string): Promise<string> {
+	const { job } = await roleJob(folder, name, "reviewer");
+	await editRecord(job, (record) => ({ candidate: record.base, criteria: ASKED }));
+	const candidate = (await recordOf(job)).candidate ?? "";
+	if (result) {
+		writeFileSync(join(job, "result"), result(candidate));
+	}
+	return job;
+}
+
+/** A reply that passes the candidate `candidate`, every asked judgment met. */
+const passing = (candidate: string) =>
+	`PASS ${candidate.slice(0, 12)}\nAC-2: met: src/a.ts:3\nAC-tests: met: no test changed\n`;
+
+// R-064 Decision 6, AC-6: a reader that sees done sees the review, since the terminal claim holds the record it writes.
+test("a reviewer's done end writes its review in the terminal record itself, which the terminal claim holds", async (t) => {
+	const { folder } = await jobFolder(t);
+	const job = await reviewerJob(folder, "reviewer", passing);
+	await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+	const record = await recordOf(job);
+	const claim = JSON.parse(readFileSync(join(job, "terminal"), "utf8"));
+	assert.deepEqual(
+		[record.state, record.review?.verdict, record.review?.answers.map(({ id }) => id), claim.review],
+		["done", "PASS", ["AC-2", "AC-tests"], record.review],
+	);
+});
+
+// R-064 Decision 6: only a done end is read; a failed or stopped reviewer, and a worker, record no review.
+test("a reviewer that ends failed or stopped and a worker that ends done record no review", async (t) => {
+	const { folder } = await jobFolder(t);
+	const failed = await reviewerJob(folder, "failed", passing);
+	const stopped = await reviewerJob(folder, "stopped", passing);
+	const worker = await roleJob(folder, "worker", "worker");
+	writeFileSync(join(worker.job, "result"), passing(git(worker.worktree, "rev-parse", "HEAD")));
+	await finalizeJob(failed, { state: "failed", failure: { kind: "timeout", detail: "timeout after 3000ms" } });
+	await finalizeJob(stopped, { state: "stopped", detail: "stopped by request" });
+	await finalizeJob(worker.job, { state: "done", detail: "pi exited 0" });
+	const ends = [];
+	for (const job of [failed, stopped, worker.job]) {
+		const record = await recordOf(job);
+		ends.push([record.state, "review" in record]);
+	}
+	assert.deepEqual(ends, [
+		["failed", false],
+		["stopped", false],
+		["done", false],
+	]);
+});
+
+// R-064 Decision 12 (5): the result is the job's file, read by the one rule and to a bound; each miss is no verdict.
+test("a reviewer's done end with no result, a result that is a symbolic link or one over 64 KiB ends done with no verdict and its reason", async (t) => {
+	const { folder } = await jobFolder(t);
+	const missing = await reviewerJob(folder, "missing");
+	const linked = await reviewerJob(folder, "linked");
+	writeFileSync(join(folder, "elsewhere"), passing((await recordOf(linked)).candidate ?? ""));
+	symlinkSync(join(folder, "elsewhere"), join(linked, "result"));
+	const large = await reviewerJob(folder, "large", (candidate) => `${passing(candidate)}${"x".repeat(65_536)}\n`);
+	const ends = [];
+	for (const job of [missing, linked, large]) {
+		await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+		const { state, review } = await recordOf(job);
+		ends.push([state, review?.verdict, review?.reason]);
+	}
+	assert.deepEqual(ends, [
+		["done", null, "no result"],
+		[
+			"done",
+			null,
+			`the result is not readable: ${join(linked, "result")}: expected a regular file with one name, got "a symbolic link"`,
+		],
+		["done", null, "the result holds 65,608 bytes, more than the 65,536 Limen reads for a verdict"],
 	]);
 });

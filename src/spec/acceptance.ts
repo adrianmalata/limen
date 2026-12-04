@@ -9,7 +9,8 @@
 // after it. Blank lines may stand between the items; every other line is refused, the template's comment among them,
 // so no filler stays (Decision 3). A refusal is a problem with its rule, `ticket.acceptance-<rule>`, its line in the
 // ticket's text and its fix; the parser goes on after a refused line, so each one is named. There is no count limit
-// (T-10: Acceptance excluded). It imports only the section reader.
+// (T-10: Acceptance excluded). Beside the grammar stand the two fixed judgments Limen adds to every review (A-031 (5)),
+// whose IDs no ticket can hold, and the criteria a review asks. It imports only the section reader.
 import { sectionNamed } from "./sections.ts";
 
 /** A criterion's ID: `AC-` and a positive integer with no leading zero; the record's reader checks it too. */
@@ -22,6 +23,33 @@ export const CRITERION_ID = /^AC-[1-9]\d*$/;
 export type Criterion =
 	| { readonly id: string; readonly kind: "check"; readonly text: string; readonly timeoutMinutes?: number }
 	| { readonly id: string; readonly kind: "judgment"; readonly text: string; readonly paths?: readonly string[] };
+
+/**
+ * The fixed judgment every review asks (A-031 (5), R-064 Decision 3), with no scope, so it is judged every time
+ * (T-06); its ID is no ticket's, since a ticket's IDs are `AC-<n>`.
+ */
+export const TESTS_JUDGMENT: Criterion = {
+	id: "AC-tests",
+	kind: "judgment",
+	text: "No existing test was removed or weakened unless the ticket requires it.",
+};
+/** The fixed judgment a review asks when the reviewed diff touches `docs/`, scoped to that folder (T-06). */
+export const DOCS_JUDGMENT: Criterion = {
+	id: "AC-docs",
+	kind: "judgment",
+	text: "The `docs/` changes describe what the ticket requires; no requirement was weakened or removed to fit the code unless the ticket requires it.",
+	paths: ["docs/"],
+};
+/** The IDs of the fixed judgments, which a reviewer's record alone may hold (R-064 Decision 12 (8)). */
+export const FIXED_IDS: readonly string[] = [TESTS_JUDGMENT.id, DOCS_JUDGMENT.id];
+
+/**
+ * The criteria of `criteria` that a review asks (R-064 Decision 2): its judgments, since Limen runs each Check itself
+ * (A-031 (3), T-06: every Judgment ID has an answer); none for a record with no criteria.
+ */
+export function askedJudgments(criteria: readonly Criterion[] | undefined): Criterion[] {
+	return (criteria ?? []).filter((criterion) => criterion.kind === "judgment");
+}
 
 /** The rules a section or a line of it can break, each the code `ticket.acceptance-<rule>` (Decision 3). */
 export type AcceptanceRule =

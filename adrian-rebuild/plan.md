@@ -3312,7 +3312,7 @@ Columns:
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
-| R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | active |
+| R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069, R-159 | M | delegated | night | yes | herdr | 7.4 | planned |
@@ -4015,6 +4015,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-064 (R-063 `outcome.md` → Open points): the record's criterion validator accepts only `AC-<n>` IDs, so R-064
     widens it for `AC-tests` and `AC-docs` in a reviewer's record; spawn copies the criteria for every role that names
     a ticket, which R-064 Decision 1 replaces for a reviewer.
+  - R-069 (R-064 `review.md` → Round 1, note 4; D-092): a continued reviewer prints "criteria of <ticket> changed since
+    job <parent>: removed AC-tests", since `criteriaChange` compares the parent's criteria, which hold the fixed
+    judgments, with the ticket read again; R-069 decides a continued reviewer's candidate and criteria (R-064 Decision
+    12 (7)) and this line with them.
   - R-140 (note 9): `src/spec/front-matter.ts` (line 39 at R-061), `test/spec/front-matter.test.ts` (84) and
     `test/cli/ticket.test.ts` (243) hold a literal U+FEFF where the old code wrote the `\uFEFF` escape, invisible in a
     diff; R-140, which handles the BOM in its migration, writes the escape.
@@ -11943,3 +11947,9 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", 
   exit 0 (20 of 246); round 2 `PASS`, five notes, no change. Settled under D-183 from its notes: `status --ticket` to
   R-067; Deviations 1–3 kept (`review.md`). R-064's note: the validator's ID form and the reviewer's copy.
 - R-064 `active` by day (protocol step 1), `delegated`.
+- R-064 `done` (delegated, by day): `BLOCKED` once (Decision 10's paragraph 29 ≈tokens over the reviewer's T-09
+  budget), settled as Decision 11 (the implementer's 648-byte text, as R-149 Decision 2) and Decision 12 (its eight
+  readings); the gate 2777/2777 and tools 689/689, `fails-before.mjs` exit 0 (20 of 179); review round 1 `PASS` with
+  eight notes, fixed in `outcome.md` and `ticket.md` (Rollback) by the main session, note 4 to R-069, note 7 an open
+  point. R-063's `changes.md` entry says its records "still read" after a revert; its `ticket.md` → Rollback is right
+  (the older reader refuses the new fields; the snapshot of `## Deployment` 0.1).

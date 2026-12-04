@@ -8,7 +8,7 @@ import { platform } from "../platform/platform.ts";
 import { CONTEXT_FILE } from "../runtime/context-message.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import type { EngineId } from "../runtime/engine.ts";
-import type { TicketCriteria } from "./criteria.ts";
+import type { RecordedCriteria } from "./criteria.ts";
 import { groupLock } from "./group-cabinet.ts";
 import { SESSION_ID } from "./job.ts";
 import { START_STATE_FILE } from "./read-only.ts";
@@ -98,8 +98,11 @@ type NewJob = {
 	readonly quotaAttempt?: number;
 	/** A read-only parent's start state, which a continuation carries (src/job/read-only.ts, R-045 Decision 14). */
 	readonly startState?: Uint8Array;
-	/** The ticket the task names with its criteria and the published copy's commit, which the record keeps (R-063). */
-	readonly criteria?: TicketCriteria;
+	/**
+	 * The ticket the task names with its criteria and the published copy's commit, which the record keeps (R-063); a
+	 * review's, those of the job it reviews with Limen's fixed judgments (R-064).
+	 */
+	readonly criteria?: RecordedCriteria;
 };
 
 /**

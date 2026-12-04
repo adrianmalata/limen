@@ -1,12 +1,13 @@
 // src/job/wake-text.ts: the text of a job's wake, a header computed from the job's record and Limen's own counts (A-008),
-// here its goldens for a worker done, a review, a failure and the subscription limit, none with text the job wrote, on
-// job folders in the OS temporary folder.
+// here its goldens for a worker done, a review with each of its three verdict lines (R-064), a failure and the
+// subscription limit, none with text the job wrote, on job folders in the OS temporary folder.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { emptyRecord, type JobRecord, serialized } from "../../src/job/record.ts";
+import type { Review } from "../../src/job/verdict.ts";
 import { advisoryWake, completionWake } from "../../src/job/wake-text.ts";
 import { LimenError } from "../../src/outcome.ts";
 
@@ -60,9 +61,9 @@ test("A-008: the wake of a done worker is its header: label, state, branch, role
 	);
 });
 
-// A-008, D-121: a header names only what the record holds at this commit; no record holds a review's verdict yet, so its
+// A-008, D-121: a header names only what the record holds; a reviewer's record from before R-064 holds no review, so its
 // header names the role and leaves the verdict out, and the verdict the reviewer wrote stays in its result.
-test("A-008: the wake of a done review is its header with the reviewer role and no verdict the review wrote", (t) => {
+test("A-008: the wake of a done review whose record holds no review is its header with the reviewer role and no verdict", (t) => {
 	const job = jobOf(jobsFolder(t), "2026-12-02-review-5e6f7a8b", {
 		state: "done",
 		role: "reviewer",
@@ -83,6 +84,67 @@ test("A-008: the wake of a done review is its header with the reviewer role and 
 			false,
 		],
 	);
+});
+
+/** The record of a done review of the branch limen/fix whose end recorded `review`. */
+const reviewed = (review: Review): Partial<JobRecord> => ({
+	state: "done",
+	role: "reviewer",
+	label: "fix login review 1 · F012",
+	branch: "limen/fix",
+	candidate: "0123456789abcdef0123456789abcdef01234567",
+	commits: [],
+	review,
+});
+
+/** The wake of a done review in `jobs` as its lines: the lead, the role, the verdict, the commits and the result. */
+function reviewWake(jobs: string, id: string, review: Review): string[] {
+	const job = jobOf(jobs, id, reviewed(review));
+	return [
+		`Limen job "fix login review 1 · F012" (${id}) is done on branch limen/fix.`,
+		"Role: reviewer",
+		"",
+		"Commits: 0",
+		resultLine(job),
+	];
+}
+
+// A-013, R-064 Decision 8: Limen's parse of the reply is the verdict the wake names, after the role, never the reply.
+test("A-013: the wake of a done review whose record holds a PASS names it with the first 12 characters of its sha", (t) => {
+	const id = "2026-12-04-review-1a2b3c4d";
+	const jobs = jobsFolder(t);
+	const review = { verdict: "PASS", sha: "0123456789abcdef", reason: null, answers: [], findings: [] } as const;
+	const lines = reviewWake(jobs, id, review);
+	const wake = completionWake(join(jobs, id));
+	assert.deepEqual([wake, wake.includes(JOB_TEXT)], [lines.with(2, "Verdict: PASS 0123456789ab").join("\n"), false]);
+});
+
+test("the wake of a done review whose record holds a FAIL names it with its sha and the number of its blocking findings", (t) => {
+	const id = "2026-12-04-review-5e6f7a8b";
+	const jobs = jobsFolder(t);
+	const finding = { certainty: "proven", text: "a broken lock", evidence: "log line 4" } as const;
+	const review = {
+		verdict: "FAIL",
+		sha: "0123456",
+		reason: null,
+		answers: [{ id: "AC-1", answer: "not met", evidence: "the lock is never taken" }],
+		findings: [
+			{ ...finding, weight: "blocking" },
+			{ ...finding, weight: "note" },
+			{ ...finding, weight: "blocking" },
+		],
+	} as const;
+	const lines = reviewWake(jobs, id, review);
+	assert.equal(completionWake(join(jobs, id)), lines.with(2, "Verdict: FAIL 0123456 (2 blocking)").join("\n"));
+});
+
+// R-064 Decision 5: a reply Limen could not read as a verdict is no verdict, and the wake says why.
+test("the wake of a done review whose record holds no verdict says none, with the reason Limen recorded", (t) => {
+	const id = "2026-12-04-review-9a8b7c6d";
+	const jobs = jobsFolder(t);
+	const review = { verdict: null, sha: null, reason: "PASS with AC-1 unknown", answers: [], findings: [] } as const;
+	const lines = reviewWake(jobs, id, review);
+	assert.equal(completionWake(join(jobs, id)), lines.with(2, "Verdict: none (PASS with AC-1 unknown)").join("\n"));
 });
 
 // A-008: the failure's kind is Limen's own, set by the code that detected it (A-016 (1)); its detail stays in the record.

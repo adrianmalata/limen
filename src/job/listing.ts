@@ -20,6 +20,7 @@ import {
 import { isRateLimit, type JobRecord, type Progress, type Queued, readProgress, readRecord } from "./record.ts";
 import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
+import { verdictLine } from "./wake-text.ts";
 
 /** The window of `limen status`: a job that ended longer ago counts under Older. */
 export const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
@@ -195,17 +196,19 @@ function queuedText(queued: Queued): string {
 	return queued.detail ? `waiting${wait}: ${queued.detail}, ${queued.ahead ?? 0} ahead` : `waiting${wait}: deciding`;
 }
 /**
- * The criteria its ticket gave the job, the open checks an older record holds, history of the cut task note (A-044),
- * its commits, and its side failures, as text blocks.
+ * The criteria its ticket gave the job, a review's verdict, the open checks an older record holds, history of the cut
+ * task note (A-044), its commits, and its side failures, as text blocks.
  */
 function recordTexts(record: JobRecord): {
 	criteria: string;
+	review: string;
 	openChecks: string;
 	commits: string;
 	sideFailures: string;
 } {
 	return {
 		criteria: criteriaText(record),
+		review: reviewText(record),
 		openChecks: (record.openChecks ?? []).join("\n"),
 		commits: (record.commits ?? []).join("\n"),
 		sideFailures: record.sideFailures.map(({ channel, message }) => `${channel}: ${message}`).join("\n"),
@@ -221,6 +224,23 @@ function criteriaText(record: JobRecord): string {
 	}
 	const from = `${record.ticket} in the published copy at ${record.criteriaCommit ?? "an unknown commit"}`;
 	return [from, ...record.criteria.map(criterionLine)].join("\n");
+}
+/**
+ * A review's verdict as its record holds it (R-064 Decision 8): the wake's verdict line, one line per answer with its
+ * ID, and the number of findings by weight; "" for a job whose record holds no review.
+ */
+function reviewText(record: JobRecord): string {
+	const { review } = record;
+	if (review === undefined) {
+		return "";
+	}
+	const blocking = review.findings.filter(({ weight }) => weight === "blocking").length;
+	const notes = review.findings.length - blocking;
+	return [
+		verdictLine(review),
+		...review.answers.map(({ id, answer }) => `${id}: ${answer}`),
+		`Findings: ${blocking} blocking, ${notes} ${notes === 1 ? "note" : "notes"}`,
+	].join("\n");
 }
 /**
  * The readings of a finished job's systemd user scope (M-09): its memory peak, its CPU time with the peak CPU share of
@@ -285,6 +305,8 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["stop-reason", record.stopReason ?? ""],
 		// What the job is checked against, from its record (R-063 Decision 12), in the detail alone.
 		["criteria", detailed ? texts.criteria : ""],
+		// What Limen read of a review's reply (R-064 Decision 8), in the detail alone.
+		["review", detailed ? texts.review : ""],
 		// The detail alone: `limen status` shows a done job as done, whatever its older record holds.
 		["open-checks", detailed ? texts.openChecks : ""],
 		["versions", detailed ? (record.versions ?? "") : ""],
@@ -338,6 +360,7 @@ function shownEvidence(loaded: LoadedJob, texts: ReturnType<typeof recordTexts>,
 		...(detailed && record.versions ? { versions: record.versions.trimEnd() } : {}),
 		...(detailed && texts.commits ? { commits: texts.commits } : {}),
 		...(detailed && texts.criteria ? { criteria: texts.criteria } : {}),
+		...(detailed && texts.review ? { review: texts.review } : {}),
 		...(detailed && texts.openChecks ? { openChecks: texts.openChecks } : {}),
 		...(texts.sideFailures ? { sideFailures: texts.sideFailures } : {}),
 		...(evidence.result ? { result: evidence.result } : {}),
