@@ -3308,7 +3308,7 @@ Columns:
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
-| R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | ready |
+| R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | active |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | planned |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | planned |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
@@ -11930,3 +11930,4 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-77", 
   cause, a bounded hunt for the cause (5 runs of R-158's 22 files at concurrency 11), and, if the bound is the cause,
   `HANDSHAKE_MS` raised to 60 s (Decision 1, below the coordinator's 120 s Bash bound). Stage 6: 22 tickets (7 S, 8 M,
   7 L; 6 pair).
+- R-063 `active` by day (protocol step 1: the lowest `ready` ID whose dependencies are `done`), `delegated`.
