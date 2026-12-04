@@ -378,7 +378,7 @@ zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`,
 powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `routes.json`) gotowy na drugi
 przebieg nocy i w nim zamknięty (trasy ról i koordynatora z pliku kopii, flagi trasy odrzucane, `GROUP_ROUTE` usunięty,
 AC-3 w dwóch wywołaniach przez limit 600 s, bramka 2696/2696, dwie rundy recenzji z poprawką F1; `## Deployment` 6.0
-publikuje `routes.json` przed a0.6.0). -->
+publikuje `routes.json` przed a0.6.0); drugi przebieg skończony powodem `no-ticket`. -->
 
 
 
@@ -11412,6 +11412,13 @@ Night run 2 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 02:20:12, until
   `/etc/limen/coordinator-route.json` after the coordinators start from the copy. For gate 5.6: R-152 `outcome.md` →
   Open points and `## Unmeasured`; for Adrian in the morning: Decisions 7–9, and that the research module's two
   opinions now run on one `researcher` route (the R-078 note).
+- R-152 committed (`da5ee74`) and pushed.
+- The second run ends with `no-ticket` (`.night/status.json`, about 04:40): stage 6 has no `ready` ticket left. Gate
+  5.6 is not due: R-063, R-064, R-144 and R-154 (`delegated`, `night`) are `planned`, and R-065, R-066, R-068 and R-153
+  are `pair`. The night wrote no `.night/questions.md` entry; its night defaults (R-152 Decisions 7–9) go to Adrian
+  one line each in the morning, his to overturn. Note for the next runs: the gate took 575–583 s here, close to the
+  session's 600 s command limit; a run cut there leaves its output only in a temporary file beside its `--out` file,
+  with no verdict, as the first `fails-before` call did (`node_modules/.rebuild-review/.R-152.fails.*.tmp`).
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
