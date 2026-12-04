@@ -7,6 +7,7 @@
 // writes nothing, so the context message's builder and the hooks read it as freely as a command does. The root of a
 // project at a working directory, which takes git, is src/project/git.ts's.
 import { refused } from "../outcome.ts";
+import { ownerRequest } from "../owner/request.ts";
 import { limitsFile, PLANT_LIMITS, plantLimits } from "./limits.ts";
 
 /**
@@ -51,15 +52,21 @@ export function moduleOn(root: string, module: Module): boolean {
 
 /**
  * Refuses with MODULE_OFF while `module` is off in the project at `root`. Only the owner switches a module on, in the
- * limits file through the owner channel's `land-owner` (R-135), and the coordinator asks for it with `limen ask` only
- * once R-068 brings it, so until then `next` is null and the line names the copy's file, the field and that action
- * (T-03, z. 12; R-137 Change 3).
+ * limits file through the owner channel's `land-owner` (R-135), so the line names the copy's file, the field and that
+ * action, and `next` is the ready request for it that the coordinator asks with `limen ask` (T-03, T-21 (1), z. 12;
+ * R-137 Change 3, R-068 Change 10).
  */
 export function requireModule(root: string, module: Module): void {
 	if (!moduleOn(root, module)) {
+		const field = `"modules": {"${module}": true}`;
 		throw refused(
 			"MODULE_OFF",
-			`the ${module} module is off in this project; the owner switches it on in ${limitsFile(root)} ("modules": {"${module}": true}) through the owner channel's land-owner`,
+			`the ${module} module is off in this project; the owner switches it on in ${limitsFile(root)} (${field}) through the owner channel's land-owner`,
+			ownerRequest({
+				need: `the ${module} module switched on: ${field} in ${PLANT_LIMITS}`,
+				without: `the ${module} module stays off, and the work goes on without it`,
+				question: `Do you switch the ${module} module on?`,
+			}),
 		);
 	}
 }

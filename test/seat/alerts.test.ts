@@ -763,6 +763,48 @@ test("no-coordinator: an owed wake rings once again after a coordinator started 
 	);
 });
 
+/** A question to the owner of kind decision with the number `id`, asked at `asked`. */
+function question(id: string, asked: string) {
+	return {
+		id,
+		kind: "decision",
+		asked,
+		question: "Export dates in UTC or in local time?",
+		know: "the ticket names no time zone",
+		options: ["UTC", "local time"],
+		recommend: "a",
+		because: "the files are compared across machines",
+	} as const;
+}
+
+// T-05 (3), R-068 Decision 3 (68.3 (b)): a question rings `escalation` only while it is still open the project's grace
+// after it was asked, so one the coordinator answers from the sources first rings nothing.
+test("escalation: a question still open past the grace rings once, naming the job that asked it or the coordinator's question, and none inside the grace or answered", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await published(t, f.synchronizer);
+	await firstRun(f);
+	const answered = {
+		...question("Q-003", fromNow(-60)),
+		answer: { source: "docs/decisions.md:2", quote: "UTC", commit: "0".repeat(40), at: fromNow(-50) },
+	};
+	await writeRecord(job(f.synchronizer, FAILED_ID), {
+		state: "needs-decision",
+		question: question("Q-001", fromNow(-20)),
+	});
+	await writeRecord(job(f.synchronizer, OTHER_ID), {
+		state: "needs-decision",
+		question: question("Q-002", fromNow(-5)),
+	});
+	await writeRecord(job(f.synchronizer, QUOTA_ID), { state: "needs-decision", question: answered });
+	await mkdir(join(f.synchronizer, ".limen", "questions"), { recursive: true });
+	const asked = { ...question("Q-004", fromNow(-30)), rule: "the owner chooses the format" };
+	await writeFile(join(f.synchronizer, ".limen", "questions", "Q-004.json"), `${JSON.stringify(asked)}\n`);
+	assert.deepEqual((await twoRuns(f, server)).sort(), [
+		`synchronizer escalation ${FAILED_ID}`,
+		"synchronizer escalation Q-004",
+	]);
+});
+
 /** A bare remote whose `main` holds one commit, and the watch entry of `synchronizer` that names it; both. */
 async function watchedSynchronizer(f: Fixture): Promise<{ readonly remote: string; readonly tip: string }> {
 	const remote = bareRemote(join(f.dir, "remote.git"));

@@ -1,6 +1,7 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
-// published copy's commit (R-063), a review's verdict, answers and findings (R-064), and the cost of its turns (R-129);
+// published copy's commit (R-063), a review's verdict, answers and findings (R-064), the question it asked the owner
+// (R-068), and the cost of its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -176,6 +177,47 @@ test("the detail of a done review shows its verdict line, one line per answer an
 				"    AC-1: not met",
 				"    AC-tests: met",
 				"    Findings: 1 blocking, 2 notes",
+			],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// T-05 (1), A-008: the wake names the question's number only, so `limen show` is the command that prints the question.
+test("T-05: the detail of a job that asked the owner shows its question's block, when it was asked and whether it is open", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		state: "needs-decision",
+		role: "worker",
+		question: {
+			id: "Q-007",
+			kind: "decision",
+			asked: "2026-12-04T09:00:00.000Z",
+			question: "Export dates in UTC or in local time?",
+			know: "the ticket names no time zone",
+			options: ["UTC", "local time"],
+			recommend: "a",
+			because: "the files are compared across machines",
+			committed: "the export",
+			blocked: "the date format",
+		},
+	});
+	const run = limen(p, ["show", READ]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("  question:");
+	assert.deepEqual(
+		[run.status, lines.slice(at + 1, at + 8)],
+		[
+			0,
+			[
+				"    Q-007 (decision): Export dates in UTC or in local time?",
+				"    What I know: the ticket names no time zone",
+				"    Options: a) UTC; b) local time",
+				"    I recommend a, because the files are compared across machines",
+				"    Committed: the export",
+				"    Blocked: the date format",
+				"    Asked at 2026-12-04T09:00:00.000Z; open.",
 			],
 		],
 		`${run.stdout}${run.stderr}`,

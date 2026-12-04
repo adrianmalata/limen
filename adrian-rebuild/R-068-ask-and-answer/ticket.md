@@ -4,7 +4,8 @@ i odpowiada z dowodem `limen answer Q-NNN --source <path:line> --quote "<text>"`
 Wybudzenie, toast, `limen status` i `limen show` pokazują pytanie, alerty dzwonią `escalation` dopiero, gdy pytanie
 jest otwarte dłużej niż `wakeGrace`, a odmowy czekające na plik właściciela dostają w `next` gotowe `ask --kind
 request`. Stan: napisany 4.12 przez `limen-rebuild-76` z inwentarza `evidence/inventories/R-068.md` (przy `d0db20c`,
-kod bez zmian do `593b933`) i odpowiedzi Adriana na arkusz wariantów (D-214). -->
+kod bez zmian do `593b933`) i odpowiedzi Adriana na arkusz wariantów (D-214); decyzje (7)–(9) z nocy 4/5.12 to
+poprawki po bramce i po dwóch rundach recenzji, a ticket jest zamknięty. -->
 
 # R-068 `limen ask` and `limen answer`: typed questions in the record
 
@@ -186,3 +187,45 @@ From Adrian's answers to the variants sheet (D-214, 2026-12-04, "wszystko zgodni
   the question record and its ids, and a split would add an interface between tickets of one stage; the inventory
   estimates 15–20 source files and 10–15 test files (§5).
 - 2026-12-04 (6) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-04 (7) The gate after the implementer's `DONE` (night run, `## Agents` step 4): `node
+  adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-068.gate` → exit 1, 2871/2872:
+  `test/s3-finish-wake.test.ts:143` "stop, timeout and a stalled tool each end a job once and wake its session once;
+  80% of a timeout steers once" fails at `:171`, since its expected `limits:` line (`:173`) lists "prepare, toolStall,
+  toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap or modules", while the change's message now reads
+  "…, testLineCap, maxOpenDecisions or modules". Fix: that expectation only (`git grep -n 'testLineCap or modules'`
+  finds no other place). `fails-before.mjs --out node_modules/.rebuild-review/R-068.fails` → exit 0 (20 files fail at
+  HEAD). Made by a fresh `rebuild-implementer` (D-220 (4)).
+- 2026-12-04 (8) Review round 1 (`review.md`), the findings to fix, by a fresh `rebuild-implementer` (D-220 (4)); the
+  how of 1–3 is the implementer's (D-054 (2) (b)):
+  1. Change 3 as written: "the job ends in … `needs-decision` … through the one transition function; the wrapper then
+     ends the session". `outcome.md` → Deviation 1 kept the terminal transition in the job's end (`finalizeJob`), which
+     stays, but left the session running, so a worker that goes on after `ask` stays `running` with an open question:
+     `answer` refuses it (`JOB_NOT_FINISHED`) while the alerts may already ring `escalation` (review finding 2). The
+     wrapper ends the engine once the worker's `limen ask` has recorded its question and that tool call has returned,
+     so the job ends `needs-decision` through `finalizeJob` without waiting for the model to end its turn; `ask` still
+     prints its line. A fake-engine test: a worker whose script runs `limen ask` and then another tool call ends
+     `needs-decision`, and the second call's effect does not happen. Deviation 1 in `outcome.md` is rewritten to what
+     remains of it.
+  2. `finalizeJob` (`src/job/finalize.ts:112`, `:120`) chooses `needs-decision` from a record read outside the job's
+     lock; an `ask` that lands between that read and the terminal transition (a concurrent `limen stop <id> done:…`)
+     ends the job `done` with an open question (review finding 3). The choice reads the record the transition holds
+     under the lock, so a question recorded before the transition always gives `needs-decision`; a test for that
+     interleaving.
+  3. T-10: every line of `limen status` is at most 100 characters, a word longer than the width included (a URL or a
+     path in `--know`): the status lines' wrapping (`src/owner/questions.ts` → `wrapped`) splits such a word (review
+     finding 4); a test with a 150-character word. The block that `ask` prints and `limen show` stay as they are (T-10
+     names the help, the board, the footer and `limen status`; R-073 makes the block a chat entry).
+- 2026-12-04 (9) Review round 2 (`review.md`), the findings to fix, by a fresh `rebuild-implementer` (D-220 (4)); the
+  last round of fixes (`## Agents` step 6); the how is the implementer's (D-054 (2) (b)):
+  1. The wrapper's end after `ask` follows the order of the engine's events, not how they were cut into chunks:
+     `askedQuestion` (`src/runtime/wrapper.ts:606-612`) asks for a batch that ends a call and leaves `seen.pending`
+     empty after the whole batch, so when the ask's end and the next call's start reach the wrapper in one chunk, the
+     wrapper does not end the engine, and a next call that never returns (the test's `block`) holds the job `running`
+     (review finding 3; under a loaded gate a flaky test as well). A tool end with no other call pending right after
+     that event, followed by a record that holds a question, ends the engine, even when a later call has started since;
+     a call still running at the ask's end (one of the same message) is still waited for, as Deviation 1 says. A test
+     in which the ask's end and the next call's start reach the wrapper in one write fails before the fix.
+  2. `test/cli/ask.test.ts:197-215`: the check that `after-ask.md` does not exist cannot fail, since `block` never
+     returns (review finding 1). It goes, or becomes one that can fail; the test proves that the job ends
+     `needs-decision` while the next call is pending, and its title says no more than that. `outcome.md` → Deviation 1
+     follows.

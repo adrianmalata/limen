@@ -14,7 +14,7 @@ import { MODULES, moduleOn, requireModule } from "../../src/project/modules.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { GROUPS } from "../../src/registry.ts";
 import { JOB_ROLES } from "../../src/runtime/roles.ts";
-import { republish, switchModules, testCopyRoot } from "../plant.ts";
+import { moduleRequest, republish, switchModules, testCopyRoot } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -101,8 +101,9 @@ test("A-011: a module is on exactly when the published copy's limits file sets i
 });
 
 // G1.10, T-03: no command switches a module on before the owner channel, so the refusal names the copy's file, the
-// field, and the owner channel's land-owner, through which the owner changes it (R-137 Change 3).
-test("MODULE_OFF: requireModule of a module that is off refuses with the copy's file, the field and land-owner, next null, and writes nothing", async (t) => {
+// field, and the owner channel's land-owner, through which the owner changes it (R-137 Change 3), and its `next` is the
+// ready request the coordinator asks the owner with (T-21 (1), R-068 Change 10).
+test("MODULE_OFF: requireModule of a module that is off refuses with the copy's file, the field and land-owner, the ready request in next, and writes nothing", async (t) => {
 	const root = await project(t, ["github"]);
 	const { link } = copyLayout(root, await testCopyRoot(t));
 	const before = snapshot(root);
@@ -110,7 +111,7 @@ test("MODULE_OFF: requireModule of a module that is off refuses with the copy's 
 		constructor: LimenError,
 		class: "refused",
 		code: "MODULE_OFF",
-		next: null,
+		next: moduleRequest("group"),
 		message: `the group module is off in this project; the owner switches it on in ${join(link, PLANT_LIMITS)} ("modules": {"group": true}) through the owner channel's land-owner`,
 	});
 	assert.deepEqual(snapshot(root), before);

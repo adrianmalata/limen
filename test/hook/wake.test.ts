@@ -664,6 +664,35 @@ test("the toast of a done job whose older record holds open checks is the plain 
 	);
 });
 
+// T-05 (1), R-068 Change 7: before R-068 every end that was not done toasted "inspect failure".
+test("T-05: the toast of a job that ended needs-decision names its question's number and no text the job wrote", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-question-");
+	const session = "wake-question-session";
+	const id = "2026-12-04-asked-0009";
+	const question = {
+		id: "Q-007",
+		kind: "decision",
+		asked: "2026-12-04T09:00:00.000Z",
+		question: "Export dates in UTC or in local time?",
+		know: "the ticket names no time zone",
+		options: ["UTC", "local time"],
+		recommend: "a",
+		because: "the files are compared across machines",
+		committed: "the export",
+		blocked: "the date format",
+	} as const;
+	await jobFor(jobs, id, { state: "needs-decision", question });
+	const coordinator = startCoordinator(session);
+	await until(() => coordinator.wakes.some((wake) => wake.includes(id)));
+	assert.deepEqual(
+		[
+			coordinator.notes.filter((note) => note.includes(`(${id})`)),
+			coordinator.wakes.filter((wake) => wake.includes(id)).some((wake) => wake.includes("Export dates")),
+		],
+		[[`limen: finished is needs-decision; question Q-007 (${id})`], false],
+	);
+});
+
 /** The custom type of every wake (T-16, E-16). */
 const WAKE_TYPE = "limen-wake";
 

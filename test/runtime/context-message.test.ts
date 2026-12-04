@@ -299,9 +299,12 @@ test("A-038: the coordinator's message holds the owner, agent and specs register
 	);
 });
 
-/** The first line of the owner register: the reply's language and when to switch to the agent register (D-134 (4)). */
+/**
+ * The first line of the owner register: the reply's language and when to switch to the agent register (D-134 (4)),
+ * and the language of the parts of the coordinator's `limen ask`, which the owner reads (D-214, R-068 68.1 (b)).
+ */
 const LANGUAGE_RULE =
-	"Use the register the audience line names, and answer in the language of the owner's last message. Switch to plain technical English only for text another agent will execute or a file will keep (a ticket, a job task, a steer, a commit), because agents read it and the records keep one language.";
+	"Use the register the audience line names, and answer in the language of the owner's last message. Switch to plain technical English only for text another agent will execute or a file will keep (a ticket, a job task, a steer, a commit), because agents read it and the records keep one language. The parts of your `limen ask` are for the owner, so write them in the owner's language too.";
 
 // T-13: the owner register, not a setting or the cue, carries the rule to answer in the owner's language.
 test("T-13: the coordinator's owner register opens with the rule to answer in the language of the owner's last message", async (t) => {

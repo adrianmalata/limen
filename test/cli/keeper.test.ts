@@ -13,6 +13,7 @@ import {
 	jobFile,
 	jobRecord,
 	limen,
+	moduleRequest,
 	type Plant,
 	plant,
 	repository,
@@ -104,7 +105,7 @@ test("MODULE_OFF: keeper --group with the group module off exits 1, names the fi
 	const run = limen(p, ["keeper", TICKET, "--group", "g1", "--candidate", branch]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes('("modules": {"group": true})'), snapshot(p.root)],
-		[1, { class: "refused", code: "MODULE_OFF", next: null }, true, before],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("group") }, true, before],
 		run.stderr,
 	);
 });
@@ -161,7 +162,7 @@ test("MODULE_OFF: keeper of a workspace job with the workspace module off exits 
 			changed.includes("refs/heads/limen/keeper-"),
 			snapshot(api, ["../.limen", "../spec"]),
 		],
-		[1, { class: "refused", code: "MODULE_OFF", next: null }, false, before],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("workspace") }, false, before],
 		`${run.stderr}\n${changed}`,
 	);
 });

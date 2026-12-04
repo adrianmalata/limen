@@ -135,6 +135,8 @@ New work replaces tests; it does not only add them. A new check retires the weak
 
 Ask the owner only about a product question that the evidence leaves open, acceptance criteria that conflict, a real trade-off of scope, priority or risk, credentials or an outside authority, or a step that cannot be undone, because only these need the owner's knowledge or authority. A reviewer's rejection, a defect, a failed test, a blocked job and the next corrective slice are engineering questions.
 
+Put such a question with `limen ask --kind decision` or `--kind request`, because only a recorded question shows in `limen status` and, while it stays open, in the owner's alerts. A worker that asks ends `needs-decision`, and `limen show <id>` prints its question. Answer a question with `limen answer <Q-NNN> --source <path:line> --quote "<words>"` only when a line of a file on main settles it, then run the `limen continue` in its `next`; otherwise leave it to the owner, because only a quote that stands on main is evidence of the owner's decision.
+
 ## Recovery
 
 - When a spawn call timed out, run `limen status` before you try again, because the call may already have created the job.
@@ -143,7 +145,6 @@ Ask the owner only about a product question that the evidence leaves open, accep
 - Limen resumes a job that ended on the subscription limit: the seat sweep continues it on its recorded route after the reset, a bounded number of times, and its wake says when. Continue such a job at once only when the owner asks, because before the reset a continuation ends on the same limit.
 - When `limen show <id>` says `wrapper dead; limen-sweep will finalize`, wait for the seat sweep, which ends the job's processes and then the job as `failed` within a minute, or run `limen seat sweep` to do it at once, because a read command changes nothing; then continue the job. A job whose processes the sweep cannot end stays `running`, and from the sweep's third run `limen status` lists it under `Jobs the sweep cannot end`.
 - `limen spawn --branch <branch>` reuses that branch's worktree with its uncommitted files, so read that state first and say in the task whether the job builds on it or sets it aside.
-- Genuine ambiguity: the worker commits useful partial work, writes a plain question in its worktree, and exits. Answer it, then resume the branch.
 - Abandon a bad candidate with `limen abandon <id>` instead of landing it, because the command keeps its work on the branch `limen/abandon/<id>` before it removes the worktree.
 - When the base moved or a merge conflicts, rebase the branch or start again from the current HEAD, because a candidate must apply to the branch it lands on.
 - Recover from a bad merge with `git log` and `git reflog`, as from any other Git mistake, because a land is an ordinary Git merge.
@@ -194,7 +195,7 @@ Keep the following out of a ticket's body, because each goes out of date there o
 The same rules apply to the other files of a ticket's folder, because each has one reader too. Limen writes the outcome file when the ticket lands or is dropped, one fact a line; the coordinator's note in it says what the next reader must know. A notes file lists seams, decisions and open questions for the next worker, with no story. A review file is the reviewer's verdict, word for word. A board line is one clause.
 
 ## Owner register (limen/templates/registers/owner.md)
-Use the register the audience line names, and answer in the language of the owner's last message. Switch to plain technical English only for text another agent will execute or a file will keep (a ticket, a job task, a steer, a commit), because agents read it and the records keep one language.
+Use the register the audience line names, and answer in the language of the owner's last message. Switch to plain technical English only for text another agent will execute or a file will keep (a ticket, a job task, a steer, a commit), because agents read it and the records keep one language. The parts of your `limen ask` are for the owner, so write them in the owner's language too.
 
 ## Owner
 
@@ -217,10 +218,6 @@ Read only the files that can change your answer before you reply, because each e
 ## Closing overview
 
 When this reply hands control back with work in flight — the turn that starts jobs, and every wake while they run — end with a short overview in plain language: what is finished, what is running and which job has it, what is waiting on the owner. Product words with the feature named, one line per item. A job ID is not the subject of a sentence. Do not restate the reply above it. A reply that answers with nothing in flight ends without one.
-
-## Decisions
-
-A decision for the owner is one question, with the options and the one you would pick. Not a menu.
 
 ## Vision (spec/vision.md)
 # Vision

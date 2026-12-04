@@ -55,12 +55,12 @@ const CODE = /^[A-Z][A-Z0-9_]*$/;
 const NEXT = /^limen \S/;
 /**
  * The format of each `ids` value: a job id of any form Limen has written (src/job/id.ts), a ticket number, a question
- * number.
+ * number of three digits or more (R-068 Change 3), as `QUESTION_ID` of src/job/record.ts writes it.
  */
 const ID_FORMATS = {
 	job: JOB_ID,
 	ticket: TICKET_NUMBER,
-	question: /^Q-\d{3}$/,
+	question: /^Q-\d{3,}$/,
 } as const;
 /** The keys of the final line in their order; `ids` is the one a line may leave out (D-022). The help names them. */
 export const FINAL_LINE_KEYS: ReadonlyArray<{ readonly key: string; readonly optional?: true }> = [

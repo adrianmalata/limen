@@ -1,6 +1,6 @@
 // src/job/wake-text.ts: the text of a job's wake, a header computed from the job's record and Limen's own counts (A-008),
-// here its goldens for a worker done, a review with each of its three verdict lines (R-064), a failure and the
-// subscription limit, none with text the job wrote, on job folders in the OS temporary folder.
+// here its goldens for a worker done or waiting for its question (R-068), a review with each of its three verdict lines
+// (R-064), a failure and the subscription limit, none with text the job wrote, on job folders in the OS temporary folder.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -54,6 +54,45 @@ test("A-008: the wake of a done worker is its header: label, state, branch, role
 				`Limen job "fix login · F012" (2026-12-02-fix-1a2b3c4d) is done on branch limen/fix.`,
 				"Role: worker",
 				"Commits: 2",
+				resultLine(job),
+			].join("\n"),
+			false,
+		],
+	);
+});
+
+// T-05 (1), R-068 Change 7: the header names the state and the question's number and kind, never the question the job
+// wrote, which `limen show` prints.
+test("T-05: the wake of a worker that ended needs-decision names its question's number and kind, with no text of the question", (t) => {
+	const question = "Export dates in UTC or in local time?";
+	const job = jobOf(jobsFolder(t), "2026-12-04-export-1a2b3c4d", {
+		state: "needs-decision",
+		role: "worker",
+		label: "export dates · F012",
+		branch: "limen/export",
+		commits: ["abc1234 first"],
+		question: {
+			id: "Q-007",
+			kind: "decision",
+			asked: "2026-12-04T09:00:00.000Z",
+			question,
+			know: "the ticket names no time zone",
+			options: ["UTC", "local time"],
+			recommend: "a",
+			because: "the files are compared across machines",
+			committed: "the export",
+			blocked: "the date format",
+		},
+	});
+	const wake = completionWake(job);
+	assert.deepEqual(
+		[wake, wake.includes(question)],
+		[
+			[
+				`Limen job "export dates · F012" (2026-12-04-export-1a2b3c4d) is needs-decision on branch limen/export.`,
+				"Role: worker",
+				"Question: Q-007 (decision)",
+				"Commits: 1",
 				resultLine(job),
 			].join("\n"),
 			false,

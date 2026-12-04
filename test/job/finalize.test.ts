@@ -1,14 +1,16 @@
 // src/job/finalize.ts: the end of a job through its terminal transition: the log line and the failure it writes, no
 // open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
-// of the job's systemd user scope it writes with them, the start of its group's next round, and the end of that scope
-// after them.
+// of the job's systemd user scope it writes with them, a worker's question read under the job's lock that makes a done
+// end needs-decision, the start of its group's next round, and the end of that scope after them.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { finalizeJob, requestedEnd } from "../../src/job/finalize.ts";
-import { type JobRecord, readRecord, type Scope } from "../../src/job/record.ts";
+import { type JobRecord, type Question, readRecord, type Scope, transition } from "../../src/job/record.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	editRecord,
@@ -220,6 +222,36 @@ test("finalizeJob writes null readings when the job's scope is already gone, and
 	await finalizeJob(plain, { state: "done", detail: "pi exited 0" });
 	const [scoped, unscoped] = [await readRecord(job), await readRecord(plain)];
 	assert.deepEqual([scoped?.scope, unscoped && "scope" in unscoped], [RECORDED, false]);
+});
+
+// T-05 (1), R-068 Decisions (8) 2: a worker's `limen ask` can record its question after the finisher, as a `done:` stop,
+// read the record and before its terminal transition; the question still makes the end `needs-decision`.
+test("T-05: a done end of a worker whose question is recorded after the finisher's first read of the record ends needs-decision", async (t) => {
+	const { job, cgroups } = await jobFolder(t);
+	// The scope's memory.peak as a FIFO: the finisher reads it after its first read of the record and before its
+	// transition, and the read waits until the test has written the question and then the reading.
+	const peak = join(cgroupWithReadings(cgroups), "memory.peak");
+	rmSync(peak);
+	execFileSync("mkfifo", [peak]);
+	await writeRecord(job, { state: "running", role: "worker", identity: IDENTITY, scope: RECORDED });
+	const ending = finalizeJob(job, requestedEnd("done: the worker reported its work"));
+	// Opening a FIFO to write returns once a reader opened it: the finisher has read the record by then.
+	const writer = await open(peak, "w");
+	const question = {
+		id: "Q-001",
+		kind: "decision",
+		asked: "2026-12-04T09:00:00.000Z",
+		question: "UTC or local time?",
+	} as const satisfies Question;
+	await transition(job, { from: ["running"], set: { question } });
+	await writer.writeFile(`${SCOPE_READINGS.memoryPeakBytes}\n`);
+	await writer.close();
+	const ended = await ending;
+	const record = await readRecord(job);
+	assert.deepEqual(
+		[ended, record?.state, record?.question?.id, record?.scope?.memoryPeakBytes],
+		[true, "needs-decision", "Q-001", SCOPE_READINGS.memoryPeakBytes],
+	);
 });
 
 // A-029: a process the engine detached left the job's process group, so only the end of the scope reaches it.

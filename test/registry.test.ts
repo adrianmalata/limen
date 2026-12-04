@@ -47,7 +47,16 @@ const MOVED = {
 	"group wait": "R-077",
 };
 // Change 1: the entries that return identifiers, with their keys; every other entry returns none (D-022).
-const IDS = { spawn: ["job"], continue: ["job"], keeper: ["job"], "github review": ["job"], "github work": ["job"] };
+const IDS = {
+	spawn: ["job"],
+	continue: ["job"],
+	keeper: ["job"],
+	"github review": ["job"],
+	"github work": ["job"],
+	// R-068: a question's number, Q-NNN (T-37, D-022).
+	ask: ["question"],
+	answer: ["question"],
+};
 const TICKET_IDS = {
 	"ticket new": ["ticket"],
 	"ticket start": ["ticket"],

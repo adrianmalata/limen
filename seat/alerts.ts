@@ -2,7 +2,9 @@
  * The seat's alerts (A-066, A-054, D-084, D-085): one ntfy line for each failed job (one the subscription limit stopped
  * with a known reset only once its resume is overdue or Limen's resumes are used up), each long wait in the start queue
  * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, and one for a project whose
- * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), sent from their
+ * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), and one for
+ * each question to the owner still open past that grace, `escalation` with the job id or the question's number (R-068),
+ * sent from their
  * own account, which reads the job records and the registrations read-only and keeps the events it reported and the
  * projects it has read in its own state folder (D-090). With each project's records it reads the project's
  * `.limen/checks/`, which the seat sweep's checks step writes, and sends each published commit whose check runs failed
@@ -31,6 +33,7 @@ import { escalatedStuck, type JobRecord, jobFolderNames, readRecord, unmigratedF
 import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
 import { completionOwed, wakeGraceMs } from "../src/job/wake-delivery.ts";
 import { LimenError } from "../src/outcome.ts";
+import { openQuestions } from "../src/owner/questions.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
 import {
@@ -154,6 +157,8 @@ type CopyEvent = {
 type ReportEvent = { readonly from: "report"; readonly kind: "engine"; readonly event: string };
 /** An event of a project as a whole, read from its job records and its coordinator's registration: its kind and word. */
 type ProjectEvent = { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
+/** An event of a project's questions to the owner (src/owner/questions.ts, R-068): its kind and its word. */
+type QuestionEvent = { readonly from: "question"; readonly kind: "escalation"; readonly event: string };
 /** What a project's `.limen/checks/` holds (src/project/check-records.ts): its records and the checks step's state. */
 type Checks = { readonly records: readonly CheckRecord[]; readonly state: ChecksState | undefined };
 /**
@@ -167,8 +172,13 @@ type CheckEvent = {
 	readonly of: (checks: Checks) => ReadonlyArray<{ readonly subject: string | undefined; readonly at: string }>;
 };
 
-/** The events an alert reports, in one list (T-25). A plain `done` is no event. R-069 adds its own here. */
-const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent | CheckEvent> = [
+/**
+ * The events an alert reports, in one list (T-25). A plain `done` is no event. R-069's escalation of the review rounds
+ * is a question of its own kind, which rings as `escalation` too.
+ */
+const EVENTS: ReadonlyArray<
+	RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent | CheckEvent | QuestionEvent
+> = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
 	{
@@ -231,6 +241,10 @@ const EVENTS: ReadonlyArray<RecordEvent | WatchEvent | CopyEvent | ReportEvent |
 	// A project whose finished jobs' wakes wait with no live coordinator rings once its oldest waits past the grace,
 	// naming that job, and once more only after a coordinator started (A-033, R-132 Decision 6).
 	{ from: "project", kind: "no-coordinator", event: "no-coordinator" },
+	// A question to the owner that is still open its project's grace after it was asked rings once, naming the job that
+	// asked it, or the coordinator's question by its number: one the coordinator answers from the sources first rings
+	// nothing (T-05 (2), (3); R-068 Decision 3).
+	{ from: "question", kind: "escalation", event: "escalation" },
 	// A published commit whose check runs failed rings once per record the seat sweep's checks step wrote, keyed by the
 	// commit, with its first 12 characters (D-154, R-122); a commit that passed has no record.
 	{
@@ -756,7 +770,42 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
 	} catch (error) {
 		scan.problems.push(`cannot tell whether the wakes of ${root} wait for a coordinator: ${reason(error)}`);
 	}
+	try {
+		scan.alerts.push(...(await escalationAlerts(root, reader, now)));
+	} catch (error) {
+		scan.problems.push(`cannot read the questions to the owner of ${root}: ${reason(error)}`);
+	}
 	checkAlerts(root, scan);
+}
+
+/**
+ * The alerts of the project's open questions to the owner (T-05 (3), A-066, R-068): each one still open the project's
+ * grace (`wakeGraceMs`) after it was asked rings once, keyed by the job that asked it, or the coordinator's question
+ * by its number, which is also the alert's subject. The job records come from `reader`, the records this run read, and
+ * the coordinator's questions from `.limen/questions/`, by their own modes, as the jobs' records are read; the grace is
+ * read only for a project with an open question. A question file or a limits file that does not read throws.
+ */
+async function escalationAlerts(root: string, reader: JobReader, now: Date): Promise<Alert[]> {
+	const open = await openQuestions(root, reader);
+	if (open.length === 0) {
+		return [];
+	}
+	const grace = wakeGraceMs(root);
+	const kind = EVENTS.find((each): each is QuestionEvent => each.from === "question");
+	if (kind === undefined) {
+		throw new Error("the list of events holds no event of a question");
+	}
+	return open
+		.filter(({ question }) => now.getTime() - Date.parse(question.asked) >= grace)
+		.map(({ question, job }) => {
+			const subject = job?.id ?? question.id;
+			return {
+				root,
+				kind: kind.kind,
+				key: `${root}/${subject}/${kind.kind}`,
+				line: alertLine(root, kind.event, subject),
+			};
+		});
 }
 
 /**

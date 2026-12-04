@@ -1,5 +1,6 @@
 // The summary of this project (`limen status`): what runs, what landed, what waits for a decision, in the last 7 days,
-// every finished job whose unlanded work blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
+// each open question to the owner with its parts (T-21 (2), T-05 (3), R-068), every finished job whose unlanded work
+// blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
 // (A-002), each job the seat sweep cannot end (R-032), a missing published copy (R-133), whether the seat's alerts, its
 // sweep and its usage poll run (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and
 // with `--all` every record and one row for each job (D-038). It is a read (T-04): a dead job is shown as dead and left
@@ -19,6 +20,7 @@ import { escalatedStuck, type JobRecord, jobFolders, readRecord } from "../job/r
 import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
 import type { ShownJob } from "../job/view.ts";
 import { LimenError } from "../outcome.ts";
+import { questionLines } from "../owner/questions.ts";
 import { platform } from "../platform/platform.ts";
 import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
 import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository, workspaceRoot } from "./git.ts";
@@ -122,8 +124,9 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...(scan.running.length ? scan.running : ["  none"]),
 		`Candidates to inspect (${ready.length}):`,
 		...(ready.length ? ready : ["  none"]),
-		`Needs a decision (${decide.length}):`,
+		`Failed or stopped with unlanded commits (${decide.length}):`,
 		...(decide.length ? decide : ["  none"]),
+		...(await questionLines(root)),
 		...(await unlandedLines(root)),
 		...abandonLines(root, workspace),
 		...heldLines(root),
@@ -485,7 +488,10 @@ async function openGroupMembership(dir: string, root: string): Promise<GroupIden
 	}
 }
 
-/** Asks Git which finished branches are unlanded: a done job is a candidate, any other state needs a decision. */
+/**
+ * Asks Git which finished branches are unlanded: a done job is a candidate, a failed or stopped one is listed apart,
+ * and a job in `needs-decision` shows under the open questions instead, since T-05 names that state (T-18, R-068).
+ */
 function sortUnlandedBranches(scan: Scan, ready: string[], decide: string[]): void {
 	const byRepo = Map.groupBy(
 		[...scan.finished].filter(([key]) => !scan.runningBranches.has(key)).map(([, job]) => job),
@@ -503,7 +509,7 @@ function sortUnlandedBranches(scan: Scan, ready: string[], decide: string[]): vo
 			scan.uncertain.push(...jobs.map((job) => `  ${job.label} (${job.id}) · Git unknown: ${reason}`));
 			continue;
 		}
-		for (const job of jobs.filter((each) => unlanded.has(each.branch))) {
+		for (const job of jobs.filter((each) => unlanded.has(each.branch) && each.state !== "needs-decision")) {
 			const line = `  ${job.label} (${job.id}) · ${job.state === "done" ? "" : `${job.state} · `}${job.branch}${repo ? ` · repo ${repo}` : ""}`;
 			(job.state === "done" ? ready : decide).push(line);
 		}

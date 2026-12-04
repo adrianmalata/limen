@@ -12,6 +12,7 @@ import {
 	type Validator,
 } from "../boundary.ts";
 import { environmentError, LimenError } from "../outcome.ts";
+import { ownerRequest } from "../owner/request.ts";
 import { hasCode } from "../system-error.ts";
 import { promptRoot } from "./published-copy.ts";
 
@@ -96,13 +97,27 @@ export function jobRoute(root: string, role: string): JobRoute {
 	}
 	const entry = roleEntry(file, readRoutes(file, "ROUTE_MISSING"), key);
 	if (typeof entry === "string") {
-		throw environmentError("ROUTE_MISSING", entry);
+		throw environmentError("ROUTE_MISSING", entry, routeRequest(key, undefined));
 	}
 	const timeout = checkValue(file, entry.get("timeout"), duration, { field: at(key, "timeout") });
 	if (timeout instanceof LimenError) {
-		throw environmentError("ROUTE_MISSING", gap(timeout.message, key, `${key}.timeout`));
+		throw environmentError("ROUTE_MISSING", gap(timeout.message, key, `${key}.timeout`), routeRequest(key, "timeout"));
 	}
 	return { ...roleRoute(file, entry, key, "ROUTE_MISSING"), timeout };
+}
+
+/**
+ * The `next` of a ROUTE_MISSING whose step is the owner's change of the routes file (T-21 (1), R-068 Change 10): the
+ * ready request for `field` of the entry of `role`, or for its whole entry. COORDINATOR_ROUTE, the start tool's, has
+ * none, since no coordinator runs to ask.
+ */
+function routeRequest(role: RouteRole, field: string | undefined): string {
+	const what = field === undefined ? `the ${role} entry (${together(fieldsOf(role))})` : `${role}.${field}`;
+	return ownerRequest({
+		need: `${what} set in ${PLANT_ROUTES}`,
+		without: `no ${role} job of this project starts`,
+		question: `Which route do you set for the ${role}: ${what}?`,
+	});
 }
 
 /**
@@ -129,7 +144,8 @@ function roleRoute(
 	const word = (field: (typeof COORDINATOR_FIELDS)[number]): string => {
 		const value = checkValue(file, entry.get(field), WORD, { field: at(role, field) });
 		if (value instanceof LimenError) {
-			throw environmentError(code, gap(value.message, role, `${role}.${field}`));
+			const next = code === "ROUTE_MISSING" ? routeRequest(role, field) : null;
+			throw environmentError(code, gap(value.message, role, `${role}.${field}`), next);
 		}
 		return value;
 	};
@@ -151,9 +167,15 @@ function readRoutes(file: string, code: "ROUTE_MISSING" | "COORDINATOR_ROUTE"): 
 			return undefined;
 		}
 		const reason = error instanceof Error ? error.message : String(error);
+		const request = ownerRequest({
+			need: `${PLANT_ROUTES} readable in the published copy (${reason})`,
+			without: "no job of this project starts",
+			question: `Do you fix ${PLANT_ROUTES} through the owner channel?`,
+		});
 		throw environmentError(
 			code,
 			`${file} cannot be read: ${reason}; the owner changes it through the owner channel's land-owner`,
+			code === "ROUTE_MISSING" ? request : null,
 		);
 	}
 }

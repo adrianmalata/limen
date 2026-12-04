@@ -35,6 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { TERMINAL_STATES } from "../src/job/job.ts";
 import { emptyRecord, type Identity, type JobRecord, readRecordSync, serialized } from "../src/job/record.ts";
+import { ownerRequest } from "../src/owner/request.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
 import { UNIT_FILES_SHOW } from "../src/platform/linux.ts";
 import { platform } from "../src/platform/platform.ts";
@@ -480,6 +481,18 @@ export const PLANT_MAX_JOBS = 100;
 export async function writeLimits(root: string, fields: Readonly<Record<string, unknown>> = {}): Promise<void> {
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
 	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify({ maxJobs: PLANT_MAX_JOBS, ...fields })}\n`);
+}
+
+/**
+ * The `next` of MODULE_OFF for `module`: the ready request for the owner's switch (T-21 (1), R-068 Change 10), its words
+ * written out here, so a test of the refusal checks them.
+ */
+export function moduleRequest(module: Module): string {
+	return ownerRequest({
+		need: `the ${module} module switched on: "modules": {"${module}": true} in .agents/limen/limits.json`,
+		without: `the ${module} module stays off, and the work goes on without it`,
+		question: `Do you switch the ${module} module on?`,
+	});
 }
 
 /**

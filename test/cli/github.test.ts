@@ -23,6 +23,7 @@ import {
 	git,
 	LIMEN,
 	limen,
+	moduleRequest,
 	type Plant,
 	plant,
 	pullRequestOrigin,
@@ -225,7 +226,7 @@ test("MODULE_OFF: github status with the github module off exits 1, names the fi
 		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
 		[
 			1,
-			{ class: "refused", code: "MODULE_OFF", next: null },
+			{ class: "refused", code: "MODULE_OFF", next: moduleRequest("github") },
 			`the github module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"github": true}) through the owner channel's land-owner\n`,
 			before,
 		],

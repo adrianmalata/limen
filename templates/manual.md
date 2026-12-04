@@ -128,12 +128,14 @@ Run the repository's own tests, lint, and build commands. Pick the checks the ch
 New work replaces tests; it does not only add them. A new check retires the weaker one it supersedes in the same branch.
 
 ## Questions for the owner
-<!-- source: AU-109, AU-106, T-40 -->
+<!-- source: AU-109, AU-106, T-40, T-05, T-15 -->
 
 Ask the owner only about a product question that the evidence leaves open, acceptance criteria that conflict, a real trade-off of scope, priority or risk, credentials or an outside authority, or a step that cannot be undone, because only these need the owner's knowledge or authority. A reviewer's rejection, a defect, a failed test, a blocked job and the next corrective slice are engineering questions.
 
+Put such a question with `limen ask --kind decision` or `--kind request`, because only a recorded question shows in `limen status` and, while it stays open, in the owner's alerts. A worker that asks ends `needs-decision`, and `limen show <id>` prints its question. Answer a question with `limen answer <Q-NNN> --source <path:line> --quote "<words>"` only when a line of a file on main settles it, then run the `limen continue` in its `next`; otherwise leave it to the owner, because only a quote that stands on main is evidence of the owner's decision.
+
 ## Recovery
-<!-- source: AU-102, A-016, A-024, A-002, T-04, removed by R-068 (T-05) -->
+<!-- source: AU-102, A-016, A-024, A-002, T-04 -->
 
 - When a spawn call timed out, run `limen status` before you try again, because the call may already have created the job.
 - When a job is silent or repeats itself, read `limen show <id>` and the job's log first. A job in `think`, `tool` or `wait` with a live process is not hung, because builds and test suites run for minutes without output. Judge its progress from its activity, its log, its branch's commits and its worktree (`git -C <worktree> status --short`, `git diff HEAD...<branch>`), because they show what the job did while it printed nothing.
@@ -141,7 +143,6 @@ Ask the owner only about a product question that the evidence leaves open, accep
 - Limen resumes a job that ended on the subscription limit: the seat sweep continues it on its recorded route after the reset, a bounded number of times, and its wake says when. Continue such a job at once only when the owner asks, because before the reset a continuation ends on the same limit.
 - When `limen show <id>` says `wrapper dead; limen-sweep will finalize`, wait for the seat sweep, which ends the job's processes and then the job as `failed` within a minute, or run `limen seat sweep` to do it at once, because a read command changes nothing; then continue the job. A job whose processes the sweep cannot end stays `running`, and from the sweep's third run `limen status` lists it under `Jobs the sweep cannot end`.
 - `limen spawn --branch <branch>` reuses that branch's worktree with its uncommitted files, so read that state first and say in the task whether the job builds on it or sets it aside.
-- Genuine ambiguity: the worker commits useful partial work, writes a plain question in its worktree, and exits. Answer it, then resume the branch.
 - Abandon a bad candidate with `limen abandon <id>` instead of landing it, because the command keeps its work on the branch `limen/abandon/<id>` before it removes the worktree.
 - When the base moved or a merge conflicts, rebase the branch or start again from the current HEAD, because a candidate must apply to the branch it lands on.
 - Recover from a bad merge with `git log` and `git reflog`, as from any other Git mistake, because a land is an ordinary Git merge.

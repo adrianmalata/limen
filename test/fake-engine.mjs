@@ -10,6 +10,8 @@
 //     does, which no tool list stops; the file is untracked unless the repository ignores it)
 //   · idle (a bash tool whose one child waits without CPU) · deaf (ignores SIGTERM from then on)
 //   · parallel (a write and idle's bash started in one message, as Pi runs them (E-19); the write ends, the bash waits)
+//   · join (the next tool call's end reaches stdout in one write with the next line the fake prints, such as the start
+//     of idle's bash, so the wrapper reads both in one chunk, as one read of a pipe can hold two events)
 //   · tools-on-term <n> (ignores the next SIGTERM and starts n bash tools on it, as an engine that works on in a grace)
 //   · die <SIGNAL> (ends this process by that signal, as the kernel's OOM killer ends one by SIGKILL)
 //   · rate-limit <type> <resetAtMs> (emits the bridge's `kendex:rate-limit` on `pi.events`, E-9)
@@ -17,14 +19,17 @@
 //   · linger (starts a child that holds this engine's stdout and stderr, so the engine exits before its pipes close)
 //   · credential (runs `git credential fill` for https://github.com in its worktree, as a tool of the engine would,
 //     and writes its exit code, stdout and stderr to fake-credential.json)
+//   · limen <JSON array of words> (a bash call that runs the real CLI with those words in its worktree and its own
+//     environment between the call's start and its end, as the engine's bash tool would, such as a worker's `limen
+//     ask`; the call's result is the CLI's output, and fake-limen.json holds its exit code, stdout and stderr)
 //   · compact <manual|threshold|overflow> [retry] (a Pi compaction: its entry, the context rebuilt, `session_compact`)
 //   · reload · new (Pi's /reload and /new: `session_shutdown`, the extensions loaded again, `session_start`; a reload
 //     while a run is active is refused, and a new aborts that run first)
 //   · /<command> <args> (runs a command a hook registered, as a user typing it)
 // The task's run is Pi's first prompt: it is prepared at the start (`before_agent_start`), as Pi's prompt prepares it,
-// and makes its first model call at the first `tool`, `edit`, `write` or `untracked` word, each such word one call
-// that ends in that tool call, or after the last word. Until that call the session is idle, so the words before it stand for what happens
-// while a session waits: a wake, a command, a `block`. Every other run starts from a message a hook sends, as Pi 1.5.1
+// and makes its first model call at the first `tool`, `edit`, `write`, `untracked` or `limen` word, each such word one
+// call that ends in that tool call, or after the last word. Until that call the session is idle, so the words before it
+// stand for what happens while a session waits: a wake, a command, a `block`. Every other run starts from a message a hook sends, as Pi 1.5.1
 // runs it: a user message sent while the session is idle marks it busy only after Pi's awaits before `_startRun`, so
 // two sent in one stretch both start a run, and the second fails with Pi's error and settles inside the first (E-21); a
 // custom message starts its run at the send. A session's first run starts with Pi's empty `system` entry, after any
@@ -55,6 +60,7 @@ import {
 import { Socket } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { agentsPath, answered, bridgeView, historyReplaced } from "../src/runtime/bridge-view.ts";
 import { FakeSession } from "./fake-session.mjs";
 
@@ -75,7 +81,25 @@ writeFileSync(join(dir, "fake-env.json"), JSON.stringify(Object.keys(process.env
 writeFileSync(join(dir, "fake-task.txt"), task);
 const record = (entry) => appendFileSync(join(dir, "fake-events.jsonl"), `${JSON.stringify(entry)}\n`);
 record({ event: "pid", pid: process.pid });
-const emit = (event) => console.log(JSON.stringify(event));
+/** Whether the next tool call's end waits for the next line, from the `join` word. */
+let joinEnd = false;
+/** The tool call's end that `join` holds back, written with the next line in one write; "" when none. */
+let held = "";
+/** The line `held` holds, which the caller writes before its own, and none held from then on. */
+const takeHeld = () => {
+	const line = held;
+	held = "";
+	return line;
+};
+const emit = (event) => {
+	const line = `${JSON.stringify(event)}\n`;
+	if (joinEnd && event.type === "tool_execution_end") {
+		joinEnd = false;
+		held = line;
+		return;
+	}
+	process.stdout.write(`${takeHeld()}${line}`);
+};
 
 // The route the transcript's assistant messages name: `--provider` and `--model`, or a `provider/model` id.
 const model = flag("--model") ?? "fake";
@@ -581,7 +605,7 @@ async function printReply({ reply, stopReason, errorMessage }) {
 		...(errorMessage && { errorMessage }),
 	};
 	// A pipe can cut a line anywhere: cut it inside its first letter of two, three and four bytes; let each piece be read.
-	const line = Buffer.from(`${JSON.stringify({ type: "message_end", message: assistant })}\n`);
+	const line = Buffer.from(`${takeHeld()}${JSON.stringify({ type: "message_end", message: assistant })}\n`);
 	const cuts = [0b110, 0b1110, 0b11110].map((lead, n) => line.findIndex((byte) => byte >> (5 - n) === lead) + 1);
 	let start = 0;
 	for (const end of [...cuts.filter((cut) => cut > 0).sort((a, b) => a - b), line.length]) {
@@ -613,12 +637,20 @@ async function runTools(assistant, enter) {
 	}
 	return results;
 }
+/** The run of the real CLI that the next bash call makes, from a `limen` word; it returns the CLI's output. */
+let limenRun;
 /**
- * The tool's own result. The fake runs no command, so bash gives Pi's empty output; edit appends a line to its file and
- * write writes its file, each with Pi's success text (`core/tools/edit.js:133`, `core/tools/write.js:50`).
+ * The tool's own result. The fake runs no command, so bash gives Pi's empty output, but a `limen` word's call runs the
+ * real CLI and gives its output; edit appends a line to its file and write writes its file, each with Pi's success text
+ * (`core/tools/edit.js:133`, `core/tools/write.js:50`).
  */
 function runTool(name, input) {
 	const done = (text) => ({ content: [{ type: "text", text }], isError: false });
+	if (name === "bash" && limenRun !== undefined) {
+		const run = limenRun;
+		limenRun = undefined;
+		return done(run());
+	}
 	if (name !== "edit" && name !== "write") {
 		return done("(no output)");
 	}
@@ -827,6 +859,8 @@ for (const line of task.split("\n")) {
 		emit({ type: "tool_execution_start", toolCallId: "call-2", toolName: "bash", args: { command: "sleep 600" } });
 		emit({ type: "tool_execution_end", toolCallId: "call-1", toolName: "write" });
 		await new Promise((resolve) => spawn("sleep", ["600"], { stdio: "ignore" }).once("exit", resolve));
+	} else if (word === "join") {
+		joinEnd = true;
 	} else if (word === "deaf") {
 		deaf = true;
 	} else if (word === "tools-on-term") {
@@ -862,6 +896,19 @@ for (const line of task.split("\n")) {
 		});
 		const { status, signal, stdout, stderr } = fill;
 		writeFileSync(join(dir, "fake-credential.json"), JSON.stringify({ status, signal, stdout, stderr }));
+	} else if (word === "limen") {
+		const words = JSON.parse(value);
+		limenRun = () => {
+			const cli = fileURLToPath(new URL("../bin/limen", import.meta.url));
+			const run = spawnSync(process.execPath, [cli, ...words], { encoding: "utf8", timeout: 60_000 });
+			const { status, stdout, stderr } = run;
+			writeFileSync(join(dir, "fake-limen.json"), JSON.stringify({ status, stdout, stderr }));
+			return `${stdout}${stderr}`;
+		};
+		const command = ["limen", ...words].map((one) => (/\s/.test(one) ? JSON.stringify(one) : one)).join(" ");
+		await answer({ tool: { name: "bash", input: { command } } });
+		// A hook that blocked the call ran no tool: the run does not wait for the next bash call.
+		limenRun = undefined;
 	} else if (word === "orphan") {
 		const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1e9)"], { detached: true, stdio: "ignore" });
 		child.unref();

@@ -95,7 +95,8 @@ export function verdictLine(review: Review): string {
 }
 /**
  * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
- * it: its role, a review's verdict, its failure's kind, how the subscription limit stopped it, whether it produced
+ * it: its role, a review's verdict, the number and kind of the question it asked the owner (R-068), its failure's
+ * kind, how the subscription limit stopped it, whether it produced
  * nothing (`empty`) or how many commits it made, the steers that never reached it, counted and not quoted, and where
  * its result is.
  */
@@ -106,6 +107,10 @@ function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean
 	}
 	if (record.review) {
 		lines.push(verdictLine(record.review));
+	}
+	// The question's number and kind, never its text, which the job wrote; `limen show` prints it (T-05 (1), A-008).
+	if (record.question) {
+		lines.push(`Question: ${record.question.id} (${record.question.kind})`);
 	}
 	if (record.failure?.kind) {
 		lines.push(`Failure: ${record.failure.kind}`);

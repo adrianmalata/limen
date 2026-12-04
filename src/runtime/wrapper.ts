@@ -115,9 +115,11 @@ export async function runInternalJob(): Promise<void> {
 	// The wrapper got a TERM from outside: a stop's, a manual `kill`'s or systemd's. Only the stop request in the record
 	// tells a stop from the others (A-052).
 	let termed = false;
-	// The wrapper has sent its own process group a TERM, forwarded or at an exhaustion; that TERM comes back to it.
+	// The wrapper has sent its own process group a TERM, forwarded or at its own end of the engine; that TERM comes back
+	// to it.
 	let groupTermed = false;
-	let exhausted: string | undefined;
+	// Why the wrapper ended the engine itself: a limit that ran out, or a worker's question (`endEngine`).
+	let ownEnd: string | undefined;
 	let tools = 0;
 	let pending = Promise.resolve();
 	const note = (line: string) => {
@@ -216,42 +218,39 @@ export async function runInternalJob(): Promise<void> {
 	const timeoutMs = membership
 		? Math.max(1, Math.min(configuredTimeout, (membership.member?.deadline ?? membership.run.deadline) - Date.now()))
 		: configuredTimeout;
-	let exhaustionTermination = Promise.resolve();
+	let ownTermination = Promise.resolve();
 	// The engine has exited and the last of its stream is in the job's files: what the end of the scope waits for.
 	const settled = Promise.withResolvers<void>();
 	// The scope's CPU time from the engine's start to its end: the stall rule and the peak CPU share (A-059, M-09).
 	const samples = scopeSamples(jobDir, cgroup, failLog);
-	// A limit that runs out ends the job with its own kind (A-016 (1)): `timeout`, `tool-cap` or `stall`.
-	const exhaust = (failure: DetectedFailure) => {
-		if (exhausted) {
+	// The wrapper ends the engine itself, for `why`, and the job as `end` says: a limit that runs out ends it with its own
+	// kind (A-016 (1)), `timeout`, `tool-cap` or `stall`; a worker's question ends it `done`, which the record's question
+	// makes `needs-decision` (T-05 (1)). The first of them wins.
+	const endEngine = (end: JobEnd, why: string) => {
+		if (ownEnd) {
 			return;
 		}
-		exhausted = failure.detail;
+		ownEnd = why;
 		const graceEnd = Date.now() + stopGraceMs();
-		exhaustionTermination = (async () => {
-			// This TERM comes back to the wrapper too, and its handler leaves it alone: the exhaustion has its own grace.
+		ownTermination = (async () => {
+			// This TERM comes back to the wrapper too, and its handler leaves it alone: this end has its own grace.
 			groupTermed = true;
 			const sent = platform.signalProcessGroup(process.pid, "SIGTERM");
 			// The line names the TERM's result, as the TERM handler's do (T-01). A failed write of it goes to `failLog`,
 			// which writes a `log write failed` line and gives up when that write fails too.
-			await appendLimenLog(jobDir, signalLine(failure.detail, "TERM", `process group ${process.pid}`, sent)).catch(
-				failLog,
-			);
+			await appendLimenLog(jobDir, signalLine(why, "TERM", `process group ${process.pid}`, sent)).catch(failLog);
 			// The group gets its grace after the TERM; then the end of the job's scope kills what is left, the engine
 			// included when it ignored the TERM, and this wrapper with it (A-029). A KILL of this group would end the
 			// wrapper before it ends its scope, so it is only the fallback for an end of the scope that failed: then the
 			// engine still ends, and this wrapper's wait for it with it.
-			await finalizeJob(
-				jobDir,
-				{ state: "failed", failure },
-				{
-					beforeScopeEnd: () => settledBy(settled.promise, graceEnd),
-					onScopeNotEnded: () => platform.signalProcessGroup(process.pid, "SIGKILL"),
-					cpuPeakPercent: samples.peak(),
-				},
-			);
+			await finalizeJob(jobDir, end, {
+				beforeScopeEnd: () => settledBy(settled.promise, graceEnd),
+				onScopeNotEnded: () => platform.signalProcessGroup(process.pid, "SIGKILL"),
+				cpuPeakPercent: samples.peak(),
+			});
 		})();
 	};
+	const exhaust = (failure: DetectedFailure) => endEngine({ state: "failed", failure }, failure.detail);
 	const provider = transport("LIMEN_PROVIDER");
 	const model = transport("LIMEN_MODEL");
 	const thinking = transport("LIMEN_THINKING");
@@ -280,6 +279,7 @@ export async function runInternalJob(): Promise<void> {
 		stop: "",
 		stopAt: 0,
 		pending: [],
+		returned: false,
 		lastTool: "",
 		toolCalls: 0,
 		progress: 0,
@@ -300,6 +300,12 @@ export async function runInternalJob(): Promise<void> {
 					seen,
 				),
 			)
+			.then(async () => {
+				const asked = ownEnd === undefined ? await askedQuestion(jobDir, seen) : undefined;
+				if (asked !== undefined) {
+					endEngine({ state: "done", detail: `the worker asked ${asked} with limen ask` }, `question ${asked} asked`);
+				}
+			})
 			.catch(failLog);
 	};
 	// A TERM or a stop request before this point ends the job here, during its setup, and no engine starts after it
@@ -340,7 +346,7 @@ export async function runInternalJob(): Promise<void> {
 	// stderr chunks and non-JSON stdout lines, so any of them moving is progress (R-036 fact 3, R-108).
 	const tickContext: TickContext = {
 		pendingTool: () => pendingProgress(seen.pending, tools, seen.progress),
-		ended: () => exhausted !== undefined || engineEnded,
+		ended: () => ownEnd !== undefined || engineEnded,
 		stall: (detail) => exhaust({ kind: "stall", detail }),
 		windowMs: () => runningLimit(toolStallMs, exhaust),
 	};
@@ -353,7 +359,7 @@ export async function runInternalJob(): Promise<void> {
 	// It is Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028).
 	const steerAt = Math.round(timeoutMs * 0.8);
 	const deadlineSteer = setTimeout(() => {
-		if (exhausted) {
+		if (ownEnd) {
 			return;
 		}
 		const minutes = Math.max(1, Math.round((timeoutMs - steerAt) / 60_000));
@@ -371,8 +377,8 @@ export async function runInternalJob(): Promise<void> {
 		await appendLimenLog(jobDir, `assistant ${seen.stop}`).catch(() => {});
 	}
 	settled.resolve();
-	if (exhausted) {
-		await exhaustionTermination;
+	if (ownEnd) {
+		await ownTermination;
 		return;
 	}
 	// Pi exits 143 on a TERM rather than dying by it (E-17), so a TERM the wrapper got by its engine's end names the end.
@@ -490,11 +496,11 @@ function engineEndLine({ code, signal, error }: EngineOutcome): string {
 	return error ? `engine error: ${error.message}` : `engine exited with code ${code ?? "unknown"}`;
 }
 /**
- * The end of a job that no limit exhausted, decided here for each stage of the wrapper (A-020, A-052): a stop request
- * in the record ends the job as `limen stop` asked, whoever finishes first (A-019), so a `done:` stop ends `done`; else
- * `signal`, the TERM the wrapper got or else the signal the engine died by, ends it `failed`, kind `signal`, with the
- * signal's name and `stage`, where the job stood when no engine ran yet. With neither, undefined: the engine's own exit
- * decides.
+ * The end of a job whose engine the wrapper did not end itself, for a limit or a question, decided here for each stage
+ * of the wrapper (A-020, A-052): a stop request in the record ends the job as `limen stop` asked, whoever finishes
+ * first (A-019), so a `done:` stop ends `done`; else `signal`, the TERM the wrapper got or else the signal the engine
+ * died by, ends it `failed`, kind `signal`, with the signal's name and `stage`, where the job stood when no engine ran
+ * yet. With neither, undefined: the engine's own exit decides.
  */
 function signalledEnding(requested: string | null, signal: NodeJS.Signals, stage?: string): JobEnd;
 function signalledEnding(requested: string | null, signal: NodeJS.Signals | null, stage?: string): JobEnd | undefined;
@@ -547,6 +553,11 @@ type Seen = {
 	stopAt: number;
 	/** The tool calls started and not ended, in start order, for the stall rule and its messages (R-108). */
 	pending: readonly PendingCall[];
+	/**
+	 * Whether a tool call ended with no other call pending right after its end, since the wrapper last read the record for
+	 * a question (`askedQuestion`). It is set per event, so a later call that started in the same chunk does not hide it.
+	 */
+	returned: boolean;
 	/** The last tool's name and the tool count, as the progress file shows them. */
 	lastTool: string;
 	toolCalls: number;
@@ -562,6 +573,9 @@ async function recordEvents(
 		const count = event.kind === "tool" ? nextCount() : seen.toolCalls;
 		// Before the event's writes, so a tick between them reads the calls this event leaves pending.
 		seen.pending = pendingAfter(seen.pending, event, count);
+		if (event.kind === "activity" && event.name === "wait" && seen.pending.length === 0) {
+			seen.returned = true;
+		}
 		if (event.kind === "tool") {
 			seen.activity = "tool";
 			seen.lastTool = event.name;
@@ -593,6 +607,21 @@ async function recordEvents(
 	}
 }
 /**
+ * The number of the question the job's worker asked with `limen ask` once that call has returned (T-05 (1), R-068
+ * Decisions (8) 1, (9) 1): after a tool call's end with no other call pending right after it (`Seen.returned`), the
+ * record's question, read from the record and never from the call's text (z. 2), also when a later call has started
+ * since: how the engine's events are cut into chunks is no part of their order. Undefined until such an end, or when
+ * the record holds no question. A call still running at the ask's end, one of the same message, is waited for.
+ * Only a running worker's `ask` writes a question, so a record that holds one asked it in this run.
+ */
+async function askedQuestion(jobDir: string, seen: Seen): Promise<string | undefined> {
+	if (!seen.returned) {
+		return undefined;
+	}
+	seen.returned = false;
+	return (await readRecord(jobDir))?.question?.id;
+}
+/**
  * A limit of the project's limits file that the wrapper reads while its job runs: its value; or, when the file cannot be
  * read (LIMITS_UNREADABLE, src/project/limits.ts), or the project's published copy that holds it is gone
  * (NO_PUBLISHED_COPY, R-137), no limit and the job's end through `end`, failed, kind `internal`, with the message that
@@ -622,7 +651,7 @@ type TickContext = {
 	 * R-108); undefined while no call is pending.
 	 */
 	readonly pendingTool: () => PendingProgress | undefined;
-	/** Whether the job's end is decided: a limit exhausted it, or its engine ended. */
+	/** Whether the job's end is decided: the wrapper ended the engine itself, or the engine ended. */
 	readonly ended: () => boolean;
 	/** Ends the stalled job with the stall's detail. */
 	readonly stall: (detail: string) => void;

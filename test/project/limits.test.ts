@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { wakeGraceMs } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { MAX_OPEN_DECISIONS } from "../../src/owner/questions.ts";
 import { limitCount, limitMs, PLANT_LIMITS, plantLimits } from "../../src/project/limits.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { withEnvironment } from "../environment.ts";
@@ -193,7 +194,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions or modules, got "2h"',
 			],
 		},
 	);
@@ -225,6 +226,31 @@ test("handoffPercent reads as an integer from 1 to 99, a value outside it is ign
 		assert.deepEqual(
 			[limitCount("handoffPercent", 30, set), plantLimits(set).ignored.map(({ message }) => message)],
 			[30, [`.agents/limen/limits.json: handoffPercent: expected an integer from 1 to 99, got ${value}`]],
+		);
+	}
+});
+
+// T-05 (5), R-068 Change 6: the limit of open decisions is an optional field of the file, read as handoffPercent is, so
+// a file without it keeps the default 2 of src/owner/questions.ts.
+test("maxOpenDecisions reads as an integer of at least 1, a value that is not one is ignored with its reason, and none keeps the default", async (t) => {
+	const [set, older] = await Promise.all([
+		project(t, '{ "maxOpenDecisions": 4 }\n'),
+		project(t, '{ "prepare": "20m", "toolStall": "15m" }\n'),
+	]);
+	assert.deepEqual(
+		[
+			limitCount("maxOpenDecisions", MAX_OPEN_DECISIONS, set),
+			limitCount("maxOpenDecisions", MAX_OPEN_DECISIONS, older),
+			MAX_OPEN_DECISIONS,
+		],
+		[4, 2, 2],
+	);
+	for (const value of ["0", "1.5", '"3"']) {
+		await writeFile(join(set, PLANT_LIMITS), `{ "maxOpenDecisions": ${value} }\n`);
+		await publish(t, set);
+		assert.deepEqual(
+			[limitCount("maxOpenDecisions", MAX_OPEN_DECISIONS, set), plantLimits(set).ignored.map(({ message }) => message)],
+			[2, [`.agents/limen/limits.json: maxOpenDecisions: expected an integer of at least 1, got ${value}`]],
 		);
 	}
 });

@@ -1,0 +1,427 @@
+// The two changes of the questions to the owner (T-05, T-15, R-068), each an operation of T-38: `limen ask` puts one,
+// and `limen answer` closes one with a quote that stands at `path:line` of the published copy, `main` (T-05 (2)). A
+// worker asks a decision only, as its last step: the question goes into its record while it runs, its wrapper ends the
+// engine once that call has returned (src/runtime/wrapper.ts), and the job's end makes the job `needs-decision` through
+// the one transition function (src/job/finalize.ts). Its id and its project's root in the environment only say where
+// its record is; the job's own scope proves which job asks (T-03). The registered coordinator asks a decision or a
+// request, each a file of its own in `.limen/questions/`, and only it answers. Code checks every part of a question's
+// kind, and an `ask` that lacks one refuses with QUESTION_PARTS, naming each. Questions are numbered per project from
+// Q-001 under one lock, which both operations take after their checks, so a refusal writes nothing. The reads and the
+// rendering are src/owner/questions.ts's.
+import { join } from "node:path";
+import { atomicWrite } from "../atomic-write.ts";
+import { transport } from "../config.ts";
+import { isTerminal } from "../job/job.ts";
+import {
+	archivedJobs,
+	QUESTION_TEXTS,
+	type Question,
+	type QuestionAnswer,
+	type QuestionKind,
+	readRecord,
+	transition,
+	unmigratedFolder,
+	writeMarker,
+} from "../job/record.ts";
+import { runOperation, type StateView, stateChanged } from "../operation.ts";
+import { LimenError, refused, usageError } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
+import { limenRoot, repoRoot } from "../project/git.ts";
+import { inheritedPlanning } from "../project/planning.ts";
+import { copiedText, copiedTree } from "../project/published-copy.ts";
+import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
+import { jobOfScope, ownJobScope } from "../runtime/launcher.ts";
+import {
+	oneLine,
+	projectQuestions,
+	type QuestionEntry,
+	questionNumber,
+	questionsFolder,
+	RULE_REFERENCE,
+} from "./questions.ts";
+
+/** A source of `limen answer`: a path and a line number from 1. */
+const SOURCE = /^(.+):([1-9]\d*)$/;
+/** A question number as `limen answer` takes it. */
+const QUESTION_NUMBER = /^Q-\d{3,}$/;
+
+/** A part of `limen ask` by its flag's name: the question, the options, and the text parts. */
+type Part = "question" | "option" | (typeof QUESTION_TEXTS)[number];
+/** Every part, in the order a refusal names them. */
+const PARTS: readonly Part[] = ["question", "option", ...QUESTION_TEXTS];
+/**
+ * The parts each kind of question needs, by who asks it (T-05 (1), T-15 (2)–(4), R-068 Change 2): a job's decision
+ * has what it committed and what blocks it, the coordinator's the rule that makes it the owner's, and a request no
+ * options.
+ */
+const SHAPES = {
+	"a job's decision": ["question", "know", "option", "recommend", "because", "committed", "blocked"],
+	"the coordinator's decision": ["question", "know", "option", "recommend", "because", "rule"],
+	"a request": ["need", "without", "question"],
+} as const satisfies Record<string, readonly Part[]>;
+type Shape = keyof typeof SHAPES;
+
+/** The parts `limen ask` was given, by its flags; `options` holds each `--option` in its order. */
+export type AskParts = { readonly kind: QuestionKind; readonly options: readonly string[] } & {
+	readonly [K in Exclude<Part, "option">]: string | undefined;
+};
+/** Who asks: a running worker of the project, by its record, or the project's registered coordinator. */
+type Asker = { readonly root: string } & (
+	| { readonly kind: "job"; readonly id: string; readonly jobDir: string }
+	| { readonly kind: "coordinator" }
+);
+/** What `limen ask` recorded: the question, and the job that asked it, if a job did. */
+export type Asked = { readonly question: Question; readonly job: string | undefined };
+/** What `limen answer` closed: the question, its answer, and the job that asked it, if a job did. */
+export type Answered = {
+	readonly question: Question;
+	readonly answer: QuestionAnswer;
+	readonly job: string | undefined;
+};
+
+/** A question as its file holds it. */
+function questionText(question: Question): string {
+	return `${JSON.stringify(question, null, 2)}\n`;
+}
+
+/**
+ * The next free question number of the project at `root`, from Q-001 (R-068 Change 3): one more than the highest that a
+ * question of its records, of its job archive or of the coordinator's files holds, so an archived job's number is
+ * never given again. It runs under the questions lock, which every writer of a question holds.
+ */
+async function nextQuestionId(root: string): Promise<string> {
+	const numbers = (await projectQuestions(root)).map(({ question }) => questionNumber(question.id));
+	for (const { jobDir } of await archivedJobs(root)) {
+		const id = unmigratedFolder(jobDir) ? undefined : (await readRecord(jobDir))?.question?.id;
+		numbers.push(id === undefined ? 0 : questionNumber(id));
+	}
+	return `Q-${String(Math.max(0, ...numbers) + 1).padStart(3, "0")}`;
+}
+
+/**
+ * `limen ask` (T-26 (1), T-38): validate finds who asks, checks every part of its question's kind and the rule a
+ * coordinator's decision names; apply numbers the question under the questions lock and writes it, a job's into its
+ * running record, the coordinator's into a file of its own. `again` is the command line, the `next` of STATE_CHANGED.
+ */
+export async function askOwner(parts: AskParts, cwd: string, again: string): Promise<Asked> {
+	return runOperation<{ readonly asker: Asker; readonly question: Omit<Question, "id" | "asked"> }, Asked>({
+		again,
+		validate: async (view) => {
+			const asker = await askerOf(view, cwd);
+			const question = checkedParts(parts, asker);
+			if (question.rule !== undefined) {
+				checkRule(asker.root, question.rule);
+			}
+			return { asker, question };
+		},
+		lock: ({ asker }) => ({ folder: questionsFolder(asker.root) }),
+		apply: async ({ asker, question: asked }) => {
+			const { kind, question: text, ...rest } = asked;
+			const question: Question = {
+				id: await nextQuestionId(asker.root),
+				kind,
+				asked: new Date().toISOString(),
+				question: text,
+				...rest,
+			};
+			if (asker.kind === "coordinator") {
+				await atomicWrite(join(questionsFolder(asker.root), `${question.id}.json`), questionText(question), {
+					exclusive: true,
+				});
+				return { question, job: undefined };
+			}
+			const written = await transition(asker.jobDir, {
+				from: ["running"],
+				set: (record) => (record.question === undefined ? { question } : {}),
+			});
+			if (written?.question?.id !== question.id) {
+				throw stateChanged(`the state of job ${asker.id}`, again);
+			}
+			return { question, job: asker.id };
+		},
+	});
+}
+
+/**
+ * Who runs `limen ask`: outside every job's scope, the registered coordinator of the project at `cwd`, or the refusal
+ * NOT_COORDINATOR; inside one, the worker of that scope (`askingJob`).
+ */
+async function askerOf(view: StateView, cwd: string): Promise<Asker> {
+	const scope = ownJobScope();
+	if (scope !== undefined) {
+		return askingJob(view, cwd, scope);
+	}
+	const root = limenRoot(cwd);
+	const coordinator = await registeredCoordinator(root);
+	if (coordinator instanceof LimenError) {
+		throw coordinator;
+	}
+	return { kind: "coordinator", root };
+}
+
+/**
+ * The job that asks from its scope `scope`: the job's id and its project's root come from the environment as a hint of
+ * where its record is (`inheritedPlanning`, which also checks that the record names this worktree, T-03), and the
+ * scope must be that job's. The record must be a running worker of no group that has asked no question yet: any other
+ * role refuses with ASK_NOT_WORKER, a second question with QUESTION_ASKED. The state is a held fact (T-38 (2)).
+ */
+async function askingJob(view: StateView, cwd: string, scope: string): Promise<Asker> {
+	const id = jobOfScope(scope);
+	const planning = inheritedPlanning(repoRoot(cwd));
+	if (id === undefined || planning === undefined || transport("LIMEN_JOB_ID") !== id) {
+		throw refused(
+			"ASK_NOT_WORKER",
+			`this process runs in the scope ${scope}, which is no running worker of this project; only a running worker in its own worktree, or the registered coordinator, asks the owner`,
+		);
+	}
+	const jobDir = join(planning.root, ".limen", "jobs", id);
+	await view.hold(`the state of job ${id}`, async () => {
+		const record = await view.record(jobDir);
+		if (record?.state !== "running" || record.role !== "worker" || record.group !== null) {
+			const what = record === undefined ? "has no record" : `is a ${record.role ?? "job"} in state ${record.state}`;
+			throw refused(
+				"ASK_NOT_WORKER",
+				`job ${id} ${what}${record?.group ? ` in group ${record.group}` : ""}; only a running worker of no group, or the registered coordinator, asks the owner`,
+			);
+		}
+		if (record.question !== undefined) {
+			throw refused(
+				"QUESTION_ASKED",
+				`job ${id} asked ${record.question.id} already, and a job asks one question as its last step; end your turn, and the coordinator answers it`,
+			);
+		}
+		return "running";
+	});
+	return { kind: "job", id, jobDir, root: planning.root };
+}
+
+/** The value of `part` that `parts` gives, trimmed; undefined when it gives none. */
+function given(parts: AskParts, part: Exclude<Part, "option">): string | undefined {
+	return parts[part]?.trim();
+}
+
+/**
+ * The question's kind and parts from `parts`, each trimmed, once they are exactly the parts of its shape (`SHAPES`):
+ * a job asks only a decision (ASK_KIND); a part missing or empty, options outside 2–3 or a part of another shape
+ * refuse with QUESTION_PARTS, which names every one (T-05 (1), T-15).
+ */
+function checkedParts(parts: AskParts, asker: Asker): Omit<Question, "id" | "asked"> {
+	if (asker.kind === "job" && parts.kind === "request") {
+		throw refused(
+			"ASK_KIND",
+			"a job asks only --kind decision: a request says what the coordinator does without it, which only the coordinator knows; give your question as a decision with its options",
+		);
+	}
+	const shape: Shape =
+		parts.kind === "request" ? "a request" : asker.kind === "job" ? "a job's decision" : "the coordinator's decision";
+	const needed: readonly Part[] = SHAPES[shape];
+	const options = parts.options.map((option) => option.trim());
+	const has = (part: Part) => (part === "option" ? options.length > 0 : given(parts, part) !== undefined);
+	const missing = needed.filter((part) => part !== "option" && !given(parts, part));
+	const foreign = PARTS.filter((part) => !needed.includes(part) && has(part));
+	const optionsWrong =
+		needed.includes("option") && (options.length < 2 || options.length > 3 || options.some((option) => !option));
+	const problems = [
+		...(missing.length ? [`${missing.map((part) => `--${part}`).join(", ")} missing or empty`] : []),
+		...(optionsWrong ? [`${options.length} --option given, each non-empty, where it needs 2 or 3`] : []),
+		...(foreign.length ? [`${foreign.map((part) => `--${part}`).join(", ")} not a part of it`] : []),
+	];
+	if (problems.length > 0) {
+		throw refused(
+			"QUESTION_PARTS",
+			`${shape} needs ${needed.map((part) => `--${part}`).join(", ")}, and here ${problems.join("; ")}; give every part and ask again`,
+		);
+	}
+	const texts = Object.fromEntries(
+		QUESTION_TEXTS.flatMap((part) => {
+			const value = given(parts, part);
+			return value === undefined ? [] : [[part, value]];
+		}),
+	);
+	return {
+		kind: parts.kind,
+		question: given(parts, "question") ?? "",
+		...(options.length ? { options } : {}),
+		...texts,
+	};
+}
+
+/** Whether `path` names a file inside a tree: relative, with no `..` part. */
+function insideTree(path: string): boolean {
+	return !path.startsWith("/") && !path.split("/").includes("..");
+}
+
+/** The anchor of a Markdown heading's text: lower case, its punctuation left out, each space a hyphen. */
+function anchorOf(heading: string): string {
+	return heading
+		.trim()
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}\s_-]/gu, "")
+		.replace(/\s/g, "-");
+}
+
+/**
+ * The rule of a coordinator's decision (T-15 (2)): a reference `path#anchor` must name a file of the published copy and
+ * a heading in it whose anchor (`anchorOf`) is `anchor`, else RULE_NOT_FOUND; any other text is the reason in words.
+ */
+function checkRule(root: string, rule: string): void {
+	const reference = RULE_REFERENCE.exec(rule);
+	if (reference === null) {
+		return;
+	}
+	const [, path = "", anchor = ""] = reference;
+	const tree = copiedTree(root);
+	const text = insideTree(path) ? copiedText(tree, path) : undefined;
+	const where = `the published copy at ${tree.commit.slice(0, 12)}`;
+	if (text === undefined) {
+		throw refused(
+			"RULE_NOT_FOUND",
+			`--rule ${rule}: ${where} holds no file ${path}; name a file of main and a heading of it as path#anchor, or say in words why the owner decides`,
+		);
+	}
+	const anchors = text.split("\n").flatMap((line) => {
+		const heading = /^#{1,6}\s+(.*?)\s*#*\s*$/.exec(line)?.[1];
+		return heading === undefined ? [] : [anchorOf(heading)];
+	});
+	if (!anchors.includes(anchor)) {
+		throw refused(
+			"RULE_NOT_FOUND",
+			`--rule ${rule}: ${path} in ${where} has no heading whose anchor is ${anchor}; a heading's anchor is its text in lower case, punctuation left out and each space a hyphen`,
+		);
+	}
+}
+
+/** What `limen answer` was given: the question's number, the source `path:line` and the quote. */
+export type AnswerInput = { readonly id: string; readonly source: string; readonly quote: string };
+/** What answer's validate found: the project, the open question, and the answer it writes. */
+type AnswerPlan = { readonly root: string; readonly entry: QuestionEntry; readonly answer: Omit<QuestionAnswer, "at"> };
+
+/**
+ * `limen answer` (T-05 (2), T-26 (1), T-38): validate checks that the registered coordinator runs it, that the
+ * question is open and its job has ended, and that the quote stands verbatim in line `line` of `path` in the published
+ * copy; apply writes the answer under the questions lock, into the job's finished record (`writeMarker`) or the
+ * coordinator's file. It starts nothing: for a job's question the caller's `next` continues the job (`answerNext`).
+ */
+export async function answerQuestion(input: AnswerInput, cwd: string, again: string): Promise<Answered> {
+	return runOperation<AnswerPlan, Answered>({
+		again,
+		validate: async (view) => {
+			const root = limenRoot(cwd);
+			const coordinator = await registeredCoordinator(root);
+			if (coordinator instanceof LimenError) {
+				throw coordinator;
+			}
+			if (!QUESTION_NUMBER.test(input.id)) {
+				throw usageError("BAD_QUESTION_ID", `${JSON.stringify(input.id)} is no question number such as Q-007`);
+			}
+			const source = sourceOf(input.source);
+			const entry = await openEntry(root, view, input.id);
+			await view.hold(
+				`question ${input.id}`,
+				async () => (await openEntry(root, view, input.id)).job?.record.state ?? "the coordinator's",
+			);
+			const commit = await view.hold(`the quote at ${input.source}`, () =>
+				quotedCommit(root, source, input.quote, input.id),
+			);
+			return { root, entry, answer: { source: input.source, quote: input.quote, commit } };
+		},
+		lock: ({ root }) => ({ folder: questionsFolder(root) }),
+		apply: async ({ entry, answer: quoted }) => {
+			const answer: QuestionAnswer = { ...quoted, at: new Date().toISOString() };
+			if (entry.job !== undefined) {
+				await writeMarker(entry.job.jobDir, { answered: answer });
+			} else if (entry.file !== undefined) {
+				await atomicWrite(entry.file, questionText({ ...entry.question, answer }));
+			}
+			return { question: entry.question, answer, job: entry.job?.id };
+		},
+	});
+}
+
+/** The `path:line` of `source`, or BAD_SOURCE (a usage error) for another form or a path out of the tree. */
+function sourceOf(source: string): { readonly path: string; readonly line: number } {
+	const found = SOURCE.exec(source);
+	const path = found?.[1] ?? "";
+	if (found === null || !insideTree(path)) {
+		throw usageError(
+			"BAD_SOURCE",
+			`--source ${JSON.stringify(source)} is no path:line of a file of main, such as docs/decisions.md:12, relative and with no .. part`,
+		);
+	}
+	return { path, line: Number(found[2]) };
+}
+
+/**
+ * The open question `id` of the project at `root`, as `view` reads the records: QUESTION_NOT_FOUND when no record or
+ * file holds it, QUESTION_CLOSED once it has an answer or its job was abandoned, and JOB_NOT_FINISHED while the job
+ * that asked it still runs, since only its end puts it in `needs-decision`.
+ */
+async function openEntry(root: string, view: StateView, id: string): Promise<QuestionEntry> {
+	const entry = (await projectQuestions(root, view)).find(({ question }) => question.id === id);
+	if (entry === undefined) {
+		throw refused(
+			"QUESTION_NOT_FOUND",
+			`${id} is no question of ${root}; limen status lists the open ones`,
+			"limen status",
+		);
+	}
+	const { answer } = entry.question;
+	if (answer !== undefined) {
+		throw refused("QUESTION_CLOSED", `${id} is closed: ${answer.source} answered it at ${answer.at}`);
+	}
+	if (entry.job?.record.abandoned !== undefined) {
+		throw refused("QUESTION_CLOSED", `${id} is closed: limen abandon gave up on job ${entry.job.id}, which asked it`);
+	}
+	if (entry.job !== undefined && !isTerminal(entry.job.record.state)) {
+		throw refused(
+			"JOB_NOT_FINISHED",
+			`job ${entry.job.id}, which asked ${id}, still runs; Limen wakes you when it ends, and then you answer ${id}`,
+		);
+	}
+	return entry;
+}
+
+/**
+ * The commit of the published copy of the project at `root` whose file `source.path` holds `quote` verbatim in line
+ * `source.line`: SOURCE_NOT_FOUND when the copy holds no such file, QUOTE_NOT_FOUND when that line does not hold the
+ * quote, or the quote is blank. Each names the copy's commit and the step: quote the words that stand there, or leave
+ * the question to the owner (T-05 (2)).
+ */
+function quotedCommit(
+	root: string,
+	source: { readonly path: string; readonly line: number },
+	quote: string,
+	id: string,
+): string {
+	const tree = copiedTree(root);
+	const where = `the published copy at ${tree.commit.slice(0, 12)}`;
+	const text = copiedText(tree, source.path);
+	if (text === undefined) {
+		throw refused(
+			"SOURCE_NOT_FOUND",
+			`${where} holds no file ${source.path}; quote a file of main, or leave ${id} to the owner`,
+		);
+	}
+	const line = text.split("\n")[source.line - 1];
+	if (line === undefined || quote.trim() === "" || !line.includes(quote)) {
+		const holds = line === undefined ? "has no such line" : `holds ${JSON.stringify(line)}`;
+		throw refused(
+			"QUOTE_NOT_FOUND",
+			`the quote does not stand in line ${source.line} of ${source.path} in ${where}, which ${holds}; quote the exact words of one line, or leave ${id} to the owner`,
+		);
+	}
+	return tree.commit;
+}
+
+/**
+ * The `next` of an answer to a job's question (T-07, R-068 Change 5): `limen continue <id> "<task>"`, its task built by
+ * code from the question, the source and the quote; null for the coordinator's question, which no job waits for.
+ */
+export function answerNext(answered: Answered): string | null {
+	const { question, answer, job } = answered;
+	if (job === undefined) {
+		return null;
+	}
+	const task = `Your question ${question.id} is answered from main. Question: ${oneLine(question.question)} Answer: ${answer.source} says "${oneLine(answer.quote)}". Continue the work with this answer.`;
+	return limenCommand("continue", { positionals: [job, task] });
+}

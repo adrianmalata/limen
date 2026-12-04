@@ -10,6 +10,7 @@ export type Job = JobIdentity &
 		| { readonly phase: "done" }
 		| { readonly phase: "failed"; readonly error: string }
 		| { readonly phase: "stopped"; readonly reason: string }
+		| { readonly phase: "needs-decision" }
 	);
 export type JobInput = {
 	readonly id: string;
@@ -21,8 +22,9 @@ export type JobInput = {
 	readonly lastOutputAt: Date;
 	readonly detail: string;
 };
-export type TerminalState = "done" | "failed" | "stopped";
-export const TERMINAL_STATES: readonly TerminalState[] = ["done", "failed", "stopped"];
+/** The states a job ends in; `needs-decision` that of a worker that asked the owner (T-05 (1), R-068). */
+export type TerminalState = "done" | "failed" | "stopped" | "needs-decision";
+export const TERMINAL_STATES: readonly TerminalState[] = ["done", "failed", "stopped", "needs-decision"];
 export const isTerminal = (state: string): state is TerminalState =>
 	(TERMINAL_STATES as readonly string[]).includes(state);
 /**
@@ -58,6 +60,7 @@ const PHASE_LABELS = {
 	done: "DONE",
 	failed: "FAILED",
 	stopped: "STOPPED",
+	"needs-decision": "NEEDS-DECISION",
 } as const satisfies Record<Job["phase"], string>;
 export function parseJob(input: JobInput): Job {
 	if (!input.id || !input.label || !input.branch) {
@@ -82,6 +85,8 @@ export function parseJob(input: JobInput): Job {
 			return { ...identity, phase: "failed", error: input.detail || "see log" };
 		case "stopped":
 			return { ...identity, phase: "stopped", reason: input.detail || "see log" };
+		case "needs-decision":
+			return { ...identity, phase: "needs-decision" };
 		default:
 			throw new Error(`job ${input.id} has unknown state ${JSON.stringify(input.state)}`);
 	}

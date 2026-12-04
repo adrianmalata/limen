@@ -30,6 +30,7 @@ import {
 	jobRecord,
 	jobState,
 	limen,
+	moduleRequest,
 	type Plant,
 	plant,
 	type Run,
@@ -676,7 +677,7 @@ test("MODULE_OFF: a continuation of a researcher job after the research module w
 	const continued = limen(p, ["continue", parent, "say second"]);
 	assert.deepEqual(
 		[continued.status, readOutcome(continued), snapshot(p.root)],
-		[1, { class: "refused", code: "MODULE_OFF", next: null }, before],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("research") }, before],
 		continued.stderr,
 	);
 });
@@ -705,7 +706,7 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	const continued = limen(p, ["continue", parent, "say second"], { cwd: workspace });
 	assert.deepEqual(
 		[continued.status, readOutcome(continued), snapshot(api, ["../.limen", "../spec"])],
-		[1, { class: "refused", code: "MODULE_OFF", next: null }, before],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("workspace") }, before],
 		continued.stderr,
 	);
 });

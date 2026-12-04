@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
+import { ownerRequest } from "../../src/owner/request.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import {
 	coordinatorRoute,
@@ -112,7 +113,12 @@ test("ROUTE_MISSING: a project whose published copy holds no routes file refuses
 		[
 			"environment",
 			"ROUTE_MISSING",
-			null,
+			// T-21 (1), R-068 Change 10: the owner's change of the file, as a ready request the coordinator asks.
+			ownerRequest({
+				need: "the worker entry (provider, model, thinking and timeout) set in .agents/limen/routes.json",
+				without: "no worker job of this project starts",
+				question: "Which route do you set for the worker: the worker entry (provider, model, thinking and timeout)?",
+			}),
 			`${routesFile(root)} does not exist; every worker start refuses until the owner sets worker's provider, model, thinking and timeout in that file through the owner channel's land-owner`,
 		],
 	);
@@ -282,7 +288,11 @@ test("ROUTE_MISSING: a routes file that cannot be read, a folder at its path, re
 	const expected = [
 		"environment",
 		"ROUTE_MISSING",
-		null,
+		ownerRequest({
+			need: `.agents/limen/routes.json readable in the published copy (${readFailure(file)})`,
+			without: "no job of this project starts",
+			question: "Do you fix .agents/limen/routes.json through the owner channel?",
+		}),
 		`${file} cannot be read: ${readFailure(file)}; the owner changes it through the owner channel's land-owner`,
 	];
 	assert.deepEqual(

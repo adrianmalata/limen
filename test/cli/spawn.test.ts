@@ -16,6 +16,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { withLock } from "../../src/lock.ts";
+import { ownerRequest } from "../../src/owner/request.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { type BridgeView, SUMMARY_PREFIX } from "../../src/runtime/bridge-view.ts";
@@ -23,6 +24,7 @@ import { registrationFile } from "../../src/runtime/coordinator-registration.ts"
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	copiedSha,
+	editRecord,
 	engineViews,
 	git,
 	jobDir,
@@ -30,6 +32,7 @@ import {
 	jobRecord,
 	jobState,
 	limen,
+	moduleRequest,
 	type Plant,
 	pathWithFailingScope,
 	plant,
@@ -158,7 +161,16 @@ test("ROUTE_MISSING: a spawn whose published copy holds no routes file exits 4, 
 		[run.status, readOutcome(run), outputText(run), snapshot(p.root), jobFolders(p)],
 		[
 			4,
-			{ class: "environment", code: "ROUTE_MISSING", next: null },
+			{
+				class: "environment",
+				code: "ROUTE_MISSING",
+				// T-21 (1), R-068 Change 10: the owner's change of the file, as a ready request the coordinator asks.
+				next: ownerRequest({
+					need: "the worker entry (provider, model, thinking and timeout) set in .agents/limen/routes.json",
+					without: "no worker job of this project starts",
+					question: "Which route do you set for the worker: the worker entry (provider, model, thinking and timeout)?",
+				}),
+			},
 			`${link}/.agents/limen/routes.json does not exist; every worker start refuses until the owner sets worker's provider, model, thinking and timeout in that file through the owner channel's land-owner\n`,
 			before,
 			[],
@@ -207,7 +219,8 @@ test("MODULE_OFF: a researcher spawn with the research module off exits 1, names
 		[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
 		[
 			1,
-			{ class: "refused", code: "MODULE_OFF", next: null },
+			// T-21 (1), R-068 Change 10: the owner's switch, as a ready request the coordinator asks.
+			{ class: "refused", code: "MODULE_OFF", next: moduleRequest("research") },
 			`the research module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"research": true}) through the owner channel's land-owner\n`,
 			before,
 			[],
@@ -256,10 +269,17 @@ test("LIMITS_FIELD: a spawn on a published copy whose limits file is missing, no
 		const { run, before, after } = refusedSpawn(p, []);
 		assert.deepEqual(
 			[run.status, readOutcome(run), outputText(run), after, jobFolders(p)],
-			[4, { class: "environment", code: "LIMITS_FIELD", next: null }, `${message}\n`, before, []],
+			[4, { class: "environment", code: "LIMITS_FIELD", next: MAX_JOBS_REQUEST }, `${message}\n`, before, []],
 			run.stderr,
 		);
 	}
+});
+
+/** The ready request of LIMITS_FIELD for the owner's maxJobs (T-21 (1), R-068 Change 10). */
+const MAX_JOBS_REQUEST = ownerRequest({
+	need: "maxJobs, an integer of at least 1, set in .agents/limen/limits.json",
+	without: "no job of this project starts",
+	question: "How many jobs of this project may run at once (maxJobs)?",
 });
 
 /** A job that holds a slot: its record runs, as a live job's does, and no process of it writes (test/snapshot.ts). */
@@ -363,7 +383,7 @@ test("MODULE_OFF: a workspace spawn with --repo and the workspace module off exi
 			outputText(run).includes('("modules": {"workspace": true})'),
 			snapshot(api, ["../.limen", "../spec"]),
 		],
-		[1, { class: "refused", code: "MODULE_OFF", next: null }, true, before],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("workspace") }, true, before],
 		run.stderr,
 	);
 });
@@ -691,6 +711,91 @@ test("a reviewer spawn beside a done job whose branch holds an unlanded commit s
 	const branch = jobRecord(p, done)?.branch ?? "";
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
+});
+
+/** A question to the owner of kind `kind` with the number `id`, as `limen ask` writes one (R-068). */
+const askedQuestion = (id: string, kind: "decision" | "request") =>
+	({ id, kind, asked: "2026-12-04T09:00:00.000Z", question: "Export dates in UTC or in local time?" }) as const;
+
+/**
+ * A job that asked the owner and ended needs-decision, on the ticket `ticket`, whose branch holds an unlanded commit:
+ * a done job's record as a worker's end after `limen ask` writes it (src/job/finalize.ts).
+ */
+async function askedJob(p: Plant, ticket: string): Promise<string> {
+	const id = finishedJob(p, "commit", "done");
+	await editRecord(jobDir(p, id), () => ({
+		state: "needs-decision",
+		ticket,
+		question: askedQuestion("Q-001", "decision"),
+	}));
+	return id;
+}
+
+// T-05 (5), R-030: before R-068 a job that waits for the owner's answer held every worker spawn with its commits.
+test("T-05: a worker spawn for another ticket starts beside a needs-decision job whose branch holds an unlanded commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await askedJob(p, "spec/features/active/F002-other/ticket.md");
+	const id = spawnJob(p, `say done\nTicket: ${TICKET}`);
+	assert.equal(waitJob(p, id), "done");
+});
+
+// T-05 (5): the answer continues the waiting job on its ticket, so a new worker of that ticket still refuses.
+test("UNLANDED_WORK: a worker spawn for the ticket of a needs-decision job whose branch holds an unlanded commit exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const asked = await askedJob(p, TICKET);
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", `say done\nTicket: ${TICKET}`]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			snapshot(p.root),
+			outputText(run).includes(`  ${asked} (needs-decision): 0 changed files, 1 unlanded commit\n`),
+		],
+		[1, "UNLANDED_WORK", before, true],
+		run.stderr,
+	);
+});
+
+// T-05 (5): at most 2 open questions of kind decision, the default of maxOpenDecisions, so a third waits.
+test("MAX_OPEN_DECISIONS: a worker spawn while maxOpenDecisions questions of kind decision are open exits 1, names each, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	for (const [index, id] of ["2026-12-04-asked-1a2b3c4d", "2026-12-04-asked-5e6f7a8b"].entries()) {
+		await writeRecord(jobDir(p, id), {
+			state: "needs-decision",
+			role: "worker",
+			question: askedQuestion(`Q-00${index + 1}`, "decision"),
+		});
+	}
+	const file = `${copyLayout(p.root, p.env.LIMEN_COPY_ROOT).link}/.agents/limen/limits.json`;
+	const { run, before, after } = refusedSpawn(p, []);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "MAX_OPEN_DECISIONS", next: "limen status" },
+			`2 questions of kind decision are open (Q-001, Q-002), and maxOpenDecisions is 2 in ${file}; a worker spawn refuses until one is answered with limen answer, or the owner raises maxOpenDecisions through the owner channel's land-owner\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// T-05 (5): "Requests (`--kind request`, T-15) do not count toward the limit."
+test("T-05: open requests do not count toward maxOpenDecisions, so a worker spawn beside two of them starts", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await mkdir(join(p.root, ".limen", "questions"), { recursive: true });
+	for (const id of ["Q-001", "Q-002"]) {
+		const file = join(p.root, ".limen", "questions", `${id}.json`);
+		const request = { ...askedQuestion(id, "request"), need: "a token", without: "no poll" };
+		await writeFile(file, `${JSON.stringify(request)}\n`);
+	}
+	const id = spawnJob(p, "say done");
+	assert.equal(waitJob(p, id), "done");
 });
 
 /** The first 12 hex digits of `ref`'s commit in the plant's project. */

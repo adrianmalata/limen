@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158. -->
+R-152, R-154, R-158, R-068. -->
 
 # Changes
 
@@ -1060,3 +1060,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, M-06: whether the coordinator uses the ticket commands; M-01, M-13: the coordinator's context message, 473 bytes larger)
 - Commit: R-065
 - Rollback: git revert $(git log --format=%H --grep='^R-065:' adrian-rebuild --) (tickets started or dropped since carry `started:` or `dropped:`, which the older reader refuses as `ticket.bad-field`; the rollback of that format is the snapshot of `## Deployment` 0.1)
+
+## 2026-12-05 R-068 `limen ask` and `limen answer`: typed questions in the record
+- What: `src/owner/questions.ts` (the reads, the block, the status lines, the limit), `src/owner/question-changes.ts` (`ask` and `answer`: the parts checked, the quote checked in the published copy), `src/owner/request.ts` (the ready `ask --kind request` of the owner-file refusals), `src/commands/ask.ts` and `src/commands/answer.ts`, `src/registry.ts` (group `owner`), `src/job/record.ts` (the field `question`, the state `needs-decision`, `transition`'s `to` from the locked record), `src/job/job.ts`, `src/job/finalize.ts` (`needs-decision` chosen under the lock), `src/runtime/wrapper.ts` (the engine ended once the ask has returned, by the order of events), `src/job/spawning.ts` and `src/job/unlanded.ts` (`maxOpenDecisions`; `needs-decision` blocks no other ticket's spawn), `src/job/wake-text.ts`, `hook/wake.ts`, `src/project/summary.ts`, `seat/alerts.ts` (`escalation` after `wakeGrace`), `src/project/limits.ts`, `src/project/modules.ts`, `src/project/routes.ts`, `src/job/landing.ts`, `src/job/listing.ts`, `src/job/view.ts`, `src/outcome.ts`, `src/picture/activity.ts`, `templates/worker.md`, `templates/manual.md`, `templates/registers/owner.md`, `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`, `docs/seat/README.md`; tests in `test/cli/ask.test.ts`, `test/cli/answer.test.ts` and 20 other test files, four references of `test/runtime/context-message/`, `test/plant.ts`, `test/fake-engine.mjs`
+- Why: T-05, T-15, A-008, A-066, A-001, D-214
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-068.gate` → exit 0 (2876/2876, tools 722/722); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-068.fails` → exit 0 (22 files fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-08, owner touchpoints per landed ticket by kind; M-05, the coordinator's reply language)
+- Commit: R-068
+- Rollback: git revert $(git log --format=%H --grep='^R-068:' adrian-rebuild --) (a record in `needs-decision` or with a `question` is refused by the older reader as `BAD_DATA`, D-079; the rollback of that format is the snapshot of `## Deployment` 0.1)

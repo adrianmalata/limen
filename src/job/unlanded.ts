@@ -73,6 +73,8 @@ export type Work = {
 	 */
 	readonly branch: string | undefined;
 	readonly commits: number;
+	/** The ticket the job's task named, its `Ticket:` path, which its record holds (R-063); none for a task with none. */
+	readonly ticket: string | undefined;
 };
 
 /**
@@ -278,6 +280,7 @@ async function standingsOf(project: Project, entries: readonly Entry[], changes:
 			changed: changed ?? [],
 			branch: fact?.branch,
 			commits: fact?.commits ?? 0,
+			ticket: entry.record.ticket,
 		};
 		standings.set(entry, { kind: "finished", work, abandoned: entry.record.abandoned });
 	}

@@ -114,6 +114,20 @@ const DONE_WORDS = {
 };
 
 /**
+ * The toast of a job's completion wake: a done job's next step; a job that asked the owner names its question's number,
+ * never its text (T-05 (1), R-068); any other end says to inspect the failure.
+ */
+function completionToast(state: string, label: string, id: string, question: string | undefined): string {
+	if (state === "done") {
+		return `limen: ${label} ${DONE_WORDS.toast} (${id})`;
+	}
+	if (state === "needs-decision") {
+		return `limen: ${label} is needs-decision; question ${question ?? "unknown"} (${id})`;
+	}
+	return `limen: ${label} is ${state}; inspect failure (${id})`;
+}
+
+/**
  * A-033: whether the session `session` is the project's registered coordinator's (`holds`), by R-131's function
  * (`registeredCoordinator`): only its sessions hear the project's wakes, whichever session or shell spawned a job.
  * `/new` changes the session, not the process, so the registration collects each of its sessions, in the order they
@@ -598,13 +612,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			() =>
 				// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is not
 				// this session.
-				injectWake(message, () =>
-					toast(
-						state === "done"
-							? `limen: ${label} ${DONE_WORDS.toast} (${id})`
-							: `limen: ${label} is ${state}; inspect failure (${id})`,
-					),
-				),
+				injectWake(message, () => toast(completionToast(state, label, id, record?.question?.id))),
 			deliveryCallbacks(message, blocked),
 		);
 		if (routed) {

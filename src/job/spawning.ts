@@ -16,6 +16,7 @@ import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
 import { type Checked, cleanedUp, type Operation, type StateView, stepFailure, validated } from "../operation.ts";
 import { type CommandText, environmentError, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
+import { holdOpenDecisions } from "../owner/questions.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstall, installedVersion, PI } from "../platform/engine-install.ts";
 import { type ProcessEnd, platform, type ScopedProcess } from "../platform/platform.ts";
 import {
@@ -66,7 +67,7 @@ import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
-import { type Takeover, takesOver, unlandedSummary, unlandedWork } from "./unlanded.ts";
+import { type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } from "./unlanded.ts";
 import { ANSWER_FORM } from "./verdict.ts";
 
 /**
@@ -343,8 +344,7 @@ async function validateSpawn(
 	const task = spawnTaskText(loaded, options.repo, place);
 	const criteria = await taskCriteria(view, { place, role, branch: options.branch, baseCommit, task, again });
 	if (role === "worker") {
-		const reuses = worktree.kind === "reuse" ? worktree.path : undefined;
-		await checkNoUnlandedWork(view, root, options.branch ? { repository, branch: options.branch, reuses } : undefined);
+		await checkWorkerSpawn(view, { root, repository, branch: options.branch, worktree, criteria });
 	}
 	await checkMemberSlot(view, group);
 	// A job of any role takes a slot of the project's job limit: a review, a keeper, a team's job and its members, and
@@ -399,18 +399,49 @@ async function spawnGroup(cwd: string, coordinator: TeamLaunch | undefined): Pro
 	return identity?.member ? { run: identity.run, team: identity.member.team, role: "worker", replaces: [] } : undefined;
 }
 /**
+ * The checks of a worker spawn alone: no unlanded work of a finished job (`checkNoUnlandedWork`), for the ticket its
+ * criteria name, with the work of the job whose branch `--branch` takes over left out, and fewer open questions of
+ * kind decision than `maxOpenDecisions` (T-05 (5), R-068).
+ */
+async function checkWorkerSpawn(
+	view: StateView,
+	spawn: {
+		readonly root: string;
+		readonly repository: string;
+		readonly branch: string | undefined;
+		readonly worktree: WorktreeChoice;
+		readonly criteria: RecordedCriteria | undefined;
+	},
+): Promise<void> {
+	const { root, repository, branch, worktree, criteria } = spawn;
+	const reuses = worktree.kind === "reuse" ? worktree.path : undefined;
+	await checkNoUnlandedWork(view, root, branch ? { repository, branch, reuses } : undefined, criteria?.ticket);
+	await holdOpenDecisions(view, root);
+}
+/**
  * A worker spawn refuses while a finished job of the project holds unlanded work that nothing resolved (A-001): the
  * refusal names each such job with what it holds and both commands that resolve it, and its `next` lists them all
  * (`limen status`), since only the coordinator or the owner chooses between continuing and abandoning. A spawn with
  * `--branch` on the own branch of such a job, the repair spawn of A-015 and A-035, takes over that job's work, as a
  * continuation does, when it reuses the job's worktree or the job's worktree is gone (`takesOver`): its record is then
- * the newest on both, so only the other jobs make it refuse. Validate holds the fact, so work that a job leaves before
- * apply ends the spawn in STATE_CHANGED. A reviewer, keeper or team coordinator works on a candidate, so its spawn does
- * not refuse.
+ * the newest on both, so only the other jobs make it refuse. A job in `needs-decision` waits for the owner's answer,
+ * so it refuses only a spawn for its own ticket, which a continuation with the answer takes on: a spawn whose task
+ * names another ticket passes it (T-05 (5), R-068); the job's ticket is its task's `Ticket:` path, as its record
+ * holds it (R-063), until R-067. Validate holds the fact, so work that a job leaves before apply ends the spawn in
+ * STATE_CHANGED. A reviewer, keeper or team coordinator works on a candidate, so its spawn does not refuse.
  */
-async function checkNoUnlandedWork(view: StateView, root: string, takeover: Takeover | undefined): Promise<void> {
+async function checkNoUnlandedWork(
+	view: StateView,
+	root: string,
+	takeover: Takeover | undefined,
+	ticket: string | undefined,
+): Promise<void> {
+	const waits = (work: Work) =>
+		work.state === "needs-decision" && work.ticket !== undefined && ticket !== undefined && work.ticket !== ticket;
 	await view.hold(`the unlanded work of the finished jobs of ${root}`, async () => {
-		const held = (await unlandedWork(root, view)).filter((work) => !(takeover && takesOver(work, takeover)));
+		const held = (await unlandedWork(root, view)).filter(
+			(work) => !((takeover && takesOver(work, takeover)) || waits(work)),
+		);
 		if (held.length === 0) {
 			return "none";
 		}

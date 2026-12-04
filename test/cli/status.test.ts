@@ -1,7 +1,8 @@
 // `limen status` lists the leftover files of cut features in the project it reports on, the Limen variables of its
 // environment that it no longer reads or reads only until a ticket, names a running job's note, lists a done job as a
-// candidate whatever its older record's open checks, the finished jobs whose unlanded work makes a worker spawn refuse
-// (A-001) and the branches of abandoned work (A-002), names a missing published copy (R-133), warns when
+// candidate whatever its older record's open checks, the open questions to the owner (R-068), the finished jobs whose
+// unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002), names a missing published
+// copy (R-133), warns when
 // the alerts do not run (A-066), names a hook's refusal in a coordinator's process (T-32 (4)), shows a dead job without
 // ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032) and a usage poll
 // that does not run (R-059).
@@ -333,8 +334,8 @@ test("limen status lists every finished job with unlanded work, whatever its age
 	assert.ok(!lines[at + 7]?.startsWith("  "), run.stdout);
 });
 
-// A-044: the task note is cut, so an older record's open checks no longer move a done job under "Needs a decision"
-// (R-042 Decision 2).
+// A-044: the task note is cut, so an older record's open checks no longer move a done job under the section of failed
+// or stopped jobs, which R-068 renamed from "Needs a decision" (R-042 Decision 2).
 test("limen status lists a done job whose older record holds open checks as a candidate, as any done job", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -347,7 +348,108 @@ test("limen status lists a done job whose older record holds open checks as a ca
 	const at = lines.indexOf("Candidates to inspect (1):");
 	assert.deepEqual(
 		[lines[at + 1], lines[at + 2], /open checks/i.test(run.stdout)],
-		[`  checked (${id}) · ${jobRecord(p, id)?.branch}`, "Needs a decision (0):", false],
+		[`  checked (${id}) · ${jobRecord(p, id)?.branch}`, "Failed or stopped with unlanded commits (0):", false],
+		run.stdout,
+	);
+});
+
+// T-21 (2), T-05 (3): the state "waiting for the owner" has one source, the open questions; before R-068 status named
+// none, and a job's question was a plain file in its worktree.
+test("T-21: limen status lists each open question as waiting for owner since its day, with its parts below it, and no answered one", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const asked = "2026-12-04-f001-export-1a2b3c4d";
+	const question = {
+		id: "Q-007",
+		kind: "decision",
+		asked: "2026-12-04T09:00:00.000Z",
+		question: "Export dates in UTC or in local time?",
+		know: "the ticket names no time zone",
+		options: ["UTC", "local time"],
+		recommend: "a",
+		because: "the files are compared across machines",
+		committed: "the export",
+		blocked: "the date format",
+	} as const;
+	await writeRecord(jobDir(p, asked), { state: "needs-decision", role: "worker", question });
+	const answer = { source: "docs/d.md:1", quote: "UTC", commit: "0".repeat(40), at: "2026-12-04T10:00:00.000Z" };
+	await writeRecord(jobDir(p, "2026-12-04-f001-closed-5e6f7a8b"), {
+		state: "needs-decision",
+		role: "worker",
+		question: { ...question, id: "Q-006", answer },
+	});
+	mkdirSync(join(p.root, ".limen", "questions"));
+	const request = {
+		id: "Q-008",
+		kind: "request",
+		asked: "2026-12-05T08:00:00.000Z",
+		question: "Do you give a GitHub token?",
+		need: "a GitHub token with read access",
+		without: "the poller stays off",
+	};
+	writeFileSync(join(p.root, ".limen", "questions", "Q-008.json"), `${JSON.stringify(request)}\n`);
+	const run = limen(p, ["status"]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("Open questions (2):");
+	assert.deepEqual(
+		[run.status, lines.slice(at, at + 12)],
+		[
+			0,
+			[
+				"Open questions (2):",
+				"  waiting for owner since 2026-12-04: Export dates in UTC or in local time? (Q-007)",
+				`    decision · job ${asked} · needs-decision`,
+				"    What I know: the ticket names no time zone",
+				"    Options: a) UTC; b) local time",
+				"    I recommend a, because the files are compared across machines",
+				"    Committed: the export",
+				"    Blocked: the date format",
+				"  waiting for owner since 2026-12-05: Do you give a GitHub token? (Q-008)",
+				"    request · the coordinator",
+				"    I need: a GitHub token with read access",
+				"    Without it I do now: the poller stays off",
+			],
+		],
+		run.stdout,
+	);
+});
+
+// T-10: every generated view has lines of at most 100 characters, so a word longer than a line, such as a URL in a
+// question's parts, goes on in the next line (R-068 review round 1, finding 4).
+test("T-10: every line of an open question in limen status is at most 100 characters, a word of 150 characters cut across lines", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const url = `https://example.com/${"a".repeat(130)}`;
+	mkdirSync(join(p.root, ".limen", "questions"));
+	const request = {
+		id: "Q-001",
+		kind: "request",
+		asked: "2026-12-05T08:00:00.000Z",
+		question: `Is ${url} the source?`,
+		need: `read access to ${url}`,
+		without: "the poller stays off",
+	};
+	writeFileSync(join(p.root, ".limen", "questions", "Q-001.json"), `${JSON.stringify(request)}\n`);
+	const run = limen(p, ["status"]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("Open questions (1):");
+	assert.deepEqual(
+		[run.status, url.length, lines.slice(at, at + 8), lines.filter((line) => line.length > 100)],
+		[
+			0,
+			150,
+			[
+				"Open questions (1):",
+				"  waiting for owner since 2026-12-05: Is",
+				`      ${url.slice(0, 94)}`,
+				`      ${url.slice(94)} the source? (Q-001)`,
+				"    request · the coordinator",
+				"    I need: read access to",
+				`        ${url.slice(0, 92)}`,
+				`        ${url.slice(92)}`,
+			],
+			[],
+		],
 		run.stdout,
 	);
 });

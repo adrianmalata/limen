@@ -55,9 +55,60 @@ const OLD_STATE = "state";
 const RECORD_BYTES = 1024 * 1024;
 const PROGRESS_BYTES = 64 * 1024;
 
-export const JOB_STATES = ["starting", "running", "done", "failed", "stopped"] as const;
-/** `starting`: created, its wrapper not yet running; `running`; and the terminal states. */
+export const JOB_STATES = ["starting", "running", "done", "failed", "stopped", "needs-decision"] as const;
+/**
+ * `starting`: created, its wrapper not yet running; `running`; and the terminal states, `needs-decision` the end of a
+ * worker that asked the owner a question (T-05 (1), R-068).
+ */
 export type JobState = (typeof JOB_STATES)[number];
+/** The kinds of a question to the owner (T-15): a decision with its options, or a request with none. */
+export const QUESTION_KINDS = ["decision", "request"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
+/** A question's number in its project, from Q-001 (R-068 Change 3); the outcome's `ids.question` takes the same form. */
+export const QUESTION_ID = /^Q-\d{3,}$/;
+/**
+ * The answer that closes a question (T-05 (2)): the `path:line` of the published copy its quote stands at, the quote,
+ * the commit of the copy it stood in, and when.
+ */
+export type QuestionAnswer = {
+	readonly source: string;
+	readonly quote: string;
+	readonly commit: string;
+	readonly at: string;
+};
+/**
+ * A question to the owner (T-05, T-15, R-068): its number, its kind, when it was asked, and each part its asker gave,
+ * by the name of its flag of `limen ask`. A decision holds what is known, 2–3 options, a recommendation and its reason;
+ * a job's also what it committed and what blocks it, a coordinator's the rule or the reason why the owner decides. A
+ * request holds what is needed and what goes on without it. `answer` closes it.
+ */
+export type Question = {
+	readonly id: string;
+	readonly kind: QuestionKind;
+	readonly asked: string;
+	readonly question: string;
+	readonly know?: string;
+	readonly options?: readonly string[];
+	readonly recommend?: string;
+	readonly because?: string;
+	readonly committed?: string;
+	readonly blocked?: string;
+	readonly rule?: string;
+	readonly need?: string;
+	readonly without?: string;
+	readonly answer?: QuestionAnswer;
+};
+/** The parts of a question that are text, each optional in the record: which a question needs is its asker's. */
+export const QUESTION_TEXTS = [
+	"know",
+	"recommend",
+	"because",
+	"committed",
+	"blocked",
+	"rule",
+	"need",
+	"without",
+] as const;
 /**
  * The failure kinds of A-016 (1), then the two of D-095: `launch`, an end where the job's engine did not start, and
  * `internal`, an error the job's wrapper itself threw.
@@ -283,6 +334,12 @@ export type JobRecord = Facts & {
 	 * and a reviewer's record from before R-064 have none, which reads as no verdict.
 	 */
 	readonly review?: Review;
+	/**
+	 * The question a worker put to the owner with `limen ask` (T-05 (1), R-068), written while it runs; its job then ends
+	 * `needs-decision`, and `limen answer` writes its answer once the job has ended, through `writeMarker`. A job that
+	 * asked none, and a record from before R-068, has none (D-079).
+	 */
+	readonly question?: Question;
 };
 
 /**
@@ -329,11 +386,13 @@ export type Marker =
 	| { readonly abandoned: Abandoned }
 	| { readonly merged: Landed }
 	| { readonly closed: LandClosed }
-	| { readonly cleaned: LandCleaned };
+	| { readonly cleaned: LandCleaned }
+	| { readonly answered: QuestionAnswer };
 
 /**
  * The fields a change may set; the state, the transitions and the markers are the record module's own, and the ticket
- * with its criteria is written once, by the job's creation (R-063 Decision 13).
+ * with its criteria is written once, by the job's creation (R-063 Decision 13). `question` is set while the job runs
+ * (`limen ask`), and its answer only by the marker `answered`.
  */
 export type Fields = Partial<
 	Omit<
@@ -412,6 +471,7 @@ const RECORD_FIELDS = [
 	"criteria",
 	"criteriaCommit",
 	"review",
+	"question",
 ] as const;
 
 /**
@@ -780,8 +840,11 @@ function refuseFile(path: string, info: Stats, limit: number): void {
 export type Change = {
 	/** The states the record must be in; `absent` when the folder may hold no record yet. */
 	readonly from: readonly (JobState | "absent")[];
-	/** The state the record moves to; without it the change sets fields and leaves the state alone. */
-	readonly to?: JobState;
+	/**
+	 * The state the record moves to, or a function that chooses it from the record as the lock finds it, called before
+	 * `prepare`; without it the change sets fields and leaves the state alone.
+	 */
+	readonly to?: JobState | ((record: JobRecord) => JobState);
 	/** The fields to set, or a function of the record as the lock finds it, called after `prepare`. */
 	readonly set?: Fields | ((record: JobRecord) => Fields);
 	/**
@@ -794,11 +857,13 @@ export type Change = {
 /**
  * The one writer of `record.json` (A-019, S1+). Under the job's lock it reads the record and applies `change` only
  * when the record is in one of the states `from` names and not terminal: the first finisher wins, and a loser, or any
- * change after a terminal state, returns undefined without writing. A terminal transition takes the claim `terminal`
- * exclusively, holding the record it then writes. A claim whose record is not yet written, because its writer died in
- * between, still wins: the next terminal transition writes that record instead of its own and returns undefined
- * before its `prepare` runs. Every claim is taken under the lock, so none can appear between that check and the
- * exclusive write. A change that leaves the state alone never reads the claim. Returns the record written.
+ * change after a terminal state, returns undefined without writing. A `to` that is a function chooses the state from
+ * that record, so a write between the caller's own read and the lock cannot make the choice stale (R-068). A terminal
+ * transition takes the claim `terminal` exclusively, holding the record it then writes. A claim whose record is not
+ * yet written, because its writer died in between, still wins: the next terminal transition writes that record instead
+ * of its own and returns undefined before its `prepare` runs. Every claim is taken under the lock, so none can appear
+ * between that check and the exclusive write. A change that leaves the state alone never reads the claim. Returns the
+ * record written.
  */
 export async function transition(jobDir: string, change: Change): Promise<JobRecord | undefined> {
 	if (!(change.from.includes("absent") || existsSync(jobDir))) {
@@ -809,12 +874,14 @@ export async function transition(jobDir: string, change: Change): Promise<JobRec
 		if (!(change.from.includes(current?.state ?? "absent") && !(current && isTerminal(current.state)))) {
 			return undefined;
 		}
-		const terminal = change.to !== undefined && isTerminal(change.to);
+		const base = current ?? emptyRecord(basename(jobDir));
+		const to = typeof change.to === "function" ? change.to(base) : change.to;
+		const terminal = to !== undefined && isTerminal(to);
 		if (terminal && (await writeDeadClaim(jobDir))) {
 			return undefined;
 		}
-		await change.prepare?.(current ?? emptyRecord(basename(jobDir)));
-		const next = changed(jobDir, current, change);
+		await change.prepare?.(base);
+		const next = changed(jobDir, current, change.set, to);
 		if (terminal) {
 			await atomicWrite(join(jobDir, CLAIM), serialized(next), { exclusive: true });
 		}
@@ -839,7 +906,8 @@ export async function transition(jobDir: string, change: Change): Promise<JobRec
  * `land`, which an older land, `limen ticket done` or the migration wrote, takes `land` with its first step. A record
  * that is not finished, or a folder without one, refuses with MARKER_NOT_FINISHED, a marker or step of the same kind
  * with another commit with MARKER_DIFFERS, and a step before the one it follows with MARKER_OUT_OF_ORDER: Limen's
- * callers check all three first, so each is a fault.
+ * callers check all three first, so each is a fault. The marker `answered` writes the answer of the record's question
+ * (R-068), once, by the same rule; a record with no question takes none (MARKER_OUT_OF_ORDER).
  */
 export async function writeMarker(jobDir: string, marker: Marker): Promise<JobRecord> {
 	if (!existsSync(join(jobDir, RECORD))) {
@@ -854,7 +922,12 @@ export async function writeMarker(jobDir: string, marker: Marker): Promise<JobRe
 				`job ${basename(jobDir)} is ${state}; only a finished job takes a marker`,
 			);
 		}
-		const changed = "closed" in marker || "cleaned" in marker ? landStep(current, marker) : marked(current, marker);
+		const changed =
+			"answered" in marker
+				? answeredRecord(current, marker.answered)
+				: "closed" in marker || "cleaned" in marker
+					? landStep(current, marker)
+					: marked(current, marker);
 		if (changed === undefined) {
 			return current;
 		}
@@ -869,7 +942,10 @@ export async function writeMarker(jobDir: string, marker: Marker): Promise<JobRe
  */
 function marked(
 	current: JobRecord,
-	marker: Exclude<Marker, { readonly closed: LandClosed } | { readonly cleaned: LandCleaned }>,
+	marker: Exclude<
+		Marker,
+		{ readonly closed: LandClosed } | { readonly cleaned: LandCleaned } | { readonly answered: QuestionAnswer }
+	>,
 ): JobRecord | undefined {
 	if ("abandoned" in marker) {
 		return current.abandoned === undefined
@@ -904,6 +980,24 @@ function landStep(
 		throw outOfOrder(current, "cleaned", "the closed step");
 	}
 	return land.cleaned === undefined ? { ...current, land: { ...land, cleaned: marker.cleaned } } : undefined;
+}
+/**
+ * The record the answer `answer` of its question makes of `current`, or undefined when its question holds that answer
+ * already (the same source, quote and commit); MARKER_DIFFERS for another answer, MARKER_OUT_OF_ORDER for no question.
+ */
+function answeredRecord(current: JobRecord, answer: QuestionAnswer): JobRecord | undefined {
+	const { question } = current;
+	if (question === undefined) {
+		throw markerRefusal("MARKER_OUT_OF_ORDER", `job ${current.id} asked no question, so it takes no answer`);
+	}
+	if (question.answer !== undefined) {
+		return same(current, "answer", answerKey(question.answer), answerKey(answer));
+	}
+	return { ...current, question: { ...question, answer } };
+}
+/** What tells two answers apart: the source, the quote and the copy's commit; never the time. */
+function answerKey(answer: QuestionAnswer): string {
+	return JSON.stringify([answer.source, answer.quote, answer.commit]);
 }
 /** Nothing to write when a record holds the marker `kind` with the key it is given; MARKER_DIFFERS when another. */
 function same(current: JobRecord, kind: string, held: string, given: string): undefined {
@@ -1010,11 +1104,19 @@ function markerRefusal(
 	return new LimenError({ class: "internal", code, message, next: null });
 }
 
-/** The record `change` makes of `current` (a new one in an empty folder), checked by the record's validator. */
-function changed(jobDir: string, current: JobRecord | undefined, change: Change): JobRecord {
+/**
+ * The record that `set` and the state `state` make of `current` (a new one in an empty folder), checked by the record's
+ * validator; without `state` the record keeps its own.
+ */
+function changed(
+	jobDir: string,
+	current: JobRecord | undefined,
+	set: Change["set"],
+	state: JobState | undefined,
+): JobRecord {
 	const base = current ?? emptyRecord(basename(jobDir));
-	const fields = typeof change.set === "function" ? change.set(base) : (change.set ?? {});
-	const to = change.to ?? base.state;
+	const fields = typeof set === "function" ? set(base) : (set ?? {});
+	const to = state ?? base.state;
 	const moved = current === undefined || to !== current.state;
 	const at = new Date().toISOString();
 	const next: JobRecord = {
@@ -1634,6 +1736,43 @@ function recordedReview(value: unknown, field: string): Review {
 	return { verdict, sha, reason: read("reason", oneOf([null])), ...parts };
 }
 
+/** The fields of a question as the record holds it, and its answer's. */
+const QUESTION_FIELDS = ["id", "kind", "asked", "question", "options", ...QUESTION_TEXTS, "answer"] as const;
+const ANSWER_FIELDS = ["source", "quote", "commit", "at"] as const;
+/** The validator of a question's answer. */
+function questionAnswerOf(value: unknown, field: string): QuestionAnswer {
+	const fields = object(ANSWER_FIELDS)(value, field);
+	return {
+		source: string(fields.get("source"), at(field, "source")),
+		quote: string(fields.get("quote"), at(field, "quote")),
+		commit: commitOf(fields.get("commit"), at(field, "commit")),
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
+}
+/**
+ * The validator of a question to the owner (R-068), which a worker's record and a coordinator's question file hold
+ * (src/owner/questions.ts): its number, kind, time and question, and each other part only when it is there. Which
+ * parts a question needs is checked where it is made, by `limen ask` (T-10).
+ */
+export function questionOf(value: unknown, field: string): Question {
+	const fields = object(QUESTION_FIELDS)(value, field);
+	const texts: Partial<Record<(typeof QUESTION_TEXTS)[number], string>> = {};
+	for (const key of QUESTION_TEXTS) {
+		if (fields.has(key)) {
+			texts[key] = string(fields.get(key), at(field, key));
+		}
+	}
+	return {
+		id: matching(QUESTION_ID, "a question number, Q- and three or more digits")(fields.get("id"), at(field, "id")),
+		kind: oneOf(QUESTION_KINDS)(fields.get("kind"), at(field, "kind")),
+		asked: isoTime(fields.get("asked"), at(field, "asked")),
+		question: string(fields.get("question"), at(field, "question")),
+		...(fields.has("options") ? { options: arrayOf(string)(fields.get("options"), at(field, "options")) } : {}),
+		...texts,
+		...(fields.has("answer") ? { answer: questionAnswerOf(fields.get("answer"), at(field, "answer")) } : {}),
+	};
+}
+
 /** Each field of the record with its validator, in the order the file holds them. */
 function recordOf(value: unknown, field: string): JobRecord {
 	const fields = object(RECORD_FIELDS)(value, field);
@@ -1654,6 +1793,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 	const quotaAttempt = fields.has("quotaAttempt") ? { quotaAttempt: read("quotaAttempt", attempt) } : {};
 	const owedWake = fields.has("owedWake") ? { owedWake: read("owedWake", owedWakeOf) } : {};
 	const review = fields.has("review") ? { review: read("review", recordedReview) } : {};
+	const question = fields.has("question") ? { question: read("question", questionOf) } : {};
 	return {
 		version: read("version", oneOf([RECORD_VERSION])),
 		id: read("id", matching(SESSION_ID, "a job ID")),
@@ -1701,6 +1841,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...owedWake,
 		...criteriaFields(fields, field),
 		...review,
+		...question,
 	};
 }
 function progressOf(value: unknown, field: string): Progress {

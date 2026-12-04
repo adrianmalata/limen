@@ -9,9 +9,11 @@
 // worktree or its own branch changed since its start state, or when that cannot be proven (src/job/read-only.ts,
 // A-081); any other end keeps its cause and logs the difference. A reviewer that ends `done` gets its reply parsed into
 // its record's `review` in that same transition, from its result and its record's candidate and criteria
-// (src/job/verdict.ts, R-064 Decision 6), so no reader sees the `done` without the verdict. The
-// transition is the commit point: a finisher that loses it writes nothing, and the group's events, the next round of
-// its group and the job's tab, which read the terminal record, follow only the winner;
+// (src/job/verdict.ts, R-064 Decision 6), so no reader sees the `done` without the verdict. A `done` end of a worker
+// whose record holds the question it asked with `limen ask` is `needs-decision` (T-05 (1), R-068), chosen from the
+// record the transition holds under the job's lock, so a question recorded after the finisher's first read still
+// counts. The transition is the commit point: a finisher that loses it writes nothing, and the group's events, the next
+// round of its group and the job's tab, which read the terminal record, follow only the winner;
 // their failures go to the job's log, since nothing writes the record after a terminal state. The winner's last step,
 // also after a step before it failed, ends the job's systemd user scope (A-029), so no process of the job outlives its
 // end, a detached one included; what the steps before it start runs in a scope of its own (src/runtime/launcher.ts).
@@ -31,6 +33,7 @@ import {
 	type DetectedFailure,
 	type Failure,
 	type JobRecord,
+	type JobState,
 	queueLeft,
 	readRecord,
 	type SideFailure,
@@ -115,7 +118,6 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	// Both `done` paths pass here, the engine's end and a `done:` stop (R-045 Decision 6).
 	const effect = await readOnlyEffect(jobDir, record);
 	const end = checkedEnd(requested, effect);
-	const { state } = end;
 	const detail = end.state === "failed" ? end.failure.detail : end.detail;
 	const readOnlyLine = requested.state !== "done" && effect?.kind === "changed" ? `read-only: ${effect.detail}` : "";
 	const sideFailures: SideFailure[] = [];
@@ -129,9 +131,11 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	const peak = options.cpuPeakPercent === undefined ? {} : { cpuPeakPercent: options.cpuPeakPercent };
 	const ended = await transition(jobDir, {
 		from,
-		to: state,
+		// The record the lock holds, so a question recorded after the read above still counts (R-068 Decisions (8) 2).
+		to: (current) => endState(end, current),
 		// The terminal log line lands before the record changes, so the story is durable when a reader sees the state.
-		prepare: async () => {
+		prepare: async (current) => {
+			const state = endState(end, current);
 			const inbox = (await readdir(`${jobDir}/steer/inbox`).catch(() => [])).filter(
 				(name) => !TEMPORARY_NAME.test(name),
 			);
@@ -153,7 +157,9 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 			...queueLeft(current, new Date().toISOString()),
 			sideFailures: [...current.sideFailures, ...sideFailures],
 			...(current.scope ? { scope: { ...current.scope, ...readings, ...peak } } : {}),
-			...(state === "done" && current.role === "reviewer" ? { review: endedReview(jobDir, current) } : {}),
+			...(endState(end, current) === "done" && current.role === "reviewer"
+				? { review: endedReview(jobDir, current) }
+				: {}),
 		}),
 	});
 	if (!ended) {
@@ -167,6 +173,14 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 		await endJobScope(jobDir, ended, options.onScopeNotEnded);
 	}
 	return true;
+}
+
+/**
+ * The state `end` gives the job whose record, as its terminal transition finds it under the lock, is `record`: a worker
+ * that asked the owner with `limen ask` ends waiting for the answer, `needs-decision`, not `done` (T-05 (1), R-068).
+ */
+function endState(end: JobEnd, record: JobRecord): JobState {
+	return end.state === "done" && record.question !== undefined ? "needs-decision" : end.state;
 }
 
 /**

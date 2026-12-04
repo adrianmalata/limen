@@ -14,6 +14,7 @@ import {
 } from "../boundary.ts";
 import { transport } from "../config.ts";
 import { environmentError, LimenError } from "../outcome.ts";
+import { ownerRequest } from "../owner/request.ts";
 import { hasCode } from "../system-error.ts";
 // src/project/modules.ts reads the switches through this module, and this module takes the module names from it. So
 // that either of the two can load first, neither uses the other's exports while it loads: here `MODULES` appears only
@@ -55,10 +56,11 @@ function testLineCapField(value: unknown, field: string): TestLineCap {
 /**
  * Each limit and its validator: `prepare`, `toolStall` and `wakeGrace` in the `--timeout` form as milliseconds,
  * `toolCalls` a count, `handoffPercent` the whole percent of the coordinator's context window at which its handoff
- * reminders begin, `maxJobs` the job limit and `testLineCap` the test-line cap. `wakeGrace` came with R-132 (A-033),
- * `handoffPercent` with R-052 (A-034) and the last two with R-062, so a file of an older form reads as it did: each
- * limit it lacks keeps its caller's default, no `testLineCap` is no cap, and no `maxJobs` makes a start refuse
- * (`maxJobs`).
+ * reminders begin, `maxJobs` the job limit, `testLineCap` the test-line cap, and `maxOpenDecisions` the most open
+ * questions of kind decision before a worker spawn refuses (T-05 (5)). `wakeGrace` came with R-132 (A-033),
+ * `handoffPercent` with R-052 (A-034), `maxJobs` and `testLineCap` with R-062 and `maxOpenDecisions` with R-068, so a
+ * file of an older form reads as it did: each limit it lacks keeps its caller's default, no `testLineCap` is no cap,
+ * and no `maxJobs` makes a start refuse (`maxJobs`).
  */
 const LIMITS = {
 	prepare: duration,
@@ -68,9 +70,10 @@ const LIMITS = {
 	handoffPercent: numberIn({ integer: true, min: 1, max: 99 }),
 	maxJobs: numberIn({ integer: true, min: 1 }),
 	testLineCap: testLineCapField,
+	maxOpenDecisions: numberIn({ integer: true, min: 1 }),
 };
 type Duration = "prepare" | "toolStall" | "wakeGrace";
-type Count = "toolCalls" | "handoffPercent";
+type Count = "toolCalls" | "handoffPercent" | "maxOpenDecisions";
 type Readers = typeof LIMITS;
 type Limits = { readonly [K in keyof Readers]?: Readers[K] extends Validator<infer T> ? T : never };
 /** What the file sets: its limits, the modules it switches on, and the typed error of each entry Limen ignores. */
@@ -136,7 +139,8 @@ export function limitsOf(text: string | undefined): PlantLimits {
  * The job limit of the project at `root`: `maxJobs` of its published copy's limits file, which every job start reads
  * (src/job/job-slots.ts). It is a setting with no default (T-03), so a file that is missing, is no JSON object or sets
  * no valid one fails with LIMITS_FIELD (exit code 4), naming the file, the field, what it expects and how the owner
- * sets it; a file that cannot be read fails as `limitsText` says, and a project with no copy as `limitsFile` says.
+ * sets it, with the ready request for it in `next` (R-068 Change 10); a file that cannot be read fails as `limitsText`
+ * says, and a project with no copy as `limitsFile` says.
  */
 export function maxJobs(root: string): number {
 	const text = limitsText(root);
@@ -147,6 +151,11 @@ export function maxJobs(root: string): number {
 	throw environmentError(
 		"LIMITS_FIELD",
 		`${noMaxJobs(limitsFile(root), text, ignored)}; every job start refuses until the owner sets maxJobs, ${MAX_JOBS_EXPECTED}, in that file through the owner channel's land-owner`,
+		ownerRequest({
+			need: `maxJobs, ${MAX_JOBS_EXPECTED}, set in ${PLANT_LIMITS}`,
+			without: "no job of this project starts",
+			question: "How many jobs of this project may run at once (maxJobs)?",
+		}),
 	);
 }
 
@@ -188,8 +197,8 @@ export function limitsFile(root: string): string {
  * The text of the limits file of the project at `root`, the one read of it (T-25 (1)): the copy's file (`limitsFile`);
  * undefined only when nothing is at its path (ENOENT) or a folder of the path is a file (ENOTDIR), the one expected
  * absence (T-01). Any other failure, such as a folder at the path or no right to read it, is the environment's,
- * LIMITS_UNREADABLE, named with the file and the way the owner changes it: a file Limen cannot read is no file that
- * switches every module off (R-044 Decision 19 F1).
+ * LIMITS_UNREADABLE, named with the file and the way the owner changes it, and the ready request for it in `next`
+ * (R-068 Change 10): a file Limen cannot read is no file that switches every module off (R-044 Decision 19 F1).
  */
 function limitsText(root: string): string | undefined {
 	const file = limitsFile(root);
@@ -203,6 +212,11 @@ function limitsText(root: string): string | undefined {
 		throw environmentError(
 			"LIMITS_UNREADABLE",
 			`${file} cannot be read: ${reason}; the owner changes it through the owner channel's land-owner`,
+			ownerRequest({
+				need: `${PLANT_LIMITS} readable in the published copy (${reason})`,
+				without: "every reader of the limits file refuses, so no job starts",
+				question: `Do you fix ${PLANT_LIMITS} through the owner channel?`,
+			}),
 		);
 	}
 }

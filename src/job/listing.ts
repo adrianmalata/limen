@@ -3,6 +3,7 @@
 import type { Stats } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { LimenError } from "../outcome.ts";
+import { questionBlock } from "../owner/questions.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
@@ -202,6 +203,7 @@ function queuedText(queued: Queued): string {
 function recordTexts(record: JobRecord): {
 	criteria: string;
 	review: string;
+	question: string;
 	openChecks: string;
 	commits: string;
 	sideFailures: string;
@@ -209,6 +211,7 @@ function recordTexts(record: JobRecord): {
 	return {
 		criteria: criteriaText(record),
 		review: reviewText(record),
+		question: questionText(record),
 		openChecks: (record.openChecks ?? []).join("\n"),
 		commits: (record.commits ?? []).join("\n"),
 		sideFailures: record.sideFailures.map(({ channel, message }) => `${channel}: ${message}`).join("\n"),
@@ -224,6 +227,23 @@ function criteriaText(record: JobRecord): string {
 	}
 	const from = `${record.ticket} in the published copy at ${record.criteriaCommit ?? "an unknown commit"}`;
 	return [from, ...record.criteria.map(criterionLine)].join("\n");
+}
+/**
+ * The question the job asked the owner (T-05 (1), R-068): its rendered block, when it was asked, and its answer once
+ * `limen answer` closed it; "" for a job that asked none. `limen show` is the command the wake's `Question:` line points
+ * to, since the wake carries no text the job wrote (A-008).
+ */
+function questionText(record: JobRecord): string {
+	const { question } = record;
+	if (question === undefined) {
+		return "";
+	}
+	const { answer } = question;
+	const state =
+		answer === undefined
+			? `Asked at ${question.asked}; open.`
+			: `Asked at ${question.asked}; answered at ${answer.at}: ${answer.source} says ${JSON.stringify(answer.quote)}.`;
+	return [...questionBlock(question), state].join("\n");
 }
 /**
  * A review's verdict as its record holds it (R-064 Decision 8): the wake's verdict line, one line per answer with its
@@ -307,6 +327,8 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["criteria", detailed ? texts.criteria : ""],
 		// What Limen read of a review's reply (R-064 Decision 8), in the detail alone.
 		["review", detailed ? texts.review : ""],
+		// The question the job asked the owner (R-068), in the detail alone.
+		["question", detailed ? texts.question : ""],
 		// The detail alone: `limen status` shows a done job as done, whatever its older record holds.
 		["open-checks", detailed ? texts.openChecks : ""],
 		["versions", detailed ? (record.versions ?? "") : ""],
@@ -352,16 +374,23 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 		...shownEvidence(loaded, texts, facts.diffstat),
 	};
 }
+/** The texts of the record that only the detail shows, each that is not empty. */
+function detailTexts(texts: ReturnType<typeof recordTexts>): Partial<ShownJob> {
+	return {
+		...(texts.commits ? { commits: texts.commits } : {}),
+		...(texts.criteria ? { criteria: texts.criteria } : {}),
+		...(texts.review ? { review: texts.review } : {}),
+		...(texts.question ? { question: texts.question } : {}),
+		...(texts.openChecks ? { openChecks: texts.openChecks } : {}),
+	};
+}
 /** Stop reason, detail fields, diffstat and log tail of the shown job, in the order it has always held them. */
 function shownEvidence(loaded: LoadedJob, texts: ReturnType<typeof recordTexts>, diffstat: string): Partial<ShownJob> {
 	const { detailed, record, evidence, log } = loaded;
 	return {
 		...(record.stopReason ? { stopReason: record.stopReason } : {}),
 		...(detailed && record.versions ? { versions: record.versions.trimEnd() } : {}),
-		...(detailed && texts.commits ? { commits: texts.commits } : {}),
-		...(detailed && texts.criteria ? { criteria: texts.criteria } : {}),
-		...(detailed && texts.review ? { review: texts.review } : {}),
-		...(detailed && texts.openChecks ? { openChecks: texts.openChecks } : {}),
+		...(detailed ? detailTexts(texts) : {}),
 		...(texts.sideFailures ? { sideFailures: texts.sideFailures } : {}),
 		...(evidence.result ? { result: evidence.result } : {}),
 		...(evidence.model ? { model: evidence.model } : {}),

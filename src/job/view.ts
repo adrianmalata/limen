@@ -33,6 +33,8 @@ export type ShownJob = {
 	readonly criteria?: string;
 	/** Detail only: a review's verdict line, one line per answer and its findings by weight (R-064 Decision 8). */
 	readonly review?: string;
+	/** Detail only: the question the job asked the owner, its rendered block and whether it is answered (R-068). */
+	readonly question?: string;
 	/** Detail only: the open checks an older record holds, history of the cut task note (A-044), one per line. */
 	readonly openChecks?: string;
 	/** The side channels of the job's end that failed (T-01), one `<channel>: <message>` per line. */
@@ -117,6 +119,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("stop-reason", record.stopReason);
 	put("criteria", record.criteria);
 	put("review", record.review);
+	put("question", record.question);
 	put("open-checks", record.openChecks);
 	put("side-failures", record.sideFailures);
 	put("result", record.result);

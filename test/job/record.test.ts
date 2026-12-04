@@ -1,6 +1,6 @@
 // src/job/record.ts: the job's record.json, its reads, the one function that writes it, a failure's kind, the reset
-// time of a limit's text, the optional fields of a record, the markers `landed` and `abandoned` and a land's steps
-// with their one writer, and the job archive's listing.
+// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), the markers
+// `landed` and `abandoned` and a land's steps with their one writer, and the job archive's listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -576,6 +576,67 @@ test("BAD_DATA: a review with a verdict and a reason gives a typed error that na
 	await writeFile(join(dir, "record.json"), JSON.stringify({ ...record, review: { ...PASSED, reason: "no result" } }));
 	const error = await thrown(() => readRecord(dir));
 	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "review.reason"]);
+});
+
+/** A worker's question to the owner (R-068), as `limen ask` writes it into its running record. */
+const QUESTION = {
+	id: "Q-007",
+	kind: "decision",
+	asked: "2026-12-04T09:00:00.000Z",
+	question: "Export dates in UTC or in local time?",
+	know: "the ticket names no time zone",
+	options: ["UTC", "local time"],
+	recommend: "a",
+	because: "the files are compared across machines",
+	committed: "the export",
+	blocked: "the date format",
+} as const;
+/** The answer `limen answer` writes into the question of a finished record. */
+const ANSWER = {
+	source: "docs/decisions.md:12",
+	quote: "Dates are exported in UTC.",
+	commit: "0123456789abcdef0123456789abcdef01234567",
+	at: "2026-12-04T10:00:00.000Z",
+} as const;
+
+// T-05 (1), D-079: the question and the state are additions that a record of version 1 reads.
+test("T-05: a record reads in state needs-decision with its question, and a record without one reads with none", async (t) => {
+	const asked = await readRecord(await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION }));
+	const plain = await readRecord(await recorded(t, DONE));
+	assert.deepEqual(
+		[asked?.version, asked?.state, asked?.question, plain && "question" in plain],
+		[1, "needs-decision", QUESTION, false],
+	);
+});
+
+test("BAD_DATA: a question whose number has two digits gives a typed error that names the field", async (t) => {
+	const dir = await recorded(t, { ...DONE, state: "needs-decision", question: { ...QUESTION, id: "Q-07" } });
+	const error = await thrown(() => readRecord(dir));
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "question.id"]);
+});
+
+// T-05 (2), T-28 (3): an answer is the one write of a finished record's question, once, as a marker is.
+test("writeMarker writes the answer of a finished record's question once, and the same answer again changes nothing", async (t) => {
+	const dir = await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION });
+	const before = await readRecord(dir);
+	const written = await writeMarker(dir, { answered: ANSWER });
+	const text = await readFile(join(dir, "record.json"), "utf8");
+	const again = await writeMarker(dir, { answered: { ...ANSWER, at: "2026-12-04T11:00:00.000Z" } });
+	assert.deepEqual(
+		[written, again.question?.answer, await readFile(join(dir, "record.json"), "utf8")],
+		[before && { ...before, question: { ...QUESTION, answer: ANSWER } }, ANSWER, text],
+	);
+});
+
+test("MARKER_DIFFERS: writeMarker refuses another answer of an answered question, and the first one stays", async (t) => {
+	const dir = await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION });
+	await writeMarker(dir, { answered: ANSWER });
+	const text = await readFile(join(dir, "record.json"), "utf8");
+	const error = await thrown(() => writeMarker(dir, { answered: { ...ANSWER, source: "docs/decisions.md:13" } }));
+	assert.deepEqual(
+		[error.class, error.code, await readFile(join(dir, "record.json"), "utf8")],
+		["internal", "MARKER_DIFFERS", text],
+	);
 });
 
 // D-097 (5) (h): an owed wake is written as R-032's `stuck` is, so a finished record takes it with no transition.

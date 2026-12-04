@@ -21,6 +21,7 @@ import {
 	engineInstallRoot,
 	git,
 	limen,
+	moduleRequest,
 	type Plant,
 	plant,
 	republish,
@@ -241,7 +242,7 @@ test("MODULE_OFF: group start with the group module off exits 1, names the file 
 		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
 		[
 			1,
-			{ class: "refused", code: "MODULE_OFF", next: null },
+			{ class: "refused", code: "MODULE_OFF", next: moduleRequest("group") },
 			`the group module is off in this project; the owner switches it on in ${link}/.agents/limen/limits.json ("modules": {"group": true}) through the owner channel's land-owner\n`,
 			before,
 		],
@@ -259,13 +260,19 @@ test("LIMITS_UNREADABLE: group start in a project whose limits file is a folder 
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
 	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
+	const { class: kind, code, next } = readOutcome(run);
+	// T-21 (1), R-068 Change 10: `next` asks the owner for a readable file, with the reason the read gave.
 	assert.deepEqual(
 		[
 			run.status,
-			readOutcome(run),
+			kind,
+			code,
+			next?.startsWith(
+				"limen ask --kind request --need '.agents/limen/limits.json readable in the published copy (EISDIR",
+			),
 			outputText(run).startsWith(`${link}/.agents/limen/limits.json cannot be read: EISDIR`),
 		],
-		[4, { class: "environment", code: "LIMITS_UNREADABLE", next: null }, true],
+		[4, "environment", "LIMITS_UNREADABLE", true, true],
 		run.stderr,
 	);
 	assert.deepEqual(snapshot(p.root), before);

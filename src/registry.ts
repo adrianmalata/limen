@@ -3,6 +3,8 @@
 // its handler, a thin adapter over one domain operation (T-26). `src/main.ts` dispatches through it, `src/parser.ts`
 // reads its words by it, and `src/help.ts` generates the help and the command sections of docs/commands.md from it.
 import { abandonCommand } from "./commands/abandon.ts";
+import { answerCommand } from "./commands/answer.ts";
+import { askCommand } from "./commands/ask.ts";
 import { boardCommand } from "./commands/board-view.ts";
 import { continueCommand } from "./commands/continue.ts";
 import { diffCommand } from "./commands/diff.ts";
@@ -110,6 +112,7 @@ export const GROUPS: readonly Group[] = [
 		object: "job",
 		header: "Jobs: spawn starts a job; the others act on one job",
 	},
+	{ object: "owner", header: "Owner conversation: questions, answers and decisions that involve the owner" },
 	{ object: "project", header: "This project" },
 	{ object: "ticket", header: "Tickets: files under spec/features/" },
 	{ object: "handoff", header: "Handoff: the notes a coordinator session leaves for the next one" },
@@ -315,6 +318,8 @@ const SPAWN: Entry = {
 		"GROUP_REVIEW_BRANCH",
 		"GROUP_ROSTER",
 		"GROUP_WORKER_SPAWN",
+		// A worker spawn while maxOpenDecisions questions of kind decision are open (T-05 (5), R-068).
+		"MAX_OPEN_DECISIONS",
 		"NO_COMMIT",
 		"NO_TASK",
 		"NOT_A_PROJECT",
@@ -559,6 +564,88 @@ const JOBS: readonly Entry[] = [
 		refuses: refusals(IN_PROJECT, JOB_WORD, ["HERDR_UNAVAILABLE"]),
 		example: "limen open a1b2c3d4",
 		handler: openCommand,
+	},
+];
+
+/** A text part of `limen ask`, a flag of plain words (T-18, R-068 Change 2). */
+function askPart(flag: string, about: string): Flag {
+	return { flag, value: "text", about };
+}
+
+const OWNER: readonly Entry[] = [
+	{
+		name: "ask",
+		object: "owner",
+		kind: "change",
+		visibility: "public",
+		summary: "put a decision or a request to the owner",
+		abbreviated: true,
+		schema: [
+			{
+				flag: "kind",
+				choices: ["decision", "request"],
+				required: true,
+				about: "decision: a choice with its options; request: a thing only the owner gives",
+			},
+			askPart("question", "the question; a request's concrete question"),
+			askPart("know", "a decision's facts with their sources"),
+			{ ...askPart("option", "a decision's option with its effect; give 2 or 3"), repeatable: true },
+			askPart("recommend", "the option you recommend"),
+			askPart("because", "why, in one sentence"),
+			askPart("committed", "a job's decision: what it committed"),
+			askPart("blocked", "a job's decision: what waits for the answer"),
+			askPart("rule", "the coordinator's decision: path#anchor of the rule that makes it the owner's, or why"),
+			askPart("need", "a request: what is needed"),
+			askPart("without", "a request: what the coordinator does without it"),
+		],
+		ids: ["question"],
+		// Who asks is decided first: the worker of the process's job scope (a hint of its record in the environment, which
+		// the scope checks), or else the registered coordinator; then every part of the question's kind, and the rule.
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
+			"ASK_KIND",
+			"ASK_NOT_WORKER",
+			"QUESTION_ASKED",
+			"QUESTION_PARTS",
+			"RULE_NOT_FOUND",
+		]),
+		example:
+			'limen ask --kind request --need "a GitHub token" --without "the poller stays off" --question "Do you give one?"',
+		handler: askCommand,
+	},
+	{
+		name: "answer",
+		object: "owner",
+		kind: "change",
+		visibility: "public",
+		summary: "close a question with a quote from a file on main",
+		schema: [
+			{
+				positional: "question",
+				type: "word",
+				shown: "Q-NNN",
+				about: "the question's number, as limen status lists it",
+			},
+			{
+				flag: "source",
+				value: "path:line",
+				required: true,
+				about: "the file of main and the line the quote stands in, as the published copy holds it",
+			},
+			{ flag: "quote", value: "text", required: true, about: "the exact words of that line" },
+		],
+		ids: ["question"],
+		// Only the registered coordinator answers, asked first, as for steer (gate 2 §2); a refused answer writes nothing.
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
+			"BAD_QUESTION_ID",
+			"BAD_SOURCE",
+			"JOB_NOT_FINISHED",
+			"QUESTION_CLOSED",
+			"QUESTION_NOT_FOUND",
+			"QUOTE_NOT_FOUND",
+			"SOURCE_NOT_FOUND",
+		]),
+		example: 'limen answer Q-007 --source docs/decisions.md:12 --quote "Dates are exported in UTC."',
+		handler: answerCommand,
 	},
 ];
 
@@ -1251,6 +1338,7 @@ const WORKSPACE: readonly Entry[] = [
 /** Every command, in the order of the help. */
 export const REGISTRY: readonly Entry[] = [
 	...JOBS,
+	...OWNER,
 	...PROJECT,
 	...TICKETS,
 	...HANDOFF,

@@ -79,6 +79,12 @@ const COMMAND_LINES = [
 	"  limen show <job> [--result]                one job's record; --result prints its result",
 	"  limen open <job>                           open the job's log tab in Herdr",
 	"",
+	// R-068 Change 1: the owner's group, its header and both summaries from the stage-3 draft (help-registry.mjs).
+	"Owner conversation: questions, answers and decisions that involve the owner",
+	"  limen ask --kind decision|request …        put a decision or a request to the owner",
+	"  limen answer <Q-NNN> --source <path:line> --quote <text>",
+	"                                             close a question with a quote from a file on main",
+	"",
 	"This project",
 	"  limen init [--drop-leftovers]",
 	"      set up Limen here; --drop-leftovers deletes files Limen no longer reads",

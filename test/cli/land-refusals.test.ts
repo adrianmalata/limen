@@ -7,6 +7,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
+import { ownerRequest } from "../../src/owner/request.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
@@ -16,6 +17,7 @@ import {
 	limen,
 	type Plant,
 	plant,
+	type Run,
 	type RunOptions,
 	release,
 	republish,
@@ -92,8 +94,17 @@ async function writeFiles(worktree: string, files: Readonly<Record<string, strin
 	}
 }
 
-/** The outcome of a land that the owner-file rule refuses (R-054, Decision 1): exit 1 with no command in `next`. */
-const OWNER_FILES = { class: "refused", code: "OWNER_FILES", next: null } as const;
+/**
+ * The outcome of a land that the owner-file rule refuses (R-054, Decision 1): exit 1, and in `next` the ready request
+ * that asks the owner to land those files through the owner channel (T-21 (1), R-068 Change 10), whose words the test
+ * of the rename below checks whole.
+ */
+const OWNER_FILES = { class: "refused", code: "OWNER_FILES", asks: true } as const;
+/** The class and code of `run`'s outcome, and whether its `next` is a ready `limen ask --kind request`. */
+function ownerFilesOutcome(run: Run): unknown {
+	const outcome = readOutcome(run);
+	return { class: outcome.class, code: outcome.code, asks: outcome.next?.startsWith("limen ask --kind request ") };
+}
 
 // A-012: a member of a group lands nothing; the lead owns the land (before R-103 an untyped refusal).
 test("LAND_IN_GROUP: land from a group member exits 1 before it resolves the job and leaves the snapshot identical", async (t) => {
@@ -318,13 +329,21 @@ test("TEST_LINE_CAP: land of a branch that adds lines below testLineCap's path p
 		],
 		[
 			1,
-			{ class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` },
+			// T-21 (1), R-068 Change 10: the coordinator's own step is in the message, and `next` asks the owner for the cap.
+			{ class: "refused", code: "TEST_LINE_CAP", next: CAP_REQUEST },
 			before,
 			["land: checks holds 9 lines after this land (testLineCap 5); this branch +1 -0"],
 			`land refused: checks would hold 9 lines, 4 over the 5 of testLineCap in ${link}/.agents/limen/limits.json. Remove 1 line below checks in this branch; only the owner raises the cap, in that file through the owner channel's land-owner.\n`,
 		],
 		run.stderr,
 	);
+});
+
+/** The ready request of the two refusals of the cap of 5 that a branch passes with 9 lines below checks. */
+const CAP_REQUEST = ownerRequest({
+	need: "testLineCap.lines in .agents/limen/limits.json raised from 5 to at least 9",
+	without: "the branch removes 1 line below checks before it lands",
+	question: "Do you raise testLineCap to 9 lines?",
 });
 
 // A-011 (a), R-137 Decision 6: a commit on main is no publication, and a job can make one, so a cap that a commit of
@@ -341,7 +360,7 @@ test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that r
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after, outputText(run).includes("checks would hold 9 lines, 4 over the 5 of")],
-		[1, { class: "refused", code: "TEST_LINE_CAP", next: `limen land ${id}` }, before, true],
+		[1, { class: "refused", code: "TEST_LINE_CAP", next: CAP_REQUEST }, before, true],
 		run.stderr,
 	);
 });
@@ -381,7 +400,7 @@ test("OWNER_FILES: land of a branch that changes CLAUDE.md, limits.json, .claude
 		seen.push([
 			path,
 			run.status,
-			readOutcome(run),
+			ownerFilesOutcome(run),
 			isDeepStrictEqual(after, before),
 			words.includes(`: ${path};`),
 			words.includes("src/work.ts"),
@@ -400,9 +419,14 @@ test("OWNER_FILES: land of a branch that renames spec/vision.md away exits 1, na
 		git(worktree, "mv", "spec/vision.md", "spec/vision-old.md");
 	});
 	const { run, before, after } = refusedLand(p, [id]);
+	const request = ownerRequest({
+		need: "the change of spec/vision.md landed through the owner channel's land-owner",
+		without: `${jobRecord(p, id)?.branch} stays unlanded until it changes none of them`,
+		question: "Do you land the change of spec/vision.md through the owner channel?",
+	});
 	assert.deepEqual(
 		[run.status, readOutcome(run), after, outputText(run).includes(": spec/vision.md;")],
-		[1, OWNER_FILES, before, true],
+		[1, { class: "refused", code: "OWNER_FILES", next: request }, before, true],
 		run.stderr,
 	);
 });
@@ -419,7 +443,7 @@ test("OWNER_FILES: the refusal of a branch that changes 25 owner files names the
 	assert.deepEqual(
 		[
 			run.status,
-			readOutcome(run),
+			ownerFilesOutcome(run),
 			after,
 			text.includes("changes 25 owner files"),
 			text.includes(".agents/limen/cut-19.json and 5 more;"),
@@ -442,7 +466,7 @@ test("OWNER_FILES: the refusal names an owner path that holds a newline escaped,
 	assert.deepEqual(
 		[
 			run.status,
-			readOutcome(run),
+			ownerFilesOutcome(run),
 			after,
 			lines.some((line) => line.startsWith("land refused:") && line.includes(".agents/limen/x\\ninjected line.json;")),
 			lines.some((line) => line.startsWith("injected line")),

@@ -18,6 +18,7 @@ import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
 import { type CommandText, failureOf, isRefusal, LimenError, type Refusal, refused } from "../outcome.ts";
+import { type OwnerRequest, ownerRequest } from "../owner/request.ts";
 import { commandTrailer, heldAmong } from "../project/coverage-rule.ts";
 import {
 	abortMerge,
@@ -44,7 +45,7 @@ import {
 	unlandedBranches,
 	workspaceRepository,
 } from "../project/git.ts";
-import { limitsFile, plantLimits } from "../project/limits.ts";
+import { limitsFile, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
 import { isOwnerPath } from "../project/owner-files.ts";
 import { heldBranch, heldNames } from "../project/replaying.ts";
 import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
@@ -765,7 +766,8 @@ const NAMED_OWNER_FILES = 20;
  * Refuses the merge of `branch` while it changes an owner file (gate 2 §2, A-011 (b), A-095): any path of the merge
  * (`mergePaths`, without renames, so a rename lists the owner file it takes away), relative to the job's repository,
  * whatever else the branch changes. Owner files change only through the owner channel, so no command of the
- * coordinator mends the refusal and `next` is null, as `MODULE_OFF`'s (D-122 (1)), until R-068's request. The job
+ * coordinator mends the refusal, and `next` is the ready request that the coordinator asks the owner with, as
+ * `MODULE_OFF`'s (T-21 (1), R-068 Change 10). The job
  * chose the paths, so each is named escaped (`shownField`): one with a newline cannot add a line to what the
  * coordinator reads (z. 16; R-054, Decision 5). It reads the merge of `tip`, the branch's held commit, which the merge
  * takes (R-055, Decision 9).
@@ -781,11 +783,17 @@ function checkOwnerFiles(repository: string, branch: string, tip: string): undef
 	throw refused(
 		"OWNER_FILES",
 		`land refused: ${branch} changes ${owned.length} owner file${owned.length === 1 ? "" : "s"}, which change only through the owner channel: ${named}; the branch lands once it changes none of them`,
+		ownerRequest({
+			need: `the change of ${named} landed through the owner channel's land-owner`,
+			without: `${branch} stays unlanded until it changes none of them`,
+			question: `Do you land the change of ${named} through the owner channel?`,
+		}),
 	);
 }
 /**
  * The strict ticket check and the test/ line cap of the merge of `job.tip`, the branch's held commit; either one
- * refuses the land, with its own call as `next`, and the refusal names the branch.
+ * refuses the land, and the refusal names the branch: the check with the land's own call as `next`, the cap with the
+ * ready request for a higher cap (R-068 Change 10).
  */
 async function checkLandGates(
 	repository: string,
@@ -812,7 +820,7 @@ async function checkLandGates(
 		out.line(cap.line);
 	}
 	if (cap?.refuse) {
-		throw refused("TEST_LINE_CAP", `land refused: ${cap.refuse}`, again);
+		throw refused("TEST_LINE_CAP", `land refused: ${cap.refuse.message}`, ownerRequest(cap.refuse.request));
 	}
 }
 
@@ -823,11 +831,12 @@ async function checkLandGates(
 // cap. With no `testLineCap` there is no cap: unset by default. It counts the lines of the files below its `path`, read
 // as a literal pathspec, so no glob syntax (T-12). Only a branch that adds lines there and leaves the path over the cap
 // is refused; deletions always land. `tip` is the branch's held commit, which the merge takes (R-055, Decision 9).
-function landTestCap(
-	root: string,
-	repository: string,
-	tip: string,
-): { readonly line: string; readonly refuse?: string } | undefined {
+/** What the cap says of a land: its line, and when it refuses, the message and the request for a higher cap. */
+type CapReading = {
+	readonly line: string;
+	readonly refuse?: { readonly message: string; readonly request: OwnerRequest };
+};
+function landTestCap(root: string, repository: string, tip: string): CapReading | undefined {
 	const cap = plantLimits(root).limits.testLineCap;
 	if (cap === undefined) {
 		return undefined;
@@ -855,9 +864,19 @@ function landTestCap(
 		return { line };
 	}
 	const remove = Math.min(lines - cap.lines, added - removed);
+	const removing = `${remove} ${remove === 1 ? "line" : "lines"} below ${path}`;
+	// The step that the coordinator takes alone, removing lines, is in the message; `next` asks the owner for the other,
+	// a higher cap, which only the owner sets (T-21 (1), R-068 Change 10).
 	return {
 		line,
-		refuse: `${path} would hold ${lines} lines, ${lines - cap.lines} over the ${cap.lines} of testLineCap in ${limitsFile(root)}. Remove ${remove} ${remove === 1 ? "line" : "lines"} below ${path} in this branch; only the owner raises the cap, in that file through the owner channel's land-owner.`,
+		refuse: {
+			message: `${path} would hold ${lines} lines, ${lines - cap.lines} over the ${cap.lines} of testLineCap in ${limitsFile(root)}. Remove ${removing} in this branch; only the owner raises the cap, in that file through the owner channel's land-owner.`,
+			request: {
+				need: `testLineCap.lines in ${PLANT_LIMITS} raised from ${cap.lines} to at least ${lines}`,
+				without: `the branch removes ${removing} before it lands`,
+				question: `Do you raise testLineCap to ${lines} lines?`,
+			},
+		},
 	};
 }
 

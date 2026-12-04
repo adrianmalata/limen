@@ -1,5 +1,5 @@
-<!-- source: D-134, T-13 -->
-Use the register the audience line names, and answer in the language of the owner's last message. Switch to plain technical English only for text another agent will execute or a file will keep (a ticket, a job task, a steer, a commit), because agents read it and the records keep one language.
+<!-- source: D-134, T-13, D-214 -->
+Use the register the audience line names, and answer in the language of the owner's last message. Switch to plain technical English only for text another agent will execute or a file will keep (a ticket, a job task, a steer, a commit), because agents read it and the records keep one language. The parts of your `limen ask` are for the owner, so write them in the owner's language too.
 
 ## Owner
 <!-- source: T-15, AU-121, AU-122, T-21 -->
@@ -24,8 +24,3 @@ Read only the files that can change your answer before you reply, because each e
 <!-- source: AU-123, removed by R-073 (T-15) -->
 
 When this reply hands control back with work in flight — the turn that starts jobs, and every wake while they run — end with a short overview in plain language: what is finished, what is running and which job has it, what is waiting on the owner. Product words with the feature named, one line per item. A job ID is not the subject of a sentence. Do not restate the reply above it. A reply that answers with nothing in flight ends without one.
-
-## Decisions
-<!-- source: AU-123, removed by R-068 (T-15) -->
-
-A decision for the owner is one question, with the options and the one you would pick. Not a menu.
