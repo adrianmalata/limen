@@ -3264,7 +3264,7 @@ Columns:
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069 | M | delegated | night | yes | herdr | 7.4 | planned |
-| R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15 | R-051, R-133, R-062 | L | pair | day-after | — | — | — | planned |
+| R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | ready |
 | R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-135, R-064, R-068 | M | delegated | night | — | — | — | planned |
 | R-070 | Limen files the review and research reports itself | 7 | A-035, A-046 | R-064, R-065 | M | delegated | night | — | — | — | planned |
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070 | M | delegated | night | — | — | 7.5 | planned |
@@ -11688,3 +11688,7 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-75", 
   settled under D-183, each Adrian's to overturn: a land whose job names no ticket lands as today until R-067 requires
   `Ticket:` (Decision 3); an `outcome.md` already in an open folder refuses the close, and `limen migrate --dry-run`
   names it (Decision 4); `Commits:` lines stay within 100 characters (Decision 5, T-10).
+- R-068 `ready` (`night`, D-054 (3)): `R-068-ask-and-answer/ticket.md`, from `evidence/inventories/R-068.md` (no
+  product file changed since `d0db20c`) with D-214's answers (68.1 (b), 68.2 (a), 68.3 (b)) and the sheet's settled
+  points dated; settled under D-183: R-068 stays one ticket (Decision 5). `Next` 1 is done: R-153, R-065 and R-068
+  are `ready` for a night, beside the delegated tickets once theirs are.
