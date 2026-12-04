@@ -3336,7 +3336,7 @@ Columns:
 | R-140 | Existing tickets reach the narrow form: the front-matter migration and the core ticket contract | 6 | A-048, T-12, D-198 | R-061 | M | delegated | night | yes | — | 6.2 | done |
 | R-141 | The engine install places Claude Code's native binary without its install script | 6 | D-178, D-199 | — | S | delegated | night | — | — | 5.3 | done |
 | R-142 | The coordinator's start, a spawn and a continuation run Pi only on root's Node | 6 | A-025, D-201 | — | S | delegated | night | — | — | 5.4 | done |
-| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | ready |
+| R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | done |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
@@ -5048,6 +5048,9 @@ paragraph of ## State to adrian-rebuild/state-log.md".
   two notes fixed in the last round (the wrapper's end by the order of events, not their chunks, which could hang the
   new test under load; a check that could not fail), Decision (9); round 3 `PASS`, no findings. Gate 2876/2876, tools
   722/722; `fails-before.mjs` exit 0 (22 files). No night question, no night default.
+- R-144 `done` (commit `R-144:`): the implementer's `DONE` (8 tests, skipped 0; Change 3d's second test not written,
+  since `cli/args.js` imports the unvendored `chalk`, as the ticket allows); gate 2884/2884, tools 722/722; no
+  `fails-before.mjs` (Decision 2). Review round 1 `PASS`, four notes, one written into `outcome.md` → Deviation 4.
 
 Next (for the night of 2026-12-04/05 until 08:30, then the day session of 2026-12-05 with Adrian at the terminal):
 1. The night (D-221 (2)), its first act `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above):

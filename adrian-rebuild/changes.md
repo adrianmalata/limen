@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-068. -->
+R-152, R-154, R-158, R-068, R-144. -->
 
 # Changes
 
@@ -1068,3 +1068,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-08, owner touchpoints per landed ticket by kind; M-05, the coordinator's reply language)
 - Commit: R-068
 - Rollback: git revert $(git log --format=%H --grep='^R-068:' adrian-rebuild --) (a record in `needs-decision` or with a `question` is refused by the older reader as `BAD_DATA`, D-079; the rollback of that format is the snapshot of `## Deployment` 0.1)
+
+## 2026-12-05 R-144 A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call
+- What: `test/runtime/pi-stores.test.ts` (Pi 1.5.1's logins, trust and models stores and its settings path from the vendored copy, on the read-only agent folders `runEngine` makes; a negative control; the pins of `proper-lockfile` and `cross-spawn`), `test/seat/engine-setup-fixture.ts` (the install's fixture, moved out of `test/seat/engine-setup.test.ts`)
+- Why: D-203, D-202, D-205, D-055
+- Proof: `node --test test/runtime/pi-stores.test.ts` → exit 0 (8/8, skipped 0); `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-144.gate` → exit 0 (2884/2884, tools 722/722); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-144
+- Rollback: git revert $(git log --format=%H --grep='^R-144:' adrian-rebuild --)
