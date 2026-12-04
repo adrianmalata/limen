@@ -2826,6 +2826,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   D-183, Adrian's to overturn: (6) a review never runs beside the gate or `fails-before.mjs`, since in R-065 the
   reviewer's tests beside the gate brought two `WRAPPER_NOT_READY` (A-099) and a gate of 1886 s instead of about 780 s.
   Check: `## Agents` steps 3–6; `evidence/cost-2026-12-04.md`.
+- 2026-12-04 D-221 (Adrian: "zrobiłem kopię, zgoda na rekomendacje", to `limen-rebuild-80`'s two questions and its
+  three texts of `evidence/state-log-and-taste-digest/outcome.md` → For Adrian to paste): (1) A-099 in R-065: the two
+  `WRAPPER_NOT_READY` of R-065's review round 2 (in `test/cli/land.test.ts`, lines 497 and 695, under the load of a
+  review beside the gate) are R-161's data, with no D-133 measurement; a gate runs again only for new code, with
+  nothing beside it (D-220 (6)); R-161's Change 3 also runs `test/cli/land.test.ts`, which the 22 files of R-158's run
+  lack. (2) A night until 08:30 of 2026-12-05 with the `ready` set (D-024), the first with `handover.mjs log-previous`
+  (D-220 (2)). (3) Adrian copied the three files the session had prepared: `rebuild-implementer` reads
+  `taste-digest.md`, the plan's `## Engine facts` only for an API other than `—`, and no plan Decisions (D-220 (3));
+  the rebuild prompt says the same; `.claude/settings.local.json` allows `taste-digest.mjs`. Check: R-161 `ticket.md`
+  → Change 3 and Decision 3; `.claude/agents/rebuild-implementer.md` → `## Inputs`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -5040,21 +5050,23 @@ terminal is active); `handover.mjs close-previous`: "closed tmux session limen-r
   `PASS` in rounds 1–3 (two fix rounds by the main session; two notes of round 3 are open points of `outcome.md`).
   Settled under D-183, Adrian's to overturn: the digest keeps every field of a rule but `Why` and `Source` (about
   19.5k ≈tokens, not 15.4k), since ten rules carry binding additions as their own fields (`ticket.md` → Decision 1).
+- Adrian asked for a summary of what happened since his last message in `limen-rebuild-79` and to be guided; the
+  session prepared the three files in its scratchpad (each replacement found once, the settings still JSON), since
+  `Edit(./.claude/**)` and `Edit(./adrian-rebuild/input/**)` are denied to it; Adrian copied them himself (`cmp`:
+  identical) and answered "zgoda na rekomendacje" → D-221: R-065's A-099 occurrences are R-161's data
+  (`test/cli/land.test.ts` joins R-161's Change 3, its Decision 3), and a night until 08:30.
 
-Next (for `limen-rebuild-80` and the session after it; Adrian at the terminal in the evening of 2026-12-04 or the
-morning of 2026-12-05):
-1. Adrian pastes the three texts of `adrian-rebuild/evidence/state-log-and-taste-digest/outcome.md` → For Adrian to
-   paste: `.claude/agents/rebuild-implementer.md` (summary lines, `## Inputs`, step 1, reserved paths), the rebuild
-   prompt's bullet of `rebuild-implementer`, and the allow rule for `taste-digest.mjs`. Until then the implementer
-   reads Part B and the plan's Decisions as before, which costs more and breaks nothing.
-2. Adrian's answer on A-099 in R-065 (A: the occurrences are R-161's data and a gate runs again only for new code,
-   with nothing beside it; B: a D-133 measurement first), into `## Decisions`.
-3. Protocol step 1 by day: the lowest `ready` ID whose dependencies are `done`: R-068 (L, `pair` with its sheet, so
-   `rebuild-implementer`, D-054 (3)), then R-144 (S), R-153 (M, `pair`), R-155 (M), R-159 (L), R-160 (M), R-161 (S);
-   R-162 after R-159. Fix rounds by a fresh implementer, the review never beside the gate (D-220 (4), (6)).
-4. On the seat with Adrian in the morning of 2026-12-05, paste-ready with the real names (the project memory note on
+Next (for the night of 2026-12-04/05 until 08:30, then the day session of 2026-12-05 with Adrian at the terminal):
+1. The night (D-221 (2)), its first act `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above):
+   the `ready` tickets in protocol order (`## Agents`, step 1): R-068 (L, `pair` with its sheet, so
+   `rebuild-implementer`, D-054 (3)), R-144 (S), R-153 (M, `pair` with its sheet), R-155 (M), R-159 (L), R-160 (M),
+   R-161 (S, with D-221 (1)), R-162 (M, after R-159). A stop of one leaves the others, R-162 waiting for R-159. Fix
+   rounds by a fresh implementer, the review never beside the gate or `fails-before.mjs` (D-220 (4), (6)).
+2. In the morning: the night's questions in `.night/questions.md` to Adrian, and what the night left by protocol
+   step 1 by day.
+3. On the seat with Adrian in the morning of 2026-12-05, paste-ready with the real names (the project memory note on
    intervention info): the scratch project's archive check, the owner channel's install again, block `publish` with
    `--scratch`, then the pack hook removed and the held branch deleted by Adrian, then blocks `egress`, `github`,
    `reboot` by the window's order. A real `FAIL` is a fix ticket (D-186), a false one a `Tools:` commit.
-5. In the evening: the night question to Adrian with the `ready` set.
-6. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
+4. In the evening: the night question to Adrian with the `ready` set.
+5. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).

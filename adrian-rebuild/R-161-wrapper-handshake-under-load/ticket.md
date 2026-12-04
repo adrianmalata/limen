@@ -2,7 +2,8 @@
 z `WRAPPER_NOT_READY` w biegu `fails-before.mjs` przy współbieżności 11, a 20 z 20 biegów tych plików w pojedynkę
 przeszło. Komunikat „it ended with SIGTERM” powstaje po własnym TERM Limena na granicy 10 s, więc nie odróżnia
 handshake'u po limicie od TERM z zewnątrz. Ticket: reprodukcja obu przyczyn, komunikat, który je nazywa, ustalenie,
-która zakończyła te dwa testy, i poprawka u przyczyny. Stan: `ready` od 4.12 (`limen-rebuild-78`). -->
+która zakończyła te dwa testy, i poprawka u przyczyny. Od D-221 poszukiwanie przyczyny obejmuje też
+`test/cli/land.test.ts`, gdzie A-099 wystąpiło dwa razy w R-065. Stan: `ready` od 4.12 (`limen-rebuild-78`). -->
 
 # R-161 A spawn's wait for the wrapper's handshake names its cause, and holds under load
 
@@ -44,8 +45,8 @@ Rules: z. 2 (a message names its cause), z. 17 (a failure is measured, not rerun
    - the existing test of a wrapper that exits before its handshake keeps its message.
 2. `waitForHandshake` records which of its exits applied before it signals anything, and builds the message from that;
    the job's failure detail says the same.
-3. The cause of A-099's two failures: run the 22 files of R-158's `fails-before.mjs` run at Node's default
-   concurrency, with the change of 2 in place, until one `WRAPPER_NOT_READY` appears or for 5 runs, and record each
+3. The cause of A-099's failures: run the 22 files of R-158's `fails-before.mjs` run and `test/cli/land.test.ts`
+   (Decision 3) at Node's default concurrency, with the change of 2 in place, until one `WRAPPER_NOT_READY` appears or for 5 runs, and record each
    run's count and messages in `outcome.md` → Cause. Then:
    - if the message names the bound, record how long the wrappers took to hand shake under that load (each record's
      `transitions` carry their times, `at`, from `null` → `starting` to `starting` → `running`), and raise `HANDSHAKE_MS` to 60 s (Decision 1) with the
@@ -95,3 +96,7 @@ Settled by the main session under D-183 and D-186 on 2026-12-04 (`limen-rebuild-
   per load reading (a moving part with no use on the seat's one job at a time, A-014), and a setting (R-015 removed it).
 - Decision 2: Change 3 is bounded at 5 runs (about 10 minutes each at concurrency 11), so the ticket ends even when
   the failure does not recur; the message of Change 2 is then the fix that lets the next one be named (z. 17).
+- Decision 3 (2026-12-04, Adrian, D-221 (1)): R-065's two `WRAPPER_NOT_READY` of its review round 2 (in
+  `test/cli/land.test.ts`, lines 497 and 695, SIGKILL and SIGTERM, while a review ran its tests beside the gate) are
+  this ticket's data, with no measurement of their own; Change 3's runs also take `test/cli/land.test.ts`, which the
+  22 files of R-158's run lack.
