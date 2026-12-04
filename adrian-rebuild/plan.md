@@ -2706,6 +2706,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   and Biome repeated, the gate no longer `npm run check`), a detached gate with a wait command (D-026 (3)), background
   commands at night (D-026). `BASH_DEFAULT_TIMEOUT_MS` stays unset, so other commands keep the 120 s default. Check:
   `node --test adrian-rebuild/tools/test-night.mjs` (the test "D-212: …").
+- 2026-12-04 D-213 (settled by `limen-rebuild-75` under D-183; Adrian may overturn it): `gate.mjs` also runs the tests
+  of `adrian-rebuild/tools/` (`node --test adrian-rebuild/tools/test-*.mjs`) after `npm run check`, and its exit code
+  is the first failure's; a `Tools:` change by D-105's form (its test first, a review), for the next session. Why:
+  R-152 removed an export of `seat/units.ts` that `seat-check.mjs` imported, and the tool could not load while R-152's
+  gate and review passed (`evidence/seat-check-routes/outcome.md` → Open point 1); the tools import product modules,
+  and only a gate run catches their breakage at the ticket that causes it. Cost: about 27 s (679 tests on the laptop,
+  2026-12-04) on a gate of about 580 s. Rejected: a separate command in protocol step 4 (prose, which a session may
+  skip), an import-only check (sees a missing export, not a changed text a test pins). Check: `node --test
+  adrian-rebuild/tools/test-gate.mjs`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -11540,3 +11549,56 @@ rebuild 74 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `d0db20c`, the tree
   longer checks root's route file (no code reads it from a0.6.0), and the 5.4 and 5.10 LOOK lines name
   `COORDINATOR_START` (R-142 review note 4): `evidence/seat-check-routes/` (review `FAIL`, then `PASS`; 299/299).
   Its Open point 1, a gate for the tools' tests, goes to Adrian as a proposal.
+- Act 5, R-144's packages (`npm view` at 2026-12-04; Pi pins `proper-lockfile` 4.1.2 and `cross-spawn` 7.0.6, and
+  each transitive range resolves to its highest version, as a fresh install of Pi 1.5.1 would): `proper-lockfile`
+  4.1.2 (`sha512-TjNPblN4BwAWMXU8s9AEz4JmQxnD1NNL7bNOY/AKUzyamc379FWASUhc/K1pL2noVb+XmZKLL68cjzLsiOAMaA==`), its
+  `graceful-fs` 4.2.12 (`sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==`),
+  `retry` 0.12.0 (`sha512-9LkiTwjUh6rT555DtE9rTX+BKByPfrMzEAtnlEtdEwr3Nkffwiihqe2bWADg+OQRjt9gl6ICdmB/ZFDCGAtSow==`)
+  and `signal-exit` 3.0.7 (`sha512-wnD2ZE+l+SPC/uoS0vXeE9L1+0wuaMqKlfz9AMUo38JsyLSBWSFcHR1Rri62LZc12vLr1gb3jl7iwQhgwpAbGQ==`);
+  `cross-spawn` 7.0.6 (`sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==`),
+  its `which` 2.0.2 (`sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==`)
+  with `isexe` 2.0.0 (`sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==`),
+  `path-key` 3.1.1 (`sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==`)
+  and `shebang-command` 2.0.0 (`sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==`)
+  with `shebang-regex` 3.0.0 (`sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==`).
+  The session's `npm pack` of the ten into `adrian-rebuild/input/vendor/` was denied by Claude Code's auto-mode
+  classifier ("Undermining Oversight") and not worked around; it waits for Adrian's consent (D-203).
+- D-213 (settled under D-183, in `## Decisions`): `gate.mjs` also runs the tests of `adrian-rebuild/tools/`; its
+  `Tools:` change is the next session's.
+- R-065's and R-068's variants sheets, drafted by two fresh general-purpose agents from the inventories and the
+  sources (read-only, scratchpad only) and checked by the main session, sent to Adrian with R-153's in one message,
+  with a push: 65.1 (the generated `outcome.md`: fact lines or sentences), 68.1 (the language of `limen ask`'s
+  fields), 68.2 (a job's question with `What I know:`), 68.3 (when the phone rings for a question); R-153's 1 and 2
+  as above; every point the sources settle listed one line each (D-183). The sheets' texts, for moving the answers into
+  each `ticket.md` → `## Decisions`: `/tmp/claude-1000/s/611066854767/scratchpad/sheets/R-153.md`, `R-065.md`,
+  `R-068.md` (outside the repository: they are in Polish).
+
+Next (for `limen-rebuild-76`, 2026-12-04, by day):
+1. Adrian's answers to the sheets of R-153 (1, 2), R-065 (65.1) and R-068 (68.1–68.3): each with its date into the
+   ticket's `ticket.md` → `## Decisions` (the folder made with the `ticket.md` from its inventory: R-153 from
+   `evidence/inventories/R-062.md` §3, R-065 and R-068 from theirs; R-065's split and its dependency on R-063 as the
+   R-065 sheet's settled list says); by D-054 (3) each ticket keeps `pair` and its `Run` becomes `night`.
+2. Adrian's consent to `npm pack` of R-144's ten packages (the list above) into `adrian-rebuild/input/vendor/`, then
+   the unpack and a check of each tarball's SHA-512 against the list; then R-144's `ticket.md` and `ready`.
+3. D-213's `Tools:` change of `gate.mjs` (its test first in `adrian-rebuild/tools/test-gate.mjs`, a review).
+4. R-063's split (D-183, its inventory's §8) and `ticket.md` from `evidence/inventories/R-063.md`, then R-064's.
+5. The night, by Adrian's word: protocol step 4 now passes the Bash `timeout` of 1800000 ms at night (D-212).
+6. On the seat with Adrian after about 17:10 CET (16:10 UTC), paste-ready: the scratch project's daily retire makes
+   `.limen/archive` (F001's land), then the owner channel's install again (5.1's ACL on it), block `publish` (the hold
+   record and `limen/held/75d214eaf709`, the pack hook with a publication after it), then the pack hook removed from
+   the scratch checkout's `.git/config` and the held branch deleted by Adrian; blocks `egress`, `github`, `reboot` by
+   the window's order (the seat's tool is a0.5.3's copy, which loads). A real `FAIL` is a fix ticket (D-186), a false
+   one a `Tools:` commit.
+7. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+8. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+
+Handover of 2026-12-04 (D-047, D-167, at about 42 % of context, after the sheets were sent, with the tree clean and
+pushed at this commit, no subagent and no night running): `limen-rebuild-75` starts `limen-rebuild-76` with `node
+adrian-rebuild/tools/handover.mjs start 76` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over and waits for his answers to the sheets; then
+   `node adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in
+   Polish only; D-186 and D-187 as before; seat commands paste-ready with real names (the project memory note on
+   intervention info).
+2. `Next` 1–8 above, in that order as Adrian's answers allow.
+The handover after it is `limen-rebuild-77`.
