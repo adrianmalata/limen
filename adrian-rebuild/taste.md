@@ -12,7 +12,8 @@ zamiast logu mostu, dopóki formatu logu nie ma w repo (D-119), a T-16 mówi, ż
 i powiadomienia nie dodają tury (D-114 (1), D-120); 1.12 T-04 wymienia dwie nowe sondy 3 s jednostek użytkownika
 (poller zużycia, R-059), według D-107 (3); tego samego dnia T-24: karta Herdra koordynatora nosi nazwę folderu
 projektu (D-179 (6)); tego samego dnia T-16: jedynym wyjątkiem skanu `sendUserMessage` jest funkcja uruchamiająca
-własną komendę hooka przekazania koordynatora (D-180). -->
+własną komendę hooka przekazania koordynatora (D-180); 4.12 T-19: nagłówek modułów nie wymienia `limen init`, które
+niczego nie pyta i zapisuje wszystkie moduły wyłączone (D-214). -->
 
 # Taste
 
@@ -1089,6 +1090,9 @@ the author's choice. Taste decisions taken after this interview are added here w
   usage line; `--help` works for internal commands; `limen <cmd> --help` shows the kind only once read commands write
   nothing (T-04, R-032); every example in the registry goes through the real parser in a test; every help line
   describes behaviour present in its commit (a judgment).
+- 2026-12-04 (`plan.md` D-214, R-153 1 (b); R-153 `ticket.md` → Decision 4): `limen init` asks nothing and writes
+  every module off, so it switches no module on and (5)'s "(limen init, or …)" holds no longer; by D-122 (1) the
+  Modules header stays "Modules: off by default; the owner switches them on in limits.json through the owner channel".
 
 ### T-20 A job reference is always exact
 - Rule: A reference to a job is always exact; an approximate match appears only as a hint in an error, never in an

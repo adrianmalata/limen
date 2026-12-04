@@ -3238,7 +3238,7 @@ Columns:
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
-| R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
+| R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | ready |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
@@ -4591,9 +4591,12 @@ The window, in order; each block is one run as root and one output that Adrian p
   from gate 5.6.
 - **6.1** `limen migrate --dry-run` in each project names a missing `maxJobs`, a missing routes file or a missing
   `coordinator`, `worker` or `reviewer` entry, and an old cap sentence of `spec/vision.md` (R-062, R-152); then
-  `limen init` in each project (R-153): `maxJobs`, the routes with reasoning levels (R-152), the project gate command
-  (R-063), the module switches (all off) and the test-line cap (item 9; D-004; R-062; D-210), its two files reaching
-  the copy through the owner channel's `land-owner`; the round limit comes with R-069 (stage 7). Each coordinator
+  `limen init` (R-153, D-214) asks nothing: in each project, which has both files from 6.0, it prints `kept
+  .agents/limen/limits.json` and `kept .agents/limen/routes.json` and changes neither; in a new scratch checkout it
+  prints `created` with each proposed value (`maxJobs` 1, every module off, the routes of `coordinator`, `worker`,
+  `reviewer` and `keeper`), and `getfacl` of the agents' `~/.limen/projects` after it still shows the alerts', the
+  poller's and the owner channel's `r--`. The gate command (R-063), the test-line cap (R-062, optional) and the round
+  limit (R-069, stage 7) are no part of init (item 9; D-004; D-210; D-214). Each coordinator
   starts by its start tool on its copy's `coordinator` route; then root removes `/etc/limen/coordinator-route.json`,
   which no code reads from a0.6.0 (R-152), and `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` leave the environment
   (item 5).
@@ -11623,3 +11626,15 @@ the exact command to `.claude/settings.local.json`'s allow-list, and only then d
 isexe@2.0.0 path-key@3.1.1 shebang-command@2.0.0 shebang-regex@3.0.0 --pack-destination adrian-rebuild/input/vendor`
 (one line). `Next` 1 for `limen-rebuild-76`: D-214's answers go into the three `ticket.md` files as they are written;
 `Next` 2 waits for that allow-list line.
+
+`limen-rebuild-76` (2026-12-04, by day, Adrian at the terminal): the push notification was not sent (the terminal is
+active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-75", "stopped claude 4028444 (claude
+--remote-control Limen rebuild 75 …)", exit 0; `HEAD` = `origin/adrian-rebuild` = `3fe4c96`, the tree clean.
+- `Next` 1, R-153 `ready` (`night`, D-054 (3)): `R-153-init-writes-owner-settings/ticket.md`, from
+  `evidence/inventories/R-062.md` §3 and its open points 1, 4–6 and 20–24, with the facts checked again at `3fe4c96`
+  (R-062 and R-152 `done`) and D-214's answers dated in `## Decisions`; its title follows D-214 1 (b) (init asks
+  nothing). Two points settled under D-183, each Adrian's to overturn: Decision 3, the registry write copies the old
+  file's access ACL onto the temp before the rename (`getfacl`/`setfacl` in the platform adapter; rejected: a default
+  ACL on `~/.limen/`, a world-readable registry, a write in place); Decision 4, the Modules header keeps its text,
+  since init switches no module on (D-122 (1)), recorded in `taste.md` → T-19. `## Deployment` 6.1 now says what
+  `limen init` prints in each project (`kept`) and in a new scratch checkout (`created`, the registry's ACL kept).
