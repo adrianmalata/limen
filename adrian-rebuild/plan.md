@@ -379,7 +379,9 @@ powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `ro
 przebieg nocy i w nim zamknięty (trasy ról i koordynatora z pliku kopii, flagi trasy odrzucane, `GROUP_ROUTE` usunięty,
 AC-3 w dwóch wywołaniach przez limit 600 s, bramka 2696/2696, dwie rundy recenzji z poprawką F1; `## Deployment` 6.0
 publikuje `routes.json` przed a0.6.0); drugi przebieg skończony powodem `no-ticket`; o 04:45 R-154 (wyścig testu
-`ticket done`) gotowy na trzeci przebieg, inwentarz R-063 w `evidence/`. -->
+`ticket done`) gotowy na trzeci przebieg, inwentarz R-063 w `evidence/`; w trzecim przebiegu R-154 zamknięty (przyczyną
+nie wyścig, tylko losowy token id joba czytany jako numer ticketu; bramka 2699/2699, recenzja PASS w jednej rundzie);
+trzeci przebieg skończony powodem `no-ticket`. -->
 
 
 
@@ -11447,12 +11449,17 @@ Night run 3 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 04:40:32, until
   (the docs' "token" narrower than the code) fixed by the main session (D-053 (2)), notes 2–3 no change. For gate 5.6:
   R-154 `outcome.md` → Open points 1–3 (wake's label fallback, `series.ts`'s own pattern, the seat's jobs whose token
   read as a ticket).
-- R-154 committed and pushed (the commit `R-154:`).
+- R-154 committed (`acb1c16`) and pushed.
+- The third run ends with `no-ticket` (`.night/status.json`, about 05:10): stage 6 has no `ready` ticket left. Gate
+  5.6 is not due: R-063, R-064 and R-144 (`delegated`, `night`) are `planned`, and R-065, R-066, R-068 and R-153 are
+  `pair`. The run wrote no `.night/questions.md` entry; its night default (R-154 Decision 2) goes to Adrian in the
+  morning, his to overturn.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
-   entry, and its settled items (the last entry above, and D-211) go to Adrian one line each (D-183), his to overturn.
-2. R-152 is `done` (the night's second run, the entry above); R-154 `ready` for the third run; R-063's split (D-183, the
+   entry, and its settled items (the entries of runs 1–3 above, and D-211) go to Adrian one line each (D-183), his to
+   overturn.
+2. R-152 and R-154 are `done` (the night's second and third runs, the entries above); R-063's split (D-183, the
    inventory's §8) and `ticket.md` from `evidence/inventories/R-063.md`; R-144's list of packages with their integrity
    hashes for Adrian's allow-list. First, before the next gate of a ticket: the gate takes 575–583 s, close to the
    session's 600 s command limit (the entry above), so a `Tools:` change lets the gate run past it (M-10).
