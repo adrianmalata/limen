@@ -2,7 +2,8 @@
 raz nie przeszedł w bramce R-141 (2661/2662, `[false, []]`), choć R-141 nie dotyka niczego, co ten test wykonuje, a 10
 osobnych przebiegów przeszło. Zmiana: najpierw reprodukcja, która wymusza przeplot i pada przed poprawką, potem
 naprawa wyścigu, który pokaże (w kodzie albo w helperze testów), bez dłuższego czekania ani ponawiania w teście. Stan:
-napisany 4.12 w nocy przez `limen-rebuild-74`, gotowy na noc dla `rebuild-implementer`. -->
+napisany 4.12 w nocy przez `limen-rebuild-74`; aktywny od `c0da119` w trzecim przebiegu nocy (Decision 1: miejsca
+faktów po R-152). -->
 
 # R-154 A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix
 
@@ -28,7 +29,7 @@ gate, so only the night's quote above is left):
 1. The test (`test/cli/ticket.test.ts:286-305`): `ticketJob(p)` spawns a job labelled `F001 demo work` and waits with
    `waitJob(p, id)` for `done` (`:194-198`; `waitJob` waits for the record's `state` and then for `pid` to go, A-088,
    D-034); `recordTab` writes the job's log tab `w1:t1` into `<job>/herdr/` and its diff tab `w1:t2` into
-   `<job>/herdr/diff/` (`test/plant.ts:1259-1265`); then `limen ticket done F001` with `LIMEN_HERDR` set to the fake
+   `<job>/herdr/diff/` (`test/plant.ts:1295-1301`); then `limen ticket done F001` with `LIMEN_HERDR` set to the fake
    Herdr; it asserts both close lines in the output and the fake's closes `["w1:t1", "w1:t2"]`.
 2. `ticket done`'s close step (`src/spec/ticket-folders.ts:145-161`) marks the jobs, then prints each line of
    `closeTicketTabs(root, codes)` (`src/integrations/herdr.ts:156-170`): for each job folder it reads the record and
@@ -92,3 +93,8 @@ None: no format on disk, command or file name changes.
 `git revert $(git log --format=%H --grep='^R-154:' adrian-rebuild --)`.
 
 ## Decisions
+
+- Decision 1 (2026-12-04, in the night, at `c0da119`, protocol step 2, settled by the session under D-183 and D-186):
+  the facts are `c0da119`'s. Of the files the ticket names, only `test/plant.ts` changed after `884b444`, by R-152 (the
+  fixture's routes file, `writeRoutes`, and `spawnJob` without route flags); `recordTab` of fact 1 moved from
+  `:1259-1265` to `:1295-1301`, rewritten above, and what it does holds. No criterion is a grep.

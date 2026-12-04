@@ -3205,7 +3205,7 @@ Columns:
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
-| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | ready |
+| R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | active |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit, check; a generated outcome; survey tickets | 6 | A-070, A-072, T-22, T-34 | R-037, R-055, R-061 | L | pair | day-after | yes | — | — | planned |
@@ -11429,6 +11429,12 @@ Night run 2 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 02:20:12, until
   `evidence/inventories/R-063.md` (406 lines, facts at `d0c93d1`, 36 open points, a proposed split in three: the
   grammar and parser, the runner of each `Check` at the tip with the gate field, T-10's registry), left for the day,
   since its split and open points are the foundation of G3 and G4. A third run until 08:30 takes R-154.
+
+Night run 3 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 04:40:32, until 08:30; `HEAD` = `origin/adrian-rebuild` =
+`c0da119`, the tree clean):
+- R-154 `active` at `c0da119` (protocol step 1: the one `ready` ID, no dependencies; step 2, S, the facts gathered by
+  the main session at `884b444`, D-161 (b)): its `ticket.md` → Decision 1: of its files only `test/plant.ts` changed
+  after `884b444`, by R-152, so `recordTab`'s place in fact 1 is rewritten; no criterion is a grep.
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
