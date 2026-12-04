@@ -11701,3 +11701,37 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-75", 
   runs, every test passing, exit 0; the tools' run leaves the flag out. `package.json`'s `check` and
   `fails-before.mjs` use it, so the product gate can pass a partial run unseen (`evidence/gate-tools-tests/outcome.md`
   → Open point 3): a fix ticket by D-186, the next session's.
+- Sent to Adrian (a plain message, the terminal active): where stage 6 stands and today's plan; two asks: the
+  allow-list line of R-144 (`Next` 2 of `limen-rebuild-75`'s list, the command above) and whether a night runs
+  tonight (recommended: R-153, R-065 and R-068 are three independent branches); the points settled under D-183 listed
+  for him to overturn (D-215; R-153 Decisions 3–4; R-065 Decisions 3–5; R-068 Decision 5). No answer yet.
+
+Next (for `limen-rebuild-77`, 2026-12-04, by day):
+1. Adrian's answers: R-144's allow-list line (then the session's `npm pack` of the ten packages into
+   `adrian-rebuild/input/vendor/`, the unpack, each tarball's SHA-512 against the list above, R-144's `ticket.md` and
+   `ready`); the night, by his word (protocol step 4 at night passes the Bash `timeout` of 1800000 ms, D-212).
+2. The fix ticket of `--test-force-exit` (D-186; `evidence/gate-tools-tests/outcome.md` → Open point 3): the next
+   free number (R-158), its row and `ticket.md`; a stable count of a run's tests, or the flag dropped with what keeps a
+   run open found; `fails-before.mjs`'s use of it is a `Tools:` change beside it.
+3. R-063's split by its inventory's §8 (R-063: the grammar, the spawn's copy of the criteria, the texts, the migration;
+   a runner ticket after it: the gate command, the check runner, the review spawn's refusal, the wake line; a T-10
+   registry ticket, independent), settled under D-183 as D-210 and D-215 were, and R-063's `ticket.md` from
+   `evidence/inventories/R-063.md`; then R-064's.
+4. R-155's `ticket.md` (M, `delegated`; T-22's rules, the notes of D-215 under `## Tickets`; facts by `git grep` and
+   `sed -n`, D-161 (b)), `ready`, a second branch for the night.
+5. On the seat with Adrian after about 17:10 CET (16:10 UTC), paste-ready: `Next` 6 of `limen-rebuild-75`'s list
+   (the scratch project's daily retire, the owner channel's install again, blocks `publish`, `egress`, `github`,
+   `reboot`).
+6. Commit only with `node adrian-rebuild/tools/check.mjs && git add -A -- <paths> && test -z "$(git status --porcelain
+   | grep -v '^[MADR] ')" && git diff --cached --stat && git commit …` (D-192).
+7. A handover at 40–50 % of context at a safe point; at 50 % at the nearest safe point, never mid-work (D-167).
+
+Handover of 2026-12-04 (D-047, D-167, at about 40 % of context, after the `Tools:` commit, with the tree clean and
+pushed at this commit, no subagent and no night running): `limen-rebuild-76` starts `limen-rebuild-77` with `node
+adrian-rebuild/tools/handover.mjs start 77` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over and waits for his two answers; then `node
+   adrian-rebuild/tools/handover.mjs close-previous`, whose lines go into this section. Write to Adrian in Polish only;
+   D-186 and D-187 as before; seat commands paste-ready with real names (the project memory note on intervention
+   info).
+2. `Next` 1–7 above, in that order as Adrian's answers allow.
+The handover after it is `limen-rebuild-78`.
