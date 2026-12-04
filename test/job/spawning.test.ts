@@ -82,8 +82,8 @@ test("two spawns of one project checked before either writes while one job slot 
 		LIMEN_GROUP_ID: "",
 	});
 	const quiet = { line: () => undefined, diagnostic: () => undefined };
-	const request = { task: ["block"], engine: "pi", provider: "p", model: "m", thinking: "high" };
-	const again = "limen spawn --engine pi --provider p --model m --thinking high block";
+	const request = { task: ["block"] };
+	const again = "limen spawn block";
 	const first = await checkedSpawn(request, p.root, quiet, { again });
 	const second = await checkedSpawn(request, p.root, quiet, { again });
 	const started = await startChecked(first);

@@ -342,25 +342,17 @@ function leftoverLines(root: string): string[] {
 }
 
 /**
- * The `LIMEN_*` variables of this command's environment that Limen no longer reads, with what replaces each, and the
- * ones it reads until a ticket replaces them (R-015, `plan.md` step 2.4); empty when there are none.
+ * The `LIMEN_*` variables of this command's environment that Limen no longer reads, with what replaces each (R-015,
+ * `plan.md` step 2.4); empty when there are none. Since the routes file, no variable gives a setting (R-152).
  */
 function environmentLines(): string[] {
-	const { ignored, exceptions } = ignoredSettings();
-	return [
-		...(ignored.length
-			? [
-					`Environment settings Limen no longer reads (${ignored.length}); remove them:`,
-					...ignored.map((entry) => `  ${entry.name}: ${entry.replacement}`),
-				]
-			: []),
-		...(exceptions.length
-			? [
-					`Environment variables read until a ticket replaces them (${exceptions.length}):`,
-					...exceptions.map((entry) => `  ${entry.name}: until ${entry.until}`),
-				]
-			: []),
-	];
+	const ignored = ignoredSettings();
+	return ignored.length
+		? [
+				`Environment settings Limen no longer reads (${ignored.length}); remove them:`,
+				...ignored.map((entry) => `  ${entry.name}: ${entry.replacement}`),
+			]
+		: [];
 }
 
 async function readJobFiles(dir: string): Promise<JobFiles> {

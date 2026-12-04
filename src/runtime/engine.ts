@@ -1,7 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { exception } from "../config.ts";
 import type { JobRecord } from "../job/record.ts";
 import { refuseRemovedEngine } from "../old-names.ts";
 import { environmentError, LimenError, refused, usageError } from "../outcome.ts";
@@ -62,8 +61,8 @@ export function engineProfile(id: string): EngineProfile {
 	throw refused("ENGINE_UNKNOWN", `unknown engine ${id}`);
 }
 /**
- * The engine a command line names; a removed one is a usage error with its line (exit code 2, T-18). Spawn requires
- * `--engine` (D-043), so no environment variable chooses it.
+ * The engine a command line names, the engine of a group's `--team`; a removed one is a usage error with its line (exit
+ * code 2, T-18). Every other job takes Pi, the one engine (R-152), so no flag or variable chooses one.
  */
 export function resolveSpawnEngine(flag: string): EngineProfile {
 	const raw = flag.trim();
@@ -71,18 +70,11 @@ export function resolveSpawnEngine(flag: string): EngineProfile {
 		return ENGINES[raw];
 	}
 	refuseRemovedEngine(raw, "argument");
-	throw usageError("BAD_ENGINE", "--engine must be pi");
+	throw usageError("BAD_ENGINE", "the engine of --team must be pi");
 }
 /** The engine of the job's recorded route; a record without one ran on pi. */
 export function jobProfile(record: JobRecord | undefined): EngineProfile {
 	return engineProfile(record?.route.engine || "pi");
-}
-/**
- * The model of a continuation without `--model`: `LIMEN_WORKER_MODEL`, else a package default. Spawn requires
- * `--model` and has no fallback (D-043); R-062 moves the route to an owner file.
- */
-export function defaultModel(): string {
-	return exception("LIMEN_WORKER_MODEL")?.trim() || "openai-codex/gpt-6-astra:high";
 }
 /**
  * Before a job exists: root's install holds the bridge's folder for a bridged route and the engine's CLI file, each
@@ -100,7 +92,7 @@ export function preflightEngine(profile: EngineProfile, model?: string, provider
 	if (route.bridged && !existsSync(bridge)) {
 		throw environmentError(
 			"BRIDGE_MISSING",
-			`--model ${route.model} needs the Claude bridge, whose folder ${bridge} is missing. Root installs it with ${ENGINE_SETUP}.`,
+			`the route's model ${route.model} needs the Claude bridge, whose folder ${bridge} is missing. Root installs it with ${ENGINE_SETUP}.`,
 		);
 	}
 	const cli = profile.cli();

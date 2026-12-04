@@ -40,7 +40,6 @@ import {
 	plant,
 	release,
 	republish,
-	routed,
 	SCOPE_READINGS,
 	spawnJob,
 	start,
@@ -50,7 +49,14 @@ import {
 	within,
 	writeLimits,
 	writeRecord,
+	writeRoutes,
 } from "../plant.ts";
+
+/** Gives the worker's route of the plant's routes file the time limit `timeout` and publishes it (R-152). */
+async function workerTimeout(p: Plant, timeout: string): Promise<void> {
+	await writeRoutes(p.root, { worker: { timeout } });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
 
 /**
  * How long the test waits for the wrapper and its process group to end. A passing wrapper exits at its next poll
@@ -178,7 +184,8 @@ test("a queued job's timeout counts from its engine's start, so a job that waite
 	const reading = join(p.parent, "start-reading.json");
 	// Below the start gate's 25% CPU idle, so the job waits in the queue and starts no engine yet.
 	writeFileSync(reading, '{"cpuIdle":10,"memoryFree":80}');
-	const id = spawnJob(p, "block", ["--timeout", `${QUEUED_TIMEOUT_MS / 1_000}s`]);
+	await workerTimeout(p, `${QUEUED_TIMEOUT_MS / 1_000}s`);
+	const id = spawnJob(p, "block");
 	await until(jobDir(p, id), () => Date.now() - loggedAt(p, id, "queued: ") > QUEUED_TIMEOUT_MS);
 	writeFileSync(reading, '{"cpuIdle":90,"memoryFree":80}');
 	assert.equal(waitJob(p, id), "failed");
@@ -195,7 +202,7 @@ test("a queued job's timeout counts from its engine's start, so a job that waite
 test("a wrapper that does not run in its job's systemd user scope ends the job failed and starts no engine", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", ...routed(["--label", "outside"]), "say never"], {
+	const run = limen(p, ["spawn", "--label", "outside", "say never"], {
 		env: { PATH: await pathWithUnscopedRun(p) },
 	});
 	assert.equal(run.status, 0, run.stderr);
@@ -476,7 +483,8 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 	const [marker, gate] = [join(p.parent, "prepare-started"), join(p.parent, "prepare-gate")];
 	execFileSync("mkfifo", [gate]);
 	const prepare = `touch ${JSON.stringify(marker)}; cat ${JSON.stringify(gate)} > /dev/null`;
-	const id = spawnJob(p, "block", ["--timeout", "1s", "--prepare", prepare]);
+	await workerTimeout(p, "1s");
+	const id = spawnJob(p, "block", ["--prepare", prepare]);
 	await until(p.parent, () => existsSync(marker));
 	const refusal = {
 		event: "message_end",
@@ -495,7 +503,8 @@ test("a hook's refusal recorded before the job's timeout leaves the job failed, 
 test("a timeout's TERM to the job's process group leaves its result in the log after the call", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "block", ["--timeout", "1s"]);
+	await workerTimeout(p, "1s");
+	const id = spawnJob(p, "block");
 	assert.equal(waitJob(p, id), "failed");
 	const wrapper = jobRecord(p, id)?.identity?.pid;
 	assert.equal(
@@ -525,7 +534,8 @@ test("a TERM to the job's wrapper after its engine exited, while a child still h
 test("an exhausted job whose scope cannot be ended kills its process group after the grace, an engine that ignores TERM included", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", ...routed(["--label", "deaf", "--timeout", "1s"]), "deaf\nblock"], {
+	await workerTimeout(p, "1s");
+	const run = limen(p, ["spawn", "--label", "deaf", "deaf\nblock"], {
 		env: { PATH: await pathWithFailingScopeEnd(p), LIMEN_STOP_GRACE_MS: GRACE_MS },
 	});
 	assert.equal(run.status, 0, run.stderr);
@@ -715,8 +725,8 @@ test("a job whose write ends while a bash tool of its message waits on an idle s
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { toolStall: "1s" });
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const id = spawnJob(p, "parallel", ["--timeout", "10s"]);
+	await workerTimeout(p, "10s");
+	const id = spawnJob(p, "parallel");
 	assert.equal(waitJob(p, id), "failed");
 	assert.deepEqual(jobRecord(p, id)?.failure, {
 		kind: "stall",
@@ -752,7 +762,7 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 	let idle = "";
 	let busyState = "";
 	try {
-		idle = startedJob(await start(p, ["spawn", ...routed([]), "idle"]).done);
+		idle = startedJob(await start(p, ["spawn", "idle"]).done);
 		await until(jobDir(p, idle), () => isTerminal(jobState(p, idle)));
 		busyState = jobState(p, busy);
 	} finally {

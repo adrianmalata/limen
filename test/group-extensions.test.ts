@@ -21,7 +21,7 @@ import {
 import { snapshot } from "./snapshot.ts";
 
 const lead = { PI_SESSION_ID: "extension-lead" };
-const route = ["--engine", "pi", "--provider", "fixture", "--model", "fixture", "--thinking", "high"];
+/** Each team's route; a team's workers and continuations take it from the group's run, never from a flag (R-152). */
 const team = "pi:fixture/fixture:high";
 const settings = ["--team", team, "--team", team, "--workers", "3", "--timeout", "30m"];
 // A Herdr that opens log tabs: role spaces and tabs get IDs; every other verb, such as the tail command, answers empty.
@@ -68,8 +68,8 @@ async function fixture() {
 		LIMEN_TEAM_ID: team,
 	});
 	const launch = (group: GroupRun, team: string, ...extra: string[]) =>
-		run(["spawn", "candidate", ...route, mode, ...extra], { env: member(group, team) });
-	const resume = (id: string, ...extra: string[]) => run(["continue", id, "follow-up", ...route, mode, ...extra]);
+		run(["spawn", "candidate", mode, ...extra], { env: member(group, team) });
+	const resume = (id: string, ...extra: string[]) => run(["continue", id, "follow-up", mode, ...extra]);
 	const checkJob = async (id: string, selected: string[]) => {
 		assert.equal(waitJob(p, id), "done");
 		assert.deepEqual(jobRecord(p, id)?.extensions, selected);

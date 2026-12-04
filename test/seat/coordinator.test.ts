@@ -14,7 +14,7 @@ import { LimenError } from "../../src/outcome.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { COPY_INSTALL, copyLayout } from "../../src/project/published-copy.ts";
-import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import { COORDINATOR_START, registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { engineInstallRoot, OTHER_BOOT, repository, republish } from "../plant.ts";
@@ -24,8 +24,10 @@ const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 const UID = process.getuid?.() ?? 1000;
 /** A pid above every Linux pid_max, so no process ever has it. */
 const GONE_PID = 999_999_999;
-/** The route of root's seat file in these tests. */
+/** The coordinator's route of the project's routes file in these tests. */
 const ROUTE = { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" } as const;
+/** The project's routes file, as src/project/routes.ts names it. */
+const ROUTES_FILE = ".agents/limen/routes.json";
 /** The PATH the coordinator gets: Ubuntu's system folders, which the sweep's service declares (R-128). */
 const DECLARED_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
 
@@ -35,7 +37,7 @@ type Fixture = {
 	readonly engine: string;
 	/** The home folder whose .limen/ is the seat folder. */
 	readonly home: string;
-	/** Root's route file, in place of /etc/limen/coordinator-route.json. */
+	/** The routes file of the project's published copy, which holds the coordinator's route. */
 	readonly route: string;
 	/** A project: a Git repository with .agents/limen at its top-level. */
 	readonly project: string;
@@ -46,16 +48,15 @@ type Fixture = {
 /**
  * A folder of the test, root's alone as far as the root-owned check goes (LIMEN_ROOT_UID, LIMEN_ROOT_TOP), holding an
  * install of the engine as root lays it out, with Pi's CLI file, the bridge and a coordinator agent folder that is
- * root's with its two files, a seat folder, root's route file with `route` as its text, a project, and the folder of
- * the copies (LIMEN_COPY_ROOT) with the project's published copy. The Node that runs the tests lies outside it, so the
- * Node's walk stops at that Node's folder (LIMEN_NODE_TOP, R-142 Decision 1).
+ * root's with its two files, a seat folder, a project whose routes file holds `route` as the coordinator's entry, and
+ * the folder of the copies (LIMEN_COPY_ROOT) with the project's published copy. The Node that runs the tests lies
+ * outside it, so the Node's walk stops at that Node's folder (LIMEN_NODE_TOP, R-142 Decision 1).
  */
-async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): Promise<Fixture> {
+async function fixture(t: TestContext, route: Readonly<Record<string, string>> = ROUTE): Promise<Fixture> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-coordinator-tool-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const engine = await engineInstallRoot(dir, "engine");
 	const home = join(dir, "home");
-	const file = join(dir, "route.json");
 	const project = join(dir, "project");
 	const copies = join(dir, "published");
 	withEnvironment(t, {
@@ -76,12 +77,11 @@ async function fixture(t: TestContext, route: string = JSON.stringify(ROUTE)): P
 		await writeFile(join(folder, name), text);
 		await chmod(join(folder, name), 0o644);
 	}
-	await writeFile(file, route);
-	await chmod(file, 0o644);
 	await repository(project);
 	await mkdir(join(project, ".agents", "limen"), { recursive: true });
-	await republish(project, copies);
-	return { dir, engine, home, route: file, project, copies };
+	await writeFile(join(project, ROUTES_FILE), `${JSON.stringify({ coordinator: route })}\n`);
+	const link = await republish(project, copies);
+	return { dir, engine, home, route: join(link, ROUTES_FILE), project, copies };
 }
 
 /** A call of the runner: the program's words and the options the tool gave. */
@@ -141,7 +141,7 @@ function input(
 	run: CoordinatorInput["run"],
 	args: readonly string[] = ["start", f.project],
 ): CoordinatorInput {
-	return { args, environment: SHELL_ENVIRONMENT, requirements: () => {}, run, routeFile: f.route, uid: UID };
+	return { args, environment: SHELL_ENVIRONMENT, requirements: () => {}, run, uid: UID };
 }
 
 /** The run of systemd-run among `calls`. */
@@ -684,7 +684,7 @@ test("ENGINE_UNSAFE: a bridge folder of root's install that its group can write 
 // Spawn checks the bridge's folder only on a bridged route (src/runtime/engine.ts), but the coordinator loads the bridge
 // whatever its route names (src/runtime/coordinator-session.ts), so its check does not depend on the route.
 test("ENGINE_UNSAFE: a bridge folder of root's install that its group can write exits 4 on a route that is not bridged too", async (t) => {
-	const f = await fixture(t, JSON.stringify({ ...ROUTE, provider: "anthropic" }));
+	const f = await fixture(t, { ...ROUTE, provider: "anthropic" });
 	const runner = recording();
 	const bridge = engineInstallAt(f.engine).bridge;
 	await chmod(bridge, 0o775);
@@ -701,45 +701,52 @@ test("ENGINE_UNSAFE: a bridge folder of root's install that its group can write 
 	);
 });
 
-// T-03, A-030: the route comes from root's seat file alone, with no fallback.
-test("COORDINATOR_ROUTE: a missing route file exits 4 naming it, and runs and registers nothing", async (t) => {
+// A-030, T-03, Change 5: the coordinator's route is the coordinator entry of the project's published routes file, an
+// owner file, never a flag, a variable or a seat file; with no route there, the start refuses and starts nothing.
+test("COORDINATOR_ROUTE: a published copy with no routes file exits 4 naming the copy's file and the fields, and runs and registers nothing", async (t) => {
 	const f = await fixture(t);
 	const runner = recording();
-	await rm(f.route);
+	await rm(join(f.project, ROUTES_FILE));
+	await republish(f.project, f.copies);
+	const run = await runCoordinator(input(f, runner.run));
+	assert.deepEqual(
+		[run.code, run.stderr, runner.calls, existsSync(registrationFile(f.project))],
+		[
+			4,
+			[
+				`COORDINATOR_ROUTE: ${f.route} does not exist; every coordinator start refuses until the owner sets coordinator's provider, model and thinking in that file through the owner channel's land-owner`,
+				`next: the owner sets the coordinator entry of ${f.route} through the owner channel's land-owner, then run ${COORDINATOR_START} ${f.project}`,
+				"",
+			].join("\n"),
+			[],
+			false,
+		],
+	);
+});
+
+test("COORDINATOR_ROUTE: a coordinator entry without thinking exits 4 naming the copy's file and the field, and runs nothing", async (t) => {
+	const f = await fixture(t, { provider: ROUTE.provider, model: ROUTE.model });
+	const runner = recording();
 	const run = await runCoordinator(input(f, runner.run));
 	assert.deepEqual(
 		[
 			run.code,
-			run.stderr.startsWith("COORDINATOR_ROUTE: "),
-			run.stderr.includes(`${f.route} is missing`),
+			run.stderr.startsWith(`COORDINATOR_ROUTE: ${f.route}: coordinator.thinking: expected one word`),
 			runner.calls,
-			existsSync(registrationFile(f.project)),
 		],
-		[4, true, true, [], false],
-		run.stderr,
-	);
-});
-
-test("COORDINATOR_ROUTE: a route file without thinking exits 4 naming the file and the field", async (t) => {
-	const f = await fixture(t, JSON.stringify({ provider: ROUTE.provider, model: ROUTE.model }));
-	const runner = recording();
-	const run = await runCoordinator(input(f, runner.run));
-	assert.deepEqual(
-		[run.code, run.stderr.includes(`${f.route}: thinking: expected`), runner.calls],
 		[4, true, []],
 		run.stderr,
 	);
 });
 
-test("COORDINATOR_ROUTE: a route file that another account can write exits 4 naming it", async (t) => {
+// The checkout is the agents' account's to write, so a route read there would be one a job chose.
+test("the start takes the coordinator's route from the published copy while the checkout's routes file names another model", async (t) => {
 	const f = await fixture(t);
-	await chmod(f.route, 0o664);
-	const run = await runCoordinator(input(f, recording().run));
-	assert.deepEqual(
-		[run.code, run.stderr.includes(`${f.route} is writable by its group or by others (mode 664)`)],
-		[4, true],
-		run.stderr,
-	);
+	await writeFile(join(f.project, ROUTES_FILE), `${JSON.stringify({ coordinator: { ...ROUTE, model: "other" } })}\n`);
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	const argv = scopeRun(runner.calls).argv;
+	assert.deepEqual([run.code, argv[argv.indexOf("--model") + 1]], [0, ROUTE.model], run.stderr);
 });
 
 // A-033: a project has one coordinator; a second start names the live one's pid and start time.

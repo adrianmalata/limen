@@ -209,7 +209,8 @@ export async function runInternalJob(): Promise<void> {
 		return;
 	}
 	// The timeout and a group deadline count from engine start, so time in the start queue never counts against them.
-	// Only spawn and continue set it, for --timeout or a group deadline: a spawner's own variable never reaches here.
+	// Only spawn and continue set it, for the route's time limit or a group deadline: a spawner's own variable never
+	// reaches here.
 	const configured = transport("LIMEN_TIMEOUT_MS");
 	const configuredTimeout = configured ? Number(configured) : DEFAULT_TIMEOUT_MS;
 	const timeoutMs = membership

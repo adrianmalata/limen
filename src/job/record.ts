@@ -163,12 +163,17 @@ export type Scope = {
 	 */
 	readonly cpuPeakPercent?: number | null;
 };
-/** The route a job runs on (D-043); an older record's engine stays as it was written (D-057 (2)). */
+/**
+ * The route a job runs on (D-043), as its start found it (A-030); an older record's engine stays as it was written
+ * (D-057 (2)). `timeout` is the job's time limit in milliseconds, null where none was known; a record written before
+ * R-152 has none, which reads as null, so `RECORD_VERSION` stays and no record is migrated.
+ */
 export type Route = {
 	readonly engine: string | null;
 	readonly model: string | null;
 	readonly provider: string | null;
 	readonly thinking: string | null;
+	readonly timeout?: number | null;
 };
 
 /** The facts a job's creation writes once (D-057 (7.4)); each one null when the job has none. */
@@ -1342,12 +1347,17 @@ function originOf(value: unknown, field: string): Origin {
 	};
 }
 function routeOf(value: unknown, field: string): Route {
-	const fields = object(["engine", "model", "provider", "thinking"])(value, field);
+	const fields = object(["engine", "model", "provider", "thinking", "timeout"])(value, field);
+	// A record written before R-152 has no time limit; it stays absent, as `cpuPeakPercent` of an older scope does.
+	const timeout = fields.has("timeout")
+		? { timeout: nullOr(numberIn({ integer: true, min: 1 }))(fields.get("timeout"), at(field, "timeout")) }
+		: {};
 	return {
 		engine: nullOr(string)(fields.get("engine"), at(field, "engine")),
 		model: nullOr(string)(fields.get("model"), at(field, "model")),
 		provider: nullOr(string)(fields.get("provider"), at(field, "provider")),
 		thinking: nullOr(string)(fields.get("thinking"), at(field, "thinking")),
+		...timeout,
 	};
 }
 function jobFailureOf(value: unknown, field: string): Failure {

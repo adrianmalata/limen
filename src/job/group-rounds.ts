@@ -152,7 +152,10 @@ async function endReason(run: GroupRun, member: GroupMember): Promise<string> {
 	const ended = (await jobText(run, member, "log")).split("\n").findLast((line) => terminal.test(line));
 	return ended?.replace(terminal, "") || ((await memberRecord(run, member))?.stopReason ?? "");
 }
-/** Continues the team's last job in its own session and worktree, or records why it could not. */
+/**
+ * Continues the team's last job in its own session and worktree, on the route it recorded, its team's, or records why
+ * it could not.
+ */
 async function startRound(run: GroupRun, team: string, round: number, out: CommandText): Promise<void> {
 	const parent = lastJob(run, round - 1, team);
 	if (!parent || lastJob(run, round, team)) {
@@ -164,7 +167,6 @@ async function startRound(run: GroupRun, team: string, round: number, out: Comma
 				query: parent.id,
 				instruction: [await roundPrompt(run, team, round)],
 				label: teamJobLabel(run, team, round),
-				...teamRoute(run, team),
 			},
 			run.root,
 			out,

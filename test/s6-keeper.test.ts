@@ -26,7 +26,6 @@ import {
 
 const p = await plant({ modules: ["picture"] });
 after(p.cleanup);
-const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high"];
 const ARCHIVE =
 	"path\tnumber\ttitle\tclose_month\nspec/features/done/2026-09/F012-c\tF012\tc\t2026-09\nhigh-water\tF012\n";
 const lane = (name: string) =>
@@ -71,7 +70,7 @@ test("picture build stops on a folder with no map with an error that names both 
 });
 
 test("keeper refuses a running job, then starts on a new branch at the candidate tip", async () => {
-	const refused = limen(p, ["keeper", TICKET, "--job", worker, ...ROUTE]);
+	const refused = limen(p, ["keeper", TICKET, "--job", worker]);
 	assert.equal(refused.status, 1);
 	assert.match(refused.stderr, new RegExp(worker));
 	assert.deepEqual([git(p.root, "branch", "--list", "limen/keeper-*"), jobState(p, worker)], ["", "running"]);
@@ -82,13 +81,13 @@ test("keeper refuses a running job, then starts on a new branch at the candidate
 	const tip = git(p.root, "rev-parse", branch);
 	assert.notEqual(tip, git(p.root, "rev-parse", "main"));
 	// The worker's task named the planned lane; the keeper follows the one F001 folder at the tip.
-	const started = limen(p, ["keeper", "spec/features/planned/F001-demo/ticket.md", "--job", worker, ...ROUTE]);
+	const started = limen(p, ["keeper", "spec/features/planned/F001-demo/ticket.md", "--job", worker]);
 	const keeper = startedJob(started);
 	const keeperBranch = `limen/keeper-f001-${tip.slice(0, 7)}`;
 	assert.deepEqual([jobRecord(p, keeper)?.branch, jobRecord(p, keeper)?.base], [keeperBranch, tip]);
 	assert.ok(jobFile(p, keeper, "task.md").split("\n").includes(`Ticket: ${TICKET}`));
 	assert.deepEqual([git(p.root, "rev-parse", branch), waitJob(p, keeper)], [tip, "done"]);
-	const again = limen(p, ["keeper", TICKET, "--job", worker, ...ROUTE]);
+	const again = limen(p, ["keeper", TICKET, "--job", worker]);
 	assert.equal(again.status, 1);
 	assert.match(again.stderr, new RegExp(keeperBranch));
 });

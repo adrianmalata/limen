@@ -4,8 +4,8 @@
  * model and the seat sweep's user units too (R-032). `seat/alerts.ts install` writes the alerts' units and
  * `seat/owner-channel.ts install` the owner channel's; `seat/github-setup.ts install` writes the poller's at each run;
  * and `seat/deploy.ts` has the new version's `units` step of each write them again at each deployment. Root's seat
- * files in `/etc/limen/` are named here too: the alerts' topic, the coordinator's route, and the owner channel's token
- * and entries.
+ * files in `/etc/limen/` are named here too: the alerts' topic, the `main` watcher's entries, and the owner channel's
+ * token and entries.
  */
 import { POLLER, RELEASE_CLI } from "../src/integrations/github-settings.ts";
 import { renderUnit, type UnitDefinition } from "../src/platform/systemd-units.ts";
@@ -15,12 +15,6 @@ export const ALERTS_SERVICE = "limen-alerts.service";
 export const ALERTS_TIMER = "limen-alerts.timer";
 /** The root-owned file, mode 0600, whose text is the ntfy topic; the service gets it as the credential `topic`. */
 export const TOPIC_FILE = "/etc/limen/alerts-topic";
-/**
- * The root-owned file, mode 0644, that names the coordinator's route as a JSON object of three strings, `provider`,
- * `model` and `thinking`, which the coordinator's start tool reads (seat/coordinator.ts), never flags or the
- * environment (T-03, A-030), until routes come from an owner file (R-062).
- */
-export const COORDINATOR_ROUTE_FILE = "/etc/limen/coordinator-route.json";
 /**
  * The root-owned folder, mode 0700, of the `main` watcher's entries (seat/main-watch.ts, D-117 (3)). The service loads
  * it as the credential `watch`, which systemd hands over as one credential per file, `watch_<file name>`.

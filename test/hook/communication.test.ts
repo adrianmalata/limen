@@ -242,6 +242,33 @@ test("the coordinator's context message names an ignored handoffPercent of 150 o
 	assert.equal(sent.includes(`\n\n${part}\n\n`), true, sent);
 });
 
+// R-152 Change 1: no start reads an unknown key or field of the routes file, so the coordinator learns of it here.
+test("the coordinator's context message names an unknown role and an unknown field of the published routes file in a part of its own", async (t) => {
+	const { project, home } = await fixture(t);
+	await mkdir(join(project, ".agents/limen"), { recursive: true });
+	const routes = {
+		scout: { model: "m" },
+		worker: { provider: "p", model: "m", thinking: "high", timeout: "90m", engine: "pi" },
+	};
+	await writeFile(join(project, ".agents/limen/routes.json"), `${JSON.stringify(routes)}\n`);
+	await publish(project);
+	environment(t, coordinatorSession(home));
+	const hook = loadHook();
+	hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => []),
+	);
+	const sent = hook.sent[0]?.content ?? "";
+	const part = [
+		"## Ignored routes (.agents/limen/routes.json)",
+		"Limen ignores each entry below of the published routes file; the owner fixes the file through the owner channel's land-owner.",
+		'- scout: expected one of the roles coordinator, worker, reviewer, keeper, researcher, judge or quality, got {"model":"m"}',
+		'- worker.engine: expected one of the fields provider, model, thinking or timeout, got "pi"',
+	].join("\n");
+	assert.equal(sent.includes(`\n\n${part}\n\n`), true, sent);
+});
+
 // A-079: a job's message is the one its creation saved, not one built again from files that may have changed.
 test("a job's session_start sends the context.md of its folder byte for byte", async (t) => {
 	const { project, home, job } = await fixture(t);

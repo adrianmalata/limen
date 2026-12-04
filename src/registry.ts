@@ -49,7 +49,7 @@ import { seatSweepCommand } from "./commands/sweep.ts";
 import { ticketCheckCommand, ticketDoneCommand, ticketNewCommand } from "./commands/ticket.ts";
 import { RESULT_SHOWN } from "./job/result.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
-import type { Command, Flag, Parsed, Positional } from "./parser.ts";
+import type { Command, Flag, Parsed, Positional, Removed } from "./parser.ts";
 
 /** What a command acts on (T-18): one job, the owner's conversation, this project, or the group it belongs to. */
 export type CommandObject =
@@ -177,21 +177,18 @@ const MODULE_SWITCH = ["MODULE_OFF"];
 const JOB_LIMIT = ["MAX_JOBS"];
 
 const JOB: Positional = { positional: "job", type: "job", about: "the job's full id or its 8-character token" };
-const ROUTE_ABOUT = {
-	engine: "the engine that runs the job; pi is the only one",
-	provider: "the provider of the job's model",
-	model: "the model the job runs",
-	thinking: "the model's reasoning level, such as high",
-} as const;
-/** The four route flags that a new job requires (D-043). */
-const ROUTE: readonly Flag[] = [
-	{ flag: "engine", value: "engine", required: true, about: ROUTE_ABOUT.engine },
-	{ flag: "provider", value: "provider", required: true, about: ROUTE_ABOUT.provider },
-	{ flag: "model", value: "model", required: true, about: ROUTE_ABOUT.model },
-	{ flag: "thinking", value: "level", required: true, about: ROUTE_ABOUT.thinking },
+/**
+ * The route flags a cut removed (R-152, A-030): a job takes its route from its role's entry of the published routes
+ * file, a continuation from its parent's record, so each refuses with its line (src/old-names.ts).
+ */
+const ROUTE_REMOVED: readonly Removed[] = [
+	{ removed: "engine" },
+	{ removed: "provider" },
+	{ removed: "model" },
+	{ removed: "thinking" },
 ];
-/** The route flags whose separate value may start with `--`, as spawn and the GitHub jobs have always read them. */
-const DASHED_ROUTE: readonly Flag[] = ROUTE.map((flag) => ({ ...flag, dashValue: true }));
+/** The time limit flag a cut removed with the route flags: the routes file gives each role's time limit (A-059). */
+const TIMEOUT_REMOVED: Removed = { removed: "timeout" };
 const DETACHED: Flag = { flag: "detached", about: "accepted, and changes nothing: every job runs detached" };
 const EXTENSION: Flag = {
 	flag: "extension",
@@ -235,7 +232,6 @@ const SPAWN: Entry = {
 			dropsDashes: true,
 			about: "what the job does: a short instruction that names its ticket",
 		},
-		...DASHED_ROUTE,
 		{
 			flag: "label",
 			value: "label",
@@ -264,12 +260,6 @@ const SPAWN: Entry = {
 			about: "with --review: where the range ends; refuses if the branch moved",
 		},
 		{
-			flag: "timeout",
-			value: "duration",
-			dashValue: true,
-			about: "end the job after this time, such as 20m; default 90m",
-		},
-		{
 			flag: "task-file",
 			value: "file",
 			dashValue: true,
@@ -290,14 +280,14 @@ const SPAWN: Entry = {
 		EXTENSION,
 		DETACHED,
 		{ removed: "tab" },
+		...ROUTE_REMOVED,
+		TIMEOUT_REMOVED,
 	],
 	ids: ["job"],
 	// A spawn from a group member's environment launches into its group (`spawnGroup`), so the group's codes are its own.
 	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, [
 		"BAD_BRANCH",
 		"BAD_COMMIT",
-		"BAD_DURATION",
-		"BAD_ENGINE",
 		"BAD_LABEL",
 		"BAD_PRIORITY",
 		"BAD_REPO",
@@ -312,7 +302,6 @@ const SPAWN: Entry = {
 		"GROUP_NO_ROUTE",
 		"GROUP_REVIEW_BRANCH",
 		"GROUP_ROSTER",
-		"GROUP_ROUTE",
 		"GROUP_WORKER_SPAWN",
 		"NO_COMMIT",
 		"NO_TASK",
@@ -329,8 +318,7 @@ const SPAWN: Entry = {
 		"TITLE_TWICE",
 		"UNLANDED_WORK",
 	]),
-	example:
-		'limen spawn "Implement F012. Ticket: spec/features/active/F012-demo/ticket.md" --engine pi --provider pi-claude --model claude-opus-5-5 --thinking high',
+	example: 'limen spawn "Implement F012. Ticket: spec/features/active/F012-demo/ticket.md"',
 	handler: spawnCommand,
 };
 
@@ -350,11 +338,6 @@ const CONTINUE: Entry = {
 			dashValue: true,
 			about: "the new job's name; default the parent's label and · continue",
 		},
-		{ flag: "engine", value: "engine", dashValue: true, about: "the engine; it must be the parent's" },
-		{ flag: "provider", value: "provider", dashValue: true, about: ROUTE_ABOUT.provider },
-		{ flag: "model", value: "model", dashValue: true, about: ROUTE_ABOUT.model },
-		{ flag: "thinking", value: "level", dashValue: true, about: ROUTE_ABOUT.thinking },
-		{ flag: "timeout", value: "duration", dashValue: true, about: "end the job after this time, such as 20m" },
 		{
 			flag: "priority",
 			choices: ["1", "2", "3"],
@@ -365,23 +348,20 @@ const CONTINUE: Entry = {
 		DETACHED,
 		{ removed: "tab" },
 		{ removed: "review" },
+		...ROUTE_REMOVED,
+		TIMEOUT_REMOVED,
 	],
 	ids: ["job"],
 	refuses: refusals(IN_PROJECT, OWN_JOB, GROUP_RUN, RECORDED_GROUP, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, [
-		"BAD_DURATION",
-		"BAD_ENGINE",
 		"BAD_LABEL",
 		"BAD_PRIORITY",
 		"BAD_REPO",
-		"ENGINE_MISMATCH",
 		"ENGINE_UNKNOWN",
 		"GROUP_EXTENSIONS",
 		"GROUP_EXTENSIONS_PARENT",
-		"GROUP_LAUNCH_FLAGS",
 		"GROUP_NO_ROUTE",
 		"GROUP_NOT_ALLOWED",
 		"GROUP_OTHER_LEAD",
-		"GROUP_ROUTE",
 		"GROUP_TEAM_JOB",
 		"JOB_NO_BRANCH",
 		"JOB_NO_SESSION",
@@ -721,18 +701,17 @@ const TICKETS: readonly Entry[] = [
 				type: "path",
 				about: "the ticket file, spec/features/<lane>/FNNN-slug/ticket.md",
 			},
-			...ROUTE,
 			{ flag: "job", value: "job", repeatable: true, about: "a finished job whose work it reads; repeat for more" },
 			{ flag: "group", value: "group", about: "a group whose member jobs it reads" },
 			{ flag: "candidate", value: "branch", about: "the branch it starts from; needed for several jobs" },
-			{ flag: "timeout", value: "duration", about: "end the job after this time; default 20m" },
+			...ROUTE_REMOVED,
+			TIMEOUT_REMOVED,
 		],
 		ids: ["job"],
 		// It runs spawn's operation for its job, whose codes spawn declares; a group member is refused first, and its
 		// --group while the group module is off (MODULE_OFF).
 		refuses: refusals(JOB_WORD, GROUP_RUN, MODULE_SWITCH, ["BAD_REPO", "NOT_A_PROJECT", "PICTURE_NOT_A_FOLDER"]),
-		example:
-			"limen keeper spec/features/active/F012-demo/ticket.md --engine pi --provider pi-claude --model claude-opus-5-5 --thinking high --job a1b2c3d4",
+		example: "limen keeper spec/features/active/F012-demo/ticket.md --job a1b2c3d4",
 		movedBy: "R-066",
 		handler: keeperCommand,
 	},
@@ -913,7 +892,7 @@ const GITHUB: readonly Entry[] = [
 		caller: GITHUB_PROMPT,
 		summary: "start a review job for one pull request claim",
 		abbreviated: true,
-		schema: [ROOT, CLAIM, ...DASHED_ROUTE],
+		schema: [ROOT, CLAIM, ...ROUTE_REMOVED],
 		ids: ["job"],
 		// It runs spawn's operation, whose codes spawn declares; the review's pinned branch, which the spawn makes only for
 		// it once the job's record names it, must not exist yet (BRANCH_EXISTS).
@@ -923,8 +902,7 @@ const GITHUB: readonly Entry[] = [
 			"GITHUB_HEAD_MOVED",
 			"GITHUB_ISSUE_REVIEW",
 		]),
-		example:
-			"limen github review /srv/project 2468 --engine pi --provider pi-claude --model claude-opus-5-5 --thinking high",
+		example: "limen github review /srv/project 2468",
 		handler: githubReviewCommand,
 	},
 	{
@@ -938,14 +916,13 @@ const GITHUB: readonly Entry[] = [
 		schema: [
 			ROOT,
 			CLAIM,
-			...DASHED_ROUTE,
 			{ flag: "task", value: "instruction", required: true, dashValue: true, about: "what the job does" },
+			...ROUTE_REMOVED,
 		],
 		ids: ["job"],
 		// It runs spawn's operation, whose codes spawn declares (D-075).
 		refuses: refusals(GITHUB_CLAIM, MODULE_SWITCH, ["NO_TASK"]),
-		example:
-			'limen github work /srv/project 2468 --engine pi --provider pi-claude --model claude-opus-5-5 --thinking high --task "Fix the typo"',
+		example: 'limen github work /srv/project 2468 --task "Fix the typo"',
 		handler: githubWorkCommand,
 	},
 	{

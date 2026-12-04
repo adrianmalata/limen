@@ -2,7 +2,8 @@
 // driver and the seat sweep's resume after the subscription limit (src/runtime/resuming.ts) start one through
 // `startContinue`. It is an operation of T-38 (src/operation.ts), as a spawn is: its validate makes every check, its
 // apply names and creates the job under the jobs lock after the re-check, and the restored worktree and the wrapper
-// follow. Its text goes to `out`, which the shared wrapper prints at the end.
+// follow. A continuation runs on its parent's recorded route (A-030), so no flag gives it one. Its text goes to `out`,
+// which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -22,17 +23,11 @@ import {
 } from "../project/git.ts";
 import { inheritedPlanning } from "../project/planning.ts";
 import { promptRoot } from "../project/published-copy.ts";
+import { jobRoute, type RoleRoute } from "../project/routes.ts";
 import { CONTEXT_FILE, type ContextAudience, contextMessage } from "../runtime/context-message.ts";
-import {
-	defaultModel,
-	type EngineId,
-	type EngineProfile,
-	engineProfile,
-	preflightEngine,
-	resolveSpawnEngine,
-} from "../runtime/engine.ts";
+import { type EngineId, type EngineProfile, engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
-import { jobAudience, requireJobModules } from "../runtime/roles.ts";
+import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { createJob, spawnerLine } from "./creation.ts";
@@ -51,7 +46,7 @@ import {
 	teamRoute,
 } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
-import { isTerminal, parseDuration } from "./job.ts";
+import { isTerminal } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
@@ -61,17 +56,13 @@ import { worktreeJobs } from "./unlanded.ts";
 
 /**
  * A continuation as its flags give it, before any check: the handler reads it from the command line, and the group
- * round driver builds it itself (T-26).
+ * round driver and the seat sweep's resume build it themselves (T-26). No caller gives a route: a continuation runs on
+ * its parent's recorded route and time limit (`continuationRoute`, A-030).
  */
 export type ContinueRequest = {
 	readonly query: JobReference;
 	readonly instruction: readonly string[];
 	readonly label?: string | undefined;
-	readonly engine?: string | undefined;
-	readonly provider?: string | undefined;
-	readonly model?: string | undefined;
-	readonly thinking?: string | undefined;
-	readonly timeout?: string | undefined;
 	readonly priority?: string | undefined;
 	readonly extensions?: readonly string[] | undefined;
 	/** The number of a resume after the subscription limit, which only the seat sweep's resume gives (A-016 (5)). */
@@ -137,11 +128,6 @@ export async function continueChecked(checked: CheckedContinuation): Promise<Suc
 }
 type ContinueOptions = {
 	readonly label: string | undefined;
-	readonly model: string | undefined;
-	readonly provider: string | undefined;
-	readonly thinking: string | undefined;
-	readonly engine: string | undefined;
-	readonly timeoutMs: number | undefined;
 	readonly priority: number | undefined;
 	readonly selected: readonly string[];
 	readonly query: JobReference;
@@ -158,11 +144,6 @@ function continueOptions(request: ContinueRequest): ContinueOptions {
 	}
 	return {
 		label,
-		model: request.model,
-		provider: request.provider,
-		thinking: request.thinking,
-		engine: request.engine?.trim(),
-		timeoutMs: request.timeout === undefined ? undefined : parseDuration(request.timeout),
 		priority: parsePriority(request.priority),
 		selected: request.extensions ?? [],
 		query: request.query,
@@ -193,15 +174,20 @@ type ContinuationRecord = {
 	readonly label: string;
 	readonly role: string;
 	readonly engine: EngineId;
-	readonly model: string | undefined;
-	readonly provider: string | undefined;
-	readonly thinking: string | undefined;
+	readonly route: RoleRoute;
+	/** The time limit the record keeps: the route's, or what a group member's deadline leaves of it now. */
+	readonly timeout: number | undefined;
 	readonly extensions: readonly string[];
 	readonly priority: number;
 	readonly group: ContinuationGroup | undefined;
 	readonly quotaAttempt: number | undefined;
 	readonly startState: Uint8Array | undefined;
 };
+/**
+ * The route a continuation runs on (A-030): its provider, model and reasoning level, and its time limit in
+ * milliseconds; none for a group member's, whose time limit its deadline gives.
+ */
+type ContinuationRoute = RoleRoute & { readonly timeout: number | undefined };
 /** A created continuation, ready to start as a detached wrapper. */
 type Continuation = {
 	readonly id: string;
@@ -211,12 +197,9 @@ type Continuation = {
 	readonly label: string;
 	readonly role: string;
 	readonly parentId: string;
-	readonly model: string | undefined;
-	readonly provider: string | undefined;
-	readonly thinking: string | undefined;
+	readonly route: ContinuationRoute;
 	readonly versions: Promise<void>;
 	readonly group: ContinuationGroup | undefined;
-	readonly timeoutMs: number | undefined;
 };
 /** What continue's validate decided (T-38 (1)): every input of its apply, checked. */
 type ContinuePlan = {
@@ -227,7 +210,7 @@ type ContinuePlan = {
 	readonly membership: GroupIdentity | undefined;
 	readonly round: number | undefined;
 	readonly profile: EngineProfile;
-	readonly model: string;
+	readonly route: ContinuationRoute;
 	readonly extensions: readonly string[];
 	readonly label: string;
 	readonly role: string;
@@ -254,22 +237,18 @@ async function validateContinue(
 	round: number | undefined,
 ): Promise<ContinuePlan> {
 	const options = continueOptions(request);
-	const { label, model, provider } = options;
-	const chosenModel = model ?? defaultModel();
-
 	// A job that continues from its own worktree resolves jobs in its canonical root.
 	const inherited = workspaceRoot(cwd) ? undefined : inheritedPlanning(repoRoot(cwd));
 	const root = inherited?.root ?? (await commandRoot(cwd));
 	const { id: parentId, jobDir: parentDir } = await resolveJob(root, options.query, "control");
 	const membership = await jobMembership(parentDir);
 	if (membership) {
-		await checkGroupContinuation(membership, cwd, options, round);
+		await checkGroupContinuation(membership, cwd, round);
 	}
 	const parent = await readParentJob(view, root, parentId, parentDir, options);
 	const profile = engineProfile(parent.engine);
 	const extensions = await continuationExtensions(parent, membership, options.selected, cwd);
-	preflightEngine(profile, chosenModel, provider);
-	const finalLabel = label ?? `${parent.record.label || parentId} · continue`;
+	const finalLabel = options.label ?? `${parent.record.label || parentId} · continue`;
 	const role = parent.record.role || "worker";
 	// A module's role, and a job in a workspace repository, continue only while the module is on, as they spawn (G1.10,
 	// R-044 Decisions 6 and 20 G1).
@@ -278,8 +257,14 @@ async function validateContinue(
 	// refuses without one here, before any write, as a spawn's message does, also for a parent whose message it carries
 	// (A-011 (a), D-181 (3)).
 	promptRoot(root);
-	// A role a cut removed refuses here, also for a parent whose context message the continuation carries.
-	const context = carriedContext(parentDir, root, jobAudience(root, { role, provider, model: chosenModel }, "record"));
+	// A role a cut removed refuses here with its line, also for a parent whose context message the continuation carries,
+	// before the routes file is read for it.
+	resolvePreamble(root, role, "record");
+	// A part of the route the parent's record lacks comes from the copy's routes file, which refuses here (T-03).
+	const route = continuationRoute(root, parent.record, role, membership);
+	preflightEngine(profile, route.model, route.provider);
+	const audience = jobAudience(root, { role, provider: route.provider, model: route.model }, "record");
+	const context = carriedContext(parentDir, root, audience);
 	const repository = parent.repo ? workspaceRepository(root, parent.repo) : root;
 	await view.hold(`the worktree ${parent.worktree} or branch ${parent.branch} of job ${parentId}`, () => {
 		if (!existsSync(parent.worktree) && !branchExists(repository, parent.branch)) {
@@ -311,7 +296,7 @@ async function validateContinue(
 		membership,
 		round,
 		profile,
-		model: chosenModel,
+		route,
 		extensions,
 		label: finalLabel,
 		role,
@@ -331,6 +316,35 @@ function carriedContext(parentDir: string, root: string, audience: ContextAudien
 	return existsSync(saved) ? readFileSync(saved) : contextMessage(root, audience);
 }
 /**
+ * The route a continuation of the job `record` of `role` runs on (A-030, R-152 Change 3): its parent's recorded route,
+ * its provider and reasoning level included, and its recorded time limit, so a later change of the routes file never
+ * changes a job half way. A record that lacks a part, as one from before D-043 lacks its model and one from before
+ * R-152 its time limit, takes that part from where its parent's comes now: for a group member its team's route, with
+ * the time limit its deadline gives (R-152 Decision 3), else its role's entry in the project's published routes file,
+ * whose refusal names the file, the role and the field (src/project/routes.ts); never a default (T-03). The provider,
+ * the model and the reasoning level go together, so a recorded provider never runs with a model of the file.
+ */
+function continuationRoute(
+	root: string,
+	record: JobRecord,
+	role: string,
+	membership: GroupIdentity | undefined,
+): ContinuationRoute {
+	const { provider, model, thinking } = record.route;
+	const recorded = provider && model && thinking ? { provider, model, thinking } : undefined;
+	if (membership) {
+		const team = recorded ?? teamRoute(membership.run, membership.member?.team ?? "");
+		return { provider: team.provider, model: team.model, thinking: team.thinking, timeout: undefined };
+	}
+	const timeout = record.route.timeout ?? undefined;
+	if (recorded && timeout !== undefined) {
+		return { ...recorded, timeout };
+	}
+	const file = jobRoute(root, role);
+	const route = recorded ?? { provider: file.provider, model: file.model, thinking: file.thinking };
+	return { ...route, timeout: timeout ?? file.timeout };
+}
+/**
  * The apply of a continuation, under the jobs lock after the re-check (T-38 (2)): the job's id, its member slot in a
  * group, then the created record.
  */
@@ -345,6 +359,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		: undefined;
 	const group =
 		membership && member ? { id: membership.run.id, team: member.team, deadline: member.deadline } : undefined;
+	const { timeout, ...route } = plan.route;
 	await createContinuation({
 		jobDir,
 		parent,
@@ -355,9 +370,9 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		label: plan.label,
 		role: plan.role,
 		engine: plan.profile.id,
-		model: plan.model,
-		provider: plan.options.provider,
-		thinking: plan.options.thinking,
+		route,
+		// A group member's time limit is what its deadline leaves, as its wrapper gets it (`startDetachedContinuation`).
+		timeout: group ? Math.max(1, group.deadline - Date.now()) : timeout,
 		extensions: plan.extensions,
 		// A continuation keeps its parent's place in the start-queue order unless it names its own.
 		priority: plan.options.priority ?? jobPriority(parent.record),
@@ -388,11 +403,8 @@ async function startContinued(plan: ContinuePlan, { id, jobDir, group }: Continu
 		label: plan.label,
 		role: plan.role,
 		parentId: plan.parent.id,
-		model: plan.model,
-		provider: plan.options.provider,
-		thinking: plan.options.thinking,
+		route: plan.route,
 		group,
-		timeoutMs: plan.options.timeoutMs,
 	};
 	await launchContinuation(continuation, plan.membership?.run, plan.out);
 	return id;
@@ -410,7 +422,6 @@ async function launchContinuation(
 async function checkGroupContinuation(
 	membership: GroupIdentity,
 	cwd: string,
-	options: ContinueOptions,
 	round: number | undefined,
 ): Promise<void> {
 	if ((membership.member?.role === "coordinator") !== (round !== undefined)) {
@@ -418,9 +429,6 @@ async function checkGroupContinuation(
 			"GROUP_TEAM_JOB",
 			"a team's own job continues only into its next group round, which Limen starts; continue a worker instead",
 		);
-	}
-	if (options.timeoutMs) {
-		throw usageError("GROUP_LAUNCH_FLAGS", "group continuations keep the recorded deadline; omit --timeout");
 	}
 	if (round === undefined) {
 		const caller = await groupIdentity(cwd, membership.run.id);
@@ -431,26 +439,14 @@ async function checkGroupContinuation(
 			throw refused("GROUP_NOT_ALLOWED", "only this team's coordinator or the recorded lead may continue its worker");
 		}
 	}
-	const route = teamRoute(membership.run, membership.member?.team ?? "");
-	if (
-		options.engine !== route.engine ||
-		options.model !== route.model ||
-		options.provider !== route.provider ||
-		options.thinking !== route.thinking
-	) {
-		throw usageError("GROUP_ROUTE", "group continuation requires recorded engine/provider/model/reasoning explicitly");
-	}
 }
-/**
- * The finished parent job: worktree, the jobs on it, branch, repo, engine, newest session transcript and `--engine`,
- * in that order.
- */
+/** The finished parent job: worktree, the jobs on it, branch, repo, engine and newest session transcript, in that order. */
 async function readParentJob(
 	view: StateView,
 	root: string,
 	parentId: string,
 	parentDir: string,
-	{ engine, onlyNewest }: Pick<ContinueOptions, "engine" | "onlyNewest">,
+	{ onlyNewest }: Pick<ContinueOptions, "onlyNewest">,
 ): Promise<ParentJob> {
 	// A terminal state is final (nothing writes after it), so the parent's state needs no re-check.
 	const record = await view.record(parentDir);
@@ -479,12 +475,6 @@ async function readParentJob(
 		throw refused("JOB_NO_SESSION", `parent record ${parentId} has no session transcript to continue`);
 	}
 	const session = sessions.sort().at(-1);
-	if (engine) {
-		const requested = resolveSpawnEngine(engine);
-		if (requested.id !== parentEngine) {
-			throw usageError("ENGINE_MISMATCH", `continue --engine ${engine} does not match parent engine ${parentEngine}`);
-		}
-	}
 	return { id: parentId, dir: parentDir, record, worktree, branch, repo, session, engine: parentEngine };
 }
 /**
@@ -565,9 +555,10 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 		engine: record.engine,
 		priority: record.priority,
 		extensions: record.extensions,
-		...(record.model ? { model: record.model } : {}),
-		...(record.provider ? { provider: record.provider } : {}),
-		...(record.thinking ? { thinking: record.thinking } : {}),
+		model: record.route.model,
+		provider: record.route.provider,
+		thinking: record.route.thinking,
+		...(record.timeout === undefined ? {} : { timeout: record.timeout }),
 		parent: parent.id,
 		session: { source: `${parent.dir}/session/${parent.session}`, name: parent.session ?? "" },
 		...(parent.repo ? { repo: parent.repo } : {}),
@@ -599,7 +590,7 @@ async function startDetachedContinuation(
 	run: GroupRun | undefined,
 	out: CommandText,
 ): Promise<void> {
-	const { jobDir, id, label, root, parentId, versions, group } = continuation;
+	const { jobDir, id, label, root, parentId, versions, group, route } = continuation;
 	await openWatchTab({ jobDir, label, cwd: root, logPath: `${jobDir}/log`, role: continuation.role });
 	const environment: WrapperValues = {
 		LIMEN_JOB_DIR: jobDir,
@@ -609,19 +600,17 @@ async function startDetachedContinuation(
 		LIMEN_LABEL: label,
 		LIMEN_CONTEXT_ROOT: root,
 		LIMEN_CONTINUE: "1",
-		LIMEN_PROVIDER: continuation.provider ?? "",
-		LIMEN_THINKING: continuation.thinking ?? "",
+		LIMEN_PROVIDER: route.provider,
+		LIMEN_MODEL: route.model,
+		LIMEN_THINKING: route.thinking,
 	};
 	if (group) {
 		environment.LIMEN_GROUP_ID = group.id;
 		environment.LIMEN_TEAM_ID = group.team;
 		environment.LIMEN_TIMEOUT_MS = String(Math.max(1, group.deadline - Date.now()));
 	}
-	if (continuation.timeoutMs) {
-		environment.LIMEN_TIMEOUT_MS = String(continuation.timeoutMs);
-	}
-	if (continuation.model) {
-		environment.LIMEN_MODEL = continuation.model;
+	if (route.timeout !== undefined) {
+		environment.LIMEN_TIMEOUT_MS = String(route.timeout);
 	}
 	let wrapper: ScopedProcess;
 	try {

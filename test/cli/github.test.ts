@@ -832,7 +832,7 @@ test("limen github work: on the claim of a fork's pull request whose author can 
 	const env = await doorbell(p);
 	await respond(p, onePull({ user: { login: "alice" }, head: { sha: SHA.head, repo: { full_name: "alice/widget" } } }));
 	assert.equal(limen(p, ["github", "poll"], { env }).status, 0);
-	const work = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const work = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.equal(work.status, 0, work.stderr);
 	assert.match(readOutcome(work).ids?.job ?? "", /-[0-9a-f]{8}$/);
 });
@@ -985,7 +985,7 @@ test("GITHUB_NO_CLAIM: github work on a claim with no readable copy exits 1, nam
 	t.after(() => p.cleanup());
 	const env = await coordinatorWithClaim(p);
 	const before = snapshot(p.root, [STATE]);
-	const run = limen(p, [...WORK, p.root, "105", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "105", "--task", "Fix it"], { env });
 	const text = outputText(run);
 	const named = [text.includes("no claim 105"), text.includes("/")];
 	assert.deepEqual(
@@ -1253,8 +1253,6 @@ test("LOCK_TIMEOUT: github resolve while another process holds the jobs lock exi
 	assert.deepEqual([run.status, readOutcome(run).code, after], [3, "LOCK_TIMEOUT", before], run.stderr);
 });
 
-const MODEL = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high"];
-
 const WORK = ["github", "work"] as const;
 
 // A job's processes descend from the coordinator while its spawn runs, so a job's scope refuses first (A-061).
@@ -1263,7 +1261,7 @@ test("NOT_COORDINATOR: github work from a process in a job's scope exits 1, name
 	t.after(() => p.cleanup());
 	const env = { ...(await coordinatorWithClaim(p)), LIMEN_CGROUP: fakeCgroup(jobScope("2026-12-02-runner-5e6f7a8b")) };
 	const before = snapshot(p.root, [STATE]);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	const named = outputText(run).includes(`scope ${jobScope("2026-12-02-runner-5e6f7a8b")} of a job`);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, named, snapshot(p.root, [STATE])],
@@ -1272,15 +1270,23 @@ test("NOT_COORDINATOR: github work from a process in a job's scope exits 1, name
 	);
 });
 
-// Before R-092 the handoff gate was made before spawn's checks and never taken away.
-test("BAD_ENGINE: github work with an engine spawn refuses exits 2 before the claim's handoff gate exists", async (t) => {
+// Before R-092 the handoff gate was made before spawn's checks and never taken away. A-030: a GitHub job takes the
+// worker's route of the routes file, which spawn's checks read, so a file without it refuses before the gate.
+test("ROUTE_MISSING: github work with no worker entry in the published routes file exits 4 before the claim's handoff gate exists", async (t) => {
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	const env = await coordinatorWithClaim(p);
+	const routes = JSON.parse(await readFile(join(p.root, ".agents/limen/routes.json"), "utf8"));
+	delete routes.worker;
+	await writeFile(join(p.root, ".agents/limen/routes.json"), `${JSON.stringify(routes)}\n`);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(p.root);
-	const route = ["--engine", "claude", "--provider", "p", "--model", "m", "--thinking", "high"];
-	const run = limen(p, [...WORK, p.root, "104", ...route, "--task", "Fix it"], { env });
-	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [2, "BAD_ENGINE", before], run.stderr);
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("has no worker entry"), snapshot(p.root)],
+		[4, "ROUTE_MISSING", true, before],
+		run.stderr,
+	);
 });
 
 test("GITHUB_ISSUE_REVIEW: github review of an issue claim exits 1 before the claim's handoff gate exists", async (t) => {
@@ -1290,7 +1296,7 @@ test("GITHUB_ISSUE_REVIEW: github review of an issue claim exits 1 before the cl
 	const issue = { repo: REPO, id: "issue-5", kind: "issue", pr: 5 };
 	await readableCopy(p, "issue-5", issue);
 	const before = snapshot(p.root);
-	const run = limen(p, ["github", "review", p.root, "issue-5", ...MODEL], { env });
+	const run = limen(p, ["github", "review", p.root, "issue-5"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, snapshot(p.root)],
 		[1, "GITHUB_ISSUE_REVIEW", before],
@@ -1308,7 +1314,7 @@ test("GITHUB_CONFLICT: github work on a claim that a job of another shape carrie
 	await writeRecord(forged, { state: "done", role: "reviewer" });
 	await writeFile(join(forged, "task.md"), "GitHub doorbell: acme/widget#104\nReview it.\n");
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "GITHUB_CONFLICT", before], run.stderr);
 });
 
@@ -1323,7 +1329,7 @@ test("GITHUB_CONFLICT: github work on a claim that an archived job of another sh
 	await writeRecord(join(p.root, folder), { state: "done", role: "reviewer", landed });
 	await writeFile(join(p.root, folder, "task.md"), "GitHub doorbell: acme/widget#104\nReview it.\n");
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run), snapshot(p.root), outputText(run).includes(`in the job archive, ${folder};`)],
 		[1, { class: "refused", code: "GITHUB_CONFLICT", next: null }, before, true],
@@ -1339,7 +1345,7 @@ test("LOCK_TIMEOUT: github work whose spawn waits out the jobs lock exits 3 and 
 	const env = { ...(await coordinatorWithClaim(p)), LIMEN_LOCK_WAIT_MS: "100" };
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
 		const before = snapshot(p.root);
-		const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+		const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 		return { before, run, after: snapshot(p.root) };
 	});
 	assert.deepEqual([run.status, readOutcome(run).code, after], [3, "LOCK_TIMEOUT", before], run.stderr);
@@ -1359,7 +1365,7 @@ test("STEP_FAILED: github work whose job record cannot be created exits 4 and ta
 	await mkdir(join(p.root, ".limen/prune"), { recursive: true });
 	await chmod(join(p.root, ".limen/jobs"), 0o555);
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "STEP_FAILED", before], run.stderr);
 });
 
@@ -1368,9 +1374,9 @@ test("limen github work: run again after a start that failed before its job reco
 	t.after(() => p.cleanup());
 	const env = { ...(await coordinatorWithClaim(p)), LIMEN_LOCK_WAIT_MS: "100" };
 	const held = await withLock({ file: join(p.root, ".limen", "jobs") }, async () =>
-		limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env }),
+		limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env }),
 	);
-	const rerun = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const rerun = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual([held.status, rerun.status], [3, 0], rerun.stderr);
 });
 
@@ -1397,7 +1403,7 @@ test("limen github work: run again after a crash left the claim's handoff gate w
 	t.after(() => p.cleanup());
 	const env = await coordinatorWithClaim(p);
 	await mkdir(join(p.root, GATE), { recursive: true });
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.equal(run.status, 0, run.stderr);
 	const started = readOutcome(run).ids?.job;
 	assert.deepEqual(
@@ -1417,7 +1423,7 @@ test("GITHUB_HANDOFF_GATE: github work on a claim whose gate a starting job of t
 	await writeRecord(live, { state: "starting", role: "worker" });
 	await writeFile(join(live, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, snapshot(p.root)],
 		[1, "GITHUB_HANDOFF_GATE", before],
@@ -1434,7 +1440,7 @@ test("GITHUB_HANDOFF_GATE: github work on a claim that github resolve answered w
 	const resolved = limen(p, ["github", "resolve", p.root, "104", "0".repeat(48), "Already fixed on main"], { env });
 	assert.equal(resolved.status, 0, resolved.stderr);
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, snapshot(p.root)],
 		[1, "GITHUB_HANDOFF_GATE", before],
@@ -1454,7 +1460,7 @@ test("GITHUB_HANDOFF_GATE: github work on a claim whose copy names a job with no
 	await readableCopy(p, 104, copy);
 	await mkdir(join(p.root, GATE), { recursive: true });
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes(retired), snapshot(p.root)],
 		[1, { class: "refused", code: "GITHUB_HANDOFF_GATE", next: null }, true, before],
@@ -1478,7 +1484,7 @@ test("limen github work: a claim whose job retire moved to the job archive names
 	});
 	await writeFile(join(archived, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix it\n`);
 	await mkdir(join(p.root, GATE), { recursive: true });
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
 		[readOutcome(run).ids?.job, await jobsOfClaim(p), existsSync(join(p.root, GATE))],
@@ -1498,7 +1504,7 @@ test("GITHUB_HANDOFF_GATE: github work on a claim whose copy names a job by a va
 	await readableCopy(p, 104, copy);
 	await mkdir(join(p.root, GATE), { recursive: true });
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run), `${run.stdout}${run.stderr}`.includes(planted), snapshot(p.root)],
 		[1, { class: "refused", code: "GITHUB_HANDOFF_GATE", next: null }, false, before],
@@ -1531,7 +1537,7 @@ test("GITHUB_CLAIM_REFUSED: github review of a claim the poller refused exits 1,
 	t.after(() => p.cleanup());
 	const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p, { receipt: REFUSED_RECEIPT }) };
 	const before = snapshot(p.root, [STATE]);
-	const run = limen(p, ["github", "review", p.root, "104", ...MODEL], { env });
+	const run = limen(p, ["github", "review", p.root, "104"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes("the poller refused claim 104"), snapshot(p.root, [STATE])],
 		[1, { class: "refused", code: "GITHUB_CLAIM_REFUSED", next: null }, true, before],
@@ -1545,7 +1551,7 @@ test("GITHUB_CLAIM_REFUSED: github work on a claim the poller refused exits 1, n
 	const env = await coordinatorWithClaim(p);
 	await pullRequestClaim(p, { receipt: REFUSED_RECEIPT });
 	const before = snapshot(p.root, [STATE]);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes("the poller refused claim 104"), snapshot(p.root, [STATE])],
 		[1, { class: "refused", code: "GITHUB_CLAIM_REFUSED", next: null }, true, before],
@@ -1613,7 +1619,7 @@ test("GITHUB_STATE: github review when this account cannot enter the poller's st
 	const p = await plantWithStateToClose(t);
 	const env = await closedState(p);
 	const before = snapshot(p.root);
-	const run = limen(p, ["github", "review", p.root, "104", ...MODEL], { env });
+	const run = limen(p, ["github", "review", p.root, "104"], { env });
 	assert.deepEqual([...stateFailure(p, run), snapshot(p.root)], [4, "GITHUB_STATE", true, before], run.stderr);
 });
 
@@ -1621,7 +1627,7 @@ test("GITHUB_STATE: github work when this account cannot enter the poller's stat
 	const p = await plantWithStateToClose(t);
 	const env = await closedState(p);
 	const before = snapshot(p.root);
-	const run = limen(p, [...WORK, p.root, "104", ...MODEL, "--task", "Fix it"], { env });
+	const run = limen(p, [...WORK, p.root, "104", "--task", "Fix it"], { env });
 	assert.deepEqual([...stateFailure(p, run), snapshot(p.root)], [4, "GITHUB_STATE", true, before], run.stderr);
 });
 
@@ -1663,7 +1669,7 @@ test("limen github review: run again after a crash between the claim's handoff g
 	const p = await plant({ modules: ["github"] });
 	t.after(() => p.cleanup());
 	const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
-	const review = ["github", "review", p.root, "104", ...MODEL];
+	const review = ["github", "review", p.root, "104"];
 	const crashed = await crashedReview(p, review, env);
 	assert.deepEqual(
 		[crashed.waiting, existsSync(join(p.root, GATE)), await jobsOfClaim(p)],
@@ -1700,7 +1706,7 @@ for (const prefix of [".creating-", ".publishing-"]) {
 		const p = await plant({ modules: ["github"] });
 		t.after(() => p.cleanup());
 		const env = { ...(await coordinatorWithClaim(p)), PATH: await pullRequestClaim(p) };
-		const review = ["github", "review", p.root, "104", ...MODEL];
+		const review = ["github", "review", p.root, "104"];
 		const crashed = await crashedReview(p, review, env);
 		const [left = ""] = readdirSync(join(p.root, ".limen")).filter((name) => name.startsWith(".creating-"));
 		assert.ok(crashed.waiting && left !== "", crashed.run.stderr);

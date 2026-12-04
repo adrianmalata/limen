@@ -3,7 +3,9 @@ w opublikowanej kopii. Spawn, continue, keeper, joby GitHub i wznowienie biorą 
 i limit czasu z pliku (continue i wznowienie z zapisanej trasy rodzica). Flagi trasy są odrzucane, `LIMEN_WORKER_MODEL`
 i awaryjny model znikają, rekord zapisuje faktyczną trasę z limitem czasu. Narzędzie startu koordynatora czyta jego
 trasę z pliku zamiast `/etc/limen/coordinator-route.json`. Grupy zostają przy `--team` do R-077. Stan: napisany 4.12
-w nocy przez `limen-rebuild-74` z inwentarza `evidence/inventories/R-062.md`, gotowy na noc. -->
+w nocy przez `limen-rebuild-74` z inwentarza `evidence/inventories/R-062.md`; w drugim przebiegu nocy zaimplementowany,
+odchylenia przyjęte jako domyślne nocne (Decyzja 7), AC-3 w dwóch wywołaniach (Decyzja 8), po rundzie 1 recenzji
+poprawka F1 (Decyzja 9) i zdanie o wycofaniu rekordu w `## Rollback`. -->
 
 # R-152 Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file
 
@@ -158,7 +160,9 @@ missing, the coordinators start by the start tool from the copy's file, and root
 ## Rollback
 
 `git revert $(git log --format=%H --grep='^R-152:' adrian-rebuild --)`; on the seat, the deployment of the tag before
-and root's `/etc/limen/coordinator-route.json` written again by 5.3.
+and root's `/etc/limen/coordinator-route.json` written again by 5.3. After a revert, a record this change wrote holds
+`route.timeout`, which the older release refuses as `BAD_DATA` (D-079), as R-029's and R-035's new fields are; the
+rollback of a format change is the snapshot of `## Deployment` 0.1 (`## Stages` → conventions; review round 1, note 1).
 
 ## Decisions
 
@@ -180,3 +184,34 @@ inventory's open points; D-186's test: each follows from A-030, T-03 or the sour
    point 14).
 6. `LIMEN_WORKER_MODEL` becomes a removed name (open point 25); `limen migrate` reports a missing `routes.json` or core
    role and writes no owner file (open point 26); the claim text stops naming route flags (open point 28).
+
+Settled by the night of 2026-12-04 (run 2, the main session), night defaults for Adrian to confirm in the morning
+(D-054 (2); D-183):
+7. The implementer's deviations 1–8 in `outcome.md` are accepted. Deviation 1 is D-054 (2) (a): Change 6 keeps
+   `GROUP_ROUTE`, which checked that a team's spawn and continue flags named its team's route, while Changes 2–3 and
+   Decision 4 refuse those flags; so a group's job takes its team's recorded route from the run (`--team`, Decision 3)
+   and a member's continuation its parent's record, `GROUP_ROUTE` goes, and `--team` and `GROUP_NO_ROUTE` stay.
+   Deviations 2–8 are D-054 (2) (b), technical choices inside `## Change`: provider, model and reasoning level are
+   taken together from the record or together from the file, so a recorded provider never runs with the file's model
+   (the timeout alone); `ENGINE_MISMATCH` goes with `continue --engine`; the last `exception` kind of `src/config.ts`
+   goes with `LIMEN_WORKER_MODEL`; an unreadable routes file refuses `ROUTE_MISSING`; the role's checks come before
+   the routes file; the `<board …>` flags of the Spec keeper section and the research manual leave for AC-6; the start
+   tool's seat-file test goes.
+8. AC-3 runs as two calls of the same tool, each with the changed test files it covers and `test/plant.ts`, since one
+   call over all 30 changed test files ends its test run at 599.2 s and is killed at the session's 600 s command limit
+   before it writes its verdict (`test/s8-groups.test.ts` alone waits 502 s at `HEAD` on tests that time out at
+   180 s): `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-152.fails-1
+   test/s8-groups.test.ts test/plant.ts` and `… --out node_modules/.rebuild-review/R-152.fails-2` with the other 29
+   files, `test/plant.ts` and the reference `test/runtime/context-message/owner-facing-coordinator.md`; both must exit
+   0. D-054 (2) (a): the criterion as written cannot finish under the command limit, and two calls check every file it
+   checks.
+
+Review round 1 (2026-12-04, night run 2; `review.md` → Round 1), the findings to fix:
+9. F1 (note 2): a routes file that exists but cannot be read (any failure but ENOENT and ENOTDIR) refuses with a
+   message that names the file and the reason and says that the owner changes it through the owner channel's
+   `land-owner`, naming no role and no field, as `src/project/limits.ts` words its own unreadable file; so `jobRoute`
+   (`ROUTE_MISSING`), `coordinatorRoute` (`COORDINATOR_ROUTE`) and `ignoredRoutes` (the coordinator's context message,
+   `ROUTE_MISSING`) give that message alike, and `ignoredRoutes` no longer reads the file as the worker's. A test first,
+   failing before the fix: with the copy's routes file unreadable (a folder at its path), the refusal of `jobRoute`
+   and of `ignoredRoutes` names the file and no role (`test/project/routes.test.ts`). Notes 3 and 4 go to R-077 and
+   R-078 (D-092); note 1 is fixed in `## Rollback` by the main session.

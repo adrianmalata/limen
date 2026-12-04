@@ -5,7 +5,8 @@
 // (R-031) writes `landed` and `abandoned` on finished records from land's closing commits and the abandon branches. Its
 // report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
 // while there is none (R-137). It also names the owner settings to set (R-062): maxJobs when the limits file has no
-// valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads. Its
+// valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads, and
+// the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152). Its
 // tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
 // refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file.
 import assert from "node:assert/strict";
@@ -23,7 +24,6 @@ import {
 	type Plant,
 	plant,
 	republish,
-	routed,
 	switchModules,
 	TICKET,
 	writeLimits,
@@ -817,10 +817,52 @@ test("in a workspace without Git the report says it compares no owner file, sinc
 	);
 });
 
-/** The report's lines that name an owner setting the readers lack or no longer read (R-062 Change 5). */
+/** The report's lines that name an owner setting the readers lack or no longer read (R-062 Change 5, R-152 Change 8). */
 function settingLines(report: string): string[] {
-	return report.split("\n").filter((line) => line.startsWith("maxJobs: ") || line.startsWith("testLineCap: "));
+	return report.split("\n").filter((line) => /^(?:maxJobs|testLineCap|routes): /.test(line));
 }
+
+// R-152 Change 8, step 6.1: a copy with no routes file refuses every job start and the coordinator's, so the report
+// names it in one line for the owner to publish through land-owner; it writes no owner file (D-182 (2), (3)).
+test("the report names a published copy with no routes file in one line, and writes no owner file", async (t) => {
+	const p = await project(t);
+	await rm(join(p.root, ".agents/limen/routes.json"));
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, settingLines(outputText(run)), existsSync(join(p.root, ".agents/limen/routes.json"))],
+		[
+			0,
+			[
+				"routes: the published copy's .agents/limen/routes.json does not exist, so every job start and the coordinator's start refuse until the owner sets each role's route there through the owner channel's land-owner",
+			],
+			false,
+		],
+		run.stderr,
+	);
+});
+
+test("the report names each of the coordinator's, the worker's and the reviewer's entries the published routes file lacks", async (t) => {
+	const p = await project(t);
+	const keeper = { provider: "p", model: "m", thinking: "high", timeout: "20m" };
+	await writeFile(join(p.root, ".agents/limen/routes.json"), `${JSON.stringify({ keeper, worker: { model: "m" } })}\n`);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	const line = (role: string, fields: string) =>
+		`routes: the published copy's .agents/limen/routes.json has no valid ${role} entry, so every ${role} start refuses until the owner sets ${role}'s ${fields} there through the owner channel's land-owner`;
+	assert.deepEqual(
+		[run.status, settingLines(outputText(run))],
+		[
+			0,
+			[
+				line("coordinator", "provider, model and thinking"),
+				line("worker", "provider, model, thinking and timeout"),
+				line("reviewer", "provider, model, thinking and timeout"),
+			],
+		],
+		run.stderr,
+	);
+});
 
 // R-062 Change 5, step 6.1: a copy whose limits file sets no maxJobs refuses every start, and the published vision's
 // cap sentence is read no more, so the report names both for the owner to set through land-owner; it writes neither.
@@ -1074,7 +1116,7 @@ test("NOT_MIGRATED: a spawn in a project not yet migrated refuses with exit 4 an
 	await oldFolder(p, "2026-11-11-old-1a2b3c4d", { state: "done\n", "task.md": "x\n", log: "" });
 	const below = () => readdirSync(join(p.root, ".limen"), { recursive: true }).map(String).sort();
 	const [beside, before] = [readdirSync(p.parent).sort(), below()];
-	const run = limen(p, ["spawn", ...routed([]), "do the thing"]);
+	const run = limen(p, ["spawn", "do the thing"]);
 	assert.equal(run.status, 4, run.stdout);
 	assert.deepEqual(readOutcome(run), { class: "environment", code: "NOT_MIGRATED", next: "limen migrate --dry-run" });
 	assert.deepEqual(below(), before, "nothing written below the project's .limen");

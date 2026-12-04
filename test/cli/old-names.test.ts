@@ -11,6 +11,7 @@ import { isTerminal } from "../../src/job/job.ts";
 import { commandOf } from "../../src/main.ts";
 import { OLD_ENGINES, OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../../src/old-names.ts";
 import { LimenError } from "../../src/outcome.ts";
+import type { Module } from "../../src/project/modules.ts";
 import { checkNext, outputText, readOutcome } from "../final-line.ts";
 import {
 	editRecord,
@@ -35,8 +36,8 @@ const LINEAR_REFUSAL =
 	"limen linear was removed with the Linear mirror (R-003); spec/features/ is the only record of ticket state";
 // Each removed engine value with its refusal, written out so that a change of wording fails here.
 const ENGINE_REFUSALS = {
-	devin: "engine devin was removed with Devin cloud jobs (R-003); use --engine pi",
-	omp: "engine omp was removed with the OMP engine (R-004); use --engine pi",
+	devin: "engine devin was removed with Devin cloud jobs (R-003); Pi is the only engine",
+	omp: "engine omp was removed with the OMP engine (R-004); Pi is the only engine",
 };
 /** The refusal of `--tab` on one command, written out so that a change of wording fails here. */
 const tabRefusal = (command: string) =>
@@ -78,7 +79,7 @@ const R132_REFUSALS = {
 // The role R-009 removed with its refusal, written out so that a change of wording fails here.
 const SCOUT_REFUSAL =
 	"role scout was removed with the scout role (R-009); the coordinator answers a short question itself; a long one is a survey job, whose deliverable is a notes file";
-/** The four route flags that `spawn` requires (D-043), and that `picture tick` and `picture watch on` took. */
+/** The four route flags that `picture tick` and `picture watch on` took, which their old words keep. */
 const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "t"];
 /** A job id that names no job: a refusal reads no job record, so the id need not exist. */
 const NO_JOB = "2026-11-18-none-1a2b3c4d";
@@ -129,12 +130,13 @@ test("limen linear status and limen linear off refuse with one removal line and 
 	assert.deepEqual(snapshot(p.root), before);
 });
 
-test("spawn with a removed engine in --engine refuses with one removal line and makes no job", async (t) => {
-	const p = await plant();
+// R-152: no spawn names an engine, so a removed one reaches a command line only in a group's --team.
+test("group start with a removed engine in --team refuses with one removal line and makes no group or job", async (t) => {
+	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
 	for (const [engine, refusal] of Object.entries(ENGINE_REFUSALS)) {
-		const run = limen(p, ["spawn", "--engine", engine, ...ROUTE.slice(2), "work"]);
+		const run = limen(p, ["group", "start", dirname(TICKET), "--team", `${engine}:p/m:high`]);
 		assert.notEqual(run.status, 0, engine);
 		assert.equal(outputText(run), `${refusal}\n`, engine);
 	}
@@ -337,7 +339,7 @@ test("spawn --role picture refuses with the removal line and leaves no job, work
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", "--role", "picture", ...ROUTE, "work"]);
+	const run = limen(p, ["spawn", "--role", "picture", "work"]);
 	assert.deepEqual([run.status !== 0, outputText(run)], [true, `${R007_REFUSALS["role picture"]}\n`]);
 	assert.deepEqual(snapshot(p.root), before);
 });
@@ -376,7 +378,7 @@ test("spawn --role scout refuses with the removal line and leaves no job, worktr
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", "--role", "scout", ...ROUTE, "work"]);
+	const run = limen(p, ["spawn", "--role", "scout", "work"]);
 	assert.deepEqual([run.status !== 0, outputText(run)], [true, `${SCOUT_REFUSAL}\n`]);
 	assert.deepEqual(snapshot(p.root), before);
 });
@@ -508,9 +510,13 @@ test("D-046 (3): every next of the table of old names is null or a command that 
 
 type Form = readonly [readonly string[], string | null];
 
-/** Runs each form in a fresh project; each must exit 2 with `REMOVED` and its `next`. */
-async function refusesAsRemoved(t: TestContext, forms: readonly Form[]): Promise<void> {
-	const p = await plant();
+/** Runs each form in a fresh project with `modules` on; each must exit 2 with `REMOVED` and its `next`. */
+async function refusesAsRemoved(
+	t: TestContext,
+	forms: readonly Form[],
+	modules: readonly Module[] = [],
+): Promise<void> {
+	const p = await plant({ modules });
 	t.after(() => p.cleanup());
 	const refused = forms.map(([args]) => {
 		const run = limen(p, args);
@@ -544,19 +550,22 @@ test("REMOVED: group status with a group id and the removed --json names group s
 	]);
 });
 
-test("REMOVED: every removed engine value of spawn --engine exits 2 and names what replaced it", async (t) => {
+// R-152: spawn names no engine, so a removed engine reaches a command line only as a team's engine of group start.
+test("REMOVED: every removed engine value of group start --team exits 2 and names what replaced it", async (t) => {
 	await refusesAsRemoved(
 		t,
 		OLD_ENGINES.map(
-			(old) => [["spawn", "--engine", old.name, ...ROUTE.slice(2), "work"], nextOf(`engine ${old.name}`)] as const,
+			(old) =>
+				[["group", "start", dirname(TICKET), "--team", `${old.name}:p/m:high`], nextOf(`engine ${old.name}`)] as const,
 		),
+		["group"],
 	);
 });
 
 test("REMOVED: every removed role of spawn --role exits 2 and names what replaced it", async (t) => {
 	await refusesAsRemoved(
 		t,
-		OLD_ROLES.map((old) => [["spawn", "--role", old.name, ...ROUTE, "work"], nextOf(`role ${old.name}`)] as const),
+		OLD_ROLES.map((old) => [["spawn", "--role", old.name, "work"], nextOf(`role ${old.name}`)] as const),
 	);
 });
 

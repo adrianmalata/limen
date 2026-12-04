@@ -1,13 +1,15 @@
 /**
  * The one module that reads Limen's names from the environment (T-03). Settings come only from the owner's files: the
- * `.agents/limen/limits.json` of the project's published copy, never its checkout (R-137), and the seat's
- * `start-gate.json`; no variable overrides them. What the environment still carries has a kind here: `transport` (set
- * by Limen between its own processes, a location hint and never a permission), `test` (a knob of the tests and of
- * manual checks, read only in test mode, `LIMEN_TEST_MODE=1`), or `exception` (a setting still read until the ticket
- * named by `until` replaces it). A `removed` name is no longer read; `limen status` names it with what replaces it, so
- * an environment that still sets it is found (R-015). The module also builds a job's environment from its allow-list,
- * T1 of A-004 (R-087), and the coordinator's from its own (D-179 (4)), and names the proxy names of the agents'
- * profile, which pass into a job, into the coordinator and into the seat sweep's and usage poll's user units (R-056).
+ * `.agents/limen/limits.json` and `.agents/limen/routes.json` of the project's published copy, never its checkout
+ * (R-137, R-152), and the seat's `start-gate.json`; no variable overrides them. What the environment still carries has
+ * a kind here: `transport` (set by Limen between its own processes, a location hint and never a permission) or `test`
+ * (a knob of the tests and of manual checks, read only in test mode, `LIMEN_TEST_MODE=1`). A `removed` name is no
+ * longer read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015).
+ * The last setting the environment gave until a ticket replaced it, `LIMEN_WORKER_MODEL`, ended with the routes file
+ * (D-052 (1), R-152), and the kind of such names with it. The module also builds a job's environment from its
+ * allow-list, T1 of A-004 (R-087), and the coordinator's from its own (D-179 (4)), and names the proxy names of the
+ * agents' profile, which pass into a job, into the coordinator and into the seat sweep's and usage poll's user units
+ * (R-056).
  */
 import { join } from "node:path";
 
@@ -18,18 +20,12 @@ type Transport = {
 	readonly carries: string;
 };
 type TestEntry = { readonly kind: "test"; readonly carries: string };
-type Exception = {
-	readonly kind: "exception";
-	readonly carries: string;
-	readonly until: string;
-	/** Whether a job's environment carries it: its reader runs inside a job (R-087). */
-	readonly crosses: boolean;
-};
 type Removed = { readonly kind: "removed"; readonly carries: string; readonly replacement: string };
-type Entry = Transport | TestEntry | Exception | Removed;
+type Entry = Transport | TestEntry | Removed;
 export type Kind = Entry["kind"];
 
 const LIMITS_FILE = ".agents/limen/limits.json";
+const ROUTES_FILE = ".agents/limen/routes.json";
 /** Root's settings file of the GitHub poller (src/integrations/github-settings.ts). */
 const GITHUB_SETTINGS = "/etc/limen-github/poller.json";
 const NEVER_READ = "nothing (Limen never read it)";
@@ -43,7 +39,7 @@ export const ENVIRONMENT = {
 	LIMEN_TIMEOUT_MS: {
 		kind: "transport",
 		reader: "wrapper",
-		carries: "the job's time limit from --timeout or a group deadline, in milliseconds",
+		carries: "the job's time limit from its route or a group deadline, in milliseconds",
 	},
 	LIMEN_MODEL: { kind: "transport", reader: "wrapper", carries: "the model of the job's route" },
 	LIMEN_PROVIDER: { kind: "transport", reader: "wrapper", carries: "the provider of the job's route" },
@@ -147,10 +143,9 @@ export const ENVIRONMENT = {
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
 	},
 	LIMEN_WORKER_MODEL: {
-		kind: "exception",
-		carries: "the model of a continue without --model, which a team job's continue reads too",
-		until: "R-062",
-		crosses: true,
+		kind: "removed",
+		carries: "the model of a continue without --model, which a team job's continue read too",
+		replacement: `the job role's route in ${ROUTES_FILE}`,
 	},
 	LIMEN_PREPARE_MS: {
 		kind: "removed",
@@ -251,13 +246,11 @@ export type EngineName = {
 	[N in TransportName]: Registry[N]["reader"] extends "engine" ? N : never;
 }[TransportName];
 export type TestKnob = Name<"test">;
-export type ExceptionName = Name<"exception">;
 
 const ENTRIES: ReadonlyMap<string, Entry> = new Map(Object.entries(ENVIRONMENT));
 const NOUNS: Readonly<Record<Kind, string>> = {
 	transport: "a transport name",
 	test: "a test knob",
-	exception: "an exception",
 	removed: "a removed name",
 };
 
@@ -298,11 +291,6 @@ export function setTestKnob(name: TestKnob, value: string): void {
 	read(name, "test");
 	process.env[name] = value;
 	process.env.LIMEN_TEST_MODE = "1";
-}
-
-/** A setting the environment still gives until the ticket in its `until` replaces it (D-052). */
-export function exception(name: ExceptionName): string | undefined {
-	return read(name, "exception");
 }
 
 /** `environment` without every registered name whose entry `drop` selects. */
@@ -368,9 +356,9 @@ export function proxyValues(environment: NodeJS.ProcessEnv): ProxyValues {
  * T1 of A-004 (R-087): the allow-list of what a job's processes see of their spawner's environment, the one filter of
  * it, since the bridge forwards Pi's whole environment to Claude Code (E-4). A key ending in `*` stands for every name
  * with that prefix. Every other name of the spawner stays out: a token, `SSH_*`, `GIT_*`, `PI_*`, `SHELL`, `TERM`, and
- * of Limen's own names the spawner's transport values and every removed name, the coordinator's old marker among them
- * (A-061). A job's `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048). The proxy names pass, so a job reaches
- * the network through the egress proxy its spawner's profile names (R-056).
+ * of Limen's own names the spawner's transport values and every removed name, the coordinator's old marker and
+ * `LIMEN_WORKER_MODEL` among them (A-061). A job's `TMPDIR` is its own, which Limen sets (`JOB_SETS`, R-048). The proxy
+ * names pass, so a job reaches the network through the egress proxy its spawner's profile names (R-056).
  */
 export const JOB_PASSES = {
 	HOME: {
@@ -489,8 +477,8 @@ type CoordinatorPassed = { readonly carries: string };
  * D-179 (4): the allow-list of what the coordinator's Pi sees of the environment of the shell that runs its start tool
  * (seat/coordinator.ts), as T1 gives a job one (A-004), since the bridge forwards Pi's whole environment to Claude Code
  * (E-4). A key ending in `*` stands for every name with that prefix. Every other name of the shell stays out: a token,
- * `SSH_*`, `GIT_*`, `PI_*`, `NODE_*`, `TMPDIR`, the shell's PATH, and every `LIMEN_*` name, the test knobs and the
- * exceptions included, even from a shell in test mode (T-03). The proxy names pass, so the coordinator reaches the
+ * `SSH_*`, `GIT_*`, `PI_*`, `NODE_*`, `TMPDIR`, the shell's PATH, and every `LIMEN_*` name, the test knobs included,
+ * even from a shell in test mode (T-03). The proxy names pass, so the coordinator reaches the
  * network through the egress proxy its shell's profile names (R-056).
  */
 export const COORDINATOR_PASSES = {
@@ -598,12 +586,12 @@ export function coordinatorEnvironment(shell: NodeJS.ProcessEnv, facts: Coordina
 
 /**
  * Whether the spawner's `name` passes into a job's environment, `test` the spawner's test mode: a name of the list (its
- * test-only ones in test mode), an exception that crosses into a job, and in test mode every test knob and the marker.
+ * test-only ones in test mode), and in test mode every test knob and the marker.
  */
 function passes(name: string, test: boolean): boolean {
 	const entry = ENTRIES.get(name);
 	if (entry !== undefined) {
-		return (entry.kind === "exception" && entry.crosses) || (entry.kind === "test" && test);
+		return entry.kind === "test" && test;
 	}
 	const passed = passedEntry(name);
 	return passed !== undefined && (passed.only === undefined || test);
@@ -617,11 +605,11 @@ export type JobEnvironment = { readonly environment: NodeJS.ProcessEnv; readonly
 
 /**
  * The environment of a new job wrapper, built from the allow-list alone, never from a copy of the spawner's (T1 of
- * A-004, R-087): the names of `spawner` that `JOB_PASSES` lists and the exceptions that cross into a job, in the
- * spawner's test mode the test knobs too, then Limen's own `JOB_SETS` for the job's folder and its engine's side
- * `engine`, and the transport values the spawner passes. Every process of the job's scope descends from the wrapper, so
- * the list applies to all of them; a job's own spawn goes through it again. `dropped` names each name of `spawner` that
- * the environment does not hold, never a value.
+ * A-004, R-087): the names of `spawner` that `JOB_PASSES` lists, in the spawner's test mode the test knobs too, then
+ * Limen's own `JOB_SETS` for the job's folder and its engine's side `engine`, and the transport values the spawner
+ * passes. Every process of the job's scope descends from the wrapper, so the list applies to all of them; a job's own
+ * spawn goes through it again. `dropped` names each name of `spawner` that the environment does not hold, never a
+ * value.
  */
 export function wrapperEnvironment(
 	values: Readonly<WrapperValues>,
@@ -683,19 +671,13 @@ export function groupAdvanceEnvironment(): NodeJS.ProcessEnv {
 }
 
 export type Ignored = { readonly name: string; readonly replacement: string };
-export type Excepted = { readonly name: string; readonly until: string };
 
 /**
  * The `LIMEN_*` names in `env` that Limen does not read, a removed one or one it never had, each with what replaces it,
- * and the exceptions it still reads, each with the ticket that ends it; both sorted by name. Transport names and test
- * knobs are not listed.
+ * sorted by name. Transport names and test knobs are not listed.
  */
-export function ignoredSettings(env: NodeJS.ProcessEnv = process.env): {
-	readonly ignored: readonly Ignored[];
-	readonly exceptions: readonly Excepted[];
-} {
+export function ignoredSettings(env: NodeJS.ProcessEnv = process.env): readonly Ignored[] {
 	const ignored: Ignored[] = [];
-	const exceptions: Excepted[] = [];
 	for (const name of Object.keys(env).sort()) {
 		if (!name.startsWith("LIMEN_")) {
 			continue;
@@ -705,9 +687,7 @@ export function ignoredSettings(env: NodeJS.ProcessEnv = process.env): {
 			ignored.push({ name, replacement: "nothing (not a Limen name)" });
 		} else if (entry.kind === "removed") {
 			ignored.push({ name, replacement: entry.replacement });
-		} else if (entry.kind === "exception") {
-			exceptions.push({ name, until: entry.until });
 		}
 	}
-	return { ignored, exceptions };
+	return ignored;
 }

@@ -6,12 +6,14 @@
 // engine's argv the start gives Pi, as a job's (A-094): Pi from root's install on the Node that runs Limen, no project
 // trust (E-3), no package install (E-4), the coordinator session's tools and no skill (D-123), every coordinator hook
 // by absolute path from this package, each of which asks for itself whether its session holds it, so a module switch
-// takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and the route of root's
-// seat file (T-03, A-030). The id is one function, which the published copy's folder takes too (D-181 (2)).
+// takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and the coordinator's
+// route of the project's published routes file (T-03, A-030, src/project/routes.ts). The id is one function, which
+// the published copy's folder takes too (D-181 (2)).
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineInstall } from "../platform/engine-install.ts";
+import type { RoleRoute } from "../project/routes.ts";
 import { seatDir } from "../project/seat.ts";
 import type { ContextAudience } from "./context-message.ts";
 import { ENGINES, engineCommand } from "./engine.ts";
@@ -29,9 +31,6 @@ const SCOPE_SUFFIX = ".scope";
 const ID = new RegExp(`^[0-9a-f]{${ID_DIGITS}}$`);
 /** The folder of the account's Limen home that holds each coordinator's Pi sessions, one folder per id. */
 const SESSIONS = "coordinator-sessions";
-
-/** The route of the coordinator: the provider, the model and the reasoning level Pi takes from root's seat file. */
-export type CoordinatorRoute = { readonly provider: string; readonly model: string; readonly thinking: string };
 
 /** The id of the coordinator of the project at the real path `root`: the first 12 hex digits of its SHA-256. */
 export function coordinatorId(root: string): string {
@@ -81,7 +80,7 @@ export function coordinatorHooks(): readonly string[] {
  * untrusted, which a job's branch can land (E-3); `--offline` stops the installs of a settings file's packages, which
  * `--no-extensions` does not (E-4).
  */
-export function coordinatorArgv(id: string, route: CoordinatorRoute): readonly [string, ...string[]] {
+export function coordinatorArgv(id: string, route: RoleRoute): readonly [string, ...string[]] {
 	const args = ["--offline", "--no-extensions", "--no-approve"];
 	// A-081, E-6: `--tools` replaces Pi's defaults and filters a hook's tools; `--no-skills` loads only `--skill` paths.
 	args.push("--tools", COORDINATOR_SESSION.tools.join(","), "--no-skills");

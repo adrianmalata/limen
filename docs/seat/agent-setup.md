@@ -32,7 +32,7 @@ WORKER_KEY=       # a third laptop private key, for WORKER, e.g. ~/.ssh/shop-sea
 PROJECT_REPO=     # OWNER/REPO on github.com
 PROJECT_BRANCH=   # an existing work branch, not only the default branch
 LIMEN_REV=        # 40-hex Limen commit on main that contains this file; the human picks it
-MODEL_FLAGS=      # --provider P --model M --thinking T (flags that both pi and limen spawn take; limen spawn also requires --engine pi)
+MODEL_FLAGS=      # --provider P --model M --thinking T: the route of every role in the project's routes file (docs/setup.md#routes-file)
 MOSHI=yes         # yes when the phone takes Moshi's agent hooks; the alerts (ntfy) run on every seat
 ALERTS=           # Unix user of the alerts: an account of its own, never WORKER; the human picks the name
 # The agent writes these during the run.
@@ -198,8 +198,8 @@ The watch of `main`, on every seat whose project's `main` no ruleset protects ([
 ## 7 · Herdr coordinator
 
 - worker$ `herdr integration install pi`. **STOP** if it exits non-zero. The coordinator runs with `--no-extensions`, so it does not load the extension this writes into the agents' Pi folder; note what Herdr shows for its pane without it.
-- root$ `install -o root -g root -m 0644 /dev/null /etc/limen/coordinator-route.json`, then the HUMAN writes the coordinator's route into it as one JSON object, such as `{"provider": "pi-claude", "model": "claude-opus-5-5", "thinking": "high"}`, from `MODEL_FLAGS`. The start tool reads the route only from this file, root's and writable by no one else.
-- **HUMAN · laptop:** `herdr --remote $WORKER@$SEAT_HOST`. Open a tab, then pane$ `/usr/bin/node /opt/limen/seat/coordinator.ts start $PROJECT_DIR`, with root's Node by its absolute path: the same command with the account's own `node` exits 4 with `ENGINE_UNSAFE`, naming that Node and `/usr/bin/node`. It refuses with exit code 2 for a folder below the project's Git top-level, 4 for a missing tool, engine part, coordinator agent folder or route file, for one that another account can write, and for a run by an account that does not own the project, and 1 while the project's coordinator already runs, naming its pid. Ask the coordinator to run `echo $HERDR_ENV $HERDR_PANE_ID`.
+- The HUMAN gives the project its routes file, `.agents/limen/routes.json`, an owner file: a `coordinator` entry such as `{"provider": "pi-claude", "model": "claude-opus-5-5", "thinking": "high"}` from `MODEL_FLAGS`, and the same route with a `timeout` for each job role ([Routes file](../setup.md#routes-file)), in the project's published copy before the start. The start tool reads the coordinator's route only from that copy's file.
+- **HUMAN · laptop:** `herdr --remote $WORKER@$SEAT_HOST`. Open a tab, then pane$ `/usr/bin/node /opt/limen/seat/coordinator.ts start $PROJECT_DIR`, with root's Node by its absolute path: the same command with the account's own `node` exits 4 with `ENGINE_UNSAFE`, naming that Node and `/usr/bin/node`. It refuses with exit code 2 for a folder below the project's Git top-level, 4 for a missing tool, engine part or coordinator agent folder, for one that another account can write, for a copy with no coordinator route (`COORDINATOR_ROUTE`), and for a run by an account that does not own the project, and 1 while the project's coordinator already runs, naming its pid. Ask the coordinator to run `echo $HERDR_ENV $HERDR_PANE_ID`.
 - **Check:** the human reports `1` and a pane id; the tab's name is the project folder's name; worker$ `cat $PROJECT_DIR/.limen/coordinator.json` names `PROJECT_DIR` and that pane. The human detaches and attaches again: the same tab is there. A second pane$ `/usr/bin/node /opt/limen/seat/coordinator.ts start $PROJECT_DIR` in another tab exits 1 with `COORDINATOR_LIVE` and names the pid. **STOP** if not.
 - Live coordinator rule (used by the doorbell in phases 12–14): the project's `.limen/coordinator.json` names a process that runs and a Herdr pane, which the doorbell prompts; Herdr's agent status no longer decides. A coordinator started outside a Herdr pane has none, and the doorbell cannot prompt it.
 
@@ -218,7 +218,7 @@ The watch of `main`, on every seat whose project's `main` no ruleset protects ([
 
 ## 10 · Lid-closed proof and lock-down
 
-- **HUMAN:** pane$ ask the coordinator to run `limen spawn --detached --engine pi $MODEL_FLAGS --label seat-smoke "Print seat-smoke and finish. Change no files."`. Then close the laptop lid for five minutes.
+- **HUMAN:** pane$ ask the coordinator to run `limen spawn --detached --label seat-smoke "Print seat-smoke and finish. Change no files."`, which runs on the worker's route of the routes file. Then close the laptop lid for five minutes.
 - **Check:** worker$ `cd $PROJECT_DIR && limen show seat-smoke` starts with `DONE` (`produced nothing` is fine here). mac$ `herdr --remote $WORKER@$SEAT_HOST` shows the same coordinator tab. **STOP** if not.
 - Prove later, not a gate: the Moshi phone ring. Ask the human if the phone rang, and write the answer in your report. A silent phone does not stop setup. Jobs start with `--no-extensions` (`src/runtime/engine.ts`), so only the coordinator's turn after the completion wake can ring Moshi.
 - **Check (lock-down end state):** mac$ `ssh $ADMIN_SSH 'echo ${SSH_CONNECTION%% *}'` prints a `100.` or `fd7a:115c:a1e0:` address; `ssh -o HostName=$PUBLIC_IP $ADMIN_SSH true` and `ssh -o IdentitiesOnly=yes -i $WORKER_KEY $WORKER@$PUBLIC_IP true` both exit 255 with `Permission denied (publickey)`; `ssh $BREAK_GLASS_SSH true` exits 0, so break-glass still works. **STOP** if any differs.

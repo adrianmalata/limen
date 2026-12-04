@@ -1,0 +1,338 @@
+// src/project/routes.ts: the route of each role, its provider, model, reasoning level and time limit, from the routes
+// file of a project's published copy, the only place that sets one (A-030, T-03).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test, { type TestContext } from "node:test";
+import { LimenError } from "../../src/outcome.ts";
+import { copyLayout } from "../../src/project/published-copy.ts";
+import {
+	coordinatorRoute,
+	ignoredRoutes,
+	jobRoute,
+	PLANT_ROUTES,
+	ROUTE_ROLES,
+	routesFile,
+} from "../../src/project/routes.ts";
+import { withEnvironment } from "../environment.ts";
+import { republish, testCopyRoot } from "../plant.ts";
+
+/** A full routes file: the coordinator's route, and each job role's with its time limit. */
+const FULL = {
+	coordinator: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" },
+	worker: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: "90m" },
+	reviewer: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "xhigh", timeout: "60m" },
+	keeper: { provider: "pi-claude", model: "claude-sonnet-5", thinking: "low", timeout: "15m" },
+	researcher: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "medium", timeout: "45m" },
+	judge: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high", timeout: "45m" },
+	quality: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: "30m" },
+} as const;
+/** The job roles of the file, each with its route of `FULL`. */
+const JOB_ROLES = ["worker", "reviewer", "keeper", "researcher", "judge", "quality"] as const;
+/** The fields of a job role's entry, in the order the file names them. */
+const JOB_FIELDS = ["provider", "model", "thinking", "timeout"] as const;
+
+/** A project folder in the OS temporary folder whose checkout's routes file holds `text`; none when it is undefined. */
+async function checkout(t: TestContext, text?: string): Promise<string> {
+	const root = await realpath(await mkdtemp(join(tmpdir(), "limen-routes-")));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	await mkdir(join(root, ".agents/limen"), { recursive: true });
+	if (text !== undefined) {
+		await writeFile(join(root, PLANT_ROUTES), text);
+	}
+	return root;
+}
+
+/** A project as `checkout` makes it, with its published copy of the same files in the test's folder of copies. */
+async function project(t: TestContext, text?: string): Promise<string> {
+	const root = await checkout(t, text);
+	await republish(root, await testCopyRoot(t));
+	return root;
+}
+
+/** A project as `project` makes it, whose routes file in the checkout and in the copy is a folder, which no read takes. */
+async function unreadable(t: TestContext): Promise<string> {
+	const root = await checkout(t);
+	await mkdir(join(root, PLANT_ROUTES));
+	await republish(root, await testCopyRoot(t));
+	return root;
+}
+
+/** The message of the error that reading the file at `path` fails with, the reason a refusal names. */
+function readFailure(path: string): string {
+	try {
+		readFileSync(path, "utf8");
+	} catch (error) {
+		return error instanceof Error ? error.message : String(error);
+	}
+	assert.fail(`${path} was read`);
+}
+
+/** `FULL` with `change` applied to a copy of it, as the text of a routes file. */
+function fullWith(change: (routes: Record<string, Record<string, unknown>>) => void = () => {}): string {
+	const routes: Record<string, Record<string, unknown>> = JSON.parse(JSON.stringify(FULL));
+	change(routes);
+	return `${JSON.stringify(routes)}\n`;
+}
+
+/** The error `read` throws, which must be Limen's. */
+function thrown(read: () => unknown): LimenError {
+	try {
+		read();
+	} catch (error) {
+		assert.ok(error instanceof LimenError, String(error));
+		return error;
+	}
+	assert.fail("the read returned");
+}
+
+test("a full routes file gives each job role its provider, model, reasoning level and time limit, and the coordinator its route", async (t) => {
+	const root = await project(t, fullWith());
+	const minutes = (value: string) => Number(value.replace("m", "")) * 60_000;
+	assert.deepEqual(
+		{
+			coordinator: coordinatorRoute(root),
+			...Object.fromEntries(JOB_ROLES.map((role) => [role, jobRoute(root, role)])),
+		},
+		{
+			coordinator: FULL.coordinator,
+			...Object.fromEntries(JOB_ROLES.map((role) => [role, { ...FULL[role], timeout: minutes(FULL[role].timeout) }])),
+		},
+	);
+	assert.deepEqual(ignoredRoutes(root), []);
+});
+
+test("ROUTE_MISSING: a project whose published copy holds no routes file refuses a worker's route with exit code 4, naming the copy's file and the role", async (t) => {
+	const root = await project(t);
+	const error = thrown(() => jobRoute(root, "worker"));
+	assert.deepEqual(
+		[error.class, error.code, error.next, error.message],
+		[
+			"environment",
+			"ROUTE_MISSING",
+			null,
+			`${routesFile(root)} does not exist; every worker start refuses until the owner sets worker's provider, model, thinking and timeout in that file through the owner channel's land-owner`,
+		],
+	);
+});
+
+test("ROUTE_MISSING: a routes file that is no JSON object refuses each role's route naming the file", async (t) => {
+	const root = await project(t, '["worker"]\n');
+	const error = thrown(() => jobRoute(root, "reviewer"));
+	assert.deepEqual(
+		[error.code, error.message],
+		[
+			"ROUTE_MISSING",
+			`${routesFile(root)}: expected an object, got ["worker"]; every reviewer start refuses until the owner sets reviewer's provider, model, thinking and timeout in that file through the owner channel's land-owner`,
+		],
+	);
+});
+
+// Decision 2: a start reads only its role's entry, so a missing role refuses that role's starts alone.
+test("ROUTE_MISSING: a routes file without one job role refuses that role's route naming the file and the role, and gives every other role its route", async (t) => {
+	for (const role of JOB_ROLES) {
+		const root = await project(
+			t,
+			fullWith((routes) => {
+				delete routes[role];
+			}),
+		);
+		const error = thrown(() => jobRoute(root, role));
+		const others = JOB_ROLES.filter((other) => other !== role).map((other) => jobRoute(root, other).model);
+		assert.deepEqual(
+			[error.code, error.message, others, coordinatorRoute(root).model],
+			[
+				"ROUTE_MISSING",
+				`${routesFile(root)} has no ${role} entry; every ${role} start refuses until the owner sets ${role}'s provider, model, thinking and timeout in that file through the owner channel's land-owner`,
+				JOB_ROLES.filter((other) => other !== role).map((other) => FULL[other].model),
+				FULL.coordinator.model,
+			],
+			role,
+		);
+	}
+});
+
+test("ROUTE_MISSING: each missing field of a job role's entry refuses that role's route naming the file, the role and the field", async (t) => {
+	for (const field of JOB_FIELDS) {
+		const root = await project(
+			t,
+			fullWith((routes) => {
+				delete routes.worker?.[field];
+			}),
+		);
+		const error = thrown(() => jobRoute(root, "worker"));
+		assert.deepEqual(
+			[error.code, error.message.startsWith(`${routesFile(root)}: worker.${field}: expected `)],
+			["ROUTE_MISSING", true],
+			error.message,
+		);
+		assert.ok(
+			error.message.endsWith(
+				`, got nothing; every worker start refuses until the owner sets worker.${field} in that file through the owner channel's land-owner`,
+			),
+			error.message,
+		);
+	}
+});
+
+test("ROUTE_MISSING: a field of a job role that is not one word, or a time limit not in the --timeout form, refuses naming the field and the value", async (t) => {
+	const root = await project(
+		t,
+		fullWith((routes) => {
+			Object.assign(routes.reviewer ?? {}, { model: "two words" });
+			Object.assign(routes.keeper ?? {}, { timeout: "20 minutes" });
+		}),
+	);
+	assert.deepEqual(
+		[thrown(() => jobRoute(root, "reviewer")).message, thrown(() => jobRoute(root, "keeper")).message],
+		[
+			`${routesFile(root)}: reviewer.model: expected one word, got "two words"; every reviewer start refuses until the owner sets reviewer.model in that file through the owner channel's land-owner`,
+			`${routesFile(root)}: keeper.timeout: expected a duration such as 90s, 20m or 2h, got "20 minutes"; every keeper start refuses until the owner sets keeper.timeout in that file through the owner channel's land-owner`,
+		],
+	);
+});
+
+// Change 5: the coordinator's start tool turns this refusal into its own, with the same code (seat/coordinator.ts).
+test("COORDINATOR_ROUTE: a routes file without the coordinator's thinking refuses the coordinator's route naming the file and the field", async (t) => {
+	const root = await project(
+		t,
+		fullWith((routes) => {
+			delete routes.coordinator?.thinking;
+		}),
+	);
+	const error = thrown(() => coordinatorRoute(root));
+	assert.deepEqual(
+		[error.class, error.code, error.message],
+		[
+			"environment",
+			"COORDINATOR_ROUTE",
+			`${routesFile(root)}: coordinator.thinking: expected one word, got nothing; every coordinator start refuses until the owner sets coordinator.thinking in that file through the owner channel's land-owner`,
+		],
+	);
+});
+
+test("a role outside the file, such as a group's team, has no route of its own, and the refusal says a group gives it", async (t) => {
+	const root = await project(t, fullWith());
+	const error = thrown(() => jobRoute(root, "group-member"));
+	assert.deepEqual(
+		[error.code, error.message],
+		[
+			"ROUTE_MISSING",
+			`${routesFile(root)} holds no route for the role group-member: only a group starts a job of that role, on its team's route`,
+		],
+	);
+});
+
+// Change 1: an unknown key or field is ignored on its own, and the coordinator's context message names it.
+test("an unknown role and an unknown field of an entry are ignored and named, and every route reads as it would without them", async (t) => {
+	const root = await project(
+		t,
+		fullWith((routes) => {
+			routes.scout = { model: "m" };
+			Object.assign(routes.worker ?? {}, { engine: "pi" });
+			Object.assign(routes.coordinator ?? {}, { timeout: "90m" });
+		}),
+	);
+	assert.deepEqual(
+		{
+			ignored: ignoredRoutes(root).map(({ code, file, field, message }) => ({ code, file, field, message })),
+			worker: jobRoute(root, "worker"),
+			coordinator: coordinatorRoute(root),
+		},
+		{
+			ignored: [
+				{
+					code: "BAD_DATA",
+					file: PLANT_ROUTES,
+					field: "coordinator.timeout",
+					message: `${PLANT_ROUTES}: coordinator.timeout: expected one of the fields provider, model or thinking, got "90m"`,
+				},
+				{
+					code: "BAD_DATA",
+					file: PLANT_ROUTES,
+					field: "worker.engine",
+					message: `${PLANT_ROUTES}: worker.engine: expected one of the fields provider, model, thinking or timeout, got "pi"`,
+				},
+				{
+					code: "BAD_DATA",
+					file: PLANT_ROUTES,
+					field: "scout",
+					message: `${PLANT_ROUTES}: scout: expected one of the roles ${ROUTE_ROLES.slice(0, -1).join(", ")} or ${ROUTE_ROLES.at(-1)}, got {"model":"m"}`,
+				},
+			],
+			worker: { ...FULL.worker, timeout: 90 * 60_000 },
+			coordinator: FULL.coordinator,
+		},
+	);
+});
+
+test("a routes file that is missing or no JSON object names no ignored entry, since every start of a role refuses on it", async (t) => {
+	const [missing, array] = await Promise.all([project(t), project(t, "[]\n")]);
+	assert.deepEqual([ignoredRoutes(missing), ignoredRoutes(array)], [[], []]);
+});
+
+// T-01, R-152 Decision 9: only nothing at the path is an expected absence; a file the read fails on gives no role an
+// entry, so its refusal names the file and the reason and no role, as the limits file's does (src/project/limits.ts).
+test("ROUTE_MISSING: a routes file that cannot be read, a folder at its path, refuses a job's route and the coordinator's context message alike, naming the file and the reason and no role", async (t) => {
+	const root = await unreadable(t);
+	const file = routesFile(root);
+	const refusal = (error: LimenError) => [error.class, error.code, error.next, error.message];
+	const expected = [
+		"environment",
+		"ROUTE_MISSING",
+		null,
+		`${file} cannot be read: ${readFailure(file)}; the owner changes it through the owner channel's land-owner`,
+	];
+	assert.deepEqual(
+		{
+			worker: refusal(thrown(() => jobRoute(root, "worker"))),
+			reviewer: refusal(thrown(() => jobRoute(root, "reviewer"))),
+			ignored: refusal(thrown(() => ignoredRoutes(root))),
+		},
+		{ worker: expected, reviewer: expected, ignored: expected },
+	);
+});
+
+// R-152 Decision 9: the coordinator's start tool refuses an unreadable file as a job's start does, with its own code.
+test("COORDINATOR_ROUTE: a routes file that cannot be read, a folder at its path, refuses the coordinator's route naming the file and the reason and no role", async (t) => {
+	const root = await unreadable(t);
+	const file = routesFile(root);
+	const error = thrown(() => coordinatorRoute(root));
+	assert.deepEqual(
+		[error.class, error.code, error.message],
+		[
+			"environment",
+			"COORDINATOR_ROUTE",
+			`${file} cannot be read: ${readFailure(file)}; the owner changes it through the owner channel's land-owner`,
+		],
+	);
+});
+
+// A-011 (a), T-03: a job can write the checkout, so a route read there would be one a job chose for itself.
+test("A-011: the routes come from the published copy's routes file while the checkout's names another model", async (t) => {
+	const root = await project(t, fullWith());
+	await writeFile(
+		join(root, PLANT_ROUTES),
+		fullWith((routes) => {
+			Object.assign(routes.worker ?? {}, { model: "checkout-model" });
+		}),
+	);
+	assert.equal(jobRoute(root, "worker").model, FULL.worker.model);
+});
+
+// T-03, A-030: no environment variable sets a route; LIMEN_WORKER_MODEL is a removed name.
+test("T-03: LIMEN_WORKER_MODEL set in the environment does not change the worker's route", async (t) => {
+	const root = await project(t, fullWith());
+	withEnvironment(t, { LIMEN_WORKER_MODEL: "openai-codex/gpt-6-astra:high" });
+	assert.deepEqual(jobRoute(root, "worker"), { ...FULL.worker, timeout: 90 * 60_000 });
+});
+
+// D-181 (3): no reader falls back to the checkout.
+test("NO_PUBLISHED_COPY: a route of a project with no published copy ends with exit code 4 naming the copy, though its checkout holds the file", async (t) => {
+	const root = await checkout(t, fullWith());
+	const { link } = copyLayout(root, await testCopyRoot(t));
+	const error = thrown(() => jobRoute(root, "worker"));
+	assert.deepEqual([error.code, error.message.includes(`${link} is missing`)], ["NO_PUBLISHED_COPY", true]);
+});

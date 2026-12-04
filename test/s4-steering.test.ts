@@ -34,7 +34,7 @@ import {
 } from "./plant.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
-const FLAGS = ["--engine", "pi", "--detached"];
+const FLAGS = ["--detached"];
 // One marker per project guidance source; the package capability frame and its cue are read from their own file.
 const STYLE = "style-marker-s4";
 // A project register, which every Limen text coming from the package leaves unread (A-039).
@@ -260,7 +260,7 @@ test("continue resumes the parent's session, linked, with its extensions or a re
 	const resumed = readFileSync(join(jobDir(p, inherited), "session/fake.jsonl"), "utf8");
 	assert.ok(resumed.startsWith(transcript) && resumed.length > transcript.length, "the child's transcript grows");
 	assert.deepEqual(extensions(inherited).slice(-1), [first]);
-	const replaced = continued(["--extension", second, "--timeout", "10m", "--priority", "1"]);
+	const replaced = continued(["--extension", second, "--priority", "1"]);
 	assert.deepEqual(extensions(replaced).slice(-1), [second]);
 	assert.equal([parent, inherited, replaced].map((id) => jobRecord(p, id)?.priority).join(), "3,3,1");
 	assert.equal(extensions(replaced).includes(first), false);

@@ -60,13 +60,6 @@ for (const [kind, [args, first]] of Object.entries(ERRORS)) {
 	});
 }
 
-test("BAD_ARGUMENT: a spawn without --model and --thinking exits 2 and names both missing flags", () => {
-	const run = limen(["spawn", "task", "--engine", "pi", "--provider", "anthropic"]);
-	assert.equal(run.status, 2, run.stderr);
-	assert.deepEqual(readOutcome(run), { class: "usage", code: "BAD_ARGUMENT", next: "limen spawn --help" });
-	assert.equal(outputText(run).split("\n")[0], "limen spawn: missing --model, --thinking");
-});
-
 const NOTE: Command = {
 	name: "note",
 	schema: [

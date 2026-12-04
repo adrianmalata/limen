@@ -2,7 +2,6 @@
 import {
 	connectDoorbell,
 	disconnectDoorbell,
-	type GithubJobRoute,
 	handOffClaim,
 	recordNoJobAnswer,
 	startClaimJob,
@@ -33,23 +32,28 @@ export const githubPollCommand = operationHandler(async function githubPollComma
 export function githubDeliverCommand(values: Parsed, _cwd: string, out: CommandText): Promise<Success | undefined> {
 	return handOffClaim(values.get("root") ?? "", values.get("claim") ?? "", values.get("nonce") ?? "", out);
 }
-/** `limen github review`: the coordinator starts a review job for a pull request claim, through the runner of T-38. */
+/**
+ * `limen github review`: the coordinator starts a review job for a pull request claim, through the runner of T-38, on
+ * the reviewer's route of the routes file.
+ */
 export const githubReviewCommand = operationHandler(function githubReviewCommand(
 	values: Parsed,
 	_cwd: string,
 	out: CommandText,
 ): Promise<Success> {
-	const job = { model: jobRoute(values) };
-	return startClaimJob("review", values.get("root") ?? "", values.get("claim") ?? "", job, out, values.commandLine());
+	return startClaimJob("review", values.get("root") ?? "", values.get("claim") ?? "", {}, out, values.commandLine());
 });
-/** `limen github work`: the coordinator starts a task job for a claim, through the runner of T-38. */
+/**
+ * `limen github work`: the coordinator starts a task job for a claim, through the runner of T-38, on the worker's route
+ * of the routes file.
+ */
 export const githubWorkCommand = operationHandler(function githubWorkCommand(
 	values: Parsed,
 	_cwd: string,
 	out: CommandText,
 ): Promise<Success> {
 	const task = values.get("task") ?? "";
-	const job = task.trim() ? { model: jobRoute(values), task } : undefined;
+	const job = task.trim() ? { task } : undefined;
 	return startClaimJob("work", values.get("root") ?? "", values.get("claim") ?? "", job, out, values.commandLine());
 });
 /** `limen github resolve`: the coordinator records a no-job answer for a claim. */
@@ -61,14 +65,4 @@ export async function githubResolveCommand(values: Parsed): Promise<Success> {
 		values.get("answer") ?? "",
 	);
 	return { next: null, text };
-}
-
-/** The model route of a GitHub job, from its four required flags. */
-function jobRoute(values: Parsed): GithubJobRoute {
-	return {
-		engine: values.get("engine") ?? "",
-		provider: values.get("provider") ?? "",
-		model: values.get("model") ?? "",
-		thinking: values.get("thinking") ?? "",
-	};
 }

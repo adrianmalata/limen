@@ -38,7 +38,7 @@ The lines of `limen --help`, generated from the command registry (`src/registry.
 <!-- registry:public:begin -->
 ```text
 Jobs: spawn starts a job; the others act on one job
-  limen spawn "task" --engine <engine> --provider <provider> --model <model> --thinking <level> …
+  limen spawn "task" …
       start a job in its own worktree; the task points to its ticket
   limen continue <job> "instruction" …       resume a finished job in its worktree
   limen steer <job> "text"                   send a correction to a running job
@@ -70,7 +70,7 @@ Tickets: files under spec/features/
   limen ticket check [<branch>]
       the ticket check land runs, for the tickets a branch changes
   limen ticket done <FNNN> … [--on <date>]   close a ticket that landed without limen land
-  limen keeper <ticket> --engine <engine> --provider <provider> --model <model> --thinking <level> …
+  limen keeper <ticket> …
       a short job fixes the ticket, board and map links after the work
 
 Handoff: the notes a coordinator session leaves for the next one
@@ -109,12 +109,10 @@ limen github poll
 limen github deliver <root> <claim-id> <handoff-nonce>
       hand one claim to the live coordinator of its project
       run by the GitHub poller
-limen github review <root> <claim-id> --engine <engine> --provider <provider> --model <model>
-      --thinking <level>
+limen github review <root> <claim-id>
       start a review job for one pull request claim
       run by the coordinator, as the prompt of a GitHub claim says
-limen github work <root> <claim-id> --engine <engine> --provider <provider> --model <model>
-      --thinking <level> --task <instruction>
+limen github work <root> <claim-id> --task <instruction>
       start a task job for one claim
       run by the coordinator, as the prompt of a GitHub claim says
 limen github resolve <root> <claim-id> <handoff-nonce> "answer"
@@ -138,17 +136,17 @@ The coordinator runs these from its Herdr pane during ordinary work.
 Start a worker, a reviewer, or a job in one child repository, or continue a finished job.
 
 ```text
-limen spawn --engine <engine> --provider <provider> --model <model> --thinking <level> "instruction" [--label L] [--branch B] [--role NAME] [--timeout 20m] [--task-file F|-] [--prepare CMD] [--priority 1|2|3] [--detached] [--extension PATH ...]
-limen spawn --engine <engine> --provider <provider> --model <model> --thinking <level> --repo R "instruction" [--label L]
-limen spawn --engine <engine> --provider <provider> --model <model> --thinking <level> --review --detached --branch B --label L [--base REF] [--head REF] "instruction"
-limen continue <id|token> "follow-up instruction" [--label L] [--engine pi] [--provider P] [--model M] [--thinking T] [--detached] [--timeout D] [--priority 1|2|3] [--extension PATH ...]
+limen spawn "instruction" [--label L] [--branch B] [--role NAME] [--task-file F|-] [--prepare CMD] [--priority 1|2|3] [--detached] [--extension PATH ...]
+limen spawn --repo R "instruction" [--label L]
+limen spawn --review --detached --branch B --label L [--base REF] [--head REF] "instruction"
+limen continue <id|token> "follow-up instruction" [--label L] [--detached] [--priority 1|2|3] [--extension PATH ...]
 ```
 
 **Detached.** Every job runs detached, under a wrapper with the limits of [Limits](jobs.md#limits), in its own systemd user scope, whose every process ends with the job ([The job's scope](jobs.md#the-job-record)); inside Herdr it also gets a tab that follows its log. `--detached` is accepted and changes nothing.
 
 **Start queue.** A detached job waits in the seat's start queue until the machine has room for it, and ends `failed`, kind `queue`, when it waits longer than the seat's `failAfter`; see [Start queue](jobs.md#start-queue). Spawn and continue then print `queued <label>: <reading>, N ahead` before the ID. `--priority` sets the queue order: 1 is the most urgent, 2 is the default, and `continue` keeps the parent's priority unless it gets its own flag. The job's record holds it in `priority`. Spawn when the work is ready; Limen starts the job and tells its coordinator.
 
-Spawn requires `--engine`, `--provider`, `--model` and `--thinking`: without one of them it exits 2 and names every missing flag, before a job exists. `continue` takes them as options and keeps the parent's engine.
+**Routes.** A job runs on its role's route in the published copy's routes file, `.agents/limen/routes.json`, an owner file: the provider, the model, the reasoning level and the time limit of the worker, the reviewer (`--review`), the keeper, or the role `--role` names ([Routes file](setup.md#routes-file)). A group's job runs on its team's route instead, which `--team` gave at `limen group start`. No flag and no environment variable gives a route: `--engine`, `--provider`, `--model`, `--thinking` and `--timeout` exit 2 with `REMOVED` on `spawn`, `continue`, `keeper`, `github review` and `github work`, naming the routes file, and Pi is the only engine. While the file is missing, is no JSON object, or lacks the role's entry or one of its fields, the start exits 4 with `ROUTE_MISSING` before a job exists, naming the copy's file, the role and the field and the owner channel's `land-owner`, with `next` null. `continue` and the seat sweep's resume run on the parent's recorded route and time limit, so a later change of the file reaches only new jobs; a record that lacks a part, as an older one lacks its time limit or its model, takes it from the role's entry of the file (a group member's from its team); the provider, the model and the reasoning level come together, all from the record or all from the file. The job's record keeps the route it ran on, with its time limit in milliseconds, in `route`.
 
 **Unlanded work first.** A worker spawn, with `--branch` too, and a GitHub or group worker's, exits 1 with `UNLANDED_WORK` while a finished job of the project holds unlanded work that nothing resolved ([Finished jobs](jobs.md#finished-jobs)): it names each such job with its changed files and unlanded commits, and `limen continue <id>` and `limen abandon <id>`, and `next` is `limen status`. A worker spawn with `--branch` on the own branch of such a job, as a repair of a reviewed candidate, takes over that job's work and waits only for the others, when it reuses that job's worktree or the job's worktree is gone; a job whose worktree is there without the branch checked out still makes it refuse. A review spawn, a keeper and a group's team coordinators work on a candidate and start anyway.
 
@@ -163,7 +161,7 @@ Every Pi job keeps `--no-extensions` and all required Limen hooks. The selected 
 A job's tools are its role's list in the role table (`src/runtime/roles.ts`), which Limen passes to Pi as `--tools`. That list also filters the tools an extension registers, so an extension's tool reaches a job only when its role's list names it, and no list names a tool of a selected
 extension now: a selected extension still loads, for example to add a model route, but its tools stay out of the job. Its skills do not: Limen passes `--no-skills`, which still loads the skills a package given with `--extension` declares. The extensions Limen selects itself, its hooks and the bridge, declare none.
 
-For ordinary jobs, `continue` inherits the parent's list when no `--extension` is given. Supplied flags replace the whole list, even if an old path is unavailable; the parent record stays unchanged. Repeat the chosen `--provider`, `--model` and `--thinking` flags: continuation does not inherit those choices. An ordinary fresh `spawn`, including `spawn --branch`, has no user extras unless selected. Group members instead inherit the fixed recorded team list; they cannot replace it. There is no clear-list flag.
+For ordinary jobs, `continue` inherits the parent's list when no `--extension` is given. Supplied flags replace the whole list, even if an old path is unavailable; the parent record stays unchanged. An ordinary fresh `spawn`, including `spawn --branch`, has no user extras unless selected. Group members instead inherit the fixed recorded team list; they cannot replace it. There is no clear-list flag.
 
 Only paths are retained, not extension source or dependency versions. Later edits or upgrades at those paths affect later launches. See [extension trust and model routes](setup.md#personal-model-routes-and-pi-extensions) before selecting third-party code.
 
@@ -201,7 +199,7 @@ When a Limen hook in a coordinator's session refused a Pi event of the wrong sha
 
 When the project has leftover files, a section `Leftover files (N); check them, then run limen init --drop-leftovers:` comes before the `Older:` line, or before `Coordinator tabs:` with `--all`, with one line `<path> (<feature>)` for each file. It lists each path that a cut feature left in the project (a file, a directory or a symlink), among them the project's own speech register `.agents/limen/communication.md` and the role prompts `.agents/limen/<role>.md` of the package's roles (`coordinator`, `group-member`, `judge`, `keeper`, `quality`, `researcher`, `reviewer`, `worker`) and of the cut roles `picture` and `scout`, changed or not, since every Limen text comes from the package, the `.pi/extensions/limen.ts` that an older `limen init` wrote, changed or not, since the coordinator's start tool passes every hook from its own install, and an `AGENTS.md` that is byte-identical to the package's coordinator manual, as `identical copy of the package's templates/manual.md`. When the project has no leftover files, the section is not shown. The list only reads files; it removes nothing.
 
-After the leftover files, `limen status` names the `LIMEN_*` variables of its own environment that Limen does not read: a section `Environment settings Limen no longer reads (N); remove them:` with one line `<name>: <what replaces it>` for each, such as `LIMEN_PREPARE: the spawn flag --prepare` and `LIMEN_PACKAGE: nothing (hooks load from the Limen install the coordinator's start tool belongs to)`, and for a name Limen never had `nothing (not a Limen name)`. A section `Environment variables read until a ticket replaces them (N):` lists each setting still read from the environment with `until <ticket>`: `LIMEN_WORKER_MODEL` (R-062). The coordinator's old marker is a name Limen no longer reads, listed with the project's coordinator registration, `.limen/coordinator.json`, that replaces it. The GitHub poller reads no setting from the environment: `LIMEN_GITHUB_APP_ID`, `LIMEN_GITHUB_WORKER_UID` and `LIMEN_GITHUB_PROJECTS_FILE` are names Limen no longer reads, each listed with its field in root's settings file of the poller, `appId`, `workerUid` or `projectsFile in /etc/limen-github/poller.json`, which root's setup `node /opt/limen/seat/github-setup.ts install` writes; its key, its state and its CLI are fixed paths. The names Limen sets between its own processes and the knobs of the tests are not listed. A section with no name is not shown.
+After the leftover files, `limen status` names the `LIMEN_*` variables of its own environment that Limen does not read: a section `Environment settings Limen no longer reads (N); remove them:` with one line `<name>: <what replaces it>` for each, such as `LIMEN_PREPARE: the spawn flag --prepare` and `LIMEN_PACKAGE: nothing (hooks load from the Limen install the coordinator's start tool belongs to)`, and for a name Limen never had `nothing (not a Limen name)`. No setting is read from the environment: `LIMEN_WORKER_MODEL`, which gave a continuation its model until the routes file, is listed with `the job role's route in .agents/limen/routes.json`. The coordinator's old marker is a name Limen no longer reads, listed with the project's coordinator registration, `.limen/coordinator.json`, that replaces it. The GitHub poller reads no setting from the environment: `LIMEN_GITHUB_APP_ID`, `LIMEN_GITHUB_WORKER_UID` and `LIMEN_GITHUB_PROJECTS_FILE` are names Limen no longer reads, each listed with its field in root's settings file of the poller, `appId`, `workerUid` or `projectsFile in /etc/limen-github/poller.json`, which root's setup `node /opt/limen/seat/github-setup.ts install` writes; its key, its state and its CLI are fixed paths. The names Limen sets between its own processes and the knobs of the tests are not listed. A section with no name is not shown.
 
 In a terminal, `show` shows the job for people. Through a pipe, it prints the compact format that tools read. The terminal alone selects the view; `LIMEN_VIEW` is no longer read. `NO_COLOR` removes the color. An ID or token that names no job exits 2 with the code `JOB_NOT_FOUND` and `limen status --all` in `next`. The old `jobs` command was split into `limen status --all` and `limen show <job>`: `jobs <id>` exits 2 and names `limen show <id>`, and every other form of it names `limen status --all`.
 
@@ -306,12 +304,12 @@ Each `--team` is one agent on its own route, for example `--team pi:pi-claude/cl
 
 ### GitHub comments
 
-Read one GitHub request, then start a review or task job for it, or give an answer without a job. The claim ID is the triggering comment ID, or `issue-<number>` when an issue body carries the request. The coordinator's prompt for a claim is a pointer: the repository, the pull request or issue and its number, the claim ID, the requester (who can write to the repository), a pull request's base and head, the thread's link, and these commands. The request's title, body, discussion and comment come only from `github show`, which reads the claim of the project its root names, as the command's result: each in a block that opens and closes with a fixed line naming it untrusted GitHub data, a line of the text that repeats such a line marked `(GitHub text)`, the whole cut at 24,000 characters with the cut and the thread's link named. A claim the poller wrote no copy of refuses with `GITHUB_NO_CLAIM`.
+Read one GitHub request, then start a review or task job for it, on the reviewer's or the worker's route of the routes file ([Routes](#start-and-continue-jobs)), or give an answer without a job. The claim ID is the triggering comment ID, or `issue-<number>` when an issue body carries the request. The coordinator's prompt for a claim is a pointer: the repository, the pull request or issue and its number, the claim ID, the requester (who can write to the repository), a pull request's base and head, the thread's link, and these commands. The request's title, body, discussion and comment come only from `github show`, which reads the claim of the project its root names, as the command's result: each in a block that opens and closes with a fixed line naming it untrusted GitHub data, a line of the text that repeats such a line marked `(GitHub text)`, the whole cut at 24,000 characters with the cut and the thread's link named. A claim the poller wrote no copy of refuses with `GITHUB_NO_CLAIM`.
 
 ```text
 limen github show <root> <claim-id>
-limen github review <root> <claim-id> --engine E --provider P --model M --thinking T
-limen github work <root> <claim-id> --engine E --provider P --model M --thinking T --task "instruction"
+limen github review <root> <claim-id>
+limen github work <root> <claim-id> --task "instruction"
 limen github resolve <root> <claim-id> <handoff-nonce> "no-job answer"
 ```
 

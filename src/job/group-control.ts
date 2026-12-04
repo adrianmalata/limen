@@ -32,7 +32,6 @@ import {
 	runs,
 	saveJson,
 	startGroupAdvance,
-	teamRoute,
 } from "./group-cabinet.ts";
 import { shareEvent, syncLifecycle } from "./group-events.ts";
 import { roundNames } from "./group-packet.ts";
@@ -259,10 +258,10 @@ async function teamSpawns(
 	const spawns = new Map<string, Checked<SpawnPlan, SpawnedRecord>>();
 	const ticket = `${run.feature}/ticket.md`;
 	for (const [team, replaces] of teams) {
+		// The spawn runs the team's job on the team's route, which its run holds (src/job/spawning.ts).
 		const request = {
 			task: [`Work the ticket as ${team} of the group. Ticket: ${ticket}`],
 			label: teamJobLabel(run, team, 0),
-			...teamRoute(run, team),
 		};
 		spawns.set(team, await checkedSpawn(request, run.root, out, { team: { run, team, replaces } }));
 	}

@@ -376,7 +376,9 @@ w `limen migrate` z jednym commitem `migrate tickets`, bramka 2654/2654, dwie ru
 porażka niezwiązanego testu `ticket done` zmierzona metodą D-133, znalezisko A-097 i nowy ticket R-154; R-142
 zamknięty (Pi tylko na Node roota, `ENGINE_UNSAFE` wskazujące `/usr/bin/node`, bramka 2668/2668); noc skończona
 powodem `no-ticket`, bramka 5.6 jeszcze nie należna; o 02:20 R-152 (trasy z `routes.json`) gotowy na drugi
-przebieg nocy, w którym jest aktywny. -->
+przebieg nocy i w nim zamknięty (trasy ról i koordynatora z pliku kopii, flagi trasy odrzucane, `GROUP_ROUTE` usunięty,
+AC-3 w dwóch wywołaniach przez limit 600 s, bramka 2696/2696, dwie rundy recenzji z poprawką F1; `## Deployment` 6.0
+publikuje `routes.json` przed a0.6.0). -->
 
 
 
@@ -3200,7 +3202,7 @@ Columns:
 | R-150 | The foreign-work report's engine match takes Claude Code's `claude.exe` | 5 | A-029, T-42, D-207 | R-148 | S | delegated | night | — | — | 5.19 | done |
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
-| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | active |
+| R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` asks for the owner settings and writes `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210 | R-062, R-152 | M | pair | day-after | — | — | 6.1 | planned |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | planned |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
@@ -3937,9 +3939,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     route with null fields, the timeout in the record, the claim text of `src/integrations/github-claims.ts`).
   - R-153 (D-210): from the same inventory, §3 and open points 1, 4–6 and 20–24; its variants sheet (D-054 (3)) goes to
     Adrian once R-062 and R-152 are `done`.
-  - R-077 (R-152 Decision 3, D-210): groups keep `--team ENGINE:PROVIDER/MODEL:THINKING` and `GROUP_ROUTE` until
-    R-077 rewrites the group module, which carries A-030's "groups take the route from the file" (with keys of their own
-    in `routes.json`, none named `coordinator`, which there is the owner-facing coordinator).
+  - R-077 (R-152 Decision 3, D-210): groups keep `--team ENGINE:PROVIDER/MODEL:THINKING` until R-077 rewrites the
+    group module, which carries A-030's "groups take the route from the file" (with keys of their own in
+    `routes.json`, none named `coordinator`, which there is the owner-facing coordinator). `GROUP_ROUTE` left with
+    R-152 (its Decision 7): a group's job takes its team's recorded route from the run.
   - R-144: its contract test runs `core/auth-storage.js`, `core/trust-manager.js` and `core/models-store.js` of the
     vendored Pi, which import `proper-lockfile` (4.1.2 in Pi's `package.json`) and, through `utils/child-process.js`,
     `cross-spawn` (7.0.6), with their own dependencies; D-203 brings them by `npm pack` into
@@ -3955,6 +3958,16 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `templates/manual.md` (Policy precedence, Routes, Default loop, Recovery). R-152 removes `LIMEN_WORKER_MODEL` and
     its `until` with them.
   - R-153: the modules-header comment of `src/registry.ts` that names R-062 for `limen init`.
+- Notes of R-152 (review round 1, notes 3 and 4; outcome Open point 1; D-092's destination, settled by the night of
+  2026-12-04 under D-183):
+  - R-077: `templates/coordinator.md` and `templates/group-member.md` still tell a team to launch its workers "with
+    `limen spawn` and its/your route", which spawn refuses since R-152; the packet of `src/job/group-packet.ts` already
+    says a worker runs on the team's route.
+  - R-078: `templates/modules/research/manual.md` still asks for two researchers for "more than one opinion", while
+    both run on the one `researcher` entry of `routes.json` since R-152, so both opinions come from one model; R-078
+    decides whether research gets a second route of its own or one researcher.
+  - R-079: `templates/modules/quality/manual.md` still says "using the board's quality choice", while the quality
+    pass runs on the `quality` entry of `routes.json` since R-152.
 
 ## Deployment
 
@@ -4535,12 +4548,20 @@ The window, in order; each block is one run as root and one output that Adrian p
 
 ### After stage 6 (a0.6.0)
 
-- **6.0** Deploy a0.6.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.6.
-- **6.1** `limen migrate --dry-run` in each project names a missing `maxJobs` and an old cap sentence of
-  `spec/vision.md` (R-062); then `limen init` in each project (R-153): `maxJobs`, the routes with reasoning levels
-  (R-152), the project gate command (R-063), the module switches (all off) and the test-line cap (item 9; D-004; R-062;
-  D-210), its two files reaching the copy through the owner channel's `land-owner`; the round limit comes with R-069
-  (stage 7). Then remove `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` from the environment (item 5).
+- **6.0** Before the deployment, each project's `.agents/limen/routes.json` (the roles `coordinator`, `worker`,
+  `reviewer`, `keeper`, `researcher`, `judge`, `quality`, each with `provider`, `model`, `thinking`, and `timeout` for
+  every role but `coordinator`) and `limits.json`'s `maxJobs` reach its published copy through the owner channel's
+  `land-owner`, since from a0.6.0 a project without them starts no job and no coordinator, and the release before it
+  ignores both (R-152, R-062). Then deploy a0.6.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA
+  from gate 5.6.
+- **6.1** `limen migrate --dry-run` in each project names a missing `maxJobs`, a missing routes file or a missing
+  `coordinator`, `worker` or `reviewer` entry, and an old cap sentence of `spec/vision.md` (R-062, R-152); then
+  `limen init` in each project (R-153): `maxJobs`, the routes with reasoning levels (R-152), the project gate command
+  (R-063), the module switches (all off) and the test-line cap (item 9; D-004; R-062; D-210), its two files reaching
+  the copy through the owner channel's `land-owner`; the round limit comes with R-069 (stage 7). Each coordinator
+  starts by its start tool on its copy's `coordinator` route; then root removes `/etc/limen/coordinator-route.json`,
+  which no code reads from a0.6.0 (R-152), and `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` leave the environment
+  (item 5).
 - **6.2** The front-matter migration of R-140 (a step of `limen migrate`) with `--dry-run`, then for real; open tickets get a typed
   `## Acceptance` at their next spawn (item 10; R-063).
 - **6.3** A review job's final message starts with `PASS <sha>` or `FAIL <sha>`, and its record holds the verdict and
@@ -11372,20 +11393,40 @@ Night run 2 of 2026-12-04 (`night.mjs`'s new start, its run 1 at 02:20:12, until
   `884b444` finds 13 lines in `seat/coordinator.ts`, `seat/units.ts`, `src/integrations/github-claims.ts`,
   `src/runtime/engine.ts`, `templates/manual.md`, `templates/modules/github/manual.md` and
   `templates/modules/research/manual.md`, each one the ticket removes (Change 3, 5 and 7); `check.mjs` 0 errors.
+  Committed as `26269d9` and pushed.
+- R-152 `done` (delegated): one implementer run (68 min), no `BLOCKED`, `DONE` with deviations 1–8 (accepted as night
+  defaults, Decision 7: `GROUP_ROUTE` goes, since Changes 2–3 refuse the flags it checked, and a group's job takes its
+  team's recorded route; provider, model and reasoning level together from the record or together from the file;
+  `ENGINE_MISMATCH` and the last `exception` kind of `src/config.ts` go; the `<board …>` flags of the Spec keeper
+  section and the research manual leave for AC-6); `compare --git` exit 0; gate 2694/2694 (582.7 s). `fails-before`
+  over all 30 changed test files ended its test run at 599.2 s and was killed at the 600 s command limit before its
+  verdict (`test/s8-groups.test.ts` waits 502 s at `HEAD` on 180 s timeouts) → Decision 8 (night default, D-054 (2)
+  (a)): AC-3 in two calls of the tool, `s8-groups` alone and the other 29 files, each exit 0 (2 of 7; 281 of 762).
+  Review round 1 `PASS` with four notes → F1 (Decision 9: an unreadable routes file refuses naming the file and the
+  reason, no role, as the limits file's); note 1 (a record with `route.timeout` is `BAD_DATA` to the older release)
+  fixed by the main session in `## Rollback` as R-029's (D-079, `## Stages` → conventions); notes 3–4 to the new
+  "Notes of R-152" under `## Tickets` for R-077, R-078 and R-079 (D-092). A fresh implementer fixed F1; gate
+  2696/2696 (575.0 s), the second `fails-before` call again exit 0 (281 of 762). Round 2 `PASS` with two notes, no
+  change (the start tool's `next` for an unreadable file → `outcome.md` → Open point 7). `## Deployment` 6.0 and 6.1
+  now publish each project's `routes.json` with `maxJobs` before a0.6.0 and remove root's
+  `/etc/limen/coordinator-route.json` after the coordinators start from the copy. For gate 5.6: R-152 `outcome.md` →
+  Open points and `## Unmeasured`; for Adrian in the morning: Decisions 7–9, and that the research module's two
+  opinions now run on one `researcher` route (the R-078 note).
 
 Next (for the day of 2026-12-04):
 1. After the night: `.night/status.json` (`no-ticket`), the night's commits; the night wrote no `.night/questions.md`
    entry, and its settled items (the last entry above, and D-211) go to Adrian one line each (D-183), his to overturn.
-2. R-152 is `ready` (the night's second run takes it); R-063's inventory (in the scratchpad until the run ends) and
-   `ticket.md`; R-144's list of packages with their integrity
+2. R-152 is `done` (the night's second run, the entry above); R-063's inventory (in the scratchpad until the run ends)
+   and `ticket.md`; R-144's list of packages with their integrity
    hashes for Adrian's allow-list; R-154's read-only inventory (the tab test of `test/cli/ticket.test.ts` and
    `closeTicketTabs`, D-211 (3)) and `ticket.md`, then `ready`.
 3. The `Tools:` change of `adrian-rebuild/tools/seat-check.mjs` (R-142 review note 4): its 5.4 `LOOK` line and 5.10
    text name `/usr/bin/node /opt/limen/seat/coordinator.ts start`, since a start with the account's `node` now exits 4
    with `ENGINE_UNSAFE` before `COORDINATOR_LIVE`; by D-105's form (its test first, a review), before a0.6.0's block
-   `coordinator`.
-4. R-153's variants sheet (D-054 (3)) once R-062 and R-152 are `done`; the variants sheets of R-065, R-066, R-068 once
-   their dependencies are `done`.
+   `coordinator`. In the same change, block `engine`'s check of root's `/etc/limen/coordinator-route.json`, which no
+   code reads from a0.6.0 (R-152 Out of scope and Open point 2): the coordinator's route is the copy's `routes.json`.
+4. R-153's variants sheet (D-054 (3)): R-062 and R-152 are `done`, so it is due; the variants sheets of R-065, R-066,
+   R-068 once their dependencies are `done`.
 5. On the seat with Adrian (paste-ready, the project memory note on intervention info): after about 16:10 UTC the
    scratch project's daily retire makes `.limen/archive` (F001's land), then the owner channel's install again (5.1's
    ACL on it), block `publish` (the hold record and `limen/held/75d214eaf709`, the pack hook with a publication after

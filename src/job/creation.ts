@@ -79,11 +79,13 @@ type NewJob = {
 	readonly engine: EngineId;
 	/** The start-queue order: 1 is the most urgent. */
 	readonly priority?: number;
-	/** The model the spawner asked for, compared with the served model in `limen show <id>`. */
+	/** The model of the job's route, compared with the served model in `limen show <id>`. */
 	readonly model?: string;
 	/** The provider and the reasoning level of the route (D-043). */
 	readonly provider?: string;
 	readonly thinking?: string;
+	/** The job's time limit in milliseconds, which the record keeps with its route (A-030, R-152). */
+	readonly timeout?: number;
 	readonly extensions?: readonly string[];
 	readonly repo?: string;
 	readonly group?: { readonly id: string; readonly team: string };
@@ -177,11 +179,13 @@ function startingFacts(job: NewJob, startedAt: string): Facts {
 		spawnedBy: spawnedBy && SESSION_ID.test(spawnedBy) ? spawnedBy : null,
 		candidate: job.candidate ?? null,
 		priority: job.priority ?? null,
+		// The route the job runs on, as its start found it, with its time limit (A-030).
 		route: {
 			engine: job.engine,
 			model: job.model ?? null,
 			provider: job.provider ?? null,
 			thinking: job.thinking ?? null,
+			timeout: job.timeout ?? null,
 		},
 		extensions: [...(job.extensions ?? [])],
 		// The spawning process. Until the wrapper runs the job, a live spawner means it is starting, not orphaned.

@@ -33,7 +33,6 @@ import {
 	release,
 	repository,
 	republish,
-	routed,
 	spawnJob,
 	startedJob,
 	switchModules,
@@ -42,6 +41,7 @@ import {
 	waitJob,
 	writeLimits,
 	writeRecord,
+	writeRoutes,
 } from "../plant.ts";
 import { matchReference } from "../references.ts";
 import { snapshot } from "../snapshot.ts";
@@ -80,6 +80,80 @@ test("a continuation says to end the turn on its last text line and ends with a 
 		[outputText(run).trimEnd().split("\n").at(-1), readOutcome(run)],
 		["End your turn; Limen wakes you when the job ends.", { class: "ok", code: null, next: null, ids: { job: id } }],
 	);
+});
+
+/** The provider, the model and the reasoning level that the engine of the job `id` was started with. */
+function engineRoute(p: Plant, id: string): readonly (string | undefined)[] {
+	const argv: string[] = JSON.parse(readFileSync(join(jobDir(p, id), "fake-argv.json"), "utf8"));
+	return ["--provider", "--model", "--thinking"].map((flag) =>
+		argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined,
+	);
+}
+
+/** Gives the worker's entry of the plant's routes file `fields` and publishes it, as the owner channel would. */
+async function routeWorker(p: Plant, fields: Readonly<Record<string, string>>): Promise<void> {
+	await writeRoutes(p.root, { worker: fields });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
+
+// A-030: a continuation runs on the route its parent ran on, its provider and reasoning level included, never one the
+// routes file names since, so the owner's later change of the file does not change a job half way.
+test("a continuation runs on its parent's recorded route and time limit, provider and reasoning level included, after the routes file changed", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await routeWorker(p, { provider: "first-p", model: "first-m", thinking: "low", timeout: "45m" });
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	await routeWorker(p, { provider: "later-p", model: "later-m", thinking: "xhigh", timeout: "10m" });
+	const child = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.equal(waitJob(p, child), "done");
+	assert.deepEqual(
+		[jobRecord(p, child)?.route, engineRoute(p, child)],
+		[
+			{ engine: "pi", provider: "first-p", model: "first-m", thinking: "low", timeout: 45 * 60_000 },
+			["first-p", "first-m", "low"],
+		],
+	);
+});
+
+/** A finished worker of `p` whose record holds no model, provider, reasoning level or time limit, as before D-043. */
+async function routelessParent(p: Plant): Promise<string> {
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	await editRecord(jobDir(p, parent), () => ({ route: { engine: "pi", model: null, provider: null, thinking: null } }));
+	return parent;
+}
+
+// R-034 open point 4, Change 3: a record from before D-043 holds no model, and before this ticket none holds a time
+// limit, so its continuation takes its role's route and time limit from the routes file, never a package default.
+test("a continuation of a parent whose record holds no model and no time limit runs on its role's route and time limit from the routes file", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await routelessParent(p);
+	await routeWorker(p, { provider: "file-p", model: "file-m", thinking: "medium", timeout: "30m" });
+	const child = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.equal(waitJob(p, child), "done");
+	assert.deepEqual(
+		[jobRecord(p, child)?.route, engineRoute(p, child)],
+		[
+			{ engine: "pi", provider: "file-p", model: "file-m", thinking: "medium", timeout: 30 * 60_000 },
+			["file-p", "file-m", "medium"],
+		],
+	);
+});
+
+// T-03, A-030: LIMEN_WORKER_MODEL is a removed name, so it no longer gives a continuation its model.
+test("T-03: a continuation of a parent whose record holds no model takes the routes file's model while LIMEN_WORKER_MODEL is set", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await routelessParent(p);
+	await routeWorker(p, { model: "file-m" });
+	const run = limen(p, ["continue", parent, "say next"], {
+		env: { LIMEN_WORKER_MODEL: "openai-codex/gpt-6-astra:high" },
+	});
+	const child = startedJob(run);
+	assert.equal(waitJob(p, child), "done");
+	assert.deepEqual([jobRecord(p, child)?.route.model, engineRoute(p, child)[1]], ["file-m", "file-m"]);
 });
 
 test("limen continue copies the parent's session transcript with the transcript's permission bits", async (t) => {
@@ -285,10 +359,10 @@ test("A-037: a bridged worker's continuation on a bridged route holds its parent
 	await writeFile(join(p.root, "AGENTS.md"), "# Project rules\n\nproject-agents-marker\n");
 	git(p.root, "add", "AGENTS.md");
 	git(p.root, "commit", "-q", "-m", "project rules");
-	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const parent = spawnJob(p, "say first", [...BRIDGED]);
+	await routeWorker(p, BRIDGED);
+	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
-	const child = startedJob(limen(p, ["continue", parent, NEXT, ...BRIDGED]));
+	const child = startedJob(limen(p, ["continue", parent, NEXT]));
 	assert.equal(waitJob(p, child), "done");
 	const view = engineViews(jobDir(p, child))[0];
 	assert.deepEqual(
@@ -405,7 +479,7 @@ test("limen continue of a finished job recorded with the removed engine devin re
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say continued"]);
 	assert.notEqual(run.status, 0, run.stdout);
-	assert.equal(outputText(run), "engine devin was removed with Devin cloud jobs (R-003); use --engine pi\n");
+	assert.equal(outputText(run), "engine devin was removed with Devin cloud jobs (R-003); Pi is the only engine\n");
 	// Read from a record, not given on the command line: a refusal, not a usage error.
 	assert.deepEqual([readOutcome(run), snapshot(p.root)], [{ class: "refused", code: "REMOVED", next: null }, before]);
 });
@@ -420,7 +494,7 @@ test("limen continue of a finished job recorded with the removed engine omp refu
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say continued"]);
 	assert.notEqual(run.status, 0, run.stdout);
-	assert.equal(outputText(run), "engine omp was removed with the OMP engine (R-004); use --engine pi\n");
+	assert.equal(outputText(run), "engine omp was removed with the OMP engine (R-004); Pi is the only engine\n");
 	assert.deepEqual([readOutcome(run), snapshot(p.root)], [{ class: "refused", code: "REMOVED", next: null }, before]);
 });
 
@@ -434,7 +508,6 @@ test("BAD_ARGUMENT: continue with --label given twice exits 2, as every value fl
 });
 
 const WORKER = "2026-11-21-f001-team-1-worker-1a2b3c4d";
-const ROUTE_FLAGS = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high"];
 
 /**
  * A run of one team whose finished worker `WORKER` the lead continues, written as group start and the worker's spawn
@@ -485,7 +558,7 @@ test("JOB_TREE_GONE: the lead's continuation of a group worker whose worktree an
 	t.after(() => p.cleanup());
 	const env = await finishedWorker(p, {}, {});
 	const before = snapshot(p.root);
-	const continued = limen(p, ["continue", WORKER, "go on", ...ROUTE_FLAGS], { env });
+	const continued = limen(p, ["continue", WORKER, "go on"], { env });
 	assert.deepEqual(
 		[continued.status, readOutcome(continued).code, snapshot(p.root)],
 		[1, "JOB_TREE_GONE", before],
@@ -500,7 +573,7 @@ test("GROUP_ALLOWANCE: the lead's continuation of a worker past its team's worke
 	git(p.root, "branch", "limen/gone");
 	const env = await finishedWorker(p, {}, { workersPerTeam: 1 });
 	const before = snapshot(p.root);
-	const continued = limen(p, ["continue", WORKER, "go on", ...ROUTE_FLAGS], { env });
+	const continued = limen(p, ["continue", WORKER, "go on"], { env });
 	assert.deepEqual(
 		[continued.status, readOutcome(continued).code, snapshot(p.root)],
 		[1, "GROUP_ALLOWANCE", before],
@@ -538,7 +611,7 @@ test("GROUP_GONE: continue of a job whose record names a group with no run exits
 		team: "team-1",
 	});
 	const before = snapshot(p.root);
-	const continued = limen(p, ["continue", WORKER, "go on", ...ROUTE_FLAGS]);
+	const continued = limen(p, ["continue", WORKER, "go on"]);
 	assert.deepEqual(
 		[continued.status, readOutcome(continued).code, snapshot(p.root)],
 		[1, "GROUP_GONE", before],
@@ -557,7 +630,7 @@ test("GROUP_EXTENSIONS_PARENT: the continuation of a group worker whose extensio
 	git(p.root, "branch", "limen/gone");
 	const env = await finishedWorker(p, { extensions: [] }, { teamExtensions: { "team-1": [extension] } });
 	const before = snapshot(p.root);
-	const continued = limen(p, ["continue", WORKER, "go on", ...ROUTE_FLAGS], { env });
+	const continued = limen(p, ["continue", WORKER, "go on"], { env });
 	assert.deepEqual(
 		[continued.status, readOutcome(continued).code, snapshot(p.root)],
 		[1, "GROUP_EXTENSIONS_PARENT", before],
@@ -615,8 +688,9 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	const api = join(workspace, "api");
 	await repository(api);
 	await switchModules(workspace, ["workspace"]);
-	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches and the files
-	// its job's message reads (D-181 (3)).
+	await writeRoutes(workspace);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches, its routes and
+	// the files its job's message reads (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
@@ -695,7 +769,7 @@ test("a continuation takes its parent's unlanded work: a worker spawn starts whi
 	await writeFile(join(jobRecord(p, parent)?.worktree ?? "", "wip.txt"), "half-done edit\n");
 	const child = startedJob(limen(p, ["continue", parent, "block"]));
 	await until(jobDir(p, child), () => existsSync(join(jobDir(p, child), "fake-blocked-1")));
-	const beside = limen(p, ["spawn", ...routed([]), "say beside"]);
+	const beside = limen(p, ["spawn", "say beside"]);
 	assert.equal(beside.status, 0, beside.stderr);
 	await release(jobDir(p, child));
 	assert.deepEqual([waitJob(p, startedJob(beside)), waitJob(p, child)], ["done", "done"]);

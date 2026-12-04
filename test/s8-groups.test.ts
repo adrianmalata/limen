@@ -32,7 +32,8 @@ import { snapshot } from "./snapshot.ts";
 const PEER = fileURLToPath(new URL("../hook/group-peer.ts", import.meta.url));
 const FEATURE = dirname(TICKET);
 const LEAD = { PI_SESSION_ID: "s8-lead" };
-const ROUTE = ["--engine", "pi", "--provider", "fake", "--model", "fake-1", "--thinking", "high", "--detached"];
+/** The flag of a team's launch; it runs on its team's route, which its run holds, never one a flag gives (R-152). */
+const ROUTE = ["--detached"];
 const TEAM = "pi:fake/fake-1:high";
 const SETTINGS = ["--team", TEAM, "--team", TEAM, "--workers", "1", "--timeout", "30m", "--detached"];
 const ROUNDS = join(dirname(FEATURE), "F002-rounds");

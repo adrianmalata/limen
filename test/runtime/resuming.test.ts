@@ -254,8 +254,10 @@ test("a due quota job of a group is skipped with one line that names it and its 
 	);
 });
 
-// A-016 (3), D-097 (5) (d), (e): exactly one resume per reset, on the parent's recorded route and the default timeout.
-test("a due quota job is resumed once on its recorded route as attempt 1, and a second run resumes nothing", async (t) => {
+// A-016 (3), D-097 (5) (d), (e), A-030: exactly one resume per reset. Its request names no route and no time limit, so
+// the continuation runs on the parent's recorded route and time limit, or its role's in the routes file for a field
+// the record lacks (src/job/continuation.ts), as every continuation does.
+test("a due quota job is resumed once as attempt 1 with a request that names no route, and a second run resumes nothing", async (t) => {
 	const { root, jobs } = await project(t);
 	const id = "2026-11-24-due-00000001";
 	await quotaJob(jobs, id, fromNow(-30));
@@ -265,16 +267,17 @@ test("a due quota job is resumed once on its recorded route as attempt 1, and a 
 	assert.deepEqual(await resumeAfterQuota(root, out, start), []);
 	assert.deepEqual(
 		{
-			resumed: requests.map(({ query, engine, provider, model, thinking, timeout, quotaAttempt }) => ({
-				parent: referenceWord(query),
-				route: { engine, provider, model, thinking },
-				timeout,
-				quotaAttempt,
+			resumed: requests.map((request) => ({
+				parent: referenceWord(request.query),
+				fields: Object.keys(request).sort(),
+				quotaAttempt: request.quotaAttempt,
 			})),
 			lines: out.lines,
 		},
 		{
-			resumed: [{ parent: id, route: ROUTE, timeout: undefined, quotaAttempt: 1 }],
+			resumed: [
+				{ parent: id, fields: ["instruction", "label", "onlyNewest", "query", "quotaAttempt"], quotaAttempt: 1 },
+			],
 			lines: [`resumed ${id} after the subscription limit as 2026-11-24-resume-00000001, resume 1 of 3`],
 		},
 	);

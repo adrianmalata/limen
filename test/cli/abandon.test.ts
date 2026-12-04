@@ -16,7 +16,6 @@ import {
 	type Plant,
 	plant,
 	recordTab,
-	routed,
 	spawnJob,
 	TICKET,
 	waitJob,
@@ -605,7 +604,7 @@ test("migrated finished jobs with unlanded work are listed, block a worker spawn
 		`    limen continue ${stopped} "instruction"`,
 		`    limen abandon ${stopped}`,
 	]);
-	const refused = limen(p, ["spawn", ...routed([]), "say hi"]);
+	const refused = limen(p, ["spawn", "say hi"]);
 	assert.deepEqual([refused.status, readOutcome(refused).code], [1, "UNLANDED_WORK"], refused.stderr);
 	for (const id of [failed, stopped]) {
 		const abandoned = limen(p, ["abandon", id]);

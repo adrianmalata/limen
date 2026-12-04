@@ -9,8 +9,8 @@
  * before it registers anything (A-011 (a), D-181 (3)); the Node that runs the tool, on which Pi runs, then Pi's CLI file
  * and the bridge of root's install, checked as spawn checks them (A-025, D-201); the coordinator agent folder, root's
  * alone with what it holds and every folder above it but for root's link to the coordinator's store of logins (A-094,
- * R-128, D-202); the route of root's seat file (T-03, A-030); the registration, which refuses a second live
- * coordinator of the project and replaces a gone one (A-033); in a Herdr
+ * R-128, D-202); the coordinator's route, from the routes file of the project's published copy (T-03, A-030, R-152);
+ * the registration, which refuses a second live coordinator of the project and replaces a gone one (A-033); in a Herdr
  * pane, the tab's name, the project folder's name (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope
  * (A-029) on this terminal, in the project root, with the coordinator's argv (src/runtime/coordinator-session.ts) and
  * an allow-list environment, which passes no test knob (src/config.ts, D-179 (4), T-03). The tool's own process is
@@ -19,25 +19,24 @@
  *
  *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
  */
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
-import { at, matching, object, parseJson } from "../src/boundary.ts";
 import { coordinatorEnvironment } from "../src/config.ts";
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { ENGINE_SETUP, type EngineInstall, engineInstall } from "../src/platform/engine-install.ts";
 import { storeLinks } from "../src/platform/job-agent-folder.ts";
 import { platform } from "../src/platform/platform.ts";
 import { checkRequirements } from "../src/platform/requirements.ts";
-import { rootOwnedProblem, rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
+import { rootOwnedTop, rootOwnedTreeProblem } from "../src/platform/root-owned.ts";
 import { SWEEP_PATH } from "../src/platform/systemd-units.ts";
 import { checkoutRoot } from "../src/project/git.ts";
 import { COPY_INSTALL, promptRoot } from "../src/project/published-copy.ts";
+import { coordinatorRoute, routesFile } from "../src/project/routes.ts";
 import { COORDINATOR_START, registerCoordinator, registrationFile } from "../src/runtime/coordinator-registration.ts";
 import {
-	type CoordinatorRoute,
 	coordinatorArgv,
 	coordinatorId,
 	coordinatorScope,
@@ -46,8 +45,7 @@ import {
 import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
 import { missingPath } from "../src/system-error.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { printable, reason, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
-import { COORDINATOR_ROUTE_FILE } from "./units.ts";
+import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 
 const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
@@ -59,10 +57,6 @@ export const START_ENTRY: { readonly name: string; readonly refuses: readonly st
 	name: "seat/coordinator.ts start",
 	refuses: ["COORDINATOR_LIVE"],
 };
-/** The fields of the route file, in the order Pi takes them. */
-const ROUTE_FIELDS = ["provider", "model", "thinking"] as const;
-/** A route field's value: one word, as Pi takes a provider, a model id or a reasoning level. */
-const WORD = /^\S+$/;
 /** The permission bits of a coordinator's session folder: the account's alone, as Pi keeps its own sessions. */
 const SESSIONS_MODE = 0o700;
 
@@ -75,8 +69,6 @@ export type CoordinatorInput = {
 	readonly requirements: () => void;
 	/** Runs Herdr's rename of the tab and the coordinator's scope, which a test replaces. */
 	readonly run: Runner;
-	/** Root's route file of the coordinator: /etc/limen/coordinator-route.json on the seat (seat/units.ts). */
-	readonly routeFile: string;
 	/** The uid of the account that runs the tool, which must own the project root; a test gives its own. */
 	readonly uid: number;
 };
@@ -126,7 +118,12 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 		() => `as root: ${ENGINE_SETUP}, then run ${retry}`,
 	);
 	checkAgentFolder(install, retry);
-	const route = readRoute(input.routeFile, retry);
+	// A-030, T-03: the project's own route, an owner file of its published copy; no flag, variable or seat file gives it.
+	const route = await asSeatFailure(
+		() => coordinatorRoute(root),
+		() =>
+			`the owner sets the coordinator entry of ${routesFile(root)} through the owner channel's land-owner, then run ${retry}`,
+	);
 	const pane = input.environment.HERDR_ENV === "1" ? input.environment.HERDR_PANE_ID || undefined : undefined;
 	await asSeatFailure(
 		() => registerCoordinator(root, pane),
@@ -296,39 +293,6 @@ function checkAgentFolder(install: EngineInstall, retry: string): void {
 	);
 }
 
-/** The validator of the route file (src/boundary.ts, T-27 (2)): its three fields, each one word, and no other. */
-function routeOf(value: unknown, field: string): CoordinatorRoute {
-	const fields = object(ROUTE_FIELDS)(value, field);
-	const word = (key: (typeof ROUTE_FIELDS)[number]) => matching(WORD, "one word")(fields.get(key), at(field, key));
-	return { provider: word("provider"), model: word("model"), thinking: word("thinking") };
-}
-
-/**
- * The coordinator's route from root's seat file `file`; COORDINATOR_ROUTE (exit code 4) while the file is missing, is
- * not root's alone with every folder above it, cannot be read, or lacks a field, naming the file and the field
- * (T-03, A-030): no flag and no variable gives the route, and no default stands in for it.
- */
-function readRoute(file: string, retry: string): CoordinatorRoute {
-	const next = `as root, write ${file} as {"provider": …, "model": …, "thinking": …}, root's and writable by no one else, then run ${retry}`;
-	const refuse = (message: string) => new SeatFailure(4, `COORDINATOR_ROUTE: ${message}`, next);
-	const problem = rootOwnedProblem(file, rootOwnedTop());
-	if (problem !== undefined) {
-		const state = problem.kind === "missing" ? "has no route file" : "has a route file that is not root's alone";
-		throw refuse(`the coordinator ${state}: ${problem.text}`);
-	}
-	let text: string;
-	try {
-		text = readFileSync(file, "utf8");
-	} catch (error) {
-		throw refuse(`cannot read the coordinator's route file ${file}: ${reason(error)}`);
-	}
-	const route = parseJson(file, text, routeOf);
-	if (route instanceof LimenError) {
-		throw refuse(route.message);
-	}
-	return route;
-}
-
 /**
  * In a Herdr pane, names the pane's tab with the project folder's name (T-24, D-179 (6)), by Herdr as the coordinator's
  * environment finds it; a rename that fails leaves the tab's name, which the tool says, and starts the coordinator
@@ -358,7 +322,6 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		environment: process.env,
 		requirements: checkRequirements,
 		run: runProgram,
-		routeFile: COORDINATOR_ROUTE_FILE,
 		uid: process.getuid?.() ?? -1,
 	});
 	process.stdout.write(outcome.stdout);

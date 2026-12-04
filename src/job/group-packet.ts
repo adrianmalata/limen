@@ -30,12 +30,14 @@ export async function roundInstruction(run: GroupRun, round: number): Promise<st
 	const body = (await memberTemplate()).rounds.get(name) ?? "";
 	return `Round ${round + 1} of ${run.rounds.length}: ${name}. ${body}`;
 }
-export const routeFlags = (route: TeamRoute): string =>
-	`--engine ${route.engine} --provider ${route.provider} --model ${route.model} --thinking ${route.thinking}`;
 export const routeName = (route: TeamRoute): string =>
 	`${route.engine} ${route.provider}/${route.model} ${route.thinking}`;
 
-/** The contract, the member's place in the group and the packet paths; a team's first job also gets its round. */
+/**
+ * The contract, the member's place in the group and the packet paths; a team's first job also gets its round. A
+ * worker's spawn takes the team's route from the run (src/job/spawning.ts), so the packet names the route and no flag
+ * that would give one, which spawn refuses (R-152).
+ */
 export async function memberPacket(run: GroupRun, team: string, member: GroupMember): Promise<string> {
 	const { contract } = await memberTemplate();
 	const route = teamRoute(run, team);
@@ -49,11 +51,11 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 	if (member.role === "coordinator") {
 		lines.push(
 			run.workersPerTeam
-				? `Worker allowance: ${run.workersPerTeam}. Launch each worker with limen spawn ${routeFlags(route)}.`
+				? `Worker allowance: ${run.workersPerTeam}. Launch each worker with limen spawn; it runs on your team's route, ${routeName(route)}.`
 				: "Worker allowance: none. Do the work yourself.",
 		);
 		if (run.teamExtensions && run.workersPerTeam) {
-			lines.push("Team extensions are inherited automatically. Omit --extension; keep the route flags explicit.");
+			lines.push("Team extensions are inherited automatically. Omit --extension.");
 		}
 	}
 	lines.push(...(await packetFiles(run, team)));

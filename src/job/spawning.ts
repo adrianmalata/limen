@@ -35,12 +35,13 @@ import {
 import { readOptional } from "../project/inherit.ts";
 import { switchPlace } from "../project/modules.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
+import { jobRoute, type RoleRoute } from "../project/routes.ts";
 import { contextMessage } from "../runtime/context-message.ts";
 import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
-import { type EngineProfile, preflightEngine, resolveSpawnEngine } from "../runtime/engine.ts";
+import { type EngineProfile, engineProfile, preflightEngine } from "../runtime/engine.ts";
 import { launchWrapper } from "../runtime/launcher.ts";
 import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/reap.ts";
-import { jobAudience, requireJobModules } from "../runtime/roles.ts";
+import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { codeOf, hasCode } from "../system-error.ts";
@@ -57,8 +58,7 @@ import {
 	teamRoute,
 } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
-import { memberPacket, routeFlags } from "./group-packet.ts";
-import { parseDuration } from "./job.ts";
+import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
@@ -66,16 +66,13 @@ import { type Takeover, takesOver, unlandedSummary, unlandedWork } from "./unlan
 
 /**
  * A spawn as its flags give it, before any check: the handler reads it from the command line, and keeper, group start
- * and the GitHub jobs build it themselves (T-26). The four route fields are required (D-043). `branchAt`, which no flag
+ * and the GitHub jobs build it themselves (T-26). No caller gives a route: the spawn takes its job's route and time
+ * limit from the published routes file, a group's job its team's (`spawnRoute`, A-030). `branchAt`, which no flag
  * gives, is the GitHub review's: `branch` does not exist yet, and the spawn makes it at that commit once the job's
  * record names it, before the worktree (`launchChecked`).
  */
 export type SpawnRequest = {
 	readonly task: readonly string[];
-	readonly engine: string;
-	readonly provider: string;
-	readonly model: string;
-	readonly thinking: string;
 	readonly label?: string | undefined;
 	readonly branch?: string | undefined;
 	readonly branchAt?: string | undefined;
@@ -84,7 +81,6 @@ export type SpawnRequest = {
 	readonly review?: boolean | undefined;
 	readonly base?: string | undefined;
 	readonly head?: string | undefined;
-	readonly timeout?: string | undefined;
 	readonly taskFile?: string | undefined;
 	readonly prepare?: string | undefined;
 	readonly priority?: string | undefined;
@@ -98,17 +94,17 @@ type SpawnOptions = {
 	base?: string;
 	head?: string;
 	repo?: string;
-	engine: string;
-	model: string;
-	provider: string;
-	thinking: string;
-	timeoutMs?: number;
 	prepare?: string;
 	priority?: number;
 	review: boolean;
 	role?: string;
 	extensions: string[];
 };
+/**
+ * The route a spawn's job runs on (A-030): its engine, provider, model and reasoning level, and its time limit in
+ * milliseconds; none for a group's job, whose time limit its member's deadline gives.
+ */
+type SpawnRoute = RoleRoute & { readonly engine: string; readonly timeout: number | undefined };
 /**
  * The worktree a spawn's validate chose, before the job has an id: the id names the new worktree's folder, and, with
  * no `--branch`, the job's own branch `limen/<id>`, so its apply places it (`worktreePlan`).
@@ -209,7 +205,7 @@ export type SpawnPlan = {
 	readonly loaded: SpawnTask;
 	readonly group: SpawnGroup | undefined;
 	readonly profile: EngineProfile;
-	readonly model: string | undefined;
+	readonly route: SpawnRoute;
 	readonly extensions: readonly string[];
 	readonly place: SpawnPlace;
 	readonly task: string;
@@ -281,7 +277,6 @@ async function validateSpawn(
 ): Promise<SpawnPlan> {
 	const group = await spawnGroup(cwd, coordinator);
 	const parsed = spawnOptions(request);
-	const profile = resolveSpawnEngine(parsed.engine);
 	await checkLaunchAuthority(parsed, group);
 	const loaded = await readSpawnTask(parsed.task, parsed.taskFile, cwd, out);
 	const options = {
@@ -290,19 +285,24 @@ async function validateSpawn(
 		label: parsed.label ?? (loaded.text.trim().split(/\r?\n/, 1)[0]?.trim().slice(0, 80) || "job"),
 	};
 	const extensions = await launchExtensions(group, options.extensions, cwd);
-	preflightEngine(profile, options.model, options.provider);
 	const place = resolveSpawnPlace(cwd, group, options.repo);
 	const { root, repository } = place;
 	const role = options.review ? "reviewer" : (group?.role ?? options.role ?? "worker");
 	// A module's role, and a workspace repository, are ways into their modules (G1.10, R-044 Decisions 6 and 19 F5).
 	requireJobModules(place.root, { role, repo: place.repo });
+	// A role outside the role table, a removed one's line included, refuses before the routes file is read for it.
+	resolvePreamble(root, role, "argument");
+	// The route comes from the copy's routes file, so a role with no route there refuses here, before any write (T-03).
+	const route = spawnRoute(root, role, group);
+	const profile = engineProfile(route.engine);
+	preflightEngine(profile, route.model, route.provider);
 	const pinnedBase = options.base ? resolveCommit(repository, options.base, "--base") : undefined;
 	const pinnedHead = options.head ? resolveCommit(repository, options.head, "--head") : undefined;
 	// The message's project files come from the project's published copy, so a project with none refuses here with
 	// NO_PUBLISHED_COPY, before any write (A-011 (a), D-181 (3)).
 	const context = contextMessage(
 		root,
-		jobAudience(root, { role, provider: options.provider, model: options.model }, "argument"),
+		jobAudience(root, { role, provider: route.provider, model: route.model }, "argument"),
 	);
 	const jobsRoot = `${root}/.limen/jobs`;
 	// A project an older Limen recorded refuses here, before any write (T-38).
@@ -344,7 +344,7 @@ async function validateSpawn(
 		loaded,
 		group,
 		profile,
-		model: options.model,
+		route,
 		extensions,
 		place,
 		task,
@@ -358,6 +358,19 @@ async function validateSpawn(
 		candidate: options.review ? baseCommit : undefined,
 		branchAt,
 	};
+}
+/**
+ * The route of a spawn's job of `role` in the project at `root` (A-030): a group's job runs on its team's route, which
+ * `--team` gave at group start and its run holds, with the time limit its member's deadline gives (R-152 Decision 3);
+ * every other job on its role's route and time limit in the published routes file (src/project/routes.ts), whose
+ * refusal names the file, the role and the field. Pi is the one engine.
+ */
+function spawnRoute(root: string, role: string, group: SpawnGroup | undefined): SpawnRoute {
+	if (group) {
+		const { engine, provider, model, thinking } = teamRoute(group.run, group.team);
+		return { engine, provider, model, thinking, timeout: undefined };
+	}
+	return { engine: "pi", ...jobRoute(root, role) };
 }
 /** The group a spawn launches in: the team job a group start or round names, or the caller's own membership. */
 async function spawnGroup(cwd: string, coordinator: TeamLaunch | undefined): Promise<SpawnGroup | undefined> {
@@ -488,7 +501,10 @@ async function launchChecked(checked: Checked<SpawnPlan, SpawnedRecord>): Promis
 	}
 	return id;
 }
-/** Outside a group no job may claim the owner-facing lead; a group launch keeps its recorded route and branches. */
+/**
+ * Outside a group no job may claim the owner-facing lead; a group launch keeps its recorded branches and roles, and
+ * runs on its team's recorded route (`spawnRoute`), which no flag gives.
+ */
 async function checkLaunchAuthority(parsed: SpawnOptions, group: SpawnGroup | undefined): Promise<void> {
 	if (!group) {
 		const roleClaim = claimsOwnerFacingLead(parsed.role);
@@ -498,24 +514,10 @@ async function checkLaunchAuthority(parsed: SpawnOptions, group: SpawnGroup | un
 		return;
 	}
 	const run = group.run;
-	const route = teamRoute(run, group.team);
-	if (
-		parsed.engine !== route.engine ||
-		parsed.provider !== route.provider ||
-		parsed.model !== route.model ||
-		parsed.thinking !== route.thinking
-	) {
-		throw usageError("GROUP_ROUTE", `group launches require the team route explicitly: ${routeFlags(route)}`);
-	}
-	if (
-		parsed.repo ||
-		(parsed.branch && !parsed.review) ||
-		(parsed.role && parsed.role !== group.role) ||
-		parsed.timeoutMs
-	) {
+	if (parsed.repo || (parsed.branch && !parsed.review) || (parsed.role && parsed.role !== group.role)) {
 		throw usageError(
 			"GROUP_LAUNCH_FLAGS",
-			"group launches use isolated new branches, recorded roles and deadlines; omit --repo, ordinary --branch and --timeout",
+			"group launches use isolated new branches and recorded roles; omit --repo, an ordinary --branch and --role",
 		);
 	}
 	if (parsed.review) {
@@ -634,9 +636,18 @@ async function jobTaskBody(
 	}
 	return taskBody;
 }
+/**
+ * The time limit of a spawn's job in milliseconds: its route's, or for a group's job what its member's deadline, else
+ * the run's, leaves of it now, at least 1 ms, as its wrapper gets it (`startDetachedJob`).
+ */
+function spawnTimeout(plan: SpawnPlan, member: GroupMember | undefined): number | undefined {
+	const deadline = plan.group ? (member?.deadline ?? plan.group.run.deadline) : undefined;
+	return deadline === undefined ? plan.route.timeout : Math.max(1, deadline - Date.now());
+}
 async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<void> {
-	const { group, place } = plan;
+	const { group, place, route } = plan;
 	const { member, candidate } = record;
+	const timeout = spawnTimeout(plan, member);
 	await createJob(record.jobDir, {
 		task: record.taskBody,
 		spawner: plan.spawner,
@@ -648,9 +659,10 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 		role: record.role,
 		engine: plan.profile.id,
 		priority: plan.options.priority ?? DEFAULT_PRIORITY,
-		...(plan.model ? { model: plan.model } : {}),
-		provider: plan.options.provider,
-		thinking: plan.options.thinking,
+		model: route.model,
+		provider: route.provider,
+		thinking: route.thinking,
+		...(timeout === undefined ? {} : { timeout }),
 		extensions: plan.extensions,
 		...(place.repo ? { repo: place.repo } : {}),
 		...(group && member ? { group: { id: group.run.id, team: group.team } } : {}),
@@ -670,7 +682,7 @@ export async function recordVersions(jobDir: string): Promise<void> {
 	await transition(jobDir, { from: ["starting", "running"], set: { versions } });
 }
 async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Promise<void>): Promise<void> {
-	const { options, model, group, out } = plan;
+	const { options, route, group, out } = plan;
 	const { jobDir, id, root } = job;
 	await openWatchTab({ jobDir, label: options.label, cwd: root, logPath: `${jobDir}/log`, role: job.role });
 	const environment: WrapperValues = {
@@ -687,13 +699,11 @@ async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Prom
 		environment.LIMEN_TEAM_ID = group.team;
 		environment.LIMEN_TIMEOUT_MS = String(Math.max(1, (job.memberDeadline ?? group.run.deadline) - Date.now()));
 	}
-	environment.LIMEN_PROVIDER = options.provider ?? "";
-	environment.LIMEN_THINKING = options.thinking ?? "";
-	if (model) {
-		environment.LIMEN_MODEL = model;
-	}
-	if (options.timeoutMs) {
-		environment.LIMEN_TIMEOUT_MS = String(options.timeoutMs);
+	environment.LIMEN_PROVIDER = route.provider;
+	environment.LIMEN_THINKING = route.thinking;
+	environment.LIMEN_MODEL = route.model;
+	if (route.timeout !== undefined) {
+		environment.LIMEN_TIMEOUT_MS = String(route.timeout);
 	}
 	let wrapper: ScopedProcess;
 	try {
@@ -814,7 +824,6 @@ function spawnOptions(request: SpawnRequest): SpawnOptions {
 	if (role !== undefined && !/^[a-z][a-z0-9-]*$/.test(role)) {
 		throw usageError("BAD_ROLE", "--role must be a lowercase name");
 	}
-	const timeoutMs = request.timeout === undefined ? undefined : parseDuration(request.timeout);
 	const priority = parsePriority(request.priority);
 	if (request.review && role) {
 		throw usageError("REVIEW_WITH_ROLE", "--role and --review cannot be combined");
@@ -827,14 +836,9 @@ function spawnOptions(request: SpawnRequest): SpawnOptions {
 		task: request.taskFile ? "" : task.join(" "),
 		extensions: [...(request.extensions ?? [])],
 		review: request.review ?? false,
-		engine: request.engine.trim(),
-		model: request.model,
-		provider: request.provider,
-		thinking: request.thinking,
 		...(role ? { role } : {}),
 		...(label ? { label } : {}),
 		...(request.taskFile ? { taskFile: request.taskFile } : {}),
-		...(timeoutMs ? { timeoutMs } : {}),
 		...(priority ? { priority } : {}),
 	};
 	for (const key of ["prepare", "branch", "base", "head", "repo"] as const) {

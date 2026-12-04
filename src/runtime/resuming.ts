@@ -159,19 +159,15 @@ function heldBack(error: unknown): boolean {
 }
 
 /**
- * The continuation of a resume (D-097 (5) (e)): the parent's recorded route (A-030), no timeout of its own, so the
- * default of 90 minutes, the parent's start-queue priority, the attempt's number, and the task of `resumeTask`.
+ * The continuation of a resume (D-097 (5) (e)): no route and no time limit of its own, since every continuation runs on
+ * its parent's recorded route and time limit, or its role's in the routes file for a part the record lacks (A-030,
+ * src/job/continuation.ts); the parent's start-queue priority, the attempt's number, and the task of `resumeTask`.
  */
 function resumeRequest(record: JobRecord, resume: QuotaResume): ContinueRequest {
-	const { engine, provider, model, thinking } = record.route;
 	return {
 		query: record.id,
 		instruction: [resumeTask(record, resume)],
 		label: `${(record.label || record.id).replace(RESUME_LABEL, "")} · resume ${resume.attempt}`,
-		engine: engine ?? undefined,
-		provider: provider ?? undefined,
-		model: model ?? undefined,
-		thinking: thinking ?? undefined,
 		quotaAttempt: resume.attempt,
 		// The step chose the parent as the newest on its worktree before the jobs lock (D-097 (5) (d)).
 		onlyNewest: true,

@@ -263,9 +263,8 @@ test("STATE_CHANGED: a spawn whose base commit moved between validate and apply 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	withEnvironment(t, p.env);
-	const route = { engine: "pi", provider: "p", model: "m", thinking: "high" };
-	const request = { task: [`Implement F001. Ticket: ${TICKET}`], ...route };
-	const again = `limen spawn --engine pi --provider p --model m --thinking high 'Implement F001. Ticket: ${TICKET}'`;
+	const request = { task: [`Implement F001. Ticket: ${TICKET}`] };
+	const again = `limen spawn 'Implement F001. Ticket: ${TICKET}'`;
 	const checked = await checkedSpawn(request, p.root, QUIET, { again });
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "another commit on main");
 	const changed = snapshot(p.root);

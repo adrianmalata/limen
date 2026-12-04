@@ -68,7 +68,6 @@ test("GITHUB_BASE_MOVED: a review whose PR base moved on the remote refuses and 
 
 const REPO = "acme/widget";
 const QUIET: CommandText = { line: () => {}, diagnostic: () => {} };
-const ROUTE = { engine: "pi", provider: "p", model: "m", thinking: "high" };
 
 /** The root of the poller's state beside the plant `p`'s root. */
 const stateOf = (p: Plant) => join(p.parent, "poller");
@@ -108,8 +107,7 @@ async function claimPlant(t: TestContext, pr?: number): Promise<Plant> {
 /** The handoff gate of claim 104 in the plant `p`. */
 const gateOf = (p: Plant) => join(p.root, ".limen/github/inflight/104");
 
-const AGAIN = (p: Plant) =>
-	`limen github work ${p.root} 104 --engine pi --provider p --model m --thinking high --task Fix`;
+const AGAIN = (p: Plant) => `limen github work ${p.root} 104 --task Fix`;
 
 // A live handoff is never taken over: a rerun's validate can read it between its gate and its job record, which that
 // handoff writes under the jobs lock. The rerun reads the gate as stale, waits for the lock, and its apply finds the
@@ -117,7 +115,7 @@ const AGAIN = (p: Plant) =>
 test("STATE_CHANGED: github work whose stale gate gets a job record of the claim between validate and apply exits 3 and takes nothing over", async (t) => {
 	const p = await claimPlant(t);
 	await mkdir(gateOf(p), { recursive: true });
-	const checked = await checkedClaimJob("work", p.root, "104", { model: ROUTE, task: "Fix" }, QUIET, AGAIN(p));
+	const checked = await checkedClaimJob("work", p.root, "104", { task: "Fix" }, QUIET, AGAIN(p));
 	const live = join(p.root, ".limen/jobs/2026-11-22-live-1a2b3c4d");
 	await writeRecord(live, { state: "starting", role: "worker" });
 	await writeFile(join(live, "task.md"), `GitHub doorbell: ${REPO}#104\nCoordinator task: Fix\n`);
@@ -135,7 +133,7 @@ test("STATE_CHANGED: github work whose stale gate gets a job record of the claim
 test("STATE_CHANGED: github work whose stale gate's claim copy names a job between validate and apply exits 3 and takes nothing over", async (t) => {
 	const p = await claimPlant(t);
 	await mkdir(gateOf(p), { recursive: true });
-	const checked = await checkedClaimJob("work", p.root, "104", { model: ROUTE, task: "Fix" }, QUIET, AGAIN(p));
+	const checked = await checkedClaimJob("work", p.root, "104", { task: "Fix" }, QUIET, AGAIN(p));
 	const copy = { repo: REPO, id: 104, job: "2026-11-20-pr-104-task-1a2b3c4d", receipt: "done" };
 	await writeFile(copyOf(p), JSON.stringify(copy));
 	const changed = snapshot(p.root);
@@ -152,7 +150,7 @@ test("STATE_CHANGED: github work whose stale gate's claim copy names a job betwe
 // reason, and the gate stays, since a job record carries the claim and a rerun names that job.
 test("GIT_FAILED: github review whose branch another process makes after the job record ends the job failed, keeps the gate and exits 4", async (t) => {
 	const p = await claimPlant(t, 7);
-	const { plan } = await checkedClaimJob("review", p.root, "104", { model: ROUTE }, QUIET);
+	const { plan } = await checkedClaimJob("review", p.root, "104", {}, QUIET);
 	if (plan.kind !== "start") {
 		assert.fail(`validate named job ${plan.id}`);
 	}
@@ -180,7 +178,7 @@ test("GIT_FAILED: github review whose branch another process makes after the job
 test("github work starts its job while the poller's settings file is missing, since it reads only the state root", async (t) => {
 	const p = await claimPlant(t);
 	withEnvironment(t, { LIMEN_GITHUB_SETTINGS: join(p.parent, "missing-poller.json") });
-	const checked = await checkedClaimJob("work", p.root, "104", { model: ROUTE, task: "Fix" }, QUIET);
+	const checked = await checkedClaimJob("work", p.root, "104", { task: "Fix" }, QUIET);
 	const started = await startCheckedClaim(checked, QUIET);
 	assert.match(started.ids?.job ?? "", /-[0-9a-f]{8}$/);
 });
@@ -192,7 +190,7 @@ test("a rerun of github work whose stale gate is gone by its apply starts the jo
 	await mkdir(gateOf(p), { recursive: true });
 	const lines: string[] = [];
 	const out: CommandText = { line: (text) => lines.push(text), diagnostic: () => {} };
-	const checked = await checkedClaimJob("work", p.root, "104", { model: ROUTE, task: "Fix" }, out, AGAIN(p));
+	const checked = await checkedClaimJob("work", p.root, "104", { task: "Fix" }, out, AGAIN(p));
 	await rm(gateOf(p), { recursive: true });
 	const started = await startCheckedClaim(checked, out);
 	assert.deepEqual(

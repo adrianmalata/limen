@@ -20,6 +20,7 @@ import { packageRoot, readOptional } from "../project/inherit.ts";
 import { ignoredText, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
 import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules.ts";
 import { promptRoot } from "../project/published-copy.ts";
+import { ignoredRoutes, PLANT_ROUTES } from "../project/routes.ts";
 import { sectionNamed } from "../spec/sections.ts";
 
 /** The file of a job's folder that holds the context message its session opens with (A-079). */
@@ -146,7 +147,8 @@ function messageParts(root: string, audience: ContextAudience): Part[] {
  * of the role's audience, then the vision (the coordinator's whole, a job's as one line that points at it), the
  * styleguide, for a session whose bridge forwards none the project's AGENTS.md, and for such a coordinator its
  * CLAUDE.md, each project file from the project's published copy (`projectText`), and last, for the coordinator, the
- * entries of the copy's limits file that Limen ignores (`ignoredLimitsPart`). Right after each part come the parts
+ * entries of the copy's limits file and routes file that Limen ignores (`ignoredLimitsPart`, `ignoredRoutesPart`).
+ * Right after each part come the parts
  * of every module that has a file for it, in the order of the modules (`moduleFiles`), with text only while the module
  * is on and the part they follow has text.
  */
@@ -168,6 +170,7 @@ function bodyParts(root: string, audience: ContextAudience): Part[] {
 		...(isolated ? [[projectPart(root, AGENTS_FILE, "Project context"), AGENTS_FILE] as const] : []),
 		...(coordinator && isolated ? [[projectPart(root, CLAUDE_FILE, "Project context"), CLAUDE_FILE] as const] : []),
 		...(coordinator ? [[ignoredLimitsPart(root), PLANT_LIMITS] as const] : []),
+		...(coordinator ? [[ignoredRoutesPart(root), PLANT_ROUTES] as const] : []),
 	];
 	const on = enabledModules(root);
 	return parts.flatMap(([part, file]) => [part, ...moduleParts(basename(file), part, on)]);
@@ -382,6 +385,20 @@ function ignoredLimitsPart(root: string): Part {
 /** The line that opens the part of the ignored entries of the limits file (`ignoredLimitsPart`). */
 const IGNORED_LIMITS =
 	"Limen ignores each entry below of the published limits file; the owner fixes the file through the owner channel's land-owner.";
+
+/**
+ * The coordinator's part that names each entry of the published routes file of the project at `root` that no start
+ * reads (R-152 Change 1): a key that is no role and a field a role does not have (src/project/routes.ts), as the
+ * limits file's part names its ignored entries. With none the part has no text, so the message is as it was (T-09).
+ */
+function ignoredRoutesPart(root: string): Part {
+	const lines = ignoredRoutes(root).map((entry) => `- ${entry.message.slice(`${PLANT_ROUTES}: `.length)}`);
+	return wholePart(lines.length === 0 ? "" : [IGNORED_ROUTES, ...lines].join("\n"), PLANT_ROUTES, "Ignored routes");
+}
+
+/** The line that opens the part of the ignored entries of the routes file (`ignoredRoutesPart`). */
+const IGNORED_ROUTES =
+	"Limen ignores each entry below of the published routes file; the owner fixes the file through the owner channel's land-owner.";
 
 /**
  * A job's vision part, `VISION_LINE`, which is its own heading, with text while the published copy of the project at

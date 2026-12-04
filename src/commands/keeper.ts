@@ -18,14 +18,12 @@ import { ownerState } from "../runtime/liveness.ts";
 import { requireJobModules } from "../runtime/roles.ts";
 import { landTicketCheck, TICKET_PATH } from "../spec/ticket-check.ts";
 
-type Route = { readonly engine: string; readonly provider: string; readonly model: string; readonly thinking: string };
+/** The keeper's options; its route and time limit are the keeper's entry of the routes file (src/project/routes.ts). */
 type KeeperOptions = {
 	readonly ticket: string;
 	readonly jobs: readonly JobReference[];
 	readonly candidate?: string;
 	readonly group?: string;
-	readonly route: Route;
-	readonly timeout: string;
 };
 
 type KeeperJob = {
@@ -36,8 +34,6 @@ type KeeperJob = {
 	readonly branch: string;
 	readonly repo: string;
 };
-
-const DEFAULT_TIMEOUT = "20m";
 
 /**
  * After the work: a short job on its own branch at the candidate tip fixes the ticket, board and map links. Its
@@ -116,10 +112,8 @@ export async function keeperCommand(values: Parsed, cwd: string, out: CommandTex
 		return await startSpawn(
 			{
 				task: [],
-				...options.route,
 				role: "keeper",
 				branch: keeperBranch,
-				timeout: options.timeout,
 				label: `spec keeper · ${code}`,
 				taskFile: packetFile,
 				repo: first.repo || undefined,
@@ -145,13 +139,6 @@ function keeperOptions(values: Parsed): KeeperOptions {
 	return {
 		ticket: values.get("ticket") ?? "",
 		jobs,
-		route: {
-			engine: values.get("engine") ?? "",
-			provider: values.get("provider") ?? "",
-			model: values.get("model") ?? "",
-			thinking: values.get("thinking") ?? "",
-		},
-		timeout: values.get("timeout") ?? DEFAULT_TIMEOUT,
 		...(candidate ? { candidate } : {}),
 		...(group ? { group } : {}),
 	};

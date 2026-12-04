@@ -31,10 +31,12 @@ import {
 	until,
 	waitJob,
 	writeLimits,
+	writeRoutes,
 } from "./plant.ts";
 
 const WAKE_HOOK = fileURLToPath(new URL("../hook/wake.ts", import.meta.url));
-const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high", "--detached"];
+/** The flag each job takes; its route is its role's in the plant's routes file (R-152). */
+const ROUTE = ["--detached"];
 let p: Plant;
 let coord = "";
 const sessions: ChildProcess[] = [];
@@ -137,10 +139,12 @@ test("a job that ends done, failed or on a provider error wakes its session once
 
 test("stop, timeout and a stalled tool each end a job once and wake its session once; 80% of a timeout steers once", async () => {
 	await writeLimits(p.root, { prepare: "1s", toolStall: "2s", timeout: "2h" });
+	// A reviewer's time limit is the reviewer's route's in the routes file, which no flag changes (A-059, R-152).
+	await writeRoutes(p.root, { reviewer: { timeout: "3s" } });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const ids = {
 		stopped: job("block", "b stopped"),
-		timeout: job("block", "b timeout", ["--role", "reviewer", "--timeout", "3s"]),
+		timeout: job("block", "b timeout", ["--role", "reviewer"]),
 		stall: job("idle", "b stall", ["--prepare", "sleep 30"]),
 	};
 	await until(jobDir(p, ids.stopped), () => existsSync(join(jobDir(p, ids.stopped), "fake-blocked-1")));

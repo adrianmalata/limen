@@ -1,6 +1,7 @@
-// `limen spawn`: the job it starts, each refusal with the snapshot unchanged, a missing published copy's among them
-// (R-133), the job limit of the copy's limits file, two spawns at once included (A-014), the context message it
-// saves, and what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job
+// `limen spawn`: the job it starts, on its role's route from the copy's routes file or its team's, which its record
+// keeps, and the route flags it refuses (R-152); each refusal with the snapshot unchanged, a missing published copy's
+// among them (R-133), the job limit of the copy's limits file, two spawns at once included (A-014), the context message
+// it saves, and what the job's model gets (A-086), a reminder in a tool result included (A-041); a module role's job
 // only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
 // job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131).
 import assert from "node:assert/strict";
@@ -31,7 +32,6 @@ import {
 	release,
 	repository,
 	republish,
-	routed,
 	spawnJob,
 	start,
 	startedJob,
@@ -41,13 +41,14 @@ import {
 	waitJob,
 	writeLimits,
 	writeRecord,
+	writeRoutes,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** How long the job runs past its engine's start before the test looks: well past the 1 s the variable would give. */
 const PAST_LEAK_MS = 2_500;
 
-test("a spawn without --timeout from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job that outlives 1 s", async (t) => {
+test("a spawn from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job on its route's time limit, which outlives 1 s", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "block", ["--label", "leak"], { env: { LIMEN_TIMEOUT_MS: "1000" } });
@@ -64,12 +65,109 @@ test("a spawn without --timeout from an environment that holds LIMEN_TIMEOUT_MS=
 	assert.equal(waitJob(p, id), "stopped");
 });
 
+/** The provider, the model and the reasoning level that the engine of the job `id` was started with. */
+function engineRoute(p: Plant, id: string): readonly (string | undefined)[] {
+	const argv: string[] = JSON.parse(jobFile(p, id, "fake-argv.json"));
+	return ["--provider", "--model", "--thinking"].map((flag) =>
+		argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : undefined,
+	);
+}
+
+// A-030, A-059: a job's route and time limit are its role's in the published routes file, and its record keeps the
+// route it ran on.
+test("a spawn takes the worker's provider, model, reasoning level and time limit from the published routes file and writes them into the record", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeRoutes(p.root, { worker: { provider: "file-p", model: "file-m", thinking: "low", timeout: "45m" } });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, "say routed");
+	assert.equal(waitJob(p, id), "done");
+	assert.deepEqual(
+		[jobRecord(p, id)?.route, engineRoute(p, id), /worker started, time limit (\S+)/.exec(jobFile(p, id, "log"))?.[1]],
+		[
+			{ engine: "pi", provider: "file-p", model: "file-m", thinking: "low", timeout: 45 * 60_000 },
+			["file-p", "file-m", "low"],
+			"45m",
+		],
+	);
+});
+
+// A-030, Decision 3: a group's team runs the route its --team gave, which the group's run holds, so a team's worker
+// runs on it whatever the routes file names for a worker.
+test("a team coordinator's worker spawn runs on its team's recorded route, not the worker's route of the routes file", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const env = await teamRun(p, "coordinator", {
+		workersPerTeam: 1,
+		routes: { "team-1": { engine: "pi", provider: "team-p", model: "team-m", thinking: "medium" } },
+	});
+	const id = startedJob(limen(p, ["spawn", "say worker"], { env }));
+	assert.equal(waitJob(p, id), "done");
+	const route = jobRecord(p, id)?.route;
+	// The time limit of a group's job is what its deadline left when it started, at most the run's hour.
+	const timeout = route?.timeout ?? 0;
+	assert.deepEqual(
+		[
+			[route?.engine, route?.provider, route?.model, route?.thinking],
+			engineRoute(p, id),
+			timeout > 0 && timeout <= 60 * 60_000,
+		],
+		[["pi", "team-p", "team-m", "medium"], ["team-p", "team-m", "medium"], true],
+	);
+});
+
+// T-18, Decision 4: a route flag sets no route any more, so it refuses with its line, which names the routes file.
+test("REMOVED: spawn --model and spawn --timeout exit 2 with their lines, which name the routes file, and leave the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const runs = [
+		["--model", "m"],
+		["--timeout", "20m"],
+	].map((flag) => limen(p, ["spawn", ...flag, "work"]));
+	const instead =
+		"a job takes its role's provider, model, reasoning level and time limit from .agents/limen/routes.json of the published copy, a continuation its parent's and a group's job its team's; Pi is the only engine, and the owner changes the file through the owner channel's land-owner";
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run), outputText(run)]), snapshot(p.root), jobFolders(p)],
+		[
+			["--model", "--timeout"].map((flag) => [
+				2,
+				{ class: "usage", code: "REMOVED", next: null },
+				`limen spawn ${flag} was removed with routes from the owner's routes file (R-152); ${instead}\n`,
+			]),
+			before,
+			[],
+		],
+	);
+});
+
+// Change 1, T-03: a route has no default, so a spawn with no routes file refuses in its checks and makes nothing.
+test("ROUTE_MISSING: a spawn whose published copy holds no routes file exits 4, names the file, the role and its fields, and leaves the snapshot identical and no job folder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await rm(join(p.root, ".agents/limen/routes.json"));
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", "work"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root), jobFolders(p)],
+		[
+			4,
+			{ class: "environment", code: "ROUTE_MISSING", next: null },
+			`${link}/.agents/limen/routes.json does not exist; every worker start refuses until the owner sets worker's provider, model, thinking and timeout in that file through the owner channel's land-owner\n`,
+			before,
+			[],
+		],
+	);
+});
+
 // The first lone `--` ends the flags; the shared parser drops every later one from spawn's task (`dropsDashes` of the
 // task in src/registry.ts), as spawn's own filter did before the parser read its words.
 test("a spawn drops each lone -- from its task words, so the job's task holds the other words alone", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", ...routed(["--label", "dashes"]), "--", "say", "--", "kept", "--"]);
+	const run = limen(p, ["spawn", "--label", "dashes", "--", "say", "--", "kept", "--"]);
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
 	assert.equal(waitJob(p, id), "done");
@@ -83,10 +181,10 @@ function featureBranch(p: Plant): void {
 	git(p.root, "checkout", "-q", "main");
 }
 
-/** Spawns with `flags` and the test route in a plant where no job runs, and returns the run and both snapshots. */
+/** Spawns with `flags` in a plant where no job runs, and returns the run and both snapshots. */
 function refusedSpawn(p: Plant, flags: readonly string[]) {
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", ...routed(flags), "work"]);
+	const run = limen(p, ["spawn", ...flags, "work"]);
 	return { run, before, after: snapshot(p.root) };
 }
 
@@ -218,9 +316,7 @@ test("A-014: two spawns started together while one job slot is free start one jo
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { maxJobs: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const runs = await Promise.all(
-		[1, 2].map((index) => start(p, ["spawn", ...routed(["--label", `race ${index}`]), "block"]).done),
-	);
+	const runs = await Promise.all([1, 2].map((index) => start(p, ["spawn", "--label", `race ${index}`, "block"]).done));
 	const started = runs.filter((run) => run.status === 0);
 	const other = runs.find((run) => run.status !== 0);
 	const id = started.length === 1 && started[0] ? startedJob(started[0]) : "";
@@ -255,7 +351,7 @@ test("MODULE_OFF: a workspace spawn with --repo and the workspace module off exi
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const api = join(workspace, "api");
 	const before = snapshot(api, ["../.limen", "../spec"]);
-	const run = limen(p, ["spawn", ...routed(["--repo", "api"]), "work"], { cwd: workspace });
+	const run = limen(p, ["spawn", "--repo", "api", "work"], { cwd: workspace });
 	assert.deepEqual(
 		[
 			run.status,
@@ -278,7 +374,7 @@ test("NO_PUBLISHED_COPY: a workspace spawn with --repo exits 4 at its module che
 	await repository(api);
 	await switchModules(workspace, []);
 	const before = snapshot(api, ["../.limen", "../spec"]);
-	const run = limen(p, ["spawn", ...routed(["--repo", "api"]), "work"], { cwd: workspace });
+	const run = limen(p, ["spawn", "--repo", "api", "work"], { cwd: workspace });
 	assert.deepEqual(
 		[
 			run.status,
@@ -300,7 +396,7 @@ test("NO_PUBLISHED_COPY: a spawn with no published copy exits 4 naming the copy,
 	const copies = join(p.parent, "no-copies");
 	await mkdir(copies);
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", ...routed([]), "work"], { env: { LIMEN_COPY_ROOT: copies } });
+	const run = limen(p, ["spawn", "work"], { env: { LIMEN_COPY_ROOT: copies } });
 	assert.deepEqual(
 		[
 			run.status,
@@ -415,7 +511,7 @@ test("GROUP_ALLOWANCE: a team coordinator's spawn past its team's worker allowan
 	t.after(() => p.cleanup());
 	const env = await teamRun(p, "coordinator");
 	const before = snapshot(p.root);
-	const spawn = limen(p, ["spawn", ...routed([]), "say worker"], { env });
+	const spawn = limen(p, ["spawn", "say worker"], { env });
 	assert.deepEqual(
 		[spawn.status, readOutcome(spawn).code, snapshot(p.root)],
 		[1, "GROUP_ALLOWANCE", before],
@@ -429,7 +525,7 @@ test("GROUP_REVIEW_BRANCH: a team coordinator's review of a branch its team does
 	t.after(() => p.cleanup());
 	const env = await teamRun(p, "coordinator", { workersPerTeam: 1 });
 	const before = snapshot(p.root);
-	const spawn = limen(p, ["spawn", ...routed(["--review", "--branch", "main"]), "review it"], { env });
+	const spawn = limen(p, ["spawn", "--review", "--branch", "main", "review it"], { env });
 	assert.deepEqual(
 		[spawn.status, readOutcome(spawn).code, snapshot(p.root)],
 		[1, "GROUP_REVIEW_BRANCH", before],
@@ -442,7 +538,7 @@ test("GROUP_WORKER_SPAWN: a group worker's spawn exits 1 and leaves the snapshot
 	t.after(() => p.cleanup());
 	const env = await teamRun(p, "worker", { workersPerTeam: 1 });
 	const before = snapshot(p.root);
-	const spawn = limen(p, ["spawn", ...routed([]), "say nested"], { env });
+	const spawn = limen(p, ["spawn", "say nested"], { env });
 	assert.deepEqual(
 		[spawn.status, readOutcome(spawn).code, snapshot(p.root)],
 		[1, "GROUP_WORKER_SPAWN", before],
@@ -481,7 +577,7 @@ test("a spawn from a shell whose Pi session and Herdr pane are not safe to route
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const env = { PI_SESSION_ID: "no good/../id", HERDR_ENV: "1", HERDR_PANE_ID: "pane; rm -rf", HERDR_TAB_ID: "w1:t1" };
-	const run = limen(p, ["spawn", ...routed([]), "say routed nowhere"], { env });
+	const run = limen(p, ["spawn", "say routed nowhere"], { env });
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
 	assert.deepEqual(
@@ -494,7 +590,7 @@ test("a spawn from a shell whose Pi session and Herdr pane are not safe to route
 test("SCOPE_FAILED: a spawn whose systemd user scope cannot start exits 4, and its job ends failed with no engine run", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", ...routed(["--label", "unscoped"]), "say never"], {
+	const run = limen(p, ["spawn", "--label", "unscoped", "say never"], {
 		env: { PATH: await pathWithFailingScope(p) },
 	});
 	const [id = ""] = readdirSync(join(p.root, ".limen", "jobs"));
@@ -808,7 +904,7 @@ test("BAD_DATA: a spawn whose project holds a damaged coordinator registration e
 	const env = { LIMEN_LOCK_WAIT_MS: "100" };
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
 		const before = snapshot(p.root);
-		const run = limen(p, ["spawn", ...routed([]), "work"], { env });
+		const run = limen(p, ["spawn", "work"], { env });
 		return { before, run, after: snapshot(p.root) };
 	});
 	assert.deepEqual(

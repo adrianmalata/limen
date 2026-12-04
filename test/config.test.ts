@@ -9,7 +9,6 @@ import {
 	coordinatorEnvironment,
 	ENVIRONMENT,
 	engineEnvironment,
-	exception,
 	groupAdvanceEnvironment,
 	ignoredSettings,
 	type Kind,
@@ -113,6 +112,7 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * LIMEN_NODE_TOP is the folder where the tests' check of the Node that runs Limen stops (R-142). LIMEN_COPY_ROOT is the folder of the owner channel's copies in the tests (R-055, Decision 13). LIMEN_PROC_ROOT is
  * the process tree the seat sweep reads for engines in the tests (R-060). LIMEN_PACKAGE ended with the project stub,
  * and LIMEN_PACKAGE_ROOT is the package whose texts the tests read in place of the running one (R-130).
+ * LIMEN_WORKER_MODEL, the last exception, ended with the routes file, and the kind of exceptions with it (R-152).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -159,7 +159,6 @@ const INVENTORY = {
 		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
 	],
-	exception: ["LIMEN_WORKER_MODEL"],
 	removed: [
 		"LIMEN_PREPARE_MS",
 		"LIMEN_TOOL_STALL_MS",
@@ -181,6 +180,7 @@ const INVENTORY = {
 		"LIMEN_JOB_AGENT_DIR",
 		"LIMEN_PACKAGE",
 		"LIMEN_COORDINATOR",
+		"LIMEN_WORKER_MODEL",
 	],
 } as const;
 
@@ -195,18 +195,10 @@ test("the registry holds every name of R-015's inventory with the kind it gives,
 	assert.deepEqual(kinds, Object.fromEntries(listed));
 });
 
-// R-087 (a): only the exception whose reader runs inside a job crosses into one (A-061). R-130: LIMEN_PACKAGE ended
-// with the project stub, whose hooks the start tool now loads from its own install. R-131: LIMEN_COORDINATOR ended
-// when the coordinator's commands began to ask its registration instead.
-test("each exception names the ticket that ends it and whether it crosses into a job, and each removed name the place that replaces it", () => {
-	const ends = Object.fromEntries(
-		Object.entries(ENVIRONMENT).flatMap(([name, entry]) =>
-			entry.kind === "exception" ? [[name, `${entry.until}${entry.crosses ? ", crosses" : ""}`]] : [],
-		),
-	);
-	assert.deepEqual(ends, {
-		LIMEN_WORKER_MODEL: "R-062, crosses",
-	});
+// R-130: LIMEN_PACKAGE ended with the project stub, whose hooks the start tool now loads from its own install. R-131:
+// LIMEN_COORDINATOR ended when the coordinator's commands began to ask its registration instead. R-152:
+// LIMEN_WORKER_MODEL ended when the routes file began to give every route.
+test("each removed name names the place that replaces it", () => {
 	const places = new Map<string, RegExp>([
 		["LIMEN_PREPARE_MS", /^prepare in \.agents\/limen\/limits\.json$/],
 		["LIMEN_TOOL_STALL_MS", /^toolStall in \.agents\/limen\/limits\.json$/],
@@ -231,6 +223,7 @@ test("each exception names the ticket that ends it and whether it crosses into a
 			"LIMEN_COORDINATOR",
 			/^the project's coordinator registration, \.limen\/coordinator\.json, which its start tool writes$/,
 		],
+		["LIMEN_WORKER_MODEL", /^the job role's route in \.agents\/limen\/routes\.json$/],
 	]);
 	for (const [name, entry] of Object.entries(ENVIRONMENT)) {
 		if (entry.kind === "removed") {
@@ -250,7 +243,6 @@ function everyReading(): Record<string, string | undefined> {
 	return {
 		...Object.fromEntries(namesOf("transport").map((name) => [name, transport(name)])),
 		...Object.fromEntries(namesOf("test").map((name) => [name, testKnob(name)])),
-		...Object.fromEntries(namesOf("exception").map((name) => [name, exception(name)])),
 	};
 }
 
@@ -266,8 +258,6 @@ test("T-03: a removed name set in the environment changes nothing a reader retur
 		assert.throws(() => transport(name), { message: refusal });
 		// @ts-expect-error a removed name is no test knob
 		assert.throws(() => testKnob(name), { message: refusal });
-		// @ts-expect-error a removed name is no exception
-		assert.throws(() => exception(name), { message: refusal });
 	}
 });
 
@@ -277,12 +267,7 @@ test("setTestKnob sets a test knob that testKnob reads, and refuses a name of an
 	setTestKnob("LIMEN_HOME", "/fixture");
 	assert.equal(testKnob("LIMEN_HOME"), "/fixture");
 	const before = { ...process.env };
-	const others: string[] = [
-		...namesOf("transport"),
-		...namesOf("exception"),
-		...namesOf("removed"),
-		"LIMEN_NOT_A_NAME",
-	];
+	const others: string[] = [...namesOf("transport"), ...namesOf("removed"), "LIMEN_NOT_A_NAME"];
 	for (const name of others) {
 		// @ts-expect-error only a test knob is a valid name
 		assert.throws(() => setTestKnob(name, "set"), { message: new RegExp(`^${name} is not a test knob`) });
@@ -310,63 +295,59 @@ test("setTestKnob turns test mode on for its process, so the knob it sets is rea
 });
 
 test("each reader returns the value of a name of its kind and refuses a name of another kind or an unknown name", (t) => {
-	withEnvironment(t, { LIMEN_JOB_ID: "job", LIMEN_HOME: "/home", LIMEN_WORKER_MODEL: "p/m", LIMEN_NOT_A_NAME: "1" });
-	assert.deepEqual(
-		[transport("LIMEN_JOB_ID"), testKnob("LIMEN_HOME"), exception("LIMEN_WORKER_MODEL")],
-		["job", "/home", "p/m"],
-	);
+	withEnvironment(t, { LIMEN_JOB_ID: "job", LIMEN_HOME: "/home", LIMEN_NOT_A_NAME: "1" });
+	assert.deepEqual([transport("LIMEN_JOB_ID"), testKnob("LIMEN_HOME")], ["job", "/home"]);
 	// @ts-expect-error LIMEN_HOME is a test knob
 	assert.throws(() => transport("LIMEN_HOME"), { constructor: Error, message: /^LIMEN_HOME is not a transport name/ });
-	// @ts-expect-error LIMEN_WORKER_MODEL is an exception
-	assert.throws(() => testKnob("LIMEN_WORKER_MODEL"), { message: /^LIMEN_WORKER_MODEL is not a test knob/ });
 	// @ts-expect-error LIMEN_JOB_ID is a transport name
-	assert.throws(() => exception("LIMEN_JOB_ID"), { message: /^LIMEN_JOB_ID is not an exception/ });
+	assert.throws(() => testKnob("LIMEN_JOB_ID"), { message: /^LIMEN_JOB_ID is not a test knob/ });
 	// @ts-expect-error LIMEN_NOT_A_NAME is not registered
 	assert.throws(() => transport("LIMEN_NOT_A_NAME"), { message: /^LIMEN_NOT_A_NAME is not a transport name/ });
 });
 
-test("ignoredSettings lists a removed name, an unknown LIMEN_ name and an exception, and nothing for transport or test names", () => {
+test("ignoredSettings lists a removed name and an unknown LIMEN_ name, and nothing for transport or test names", () => {
 	const env = {
 		LIMEN_PREPARE: "pnpm install",
 		LIMEN_NOT_A_NAME: "1",
-		LIMEN_WORKER_MODEL: "p/m",
 		LIMEN_JOB: "1",
 		LIMEN_TIMEOUT_MS: "1000",
 		LIMEN_HOME: "/home",
 		PATH: "/bin",
 	};
-	assert.deepEqual(ignoredSettings(env), {
-		ignored: [
-			{ name: "LIMEN_NOT_A_NAME", replacement: "nothing (not a Limen name)" },
-			{ name: "LIMEN_PREPARE", replacement: "the spawn flag --prepare" },
-		],
-		exceptions: [{ name: "LIMEN_WORKER_MODEL", until: "R-062" }],
-	});
-	assert.deepEqual(ignoredSettings({ LIMEN_JOB: "1", LIMEN_HOME: "/home", LIMEN_TEST_MODE: "1" }), {
-		ignored: [],
-		exceptions: [],
-	});
+	assert.deepEqual(ignoredSettings(env), [
+		{ name: "LIMEN_NOT_A_NAME", replacement: "nothing (not a Limen name)" },
+		{ name: "LIMEN_PREPARE", replacement: "the spawn flag --prepare" },
+	]);
+	assert.deepEqual(ignoredSettings({ LIMEN_JOB: "1", LIMEN_HOME: "/home", LIMEN_TEST_MODE: "1" }), []);
 });
 
 // R-131 Migration: a pane whose shell still exports the old coordinator marker gets it named for removal, with what
-// decides instead, and no longer among the names read until a ticket replaces them.
+// decides instead.
 test("ignoredSettings lists a LIMEN_COORDINATOR left in an environment as removed, with the registration that replaces it", () => {
-	assert.deepEqual(ignoredSettings({ LIMEN_COORDINATOR: "1" }), {
-		ignored: [
-			{
-				name: "LIMEN_COORDINATOR",
-				replacement: "the project's coordinator registration, .limen/coordinator.json, which its start tool writes",
-			},
-		],
-		exceptions: [],
-	});
+	assert.deepEqual(ignoredSettings({ LIMEN_COORDINATOR: "1" }), [
+		{
+			name: "LIMEN_COORDINATOR",
+			replacement: "the project's coordinator registration, .limen/coordinator.json, which its start tool writes",
+		},
+	]);
+});
+
+// R-152 Change 3, step 6.1: an environment that still sets the old model variable gets it named for removal, with the
+// routes file that gives every route now.
+test("ignoredSettings lists a LIMEN_WORKER_MODEL left in an environment as removed, with the routes file that replaces it", () => {
+	assert.deepEqual(ignoredSettings({ LIMEN_WORKER_MODEL: "openai-codex/gpt-6-astra:high" }), [
+		{
+			name: "LIMEN_WORKER_MODEL",
+			replacement: "the job role's route in .agents/limen/routes.json",
+		},
+	]);
 });
 
 /**
  * A spawner's environment, a coordinator's shell (R-087 (e)): the names the list passes (the account, the locale, the
  * user bus, the Herdr pane), a token-shaped dummy, an agent socket, a git configuration, a temporary folder and a Pi
- * session and agent folder of its own, the exceptions, two knobs and the tests' names, a transport name and two removed
- * names of its own, `LIMEN_PACKAGE` among them (R-130). Every value is a dummy.
+ * session and agent folder of its own, two knobs and the tests' names, a transport name and removed names of its own,
+ * `LIMEN_PACKAGE` (R-130) and `LIMEN_WORKER_MODEL` (R-152) among them. Every value is a dummy.
  */
 const SPAWNER: Readonly<Record<string, string>> = {
 	HOME: "/home/agents",
@@ -402,7 +383,6 @@ const SPAWNER: Readonly<Record<string, string>> = {
 /** The spawner's names that the list passes in and out of test mode. */
 const ALWAYS = ["HOME", "PATH", "USER", "LOGNAME", "LANG", "LC_TIME", "TZ"] as const;
 const USER_BUS = ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"] as const;
-const CROSSING = ["LIMEN_WORKER_MODEL"] as const;
 /** The spawner's names that the list passes only in test mode: two knobs, and the tests' Node and git names. */
 const TESTS_ONLY = ["LIMEN_END_GATE", "LIMEN_GITHUB_KEY_FILE", "NODE_OPTIONS", "GIT_CONFIG_GLOBAL"] as const;
 /** What a spawn passes to its job's wrapper. */
@@ -438,7 +418,7 @@ const spawners = (names: readonly string[]): Record<string, string> =>
 test("A-004: outside test mode a job's wrapper gets only the list's names of its spawner, Limen's values and what the spawn passes, and the rest is named as dropped", () => {
 	assert.deepEqual(wrapperEnvironment(PASSED, UNISOLATED, SPAWNER), {
 		environment: {
-			...spawners([...ALWAYS, ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID", ...CROSSING]),
+			...spawners([...ALWAYS, ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID"]),
 			...limenSets("/jobs/a"),
 			...PASSED,
 		},
@@ -451,6 +431,7 @@ test("A-004: outside test mode a job's wrapper gets only the list's names of its
 			"LIMEN_PACKAGE",
 			"LIMEN_PREPARE",
 			"LIMEN_TIMEOUT_MS",
+			"LIMEN_WORKER_MODEL",
 			"NODE_OPTIONS",
 			"PI_SESSION_ID",
 			"SHELL",
@@ -462,7 +443,7 @@ test("A-004: outside test mode a job's wrapper gets only the list's names of its
 test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the marker and the tests' Node and git names too", () => {
 	assert.deepEqual(wrapperEnvironment(PASSED, UNISOLATED, { ...SPAWNER, LIMEN_TEST_MODE: "1" }), {
 		environment: {
-			...spawners([...ALWAYS, ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID", ...CROSSING, ...TESTS_ONLY]),
+			...spawners([...ALWAYS, ...USER_BUS, "HERDR_ENV", "HERDR_PANE_ID", ...TESTS_ONLY]),
 			LIMEN_TEST_MODE: "1",
 			...limenSets("/jobs/a"),
 			...PASSED,
@@ -473,6 +454,7 @@ test("A-004: in its spawner's test mode a job's wrapper gets the knobs, the mark
 			"LIMEN_PACKAGE",
 			"LIMEN_PREPARE",
 			"LIMEN_TIMEOUT_MS",
+			"LIMEN_WORKER_MODEL",
 			"PI_SESSION_ID",
 			"SHELL",
 			"SSH_AUTH_SOCK",
@@ -491,7 +473,6 @@ test("A-004: a job's engine gets the wrapper's names without the wrapper's trans
 	const names = [
 		...ALWAYS,
 		...USER_BUS,
-		...CROSSING,
 		...Object.keys(limenSets("")),
 		"LIMEN_JOB",
 		"LIMEN_JOB_ID",
@@ -504,14 +485,14 @@ test("A-004: a job's engine gets the wrapper's names without the wrapper's trans
 });
 
 // R-087 (a), Decision 11: a job's own spawn goes through the list again.
-test("A-004: the list applied to an engine's environment, a nested spawn, keeps the account, the user bus and the crossing exceptions and drops the parent's transport", () => {
+test("A-004: the list applied to an engine's environment, a nested spawn, keeps the account and the user bus and drops the parent's transport", () => {
 	const parent = engineEnvironment(wrapperEnvironment(PASSED, UNISOLATED, SPAWNER).environment, {
 		LIMEN_JOB: "1",
 		LIMEN_JOB_ID: "job-a",
 	});
 	const nested = { LIMEN_JOB_DIR: "/jobs/b", LIMEN_JOB_ID: "job-b", LIMEN_CONTEXT_ROOT: "/project" } as const;
 	assert.deepEqual(wrapperEnvironment(nested, UNISOLATED, parent), {
-		environment: { ...spawners([...ALWAYS, ...USER_BUS, ...CROSSING]), ...limenSets("/jobs/b"), ...nested },
+		environment: { ...spawners([...ALWAYS, ...USER_BUS]), ...limenSets("/jobs/b"), ...nested },
 		dropped: ["LIMEN_JOB"],
 	});
 });
@@ -631,7 +612,7 @@ test("D-179: the coordinator's environment holds the list's names of the shell, 
 
 // T-03: the start tool passes no test knob and no setting, even from a shell in test mode; since R-131 it sets no
 // marker of its own, since the coordinator's commands ask its registration.
-test("T-03: the coordinator's environment holds no LIMEN_ name, of the shell or of Limen, test mode, knobs, exceptions and the old marker included", () => {
+test("T-03: the coordinator's environment holds no LIMEN_ name, of the shell or of Limen, test mode, knobs, removed names and the old marker included", () => {
 	const shell = { ...SPAWNER, LIMEN_TEST_MODE: "1", LIMEN_HOME: "/elsewhere", LIMEN_COORDINATOR: "0" };
 	const limen = Object.entries(coordinatorEnvironment(shell, COORDINATOR_FACTS)).filter(([name]) =>
 		name.startsWith("LIMEN_"),

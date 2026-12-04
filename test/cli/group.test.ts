@@ -151,6 +151,18 @@ test("BAD_ARGUMENT: group start without --team exits 2, names the missing flag a
 	]);
 });
 
+// R-152: Pi is the one engine, so a team's route that names another refuses before the group's run is written.
+test("BAD_ENGINE: group start with a --team whose engine is not pi exits 2, names the flag, and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", "claude:p/m:high"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[2, { class: "usage", code: "BAD_ENGINE", next: null }, "the engine of --team must be pi\n", before],
+	);
+});
+
 test("the wait cap ends a stalled operation after its bound with the sentence that the limit passed and aborts its signal", async () => {
 	let signal: AbortSignal | undefined;
 	const ended = await waitCapped(20, (given) => {

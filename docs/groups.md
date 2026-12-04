@@ -18,7 +18,7 @@ limen group start spec/features/active/FNNN-name \
 
 - `--team ENGINE:PROVIDER/MODEL:THINKING`, once per team. Teams are `team-1`, `team-2`, and so on, in flag order. The model may contain `/` and `:`; the reasoning level (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`) comes last. Each team's jobs and workers run on its route; Limen checks every route before it records the run.
 - `--rounds` (default `draft`): a comma list of the rounds in `templates/group-member.md`. `draft`: each team works alone. `critique`: each team reads every other team's result and checks it against the code. `revise`: each team fixes its own work after the critiques. `final`: the first team reads every round and writes the group's one result; it must be the last round. Put the team you want as the final writer first.
-- `--workers N` (default 0): each team may launch N jobs of its own (workers, worker continuations, reviews) with `limen spawn` and its route. With 0, a team does the work itself.
+- `--workers N` (default 0): each team may launch N jobs of its own (workers, worker continuations, reviews) with `limen spawn`, which runs them on the team's route. With 0, a team does the work itself.
 - `--timeout D` (default 90m): one wall-clock deadline for the whole group, with a 60-second wrap-up reserve.
 - Every team job runs detached. Started inside Herdr, each team's own job gets a tab that follows its log; the workers a team launches get none, because a detached job runs without Herdr's environment. `--detached` is accepted and changes nothing. The final output line is the group ID. Activation selects the root from the feature and working directory, not an inherited `LIMEN_CONTEXT_ROOT`.
 
@@ -48,7 +48,7 @@ When the group finishes, Limen writes `.limen/groups/GROUP-ID/result.md` and tel
 
 Every member receives its canonical root, group and team IDs, feature pointer, the exact `limen` executable of the package that started the group (a member's shell may put another installed Limen first on PATH), and, for a team job, its route and worker allowance.
 
-Only a team's own job launches that team's workers, through ordinary `limen spawn` with the team's route explicitly supplied. Worker continuations and separately authorized reviews each consume another slot, even if their predecessor finished. Reviews require a candidate branch owned by that team. Exhaustion never replenishes a run. Built-in helper agents do not bypass the allowance. A team's own job continues only into its next round, which Limen starts.
+Only a team's own job launches that team's workers, through ordinary `limen spawn`, which takes the team's route from the run, since no flag gives a route; `limen continue` of a team's worker runs on the worker's recorded route. Worker continuations and separately authorized reviews each consume another slot, even if their predecessor finished. Reviews require a candidate branch owned by that team. Exhaustion never replenishes a run. Built-in helper agents do not bypass the allowance. A team's own job continues only into its next round, which Limen starts.
 
 Members use one canonical `.limen/jobs/` cabinet while each team has its own Git worktree. Worker continuation retains its own worktree and same-engine session in a new linked record, without erasing predecessor receipts. Group members can read any job with `limen show` and `limen diff`. They cannot stop, steer, continue, watch, or land another team's job. This is process isolation, not a hostile-code sandbox.
 
@@ -98,7 +98,7 @@ Resume the original lead session to recover its subscription and bounded catch-u
 
 When the result needs filing, the lead puts selected round results in the feature's `group/findings/` and writes `group/synthesis.md`. The lead commits them as an ordinary documentation change. Moving the feature does not move or strand its live cabinet.
 
-The lead lands through the spec keeper. After merging the team branches it keeps onto one integration branch, the lead starts one keeper for the feature ticket: `limen keeper <ticket> --group GROUP-ID --candidate <integration branch> --engine E --provider P --model M --thinking T`. `--group` lists every member job in the packet, so the keeper can read each transcript. The keeper refuses while a member runs and fixes ticket, board and map links on its own branch at the integration tip. The lead then lands the keeper job, which carries the integration and the fixes. Members cannot start a keeper or land.
+The lead lands through the spec keeper. After merging the team branches it keeps onto one integration branch, the lead starts one keeper for the feature ticket: `limen keeper <ticket> --group GROUP-ID --candidate <integration branch>`, which runs on the keeper's route of the routes file. `--group` lists every member job in the packet, so the keeper can read each transcript. The keeper refuses while a member runs and fixes ticket, board and map links on its own branch at the integration tip. The lead then lands the keeper job, which carries the integration and the fixes. Members cannot start a keeper or land.
 
 ## Reproducible proof setup
 

@@ -29,6 +29,7 @@ import {
 	until,
 	waitJob,
 	writeRecord,
+	writeRoutes,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -230,26 +231,26 @@ test("limen status prints no Leftover files section when the project has no left
 	);
 });
 
-const UNREAD = "Environment settings Limen no longer reads (1); remove them:";
-const UNTIL = "Environment variables read until a ticket replaces them (1):";
+const UNREAD = "Environment settings Limen no longer reads (2); remove them:";
 
-test("limen status names a setting of its environment that it no longer reads and a variable it reads until a ticket", async (t) => {
+// R-152 Change 3: LIMEN_WORKER_MODEL gave a continuation its model until the routes file; now it is one more name Limen
+// no longer reads, and no variable is read until a ticket replaces it.
+test("limen status names the settings of its environment that it no longer reads, LIMEN_WORKER_MODEL with the routes file", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"], { env: { LIMEN_PREPARE: "pnpm install", LIMEN_WORKER_MODEL: "p/m" } });
 	assert.equal(run.status, 0, run.stderr);
 	const lines = run.stdout.split("\n");
 	const at = lines.indexOf(UNREAD);
-	assert.deepEqual(lines.slice(at, at + 5), [
+	assert.deepEqual(lines.slice(at, at + 4), [
 		UNREAD,
 		"  LIMEN_PREPARE: the spawn flag --prepare",
-		UNTIL,
-		"  LIMEN_WORKER_MODEL: until R-062",
+		"  LIMEN_WORKER_MODEL: the job role's route in .agents/limen/routes.json",
 		"Older: 0 records (limen status --all)",
 	]);
 });
 
-test("limen status prints neither environment section when its environment holds no such variable", async (t) => {
+test("limen status prints no environment section when its environment holds no such variable", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const run = limen(p, ["status"]);
@@ -402,8 +403,9 @@ test("limen status in a workspace lists the abandon branch of a workspace reposi
 	const workspace = join(p.parent, "workspace");
 	await repository(join(workspace, "api"));
 	await switchModules(workspace, ["workspace"]);
-	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches and the files
-	// its job's message reads (D-181 (3)).
+	await writeRoutes(workspace);
+	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches, its routes and
+	// the files its job's message reads (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);

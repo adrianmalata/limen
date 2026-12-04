@@ -240,10 +240,13 @@ export const OLD_NAMES: readonly OldName[] = [
 	},
 ];
 
-/** Every cut ticket that removes a value of `--engine` adds its entry here. */
+/**
+ * Every cut ticket that removes an engine adds its entry here: a job record or a group's `--team` may still name it.
+ * Pi is the one engine, and no flag names one since R-152.
+ */
 export const OLD_ENGINES: readonly OldValue[] = [
-	{ name: "devin", feature: "Devin cloud jobs", ticket: "R-003", instead: "use --engine pi", next: null },
-	{ name: "omp", feature: "the OMP engine", ticket: "R-004", instead: "use --engine pi", next: null },
+	{ name: "devin", feature: "Devin cloud jobs", ticket: "R-003", instead: "Pi is the only engine", next: null },
+	{ name: "omp", feature: "the OMP engine", ticket: "R-004", instead: "Pi is the only engine", next: null },
 ];
 
 /** A removed flag: the command that took it, the flag with its dashes, and the fields of `OldName`. */
@@ -257,6 +260,28 @@ const TAB = {
 	instead: "jobs run detached with a Herdr log tab; correct one with limen steer",
 	next: null,
 } as const;
+
+/**
+ * The removal of the route flags and the time limit flag (A-030, A-059, Decision 4): a job's route changes only by a
+ * change of the owner's routes file, so no flag sets one, and no fixed command replaces the call (D-046 (1)).
+ */
+const ROUTE_FLAG = {
+	feature: "routes from the owner's routes file",
+	ticket: "R-152",
+	instead:
+		"a job takes its role's provider, model, reasoning level and time limit from .agents/limen/routes.json of the published copy, a continuation its parent's and a group's job its team's; Pi is the only engine, and the owner changes the file through the owner channel's land-owner",
+	next: null,
+} as const;
+/** The route flags of a job: every command that took them took these four. */
+const ROUTE_FLAGS = ["--engine", "--provider", "--model", "--thinking"] as const;
+/** Each command that took the route flags, with `--timeout` where it took that too. */
+const ROUTE_COMMANDS: ReadonlyArray<readonly [string, readonly string[]]> = [
+	["spawn", [...ROUTE_FLAGS, "--timeout"]],
+	["continue", [...ROUTE_FLAGS, "--timeout"]],
+	["keeper", [...ROUTE_FLAGS, "--timeout"]],
+	["github review", ROUTE_FLAGS],
+	["github work", ROUTE_FLAGS],
+];
 /**
  * Every cut ticket that removes a flag adds its entry here, and the command's registry entry keeps the flag as a
  * removed part of its schema (`src/parser.ts`), so a flag value that looks like it, as in `--label --tab`, still reads
@@ -312,6 +337,7 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 		instead: "picture serve serves the jobs of the project it runs in, at /activity.json and /events",
 		next: null,
 	},
+	...ROUTE_COMMANDS.flatMap(([command, flags]) => flags.map((name): OldFlag => ({ ...ROUTE_FLAG, command, name }))),
 ];
 
 /**

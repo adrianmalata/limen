@@ -239,8 +239,7 @@ test("S10: only an authorized request rings the doorbell, the App replies once e
 	// The coordinator starts a task for the PR request: a detached job with a log tab, run by the fake engine to done.
 	// Its pane's names place the job's log tab in Herdr; the registration alone makes it the coordinator.
 	const pane = { ...env, HERDR_ENV: "1", HERDR_PANE_ID: "coord:p1" };
-	const model = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "high"];
-	const work = limen(p, ["github", "work", p.root, "104", ...model, "--task", "Fix it"], { env: pane });
+	const work = limen(p, ["github", "work", p.root, "104", "--task", "Fix it"], { env: pane });
 	assert.equal(work.status, 0, work.stderr);
 	const id = startedJob(work);
 	assert.equal(outputText(work).trimEnd().split("\n").at(-1), "End your turn; Limen wakes you when the job ends.");

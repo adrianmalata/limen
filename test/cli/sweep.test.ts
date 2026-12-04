@@ -51,6 +51,7 @@ import {
 	plant,
 	type RunOptions,
 	recordTab,
+	republish,
 	SESSION,
 	STARTED_AT,
 	scopeCalls,
@@ -59,6 +60,7 @@ import {
 	treeProcess,
 	waitJob,
 	writeRecord,
+	writeRoutes,
 } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -452,6 +454,29 @@ test("limen seat sweep: resumes a due quota job of a registered project once, on
 			again: false,
 		},
 	);
+});
+
+// R-034 open point 4, Change 3: a resume is a continuation, so a parent whose record holds no model or time limit, as
+// one from before D-043, resumes on its role's route and time limit from the published routes file.
+test("limen seat sweep: resumes a due quota job whose record holds no model on its role's route and time limit from the routes file", async (t) => {
+	const p = await fresh(t);
+	const reset = Date.now() - 10 * 60_000;
+	const parent = spawnJob(p, `rate-limit five_hour ${reset}\nerror You've hit your session limit · resets 3pm (UTC)`);
+	assert.equal(waitJob(p, parent), "failed");
+	await editRecord(jobDir(p, parent), () => ({ route: { engine: "pi", model: null, provider: null, thinking: null } }));
+	await writeRoutes(p.root, { worker: { provider: "file-p", model: "file-m", thinking: "medium", timeout: "30m" } });
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	const child = readdirSync(join(p.root, ".limen", "jobs")).find((id) => jobRecord(p, id)?.parent === parent) ?? "";
+	assert.equal(waitJob(p, child), "done");
+	assert.deepEqual(jobRecord(p, child)?.route, {
+		engine: "pi",
+		provider: "file-p",
+		model: "file-m",
+		thinking: "medium",
+		timeout: 30 * 60_000,
+	});
 });
 
 // z. 10, T-01 (review round 1, note 8): one record that does not read stops neither its project's other jobs nor steps.

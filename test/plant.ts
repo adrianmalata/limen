@@ -485,6 +485,42 @@ export async function switchModules(root: string, modules: readonly Module[]): P
 	await writeLimits(root, { modules: Object.fromEntries(modules.map((name) => [name, true])) });
 }
 
+/** The routes file of a project, as src/project/routes.ts names it; written out, as the file's path is part of the fixture. */
+const ROUTES_FILE = ".agents/limen/routes.json";
+
+/** The provider, the model and the reasoning level of every role in the fixture's routes file: the fake engine runs any. */
+export const PLANT_ROUTE = { provider: "p", model: "m", thinking: "high" } as const;
+
+/**
+ * Each role's entry in the fixture's routes file (R-152): every route `PLANT_ROUTE`, and each job role's time limit
+ * the one a job had before routes came from the file, 90 minutes, a keeper's 20, so the tests' jobs run as they did.
+ */
+const FIXTURE_ROUTES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+	coordinator: PLANT_ROUTE,
+	worker: { ...PLANT_ROUTE, timeout: "90m" },
+	reviewer: { ...PLANT_ROUTE, timeout: "90m" },
+	keeper: { ...PLANT_ROUTE, timeout: "20m" },
+	researcher: { ...PLANT_ROUTE, timeout: "90m" },
+	judge: { ...PLANT_ROUTE, timeout: "90m" },
+	quality: { ...PLANT_ROUTE, timeout: "90m" },
+};
+
+/**
+ * Writes the routes file of the checkout of the project at `root`: each role's fixture entry (`FIXTURE_ROUTES`) with
+ * the fields `entries` gives that role over its own, replacing the file it held. Limen reads the file only from the
+ * published copy, so a test publishes it with `republish` before a start reads it (R-152).
+ */
+export async function writeRoutes(
+	root: string,
+	entries: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {},
+): Promise<void> {
+	const routes = Object.fromEntries(
+		Object.entries(FIXTURE_ROUTES).map(([role, entry]) => [role, { ...entry, ...entries[role] }]),
+	);
+	await mkdir(join(root, ".agents/limen"), { recursive: true });
+	await writeFile(join(root, ROUTES_FILE), `${JSON.stringify(routes)}\n`);
+}
+
 /** The version of Claude Code in a plant's install root: no test runs Claude Code, so it is a fixture's own. */
 export const CLAUDE_CODE_VERSION = "2.0.0-test";
 
@@ -527,8 +563,11 @@ export async function agentFolder(
 	return folder;
 }
 
-/** The route flags of a job on the Claude bridge, whose folder every plant's install root holds. */
-export const BRIDGED = ["--provider", "pi-claude", "--model", "claude-opus-5-5"] as const;
+/**
+ * The provider and the model of a route on the Claude bridge, whose folder every plant's install root holds: a test
+ * gives a role this route in the routes file (`writeRoutes`), since no flag gives a job its route (R-152).
+ */
+export const BRIDGED = { provider: "pi-claude", model: "claude-opus-5-5" } as const;
 
 /** A part of the engine's install that `engineInstallRoot` makes. */
 export type EnginePart = "cli" | "bridge" | "agent";
@@ -660,8 +699,9 @@ export function testCopyRoot(t: TestContext): Promise<string> {
  * A fresh plant. `root` is the real path: macOS tmpdir is a /var symlink and Git reports /private/var. Every module is
  * off, as `limen init` leaves a project; a test that runs a module's command or role switches it on with `modules`,
  * in the limits file of the plant's first commit, which also sets the fixture's `maxJobs` (`switchModules`), since a
- * start refuses without one (R-062). The project's published copy holds that commit's files, in the folder of the
- * copies that the plant's LIMEN_COPY_ROOT names (`republish`).
+ * start refuses without one (R-062). The commit holds the fixture's routes file too, since a start refuses without
+ * its role's route (`writeRoutes`, R-152). The project's published copy holds that commit's files, in the folder of
+ * the copies that the plant's LIMEN_COPY_ROOT names (`republish`).
  */
 export async function plant(options: { readonly modules?: readonly Module[] } = {}): Promise<Plant> {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-plant-")));
@@ -747,6 +787,7 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	await writeFile(join(root, ".limen/picture/nodes/demo.md"), node("plant", "demo", "null"));
 	await writeFile(join(root, ".limen/picture/nodes/demo.place.md"), node("module", "demo.place", "demo"));
 	await switchModules(root, options.modules ?? []);
+	await writeRoutes(root);
 	git(root, "add", "-A");
 	git(root, "commit", "-q", "-m", "limen init");
 	await republish(root, env.LIMEN_COPY_ROOT);
@@ -849,17 +890,12 @@ export function start(plant: Plant, args: readonly string[], options: RunOptions
 	return { child, done };
 }
 
-/** The route of a test job: spawn requires all four flags (D-043), and the fake engine runs any of them. */
-const ROUTE = { "--engine": "pi", "--provider": "p", "--model": "m", "--thinking": "high" } as const;
-
-/** `flags` with each route flag they do not give itself. */
-export function routed(flags: readonly string[]): string[] {
-	return [...Object.entries(ROUTE).flatMap(([flag, value]) => (flags.includes(flag) ? [] : [flag, value])), ...flags];
-}
-
-/** `limen spawn [flags] <task>` on the test route; returns the job id or throws with the CLI output. */
+/**
+ * `limen spawn [flags] <task>`, on the route of its role in the plant's routes file (`writeRoutes`); returns the job id
+ * or throws with the CLI output.
+ */
 export function spawnJob(plant: Plant, task: string, flags: readonly string[] = [], options: RunOptions = {}): string {
-	const run = limen(plant, ["spawn", ...routed(flags), task], options);
+	const run = limen(plant, ["spawn", ...flags, task], options);
 	if (run.status !== 0) {
 		throw new Error(`spawn failed (${run.status}): ${run.stdout}${run.stderr}`);
 	}

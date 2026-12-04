@@ -101,9 +101,8 @@ export async function landTicketCheck(
 			return { ok: true, tickets, lines };
 		}
 		bad ??= tickets[0];
-		lines.push(
-			`fix: limen keeper ${bad} --job ${job} --engine <engine> --provider <provider> --model <model> --thinking <level>`,
-		);
+		// The keeper runs on the keeper's route of the routes file, so its command names no route (R-152).
+		lines.push(`fix: limen keeper ${bad} --job ${job}`);
 		return { ok: false, tickets, lines };
 	} finally {
 		await rm(tip, { recursive: true, force: true });
