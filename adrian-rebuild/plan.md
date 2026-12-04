@@ -2743,6 +2743,22 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   a ticket after R-065; `--survey` needs R-063, which is not `ready`, and alone it would hold the rest of R-065 behind
   R-063; T-22's rules need nothing of R-065, so they run as a night branch of their own (D-054 (1)). Cost: three more
   tickets in stage 6 (18: 6 S, 6 M, 6 L; 6 pair). Check: `## Tickets` rows R-065, R-155–R-157 and their notes.
+- 2026-12-04 D-216 (settled by `limen-rebuild-77` under D-183 and D-186, from D-213's F7 and the session's own runs;
+  Adrian may overturn it): `node --test` with `--test-force-exit` reported 69 of `test-decision-guard.mjs`'s 98 tests
+  in one of four runs (F7) and 53 of 98 in one of eight runs on Node 26.13.1 with no other load, each run passing with
+  exit 0. Without the flag the author's reason for it (F927, `013809f`) still holds: a test whose wait never settles
+  keeps its file's process open, and a run with `--test-timeout=2000` was still open at 25 s. (1) Finding A-098
+  (critical: a gate that passes with tests unreported is a silent false success), `fix`. (2) A new ticket R-158
+  (stage 6, M, `delegated`, `night`, no dependency, `ready`): the flag leaves `package.json`'s `test` and `check`;
+  `until()` of `test/plant.ts`, and any helper the full run shows holding a file open, ends its handles when its test
+  ends, so a timed-out wait fails by name and the file ends; `outcome.md` records why the forced exit cut the count.
+  (3) `fails-before.mjs` drops the flag, and the comment of `gate.mjs` on the tools' run is made true. This is a
+  `Tools:` change after R-158's commit, since `fails-before.mjs` runs `HEAD`'s helpers. Rejected: (a) keeping the flag
+  with a count guard. No source gives a file's expected count: one read from the source misses tests made in loops or
+  helpers, and a recorded one changes with every ticket. (b) A time bound in `gate.mjs` alone, which turns a hang into
+  a failure but keeps the silent loss. Why: the flag causes the false pass, while a hang without it is loud, and the
+  known source of the hang is one helper. Cost: one more ticket in stage 6 (19: 6 S, 7 M, 6 L; 6 pair). Check:
+  `audit.md` → A-098; `## Tickets` row R-158; `R-158-test-runs-without-force-exit/ticket.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -2987,7 +3003,7 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 18: 6 / 6 / 6 | 6: R-065, R-066, R-068, R-153, R-156, R-157 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 19: 6 / 7 / 6 | 6: R-065, R-066, R-068, R-153, R-156, R-157 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
 | 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
@@ -3077,7 +3093,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3259,6 +3275,7 @@ Columns:
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | planned |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
+| R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | ready |
 | R-063 | Typed acceptance; Limen runs every `Check` at the tip | 6 | A-031, T-06, T-10 | R-061, R-062 | L | delegated | night | yes | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | planned |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | ready |
@@ -11749,3 +11766,12 @@ active); `handover.mjs close-previous`: "closed tmux session limen-rebuild-76", 
   layout above Pi's copy (Pi's `dist/` is an ES module, whose bare imports resolve only through `node_modules`
   folders); Decision 2, no `fails-before.mjs` run (a contract of today's behaviour, no fix), a negative control
   instead. The night's answer from Adrian is still open.
+- `Next` 2, D-216 (settled under D-183 and D-186, Adrian's to overturn): `--test-force-exit` cut a run of
+  `test-decision-guard.mjs` to 53 of 98 tests in one of the session's eight runs (Node 26.13.1, no load, exit 0),
+  as F7 saw 69 of 98; without the flag a file whose wait never settles stays open (a two-test file with
+  `--test-timeout=2000` still open at 25 s), F927's reason. Finding A-098 (critical, `fix`); R-158 `ready` (M,
+  `delegated`, `night`, no dependency): `R-158-test-runs-without-force-exit/ticket.md` (the flag leaves `package.json`,
+  `until()` ends its handles with its test, the cause of the short count in `outcome.md`); `fails-before.mjs` and the
+  comment of `gate.mjs:88-90` (wrong for an open handle) are a `Tools:` change after R-158's commit. Stage 6: 19
+  tickets (6 S, 7 M, 6 L; 6 pair). An experiment to tell skipped tests from lost reports was refused by the permission
+  layer (it removed a scratch file with `rm`) and not retried; it is R-158's Change 1.

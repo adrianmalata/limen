@@ -15,7 +15,8 @@ w którym każdy job może pisać; fix w R-050 po D-179) i A-095 (Claude Code po
 job może zapisać albo wylądować; fix w R-049, R-050 i R-054 po D-179); tego samego dnia A-096 (Claude Code
 koordynatora wczytuje pliki projektu z checkoutu, który job może zapisać bezpośrednio; fix w R-050 i R-133 po D-181);
 4.12 w nocy A-097 (test `ticket done` raz nie zamknął zapisanych kart w bramce R-141; fix w R-154 po D-211);
-razem fix 86, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+4.12 za dnia A-098 (bieg testów z `--test-force-exit` może przejść z częścią testów niezgłoszoną; critical, fix w
+R-158 po D-216); razem fix 87, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1932,6 +1933,36 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added in rebuild stage 5 (2026-12-04, in the night, `plan.md` D-211) from one gate failure, settled by the
   session under D-183 and D-186 by D-133's method.
 - Decision: fix — R-154 (D-211).
+
+### A-098 A test run with `--test-force-exit` can pass with part of its tests unreported
+- Area: cross-cutting
+- Severity: critical
+- Location: `package.json:27`
+- Evidence: `npm run check` runs `node --test … --test-force-exit` (the author's F927, `013809f`: "until() in
+  test/plant.ts holds an fs.watch and a one-second interval. When a test times out inside it, both stay live, the
+  file's process never exits, and node --test waits for it forever"). On 2026-12-04, during D-213's change of the
+  gate, a run of `adrian-rebuild/tools/test-decision-guard.mjs` with the flag reported 69 of its 98 tests in one of
+  four runs; without the flag it reported 98 in each of five runs (`evidence/gate-tools-tests/review.md` → F7). The
+  same day `limen-rebuild-77` ran `node --test --test-force-exit adrian-rebuild/tools/test-decision-guard.mjs` eight
+  times on Node 26.13.1 with no other load: seven reported 98, one reported "tests 53, pass 53, fail 0", and every run
+  exited 0. Without the flag the author's hang still holds: a two-test file whose first test awaits a promise that never
+  settles while it holds an interval, run with `--test-timeout=2000`, was still open at 25 s, when `timeout` ended it
+  (exit 124). Node's runner, with the flag, exits each file's process once "all known tests and hooks have finished
+  executing" (`lib/internal/test_runner/test.js`, the root test's `forceExit` branch). Whether the short run skipped
+  tests or lost their reports is not shown.
+- Rule: z. 31, z. 17
+- Verdict: non-compliant
+- Direction: drop the flag and make a wait that never holds end with its test, so a timed-out wait fails by name and
+  the file ends (R-158, D-216).
+- Scenario: A ticket's gate exits 0 while some of the tests it should have run never reported. A regression in those
+  tests passes unseen, and the gate's count is the only trace.
+- Candidates: none (found in rebuild stage 6, D-213's change of the gate, 2026-12-04)
+- Status: new
+- History: Related: A-097 (a test that failed once in a gate); D-213's `gate.mjs` runs the tools' tests without the
+  flag for this reason.
+- Note: Added in rebuild stage 6 (2026-12-04, `plan.md` D-216), settled by the session under D-183 and D-186. Critical
+  by the rebuild prompt's scale: a silent false success.
+- Decision: fix — R-158 (D-216).
 
 ## Pass 2: hypotheses from the owner's analysis
 
