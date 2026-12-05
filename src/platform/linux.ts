@@ -7,7 +7,8 @@
 // the account's manager runs with no login, `systemd-analyze --user verify` checks a unit file, and `systemctl --user`
 // reloads the manager, enables or disables a timer, lists its timers and says what it knows of a unit; for the sweep's
 // report of foreign work (R-060), /proc lists the account's processes, `crontab -l` its crontab and `atq` its `at`
-// jobs, and the user manager's `show` names the files of a unit (R-148). A program is found on PATH, whose folders a
+// jobs, and the user manager's `show` names the files of a unit (R-148); `getfacl` and `setfacl` copy one file's
+// access ACL onto another (R-153). A program is found on PATH, whose folders a
 // colon separates. This is the only code that runs those programs or reads that hierarchy (A-083,
 // test/structure.test.ts). The parsers, and the reader of one folder of the process tree, are exported so that tests
 // read fixture text instead of the machine.
@@ -21,6 +22,7 @@ import { readOptional } from "../project/inherit.ts";
 import { hasCode } from "../system-error.ts";
 import type {
 	AccountProcess,
+	AclCopy,
 	CgroupContent,
 	CoreTimes,
 	CpuTime,
@@ -93,6 +95,9 @@ const TIMER_LISTING = ["--user", "list-units", "--type=timer", "--all", "--plain
 export const UNIT_FILES_SHOW = ["--user", "show", "-p", "FragmentPath,DropInPaths,Unit", "--"] as const;
 /** What cron says on stderr, with exit 1, for an account that has no crontab. */
 const NO_CRONTAB = /^no crontab for /m;
+/** The program that prints a file's ACL, and the one that sets it: both come with the package `acl`. */
+const GETFACL = "getfacl";
+const SETFACL = "setfacl";
 
 /**
  * The identity in `/proc/<pid>/stat`. The command sits in parentheses and may hold spaces and parentheses itself, so
@@ -688,6 +693,31 @@ function atJobs(): ListedLines {
 	return "kind" in result ? result : linesOf(result);
 }
 
+/**
+ * `getfacl -cp <source>`, the entries of the access ACL of `source` with no header and no warning about its absolute
+ * path, piped into `setfacl -P --set-file=- <target>`, which gives `target` the same entries (R-153). No getfacl on PATH
+ * is `missing`; either program that does not succeed is `failed`, named with what it says.
+ */
+function copyAccessAcl(source: string, target: string): AclCopy {
+	const read = spawnSync(GETFACL, ["-cp", source], { encoding: "utf8", timeout: SCOPE_CALL_TIMEOUT_MS });
+	if (read.error && hasCode(read.error, "ENOENT")) {
+		return { kind: "missing" };
+	}
+	const unread = callFailure(read);
+	if (unread !== undefined) {
+		return { kind: "failed", detail: `${GETFACL} -cp ${source} failed: ${unread}` };
+	}
+	const set = spawnSync(SETFACL, ["-P", "--set-file=-", target], {
+		encoding: "utf8",
+		input: read.stdout,
+		timeout: SCOPE_CALL_TIMEOUT_MS,
+	});
+	const unset = callFailure(set);
+	return unset === undefined
+		? { kind: "copied" }
+		: { kind: "failed", detail: `${SETFACL} -P --set-file=- ${target} failed: ${unset}` };
+}
+
 export const linux: Platform = {
 	processInfo,
 	commandName,
@@ -724,4 +754,5 @@ export const linux: Platform = {
 	userUnitFiles,
 	crontabLines,
 	atJobs,
+	copyAccessAcl,
 };

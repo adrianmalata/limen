@@ -131,11 +131,11 @@ const ROOT_UID = 0;
 const SHARED_WRITE = 0o022;
 /** The record states of a job that runs or starts (src/job/record.ts:55, `JOB_STATES`). */
 const LIVE_STATES = ["starting", "running"];
-/** The account's Limen home below its home folder (src/project/seat.ts:10, `seatDir`). */
+/** The account's Limen home below its home folder (src/project/seat.ts:12, `seatDir`). */
 const LIMEN_HOME = ".limen";
 /** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts:33). */
 const COORDINATOR_SESSIONS = "coordinator-sessions";
-/** The kernel's boot id (src/platform/linux.ts:700). */
+/** The kernel's boot id (src/platform/linux.ts:730). */
 const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
 /**
  * The names Limen sets to 1 for Claude Code in every job's and coordinator's environment (src/config.ts, `JOB_SETS` and

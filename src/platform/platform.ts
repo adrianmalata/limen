@@ -10,7 +10,9 @@
 // status` read; and the user units of the seat sweep (R-032): whether the account lingers, the folder of its unit
 // files, their verification, the manager's reload, a timer's enable and disable, and what the user manager says of a
 // unit, which the sweep's warning of `limen status` reads; the account's processes, its user timers, the files of a
-// user unit, its crontab and its `at` jobs, which the sweep's report of foreign work lists (R-060, R-148); and the one
+// user unit, its crontab and its `at` jobs, which the sweep's report of foreign work lists (R-060, R-148); the copy of
+// one file's access ACL onto another, through which a rewrite of the seat's project registry keeps the read grants
+// root's installs gave on it (R-153); and the one
 // lookup of a program on PATH, through which the declared requirements, Herdr and Hunk are found (R-127), while a
 // job's engine is never looked up there (src/platform/engine-install.ts). The policies built on them (birth checks,
 // the stall rule, the start gate's thresholds, the lock's owner check, the names of Limen's scopes, when one ends and
@@ -142,6 +144,14 @@ export type UnitFiles =
 			readonly triggers: string;
 	  }
 	| { readonly kind: "failed"; readonly detail: string };
+/**
+ * What a copy of one file's access ACL onto another did (R-153): `copied`; `missing`, the program that reads an ACL is
+ * not on PATH, so the host has none of the programs that set one; `failed`, as the program that failed says.
+ */
+export type AclCopy =
+	| { readonly kind: "copied" }
+	| { readonly kind: "missing" }
+	| { readonly kind: "failed"; readonly detail: string };
 
 export interface Platform {
 	/** The identity of the process `pid`. */
@@ -243,6 +253,8 @@ export interface Platform {
 	crontabLines(): ListedLines;
 	/** The lines `atq` prints of this account's `at` jobs; none when it has none, or when the host has no `at`. */
 	atJobs(): ListedLines;
+	/** Gives the file `target` the access ACL of the file `source`, its mode bits among its entries. */
+	copyAccessAcl(source: string, target: string): AclCopy;
 }
 
 /** The implementation in use. */

@@ -1,5 +1,6 @@
 // `limen init` checks the system requirements first, a systemd user scope among them, writes no hook file and prints
-// no drift, and `limen init --drop-leftovers` removes the leftover files of cut features.
+// no drift, writes the owner settings it proposes and keeps those there, and `limen init --drop-leftovers` removes the
+// leftover files of cut features.
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -7,6 +8,9 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BRIDGE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
+import { maxJobs, plantLimits } from "../../src/project/limits.ts";
+import { coordinatorRoute, ignoredRoutes, jobRoute } from "../../src/project/routes.ts";
+import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	engineInstallRoot,
@@ -19,6 +23,7 @@ import {
 	pathWithout,
 	plant,
 	repository,
+	republish,
 } from "../plant.ts";
 
 const template = (name: string) => fileURLToPath(new URL(`../../templates/${name}`, import.meta.url));
@@ -174,6 +179,156 @@ test("limen init in a new repository writes the ticket template and no outcome t
 			existsSync(join(fresh, "spec/features/_template/outcome.md")),
 		],
 		[0, true, false],
+		run.stderr,
+	);
+});
+
+/** The limits file `limen init` proposes, written out (R-153 Change 1): one job at a time and every module off. */
+const PROPOSED_LIMITS = [
+	"{",
+	'  "maxJobs": 1,',
+	'  "modules": {',
+	'    "github": false,',
+	'    "group": false,',
+	'    "picture": false,',
+	'    "workspace": false,',
+	'    "research": false,',
+	'    "quality": false',
+	"  }",
+	"}",
+	"",
+].join("\n");
+
+/** The routes file `limen init` proposes, written out (R-153 Change 1): four roles, each on pi-claude/claude-opus-5-5. */
+const PROPOSED_ROUTES = [
+	"{",
+	'  "coordinator": {',
+	'    "provider": "pi-claude",',
+	'    "model": "claude-opus-5-5",',
+	'    "thinking": "high"',
+	"  },",
+	'  "worker": {',
+	'    "provider": "pi-claude",',
+	'    "model": "claude-opus-5-5",',
+	'    "thinking": "high",',
+	'    "timeout": "90m"',
+	"  },",
+	'  "reviewer": {',
+	'    "provider": "pi-claude",',
+	'    "model": "claude-opus-5-5",',
+	'    "thinking": "xhigh",',
+	'    "timeout": "60m"',
+	"  },",
+	'  "keeper": {',
+	'    "provider": "pi-claude",',
+	'    "model": "claude-opus-5-5",',
+	'    "thinking": "medium",',
+	'    "timeout": "15m"',
+	"  }",
+	"}",
+	"",
+].join("\n");
+
+/** The line of each proposal that `limen init` writes, with the values it holds. */
+const CREATED_LIMITS = "created .agents/limen/limits.json (maxJobs 1, every module off)";
+const CREATED_ROUTES =
+	"created .agents/limen/routes.json (pi-claude/claude-opus-5-5: coordinator high, worker high 90m, reviewer xhigh 60m, keeper medium 15m)";
+
+/** The text of the owner settings files of the project at `root`: its limits file, then its routes file. */
+function ownerSettings(root: string): string[] {
+	return [".agents/limen/limits.json", ".agents/limen/routes.json"].map((path) =>
+		readFileSync(join(root, path), "utf8"),
+	);
+}
+
+// D-214 1 (b): init asks nothing; it writes its proposals after the styleguide and prints each value it writes.
+test("limen init in a new repository writes limits.json and routes.json with its proposals and prints each value after the styleguide's line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[run.status, outputText(run).split("\n").slice(0, 3), ownerSettings(fresh)],
+		[0, ["created .agents/limen/styleguide.md", CREATED_LIMITS, CREATED_ROUTES], [PROPOSED_LIMITS, PROPOSED_ROUTES]],
+		run.stderr,
+	);
+});
+
+// The plant's init wrote both files and the fixture replaced them, as an owner's edit does.
+test("a second limen init keeps limits.json and routes.json byte for byte, with a kept line each", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = ownerSettings(p.root);
+	const run = limen(p, ["init"]);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[run.status, lines.slice(1, 3), ownerSettings(p.root)],
+		[0, ["kept .agents/limen/limits.json", "kept .agents/limen/routes.json"], before],
+		run.stderr,
+	);
+});
+
+test("limen init keeps a limits.json that is there and creates the routes.json that is not", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	mkdirSync(join(fresh, ".agents/limen"), { recursive: true });
+	const own = '{"maxJobs": 2}\n';
+	writeFileSync(join(fresh, ".agents/limen/limits.json"), own);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[run.status, outputText(run).split("\n").slice(1, 3), ownerSettings(fresh)],
+		[0, ["kept .agents/limen/limits.json", CREATED_ROUTES], [own, PROPOSED_ROUTES]],
+		run.stderr,
+	);
+});
+
+// T-03: the files init writes pass both readers of the published copy, so a job start and the coordinator's start find
+// every setting they need, and no entry is ignored.
+test("the limits and routes files limen init writes, read from a published copy, give maxJobs 1, no module on, the four routes and no ignored entry", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	assert.equal(limen(p, ["init"], { cwd: fresh }).status, 0);
+	// The plant's folder of published copies (test/plant.ts), which this process reads as the plant's processes do.
+	withEnvironment(t, { LIMEN_COPY_ROOT: join(p.parent, "published") });
+	await republish(fresh);
+	const route = (thinking: string) => ({ provider: "pi-claude", model: "claude-opus-5-5", thinking });
+	const minutes = (count: number) => count * 60_000;
+	assert.deepEqual(
+		{
+			maxJobs: maxJobs(fresh),
+			modules: [...plantLimits(fresh).modules],
+			ignored: [...plantLimits(fresh).ignored, ...ignoredRoutes(fresh)],
+			coordinator: coordinatorRoute(fresh),
+			jobs: ["worker", "reviewer", "keeper"].map((role) => jobRoute(fresh, role)),
+		},
+		{
+			maxJobs: 1,
+			modules: [],
+			ignored: [],
+			coordinator: route("high"),
+			jobs: [
+				{ ...route("high"), timeout: minutes(90) },
+				{ ...route("xhigh"), timeout: minutes(60) },
+				{ ...route("medium"), timeout: minutes(15) },
+			],
+		},
+	);
+});
+
+test("limen init ends its text with a next line that says to check both settings files before the commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.equal(
+		outputText(run).trimEnd().split("\n").at(-1),
+		"next: check .agents/limen/limits.json and .agents/limen/routes.json, write spec/vision.md and .agents/limen/styleguide.md, and commit them; Limen reads all four only from the published copy the owner channel writes after it publishes main; then start a coordinator for this folder (docs/setup.md)",
 		run.stderr,
 	);
 });

@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-068, R-144. -->
+R-152, R-154, R-158, R-068, R-144, R-153. -->
 
 # Changes
 
@@ -1076,3 +1076,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-144
 - Rollback: git revert $(git log --format=%H --grep='^R-144:' adrian-rebuild --)
+
+## 2026-12-05 R-153 `limen init` writes the owner settings it proposes in `limits.json` and `routes.json`
+- What: `src/project/setup.ts` (`limits.json` and `routes.json` with the proposals, a `created` line per value, `kept` for a file already there, the new `next`), `src/project/seat.ts` (the registry write keeps its ACL, `REGISTRY_ACL`), `src/atomic-write.ts` (`beforeCommit`), `src/platform/platform.ts` and `src/platform/linux.ts` (the ACL copy), `src/registry.ts` (the `MODULES_HEADER` comment), `templates/spec/vision.md` (line 3), `docs/setup.md`, `docs/seat/agent-setup.md`, `docs/seat/README.md`, `adrian-rebuild/tools/seat-check.mjs` (two cited lines); tests in `test/cli/init.test.ts`, `test/project/seat.test.ts`, `test/atomic-write.test.ts`, `test/runtime/context-message/owner-facing-coordinator.md`
+- Why: A-014, A-030, T-03, T-19, D-210, D-214
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-153.gate` → exit 0 (2895/2895, tools 722/722); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-153.fails` → exit 0 (9 of 58 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: measured
+- Commit: R-153
+- Rollback: git revert $(git log --format=%H --grep='^R-153:' adrian-rebuild --) (the files `limen init` wrote stay in the projects as owner files)

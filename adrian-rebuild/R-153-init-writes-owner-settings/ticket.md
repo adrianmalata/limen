@@ -3,7 +3,8 @@
 koordynatora, workera, recenzenta i keepera), wypisuje każdą wartość i każe je sprawdzić przed commitem; istniejącego
 pliku nie nadpisuje. Zapis rejestru projektów zachowuje jego ACL, a linia 3 szablonu `spec/vision.md` dostaje tekst
 wybrany przez Adriana. Stan: napisany 4.12 przez `limen-rebuild-76` z inwentarza `evidence/inventories/R-062.md` (§3,
-punkty otwarte 1, 4–6, 20–24) i odpowiedzi Adriana na arkusz wariantów (D-214), sprawdzony przy `3fe4c96`. -->
+punkty otwarte 1, 4–6, 20–24) i odpowiedzi Adriana na arkusz wariantów (D-214), sprawdzony przy `3fe4c96`; w nocy
+4/5.12 doszły decyzja 7 (domyślna nocy: cytaty w `seat-check.mjs`) i 8 (neutralne konto w teście), ticket zamknięty. -->
 
 # R-153 `limen init` writes the owner settings it proposes in `limits.json` and `routes.json`
 
@@ -104,6 +105,8 @@ Facts at `3fe4c96`:
    from `routes.json`), `docs/seat/agent-setup.md` (phase 5's `git status` lists the two files; the note of `:187`: the
    registry keeps its ACL, and a new project's own folders still need the installs again; phase 7: the HUMAN checks
    the `routes.json` that `limen init` wrote instead of writing one).
+7. `adrian-rebuild/tools/seat-check.mjs`: the two comments that cite the lines of literals this change moves follow
+   them (Decision 7, a night default).
 
 ## Out of scope
 
@@ -172,3 +175,17 @@ From Adrian's answers to the variants sheet (D-214, 2026-12-04, "wszystko zgodni
   switches no module on; T-19 (5)'s "(limen init, or …)" holds no longer, which `taste.md` → T-19 records.
 - 2026-12-04 (5) D-214, R-153 2 (b): `templates/spec/vision.md` line 3 is the text of Change 4.
 - 2026-12-04 (6) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-05 (7) Night default, for Adrian to confirm in the morning (D-054 (2) (b)): the gate after the implementer's
+  `DONE`, `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-153.gate` → exit 1: product tests
+  2895/2895, `adrian-rebuild/tools` 721 of 722, the failure `adrian-rebuild/tools/test-seat-check.mjs:3022` "F10: a
+  literal the module copies from another file stands on the line its comment cites there", actual `['LIMEN_HOME cites
+  src/project/seat.ts:10', 'BOOT_ID_FILE cites src/platform/linux.ts:700']`, expected `[]`. The change moved the two
+  literals: `seatDir`'s `.limen` now stands at `src/project/seat.ts:12` and the boot id's path at
+  `src/platform/linux.ts:730`. Fix: the two comments of `adrian-rebuild/tools/seat-check.mjs` (`:134`, `:138`) cite the
+  new lines, in this ticket's commit (Change 7), as R-150's Decision 1 did for its case of `test-seat-check.mjs`; no
+  other change. Made by a fresh `rebuild-implementer` (D-220 (4)). Why a night default: a citation the change itself
+  moved, no taste, plan, format or security choice.
+- 2026-12-05 (8) Review round 1 (`review.md`), the finding to fix, by a fresh `rebuild-implementer` (D-220 (4)): the
+  ACL text of the fake `getfacl` in `test/project/seat.test.ts` (`:30`, the constant `ACL`) names the seat's alerts
+  account, which D-085 keeps on the seat (gate 2 §0.5); it names a neutral account instead (for example `reader`), and
+  every expectation that quotes it follows. No other change.

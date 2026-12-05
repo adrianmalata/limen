@@ -103,6 +103,40 @@ test("a failed atomicWrite removes its temp, rethrows the error with its code an
 	assert.deepEqual(readdirSync(join(dir, "result")), ["kept"]);
 });
 
+// R-153: the seat registry's writer gives the temp the old file's ACL here, so the new file has it from its rename on.
+test("atomicWrite runs beforeCommit on the temp, which holds the new data while the target holds the old, then renames it", async (t) => {
+	const dir = folder(t);
+	const target = join(dir, "projects");
+	writeFileSync(target, "/srv/old\n");
+	const seen: string[] = [];
+	await atomicWrite(target, "/srv/old\n/srv/new\n", {
+		beforeCommit: (temporary) => {
+			seen.push(dirname(temporary), String(TEMPORARY_NAME.test(temporary)), readFileSync(temporary, "utf8"));
+			seen.push(readFileSync(target, "utf8"));
+		},
+	});
+	assert.deepEqual(
+		[seen, readFileSync(target, "utf8"), readdirSync(dir)],
+		[[dir, "true", "/srv/old\n/srv/new\n", "/srv/old\n"], "/srv/old\n/srv/new\n", ["projects"]],
+	);
+});
+
+test("a beforeCommit that throws removes the temp, rethrows its error and leaves the target as it was", async (t) => {
+	const dir = folder(t);
+	const target = join(dir, "projects");
+	writeFileSync(target, "/srv/old\n");
+	const failure = new Error("setfacl: Operation not supported");
+	const thrown = await atomicWrite(target, "/srv/new\n", {
+		beforeCommit: () => {
+			throw failure;
+		},
+	}).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.deepEqual([thrown, readFileSync(target, "utf8"), readdirSync(dir)], [failure, "/srv/old\n", ["projects"]]);
+});
+
 test("atomicWrite syncs the target's folder after the rename, so a folder it cannot open fails the write with EACCES", async (t) => {
 	if (root) {
 		t.skip("root opens every folder");

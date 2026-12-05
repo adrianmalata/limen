@@ -43,22 +43,25 @@ cd /path/to/your-project
 limen init
 ```
 
+`limen init` asks nothing. It writes the two settings files with the values it proposes and prints each value: `.agents/limen/limits.json`, with one job at a time and every module off ([Limits file](#limits-file)), and `.agents/limen/routes.json`, with the routes of the coordinator, the worker, the reviewer and the keeper ([Routes file](#routes-file)). Check both files, and change a value you do not want, before you commit them.
+
 Before you assign work, define these two files:
 
 - `spec/vision.md`: what the product should do, for whom, and within what scope.
 - `.agents/limen/styleguide.md`: how to write and organize the code.
 
-Commit them. Limen reads them, and the settings, limits and module switches of `.agents/limen/limits.json`, whose `maxJobs` every job start requires ([Limits file](#limits-file)), only from the project's published copy, which the owner channel writes after it publishes `main` (see [Owner files](#owner-files)); `limen init` ends with the same step.
+Commit them with the two settings files. Limen reads all four only from the project's published copy, which the owner channel writes after it publishes `main` (see [Owner files](#owner-files)); every job start requires the `maxJobs` of `limits.json` and its role's entry in `routes.json`. `limen init` ends with the same step.
 
 Start the project's coordinator in a Herdr pane with the start tool of the root-owned release, run by root's Node, `/usr/bin/node /opt/limen/seat/coordinator.ts start /path/to/your-project` (see [Start a coordinator in a Herdr pane](#start-a-coordinator-in-a-herdr-pane)). Describe the task to the coordinator in plain language, for example:
 
 > Add a settings page. Follow the project vision and coding styleguide.
 
-You can also ask the agent to help define the vision and styleguide before it changes code. Set the worker and reviewer model choices with the agent in `spec/build.md` (see [Models](#models)).
+You can also ask the agent to help define the vision and styleguide before it changes code. The worker's and the reviewer's models, like every role's route, come from `.agents/limen/routes.json`, which the owner changes through the owner channel (see [Routes file](#routes-file) and [Models](#models)).
 
 ### What `limen init` does
 
 - **Project files:** It creates the files that the project owns: the vision, the board, the feature lanes, and the styleguide (see [Project files](#project-files)). It does not overwrite existing project files.
+- **Owner settings:** In a Git repository it writes `.agents/limen/limits.json` with `maxJobs` 1 and every module off, and `.agents/limen/routes.json` with the coordinator, the worker, the reviewer and the keeper on `pi-claude/claude-opus-5-5`, at the reasoning levels high, high, xhigh and medium, and the time limits 90, 60 and 15 minutes for the three jobs. It asks nothing, with a terminal or without one, and prints each value it writes, as `created .agents/limen/limits.json (maxJobs 1, every module off)`. A file already at its path keeps every byte and gets a `kept` line. It writes no `testLineCap` and no route of another role: a start of the researcher, the judge or the quality pass refuses until the owner adds its entry ([Routes file](#routes-file)). `limen workspace init` writes neither file, since a workspace has no published copy that a reader would take them from.
 - **No hook file:** It writes no file that loads Limen's hooks. The coordinator's start tool passes every coordinator hook by its absolute path from the root-owned release, with `--no-extensions` (see [Start a coordinator in a Herdr pane](#start-a-coordinator-in-a-herdr-pane)); each hook that a session does not need, such as the group hook while the group module is off (see [Modules](#modules)), registers nothing. Steering does not load in a coordinator: it acts only in a job.
 - **Old hook copies:** It deletes old `limen-*.ts` hook copies, so that they cannot load.
 - **Leftover files:** `limen status` lists the files that cut features left in the project, among them the project's own copies of the speech register and the role prompts, which nothing reads, the `.pi/extensions/limen.ts` that an older `limen init` wrote, which the start tool never loads, and an `AGENTS.md` that is still the same as the package's coordinator manual. `limen init --drop-leftovers` deletes the files in that list. It keeps a changed `AGENTS.md`, which is the project's own context.
@@ -222,6 +225,8 @@ The installed `limen` package supplies the coordinator manual, the role prompts,
 
 ```text
 .agents/limen/styleguide.md           project coding practice
+.agents/limen/limits.json             the job limit and the module switches (Git repository only)
+.agents/limen/routes.json             each role's provider, model, reasoning level and time limit (Git repository only)
 spec/vision.md                        durable product intent
 spec/build.md                         TRACK / NOW / NEXT / PROVEN; NOW and PROVEN generated from the lanes
 spec/features/                        planned, active, done, and dropped work

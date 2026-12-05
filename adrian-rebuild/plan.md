@@ -3347,7 +3347,7 @@ Columns:
 | R-151 | Claude Code's auto memory is off in every session of Limen | 5 | A-094, A-096, D-181, D-208 | R-150 | S | delegated | night | — | — | 5.3, 5.20 | done |
 | R-062 | Owner limits in `limits.json`: `maxJobs` and `testLineCap` | 6 | A-014, T-11, T-03, D-210 | R-015, R-054, R-133, R-137 | M | delegated | night | yes | — | 6.1 | done |
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
-| R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | ready |
+| R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | done |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | ready |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
@@ -5051,6 +5051,12 @@ paragraph of ## State to adrian-rebuild/state-log.md".
 - R-144 `done` (commit `R-144:`): the implementer's `DONE` (8 tests, skipped 0; Change 3d's second test not written,
   since `cli/args.js` imports the unvendored `chalk`, as the ticket allows); gate 2884/2884, tools 722/722; no
   `fails-before.mjs` (Decision 2). Review round 1 `PASS`, four notes, one written into `outcome.md` → Deviation 4.
+- R-153 `done` (commit `R-153:`): the implementer's `DONE`; the gate failed on F10 of `test-seat-check.mjs` (two
+  citations of `seat-check.mjs` the change moved), fixed by a fresh implementer as a **night default** for Adrian to
+  confirm (`ticket.md` → Decision 7: `## Change` 7 names `adrian-rebuild/tools/seat-check.mjs`, as R-150's Decision 1
+  did). Review round 1 `FAIL`: a test named the seat's alerts account (D-085), now `reader` (Decision 8); round 2
+  `PASS`. Gate 2895/2895, tools 722/722; `fails-before.mjs` exit 0 (9 tests). The fix run noted that about 35 files of
+  `adrian-rebuild/` hold the string `limen-alerts` (unit names and, in `state-log.md`, an install command): for the day.
 
 Next (for the night of 2026-12-04/05 until 08:30, then the day session of 2026-12-05 with Adrian at the terminal):
 1. The night (D-221 (2)), its first act `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above):

@@ -42,6 +42,16 @@ export type WriteOptions = {
 	readonly owner?: { readonly uid: number; readonly gid: number };
 };
 
+/** The options of `atomicWrite`: those of every write, and a step on the temp before the commit point. */
+export type AsyncWriteOptions = WriteOptions & {
+	/**
+	 * Runs on the temp once its data, owner and mode are written, before it is synced and takes the target's name, so the
+	 * target never appears without what it gives the temp: the seat registry's writer gives it the old file's ACL there
+	 * (R-153). A throw removes the temp, leaves the target as it was and is rethrown.
+	 */
+	readonly beforeCommit?: (temporary: string) => void;
+};
+
 /**
  * The temps of this module, `<target>.<pid>.<hex>.tmp`, and those the writers it replaced left with the same shape:
  * the old `atomicWrite` (the time in hex) and the seat registry writer (the time in decimal, whose digits are hex
@@ -63,12 +73,16 @@ export function temporaryPath(target: string): string {
 
 /**
  * Writes `data` to `path`: a temp beside it opened `wx` with `mode`, written, given `owner` and its mode when an owner
- * is asked for, synced and closed, then renamed onto
+ * is asked for, passed to `beforeCommit` when one is given, synced and closed, then renamed onto
  * `path` (with `exclusive`, linked onto it, which fails with EEXIST like `wx`, and the temp removed), then the folder
  * synced. The rename or the link is the commit point: a failure before it removes the temp and leaves `path` as it was;
  * every failure is rethrown with its code.
  */
-export async function atomicWrite(path: string, data: string | Uint8Array, options: WriteOptions = {}): Promise<void> {
+export async function atomicWrite(
+	path: string,
+	data: string | Uint8Array,
+	options: AsyncWriteOptions = {},
+): Promise<void> {
 	const temporary = temporaryPath(path);
 	const handle = await open(temporary, "wx", options.mode ?? 0o666);
 	try {
@@ -78,6 +92,7 @@ export async function atomicWrite(path: string, data: string | Uint8Array, optio
 				await handle.chown(options.owner.uid, options.owner.gid);
 				await handle.chmod(options.mode ?? 0o666);
 			}
+			options.beforeCommit?.(temporary);
 			await handle.sync();
 		} finally {
 			await handle.close();

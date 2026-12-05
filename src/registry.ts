@@ -127,8 +127,8 @@ export const GROUPS: readonly Group[] = [
 	},
 ];
 /**
- * D-122 (1), T-19 (5): no `limen` command switches a module on yet; the owner changes limits.json through the owner
- * channel's `land-owner` (R-135), and R-062 adds `limen init`.
+ * D-122 (1), T-19 (5): `limen init` writes every module off, and no `limen` command switches one on; the owner switches
+ * a module on in limits.json through the owner channel's `land-owner` (R-135, R-153).
  */
 export const MODULES_HEADER =
 	"Modules: off by default; the owner switches them on in limits.json through the owner channel";
