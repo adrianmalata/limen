@@ -2,7 +2,8 @@
 kandydata nie przejdą, a wake joba czeka, dopóki przebieg trwa, i dostaje linię `Criteria at <sha12>: …` z goldenem;
 recenzent dostaje w steerze 80 % „i osądy”, a zdanie o pełnych checkach znika z `templates/reviewer.md` (T-09).
 Stan: napisany 4.12 przez `limen-rebuild-79` z inwentarza R-159 (§6–§7, punkty 16–17, 23, 26) i z kodu R-064 przy
-`18d53216`; pola przebiegów są z `ticket.md` R-159 (jeszcze niezbudowane), więc noc sprawdza fakty po R-159. -->
+`18d53216`; pola przebiegów są z `ticket.md` R-159 (jeszcze niezbudowane), więc noc sprawdza fakty po R-159.
+Noc 5/6.12 sprawdziła je przy `660866b2` (fakty 11–14: miejsca i dodatki R-159) i ticket jest `active`. -->
 
 # R-162 The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run
 
@@ -56,6 +57,22 @@ Facts at `18d53216` (R-064's code):
    exercising the change is no evidence. Run the full checks once at most, because they are slow and add little to the
    focused ones."
 10. `docs/jobs.md:51`: "A review's verdict and the check results are not in the header while no record holds them."
+
+Checked by the night run of 2026-12-05/06 at `660866b2`, after R-159 (`80af0033`) and R-160: facts 1–10 hold, at these
+places and with these additions:
+11. `CriteriaRun` (`src/job/record.ts:239`) is fact 1's shape plus `runner` (`{ unit, starts, at }`) and an optional
+    `copiedFrom`, the parent whose run at the same tip a continuation took, since a run with results is final for its
+    tip; `RUN_OUTCOMES` is `src/job/record.ts:209`; the record's field is `criteriaRuns` (`:397`).
+12. `deadlineSteerText(record, minutes)` (`src/runtime/wrapper.ts:90`) gives a writing role on a ticket `CHECKS_ASK`,
+    "commit your work now; Limen runs the checks." (`:70`), and every other role its `DEADLINE_ASKS` text (`:76`), the
+    reviewer's still "write your verdict now."; R-160 added `deadlineSteer` (the steer's time) beside it.
+13. `reviewCriteria` is `src/job/criteria.ts:118`, `newestOnBranch` `src/job/unlanded.ts:190`, `taskCriteria`
+    `src/job/spawning.ts:663`, `GROUP_REVIEW_BRANCH`'s refusal `src/job/spawning.ts:581`; `verdictLine` and `header`
+    are `src/job/wake-text.ts:85` and `:103`; `completionEligible` is `hook/wake.ts:579`–`:581`; fact 10's sentence is
+    on `docs/jobs.md:52`.
+14. `limen show`'s per-tip line is `criteria at <sha12>: <outcome>[: <reason>]` (`src/job/listing.ts:245`–`:256`), and
+    the runner's own line `criteria at <sha12> of job <id>: …` (`src/job/criteria-runs.ts:220`); Change 2's one
+    function for the wake's and `limen show`'s line replaces the first.
 
 ## Change
 

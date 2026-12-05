@@ -3442,7 +3442,7 @@ Columns:
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | done |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | done |
-| R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
+| R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | active |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | ready |
 | R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | ready |
@@ -5168,6 +5168,8 @@ section to `state-log.md`.
   `fails-before.mjs`'s copy, which points at that runner's copy rather than load: R-168's data (**night default**,
   Decision 4, by D-221 (1)); A-100's evidence says so. Gate 2997/2997, tools 745/745; `fails-before.mjs` exit 0 (2 of
   8); review round 1 `PASS` with four notes, none to fix.
+- R-162 `active` at `660866b2`: its facts, gathered at `18d53216` before R-159, checked against R-159's code (facts
+  11–14); they hold.
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by
