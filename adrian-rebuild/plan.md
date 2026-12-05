@@ -385,7 +385,8 @@ trzeci przebieg skończony powodem `no-ticket`. 4.12 wieczorem (D-220 (2), (3)):
 najnowszy wpis i `Next`, a starsze akapity są w `state-log.md` (przenosi je `handover.mjs log-previous`, kształt
 pilnuje check.mjs); implementer czyta generowany skrót części B `taste-digest.md`. Noc 4–5.12: R-068, R-144, R-153 i R-155
 zamknięte; 5.12 D-221 i D-222 (R-159 zamknięty po usunięciu zbłąkanego pliku, T-22 bez spawnu), blok `publish` i
-`owner` na seacie. -->
+`owner` na seacie; D-223: R-163 (hosty logowania Claude Code w liście egress), kroki 5.16 i 5.11 przeniesione do
+wdrożenia a0.6.0 (krok 6.6). -->
 
 
 
@@ -2848,6 +2849,26 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   as R-150's Decision 1); the account name in one install command of `state-log.md` stays, since it was public in
   `plan.md` before the move and the log is only appended to, and new entries name no real account. Check: T-22's
   dated line; R-155 and R-153 `ticket.md` → `## Decisions`.
+- 2026-12-05 D-223 (Adrian: "zgodnie z rekomendacją", Q-157 option 1, asked by `limen-rebuild-81` before 5.16 on the
+  seat; amends `## Deployment` → After stage 5, 5.16 and 5.11, and D-175's "only by measurement" for two names):
+  `EGRESS_HOSTS` (`seat/egress.ts`) lacks `platform.claude.com`, which Claude Code's network requirements name for
+  "OAuth token exchange, refresh, and revocation also go to this host for claude.ai accounts"
+  (code.claude.com/docs/en/network-config, read 2026-12-05) and which Pi 1.5.1 calls for the same refresh
+  (`https://platform.claude.com/v1/oauth/token`), so 5.16 at a0.5.3 would break the Max login at the first token
+  refresh; and a host added by a commit reaches the seat only with the 15 stage-6 tickets committed since a0.5.3, since
+  `seat/deploy.ts` takes only a commit of `origin/adrian-rebuild`. (1) A stage-6 fix ticket R-163 (S, `delegated`)
+  adds `platform.claude.com` and `claude.ai` ("claude.ai account authentication", the same page) to `EGRESS_HOSTS`
+  from that documentation, as B2c's "whatever Claude Code under the bridge needs"; the measurement at the install
+  confirms the rest. (2) 5.16 and 5.11 move to a0.6.0's deployment as step 6.6, with blocks `egress` and `reboot`,
+  and 5.23's open `LOOK` (the scratch coordinator's next session) goes with 6.6's coordinator restart (settled by the
+  session under D-183); until then the agents' egress stays open, as at every tag before. (3) Stage 7's first commit
+  waits for 6.6's measurement, so a host it finds missing goes out as a PATCH a0.6.1 alone (`## Stages` → Closing a
+  stage: the next stage waits for a seat step when Adrian says so). 5.17 is not done: the GitHub module is not
+  installed (the a0.5.0 and a0.5.2 deployment records in `state-log.md`). Rejected after weighing each: (2) an install
+  at a0.5.3 for a measurement window, then its removal (two installs, two profile changes and two restarts of the three
+  coordinators; the window misses the refresh, which follows the token's expiry); (3) the install kept at a0.5.3 (the
+  login breaks at the first refresh); (4) a deployment of the branch's head as a0.5.4 (stage 6's tickets and their
+  migrations without its gate). Check: `## Tickets` row R-163; `## Deployment` → After stage 6, 6.6.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3370,6 +3391,7 @@ Columns:
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | ready |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
+| R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | ready |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
 | R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
@@ -4653,7 +4675,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   call the tool does not make, and the seconds from each coordinator's start to its first context message and from
   the newest spawn to its job's first turn: a few seconds of jiti's transpiling with its cache off are expected (R-050
   Risk 3, E-4), and more is a finding.
-- **5.11** Reboot test: let a job end while no coordinator runs, then reboot the seat; Herdr restores the coordinator
+- **5.11** (Moved to a0.6.0, step 6.6, by D-223.) Reboot test: let a job end while no coordinator runs, then reboot the seat; Herdr restores the coordinator
   pane (a `LOOK` line), and the start script registers it again (item 13; R-050). The restarted coordinator's
   session holds the context message first and the job's wake after it, not the message as a steer (R-039
   `outcome.md` → Open point 1; D-156; R-132). Block `reboot` checks each registration of this boot, that order, and
@@ -4682,7 +4704,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   comes with R-065 (D-182 (1)). Block `publish` checks the entry, every copy publishing its `main`, the journal's
   publication, the alert, the hold record, the held branch, and the pack hook with a publication after it and no
   marker file; `hold`'s output and the phone line are `LOOK` lines.
-- **5.16** Install the nftables rule and the proxy for the agents' account from the templates; the domain list starts
+- **5.16** (Moved to a0.6.0, step 6.6, by D-223.) Install the nftables rule and the proxy for the agents' account from the templates; the domain list starts
   from the template and grows only by measurement (B2c; R-056). Root creates the proxy's system account and runs
   `node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>`; the agents' profile exports
   the proxy names for `http://127.0.0.1:3128`, and that account runs `limen seat sweep --install` again from a new
@@ -4785,6 +4807,14 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
   the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
   the job's tip (R-159, D-217; its `ticket.md` fills in the commands and their expected lines).
+- **6.6** After 6.1–6.5, a0.5.0's 5.16 and 5.11 as written there, moved here by D-223: the proxy's system account,
+  `egress.ts install`, the agents' profile and `~/.m2/settings.xml` naming the proxy for ledger's Maven
+  (`docs/seat/README.md` → Egress), `limen seat sweep --install` from a new login shell, the three coordinators started
+  again from such a shell (the scratch coordinator's new session also gives 5.23's open `LOOK`), one job and one
+  coordinator turn, the refused lines of `limen-egress.service`'s journal, then block `egress`; then 5.11's reboot and
+  block `reboot`. The list holds R-163's `platform.claude.com` and `claude.ai`, so the Max login survives a token
+  refresh; a further refused host that Claude Code, Pi, git, gh, npm or Maven needs is a PATCH a0.6.1 with that host
+  alone, since stage 7's first commit waits for this measurement (D-223 (3)).
 
 ### After stage 7 (a0.7.0)
 
@@ -5050,104 +5080,24 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-04/05, until 08:30, started by `night.mjs` at 21:32): `handover.mjs log-previous` → "moved 1
-paragraph of ## State to adrian-rebuild/state-log.md".
-- R-068 `done` (commit `R-068:`): the implementer's `DONE` (deviation: the terminal state at the job's end, not in
-  `ask`); the gate failed 1 of 2872 (`test/s3-finish-wake.test.ts`, the list of `limits.json` fields), fixed by a
-  fresh implementer (Decision (7)). Review round 1 `FAIL` (AC-5 without a recorded `check.mjs` run; three notes to fix:
-  the wrapper ends the session after `ask` as Change 3 says, `needs-decision` chosen under the lock, `limen status`
-  lines at most 100 characters; a symlink note rejected, pre-existing `copiedText`), Decision (8); round 2 `PASS` with
-  two notes fixed in the last round (the wrapper's end by the order of events, not their chunks, which could hang the
-  new test under load; a check that could not fail), Decision (9); round 3 `PASS`, no findings. Gate 2876/2876, tools
-  722/722; `fails-before.mjs` exit 0 (22 files). No night question, no night default.
-- R-144 `done` (commit `R-144:`): the implementer's `DONE` (8 tests, skipped 0; Change 3d's second test not written,
-  since `cli/args.js` imports the unvendored `chalk`, as the ticket allows); gate 2884/2884, tools 722/722; no
-  `fails-before.mjs` (Decision 2). Review round 1 `PASS`, four notes, one written into `outcome.md` → Deviation 4.
-- R-153 `done` (commit `R-153:`): the implementer's `DONE`; the gate failed on F10 of `test-seat-check.mjs` (two
-  citations of `seat-check.mjs` the change moved), fixed by a fresh implementer as a **night default** for Adrian to
-  confirm (`ticket.md` → Decision 7: `## Change` 7 names `adrian-rebuild/tools/seat-check.mjs`, as R-150's Decision 1
-  did). Review round 1 `FAIL`: a test named the seat's alerts account (D-085), now `reader` (Decision 8); round 2
-  `PASS`. Gate 2895/2895, tools 722/722; `fails-before.mjs` exit 0 (9 tests). The fix run noted that about 35 files of
-  `adrian-rebuild/` hold the string `limen-alerts` (unit names and, in `state-log.md`, an install command): for the day.
-- R-155 `done` (commit `R-155:`): the implementer's `DONE` ran the rules at spawn and in every lane (its Deviations 1,
-  2); review round 1 `PASS` with seven notes, three fixed (Decision 5: no body rules at spawn, as Change 1, Decision 1
-  and `## Migration` say, so the projects' active tickets keep starting; the rules only in `planned/` and `active/`;
-  the docs). Round 2 `PASS`: the text claimed `ticket start` runs the rules; fixed in the last round (Decision 6).
-  Round 3 `PASS`. Gate 2916/2916, tools 722/722; `fails-before.mjs` exit 0 (13 tests). **For Adrian to confirm**:
-  Decision 5 (1) keeps T-22's body rules off the spawn, against the letter of T-22's "at spawn (A-031 (1))".
-- R-159 `blocked` (its change uncommitted in the working tree): the implementer's `BLOCKED` (it left an untracked
-  `src/commands/criteria.ts`, `export {};`, after moving the module to `src/commands/criteria-run.ts`; `rm` is denied).
-  `compare --git` within its limits; the gate → exit 1: product 2933 of 2934 (`test/structure.test.ts:25`, the stray
-  file's basename) and tools 721 of 722 (F10, two citations of `seat-check.mjs`, fixed by a fresh implementer as a
-  **night default**, `ticket.md` → Decision 15 (a), Change 9; `test-seat-check.mjs` 299/299). `fails-before.mjs` exit 0
-  (24 of 405). Question **Q-156** in `.night/questions.md` (Decision 16): Adrian removes the file (recommended). No
-  review yet, the gate not green.
-- The end, reason `no-ticket` in `.night/status.json`: R-160 and R-161 do not depend on R-159, but every gate fails
-  while the stray file exists, and R-159's uncommitted change holds the working tree, so neither could close.
+`limen-rebuild-81` (2026-12-05, from about 16:10, Adrian at the terminal): `close-previous` closed `limen-rebuild-80`
+(its tmux session and its `claude` process); `log-previous` → "moved 3 paragraphs of ## State to
+adrian-rebuild/state-log.md". Before 5.16 on the seat, the session found that `EGRESS_HOSTS` lacks
+`platform.claude.com`, the host of Claude Code's OAuth token refresh for a claude.ai login (Claude Code's network
+requirements; Pi 1.5.1's `TOKEN_URL`), and that a host added by a commit reaches the seat only with stage 6's tickets
+since a0.5.3. Question Q-157 (four options, in a plain message with a push) → D-223, Adrian "zgodnie z rekomendacją":
+R-163 (S, `delegated`, `ready`) adds `platform.claude.com` and `claude.ai`; 5.16 and 5.11 move to a0.6.0 as step 6.6,
+with 5.23's open `LOOK`; stage 7's first commit waits for 6.6's measurement; 5.17 not done (no GitHub module). No
+seat action today.
 
-`limen-rebuild-80`, after the night (2026-12-05, 04:46, Adrian asleep): the runner's end woke the session (`night.mjs`
-exit 0, `status.json`: `no-ticket`, modified 04:45:23); `HEAD` = `origin/adrian-rebuild` = `84cd77ca`; the working tree
-holds R-159's uncommitted change. The first night under D-220 (2) kept the section's shape: its first act was
-`log-previous`, and it wrote one entry. Adrian reset the weekly limit at about 23:30 (91 % at 23:10), so the night ran
-to its own end. His "ok" of 2026-12-04 at about 22:00, given while the night held its lock and so recorded only now:
-(1) session 79's measurement scripts (its scratchpad: the session and subagent cost, the implementer's context shares,
-the rubric replay) become one tested tool, `adrian-rebuild/tools/rebuild-cost.mjs`, a `Tools:` change with a review,
-to measure D-220 (2) and (3)'s saving on the implementer runs before and after 2026-12-04 21:31 by the same method; (2)
-D-220 (5)'s trial (a cap on the implementer's context, with its measurement) goes on the next L ticket.
-- By day, Adrian at the terminal from about 15:00 → D-222: he removed R-159's stray file (Q-156, resolved in
-  `.night/questions.md`), confirmed R-155 Decision 5 (1) (T-22 amended), and the session settled the other night
-  defaults. The night runner had run in the background without `nohup` and the launcher log (D-102 (2)), so its lines
-  are in the session's task output only; `launcher.log` lacks this night.
-- R-159 by protocol steps 4–6: the gate alone → exit 0 (product 2934/2934, tools 722/722); review round 1 `PASS` with
-  seven notes, six to fix (`ticket.md` → Decision 17), note 6 rejected; fix round 1 by a fresh `rebuild-implementer`
-  (D-220 (4)), `DONE`, `compare --git` within its limits; the gate alone → exit 0 (2937/2937, tools 722/722),
-  `fails-before.mjs` exit 0 (27 of 408 at HEAD); review round 2 `PASS` with five notes (two fixed in `outcome.md`, one
-  rejected, one to its Open point 8, one confirming), closed with no further round (D-053 (2)). R-159 `done` (commit
-  `R-159:`).
-- On the seat with Adrian (2026-12-05, as root, the seat's tool at `5677bfa7`): the scratch project's
-  `.limen/archive` exists (made 13:50 by the daily retire); `node /opt/limen/seat/owner-channel.ts install --account
-  limen-owner` → "granted limen-owner --x on 9 folders, read with defaults on 9 folders and r-- on 1 registry", units
-  unchanged, the service run once. Block `publish`: 13 pass, 1 fail, 4 look. The `FAIL` 5.15 "the alerts reported the
-  scratch project's uncovered commit" is false: the alerts' reported file holds the key
-  `1e80a4e33fb7.state/75d214eaf7093344e796cf7da1d69aa94b5df39a/2026-12-03T20:03:02.001Z/uncovered-commit`, the shape
-  `copyAlerts` builds (`<id>.state/<sha>/<since>/<event>`, `seat/alerts.ts`), while the check looks for
-  `<project>/main/<sha>/<since>/blocked`: a `Tools:` fix of `seat-check.mjs` with its test. Its `LOOK` lines 5.15 and
-  5.24 were seen on 2026-12-03; 5.23's (the scratch coordinator's next session's context message holds the owner
-  change's text) is open. Then Adrian, as the agents' account: `git config --unset uploadpack.packObjectsHook` in the
-  scratch checkout and `git branch -D limen/held/75d214eaf709` ("Deleted branch … (was 4b3ea5d)"). Block `owner`
-  after the install: 47 pass, 0 fail, 5 look, among them "limen-scratch: its .limen/jobs and .limen/archive hold the
-  owner channel's default ACL entry" (the check owed since 2026-12-03); its five `LOOK` lines were seen at a0.5.0
-  (`ssh` with no command and with `nosuch` exit 2, `-t` no terminal, a push with the agents' token 403, no ruleset).
-- Not done on the seat, none of their steps run yet: 5.16 (the egress rule and proxy, then block `egress`), 5.17
-  (the GitHub module, only if connected, then block `github`), 5.11 (the reboot test, then block `reboot`).
-
-Next (for `limen-rebuild-81`, 2026-12-05, by day; Adrian at the terminal and ready for the seat):
-1. On the seat with Adrian, paste-ready with the real names (the project memory note on intervention info), by
-   `## Deployment` → After stage 5: 5.16 (the proxy's system account, whose name is Adrian's to choose, with a
-   recommendation; `node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>` with the real
-   names; the agents' profile exports the proxy names; `limen seat sweep --install` from a new login shell; the three
-   coordinators restarted by 5.4's command from a new login shell; one job and one coordinator turn; the journal of
-   `limen-egress.service`; each refused host by a commit, a deployment and the install again), then block `egress`;
-   5.17 only if the GitHub module is connected (the records first, then Adrian), then block `github`; 5.11 (a job
-   ends while no coordinator runs, then the reboot), then block `reboot`; then 5.23's open `LOOK`. A real `FAIL` is a
-   fix ticket (D-186), a false one a `Tools:` commit.
-2. The `Tools:` fix of `adrian-rebuild/tools/seat-check.mjs`, check 5.15 "the alerts reported the scratch project's
-   uncovered commit": the key `<id>.state/<sha>/<since>/uncovered-commit` (the entry above), its test first in
-   `test-seat-check.mjs`, a review; it reaches the seat with the next deployment.
-3. The `Tools:` change `rebuild-cost.mjs` (the paragraph above, (1)), its test first and a review; then the first
-   measurement of D-220 (2) and (3) once a dozen implementer runs exist after 2026-12-04 21:31; D-220 (5)'s trial on
-   the next L ticket, with its design shown to Adrian first.
-4. Protocol step 1 by day: R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
-5. In the evening: the night question to Adrian with the `ready` set.
-6. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
-
-Handover of 2026-12-05 (D-047, D-167, at about 52 % of context, after R-159's commit and this one, with the tree clean
-and pushed, no subagent and no night running): `limen-rebuild-80` starts `limen-rebuild-81` with `node
-adrian-rebuild/tools/handover.mjs start 81` and ends its turn. Adrian is at the terminal and ready for the seat. The
-next session's acts:
-1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
-   close-previous` and `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above), whose lines open its
-   entry. Write to Adrian in Polish only, also right after an English tool output or a subagent's report (the project
-   memory note); D-186 and D-187 as before.
-2. `Next` 1–6 above, in that order.
-The handover after it is `limen-rebuild-82`.
+Next (for `limen-rebuild-81`, 2026-12-05, by day; Adrian at the terminal):
+1. The `Tools:` fix of `adrian-rebuild/tools/seat-check.mjs`, check 5.15 "the alerts reported the scratch project's
+   uncovered commit": the key `<id>.state/<sha>/<since>/uncovered-commit` (the shape `copyAlerts` builds in
+   `seat/alerts.ts`; `state-log.md` → `limen-rebuild-80`'s seat entry), its test first in `test-seat-check.mjs`, a
+   review; it reaches the seat with a0.6.0.
+2. The `Tools:` change `rebuild-cost.mjs` (`state-log.md` → `limen-rebuild-80`, Adrian's "ok" (1)), its test first
+   and a review; then the first measurement of D-220 (2) and (3) once a dozen implementer runs exist after 2026-12-04
+   21:31; D-220 (5)'s trial on the next L ticket, with its design shown to Adrian first.
+3. Protocol step 1 by day: R-163 (S, D-223), R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
+4. In the evening: the night question to Adrian with the `ready` set.
+5. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
