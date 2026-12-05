@@ -386,7 +386,8 @@ najnowszy wpis i `Next`, a starsze akapity są w `state-log.md` (przenosi je `ha
 pilnuje check.mjs); implementer czyta generowany skrót części B `taste-digest.md`. Noc 4–5.12: R-068, R-144, R-153 i R-155
 zamknięte; 5.12 D-221 i D-222 (R-159 zamknięty po usunięciu zbłąkanego pliku, T-22 bez spawnu), blok `publish` i
 `owner` na seacie; D-223: R-163 (hosty logowania Claude Code w liście egress), kroki 5.16 i 5.11 przeniesione do
-wdrożenia a0.6.0 (krok 6.6). -->
+wdrożenia a0.6.0 (krok 6.6); narzędzie rebuild-cost.mjs i pierwszy pomiar D-220; R-163 zamknięty; D-224: odpowiedzi
+na arkusze R-156, R-157 i R-066 (podział R-066 na R-066, R-164–R-167), noc do 08:30. -->
 
 
 
@@ -2869,6 +2870,39 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   coordinators; the window misses the refresh, which follows the token's expiry); (3) the install kept at a0.5.3 (the
   login breaks at the first refresh); (4) a deployment of the branch's head as a0.5.4 (stage 6's tickets and their
   migrations without its gate). Check: `## Tickets` row R-163; `## Deployment` → After stage 6, 6.6.
+- 2026-12-05 D-224 (Adrian, about 18:05: "zgodnie z rekomendacjami", to `limen-rebuild-81`'s variants sheets of R-156,
+  R-157 and R-066 by D-054 (3), its question Q-158 and the night question; the sheets' texts:
+  `/tmp/claude-1000/s/128902914658/scratchpad/inv/R-156-sheet.md`, `R-157-sheet.md`, `R-066-sheet.md`, their facts in
+  `evidence/inventories/R-156.md`, `R-157.md`, `R-066.md`): (1) R-156 156.1 (b): the hook on `main` refuses only the
+  processes of Limen's sessions, the coordinator and its jobs, which carry a marker that the start tool and the job's
+  wrapper set (`COORDINATOR_SETS`, `JOB_SETS`); a person's shell commits as today, so `limen init`'s `next`,
+  `docs/setup.md`, the test plant and step 5.15 stay (this reads T-22 (3)'s "commits not made by a Limen command" as the
+  sessions' commits; A-029: a mistake guard). (2) R-157 157.1 (a): a survey ticket's `AC-2` Judgment needs no review;
+  the land of a `spec/`-only change needs no `met` on the ticket's Judgments, an exception R-071 writes beside A-012's
+  "every Judgment met" (T-34 (2), A-013 V2). (3) R-157 157.2 (a): the project gate (`AC-gate`, A-031 (6)) does not run
+  when a job's change against its base touches only `spec/`; the record says "AC-gate not run: the change touches only
+  spec/", a rule in R-159's runner and R-071's land conditions, which R-157 carries. (4) R-066 66.1 (b): `limen ticket
+  new` and `limen ticket commit` refuse a title over 78 characters in the form of T-22's rules; the generator cuts an
+  older title at a word with "…" until it leaves Proven (T-10). (5) R-066 (L) is split in five, as D-210 and D-215 split
+  R-062 and R-065 (D-220 (5)): R-066 (M, `pair`): the generator in the shape of T-23's draft, the `milestone:` key, every
+  command that writes the board (`ticket commit` among them), `limen spec fix`, `board --write` exiting 2, the digest's
+  headings, `limen init`; R-164 (S, `pair`, after R-066): the board step of `limen migrate`, which prints the old prose
+  (step 6.4); R-165 (M, `pair`, after R-066): the board check of `ticket check` and land, land refusing a job branch that
+  changes `spec/build.md`, the keeper's cut; R-166 (S, `pair`, after R-065,
+  which is `pair`, D-011): `limen ticket renumber`; R-167 (S,
+  `delegated`, stage 8, after R-080 and R-165): Picture's part. D-220 (5)'s trial (a cap on the implementer's context)
+  moves to the next L ticket kept whole (R-073 or R-077). (6) Every point the three sheets listed as settled by the
+  sources stands (D-183), among them for R-156: a `reference-transaction` hook installed by `init` and `migrate`,
+  refusing no foreign hook silently; `publish:diverged <sha12>` rings once a divergence; the manual's "Own work" passage
+  on inline commits and `git revert` goes. (7) Q-158 (a): R-163's implementer run, voided by `compare --git` because the
+  main session wrote its `ticket.md` while the run stood at `BLOCKED` and took no new snapshot (against D-035), is
+  accepted as D-035 accepted R-007's (R-163 Decision 3). (8) N1 (a): a night until 08:30 with the `ready` set; each
+  pair ticket joins it once its `ticket.md` holds these answers, and the day of 2026-12-06 runs without Adrian until
+  the evening, its questions kept for then. Settled by the session under D-183, Adrian's to overturn: R-163's
+  `changes.md` entry, committed with a `Measurement` field `check.mjs` refuses (the commit chain read `check.mjs`'s
+  output through `grep`, whose exit code is 0 on "1 errors"), gets the field's form in the next `State:` commit, an
+  edit of the newest entry rather than a second `R-163:` commit (D-192); the chain checks `check.mjs`'s own exit code
+  from now on. Check: each `ticket.md` → `## Decisions`; `## Tickets` rows R-066, R-164–R-167.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3113,9 +3147,9 @@ questions; their number cannot be known in advance.
 | 3 | a0.3.0 | 13: 0 / 9 / 4 | 0 | 3, plus one per unlanded job: gate 5.3; the account names (3.3); `continue` or `abandon` for each finished job with unlanded work (3.6) | 12 |
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
-| 6 | a0.6.0 | 21: 6 / 8 / 7 | 6: R-065, R-066, R-068, R-153, R-156, R-157 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
+| 6 | a0.6.0 | 27: 10 / 11 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 5 |
 | 7 | a0.7.0 | 10: 3 / 5 / 2 | 1: R-073 (day-after) | 2: gate 5.7; the footer wording (R-073) | 6 |
-| 8 | a0.8.0 | 4: 1 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
+| 8 | a0.8.0 | 5: 2 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
 | 9 | a1.0.0 | 6: 1 / 3 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -3392,9 +3426,12 @@ Columns:
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
+| R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | day-after | yes | — | 6.4 | planned |
+| R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | day-after | yes | — | — | planned |
+| R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | day-after | — | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
-| R-066 | The board is generated; `limen spec fix` replaces the keeper | 6 | T-23, A-045, A-072, T-18, §6 | R-065 | L | pair | day-after | yes | — | — | planned |
+| R-066 | The board is generated by every command that changes tickets, and by `limen spec fix` | 6 | T-23, A-045, A-072, T-18, T-10, §6, D-224 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044 | R-063, R-065, R-069, R-159 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | done |
 | R-069 | Review rounds per ticket and `limen escalate` | 7 | A-015, T-05 | R-055, R-135, R-064, R-068, R-159, R-162 | M | delegated | night | — | — | — | planned |
@@ -3410,6 +3447,7 @@ Columns:
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | yes | — | — | planned |
+| R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
 | R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01, T-25, D-196 | R-080 | L | delegated | night | — | — | — | planned |
 | R-083 | Test files are named after their subject | 9 | T-29 | R-080 | M | delegated | night | — | — | — | planned |
@@ -4802,7 +4840,7 @@ The window, in order; each block is one run as root and one output that Adrian p
   `## Acceptance` at their next spawn (item 10; R-063).
 - **6.3** A review job's final message starts with `PASS <sha>` or `FAIL <sha>`, and its record holds the verdict and
   one answer per criterion (item 12; A-086, A-051; R-064).
-- **6.4** The board migration of R-066 prints the old prose sections; what should stay goes into the milestone plan in
+- **6.4** The board migration of R-164 (D-224) prints the old prose sections; what should stay goes into the milestone plan in
   `docs/` through a normal ticket.
 - **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
   the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
@@ -5099,9 +5137,42 @@ seat action today.
   digest saves about 19k tokens at an implementer run's start, about 5 % of its cost, as the replay predicted; the cost
   a run fell 3.12 M → 1.85 M, not attributable to D-220 (3) alone; D-220 (2) not yet measurable.
 
-Next (for `limen-rebuild-81`, 2026-12-05, by day; Adrian at the terminal):
-1. D-220's measurement again at stage 6's close, first runs and fix rounds apart, `## State`'s effect on day
-   sessions; D-220 (5)'s trial on the next L ticket (R-066 unless split), with its design shown to Adrian first.
-2. Protocol step 1 by day: R-163 (S, D-223), R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
-3. In the evening: the night question to Adrian with the `ready` set.
-4. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
+- R-163 `done` (commit `R-163:`): the implementer's `BLOCKED` on F10 (two citations of `seat-check.mjs`)
+  answered by Decision 2 (D-222 (3)); its resumed run voided by `compare --git`, since the session wrote `ticket.md`
+  without a new snapshot (against D-035), and accepted by Adrian (Q-158 (a), D-224 (7)); the session's gate 2937/2937,
+  tools 745/745; review round 1 `PASS`, two notes already in `outcome.md`. Its `changes.md` entry went out with a
+  `Measurement` field `check.mjs` refuses (the chain read `check.mjs` through `grep`); fixed in this `State:` commit.
+- Adrian, about 18:05, on the evening of 2026-12-05 (he is away on 2026-12-06 until the evening): the pair tickets'
+  sheets by D-054 (3), written from three read-only inventories (`evidence/inventories/R-156.md`, `R-157.md`,
+  `R-066.md`; the Polish sheets in `/tmp/claude-1000/s/128902914658/scratchpad/inv/`), answered "zgodnie z
+  rekomendacjami" → D-224: 156.1 (b), 157.1 (a), 157.2 (a), 66.1 (b), R-066 split into R-066 (M), R-164, R-165, R-166
+  (stage 6, all `pair`) and R-167 (stage 8, `delegated`), a night until 08:30.
+
+Next (for `limen-rebuild-82`, 2026-12-05 in the evening; Adrian at the terminal until he leaves, away on 2026-12-06
+until the evening):
+1. `ticket.md` by protocol step 1 for R-156, R-157, R-066, R-164, R-165 and R-166, each from its inventory
+   (`evidence/inventories/R-156.md`, `R-157.md`, `R-066.md`; R-066's `## 6` holds the split), the sheet's settled
+   list (`/tmp/claude-1000/s/128902914658/scratchpad/inv/R-156-sheet.md`, `R-157-sheet.md`, `R-066-sheet.md`) and
+   D-224; each `## Decisions` quotes Adrian's dated answer (D-054 (3)), so its `Run` becomes `night` and its status
+   `ready` (R-164 and R-165 after R-066, R-166 after R-065). R-157 carries 157.2 (a)'s rule in R-159's runner
+   (`src/job/criteria-runs.ts`, the gate after the Checks) and states R-071's exception of 157.1 (a); R-156 takes the
+   manual's "Own work" passage (`templates/manual.md`, Own work).
+2. The night preflight (D-024, as at `89df4739` in `state-log.md`), then the night until 08:30 (D-224 (8)), started in
+   the background with `nohup` and the launcher log (D-102 (2)): protocol order R-160, R-161, R-162, R-157, R-156,
+   R-066, R-164, R-165, R-166; a stop of one leaves the others; fix rounds by a fresh implementer, the review never
+   beside the gate (D-220 (4), (6)). While the runner's lock is held the session only reads (D-102 (1)).
+3. On 2026-12-06 by day, Adrian away until the evening: protocol step 1 by day on what the night leaves; a question
+   goes in a plain message with a push and waits for the evening; nothing on the seat.
+4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`), first runs and fix rounds apart, `## State`'s
+   effect on day sessions; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
+   at a safe point (D-167, kept by D-220 (1)).
+
+Handover of 2026-12-05 (D-047, D-167, at about 41 % of context, after D-224's commit, with the tree clean and pushed,
+no subagent and no night running): `limen-rebuild-81` starts `limen-rebuild-82` with `node
+adrian-rebuild/tools/handover.mjs start 82` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous` and `node adrian-rebuild/tools/handover.mjs log-previous`, whose lines open its entry. Write to
+   Adrian in Polish only, also right after an English tool output or a subagent's report; D-186 and D-187 as before.
+2. `Next` 1–5 above, in that order.
+The handover after it is `limen-rebuild-83`.
