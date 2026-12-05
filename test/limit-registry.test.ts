@@ -1,0 +1,166 @@
+// src/limit-registry.ts: T-10's one registry of limits, its generated section of docs/setup.md (A-084), and the places
+// and the test each limit names.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { LIMITS, limitTable } from "../src/limit-registry.ts";
+import { importsOf } from "./imports.ts";
+
+const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
+/** The page whose section the registry generates, and the markers around that section. */
+const SETUP = "docs/setup.md";
+const BEGIN = "<!-- limits:begin -->\n";
+const END = "<!-- limits:end -->";
+
+/** The text of the file at `path` in the package. */
+function packageFile(path: string): string {
+	return readFileSync(join(PACKAGE, path), "utf8");
+}
+
+test("A-084: the limits section of docs/setup.md equals the table the registry generates", () => {
+	const docs = packageFile(SETUP);
+	const start = docs.indexOf(BEGIN);
+	const stop = docs.indexOf(END);
+	assert.ok(start >= 0 && stop > start, `${SETUP} has no limits section`);
+	assert.equal(docs.slice(start + BEGIN.length, stop), limitTable(), `regenerate the limits section of ${SETUP}`);
+});
+
+test("the limits section of docs/setup.md stands under ### Limit registry, the heading after ### Limits file", () => {
+	const headings = packageFile(SETUP)
+		.split("\n")
+		.filter((line) => line.startsWith("#") || line === END.trim());
+	const file = headings.indexOf("### Limits file");
+	assert.deepEqual(headings.slice(file, file + 3), ["### Limits file", "### Limit registry", END]);
+});
+
+test("the ids of the limits are unique and in the form a template's limit mark names", () => {
+	const ids = LIMITS.map(({ id }) => id);
+	assert.deepEqual(
+		{
+			repeated: ids.filter((id, index) => ids.indexOf(id) !== index),
+			malformed: ids.filter((id) => !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id)),
+		},
+		{ repeated: [], malformed: [] },
+	);
+});
+
+/** The titles of the tests of the test file at `path`: the quoted or template first argument of each `test(` call. */
+function testTitles(path: string): string[] {
+	return [...packageFile(path).matchAll(/\btest\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((found) => found[2] ?? "");
+}
+
+// T-10 Check: "a test per registry limit (exit code 1 with a message)".
+test("T-10: every limit names a test file that holds a test whose title holds the limit's fragment", () => {
+	const missing = LIMITS.filter(
+		({ test: proof }) =>
+			!existsSync(join(PACKAGE, proof.file)) || !testTitles(proof.file).some((title) => title.includes(proof.title)),
+	).map(({ id, test: proof }) => `${id}: ${proof.file}: ${proof.title}`);
+	assert.deepEqual(missing, []);
+});
+
+/** The module path of src/limit-registry.ts, as a file of src/, hook/ or seat/ imports it. */
+const REGISTRY_MODULE = /^(?:\.\.?\/)+(?:src\/)?limit-registry\.ts$/;
+/** The registry's functions that read a limit's value by its id. */
+const READERS = new Set(["limitValue", "limitMilliseconds"]);
+
+/**
+ * What the code of a place's file holds, read through its syntax tree, so that a comment holds none of it: the modules
+ * it imports, the ids its calls of the registry's readers give, the functions and constants it declares, and its
+ * string literals.
+ */
+type PlaceCode = {
+	readonly modules: readonly string[];
+	readonly reads: ReadonlySet<string>;
+	readonly declared: ReadonlySet<string>;
+	readonly strings: ReadonlySet<string>;
+};
+
+/** The code of the file `path` whose text is `text`. */
+function placeCode(path: string, text: string): PlaceCode {
+	const reads = new Set<string>();
+	const declared = new Set<string>();
+	const strings = new Set<string>();
+	const visit = (node: ts.Node): void => {
+		if (ts.isStringLiteral(node)) {
+			strings.add(node.text);
+		} else if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && READERS.has(node.expression.text)) {
+			const [first] = node.arguments;
+			if (first !== undefined && ts.isStringLiteral(first)) {
+				reads.add(first.text);
+			}
+		} else if (
+			(ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node)) &&
+			node.name &&
+			ts.isIdentifier(node.name)
+		) {
+			declared.add(node.name.text);
+		}
+		ts.forEachChild(node, visit);
+	};
+	visit(ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS));
+	return { modules: importsOf(path, text).map(({ module }) => module ?? ""), reads, declared, strings };
+}
+
+const PARSED = new Map<string, PlaceCode>();
+/** The code of the package's file `path`, parsed once for every limit that names it. */
+function packageCode(path: string): PlaceCode {
+	const code = PARSED.get(path) ?? placeCode(path, packageFile(path));
+	PARSED.set(path, code);
+	return code;
+}
+
+/** What is wrong with the place `path` and `at` that the limit `id` names, whose code is `code`: none, or each fault. */
+function placeFaults(id: string, path: string, at: string, code: PlaceCode): string[] {
+	return [
+		code.modules.some((module) => REGISTRY_MODULE.test(module)) ? "" : "imports no src/limit-registry.ts",
+		code.reads.has(id) ? "" : `reads no limit "${id}"`,
+		code.declared.has(at) ? "" : `declares no ${at}`,
+	]
+		.filter(Boolean)
+		.map((fault) => `${id}: ${path}: ${fault}`);
+}
+
+// T-25: a value exists once, so each place reads it from its entry.
+test("T-10: every place a limit names exists, imports src/limit-registry.ts, reads the limit by its id and declares the named function or constant", () => {
+	const faults = LIMITS.flatMap(({ id, enforcedAt }) =>
+		enforcedAt.flatMap(({ path, at }) =>
+			existsSync(join(PACKAGE, path))
+				? placeFaults(id, path, at, packageCode(path))
+				: [`${id}: ${path} does not exist`],
+		),
+	);
+	assert.deepEqual(faults, []);
+});
+
+// R-160 review round 2: a comment that names the id is no read, so a place whose code lost its read still fails.
+test("a place whose file names a limit's id only in comments, and its import and its constant only there, has three faults", () => {
+	const text = [
+		'// import { limitValue } from "../limit-registry.ts";',
+		'/** Was `limitValue("demo-lines")`; const LINES = 20 is the bound now. */',
+		"const lines = 20;",
+		"",
+	].join("\n");
+	assert.deepEqual(placeFaults("demo-lines", "src/demo.ts", "LINES", placeCode("src/demo.ts", text)), [
+		"demo-lines: src/demo.ts: imports no src/limit-registry.ts",
+		'demo-lines: src/demo.ts: reads no limit "demo-lines"',
+		"demo-lines: src/demo.ts: declares no LINES",
+	]);
+});
+
+test("each limit's source is a rule of taste or a finding of the audit", () => {
+	const faults = LIMITS.filter(({ source }) => !/^(?:T-\d{2}|A-\d{3})$/.test(source)).map(
+		({ id, source }) => `${id}: source ${source}`,
+	);
+	assert.deepEqual(faults, []);
+});
+
+test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
+	const faults = LIMITS.filter(
+		({ ownerKey, enforcedAt }) =>
+			ownerKey !== undefined && !enforcedAt.some(({ path }) => packageCode(path).strings.has(ownerKey)),
+	).map(({ id, ownerKey }) => `${id}: no place reads ${ownerKey}`);
+	assert.deepEqual(faults, []);
+});

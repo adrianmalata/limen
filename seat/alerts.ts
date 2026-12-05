@@ -4,18 +4,18 @@
  * (A-036) and each job the seat sweep cannot end (R-032) of every registered project, and one for a project whose
  * finished jobs' wakes wait past its grace with no live coordinator, until a coordinator starts (A-033), and one for
  * each question to the owner still open past that grace, `escalation` with the job id or the question's number (R-068),
- * sent from their
- * own account, which reads the job records and the registrations read-only and keeps the events it reported and the
- * projects it has read in its own state folder (D-090). With each project's records it reads the project's
- * `.limen/checks/`, which the seat sweep's checks step writes, and sends each published commit whose check runs failed
- * once and each run of 15 failed reads of them (R-122). After the job records, each run watches `main` of each
- * repository root's entries name, and sends its forced update, its deletion, or 15 runs in a row that could not reach
- * it (seat/main-watch.ts, D-117); then it reads the owner channel's state files beside the copies, which need no
- * grant, and sends each commit that a second run still found holding publication and each run of 15 failed runs
- * (R-055); then it reads the seat sweep's report of foreign work in the agents' Limen home and sends each engine it
- * names once, as `seat unattributed-engine <pid>` (R-060). An alert holds only the project folder's base name, or
- * `seat`, the event and the job id, the tip, the held or checked commit or the pid: it leaves the seat through a public
- * relay, so it carries no path, label, job text or command, and the topic comes only from the systemd credential.
+ * sent from their own account, which reads the job records and the registrations read-only and keeps the events it
+ * reported and the projects it has read in its own state folder (D-090). With each project's records it reads the
+ * project's `.limen/checks/`, which the seat sweep's checks step writes, and sends each published commit whose check
+ * runs failed once and each run of `UNWATCHED_AFTER` failed reads of them (R-122). After the job records, each run
+ * watches `main` of each repository root's entries name, and sends its forced update, its deletion, or a run of
+ * `UNWATCHED_AFTER` runs that could not reach it (seat/main-watch.ts, D-117); then it reads the owner channel's state
+ * files beside the copies, which need no grant, and sends each commit that `BLOCKED_AFTER` runs found holding
+ * publication and each run of `UNWATCHED_AFTER` failed runs (R-055); then it reads the seat sweep's report of foreign
+ * work in the agents' Limen home and sends each engine it names once, as `seat unattributed-engine <pid>` (R-060). An
+ * alert holds only the project folder's base name, or `seat`, the event and the job id, the tip, the held or checked
+ * commit or the pid: it leaves the seat through a public relay, so it carries no path, label, job text or command, and
+ * the topic comes only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -32,6 +32,7 @@ import { quotaRings } from "../src/job/quota.ts";
 import { escalatedStuck, type JobRecord, jobFolderNames, readRecord, unmigratedFolder } from "../src/job/record.ts";
 import { type JobReader, newestOnWorktree } from "../src/job/unlanded.ts";
 import { completionOwed, wakeGraceMs } from "../src/job/wake-delivery.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import { openQuestions } from "../src/owner/questions.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
@@ -83,14 +84,14 @@ const NTFY = "https://ntfy.sh";
 /** An ntfy topic name; the topic is the relay's only access control, so no output ever names it. */
 const TOPIC = /^[A-Za-z0-9_-]{1,64}$/;
 /** The width of every generated view (T-10), an alert line included (D-084). */
-const LINE_LIMIT = 100;
+const LINE_LIMIT = limitValue("line-width");
 const SEND_TIMEOUT_MS = 10_000;
 /** The file of the service's state folder that holds the reported events, one key per line. */
 const REPORTED = "reported";
 /** The file of the service's state folder that holds the roots of the projects the alerts have read, one per line. */
 const PROJECTS = "projects";
 /** The runs of the owner channel that must find the same commit held before it rings (R-055, Decision 14, F3). */
-const BLOCKED_AFTER = 2;
+const BLOCKED_AFTER = limitValue("held-commit-runs");
 /**
  * The system tools the install and the alerts' runs need, declared here and checked by the install before it changes
  * anything (T-12), each by a call that only prints its version.
@@ -197,7 +198,7 @@ const EVENTS: ReadonlyArray<
 		counted: "long start-queue wait",
 		of: (record) => ((record.queueWait?.diagnosedAt ?? null) === null ? undefined : "queue"),
 	},
-	// A job whose processes the seat sweep failed to end three times in a row (R-032), read from the record's `stuck`.
+	// A job whose processes the seat sweep failed to end `stuck-attempts` times in a row (R-032), its record's `stuck`.
 	{
 		from: "record",
 		kind: "stuck",
@@ -205,13 +206,13 @@ const EVENTS: ReadonlyArray<
 		of: (record) => (escalatedStuck(record) === undefined ? undefined : "stuck"),
 	},
 	// Each forced update or deletion of a watched `main` rings at once, with the tip the watcher's copy held; a remote no
-	// run could reach in 15 runs in a row rings once per such run of failures (D-117 (2), (4), (5)).
+	// run could reach in UNWATCHED_AFTER runs in a row rings once per such run of failures (D-117 (2), (4), (5)).
 	{ from: "main", kind: "forced", event: "main:forced", namesTip: true },
 	{ from: "main", kind: "deleted", event: "main:deleted", namesTip: true },
 	{ from: "main", kind: "unwatched", event: "main:unwatched", namesTip: false },
 	// A commit the owner channel's coverage rule holds rings once per block, with its first 12 characters and its reason
 	// (T-22 (3), R-055); a block is keyed by its commit and its first time, so the same commit held again later rings.
-	// It rings once a second run still holds it: a land the first run met between its merge and its marker write is
+	// It rings once BLOCKED_AFTER runs held it: a land the first run met between its merge and its marker write is
 	// published by the next one and raises no alarm (Decision 14, F3).
 	{
 		from: "copy",
@@ -225,8 +226,8 @@ const EVENTS: ReadonlyArray<
 						at: `${blocked.sha}/${blocked.since}`,
 					},
 	},
-	// The owner channel's failed runs of a project ring once per run of 15 in a row, the main watcher's count, keyed by
-	// the first of them (Decision 12 (7)).
+	// The owner channel's failed runs of a project ring once per run of UNWATCHED_AFTER in a row, the main watcher's
+	// count, keyed by the first of them (Decision 12 (7)).
 	{
 		from: "copy",
 		kind: "failed",
@@ -253,7 +254,7 @@ const EVENTS: ReadonlyArray<
 		event: "check:failed",
 		of: ({ records }) => records.map(({ sha }) => ({ subject: sha.slice(0, TIP_CHARACTERS), at: sha })),
 	},
-	// The checks step's failed reads of GitHub ring once per run of 15 in a row, keyed by the first of them, as the owner
+	// The checks step's failed GitHub reads ring once per run of UNWATCHED_AFTER in a row, keyed by the first, as the owner
 	// channel's failed runs do, so a token that lost `Actions: read` does not stop the check silently (R-122 Decision 7).
 	{
 		from: "checks",

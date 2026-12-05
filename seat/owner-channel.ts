@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { atomicRename, temporaryPath } from "../src/atomic-write.ts";
 import { COMMIT, landedMarkers } from "../src/job/record.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
 import { placeUnitFiles } from "../src/platform/systemd-units.ts";
@@ -62,10 +63,9 @@ import {
 	writeRepositoryFile,
 } from "../src/project/published-copy.ts";
 import { heldBranch } from "../src/project/replaying.ts";
-import { MAX_CONTEXT_LINES } from "../src/runtime/context-message.ts";
 import { missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
-import { failed, MAX_OUTPUT_BYTES, type Ran, type Runner, runProgram, why } from "./program.ts";
+import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryPaths } from "./registries.ts";
 import {
 	counted,
@@ -122,6 +122,12 @@ const PROPOSED_FOLDER = "refs/owner/proposed/";
 const PROPOSED_REFS = `${PROPOSED_FOLDER}*`;
 /** The characters of a commit the run's output shows. */
 const SHORT = 12;
+/**
+ * The bounds of an owner file that land-owner refuses above (T-10, R-135 Decision 12): the lines a context message
+ * keeps of it, and the runner's output, which its text must fit to be read (seat/program.ts).
+ */
+const MAX_CONTEXT_LINES = limitValue("context-lines");
+const MAX_OUTPUT_BYTES = limitValue("output-bytes");
 /**
  * Each git call's own bound: a fetch or a push over the network, the checkout of a tree, the clone's gc, which may
  * repack it, and any other call on the clone alone.
@@ -482,7 +488,7 @@ type Change = { readonly path: string; readonly mode: string; readonly oid: stri
 /** The modes of a file whose text the size limit counts: a file, an executable and a link. */
 const TEXT_MODES: ReadonlySet<string> = new Set(["100644", "100755", "120000"]);
 /** The most files a refusal names; it counts the rest. */
-const NAMED_FILES = 20;
+const NAMED_FILES = limitValue("named-files");
 
 /**
  * Refuses with exit 1, writing nothing, a commit `sha` that no branch `limen/owner/<name>` of the clone reaches, as a

@@ -181,7 +181,8 @@ async function endDeadJob(jobDir: string, record: JobRecord): Promise<void> {
 
 /**
  * One failed attempt to end what is left of a job (R-032): a line in its log (T-01), and its `stuck` one attempt
- * longer, which from the third attempt in a row the alerts send and `limen status` names (`escalatedStuck`).
+ * longer, which from the registry's `stuck-attempts` attempts in a row the alerts send and `limen status` names
+ * (`escalatedStuck`).
  */
 async function notEnded(jobDir: string, ending: Extract<Ending, { kind: "not ended" }>): Promise<void> {
 	const detail = `${ending.target} not ended: ${ending.reason}`;

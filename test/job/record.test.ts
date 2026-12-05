@@ -332,6 +332,13 @@ test("the read refuses a record that has a second name, as BAD_DATA", async (t) 
 	assert.match((await thrown(() => readRecord(dir))).message, /expected a regular file with one name, got "2 names"/);
 });
 
+// T-10: the record's bound of the registry, which a read checks by the file's size before it reads the text.
+test("the read refuses a record larger than 1 MiB, as BAD_DATA, naming both sizes", async (t) => {
+	const dir = await recorded(t, RUNNING);
+	await writeFile(join(dir, "record.json"), " ".repeat(1024 * 1024 + 1));
+	assert.match((await thrown(() => readRecord(dir))).message, /expected at most 1048576 bytes, got "1048577 bytes"/);
+});
+
 // A rewrite renames a new record over the old one; a read that opened the old one before the rename finds it with no
 // name left, and its text is still a whole record.
 test("a read during rewrites gives the old record or the new one, never BAD_DATA", async (t) => {

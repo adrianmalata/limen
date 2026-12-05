@@ -3,6 +3,7 @@ import { basename, dirname, join } from "node:path";
 import type { GroupRun } from "../job/group-cabinet.ts";
 import { isTerminal } from "../job/job.ts";
 import { type JobRecord, jobFolders, progressPath, readProgress, readRecord, recordPath } from "../job/record.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { platform } from "../platform/platform.ts";
 import { ownerState, startingJob } from "../runtime/liveness.ts";
 
@@ -81,11 +82,11 @@ export type JobFiles = {
 };
 
 /** A live job with no event for this long is quiet, not working. */
-export const QUIET_MS = 5 * 60_000;
+const QUIET_MS = limitMilliseconds("quiet-minutes");
 /** A job that runs a test or check command may stay silent this long before it is quiet. */
-export const CHECK_QUIET_MS = 15 * 60_000;
+const CHECK_QUIET_MS = limitMilliseconds("check-quiet-minutes");
 /** A finished job stays on the page this long. */
-export const FINISHED_SHOWN_MS = 60 * 60_000;
+const FINISHED_SHOWN_MS = limitMilliseconds("finished-shown-minutes");
 const RANK: Record<LiveState, number> = {
 	starting: 0,
 	working: 0,
@@ -105,7 +106,8 @@ export function jobActivity(files: JobFiles, now: number): LiveJob | undefined {
 		return undefined;
 	}
 	const terminal = isTerminal(state);
-	const doing = terminal ? (state === "done" ? "" : files.stopReason.slice(0, 160)) : currentWords(files, state);
+	const reason = files.stopReason.slice(0, limitValue("picture-reason-characters"));
+	const doing = terminal ? (state === "done" ? "" : reason) : currentWords(files, state);
 	return {
 		id: files.id,
 		label: files.label || files.id,
@@ -383,7 +385,7 @@ async function commandDetail(dir: string, lastTool: string): Promise<string> {
 	}
 	const lines = (await tail(join(dir, "log"), 4096)).split("\n");
 	const line = lines.findLast((entry) => entry.startsWith(`${lastTool} `));
-	return line ? line.slice(lastTool.length + 1).slice(0, 80) : "";
+	return line ? line.slice(lastTool.length + 1).slice(0, limitValue("tool-detail-characters")) : "";
 }
 
 async function sessionFile(dir: string): Promise<string | undefined> {

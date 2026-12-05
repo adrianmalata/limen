@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
 import { readJobFile } from "../job/record.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { lockPath, withLock } from "../lock.ts";
 import { runOperation } from "../operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError } from "../outcome.ts";
@@ -16,7 +17,6 @@ import { hasCode } from "../system-error.ts";
 import { answerComment, readVisibility, startComment, terminalComment, type Visibility } from "./github-outbound.ts";
 import {
 	claimId,
-	GITHUB_ANSWER_MAX,
 	type GithubBinding,
 	type GithubClaim,
 	githubDir,
@@ -44,6 +44,20 @@ import {
 
 const API = "https://api.github.com";
 const PAGE = 100;
+/** The longest no-job answer the poller posts, as `github resolve` writes it (T-10). */
+const GITHUB_ANSWER_MAX = limitValue("github-answer-characters");
+/** The most characters a claim keeps of its thread's title, body and discussion and of its triggering comment (T-10). */
+const TITLE_CHARACTERS = limitValue("github-title-characters");
+const BODY_CHARACTERS = limitValue("github-body-characters");
+const DISCUSSION_CHARACTERS = limitValue("github-discussion-characters");
+const COMMENT_CHARACTERS = limitValue("github-comment-characters");
+/**
+ * The most characters a claim's discussion keeps of one comment and of one listing, and the comments of a listing it
+ * reads, its first page (T-10).
+ */
+const EXCERPT_CHARACTERS = limitValue("github-excerpt-characters");
+const LISTING_CHARACTERS = limitValue("github-listing-characters");
+const LISTING_COMMENTS = limitValue("github-listing-comments");
 type Comment = {
 	id: number;
 	body: string | null;
@@ -134,7 +148,12 @@ function sameRepo(repo: string, expected: string): boolean {
 	return repo.toLowerCase() === expected.toLowerCase();
 }
 
-function boundedContext(text: string, limit: number, label: string, link: string): string {
+/**
+ * `text` within `limit` characters: a longer one is cut there and ends with a line that names `label` and `link`, where
+ * the whole is (T-10). Exported for the test of a claim's discussion, since its at most three listings of at most 3,500
+ * characters each (`writersOnly`) keep a thread's discussion below its bound but for a few notice lines.
+ */
+export function boundedContext(text: string, limit: number, label: string, link: string): string {
 	return text.length > limit ? `${text.slice(0, limit)}\n[${label} truncated; see ${link}]` : text;
 }
 
@@ -411,7 +430,7 @@ function awaitsAnswer(claim: GithubClaim): boolean {
 
 /**
  * A claim no job answers: the coordinator's no-job answer, a handoff retried once the coordinator was unavailable for
- * 30 s, and a notice once an accepted prompt has shown no job for 90 s.
+ * 30 s, and a notice once an accepted prompt has shown no job for `github-unconfirmed-seconds`.
  */
 async function reconcileWithoutJob(pass: Pass, claim: GithubClaim): Promise<void> {
 	if (awaitsAnswer(claim) && (await takeAnswer(pass, claim))) {
@@ -428,7 +447,7 @@ async function reconcileWithoutJob(pass: Pass, claim: GithubClaim): Promise<void
 	}
 	if (
 		(claim.receipt?.startsWith("handoff attempted; outcome unconfirmed") || claim.receipt === "prompt accepted") &&
-		Date.now() - Date.parse(claim.attemptedAt ?? "") > 90_000
+		Date.now() - Date.parse(claim.attemptedAt ?? "") > limitMilliseconds("github-unconfirmed-seconds")
 	) {
 		claim.receipt = "pending: no matching job record; inspect coordinator before retry";
 		await persist(pass.state, claim);
@@ -715,13 +734,17 @@ async function newClaim(
 		actor: trigger.actor,
 		url: trigger.url,
 		...(pull ? { base: pull.base.sha, baseRef: pull.base.ref, head: pull.head.sha } : { kind: "issue" as const }),
-		title: writes ? boundedContext(thread.title ?? "", 500, pull ? "PR title" : "Issue title", link) : WITHHELD_TITLE,
-		body: writes ? boundedContext(thread.body ?? "", 6000, pull ? "PR body" : "Issue body", link) : WITHHELD_BODY,
-		discussion: boundedContext(excerpt, 12000, "Discussion", link),
+		title: writes
+			? boundedContext(thread.title ?? "", TITLE_CHARACTERS, pull ? "PR title" : "Issue title", link)
+			: WITHHELD_TITLE,
+		body: writes
+			? boundedContext(thread.body ?? "", BODY_CHARACTERS, pull ? "PR body" : "Issue body", link)
+			: WITHHELD_BODY,
+		discussion: boundedContext(excerpt, DISCUSSION_CHARACTERS, "Discussion", link),
 		outcomeNonce: randomBytes(HANDOFF_NONCE_BYTES).toString("hex"),
 		...(trigger.command === undefined
 			? {}
-			: { command: boundedContext(trigger.command, 4000, "Triggering comment", trigger.url) }),
+			: { command: boundedContext(trigger.command, COMMENT_CHARACTERS, "Triggering comment", trigger.url) }),
 		...(refusal === undefined ? {} : { receipt: `${POLLER_REFUSAL}${refusal}` }),
 	};
 	// The poller's own claim is the authority, written before the handoff; the readable copy follows it (D-164).
@@ -762,7 +785,7 @@ async function discussionOf(
 	]) {
 		let entries: DiscussionEntry[];
 		try {
-			entries = await api<DiscussionEntry[]>(`${endpoint}?per_page=${PAGE}`, pass.token);
+			entries = await api<DiscussionEntry[]>(`${endpoint}?per_page=${LISTING_COMMENTS}`, pass.token);
 		} catch (error) {
 			if (!endpoint.includes("/issues/") && /HTTP (403|404)/.test(String(error))) {
 				discussion.push(`[${endpoint.split("/").at(-1)} unavailable via App; see ${link}]`);
@@ -774,8 +797,8 @@ async function discussionOf(
 		const kept = await writersOnly(pass, binding, others, link, endpoint.split("/").at(-1) ?? endpoint);
 		discussion.push(...kept.lines);
 		withheld += kept.withheld;
-		if (entries.length === PAGE) {
-			discussion.push(`[More ${endpoint.split("/").at(-1)} may exist; first ${PAGE} fetched at ${link}]`);
+		if (entries.length === LISTING_COMMENTS) {
+			discussion.push(`[More ${endpoint.split("/").at(-1)} may exist; first ${LISTING_COMMENTS} fetched at ${link}]`);
 		}
 	}
 	if (withheld > 0) {
@@ -787,8 +810,9 @@ async function discussionOf(
 }
 
 /**
- * The lines of `entries` of one listing, `kind`, whose authors can write, each cut at 1,200 characters, until they hold
- * 3,500, and how many entries were left out because their author cannot write or is a deleted account.
+ * The lines of `entries` of one listing, `kind`, whose authors can write, each cut at `EXCERPT_CHARACTERS`, until they
+ * hold `LISTING_CHARACTERS`, and how many entries were left out because their author cannot write or is a deleted
+ * account.
  */
 async function writersOnly(
 	pass: Pass,
@@ -807,8 +831,9 @@ async function writersOnly(
 			continue;
 		}
 		const body = entry.body ?? "";
-		const line = `${login}: ${body.slice(0, 1200)}${body.length > 1200 ? " [comment excerpt truncated]" : ""}`;
-		if (used + line.length > 3500) {
+		const cut = body.length > EXCERPT_CHARACTERS ? " [comment excerpt truncated]" : "";
+		const line = `${login}: ${body.slice(0, EXCERPT_CHARACTERS)}${cut}`;
+		if (used + line.length > LISTING_CHARACTERS) {
 			lines.push(`[Further ${kind} omitted; see ${link}]`);
 			break;
 		}
@@ -816,6 +841,14 @@ async function writersOnly(
 		used += line.length;
 	}
 	return { lines, withheld };
+}
+
+/**
+ * The receipt of a handoff Herdr did not confirm: its outcome and the start of Herdr's own words `said`, for the person
+ * who inspects the claim (T-10).
+ */
+export function unconfirmedReceipt(said: string): string {
+	return `handoff attempted; outcome unconfirmed (${said.trim().slice(0, limitValue("github-receipt-characters"))})`;
 }
 
 async function handoff(pass: Pass, binding: GithubBinding, claim: GithubClaim): Promise<void> {
@@ -849,7 +882,7 @@ async function handoff(pass: Pass, binding: GithubBinding, claim: GithubClaim): 
 		const { stderr } = delivered.output;
 		claim.receipt = /(?:bare.shell|not an available shell|agent_not_found|target_not_found)/i.test(stderr)
 			? "pending: coordinator unavailable (Herdr refused prompt before acceptance)"
-			: `handoff attempted; outcome unconfirmed (${(stderr || delivered.error?.message || "unavailable").trim().slice(0, 250)})`;
+			: unconfirmedReceipt(stderr || delivered.error?.message || "unavailable");
 		await persist(pass.state, claim);
 		await reply(
 			pass,

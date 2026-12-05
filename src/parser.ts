@@ -2,6 +2,7 @@
 // entry, and this module alone turns words into values. Every error it finds is a usage error (T-02: exit code 2)
 // whose message ends with the command's usage line, built from the same schema as the help. It also reads which
 // command, removed name or help the first words name (D-044), so no other module reads the words of a command line.
+import { limitValue } from "./limit-registry.ts";
 import { OLD_FLAGS, OLD_NAMES, type OldName, removedCommand, removedFlag, removedRefusal } from "./old-names.ts";
 import { LimenError } from "./outcome.ts";
 import { TICKET_FORM } from "./spec/ticket-number.ts";
@@ -173,8 +174,11 @@ export function flagTerm(part: Flag): string {
 	return `--${part.flag}${value}`;
 }
 
-/** T-10: every generated view has lines of at most 100 characters; a parser error lays out its usage line the same way. */
-export const WIDTH = 100;
+/**
+ * T-10: every generated view has lines of at most the registry's line width; the help (src/help.ts), the open questions
+ * of limen status (src/owner/questions.ts) and a parser error's usage line read it here.
+ */
+export const WIDTH = limitValue("line-width");
 const CONTINUATION = "      ";
 
 /**

@@ -25,6 +25,7 @@ import { atomicWrite } from "../atomic-write.ts";
 import { JOB_ID } from "../job/id.ts";
 import { jobsLock } from "../job/reference.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "../job/spawning.ts";
+import { limitValue } from "../limit-registry.ts";
 import { readHolder, waitWhileHeld, withLock } from "../lock.ts";
 import { type Checked, cleanedUp, runOperation, type StateView, stateChanged } from "../operation.ts";
 import {
@@ -44,7 +45,6 @@ import { claimOf, copyText, fromPollerState, noClaim, readableClaim } from "./gi
 import {
 	bindingPath,
 	claimId,
-	GITHUB_ANSWER_MAX,
 	type GithubClaim,
 	githubBranch,
 	githubDir,
@@ -62,6 +62,9 @@ import {
 } from "./github-review.ts";
 import { limenCli, SETUP } from "./github-settings.ts";
 import { herdrBinary } from "./herdr.ts";
+
+/** The longest no-job answer that `github resolve` writes (T-10); the poller posts none longer. */
+const GITHUB_ANSWER_MAX = limitValue("github-answer-characters");
 
 /** The caller as the project's registered coordinator; its refusal, NOT_COORDINATOR, names what failed (A-061). */
 async function asCoordinator(root: string): Promise<Registration> {

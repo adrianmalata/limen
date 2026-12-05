@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { atomicWrite } from "../atomic-write.ts";
 import { herdrPrompt } from "../integrations/coordinator-wake.ts";
 import { herdrBinary } from "../integrations/herdr.ts";
+import { limitValue } from "../limit-registry.ts";
 import type { CommandText } from "../outcome.ts";
 import { ownerState } from "../runtime/liveness.ts";
 import { startContinue } from "./continuation.ts";
@@ -239,8 +240,8 @@ async function groupResult(run: GroupRun): Promise<string> {
 		const state = job ? (record?.state ?? "") : "not started";
 		const branch = record?.branch ?? "";
 		// A team that did not finish reaches the lead once, here, with its reason.
-		const reason = job && state !== "done" ? (await endReason(run, job)).split("\n")[0] : "";
-		const ended = `${state} after round ${(job?.round ?? 0) + 1}${reason ? ` (${reason.slice(0, 240)})` : ""}`;
+		const reason = job && state !== "done" ? ((await endReason(run, job)).split("\n")[0] ?? "") : "";
+		const ended = teamEnding(state, (job?.round ?? 0) + 1, reason);
 		lines.push(`- ${team} · ${routeName(teamRoute(run, team))} · ${ended}${branch ? ` · ${branch}` : ""}`);
 	}
 	lines.push(
@@ -248,6 +249,13 @@ async function groupResult(run: GroupRun): Promise<string> {
 		`Next: read the result, keep what you choose on one branch and land it, then run limen group close ${run.id}.`,
 	);
 	return lines.join("\n");
+}
+/**
+ * How a team's last job ended in the group's result: its `state` after the round `round`, counted from 1, and the
+ * start of the `reason` it did not finish, so the lead's one line per team stays bounded (A-075, T-10).
+ */
+export function teamEnding(state: string, round: number, reason: string): string {
+	return `${state} after round ${round}${reason ? ` (${reason.slice(0, limitValue("team-reason-characters"))})` : ""}`;
 }
 /** The lead hook is not running: start a turn on the pane the lead started the group from, two attempts at most. */
 async function promptLeadPane(run: GroupRun, text: string): Promise<void> {

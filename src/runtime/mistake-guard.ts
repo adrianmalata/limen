@@ -12,16 +12,17 @@
 // a shell call (src/job/session-commands.ts, T-25 (1)). They start no process, read no file and write nothing, so a
 // refusal leaves no trace (T-38).
 import { runsLimen, simpleCommands } from "../job/session-commands.ts";
+import { limitValue } from "../limit-registry.ts";
 
 /** T-34's sentence, which ends every refusal here; the coordinator manual holds the same words (templates/manual.md). */
 export const WAKE_SENTENCE = "Limen wakes you when a job ends; end your turn instead of waiting.";
 /** The length, in seconds, from which the coordinator's session refuses a sleep (T-34 (1)). */
-const REFUSED_SECONDS = 30;
+const REFUSED_SECONDS = limitValue("sleep-seconds");
 /**
  * The longest a Bash call of the coordinator runs, in seconds, unless it is one limen command (D-153): Limen wakes the
  * coordinator when a job ends, and a check it runs in its own hands takes about a minute (templates/manual.md).
  */
-const CALL_SECONDS = 120;
+const CALL_SECONDS = limitValue("bash-call-seconds");
 /**
  * A command or process substitution anywhere in a call's text: `$(`, a backtick, `<(` or `>(`. It is read as plain text,
  * quotes and heredoc bodies included, so `$((` and Markdown backticks count too, since a guard fails closed.

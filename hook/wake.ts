@@ -48,6 +48,7 @@ import {
 	summaryWake,
 	type WakeReads,
 } from "../src/job/wake-text.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { removedCommand } from "../src/old-names.ts";
 import { LimenError } from "../src/outcome.ts";
 import { unlandedBranches } from "../src/project/git.ts";
@@ -85,8 +86,8 @@ const LOST_WAKE = `wake entered no run while the session stayed idle for ${CLAIM
 // R-006; a tab labelled then may still be open, and its old tail must still be read as one.
 const TAB_TAIL = /(?:\s*·\s*(?:◆\s+)?\d+\s+(?:running|finished))+$/;
 // More owed wakes than this at a coordinator's start go as one summary, so one start's context stays bounded and up to
-// three wakes still read as separate messages (A-033, R-132 Decision 1); a mechanic, not a setting (T-03).
-const SUMMARY_ABOVE = 3;
+// a few wakes still read as separate messages (A-033, R-132 Decision 1); a mechanic, not a setting (T-03).
+const SUMMARY_ABOVE = limitValue("start-wakes");
 // What a failure of the registration's read or of the session's add says, in the chat and in `limen status`.
 const NOT_REGISTERED = "this session is not in the coordinator's registration";
 // What a failure of the start of the coordinator's deliveries says (R-132 Decision 10, F1).
@@ -1485,12 +1486,14 @@ async function jobDisplay(
 	if (running.length === 0 && finished.length === 0) {
 		return undefined;
 	}
+	// The line and the title stay short however many jobs there are: each names a few and counts the rest (T-10).
+	const named = limitValue("tab-jobs");
 	const summary = [
 		running.map(({ status }) => status),
 		finished.map(({ label, state }) => `${shortLabel(label)} ${state}`),
 	]
 		.filter((names) => names.length > 0)
-		.map((names) => `${names.slice(0, 3).join(" ")}${names.length > 3 ? ` +${names.length - 3}` : ""}`)
+		.map((names) => `${names.slice(0, named).join(" ")}${names.length > named ? ` +${names.length - named}` : ""}`)
 		.join(" · ");
 	const title =
 		running.length === 0
@@ -1498,7 +1501,7 @@ async function jobDisplay(
 			: running.length === 1
 				? `Limen · ${shortLabel(running[0]?.label ?? "")}`
 				: `Limen · ${running.length} jobs · ${running
-						.slice(0, 3)
+						.slice(0, named)
 						.map(({ label }) => shortLabel(label))
 						.join(" ")}`;
 	return {

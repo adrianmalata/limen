@@ -4,14 +4,15 @@
 import { execFile } from "node:child_process";
 import { connect } from "node:net";
 import { atomicWrite } from "../atomic-write.ts";
+import { limitValue } from "../limit-registry.ts";
 
 const PROMPT_MS = 15_000;
 const ATTEMPTS = 2;
 // Up to this size a prompt goes as a `herdr agent prompt` argument, under Linux's 128 KiB limit for one argument.
-// A longer prompt goes as one request on Herdr's socket API. Herdr 0.9.5 reads at most 1 MiB in one request line
-// (src/api/server.rs), and only while the line arrives within 5 s; no Herdr request can carry more.
+// A longer prompt goes as one request on Herdr's socket API. Herdr 0.9.5 reads at most `herdr-request-bytes` in one
+// request line (src/api/server.rs), and only while the line arrives within 5 s; no Herdr request can carry more.
 const ARGUMENT_BYTES = 96 * 1024;
-const REQUEST_BYTES = 1024 * 1024;
+const REQUEST_BYTES = limitValue("herdr-request-bytes");
 // Herdr refuses these before it sends any input; a Herdr the OS did not start, a socket that took no connection, a
 // prompt too large for one request and a request Herdr closed before its end sent nothing. Every other failure may
 // follow a submission.

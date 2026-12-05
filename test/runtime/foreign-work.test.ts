@@ -1,6 +1,6 @@
-// src/runtime/foreign-work.ts: which command line is an engine's and which engine process the report lists, which user
-// timer it lists and the owners of a unit file it reads, the report's file and format as its reader takes it, and the
-// lines `limen seat sweep --status` shows of it.
+// src/runtime/foreign-work.ts: which command line is an engine's and which engine process the report lists, how much of
+// a line it keeps, which user timer it lists and the owners of a unit file it reads, the report's file and format as its
+// reader takes it, and the lines `limen seat sweep --status` shows of it.
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -103,6 +103,20 @@ test("the report lists a claude.exe in no job's or coordinator's scope and leave
 	assert.deepEqual(report.engines, [
 		{ pid: 202, engine: "claude", born: BORN, startedAt: STARTED_AT, command: CLAUDE_EXE_RUN.join(" ") },
 	]);
+});
+
+// T-10: the report keeps each line in a bound, so a long line someone else's crontab holds cannot swell it.
+test("the report keeps the first 300 characters of a longer crontab line, its last one an ellipsis", async (t) => {
+	const dir = await folder(t);
+	const systemd = await fakeSystemd(dir);
+	const schedule = join(dir, "schedule-bin");
+	await mkdir(schedule);
+	await writeScheduleFakes(schedule, dir);
+	const line = `* * * * * ${"x".repeat(400)}`;
+	await writeFile(join(dir, "crontab"), `${line}\n`);
+	withEnvironment(t, { ...systemd, PATH: `${schedule}:${systemd.PATH}`, LIMEN_PROC_ROOT: join(dir, "proc") });
+	const { report } = await gatherForeignWork([], new Date(EMPTY.at));
+	assert.deepEqual(report.crontab, [`${line.slice(0, 299)}…`]);
 });
 
 /** The uid of the agents' account in the rule's readings below, which owns its home and its runtime folder. */

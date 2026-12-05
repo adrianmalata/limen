@@ -14,9 +14,12 @@ import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { refusedValue } from "../boundary.ts";
 import { folderThere } from "../job/record.ts";
-import { RESULT_SHOWN } from "../job/result.ts";
+import { limitValue } from "../limit-registry.ts";
 import { refused, usageError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
+
+/** The most characters of a note `handoff show` prints, as `limen show --result` of a result (T-10). */
+const RESULT_SHOWN = limitValue("result-characters");
 
 /** The parts of an archive's file name that were `:` and `.` of its time, which `isArchiveName` turns back. */
 const TIME_PARTS = /^(.{13})-(\d{2})-(\d{2})-(\d{3}Z)\.md$/;

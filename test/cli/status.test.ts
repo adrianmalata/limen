@@ -1,13 +1,13 @@
 // `limen status` lists the leftover files of cut features in the project it reports on, the Limen variables of its
-// environment that it no longer reads or reads only until a ticket, names a running job's note, lists a done job as a
-// candidate whatever its older record's open checks, the open questions to the owner (R-068), the finished jobs whose
-// unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002), names a missing published
-// copy (R-133), warns when
-// the alerts do not run (A-066), names a hook's refusal in a coordinator's process (T-32 (4)), shows a dead job without
+// environment that it no longer reads or reads only until a ticket, names a running job's note and its silence (T-10),
+// lists a done job as a candidate whatever its older record's open checks, the open questions to the owner (R-068), the
+// finished jobs whose unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002),
+// names a missing published copy (R-133), warns when the alerts do not run (A-066), names a hook's refusal in a
+// coordinator's process (T-32 (4)), shows a dead job without
 // ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032) and a usage poll
 // that does not run (R-059).
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -276,6 +276,29 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 	assert.equal(run.status, 0, run.stderr);
 	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  noted (${id})`)) ?? run.stdout;
 	assert.ok(line.endsWith(" · advisory: tool stall observation uncertain: CPU or process identity unavailable"), line);
+});
+
+// T-10: the summary warns about a running job whose log stays still, so the coordinator looks before the time limit.
+test("limen status shows a running job whose log has had no line for 90 seconds as silent, in whole minutes", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "block", ["--label", "still"]);
+	const dir = jobDir(p, id);
+	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
+	/** The job's row of `limen status` once its log's last line is `seconds` old. */
+	const row = (seconds: number) => {
+		const at = new Date(Date.now() - seconds * 1_000);
+		utimesSync(join(dir, "log"), at, at);
+		const run = limen(p, ["status"]);
+		return run.stdout.split("\n").find((line) => line.startsWith(`  still (${id})`)) ?? run.stdout;
+	};
+	const [recent, still] = [row(60), row(150)];
+	await release(dir, t.signal);
+	assert.deepEqual(
+		[recent.includes(" · silent "), still.includes(" · silent 2m")],
+		[false, true],
+		`${recent}\n${still}`,
+	);
 });
 
 test("limen status: --all prints the summary without the 7-day window and under it one row for each job", async (t) => {

@@ -58,6 +58,7 @@ import {
 } from "./commands/ticket.ts";
 import { ticketCheckCommand } from "./commands/ticket-read.ts";
 import { RESULT_SHOWN } from "./job/result.ts";
+import { limitValue } from "./limit-registry.ts";
 import type { CommandText, IdKey, Success } from "./outcome.ts";
 import type { Command, Flag, Parsed, Positional, Removed } from "./parser.ts";
 
@@ -192,7 +193,11 @@ const JOB_LIMIT = ["MAX_JOBS"];
  */
 const TICKET_CRITERIA = ["ACCEPTANCE_INVALID", "TICKET_NOT_PUBLISHED"];
 
-const JOB: Positional = { positional: "job", type: "job", about: "the job's full id or its 8-character token" };
+const JOB: Positional = {
+	positional: "job",
+	type: "job",
+	about: `the job's full id or its ${limitValue("job-token-characters")}-character token`,
+};
 /**
  * The route flags a cut removed (R-152, A-030): a job takes its route from its role's entry of the published routes
  * file, a continuation from its parent's record, so each refuses with its line (src/old-names.ts).
@@ -481,7 +486,11 @@ const JOBS: readonly Entry[] = [
 			{ flag: "onto", value: "branch", about: "refuse unless <branch> is the checked-out branch" },
 			{ flag: "yes", about: "do not ask for confirmation in a terminal" },
 			{ flag: "keep-open", about: "keep the ticket active, because more slices remain" },
-			{ flag: "note", value: "text", about: "at most 120 words the closed ticket's outcome.md ends with" },
+			{
+				flag: "note",
+				value: "text",
+				about: `at most ${limitValue("note-words")} words the closed ticket's outcome.md ends with`,
+			},
 		],
 		ids: [],
 		// A group member is refused before its job is resolved; the merge's checks, the close's refusals, a branch that
@@ -604,7 +613,13 @@ const OWNER: readonly Entry[] = [
 			},
 			askPart("question", "the question; a request's concrete question"),
 			askPart("know", "a decision's facts with their sources"),
-			{ ...askPart("option", "a decision's option with its effect; give 2 or 3"), repeatable: true },
+			{
+				...askPart(
+					"option",
+					`a decision's option with its effect; give ${limitValue("ask-fewest-options")} or ${limitValue("ask-most-options")}`,
+				),
+				repeatable: true,
+			},
 			askPart("recommend", "the option you recommend"),
 			askPart("because", "why, in one sentence"),
 			askPart("committed", "a job's decision: what it committed"),
@@ -690,7 +705,12 @@ const PROJECT: readonly Entry[] = [
 		kind: "read",
 		visibility: "public",
 		summary: "what runs, what landed, what waits for the owner; --all lists every job",
-		schema: [{ flag: "all", about: "also the records older than 7 days, then one row for every job" }],
+		schema: [
+			{
+				flag: "all",
+				about: `also the records older than ${limitValue("status-days")} days, then one row for every job`,
+			},
+		],
 		ids: [],
 		refuses: refusals(IN_PROJECT),
 		example: "limen status --all",
@@ -1167,7 +1187,7 @@ const GROUP: readonly Entry[] = [
 			},
 			{ flag: "rounds", value: "rounds", about: "the rounds in order, joined by commas; default draft" },
 			{ flag: "workers", value: "n", about: "the workers each team may start; default 0" },
-			{ flag: "timeout", value: "duration", about: "the group's time limit; default 90m" },
+			{ flag: "timeout", value: "duration", about: `the group's time limit; default ${limitValue("group-minutes")}m` },
 			{ ...EXTENSION, about: "a Pi extension every team loads; repeat it for more" },
 			{
 				flag: "team-extension",
@@ -1263,7 +1283,7 @@ const GROUP: readonly Entry[] = [
 		kind: "change",
 		visibility: "internal",
 		caller: "team members with a worker allowance",
-		summary: "keep a member's turn open: wait at most 20 s for the group's next events",
+		summary: `keep a member's turn open: wait at most ${limitValue("group-wait-seconds")} s for the group's next events`,
 		schema: [
 			{
 				...GROUP_ID,

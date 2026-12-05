@@ -2,7 +2,7 @@
  * The seat's `main` watcher (A-006, D-110 (1), D-117): a step of the alerts' run (seat/alerts.ts) that keeps, on the
  * alerts' own account, a bare copy of `main` of each watched repository and tells a new commit from a forced update
  * or a deletion of `main` on the remote. The alerts send these as `<project> main:forced <tip>` and
- * `<project> main:deleted <tip>`, and a remote that no run could reach in 15 runs in a row as
+ * `<project> main:deleted <tip>`, and a remote that no run could reach in `UNWATCHED_AFTER` runs in a row as
  * `<project> main:unwatched`, through their one sender and record of what was sent.
  *
  * What is watched, and where, comes only from root's entries: the folder `/etc/limen/watch` (seat/units.ts), which
@@ -21,6 +21,7 @@ import { lstat, mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { isIsoTime } from "../src/boundary.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { hasCode, missingPath } from "../src/system-error.ts";
 import { failed, type Ran, type Runner, why } from "./program.ts";
 import { counted, modeOf, reason, SeatFailure, shapeOf } from "./tool-outcome.ts";
@@ -67,10 +68,11 @@ export type WatchInput = {
 /** The characters of a tip that an alert and the run's output show (D-117 (5), D-084). */
 export const TIP_CHARACTERS = 12;
 /**
- * The runs in a row that cannot reach a remote before it rings `unwatched` (D-117 (2): D-100's 15 minutes), which the
- * owner channel's failed runs ring after too (seat/alerts.ts, R-055).
+ * The runs in a row that cannot reach a remote before it rings `unwatched` (D-117 (2), D-100), the registry's
+ * `failed-runs`, which the owner channel's failed runs and the checks step's failed reads ring after too
+ * (seat/alerts.ts, R-055, R-122).
  */
-export const UNWATCHED_AFTER = 15;
+export const UNWATCHED_AFTER = limitValue("failed-runs");
 /** A credential of the watch folder is named after the credential, `_`, and the file (R-106 Decision 8 (1)). */
 const PREFIX = `${WATCH_CREDENTIAL}_`;
 const KNOWN_HOSTS = "known_hosts";
@@ -344,11 +346,11 @@ type Raised = { readonly event: MainEvent; readonly endedText: string };
  * One run's watch of `entry`: its copy, made on the first run; the remote's `main`; the change of the held tip; and the
  * events of the copy's state, each under the time of its occurrence, which the alerts' record of what was sent sends
  * once (R-106 Decision 8 (3), 9). Each kept ref raises `forced` in every run. The state of a deletion raises `deleted`
- * with its tip, and the count of 15 failed runs or more `unwatched`, in every run until that record holds the event: a
- * run that sees `main` again, or reaches the remote, removes the state only then, so a send that failed goes out on a
- * later run (D-146 (4)). Until then that run writes the state back with the word `ended` (D-168): a run with `main` gone
- * again, or the remote out of reach again, raises the ended state's event while it is unsent, and once it is sent
- * starts a new deletion or count of its own, so a later occurrence never reuses a key that was sent.
+ * with its tip, and the count of `UNWATCHED_AFTER` failed runs or more `unwatched`, in every run until that record
+ * holds the event: a run that sees `main` again, or reaches the remote, removes the state only then, so a send that
+ * failed goes out on a later run (D-146 (4)). Until then that run writes the state back with the word `ended` (D-168):
+ * a run with `main` gone again, or the remote out of reach again, raises the ended state's event while it is unsent,
+ * and once it is sent starts a new deletion or count of its own, so a later occurrence never reuses a key that was sent.
  */
 async function watchProject(entry: Entry, input: WatchInput, folder: string, watch: Watch): Promise<void> {
 	const copy = copyOf(entry, input, folder);
@@ -388,7 +390,7 @@ async function watchProject(entry: Entry, input: WatchInput, folder: string, wat
  * The event of each state of `project` this run read, which a run that sees `main` again or reaches the remote ends
  * (D-146 (4)), and the state's text once ended (D-168): the deletion's `deleted`, with the tip held at it, or the held
  * tip for a state an older release wrote, which holds its start alone and gains that tip once ended; and the
- * `unwatched` of a count of 15 failed runs or more, since a lower count rang none.
+ * `unwatched` of a count of `UNWATCHED_AFTER` failed runs or more, since a lower count rang none.
  */
 function stateEvents(
 	project: string,

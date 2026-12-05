@@ -15,6 +15,7 @@ import { atomicRenameSync, atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
 import { readRecordSync } from "../src/job/record.ts";
 import { type SteerEnvelope, type SteerOrigin, steerEnvelope } from "../src/job/steer-inbox.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
 import { type PiApi, type PiPart, type PiToolResultPatch, piEvent, recorded } from "../src/runtime/pi-api.ts";
@@ -366,7 +367,9 @@ function recoverClaim(claim: string, delivered: string): void {
 	}
 }
 
+/** The first line of a steer's `text` as the job's log names it, cut to its bound with a visible ellipsis (T-10). */
 function preview(text: string): string {
 	const line = text.split("\n")[0] ?? "";
-	return line.length <= 120 ? line : `${line.slice(0, 119)}…`;
+	const most = limitValue("steer-log-characters");
+	return line.length <= most ? line : `${line.slice(0, most - 1)}…`;
 }

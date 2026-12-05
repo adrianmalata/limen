@@ -16,6 +16,7 @@
 // R-137 (A-011 (a), R-133).
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { limitValue } from "../limit-registry.ts";
 import { packageRoot, readOptional } from "../project/inherit.ts";
 import { ignoredText, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
 import { MODULES, type Module, modulesOn, moduleTitle } from "../project/modules.ts";
@@ -29,7 +30,7 @@ export const CONTEXT_FILE = "context.md";
  * The line bound of a project file's part and of the text the communication hook appends, with a notice of how much
  * was left out and where the whole is (T-10). A package part has none: each role's token budget bounds it (T-09).
  */
-export const MAX_CONTEXT_LINES = 1000;
+const MAX_CONTEXT_LINES = limitValue("context-lines");
 /** The project's styleguide, which every role gets. */
 export const STYLE_FILE = ".agents/limen/styleguide.md";
 /** The project's vision, which the coordinator gets whole and a job as `VISION_LINE`, a line that points at it. */

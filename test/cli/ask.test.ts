@@ -263,6 +263,23 @@ test("QUESTION_PARTS: a coordinator's decision with no --know, no --rule and one
 	);
 });
 
+// T-05 (1): a decision has 2 or 3 options, so a fourth refuses as one too few does.
+test("QUESTION_PARTS: a coordinator's decision with four --option exits 1, names the count it needs, and leaves the snapshot identical", async (t) => {
+	const p = await coordinated(t);
+	const before = snapshot(p.root);
+	const run = limen(p, [...DECISION, "--option", "a third", "--option", "a fourth"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes("4 --option given, each non-empty, where it needs 2 or 3"),
+			snapshot(p.root),
+		],
+		[1, "QUESTION_PARTS", true, before],
+		run.stderr,
+	);
+});
+
 // T-15 (4): a request has no forced options, so one given is a part of another shape.
 test("QUESTION_PARTS: a request with an --option exits 1, names it as no part of a request, and leaves the snapshot identical", async (t) => {
 	const p = await coordinated(t);

@@ -2,11 +2,12 @@
 // id now; an id that Limen wrote before the token ends in 4 hex characters instead, and takes only its full id. This is
 // the one module of src/, hook/, bin/ and seat/ that writes the form as a pattern (T-25 (2), a scan in
 // test/structure.test.ts). `makeJobId` and `jobToken` (src/job/job.ts) build ids and tokens without reading it, so
-// test/job/id.test.ts checks that what they build has this form. This module imports nothing, so src/outcome.ts can
-// read it while it loads.
+// test/job/id.test.ts checks that what they build has this form. This module imports only the registry of limits, which
+// imports nothing, so src/outcome.ts can read it while it loads.
+import { limitValue } from "../limit-registry.ts";
 
-/** The token: the 8 hex characters that end a job id now. */
-const TOKEN_FORM = "[0-9a-f]{8}";
+/** The token: the hex characters, as many as the registry's job-token-characters (T-10), that end a job id now. */
+const TOKEN_FORM = `[0-9a-f]{${limitValue("job-token-characters")}}`;
 /** What ended a job id before the token: 4 hex characters. */
 const OLDER_FORM = "[0-9a-f]{4}";
 

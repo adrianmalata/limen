@@ -15,6 +15,7 @@
 import { type ExecFileException, execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { arrayOf, at, matching, nullOr, numberIn, object, parseJson, type Validator } from "../boundary.ts";
+import { limitValue } from "../limit-registry.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
 import {
 	type ChecksState,
@@ -38,7 +39,7 @@ const PAGE = 100;
 /** The conclusions of a completed run that fail the commit (Change 2); every other conclusion passes it. */
 const FAILING: ReadonlySet<string> = new Set(["failure", "timed_out", "startup_failure"]);
 /** The longest part of `gh`'s own message that a failed read's line keeps. */
-const REASON_CHARACTERS = 200;
+const REASON_CHARACTERS = limitValue("gh-reason-characters");
 /** The digits of a commit the step's lines show. */
 const SHORT = 12;
 /** The command that runs the step again, the `next` of its failures. */

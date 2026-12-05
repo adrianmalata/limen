@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSyn
 import { dirname, join } from "node:path";
 import { appendInPlaceSync, atomicRenameSync, atomicWriteSync, TEMPORARY_NAME } from "../atomic-write.ts";
 import { refusedValue } from "../boundary.ts";
+import { limitMilliseconds } from "../limit-registry.ts";
 import { limitMs } from "../project/limits.ts";
 import { hasCode } from "../system-error.ts";
 import { isTerminal } from "./job.ts";
@@ -13,9 +14,9 @@ import { ADVISORY_SOURCES, type AdvisorySource, type JobRecord, readRecordSync }
 export const CLAIM_STALE_MS = 30_000;
 const WAKE_ATTEMPTS = 2;
 /** How long a finished job's wake waits for a coordinator before the alerts ring `no-coordinator` (A-033). */
-const WAKE_GRACE_MS = 15 * 60_000;
+const WAKE_GRACE_MS = limitMilliseconds("wake-grace-minutes");
 
-/** The grace of the project at `root`: `wakeGrace` of its limits file, else 15 minutes (A-033). */
+/** The grace of the project at `root`: `wakeGrace` of its limits file, else the registry's (A-033, T-10). */
 export function wakeGraceMs(root: string): number {
 	return limitMs("wakeGrace", WAKE_GRACE_MS, root);
 }

@@ -5,8 +5,8 @@
 // the scope, an exhaustion whose scope cannot be ended still kills its process group, a TERM or a signal without a
 // stop request ends a job failed, a TERM after the engine ended changes nothing, the tests' end gate holds a wrapper
 // only in test mode, the engine's argv appends nothing to Pi's system prompt, a job folder without its context
-// message starts no engine, a read-only role's start state before its engine, the 80 % steer's text per role, and the
-// limits it reads from the project's published copy at each use, or ends its job without one.
+// message starts no engine, a read-only role's start state before its engine, the 80 % steer's text per role and its
+// time, and the limits it reads from the project's published copy at each use, or ends its job without one.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -22,7 +22,7 @@ import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { hookSet } from "../../src/runtime/hook-set.ts";
 import { ownerState } from "../../src/runtime/liveness.ts";
-import { deadlineSteerText, endGate, failInternalJob } from "../../src/runtime/wrapper.ts";
+import { deadlineSteer, deadlineSteerText, endGate, failInternalJob } from "../../src/runtime/wrapper.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	engineEvents,
@@ -351,6 +351,18 @@ test("the 80 % steer asks a reviewer and a judge for the verdict, a researcher f
 			],
 			note: [],
 		},
+	);
+});
+
+// A-059: a model cannot see the clock, so the steer comes early enough to leave a commit or a verdict before the end.
+test("the 80 % steer comes at 80 % of a job's time limit and names the whole minutes left, at least one", () => {
+	assert.deepEqual(
+		[deadlineSteer(90 * 60_000), deadlineSteer(60 * 60_000), deadlineSteer(3_000)],
+		[
+			{ at: 72 * 60_000, minutes: 18 },
+			{ at: 48 * 60_000, minutes: 12 },
+			{ at: 2_400, minutes: 1 },
+		],
 	);
 });
 

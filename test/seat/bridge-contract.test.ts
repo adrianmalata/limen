@@ -104,6 +104,14 @@ test("a first user record with text the view lacks fails with exit 1 at the firs
 	assert.deepEqual([run.code, /at byte (\d+):/.exec(run.stderr)?.[1]], [1, String(Buffer.byteLength(`${TASK}\n\n`))]);
 });
 
+// T-10: the mismatch names the byte; an excerpt of each side from there shows the difference, not the whole prompt.
+test("a mismatch shows the first 60 bytes of the record from the byte that differs", async (t) => {
+	const extra = "x".repeat(100);
+	const run = await contract(t, [codeRecord("user", `${TASK}\n\n${extra}\n\n${CUE}`)]);
+	const record = /: record ("(?:\\.|[^"\\])*"), view /.exec(failure(run) ?? "")?.[1] ?? "";
+	assert.deepEqual([run.code, JSON.parse(record)], [1, extra.slice(0, 60)]);
+});
+
 test("a first user record that lacks text the view holds fails with exit 1 where it ends", async (t) => {
 	const run = await contract(t, [codeRecord("user", [{ type: "text", text: TASK }])]);
 	assert.deepEqual([run.code, /at byte (\d+):/.exec(run.stderr)?.[1]], [1, String(Buffer.byteLength(TASK))]);

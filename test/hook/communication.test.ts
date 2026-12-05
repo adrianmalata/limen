@@ -20,9 +20,14 @@ import { republish, writeRecord } from "../plant.ts";
 const JOB_ID = "2026-11-19-context-tools-1a2b3c4d";
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
 
-/** The package file at `path` as the model gets it: without the lines that hold only a source comment (T-09). */
+/**
+ * The package file at `path` as the model gets it: without the lines that hold only a source comment (T-09) and
+ * without an inline comment, such as a limit mark (T-10).
+ */
 async function packageText(path: string): Promise<string> {
-	return (await readFile(join(PACKAGE, path), "utf8")).replace(/^[ \t]*<!--.*-->[ \t]*\n/gm, "");
+	return (await readFile(join(PACKAGE, path), "utf8"))
+		.replace(/^[ \t]*<!--.*-->[ \t]*\n/gm, "")
+		.replace(/<!--.*?-->/g, "");
 }
 
 type Env = Readonly<Record<string, string | undefined>>;

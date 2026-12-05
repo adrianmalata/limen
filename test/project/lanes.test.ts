@@ -8,7 +8,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runOperation, type StateView } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { closeOperation, landClosingCommitOf, type TicketClose, writeBoard } from "../../src/spec/lanes.ts";
+import {
+	closeOperation,
+	landClosingCommitOf,
+	provenLines,
+	type TicketClose,
+	writeBoard,
+} from "../../src/spec/lanes.ts";
+import type { TicketRecord } from "../../src/spec/tickets.ts";
 import { git, installHook, plant, repository, TICKET } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -252,4 +259,38 @@ test("landClosingCommitOf tests only the job's own closing commits and returns t
 		return true;
 	});
 	assert.deepEqual([tested, found?.sha], [[second, first], first]);
+});
+
+/** `n` with leading zeros to `width` digits, as a day or a ticket number writes it. */
+const padded = (n: number, width = 2) => String(n).padStart(width, "0");
+
+/** The done ticket F0NN of November 2026, landed on day `n`. */
+function landedTicket(n: number): TicketRecord {
+	const code = `F${padded(n, 3)}`;
+	return {
+		id: `${code}-demo`,
+		code,
+		slug: "demo",
+		title: `Feature ${n}`,
+		lane: "done",
+		path: `spec/features/done/2026-11/${code}-demo/ticket.md`,
+		body: "",
+		touches: [],
+		touchLines: {},
+		opened: null,
+		landed: `2026-11-${padded(n)}`,
+		needsAdam: null,
+		wrong: null,
+		unparsed: [],
+	};
+}
+
+// T-10, T-23: PROVEN's bound of the registry; the month's count line still counts every landed ticket.
+test("PROVEN names the last 10 landed tickets, newest first, then one count line per month", () => {
+	const tickets = Array.from({ length: 11 }, (_, index) => landedTicket(index + 1));
+	const named = (n: number) => `- \`F${padded(n, 3)}-demo\` (🟢 PROVEN): Feature ${n}; landed 2026-11-${padded(n)}`;
+	assert.deepEqual(provenLines(tickets, []), [
+		...[11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map(named),
+		"- 2026-11: 11 landed. spec/features/done/2026-11/",
+	]);
 });

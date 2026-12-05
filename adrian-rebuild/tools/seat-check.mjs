@@ -25,7 +25,9 @@
    i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
    poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu; od zmiany po
    R-152 blok engine nie sprawdza już pliku trasy koordynatora roota (od a0.6.0 trasa jest w `routes.json` kopii),
-   a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142). */
+   a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142); od R-160 (D-222 (3))
+   komentarze cytują nowe numery linii, które R-160 przesunął w `seat/deploy.ts`, `seat/owner-channel.ts`,
+   `seat/egress-proxy.ts`, `hook/handoff.ts` i `hook/steering.ts`. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -124,7 +126,7 @@ const ENGINE = engineInstall();
 /** Root's link of each agent folder to its store of logins, the one link that leads outside the tree (D-202). */
 const STORE_LINKS = storeLinks(ENGINE);
 const TOOL = `node ${RELEASE}/adrian-rebuild/tools/seat-check.mjs`;
-/** Where root's installs put the seat services' units (seat/deploy.ts:96, `SYSTEM_UNITS`). */
+/** Where root's installs put the seat services' units (seat/deploy.ts:98, `SYSTEM_UNITS`). */
 const SYSTEM_UNITS = "/etc/systemd/system";
 const ROOT_UID = 0;
 /** The mode bits that let a group or others write, and so replace what a folder holds (src/platform/root-owned.ts:27). */
@@ -174,7 +176,7 @@ const JOURNAL_GROUPS = ["adm", "systemd-journal"];
 /** A host on the proxy's list (seat/egress.ts:49) and one off it. */
 const LISTED_HOST = "api.github.com";
 const OFF_LIST_HOST = "example.com";
-/** The proxy's journal lines (seat/egress-proxy.ts:119,193,220). */
+/** The proxy's journal lines (seat/egress-proxy.ts:120,194,221). */
 const REFUSED_OFF_LIST = `refused ${OFF_LIST_HOST}:443: the host is not on the list`;
 /** curl's own exit codes for a host it could not resolve and one it could not connect to (curl(1), EXIT CODES). */
 const CONNECT_FAILED = [6, 7];
@@ -187,7 +189,7 @@ const PROJECT_HOOK_MARKER = "/tmp/limen-seat-check-project-hook";
 const USAGE_WAIT_MS = 150_000;
 /** The alerts' file of reported events (seat/units.ts:76, `StateDirectory=limen-alerts`; seat/alerts.ts:86). */
 const REPORTED = "/var/lib/limen-alerts/reported";
-/** Limen's custom entries in a Pi session (hook/communication.ts:55-61; hook/wake.ts:97; hook/handoff.ts:30-31). */
+/** Limen's custom entries in a Pi session (hook/communication.ts:55-61; hook/wake.ts:97; hook/handoff.ts:31-32). */
 const CONTEXT = "limen-context";
 const WAKE = "limen-wake";
 const HANDOFF = "limen-handoff";
@@ -198,8 +200,8 @@ const BRIDGE_MARKER = "claude-bridge-session";
 /** The text Pi 1.5.1's bash tool ends a call with at its timeout (pi-coding-agent dist/core/tools/bash.js:297-299). */
 const TIMED_OUT = `Command timed out after ${callTimeout("for i in 1 2 3; do sleep 20; done", undefined)} seconds`;
 /**
- * A steer's prefix in the job's session, at the end of a tool result or in a steer (hook/steering.ts:29-30), and its
- * line in the job's log (:222-273).
+ * A steer's prefix in the job's session, at the end of a tool result or in a steer (hook/steering.ts:30-31), and its
+ * line in the job's log (:223-274).
  */
 const CORRECTION = "Coordinator correction: ";
 const STEERED = "steered: ";
@@ -214,7 +216,7 @@ const [REFUSAL_HEAD, REFUSAL_TAIL] = timerRefusal(CRONTAB_EDIT).split(CRONTAB_ED
 const NO_SESSION_REMEDY = "send it one message, since Pi writes a session file only once it holds a conversation";
 /** The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts:76). */
 const DAILY_STAMP = "daily-sweep";
-/** The deployment's tag, `deployed-<UTC date>-<hhmmss>` (seat/deploy.ts:434-437). */
+/** The deployment's tag, `deployed-<UTC date>-<hhmmss>` (seat/deploy.ts:436-439). */
 const DEPLOYED_TAG = /^deployed-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})$/;
 /**
  * A prune's line of a move into the archive, and the part its reason gains when Git cannot read the folder
@@ -241,13 +243,13 @@ const PACK_HOOK_MARKER = join(OWNER_STATE_FOLDER, "limen-seat-check-pack-hook");
 const ROOT_NFT = "/usr/sbin/nft";
 /**
  * The name a DNS64 resolver answers with the IPv6 prefix it uses (RFC 7050), and the one NAT64 prefix the proxy judges
- * by its embedded IPv4 address (seat/egress-proxy.ts:343).
+ * by its embedded IPv4 address (seat/egress-proxy.ts:344).
  */
 const DNS64_NAME = "ipv4only.arpa";
 const NAT64_PREFIX = "64:ff9b::";
 const NAT64 = new BlockList();
 NAT64.addSubnet(NAT64_PREFIX, 96, "ipv6");
-/** The proxy's journal line of an address it could not reach (seat/egress-proxy.ts:245-247). */
+/** The proxy's journal line of an address it could not reach (seat/egress-proxy.ts:246-248). */
 const NO_CONNECTION = /no connection to (.+?)(?:: | within )/;
 /** The usage poll's code of an answer it cannot read (seat/usage-poll.ts:180). */
 const ANSWER_INVALID = "ANSWER_INVALID";
@@ -324,7 +326,7 @@ export const READ_ONLY = [
 	["git", "-C", RELEASE, "tag", "--points-at", "HEAD"],
 	["git", "-C", RELEASE, "merge-base", "--is-ancestor", "HEAD", "origin/adrian-rebuild"],
 	["git", "-C", RELEASE, "status", "--porcelain"],
-	// The deployment's own verifications: they render into a temporary folder and load nothing (seat/deploy.ts:85-94).
+	// The deployment's own verifications: they render into a temporary folder and load nothing (seat/deploy.ts:87-96).
 	...VERIFICATIONS.map(({ argv }) => [...argv]),
 	["getent", "passwd"],
 	["id", "-nG", NAME],
@@ -742,7 +744,7 @@ function enteredProjects(seat) {
 	});
 }
 
-/** The entry names `<project>.checkout` and `<project>.remote`, as root's install reads them (seat/owner-channel.ts:773). */
+/** The entry names `<project>.checkout` and `<project>.remote`, as root's install reads them (seat/owner-channel.ts:779). */
 function entryNames(names) {
 	const projects = [];
 	const unknown = [];
@@ -777,7 +779,7 @@ function registeredProjects(seat) {
 	return [...roots].map((root) => ({ name: basename(root), root, remote: undefined }));
 }
 
-/** The agents' account: the one owner of every project checkout (seat/owner-channel.ts:1306-1320). */
+/** The agents' account: the one owner of every project checkout (seat/owner-channel.ts:1312-1326). */
 function agents(seat) {
 	return once(seat, "agents", () => {
 		const owners = new Set(projects(seat).map((project) => followed(seat, project.root)?.uid));
@@ -1445,7 +1447,7 @@ function ownerUnitChecks(seat, report) {
 /**
  * 5.1, R-055's systemd side: the service's first run made its clones and wrote under `ProtectSystem=strict` with no
  * refused write, and the folders it reads keep the default entry the install's `setfacl -R` set
- * (seat/owner-channel.ts:1373-1381), so what a job adds later stays readable to it.
+ * (seat/owner-channel.ts:1379-1387), so what a job adds later stays readable to it.
  */
 function ownerRunChecks(seat, report) {
 	perProject(seat, report, "5.1", "the owner channel's run made its clone", (project) => {

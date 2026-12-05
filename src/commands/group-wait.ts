@@ -5,10 +5,11 @@ import { readRun } from "../job/group-cabinet.ts";
 import { selectedGroup } from "../job/group-control.ts";
 import { acceptBatch, acceptTransport } from "../job/group-events.ts";
 import { parseDuration } from "../job/job.ts";
+import { limitMilliseconds } from "../limit-registry.ts";
 import { type CommandText, LimenError, type Success } from "../outcome.ts";
 import { limenCommand, type Parsed } from "../parser.ts";
 
-const WAIT_CAP_MS = 20_000;
+const WAIT_CAP_MS = limitMilliseconds("group-wait-seconds");
 
 /**
  * A wait that ended at its time limit, with the text line that says so. A member waits again while its work is live,

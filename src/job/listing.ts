@@ -2,6 +2,7 @@
 // the detail of `limen show`, and the order of a project's jobs. The views read and write nothing else.
 import type { Stats } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
+import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { questionBlock } from "../owner/questions.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
@@ -31,9 +32,6 @@ import {
 import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
 import { verdictLine } from "./wake-text.ts";
-
-/** The window of `limen status`: a job that ended longer ago counts under Older. */
-export const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The jobs as id, shown state and start time: running jobs first, then the newest. */
 type Ordered = ReadonlyArray<readonly [string, string, string]>;
@@ -470,7 +468,8 @@ function stopSummary(line: string): string {
 }
 /** Row and human views cut long values; the detail view shows them whole. */
 function displayed(value: string, detailed: boolean): string {
-	return detailed || value.length <= 160 ? value : `${value.slice(0, 159)}…`;
+	const most = limitValue("status-value-characters");
+	return detailed || value.length <= most ? value : `${value.slice(0, most - 1)}…`;
 }
 function indented(name: string, body: string): string {
 	return `  ${name}:\n${body
@@ -506,9 +505,10 @@ async function readLog(path: string): Promise<{ tail: string; detail: string }> 
 			await handle.read(buf, 0, buf.length, Math.max(0, size - buf.length));
 			const raw = buf.toString("utf8");
 			const lines = (size > buf.length ? raw.replace(/^[^\n]*\n?/, "") : raw).trimEnd().split("\n");
-			const bytes = Buffer.from(lines.slice(-20).join("\n"));
-			const overflow = bytes.byteLength > 4_096;
-			const slice = overflow ? bytes.subarray(bytes.byteLength - 4_096) : bytes;
+			const bytes = Buffer.from(lines.slice(-limitValue("log-tail-lines")).join("\n"));
+			const most = limitValue("log-tail-bytes");
+			const overflow = bytes.byteLength > most;
+			const slice = overflow ? bytes.subarray(bytes.byteLength - most) : bytes;
 			const tail = overflow ? slice.toString("utf8").replace(/^[^\n]*\n?/, "…\n") : slice.toString();
 			return { tail, detail: lines.findLast((line) => /^\[limen [^\]]*\] (failed|stopped):/.test(line)) ?? "" };
 		} finally {

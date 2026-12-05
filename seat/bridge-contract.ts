@@ -14,6 +14,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { arrayOf, at, either, object, optional, parseJson, string } from "../src/boundary.ts";
 import { firstCallOf } from "../src/job/usage.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { bridgeView } from "../src/runtime/bridge-view.ts";
 import { counted, printable, requiredText, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
@@ -21,8 +22,6 @@ import { counted, printable, requiredText, SeatFailure, type SeatOutcome } from 
 const USAGE = "node seat/bridge-contract.ts <pi session file> <claude code session file>";
 /** The record types whose `message.content` the contract reads: the two that the bridge's `cc-session-io` writes. */
 const MESSAGE_TYPES = ["user", "assistant"];
-/** How many bytes of each side a mismatch shows from the first one that differs. */
-const EXCERPT_BYTES = 60;
 
 /** What the contract needs: its two arguments, the Pi session file and the Claude Code session file. */
 export type ContractInput = { readonly args: readonly string[] };
@@ -185,9 +184,9 @@ function firstDifference(one: Buffer, other: Buffer): number | undefined {
 	return one.length === other.length ? undefined : length;
 }
 
-/** The bytes of `text` from `offset` on, at most `EXCERPT_BYTES` of them, as a JSON string. */
+/** The bytes of `text` from `offset` on, at most `bridge-excerpt-bytes` of them, as a JSON string. */
 function excerpt(text: Buffer, offset: number): string {
-	return JSON.stringify(text.subarray(offset, offset + EXCERPT_BYTES).toString("utf8"));
+	return JSON.stringify(text.subarray(offset, offset + limitValue("bridge-excerpt-bytes")).toString("utf8"));
 }
 
 // As in seat/deploy.ts: the entry point compares the real path of the script Node started, so a start through a

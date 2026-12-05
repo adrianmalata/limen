@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
+import { limitValue } from "../limit-registry.ts";
 import { type Operation, type StateView, stateChanged } from "../operation.ts";
 import { environmentError, failureOf, isRefusal, type LimenError, type Refusal, refused } from "../outcome.ts";
 import {
@@ -45,11 +46,11 @@ import { OUTCOME_FILE, outcomeRefusal } from "./ticket-outcome.ts";
 import { type Lane, laneFolders, readTickets, type TicketRecord } from "./tickets.ts";
 
 /** PROVEN names this many landed features; every month folder keeps a count line below them. */
-const PROVEN_SHOWN = 10;
+const PROVEN_SHOWN = limitValue("proven-tickets");
 /** The reason `limen land` gives its closing commit, before the job's id: `Close <codes>: landed by <id>`. */
 const LANDED_BY = "landed by ";
 /** The lines of a rejecting hook's output that its failure holds: the end, where a hook says why. */
-const HOOK_LINES = 20;
+const HOOK_LINES = limitValue("failure-tail-lines");
 /**
  * The code of a close whose commit is on the branch while the checkout still holds the close's paths as they were
  * before it: git refused to overwrite a file there that changed after validate (R-037, Decision 17).

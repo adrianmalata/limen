@@ -20,6 +20,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { arrayOf, at, matching, nullOr, object, optional, parseJson, shownField, string } from "../boundary.ts";
+import { limitValue } from "../limit-registry.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { branchTip, headCommit, type StatusEntry, statusEntries } from "../project/git.ts";
 import { jobRole } from "../runtime/roles.ts";
@@ -29,7 +30,7 @@ import type { JobRecord } from "./record.ts";
 /** The file of a job folder that holds its start state; a continuation carries its parent's (R-045 Decision 14). */
 export const START_STATE_FILE = "start-state.json";
 /** At most this many changed paths a difference names; it counts them all. */
-const SHOWN_PATHS = 5;
+const SHOWN_PATHS = limitValue("changed-paths");
 /** A commit id as git prints it: SHA-1, or SHA-256 in a repository that uses it. */
 const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 /** The two-letter code of a `git status --porcelain` entry. */

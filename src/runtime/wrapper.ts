@@ -22,6 +22,7 @@ import {
 	writeProgress,
 } from "../job/record.ts";
 import { enqueueSteer } from "../job/steer-inbox.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { platform, type SignalResult } from "../platform/platform.ts";
 import { limitCount } from "../project/limits.ts";
 import { hasCode } from "../system-error.ts";
@@ -53,22 +54,22 @@ import { readWorkerExtensions } from "./worker-extensions.ts";
 const ACTIVITY_REFRESH_MS = 1_000;
 const HOOK = fileURLToPath(new URL("../../hook", import.meta.url));
 // A job is one short turn. These bounds stop a silent runaway from burning a session; they are not a review gate.
-const DEFAULT_TIMEOUT_MS = 90 * 60_000;
-const MAX_TOOL_CALLS = 900;
+const DEFAULT_TIMEOUT_MS = limitMilliseconds("job-minutes");
+const MAX_TOOL_CALLS = limitValue("tool-calls");
 /**
  * The tool-start cap: `toolCalls` of the limits file of the project's published copy, read at each tool start, else
- * 900 (R-015, R-137).
+ * the registry's tool-calls (R-015, R-137).
  */
 const toolCallCap = (): number => limitCount("toolCalls", MAX_TOOL_CALLS);
-/** What the 80 % steer asks of a role that writes work, and of a role that `DEADLINE_ASKS` does not name. */
+/** What the deadline steer asks of a role that writes work, and of a role that `DEADLINE_ASKS` does not name. */
 const COMMIT_ASK = "commit your work now.";
 /**
- * What the 80 % steer says to a writing role whose record names a ticket (A-059, R-159 Decision 11): its done end
+ * What the deadline steer says to a writing role whose record names a ticket (A-059, R-159 Decision 11): its done end
  * starts Limen's run of the ticket's Checks and the project's gate at its tip (src/job/criteria-runs.ts).
  */
 const CHECKS_ASK = "commit your work now; Limen runs the checks.";
 /**
- * What the 80 % steer asks of each role, only what is true at this commit (D-121): a verdict of the roles that judge,
+ * What the deadline steer asks of each role, only what is true at this commit (D-121): a verdict of the roles that judge,
  * the final report of a researcher, a commit of every role that writes, a group's team (`coordinator`) and its workers
  * included; a writing role on a ticket hears `CHECKS_ASK` instead, since only its end starts a run.
  */
@@ -83,13 +84,22 @@ const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 ]);
 
 /**
- * The 80 % steer of the job whose record is `record`, by its role, a worker's for a record that names none, with
- * `minutes` left before its timeout.
+ * The deadline steer's text for the job whose record is `record`, by its role, a worker's for a record that names none,
+ * with `minutes` left before its timeout.
  */
 export function deadlineSteerText(record: Pick<JobRecord, "role" | "ticket"> | undefined, minutes: number): string {
 	const role = record?.role ?? "worker";
 	const ask = record?.ticket !== undefined && jobRole(role)?.readOnly === false ? CHECKS_ASK : DEADLINE_ASKS.get(role);
 	return `${minutes} min left before the timeout: ${ask ?? COMMIT_ASK}`;
+}
+
+/**
+ * When the deadline steer of a job with the time limit `timeoutMs` comes, in milliseconds after its engine's start, at
+ * the registry's share of the limit, and the whole minutes it says are left, at least one.
+ */
+export function deadlineSteer(timeoutMs: number): { readonly at: number; readonly minutes: number } {
+	const at = Math.round((timeoutMs * limitValue("deadline-steer-percent")) / 100);
+	return { at, minutes: Math.max(1, Math.round((timeoutMs - at) / 60_000)) };
 }
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: internal job runner
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: same split as the line above
@@ -365,20 +375,19 @@ export async function runInternalJob(): Promise<void> {
 		void samples.tick(tickContext);
 	}, stallTickMs());
 	const timeout = setTimeout(() => exhaust({ kind: "timeout", detail: `timeout after ${timeoutMs}ms` }), timeoutMs);
-	// A model cannot see the clock; one steer at 80% lets it leave a commit, a verdict or a report before the timeout.
-	// It is Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028).
-	const steerAt = Math.round(timeoutMs * 0.8);
-	const deadlineSteer = setTimeout(() => {
+	// A model cannot see the clock; one steer before the timeout lets it leave a commit, a verdict or a report. It is
+	// Limen's notice (`limen-deadline`), the one steer a review job's hook delivers (A-028).
+	const steer = deadlineSteer(timeoutMs);
+	const steerTimer = setTimeout(() => {
 		if (ownEnd) {
 			return;
 		}
-		const minutes = Math.max(1, Math.round((timeoutMs - steerAt) / 60_000));
-		void enqueueSteer(jobDir, "limen-deadline", deadlineSteerText(record, minutes)).catch(failLog);
-	}, steerAt);
+		void enqueueSteer(jobDir, "limen-deadline", deadlineSteerText(record, steer.minutes)).catch(failLog);
+	}, steer.at);
 	const result = await outcome;
 	engineEnded = true;
 	clearTimeout(timeout);
-	clearTimeout(deadlineSteer);
+	clearTimeout(steerTimer);
 	clearInterval(stallTimer);
 	apply(parser.flush());
 	await pending;

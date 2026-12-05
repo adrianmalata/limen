@@ -3,10 +3,18 @@
 // projects' jobs and removes no entry, which the seat sweep removes (R-032, R-104).
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import test from "node:test";
-import { GATE_FILE, queueEntries, startGate } from "../../src/runtime/queue-reading.ts";
+import test, { type TestContext } from "node:test";
+import {
+	GATE_FILE,
+	gateOpen,
+	queueDir,
+	queueEntries,
+	type StartGate,
+	settleLeft,
+	startGate,
+} from "../../src/runtime/queue-reading.ts";
 import { withEnvironment } from "../environment.ts";
 import { foreignQueueEntry, queueSeat, seatOfQueueEntries, threeQueueEntries } from "../plant.ts";
 
@@ -85,6 +93,43 @@ test("BAD_DATA: a failAfter not above diagnoseAfter leaves both at their default
 			ignored: [`BAD_DATA start-gate.json: ${message}`],
 		})),
 	);
+});
+
+/** The gate of a seat for one test that has no start-gate.json. */
+async function defaultGate(t: TestContext): Promise<StartGate> {
+	await queueSeat(t);
+	return startGate().gate ?? assert.fail("a seat with no gate file has the gate on");
+}
+
+// A-036, R-160 Decision 11: the default gate's three values hold a start back, so each is a limit of the registry.
+test("the default gate holds a start while the CPU is less than 25 % idle, and lets it pass at 25 %", async (t) => {
+	const gate = await defaultGate(t);
+	assert.deepEqual(
+		[24.9, 25].map((cpuIdle) => gateOpen({ cpuIdle, memoryFree: 100 }, gate)),
+		[false, true],
+	);
+});
+
+test("the default gate holds a start while less than 20 % of the memory is free, and lets it pass at 20 %", async (t) => {
+	const gate = await defaultGate(t);
+	assert.deepEqual(
+		[19.9, 20].map((memoryFree) => gateOpen({ cpuIdle: 100, memoryFree }, gate)),
+		[false, true],
+	);
+});
+
+// The settle left after a start 30 s ago is 30 s less the time the test took to read it, so the settle is 60 s.
+test("the default gate holds a start for 60 seconds after the seat's last start", async (t) => {
+	const gate = await defaultGate(t);
+	const lastStart = join(queueDir(), "last-start");
+	await mkdir(queueDir(), { recursive: true });
+	const now = Date.now();
+	await writeFile(lastStart, `${new Date(now - 30_000).toISOString()}\n`);
+	const left = await settleLeft(gate);
+	const took = Date.now() - now;
+	assert.ok(left <= 30_000 && left >= 30_000 - took, `${left} ms of the settle left after ${took} ms`);
+	await writeFile(lastStart, `${new Date(now - 60_000).toISOString()}\n`);
+	assert.equal(await settleLeft(gate), 0);
 });
 
 test('a start-gate.json that is neither "off" nor an object keeps the default gate and names the file', async (t) => {

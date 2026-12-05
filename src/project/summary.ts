@@ -15,10 +15,11 @@ import { coordinatorRefusals } from "../integrations/coordinator-refusals.ts";
 import { herdrBinary } from "../integrations/herdr.ts";
 import { type GroupIdentity, jobMembership } from "../job/group-cabinet.ts";
 import { DEAD_WRAPPER, isTerminal } from "../job/job.ts";
-import { orderedJobs, RECENT_MS, renderJobDirectory, shownState } from "../job/listing.ts";
+import { orderedJobs, renderJobDirectory, shownState } from "../job/listing.ts";
 import { escalatedStuck, type JobRecord, jobFolders, readRecord } from "../job/record.ts";
 import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
 import type { ShownJob } from "../job/view.ts";
+import { limitMilliseconds } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { questionLines } from "../owner/questions.ts";
 import { platform } from "../platform/platform.ts";
@@ -28,6 +29,9 @@ import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
 import { copyLayout, type MissingCopy, missingCopy } from "./published-copy.ts";
 import { heldBranches } from "./replaying.ts";
+
+/** The window of `limen status`: a job that ended longer ago counts under Older (T-10). */
+const RECENT_MS = limitMilliseconds("status-days");
 
 const text = (path: string) =>
 	readFile(path, "utf8").then(
@@ -63,7 +67,7 @@ type JobFiles = {
 	readonly worktree: string;
 	readonly started: string;
 	readonly ended: string;
-	/** The line of a job the seat sweep cannot end from its third attempt in a row (R-032); "" for any other job. */
+	/** The line of a job the seat sweep cannot end once `escalatedStuck` escalates it (R-032); "" for any other job. */
 	readonly stuck: string;
 };
 
@@ -301,9 +305,9 @@ function userTimerProblems(timer: string, service: string): string[] {
 }
 
 /**
- * The line of a job whose processes the seat sweep has failed to end three times in a row or more (R-032): its id,
- * the last reason, and since when; "" for any other job. The reason holds what systemd said, so it goes through
- * `shownField`, which keeps it on one line.
+ * The line of a job whose processes the seat sweep has failed to end `stuck-attempts` times in a row or more (R-032):
+ * its id, the last reason, and since when; "" for any other job. The reason holds what systemd said, so it goes
+ * through `shownField`, which keeps it on one line.
  */
 function stuckLine(record: JobRecord | undefined): string {
 	const stuck = record === undefined ? undefined : escalatedStuck(record);
@@ -457,8 +461,8 @@ function runningAttention(record: ShownJob): string {
 	if (record.invalid) {
 		return `invalid: ${record.invalid}`;
 	}
-	const silent =
-		record.silentMs !== undefined && record.silentMs >= 90_000 ? `silent ${Math.floor(record.silentMs / 60_000)}m` : "";
+	const silentMs = record.silentMs ?? 0;
+	const silent = silentMs >= limitMilliseconds("silence-seconds") ? `silent ${Math.floor(silentMs / 60_000)}m` : "";
 	return [
 		record.pulse === "dead" ? DEAD_WRAPPER : (record.pulse ?? "unknown activity"),
 		silent,

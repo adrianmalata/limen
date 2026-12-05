@@ -8,14 +8,15 @@ import { fstatSync, readSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { openOutputSync } from "../atomic-write.ts";
+import { limitValue } from "../limit-registry.ts";
 import type { OutputCut } from "./record.ts";
 
 /** The folder of a job folder that holds the output of each run, one folder per tip. */
 const OUTPUT_FOLDER = "criteria-runs";
 /** The most lines of an ID's output the record holds (Decision 8): a mechanic, not a setting (T-03). */
-const TAIL_LINES = 20;
+const TAIL_LINES = limitValue("check-tail-lines");
 /** The most bytes of an ID's output the record holds, so a record of many IDs stays far below its bound. */
-const TAIL_BYTES = 4096;
+const TAIL_BYTES = limitValue("check-tail-bytes");
 /** How much of the output one read takes while its lines are counted. */
 const READ_CHUNK = 64 * 1024;
 const NEWLINE = 0x0a;

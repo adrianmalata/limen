@@ -1,3 +1,5 @@
+import { limitValue } from "../limit-registry.ts";
+
 export type Activity = "think" | "tool" | "wait";
 /**
  * One event of Pi's `--mode json` stream as the wrapper reads it. A tool's start (`tool`) and its end (`activity`
@@ -124,7 +126,7 @@ function toolDetail(args: unknown): string {
 	for (const key of ["command", "path", "file_path"]) {
 		const value = (args as Record<string, unknown>)[key];
 		if (typeof value === "string") {
-			return value.trim().replace(/\s+/g, " ").slice(0, 80);
+			return value.trim().replace(/\s+/g, " ").slice(0, limitValue("tool-detail-characters"));
 		}
 	}
 	return "";

@@ -1,12 +1,14 @@
 import type { Stats } from "node:fs";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { limitValue } from "../limit-registry.ts";
 import { environmentError, refused } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
 import type { Diagnostic, PictureFile } from "./picture-model.ts";
 
 const DATA_DIRS = ["nodes", "edges", "features", "journeys"] as const;
-const MAX_FILES = 10_000;
+/** The most map files a check reads; more is an error diagnostic (T-10). */
+const MAX_FILES = limitValue("picture-files");
 
 // Read only flat Markdown files; missing graph directories and unrelated paths are ignored. A map path that is no
 // folder is refused (T-02, exit 1: the project's map is not what the check needs); a read the system fails is the

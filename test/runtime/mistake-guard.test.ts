@@ -248,13 +248,15 @@ function globalUses(path: string, text: string): string[] {
 	return found;
 }
 
-// T-38, AC-11, T-29: a refusal leaves no trace. A module that imports only the shell-call reader, which imports
-// nothing, and that names neither `process` nor `globalThis`, through which Node reaches every module at run time, nor
-// calls `import(…)`, can start no process and touch no file.
-test("the mistake guard's module imports only the shell-call reader, which imports no module, and neither names process or globalThis nor calls import(…)", async () => {
-	const files = ["../../src/runtime/mistake-guard.ts", "../../src/job/session-commands.ts"].map((path) =>
-		fileURLToPath(new URL(path, import.meta.url)),
-	);
+// T-38, AC-11, T-29: a refusal leaves no trace. A module that imports only the shell-call reader and the registry of
+// limits (T-10), which import nothing, and that names neither `process` nor `globalThis`, through which Node reaches
+// every module at run time, nor calls `import(…)`, can start no process and touch no file.
+test("the mistake guard's module imports only the shell-call reader and the registry of limits, which import no module, and none names process or globalThis or calls import(…)", async () => {
+	const files = [
+		"../../src/runtime/mistake-guard.ts",
+		"../../src/job/session-commands.ts",
+		"../../src/limit-registry.ts",
+	].map((path) => fileURLToPath(new URL(path, import.meta.url)));
 	const read = await Promise.all(
 		files.map(async (path) => {
 			const text = await readFile(path, "utf8");
@@ -265,7 +267,8 @@ test("the mistake guard's module imports only the shell-call reader, which impor
 		}),
 	);
 	assert.deepEqual(read, [
-		{ imports: ["named ../job/session-commands.ts"], globals: [] },
+		{ imports: ["named ../job/session-commands.ts", "named ../limit-registry.ts"], globals: [] },
+		{ imports: [], globals: [] },
 		{ imports: [], globals: [] },
 	]);
 });

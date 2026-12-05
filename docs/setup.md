@@ -81,6 +81,107 @@ The project's `.agents/limen/limits.json` holds three settings of the owner and 
 
 An entry that Limen ignores, such as a value of the wrong form or a key it does not know, is named in the coordinator's context message, one line each, under `## Ignored limits (.agents/limen/limits.json)`, and in the log of each job, and keeps its default; an ignored `maxJobs` leaves none, so every start refuses, and an ignored `gateCommand` leaves none, so every run's `AC-gate` is not run. No environment variable sets any of these fields.
 
+### Limit registry
+
+The bounds in Limen's code that refuse, cut (with a notice or without), stop, hold back or warn on what a role, the owner or a person gives, reads or runs, an excerpt inside a message, a list cut at a count, a warning about a job or a run after a time (a silence, a quiet job, a deadline) or after a count of runs in a row (a job the seat sweep failed to end, a watched `main` out of reach, a commit that holds publication), the start queue's gate and a time window that decides which jobs a view lists included, generated from the registry of limits (`src/limit-registry.ts`); a test fails when this table differs from it. Not in it: the shown length of a format, such as a commit's 12 characters, a date's 10 or the slug of a job id's 32, which cuts nothing a reader needs; Limen's own timing, which no role or owner acts on: its polls, its retries and waits (how often it tries a step again, a quota resume, a lock), the bounds after which it treats its own claim, lock, cache or reading as stale, and the timeouts of its calls to the network or to a tool and of the connections it carries, such as the egress proxy's idle tunnel; the size of one request it makes, such as a page of check runs; a value `limen init` writes into an owner file, such as a route's time limit, which the owner's file then holds; a read guard of a file only Limen writes, but the job record's (`record-bytes`); and the layout of the help, but its width (`line-width`). Each place reads its value from the registry, and each limit names a test that shows it. A limit with an owner key is the default that the project's limits file may set ([Limits file](#limits-file)). A number of a bound in a package text carries a mark for its maintainers, `<!-- limit: <id> -->` for a limit of this table or `<!-- judgment -->` for a rule of judgment that no code checks, which no message holds. The files `limen init` copies into a project (its styleguide and `spec/`) carry no mark, since a project's files keep their comments in every message; `test/templates.test.ts` lists their lines of a bound with the same marks.
+
+<!-- limits:begin -->
+| Limit | Value | Where | Why | Owner key |
+| --- | --- | --- | --- | --- |
+| `context-lines` | 1,000 lines | `src/runtime/context-message.ts` `boundLines`; `seat/owner-channel.ts` `longFiles` | a project file in a context message is cut there with a notice, and land-owner refuses a longer owner file (T-10) | none |
+| `output-bytes` | 16 MiB | `seat/program.ts` `runProgram`; `seat/owner-channel.ts` `largeFiles` | a seat tool's program that writes more is ended, so land-owner refuses a larger owner file (T-10) | none |
+| `job-minutes` | 90 minutes | `src/runtime/wrapper.ts` `runInternalJob` | a job whose start gives it no time limit of its route is ended after this, kind timeout (A-059) | none |
+| `deadline-steer-percent` | 80 percent | `src/runtime/wrapper.ts` `deadlineSteer` | at this share of its time limit a job gets one Limen notice to commit, or give its verdict or report, now (A-059) | none |
+| `tool-calls` | 900 tool calls | `src/runtime/wrapper.ts` `toolCallCap` | a job is ended when it starts one more tool, kind tool-cap, so a loop of calls stops (A-059) | `toolCalls` |
+| `tool-stall-minutes` | 3 minutes | `src/runtime/stalled-tool.ts` `toolStallMs` | a job whose pending tool leaves its scope idle this long is ended, kind stall (A-059) | `toolStall` |
+| `stall-idle-percent` | 2 percent | `src/runtime/stalled-tool.ts` `stallStep` | a scope whose CPU time grows by less than this share of the wall time is idle for the stall rule (A-059) | none |
+| `prepare-minutes` | 5 minutes | `src/runtime/job-setup.ts` `setUpJob` | a job's --prepare command is ended after this, and the job's log says it timed out (T-10) | `prepare` |
+| `wake-grace-minutes` | 15 minutes | `src/job/wake-delivery.ts` `wakeGraceMs` | a finished job's wake that no coordinator takes for this long rings no-coordinator to the owner (A-033) | `wakeGrace` |
+| `stuck-attempts` | 3 attempts | `src/job/record.ts` `escalatedStuck` | the alerts ring stuck, and limen status names the job, once the seat sweep failed to end it this many times in a row (T-02) | none |
+| `failed-runs` | 15 runs | `seat/main-watch.ts` `UNWATCHED_AFTER` | the alerts ring once this many runs in a row failed to reach a watched main, to publish through the owner channel or to read check runs (T-02) | none |
+| `held-commit-runs` | 2 runs | `seat/alerts.ts` `BLOCKED_AFTER` | the alerts ring uncovered-commit once this many runs of the owner channel found the same commit held (T-22) | none |
+| `handoff-percent` | 30 percent | `hook/handoff.ts` `registerReminder` | from this share of its context window the coordinator gets a reminder to hand off (A-034) | `handoffPercent` |
+| `handoff-step-percent` | 10 percent | `hook/handoff.ts` `registerReminder` | after a reminder the coordinator gets the next one once its context grows by this share (A-034) | none |
+| `line-width` | 100 characters | `src/parser.ts` `WIDTH`; `src/spec/ticket-outcome.ts` `OUTCOME_WIDTH`; `src/runtime/foreign-work.ts` `foreignWorkLines`; `seat/alerts.ts` `alertLine`; `src/platform/systemd-units.ts` `renderUnit` | a line of a view Limen generates (the help, limen status, outcome.md, an alert, a unit) is at most this wide (T-10) | none |
+| `group-wait-seconds` | 20 seconds | `src/commands/group-wait.ts` `waitGroup` | a team member's group wait returns by then, so its turn stays open while its workers run (T-10) | none |
+| `group-reserve-seconds` | 60 seconds | `src/job/group-control.ts` `groupSettings` | group start refuses a --timeout this short or shorter, since the teams keep this long to wrap up (T-10) | none |
+| `group-minutes` | 90 minutes | `src/job/group-control.ts` `groupStartOptions` | a group started with no --timeout has this long, its one deadline for every round (A-075) | none |
+| `board-lines` | 120 lines | `hook/communication.ts` `boardAdvisory` | the coordinator's turn cue warns about a published board longer than this (T-10) | none |
+| `label-characters` | 80 characters | `src/job/spawning.ts` `taskLabel` | a spawn with no --label takes this much of its task's first line as the job's label (T-24) | none |
+| `github-answer-characters` | 1,600 characters | `src/integrations/github-claims.ts` `recordNoJobAnswer`; `src/integrations/github-poller.ts` `takeAnswer` | github resolve refuses a longer no-job answer, and the poller posts none (T-10) | none |
+| `github-request-characters` | 24,000 characters | `src/integrations/github-copy.ts` `requestBlocks` | github show cuts a request's text there, says how much it left out and names the thread (T-10) | none |
+| `github-title-characters` | 500 characters | `src/integrations/github-poller.ts` `newClaim` | a GitHub claim keeps this much of its thread's title, which github show prints, and a line naming the thread (T-10) | none |
+| `github-body-characters` | 6,000 characters | `src/integrations/github-poller.ts` `newClaim` | a GitHub claim keeps this much of its thread's body, which github show prints, and a line naming the thread (T-10) | none |
+| `github-discussion-characters` | 12,000 characters | `src/integrations/github-poller.ts` `newClaim` | a GitHub claim keeps this much of its thread's discussion, which github show prints, and a line naming the thread (T-10) | none |
+| `github-comment-characters` | 4,000 characters | `src/integrations/github-poller.ts` `newClaim` | a GitHub claim keeps this much of the comment that asked for Limen, and a line naming that comment (T-10) | none |
+| `github-fragment-characters` | 1,600 characters | `src/integrations/github-outbound.ts` `terminalComment` | a terminal GitHub comment in a private repository carries at most this much of the job's result or log (T-10) | none |
+| `github-log-lines` | 10 lines | `src/integrations/github-outbound.ts` `evidenceOf` | a terminal GitHub comment of a job that wrote no result takes this many last lines of its log (T-10) | none |
+| `job-token-characters` | 8 characters | `src/job/id.ts` `TOKEN_FORM`; `src/job/reference.ts` `problemOf`; `src/job/job.ts` `jobToken` | a job command takes a job's full id or the token of this many hex characters that ends it (T-20) | none |
+| `note-words` | 120 words | `src/job/landing.ts` `checkNote` | land --note refuses a longer note for the closed ticket's outcome.md (T-07) | none |
+| `open-decisions` | 2 questions | `src/owner/questions.ts` `holdOpenDecisions` | a worker spawn refuses while this many questions of kind decision are open (T-05) | `maxOpenDecisions` |
+| `ticket-words` | 500 words | `src/spec/ticket-rules.ts` `lengthProblems` | a ticket check refuses a longer body, without its front matter, fenced code and ## Acceptance (T-22) | none |
+| `scope-fewest-bullets` | 3 bullets | `src/spec/ticket-rules.ts` `countProblems` | a ticket check refuses a ## Scope with fewer list items (T-22) | none |
+| `scope-most-bullets` | 6 bullets | `src/spec/ticket-rules.ts` `countProblems` | a ticket check refuses a ## Scope with more list items (T-22) | none |
+| `out-of-scope-fewest-bullets` | 2 bullets | `src/spec/ticket-rules.ts` `countProblems` | a ticket check refuses a ## Out of scope with fewer list items (T-22) | none |
+| `out-of-scope-most-bullets` | 4 bullets | `src/spec/ticket-rules.ts` `countProblems` | a ticket check refuses a ## Out of scope with more list items (T-22) | none |
+| `check-minutes` | 30 minutes | `src/spec/acceptance.ts` `CHECK_TIMEOUT_MINUTES` | a criteria run stops a Check with no [timeout] of its own, and the gate, after this, and it fails (A-031) | none |
+| `check-tail-lines` | 20 lines | `src/job/criteria-output.ts` `outputTail` | a criterion's record keeps this many last lines of its output, and its output file the whole (T-10) | none |
+| `check-tail-bytes` | 4 KiB | `src/job/criteria-output.ts` `outputTail` | a criterion's record keeps at most this many last bytes of its output, and its output file the whole (T-10) | none |
+| `proven-tickets` | 10 tickets | `src/spec/lanes.ts` `provenLines` | the board's PROVEN names this many last landed tickets, then one count line per month (T-23) | none |
+| `record-bytes` | 1 MiB | `src/job/record.ts` `readRecord` | a job's record.json larger than this is refused as damaged, before it is read (T-10) | none |
+| `result-characters` | 8,000 characters | `src/job/result.ts` `resultView`; `src/project/handoff-archive.ts` `noteLines` | show --result and handoff show cut a longer text there, with what they left out and where the whole is (A-008) | none |
+| `verdict-bytes` | 64 KiB | `src/job/result.ts` `verdictSource` | a reviewer's result larger than this gives no verdict, since a cut could hide it (A-013) | none |
+| `share-characters` | 4,000 characters | `src/job/group-events.ts` `shareEvent` | group share refuses a longer finding, which a team links instead (T-10) | none |
+| `sleep-seconds` | 30 seconds | `src/runtime/mistake-guard.ts` `sleepRefusal` | the coordinator's session refuses a Bash sleep this long or longer, since Limen wakes it (T-34) | none |
+| `bash-call-seconds` | 120 seconds | `src/runtime/mistake-guard.ts` `callTimeout` | a coordinator's Bash call that is not one limen command is ended after this (T-34) | none |
+| `status-days` | 7 days | `src/project/summary.ts` `scanJob` | limen status counts a job that ended earlier as older, and limen status --all shows it (T-10) | none |
+| `foreign-work-characters` | 300 characters | `src/runtime/foreign-work.ts` `kept` | the seat sweep's report of foreign work keeps this much of a timer, crontab or at line or an engine's command (T-10) | none |
+| `picture-files` | 10,000 files | `src/picture/dataset.ts` `readDataset` | the picture check reads this many map files and reports more as an error (T-10) | none |
+| `picture-summary-characters` | 200 characters | `src/picture/picture-model.ts` `firstSentence` | a picture place's summary, its body's first sentence, is cut at a word to this many, with an ellipsis (T-10) | none |
+| `picture-reason-characters` | 160 characters | `src/picture/activity.ts` `jobActivity` | the picture page shows this much of the reason of a job that failed or was stopped (T-10) | none |
+| `quiet-minutes` | 5 minutes | `src/picture/activity.ts` `QUIET_MS` | the picture page shows a live job as quiet, not working, once it has had no event this long (T-10) | none |
+| `check-quiet-minutes` | 15 minutes | `src/picture/activity.ts` `CHECK_QUIET_MS` | the picture page shows a live job that runs a test or check command as quiet after this long instead (T-10) | none |
+| `finished-shown-minutes` | 60 minutes | `src/picture/activity.ts` `FINISHED_SHOWN_MS` | the picture page lists a finished job for this long after its end, then leaves it out (T-10) | none |
+| `tool-detail-characters` | 80 characters | `src/runtime/stream.ts` `toolDetail`; `src/picture/activity.ts` `commandDetail` | a job's log keeps this much of a tool call's command or path, and the picture page shows as much of it (T-10) | none |
+| `github-excerpt-characters` | 1,200 characters | `src/integrations/github-poller.ts` `writersOnly` | a GitHub claim's discussion keeps this much of each comment, with a note that it is an excerpt (T-10) | none |
+| `github-listing-characters` | 3,500 characters | `src/integrations/github-poller.ts` `writersOnly` | a GitHub claim's discussion keeps a listing's comments until they hold this much, then names the thread (T-10) | none |
+| `github-listing-comments` | 100 comments | `src/integrations/github-poller.ts` `discussionOf` | a GitHub claim's discussion reads this many first comments of a listing, and a line says more may exist (T-10) | none |
+| `github-receipt-characters` | 250 characters | `src/integrations/github-poller.ts` `unconfirmedReceipt` | the receipt of a GitHub claim whose handoff Herdr did not confirm keeps this much of Herdr's words (T-10) | none |
+| `github-unconfirmed-seconds` | 90 seconds | `src/integrations/github-poller.ts` `reconcileWithoutJob` | a GitHub claim whose accepted prompt has shown no job this long gets a notice on its thread that none started (T-10) | none |
+| `team-reason-characters` | 240 characters | `src/job/group-rounds.ts` `teamEnding` | a group's result for its lead keeps this much of the reason a team did not finish (A-075) | none |
+| `group-delivery-events` | 8 events | `src/job/group-events.ts` `acceptBatch` | one delivery of a group's events to a member or the lead holds this many, and says how many wait (A-075) | none |
+| `group-delivery-characters` | 8,000 characters | `src/job/group-events.ts` `acceptBatch` | one delivery of a group's events holds at most this much of their text, but its first event whole (A-075) | none |
+| `herdr-request-bytes` | 1 MiB | `src/integrations/coordinator-wake.ts` `herdrPrompt` | a prompt to a group's lead whose Herdr request would be larger is not sent, since Herdr reads no more (T-10) | none |
+| `steer-log-characters` | 120 characters | `hook/steering.ts` `preview` | a job's log names a delivered steer by this much of its first line, the last an ellipsis (A-028) | none |
+| `start-wakes` | 3 wakes | `hook/wake.ts` `SUMMARY_ABOVE` | a coordinator that starts with more owed wakes than this gets them as one summary (A-033) | none |
+| `tab-jobs` | 3 jobs | `hook/wake.ts` `jobDisplay` | the coordinator's status line and tab title name this many jobs of a kind and count the rest (T-10) | none |
+| `status-value-characters` | 160 characters | `src/job/listing.ts` `displayed` | limen status and the human view of limen show cut a longer label, branch or tool, the last an ellipsis (T-10) | none |
+| `status-tool-characters` | 24 characters | `src/job/view.ts` `runningFacts` | the line of a running job shows this much of the tool it runs, the last an ellipsis (T-10) | none |
+| `silence-seconds` | 90 seconds | `src/job/view.ts` `runningFacts`; `src/project/summary.ts` `runningAttention` | limen status and limen show warn that a running job is silent once its log has had no line this long (T-10) | none |
+| `silence-red-minutes` | 5 minutes | `src/job/view.ts` `runningFacts` | limen show in a terminal paints that warning red once a running job's log has had no line this long (T-10) | none |
+| `log-tail-lines` | 20 lines | `src/job/listing.ts` `readLog` | the human view of limen status and limen show shows this many last lines of a job's log (T-10) | none |
+| `log-tail-bytes` | 4 KiB | `src/job/listing.ts` `readLog` | the human view shows at most this many last bytes of those lines, after a line that marks the cut (T-10) | none |
+| `reference-candidates` | 10 jobs | `src/job/reference.ts` `listed` | a refused job reference lists this many matching jobs, newest first, and counts the rest (T-20) | none |
+| `reference-hint-characters` | 3 characters | `src/job/reference.ts` `hints` | a refused job reference shorter than this lists no job by an end of its id or a start of its label (T-20) | none |
+| `changed-paths` | 5 paths | `src/job/read-only.ts` `difference` | the change a read-only job made to its worktree names this many changed paths and counts them all (T-10) | none |
+| `named-files` | 20 files | `src/job/landing.ts` `checkOwnerFiles`; `seat/owner-channel.ts` `named` | a refusal of land or land-owner for owner files names this many of them and counts the rest (T-10) | none |
+| `failure-tail-lines` | 20 lines | `src/spec/lanes.ts` `passHook`; `seat/deploy.ts` `verify` | the failure of a git hook that rejects or of a deploy's verification holds this many last lines of output (T-10) | none |
+| `quoted-value-characters` | 40 characters | `src/boundary.ts` `cut`; `src/job/migration.ts` `migrateFolder` | a message about a value Limen refuses, or one a migration does not know, quotes this much of it (T-10) | none |
+| `ticket-quote-characters` | 60 characters | `src/spec/acceptance.ts` `quoted` | a problem of a ticket check quotes this much of its line, the last an ellipsis (T-22) | none |
+| `ask-fewest-options` | 2 options | `src/owner/question-changes.ts` `checkedParts` | limen ask refuses a decision with fewer options (T-05) | none |
+| `ask-most-options` | 3 options | `src/owner/question-changes.ts` `checkedParts` | limen ask refuses a decision with more options (T-05) | none |
+| `gh-reason-characters` | 200 characters | `src/runtime/checks-step.ts` `callFailure` | a failed read of the published commit's check runs keeps this much of the last line gh said (T-10) | none |
+| `ranked-units` | 3 units | `src/runtime/queue-diagnosis.ts` `ranked` | the start queue's diagnosis names this many largest units by memory and by CPU (A-036) | none |
+| `queue-diagnosis-minutes` | 30 minutes | `src/runtime/queue-reading.ts` `DEFAULT_WAIT` | a job that waits this long in the start queue gets a diagnosis its coordinator hears; the seat's start-gate.json may set another (A-036) | none |
+| `queue-fail-hours` | 2 hours | `src/runtime/queue-reading.ts` `DEFAULT_WAIT` | a job that waits this long in the start queue ends failed; the seat's start-gate.json may set another (A-036) | none |
+| `queue-cpu-idle-percent` | 25 percent | `src/runtime/queue-reading.ts` `DEFAULT_GATE` | a job waits in the start queue while the seat's CPU is less idle than this; the seat's start-gate.json may set another (A-036) | none |
+| `queue-memory-free-percent` | 20 percent | `src/runtime/queue-reading.ts` `DEFAULT_GATE` | a job waits in the start queue while less than this share of the seat's memory is free; the seat's start-gate.json may set another (A-036) | none |
+| `queue-settle-seconds` | 60 seconds | `src/runtime/queue-reading.ts` `DEFAULT_GATE` | a job waits in the start queue until this long after the seat's last start; the seat's start-gate.json may set another (A-036) | none |
+| `egress-target-characters` | 260 characters | `seat/egress-proxy.ts` `shortened` | the egress proxy's log line shows this much of a refused target or method, above a DNS name's 253 (T-10) | none |
+| `egress-head-bytes` | 8 KiB | `seat/egress-proxy.ts` `HEAD_LIMIT` | the egress proxy refuses a request head longer than this, its empty line included (T-10) | none |
+| `bridge-excerpt-bytes` | 60 bytes | `seat/bridge-contract.ts` `excerpt` | the bridge contract's mismatch shows this many bytes of each side from the first byte that differs (T-31) | none |
+<!-- limits:end -->
+
 ### Routes file
 
 The project's `.agents/limen/routes.json` gives each role its route: the provider, the model and the reasoning level Pi runs it with, and for every job role its time limit in the `--timeout` form, such as `90m`. It is an owner file, which the owner changes only through the owner channel's `land-owner` ([Owner files](#owner-files)), and Limen reads it only from the project's published copy, at each start, so a published change reaches the next job and never a running one:

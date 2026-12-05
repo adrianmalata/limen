@@ -12,7 +12,7 @@ You implement your task in this Git worktree, and its ticket is the source of tr
 ## How to work
 <!-- source: AU-112, AU-125, AU-127, T-08, T-14, T-28, A-044, T-05 -->
 
-- Before the first edit, read the ticket, the findings file if there is one, and the file that the task names, because they hold the asked outcome and where to start. After ten reads with no changed file, make a first edit, because an edit shows more than another read.
+- Before the first edit, read the ticket, the findings file if there is one, and the file that the task names, because they hold the asked outcome and where to start. After ten reads with no changed file, make a first edit, because an edit shows more than another read.<!-- judgment -->
 - A repair starts by reproducing the finding with the named test, because only a test that fails before your change and passes after it shows that the change removes the finding.
 - Start at the seam that the task names, form the smallest theory of the change, and test it with an edit, because the compiler, the tests and the generators show the dependencies faster and more correctly than reading. Follow what breaks, one step at a time, until the slice is complete.
 - Change any file that the proper fix for the asked outcome needs, because the seam is where you start, not a limit. If the fix would change behaviour that the ticket does not ask for, commit what is useful, ask with `limen ask --kind decision`, and end your turn, because that change is a product decision.

@@ -8,22 +8,23 @@
 // while no tool runs, for the peak CPU share its record keeps (M-09). The pending calls, the rule and the peak are pure
 // functions over the stream's events and those samples; the clock and the window are the caller's.
 import { testKnob } from "../config.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { limitMs } from "../project/limits.ts";
 import { machineShare } from "./queue-diagnosis.ts";
 import { type StreamEvent, toolCallText } from "./stream.ts";
 
-const DEFAULT_TOOL_STALL_MS = 3 * 60_000;
+const DEFAULT_TOOL_STALL_MS = limitMilliseconds("tool-stall-minutes");
 const DEFAULT_TICK_MS = 3_000;
 /**
  * The share of the window's wall time, in percent, below which the scope's CPU time is idle: far below a build and
  * above an idle Node process (R-036 Decision 1); `## Deployment` 3.8 measures the seat's idle rate. A mechanic the
  * owner does not configure (T-03).
  */
-const IDLE_PERCENT = 2;
+const IDLE_PERCENT = limitValue("stall-idle-percent");
 /** The largest peak, in percent: all of the machine. Only the times of two reads can give a rate above it. */
 const WHOLE_MACHINE = 100;
 
-/** The window of the stall rule: `toolStall` of the project's limits file, else 3 minutes (R-015). */
+/** The window of the stall rule: `toolStall` of the project's limits file, else the registry's (R-015, T-10). */
 export function toolStallMs(): number {
 	return limitMs("toolStall", DEFAULT_TOOL_STALL_MS);
 }
@@ -117,7 +118,7 @@ export function stallStep(
 	const samples = watch?.key === key ? [...watch.samples, sample] : [sample];
 	const start = samples.findLastIndex((earlier) => sample.at - earlier.at >= windowMs);
 	const first = samples[start];
-	// In microseconds on both sides, so the 2 % is exact for whole numbers.
+	// In microseconds on both sides, so the share is exact for whole numbers.
 	const stalled =
 		first !== undefined && 100 * (sample.usage - first.usage) < IDLE_PERCENT * (sample.at - first.at) * 1_000;
 	return { watch: { key, samples: start > 0 ? samples.slice(start) : samples }, stalled };

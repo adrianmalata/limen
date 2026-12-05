@@ -7,6 +7,7 @@
 // of the two can load first, neither uses the other's exports while it loads: here `LimenError` appears only inside
 // functions.
 import { parseDuration } from "./job/job.ts";
+import { limitValue } from "./limit-registry.ts";
 import { LimenError } from "./outcome.ts";
 
 /**
@@ -20,7 +21,7 @@ export type Validator<T> = (value: unknown, field: string) => T;
 export type BadData = LimenError & { readonly file: string; readonly field: string; readonly expected: string };
 
 /** At most this many characters of a refused value go into the message. */
-const SHOWN = 40;
+const SHOWN = limitValue("quoted-value-characters");
 const DURATION = "a duration such as 90s, 20m or 2h";
 /** The form of a time as `Date.prototype.toISOString` writes it: UTC, to the millisecond. */
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;

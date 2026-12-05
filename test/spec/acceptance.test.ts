@@ -2,7 +2,13 @@
 // each line and section it refuses with its rule and line, its edge cases, and its writer of one criterion.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Acceptance, acceptanceMessage, criterionLine, ticketAcceptance } from "../../src/spec/acceptance.ts";
+import {
+	type Acceptance,
+	acceptanceMessage,
+	criterionLine,
+	quoted,
+	ticketAcceptance,
+} from "../../src/spec/acceptance.ts";
 
 /** A ticket's text: a front matter, a title, an Outcome, then `## Acceptance` and `lines`, then a Notes section. */
 function ticket(lines: readonly string[]): string {
@@ -240,6 +246,12 @@ test("the first ## Acceptance section is the one read", () => {
 		valid: true,
 		criteria: [{ id: "AC-1", kind: "judgment", text: "The first." }],
 	});
+});
+
+// T-10: a refusal quotes the line it names, so a longer line keeps its start and a visible cut.
+test("a problem quotes the first 60 characters of a longer line, the last of them an ellipsis", () => {
+	const line = "q".repeat(70);
+	assert.equal(quoted(line), `"${"q".repeat(59)}…"`);
 });
 
 test("a problem's message names its rule, what is wrong with the quoted line, and the fix", () => {

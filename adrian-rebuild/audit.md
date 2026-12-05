@@ -17,8 +17,10 @@ koordynatora wczytuje pliki projektu z checkoutu, który job może zapisać bezp
 4.12 w nocy A-097 (test `ticket done` raz nie zamknął zapisanych kart w bramce R-141; fix w R-154 po D-211);
 4.12 za dnia A-098 (bieg testów z `--test-force-exit` może przejść z częścią testów niezgłoszoną; critical, fix w
 R-158 po D-216); tego samego dnia A-099 (czekanie spawnu na handshake wrappera padło dwa razy pod obciążeniem,
-a komunikat nie odróżnia przekroczenia limitu od TERM z zewnątrz; fix w R-161 po D-218); razem fix 88,
-accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+a komunikat nie odróżnia przekroczenia limitu od TERM z zewnątrz; fix w R-161 po D-218); w nocy 5/6.12 A-100
+(test `limen status` raz pokazał podpowiedź instalacji alertów, bo pytanie do systemctl planta przekroczyło 3 s pod
+obciążeniem `fails-before`; fix w R-168 po D-225); razem fix 89, accepted-risk 1, rejected 9, rejected / fix 1; pole
+Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -1992,6 +1994,35 @@ intents: `evidence/audit-pass2/history.md`.
 - History: Related: A-097 (a test that failed once under load until its fix ticket).
 - Note: Added in rebuild stage 6 (2026-12-04, `plan.md` D-218), settled by the session under D-183 and D-186.
 - Decision: fix — R-161 (D-218).
+
+### A-100 `limen status` named the alerts' timer inactive once under load, so a status test failed
+- Area: reliability
+- Severity: medium
+- Location: `package.json:27`
+- Evidence: on 2026-12-05/06 R-160's second `fails-before.mjs` run (38 test files at Node's default concurrency, the
+  code at HEAD `501b8008`; `R-160-limit-registry/outcome.md` → Fails before) failed "T-10: every line of an open
+  question in limen status is at most 100 characters, a word of 150 characters cut across lines"
+  (`test/cli/status.test.ts`), a test R-160 does not change: its output held the alerts' install hint, `node
+  …/seat/alerts.ts install --account <account>`, where the test expects none. R-160 changes neither `alertsLines`
+  (`src/project/summary.ts`) nor `unitAnswer` (`src/platform/linux.ts`), and its gates passed the test. 10 runs of the
+  file alone on R-160's tree passed 10 of 10 (48 of 48 tests, 51–55 s). `alertsLines` prints the hint when
+  `systemUnitState("limen-alerts.timer", "is-active")` is not `active`, and `unitAnswer` gives undefined for any call
+  that does not exit 0, a `spawnSync` past `UNIT_QUESTION_TIMEOUT_MS` (3 s) too; the test's systemctl is a shell script
+  that `exec`s the plant's own. That the call ran past the 3 s under the run's load is the reading the evidence
+  allows, not shown.
+- Rule: z. 17, z. 2
+- Verdict: non-compliant
+- Direction: a reproduction that makes the unit question outlast its bound and fails before the change, and the fix at
+  the cause it shows: status tells a question it could not answer from an inactive timer, or the test's systemctl
+  answers within the bound under load (R-168, D-225).
+- Scenario: On a loaded seat `limen status` tells the owner to install alerts that run, and a gate fails on a test
+  its ticket does not touch (D-029).
+- Candidates: none (found in rebuild stage 6, R-160's `fails-before.mjs` run, 2026-12-05/06)
+- Status: new
+- History: Related: A-097 and A-099 (tests that failed once under load until their fix tickets).
+- Note: Added in rebuild stage 6 (the night of 2026-12-05/06, `plan.md` D-225), settled by the night run under D-183
+  and D-186 by D-133's method, as D-211 and D-218 were.
+- Decision: fix — R-168 (D-225).
 
 ## Pass 2: hypotheses from the owner's analysis
 

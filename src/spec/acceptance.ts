@@ -2,7 +2,7 @@
 // reader (src/spec/sections.ts, T-25), and its one writer of a criterion. One criterion per line, each a list item
 // with an ID and a type (R-063 Decision 1):
 //   - AC-<n> Check: `<command>`                        passes when the command exits 0
-//   - AC-<n> Check [timeout: <minutes>m]: `<command>`  with its own time limit, 30 minutes by default, with no bound
+//   - AC-<n> Check [timeout: <minutes>m]: `<command>`  with its own time limit, the registry's by default, no bound
 //   - AC-<n> Judgment: <criterion>                     judged by the reviewer
 //   - AC-<n> Judgment [paths: <path>, …]: <criterion>  limited to those paths of the repository (T-06)
 // `<n>` is a positive integer with no leading zero, each ID once, and the command is one backtick span with nothing
@@ -12,7 +12,8 @@
 // (T-10: Acceptance excluded). Beside the grammar stand the two fixed judgments Limen adds to every review (A-031 (5)),
 // whose IDs no ticket can hold, the criteria a review asks, and the ID and the default time limit of the project's gate
 // command, which Limen runs after a ticket's Checks (A-031 (3), (6), R-159). Its quote of a refused fragment is the one that T-22's
-// rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader.
+// rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader and the registry of limits.
+import { limitValue } from "../limit-registry.ts";
 import { sectionNamed } from "./sections.ts";
 
 /** A criterion's ID: `AC-` and a positive integer with no leading zero; the record's reader checks it too. */
@@ -54,7 +55,7 @@ export const GATE_ID = "AC-gate";
  * The time limit of a Check without `[timeout: <m>m]`, and of the gate (A-031 (3), R-159 Decision 7): a code constant, a
  * mechanic the owner does not set (T-03); a Check's own limit has no upper bound, since tickets come from main.
  */
-export const CHECK_TIMEOUT_MINUTES = 30;
+export const CHECK_TIMEOUT_MINUTES = limitValue("check-minutes");
 
 /**
  * The criteria of `criteria` that a review asks (R-064 Decision 2): its judgments, since Limen runs each Check itself
@@ -101,7 +102,7 @@ const SPAN = /^`([^`]+)`$/;
 /** The characters of a glob, which a scope path does not hold (Decision 1). */
 const GLOB = /[*?[\]{}]/;
 /** The longest part of a line a problem quotes. */
-const QUOTED = 60;
+const QUOTED = limitValue("ticket-quote-characters");
 
 /** The criteria of the first `## Acceptance` section of a ticket's `text`, or each problem of it (A-031 (1)). */
 export function ticketAcceptance(text: string): Acceptance {

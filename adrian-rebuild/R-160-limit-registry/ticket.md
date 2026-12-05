@@ -80,6 +80,7 @@ Facts at `a9d00166`, refreshed by the night run of 2026-12-05/06 (18 commits aft
    `<!-- judgment -->`. The lines of fact 3 get their marks (Decision 3).
 5. Tests first, each failing at the ticket's base: the two new test files' checks fail at `18d53216` (no module, no
    section, no marks).
+6. `adrian-rebuild/tools/seat-check.mjs`: a citation of a moved line of `seat/deploy.ts` follows it (Decision 9).
 
 ## Out of scope
 
@@ -143,3 +144,93 @@ Adrian's to overturn.
   their entries, and the template lines of a limit now enforced (`manual.md:97`, `spec/build.md:5`) carry `limit:`
   marks, the others `judgment`. Out of scope's "`land --note` at 120 words: R-065" and "the ticket's prose sections
   in `ticket check`: R-155" are thus done here, not by those tickets.
+- Decision 6 (2026-12-05, the night run; night default, for Adrian to confirm in the morning, D-054 (2) (b)): the
+  implementer's `BLOCKED` of its first run. Fact 4 holds only for package texts: a project's own files keep their
+  comments (D-142, `src/runtime/context-message.ts:6`), and `limen init` copies `templates/styleguide.md` and
+  `templates/spec/` into every project, so a mark there costs every role about 7 tokens per file and puts five roles
+  over the budgets of `test/runtime/context-message.test.ts` (reviewer 2209 > 2202, judge 1457 > 1451, researcher
+  1474 > 1468, quality 1557 > 1551, group team 1552 > 1546), which only a plan Decision raises. So the files that
+  `limen init` copies into a project (`templates/styleguide.md`, `templates/spec/**`) carry no mark: the templates test
+  holds their bound lines in a list (file, a fragment of the line, a limit id or `judgment`), checks each the same
+  way as a marked line, and fails on a mark in those files. Change 4 and Decision 3 read so for those lines
+  (`spec/vision.md:3`, `styleguide.md:3`, `spec/build.md:5` today); the budgets and the reference files stay as they
+  are. Rejected: (a) the marks kept and the five budgets raised by 6–7 tokens (a plan Decision, and a maintainer's
+  mark in every project's owner files that every role reads, against Decision 2's "they cost no token"); (c) room
+  made by cutting the styleguide's repeated "The injected copy is capped at 1000 lines." (a wording change the ticket
+  does not plan, and the projects still get the marks).
+- Decision 7 (2026-12-05/06, the night run; review round 1, `review.md` → Round 1): the findings to fix. (1) The
+  claim's cuts of a GitHub claim's title, body, discussion and triggering comment (500, 6000, 12000 and 4000
+  characters, `src/integrations/github-poller.ts:720`–`:726`) become entries, read by the poller; the docs'
+  sentence on "every bound" holds then. (2) Under Decision 1, the cuts a person or a role reads and a run's default
+  duration become entries too: the terminal GitHub comment's `FRAGMENT` 1600 characters and `LOG_LINES` 10
+  (`src/integrations/github-outbound.ts:13`, `:15`), the foreign-work report's `TEXT_CHARACTERS` 300
+  (`src/runtime/foreign-work.ts:44`), the picture summary's 200 characters (`src/picture/picture-model.ts:184`) and
+  a group run's default `--timeout` of 90m (`src/job/group-control.ts:48`), each with a test of its cut or default
+  and the line `modules/group/manual.md:13` marked with it if the templates check finds its number. (3) No copy of a
+  registry value outside it (T-25): the help's "at most 120 words" and "8-character token" (`src/registry.ts:484`,
+  `:195`) and the `GROUP_TIMEOUT_SHORT` message's "above 1m" (`src/job/group-control.ts:321`) are built from the
+  entries, and `jobToken` (`src/job/job.ts:117`) derives its byte count from `job-token-characters`. (4) The test
+  "each limit's source is a rule of taste or a finding of the audit, and a place of it reads its owner key" becomes
+  two tests, one per mechanism (T-29 (3)). Finding 5 (the prepare test at the owner's value) is rejected, with the
+  reason in `review.md`.
+- Decision 8 (2026-12-05/06, the night run; night default, for Adrian to confirm in the morning, D-054 (2) (b); still
+  fix round 1, before its gate and review): the fix run's sweep found cuts of Decision 7 (2)'s kind that neither
+  `LIMITS` nor Decision 7 names, so AC-6 is read as the review read it in its finding 1, and the line is drawn once.
+  (1) Of the kind: every bound that refuses, cuts (with a notice or without), stops or warns on what a role, the
+  owner or a person gives, reads or runs, an excerpt of a reason, a comment or a log inside a message and a list cut
+  at a count included. So these join `LIMITS`, each read by its place and named with a test of its cut:
+  `hook/steering.ts:371` (120 characters), `src/integrations/github-poller.ts:826` (1200 characters a comment) and the
+  3500 characters of a listing beside it, `:868` (250 characters), `src/job/group-rounds.ts:243` (240),
+  `src/job/listing.ts:470` (160) and `:506` (20 lines), `src/picture/activity.ts:108` (160) and `:386` (80),
+  `src/runtime/stream.ts:127` (80), `src/job/migration.ts:557` (40), `HOOK_LINES`, `REASON_CHARACTERS`,
+  `OUTPUT_TAIL_LINES`, `CANDIDATES`, `SHOWN_PATHS`, `NAMED_OWNER_FILES`, `NAMED_FILES`, and any other the sweep of (3)
+  finds; two places of one meaning and value share an entry, as `line-width` does. (2) Not of the kind: the shown
+  length of a hash (12), a date (10) or a job id's slug (32), which are formats and cut nothing a reader needs;
+  Limen's own timing (polls, retries, lock waits, staleness bounds, network timeouts); a read guard of a file only
+  Limen writes, but `record-bytes`; and the help's layout but `line-width`. The docs' introduction of `### Limit
+  registry` names (1)'s kind and (2)'s exceptions in place of "every bound". (3) `outcome.md` gives the sweep's
+  `git grep` commands over `src`, `hook` and `seat` (literal and constant arguments of `slice`, `substring`,
+  `boundedContext`, `clipped`, and comparisons of a length or a count with a number) and each match's place, in an
+  entry or out by (2), so the reviewer answers AC-6 from a closed list.
+- Decision 9 (2026-12-05/06, the night run; the gate after fix round 1, by D-222 (3), with no question): the main
+  session's gate (`node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-160.gate` → exit 1) passed
+  2984 of 2984 tests of the repository and failed 1 of 745 of `adrian-rebuild/tools`:
+  `adrian-rebuild/tools/test-seat-check.mjs:3030`, "F10: a literal the module copies from another file stands on the
+  line its comment cites there", actual `[ 'SYSTEM_UNITS cites seat/deploy.ts:96' ]`, expected `[]`. The change moved
+  `SYSTEM_UNITS` of `seat/deploy.ts` from line 96 to line 98, so the comment at `adrian-rebuild/tools/seat-check.mjs:127`
+  cites line 98, and any other citation of `seat-check.mjs` that the change moved follows its line (Change 6); D-222
+  (3): a ticket whose change moves a literal that `seat-check.mjs` cites fixes the citation in its own commit.
+- Decision 10 (2026-12-05/06, the night run; review round 2, `review.md` → Round 2; fix round 2, the last before
+  Adrian decides; (2) a night default for Adrian to confirm, D-054 (2) (b)): (1) The deadline steer at 80 % of a job's
+  time limit (`src/runtime/wrapper.ts:371`, `Math.round(timeoutMs * 0.8)`) becomes an entry, read by the wrapper,
+  with a test of the steer's time. (2) Decision 8 (2)'s "staleness bounds" are the bounds after which Limen treats
+  its own claim, lock, cache or reading as stale (`CLAIM_STALE_MS`, `METADATA_TTL_MS`, `USAGE_FRESH_MS` and their
+  kind); a bound after which a reader is shown a warning about a job or a run (a silence, a quiet, a deadline, a
+  colour) is (1)'s "warns", and a time window that decides which jobs a view lists is (1)'s "a list cut"; so
+  `src/job/view.ts:190` and `:192` (red silence at 5 min, yellow at 90 s), `src/picture/activity.ts:85`, `:87` and
+  `:89` (`QUIET_MS`, `CHECK_QUIET_MS`, `FINISHED_SHOWN_MS`) and any other such bound join `LIMITS`, each with a test of
+  its warning or window, while quota resumes, retries and waits (`src/job/quota.ts:10`–`:14` and their kind) stay
+  out as Limen's own timing. (3) The place test counts an entry as read only outside comments. (4) The sweep of
+  Decision 8 (3) adds two patterns: a fraction or a percent of a bound (`* 0.`, `/ 100`, `percent`) and every
+  duration constant or literal of `src`, `hook` and `seat` (`_000`, `60_000`, `* 1000`, `Ms`/`_MS` names), and
+  `outcome.md` lists each match of those patterns, in an entry or out by (2) with the kind named, so the reviewer
+  answers AC-6 from a closed list.
+- Decision 11 (2026-12-05/06, the night run; still fix round 2, before its gate and review; night default, for Adrian
+  to confirm, D-054 (2) (b)): the fix run's open point 9, read by Decision 10 (2). In: the counts after which the
+  owner or the coordinator is warned about runs that failed (`STUCK_ESCALATION` 3, `src/job/record.ts:1168`;
+  `UNWATCHED_AFTER` 15, `seat/main-watch.ts:73`; `BLOCKED_AFTER` 2, `seat/alerts.ts:94`), since each decides when a
+  reader is shown a warning, not when Limen tries again; and the start queue's defaults of `start-gate.json`
+  (`cpuIdle` 25 %, `memoryFree` 20 %, `settle` 60 s, `src/runtime/queue-reading.ts:48`), which hold a run back and
+  which the seat's owner may set, as `queue-diagnosis-minutes` and `queue-fail-hours` are in; each read by its place
+  and named with a test of its warning or hold. Out, by Decision 8 (2) and Decision 1: the route time limits
+  `limen init` proposes (`src/project/setup.ts:45`–`:47`), since a proposal is written once into `routes.json`, whose
+  value is then the owner's and is what the code enforces, as `maxJobs` 1 of `PROPOSED_LIMITS` has no entry; the
+  egress proxy's 15-minute idle timeout (a network timeout); the checks step's page of 100 runs (the size of one API
+  request). `outcome.md`'s open point 9 and the docs' introduction follow.
+- Decision 12 (2026-12-05/06, the night run; D-225, settled under D-183 and D-186 by D-133's method): the gate after
+  fix round 2 → exit 0 (2994 of 2994, tools 745 of 745); `fails-before.mjs` → exit 0, 698 tests at HEAD `501b8008`,
+  689 pass, 9 fail: R-160's own eight and "T-10: every line of an open question in limen status is at most 100
+  characters, a word of 150 characters cut across lines" (`test/cli/status.test.ts`), unchanged by R-160 and in code
+  R-160 does not change, whose output held the alerts' install hint. Measured, not rerun for a green result: 10 runs
+  of `node --test test/cli/status.test.ts` alone on R-160's tree, 10 of 10 pass (48 of 48, 51–55 s). Finding A-100,
+  ticket R-168; R-160 goes on to its review.

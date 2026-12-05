@@ -36,6 +36,7 @@ import {
 	string,
 	type Validator,
 } from "../boundary.ts";
+import { limitValue } from "../limit-registry.ts";
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
@@ -54,7 +55,7 @@ const CLAIM = "terminal";
 /** The file of the older record that marks a folder the migration has not moved yet (D-057 (6)). */
 const OLD_STATE = "state";
 /** The largest record and progress file a read takes; a larger one is damaged data. */
-const RECORD_BYTES = 1024 * 1024;
+const RECORD_BYTES = limitValue("record-bytes");
 const PROGRESS_BYTES = 64 * 1024;
 
 export const JOB_STATES = ["starting", "running", "done", "failed", "stopped", "needs-decision"] as const;
@@ -1163,15 +1164,14 @@ async function writeAnyState(
 	});
 }
 
-/** The attempt in a row from which a job the sweep cannot end is escalated, as T-02 has a timer ring after several. */
-export const STUCK_ESCALATION = 3;
-
 /**
- * The `stuck` of `record` once it is escalated, from the third failed attempt in a row (R-032): the alerts send it and
- * `limen status` names it; undefined before then, and for a record the sweep has not failed on.
+ * The `stuck` of `record` once it is escalated, from the registry's `stuck-attempts` failed attempts in a row (R-032),
+ * as T-02 has a timer ring after several: the alerts send it and `limen status` names it; undefined before then, and
+ * for a record the sweep has not failed on.
  */
 export function escalatedStuck(record: JobRecord): Stuck | undefined {
-	return record.stuck !== undefined && record.stuck.attempts >= STUCK_ESCALATION ? record.stuck : undefined;
+	const stuck = record.stuck;
+	return stuck !== undefined && stuck.attempts >= limitValue("stuck-attempts") ? stuck : undefined;
 }
 
 /** What tells two markers of one kind apart: the commit, and the branch of an abandoned job; never the time. */

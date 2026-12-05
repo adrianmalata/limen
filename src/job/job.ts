@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { limitValue } from "../limit-registry.ts";
 import { refused, usageError } from "../outcome.ts";
 import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
 import { hexEndOf } from "./id.ts";
@@ -112,9 +113,15 @@ export function derivePulse(input: {
 	}
 	return "think";
 }
-/** A random job token: the 8 hex characters that end a job id (T-20 (1)); test/job/id.test.ts checks it for `TOKEN`. */
+/**
+ * A random job token: the hex characters, as many as the registry's job-token-characters, that end a job id (T-20 (1),
+ * T-10); test/job/id.test.ts checks it for `TOKEN`.
+ */
 export function jobToken(): string {
-	return randomBytes(4).toString("hex");
+	const characters = limitValue("job-token-characters");
+	return randomBytes(Math.ceil(characters / 2))
+		.toString("hex")
+		.slice(0, characters);
 }
 /**
  * A job id: the date, a slug of the label with its feature number first, and `token`; test/job/id.test.ts checks it

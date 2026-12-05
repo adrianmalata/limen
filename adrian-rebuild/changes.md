@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-068, R-144, R-153, R-155. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160. -->
 
 # Changes
 
@@ -1108,3 +1108,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the egress itself: `## Deployment` 6.6 installs the proxy, reads its refused lines and runs block `egress`)
 - Commit: R-163
 - Rollback: git revert $(git log --format=%H --grep='^R-163:' adrian-rebuild --); on the seat, the install again and a restart of both egress units
+
+## 2026-12-06 R-160 One registry of limits in code, generated into the docs, with T-10's check over `templates/`
+- What: `src/limit-registry.ts` (new: `LIMITS`, 92 entries with value, unit, places, reason, source, owner key and test; `limitValue`, `limitMilliseconds`, `limitTable`); every enforcing place in `src/`, `hook/` and `seat/` reads its value from its entry (the help texts, `GROUP_TIMEOUT_SHORT` and `jobToken` too); `docs/setup.md` → `### Limit registry` (generated table); `test/limit-registry.test.ts` (new: the docs equal the table, each place reads its entry in code, each entry's test exists); `test/templates.test.ts` (T-10's check of every bound number in `templates/`, `<!-- limit: … -->` and `<!-- judgment -->` marks; the files `limen init` copies listed instead, Decision 6); marks in 11 package templates; new tests of cuts, warnings and windows in 30 test files, 10 of them new; `adrian-rebuild/tools/seat-check.mjs` (citations the change moved, Decision 9)
+- Why: T-10, T-25, D-217 (3); A-100 found on the way (D-225)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-160.gate` → exit 0 (2994/2994, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-160.fails` → exit 0 (9 of 698 fail at HEAD, one of them measured as A-100); review PASS in round 3
+- Measurement: unmeasured (plan.md → Measurement: M-01, the marks add nothing to a role's fixed context in a project; M-13's budgets pass unchanged)
+- Commit: R-160
+- Rollback: git revert $(git log --format=%H --grep='^R-160:' adrian-rebuild --)

@@ -452,12 +452,12 @@ test("the import scan finds a side-effect import, an export from a module and a 
 });
 
 // T-27 (2), T-12: the boundary runs in every Limen process, so it brings in no package and none of Limen's own modules
-// beyond the error type and the duration form.
-test("src/boundary.ts imports only node: modules, src/outcome.ts and src/job/job.ts", async () => {
+// beyond the error type, the duration form and the registry of limits, which imports nothing (T-10).
+test("src/boundary.ts imports only node: modules, src/outcome.ts, src/job/job.ts and src/limit-registry.ts", async () => {
 	const text = await readFile(new URL("../src/boundary.ts", import.meta.url), "utf8");
 	assert.deepEqual(
 		runtimeImports(text).filter((path) => !path.startsWith("node:")),
-		["./job/job.ts", "./outcome.ts"],
+		["./job/job.ts", "./limit-registry.ts", "./outcome.ts"],
 	);
 });
 

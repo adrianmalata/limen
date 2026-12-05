@@ -15,6 +15,7 @@ import { readFile, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import type { ProxyValues } from "../config.ts";
+import { limitValue } from "../limit-registry.ts";
 import { environmentError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
 import { type ManagerCall, platform } from "./platform.ts";
@@ -62,7 +63,7 @@ const KEY = /^[A-Z][A-Za-z]*$/;
 /** A package root that `ExecStart` holds as one word: an absolute path with no space, quote or backslash. */
 const ONE_WORD_PATH = /^\/[^\s"'\\]*$/;
 /** The width of every line Limen generates (T-10). */
-const LINE_LIMIT = 100;
+const LINE_LIMIT = limitValue("line-width");
 
 /**
  * The sweep's service and timer (A-024, R-032): a oneshot run of `limen seat sweep` by absolute paths (T-26 (4)), the
@@ -195,7 +196,7 @@ function proxyDirectives(proxy: ProxyValues): Directive[] {
 export function renderUnit(unit: UnitDefinition): string {
 	if (!unit.header.startsWith("# ") || /\p{Cc}/u.test(unit.header) || [...unit.header].length > LINE_LIMIT) {
 		throw new Error(
-			`${unit.file}: the header ${JSON.stringify(unit.header)} is not one comment line of 100 characters`,
+			`${unit.file}: the header ${JSON.stringify(unit.header)} is not one comment line of ${LINE_LIMIT} characters`,
 		);
 	}
 	const sections = unit.sections.map(({ name, directives }) =>

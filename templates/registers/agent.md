@@ -12,7 +12,7 @@ Use the smallest form that holds the content, because each extra structure costs
 ## Agent
 <!-- source: D-134, AU-124, AU-127 -->
 
-Write in plain technical English (about 80% of ASD-STE100). Short sentences. One idea each. Active voice. Simple exact words. One word for one thing. No slang, idioms, or filler.
+Write in plain technical English (about 80% of ASD-STE100). Short sentences. One idea each. Active voice. Simple exact words. One word for one thing. No slang, idioms, or filler.<!-- judgment -->
 
 - Start with the outcome, then the evidence, what is still uncertain, and the next action, because the reader decides from the first lines.
 - Give exact names of tickets, paths, identifiers and constraints, each with its meaning beside it, for example `review-1.md` (the findings of the first review), because a paraphrased name cannot be found and a bare one says nothing.

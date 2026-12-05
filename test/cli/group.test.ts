@@ -229,6 +229,37 @@ async function runOf(p: Plant, id: string) {
 	return JSON.parse(await readFile(join(p.root, ".limen/groups", id, "run.json"), "utf8"));
 }
 
+// T-10: the wrap-up reserve of the registry; a --timeout no longer than it leaves the teams no time to work.
+test("GROUP_TIMEOUT_SHORT: group start with a --timeout of 1m exits 2, names the 60-second wrap-up reserve and leaves the snapshot identical", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE, "--timeout", "1m"], { env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).split("\n")[0], snapshot(p.root)],
+		[
+			2,
+			"GROUP_TIMEOUT_SHORT",
+			"group timeout must leave a 60-second wrap-up reserve; run limen group start FEATURE with --timeout above 60s",
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// T-10: the registry's default time limit of a group, the one deadline of all its rounds (A-075).
+test("a group start with no --timeout gives its group a deadline 90 minutes after its start", async (t) => {
+	const p = await plant({ modules: ["group"] });
+	t.after(() => p.cleanup());
+	const env = await registeredLead(p);
+	const run = limen(p, ["group", "start", dirname(TICKET), "--team", ROUTE], { env });
+	assert.equal(run.status, 0, run.stderr);
+	const [id = ""] = await readdir(join(p.root, ".limen/groups"));
+	const { startedAt, deadline } = await runOf(p, id);
+	assert.equal(Math.round((deadline - startedAt) / 60_000), 90);
+});
+
 // G1.10: a module is off by default and its commands refuse with the file and the field that switch it on, the
 // published copy's file, which the owner changes through the owner channel's land-owner (R-137 Change 3).
 test("MODULE_OFF: group start with the group module off exits 1, names the file and the field, and leaves the snapshot identical", async (t) => {

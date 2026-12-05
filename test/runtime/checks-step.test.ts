@@ -259,6 +259,16 @@ test("R-122: a failed call of gh is a line naming its message and its count, and
 	);
 });
 
+// T-10: gh's own words go into the sweep's line, so a longer last line of them keeps its start.
+test("a failed call of gh keeps the first 200 characters of the last line of its message", async (t) => {
+	const f = await fixture(t);
+	const said = `gh: ${"w".repeat(250)}`;
+	await writeFile(f.failure, `${said}\n`);
+	const { lines, out } = output();
+	await checksStep(f.root, out);
+	assert.equal(lines[0]?.includes(`: gh api exited with 1: ${said.slice(0, 200)}; 1 failed read`), true, lines[0]);
+});
+
 test("R-122: failed reads in a row count on from the first one's time, and a read that succeeds ends the count", async (t) => {
 	const f = await fixture(t);
 	await writeFile(f.failure, "gh: Bad credentials (HTTP 401)\n");

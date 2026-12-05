@@ -2,9 +2,10 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { transport } from "../config.ts";
 import { appendLimenLog } from "../job/record.ts";
+import { limitMilliseconds } from "../limit-registry.ts";
 import { limitMs, plantLimits } from "../project/limits.ts";
 
-const DEFAULT_PREPARE_MS = 5 * 60_000;
+const DEFAULT_PREPARE_MS = limitMilliseconds("prepare-minutes");
 
 /** Why the engine cannot start in the job's worktree: it is gone or is no Git checkout. Undefined when it can. */
 export function worktreeMissing(worktree: string): string | undefined {

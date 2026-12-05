@@ -10,7 +10,8 @@
 // ticket that the board and the views share, so an old ticket holds back no work until it changes (R-155 Decisions 1,
 // 5 and 6). Whether the sentence before a `(FNNN)` says what that ticket is, and how many sentences the Outcome holds,
 // stay judgments of the specs register (T-09). The bounds are the register's; `## Acceptance` has none, and its words
-// do not count (T-10).
+// do not count (T-10); their values come from the registry of limits (src/limit-registry.ts).
+import { limitValue } from "../limit-registry.ts";
 import { quoted } from "./acceptance.ts";
 import { parseFrontMatter } from "./front-matter.ts";
 import { fencedLines, headings, sectionNamed } from "./sections.ts";
@@ -45,22 +46,26 @@ type BodyLine = { readonly number: number; readonly text: string; readonly prose
 type Broken = { readonly rule: TicketRule; readonly problem: string; readonly fix: string };
 
 /** The most words a body holds, its front matter, its fenced code and its `## Acceptance` not counted (T-22). */
-const MOST_WORDS = 500;
+const MOST_WORDS = limitValue("ticket-words");
 /** The section that neither the length nor a count reads (T-10). */
 const ACCEPTANCE = "Acceptance";
+/** The bounds of the list items of `## Scope` and of `## Out of scope`. */
+const SCOPE = { least: limitValue("scope-fewest-bullets"), most: limitValue("scope-most-bullets") };
+const OUT_OF_SCOPE = {
+	least: limitValue("out-of-scope-fewest-bullets"),
+	most: limitValue("out-of-scope-most-bullets"),
+};
 /** The sections whose top-level list items the specs register bounds, each with its bounds and the fix outside them. */
 const ITEM_BOUNDS = [
 	{
 		section: "Scope",
-		least: 3,
-		most: 6,
-		fix: "write 3 to 6 one-line bullets that bound the change and name the seam where the worker starts",
+		...SCOPE,
+		fix: `write ${SCOPE.least} to ${SCOPE.most} one-line bullets that bound the change and name the seam where the worker starts`,
 	},
 	{
 		section: "Out of scope",
-		least: 2,
-		most: 4,
-		fix: "keep 2 to 4 bullets of nearby work that someone could do by mistake, or remove the section",
+		...OUT_OF_SCOPE,
+		fix: `keep ${OUT_OF_SCOPE.least} to ${OUT_OF_SCOPE.most} bullets of nearby work that someone could do by mistake, or remove the section`,
 	},
 ] as const;
 

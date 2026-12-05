@@ -23,6 +23,7 @@ import {
 	unmigratedFolder,
 	writeMarker,
 } from "../job/record.ts";
+import { limitValue } from "../limit-registry.ts";
 import { runOperation, type StateView, stateChanged } from "../operation.ts";
 import { LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
@@ -44,6 +45,9 @@ import {
 const SOURCE = /^(.+):([1-9]\d*)$/;
 /** A question number as `limen answer` takes it. */
 const QUESTION_NUMBER = /^Q-\d{3,}$/;
+/** The fewest and the most options of a decision (T-05 (1)). */
+const FEWEST_OPTIONS = limitValue("ask-fewest-options");
+const MOST_OPTIONS = limitValue("ask-most-options");
 
 /** A part of `limen ask` by its flag's name: the question, the options, and the text parts. */
 type Part = "question" | "option" | (typeof QUESTION_TEXTS)[number];
@@ -219,11 +223,12 @@ function checkedParts(parts: AskParts, asker: Asker): Omit<Question, "id" | "ask
 	const has = (part: Part) => (part === "option" ? options.length > 0 : given(parts, part) !== undefined);
 	const missing = needed.filter((part) => part !== "option" && !given(parts, part));
 	const foreign = PARTS.filter((part) => !needed.includes(part) && has(part));
-	const optionsWrong =
-		needed.includes("option") && (options.length < 2 || options.length > 3 || options.some((option) => !option));
+	const counted = options.length < FEWEST_OPTIONS || options.length > MOST_OPTIONS;
+	const optionsWrong = needed.includes("option") && (counted || options.some((option) => !option));
+	const needs = `${FEWEST_OPTIONS} or ${MOST_OPTIONS}`;
 	const problems = [
 		...(missing.length ? [`${missing.map((part) => `--${part}`).join(", ")} missing or empty`] : []),
-		...(optionsWrong ? [`${options.length} --option given, each non-empty, where it needs 2 or 3`] : []),
+		...(optionsWrong ? [`${options.length} --option given, each non-empty, where it needs ${needs}`] : []),
 		...(foreign.length ? [`${foreign.map((part) => `--${part}`).join(", ")} not a part of it`] : []),
 	];
 	if (problems.length > 0) {

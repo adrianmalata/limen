@@ -4,6 +4,7 @@ import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/record.ts";
 import { callWords, runsLimen, simpleCommands } from "../src/job/session-commands.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { environmentError } from "../src/outcome.ts";
 import { tryParse } from "../src/parser.ts";
 import { readOptional } from "../src/project/inherit.ts";
@@ -76,7 +77,7 @@ const BOARD_FILE = "spec/build.md";
 const OWNER_AUDIENCE = "Audience: owner. Answer in the language of the owner's last message.";
 /** The audience line of a job's cue: every job writes for agents and records, in English (T-13). */
 const AGENT_AUDIENCE = "Audience: agent. Plain technical English.";
-const BOARD_ADVISORY_LINES = 120;
+const BOARD_ADVISORY_LINES = limitValue("board-lines");
 // A styleguide heading that names one of these words applies only to files with the listed extensions.
 const LANGUAGES: Readonly<Record<string, readonly string[]>> = {
 	rust: ["rs"],

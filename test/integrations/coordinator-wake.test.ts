@@ -1,11 +1,21 @@
 // src/integrations/coordinator-wake.ts: the prompt of one Herdr pane, which a group's lead gets, tried again only when
-// Herdr sent nothing, with one receipt line per attempt.
+// Herdr sent nothing, with one receipt line per attempt; a prompt too large for one Herdr request is refused first.
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { promptPane } from "../../src/integrations/coordinator-wake.ts";
+import { herdrPrompt, promptPane } from "../../src/integrations/coordinator-wake.ts";
+
+// Herdr reads at most 1 MiB in one request, so a larger prompt is refused before any connection, as Herdr would.
+test("a prompt whose request would pass 1 MiB is refused as prompt_too_large before Herdr is asked", async () => {
+	const outcome = await herdrPrompt("/nonexistent/herdr", "w1:p1", "x".repeat(1024 * 1024), 10_000);
+	assert.deepEqual(
+		[outcome.ok, /^prompt_too_large: \d+ bytes; Herdr takes at most 1048576 in one request$/.test(outcome.detail)],
+		[false, true],
+		outcome.detail,
+	);
+});
 
 // A text that may have reached the pane is never sent again; one Herdr refused before any input is, once.
 test("promptPane sends a prompt Herdr refused before any input once more, then stops, with one receipt line per attempt", async (t) => {

@@ -12,6 +12,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { atomicRename } from "../atomic-write.ts";
 import { transport } from "../config.ts";
 import { herdrPane } from "../integrations/herdr.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { type Checked, cleanedUp, runOperation, type StateView, stepFailure } from "../operation.ts";
 import { type CommandText, type FailureClass, failureOf, LimenError, refused, usageError } from "../outcome.ts";
 import { commitHasFile, headCommit, repoRoot, worktreeState } from "../project/git.ts";
@@ -42,8 +43,10 @@ import { readRecord, transition } from "./record.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "./spawning.ts";
 import { stopJob } from "./stopping.ts";
 
-const WRAP_UP_RESERVE_MS = 60_000;
-const DEFAULT_TIMEOUT = "90m";
+/** The time a group's teams keep to wrap up before its deadline, which its --timeout must pass (T-10). */
+const WRAP_UP_RESERVE_MS = limitMilliseconds("group-reserve-seconds");
+/** A group's time limit when its start gives no --timeout, in the --timeout form (A-075). */
+const DEFAULT_TIMEOUT = `${limitValue("group-minutes")}m`;
 const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 type GroupStartOptions = {
@@ -54,8 +57,7 @@ type GroupStartOptions = {
 	readonly extensions: readonly string[];
 	readonly teamSelections: Readonly<Record<string, readonly string[]>>;
 };
-const GROUP_START =
-	"run limen group start FEATURE --team ENGINE:PROVIDER/MODEL:THINKING (once per team) [--rounds draft,critique,final] [--workers N] [--timeout 90m]";
+const GROUP_START = `run limen group start FEATURE --team ENGINE:PROVIDER/MODEL:THINKING (once per team) [--rounds draft,critique,final] [--workers N] [--timeout ${DEFAULT_TIMEOUT}]`;
 const INVALID_TEAM = `invalid --team; ${GROUP_START}, for example --team pi:openai-codex/gpt-6.1-sol:high`;
 
 /** `limen group start` as its flags give it, before any check. */
@@ -316,7 +318,7 @@ async function groupSettings({ routes, rounds, workers, timeout }: GroupStartOpt
 	if (timeoutMs <= WRAP_UP_RESERVE_MS) {
 		throw usageError(
 			"GROUP_TIMEOUT_SHORT",
-			`group timeout must leave a ${WRAP_UP_RESERVE_MS / 1000}-second wrap-up reserve; run limen group start FEATURE with --timeout above 1m`,
+			`group timeout must leave a ${WRAP_UP_RESERVE_MS / 1000}-second wrap-up reserve; run limen group start FEATURE with --timeout above ${WRAP_UP_RESERVE_MS / 1000}s`,
 		);
 	}
 	return {

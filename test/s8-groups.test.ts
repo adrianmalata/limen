@@ -230,6 +230,18 @@ test("each recipient reads a finding once, and the lead hears it as a followUp",
 	assert.deepEqual([...new Set(delivered().map((entry) => entry.event))], ["followUp"]);
 });
 
+// T-10: the share's bound of the registry; a longer finding is linked as an artifact instead.
+test("group share refuses a finding of more than 4000 characters, names the bound, and writes no event", () => {
+	const events = () => readdirSync(join(cabinet(), "events")).length;
+	const written = events();
+	const run = limen(p, ["group", "share", "x".repeat(4001)], { env: as(roster.coordinator2, "team-2") });
+	assert.deepEqual(
+		[run.status === 0, outputText(run).includes("group share requires 1–4000 characters"), events()],
+		[false, true, written],
+		run.stderr,
+	);
+});
+
 // R-136 (T-18): "publish" names only the owner channel's publication of main, so a member whose prompt still says
 // group publish gets the new form with its own words in next, which the reader of the final line parses as main would.
 // A project of its own, where no job runs, so its snapshot holds still.

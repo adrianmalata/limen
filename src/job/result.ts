@@ -7,6 +7,7 @@
 // since the job can give it any size (F7). A reviewer's verdict is read from the same file by the same rule, whole up to
 // its own bound (R-064).
 import { basename, join } from "node:path";
+import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { type FileStart, jobFolderFileStart } from "./record.ts";
 
@@ -14,7 +15,7 @@ import { type FileStart, jobFolderFileStart } from "./record.ts";
  * The most characters of a result that `limen show --result` prints (R-051 Decision 1): a mechanic, not a setting
  * (T-03), large enough for a reviewer's findings and small against a coordinator turn.
  */
-export const RESULT_SHOWN = 8_000;
+export const RESULT_SHOWN = limitValue("result-characters");
 /** The most bytes `limen show --result` reads: what `RESULT_SHOWN` characters can take, four bytes each in UTF-8. */
 const RESULT_READ = RESULT_SHOWN * 4;
 
@@ -23,7 +24,7 @@ const RESULT_READ = RESULT_SHOWN * 4;
  * setting (T-03), far above a review's few thousand characters, and small enough that the answers and findings it
  * holds keep the record well below the bound of its read.
  */
-export const VERDICT_READ = 65_536;
+export const VERDICT_READ = limitValue("verdict-bytes");
 
 /** A number as the texts of a result write it, with a comma between thousands. */
 const counted = (count: number) => count.toLocaleString("en-US");

@@ -9,8 +9,6 @@ import { environmentError, type Refusal, refused } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
 import { pollerStateRoot, SETUP } from "./github-settings.ts";
 
-/** The longest no-job answer that `github resolve` writes and the poller posts. */
-export const GITHUB_ANSWER_MAX = 1600;
 /** Random bytes in the poller's handoff nonce; its hex text is twice as long. */
 export const HANDOFF_NONCE_BYTES = 24;
 export const HANDOFF_NONCE = new RegExp(`^[0-9a-f]{${HANDOFF_NONCE_BYTES * 2}}$`);

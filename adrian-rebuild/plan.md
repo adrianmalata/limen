@@ -388,7 +388,9 @@ zamknięte; 5.12 D-221 i D-222 (R-159 zamknięty po usunięciu zbłąkanego plik
 `owner` na seacie; D-223: R-163 (hosty logowania Claude Code w liście egress), kroki 5.16 i 5.11 przeniesione do
 wdrożenia a0.6.0 (krok 6.6); narzędzie rebuild-cost.mjs i pierwszy pomiar D-220; R-163 zamknięty; D-224: odpowiedzi
 na arkusze R-156, R-157 i R-066 (podział R-066 na R-066, R-164–R-167); 5.12 wieczorem sześć ticket.md (R-156, R-157,
-R-066, R-164, R-165, R-166) gotowych na noc do 08:30. -->
+R-066, R-164, R-165, R-166) gotowych na noc do 08:30. Noc 5–6.12: R-160 zamknięty (rejestr 92 limitów, decyzje
+nocne 5, 6, 8, 10 (2) i 11 do potwierdzenia); D-225: obca porażka testu `limen status` w `fails-before` zmierzona,
+znalezisko A-100 i ticket R-168. -->
 
 
 
@@ -2904,6 +2906,21 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   output through `grep`, whose exit code is 0 on "1 errors"), gets the field's form in the next `State:` commit, an
   edit of the newest entry rather than a second `R-163:` commit (D-192); the chain checks `check.mjs`'s own exit code
   from now on. Check: each `ticket.md` → `## Decisions`; `## Tickets` rows R-066, R-164–R-167.
+- 2026-12-05 D-225 (settled by the night run of 2026-12-05/06 under D-183 and D-186, by D-133's method, as D-211 and
+  D-218 were; Adrian may overturn it): R-160's second `fails-before.mjs` run (38 test files at Node's default
+  concurrency, the code at HEAD `501b8008`) failed, besides R-160's own tests, "T-10: every line of an open question in
+  limen status is at most 100 characters, a word of 150 characters cut across lines" (`test/cli/status.test.ts`), a
+  test R-160 does not change, in code it does not change (`alertsLines`, `unitAnswer`): the output held the alerts'
+  install hint; R-160's three gates passed it. Not rerun for a green result (D-029, z. 17): (1) 10 runs of the file
+  alone on R-160's tree, 10 of 10 pass (48 of 48, 51–55 s; R-160 `ticket.md` → Decision 12); (2) finding A-100
+  (medium, `fix`); (3) a new ticket R-168 (stage 6, S, `delegated`, `night`, after R-160, `planned`: its `ticket.md` by
+  day at the HEAD after R-160): a reproduction that makes the unit question outlast its 3 s bound and fails before the
+  change, then the fix at the cause it shows; (4) R-160's `fails-before.mjs` verdict stands (exit 0: its seven
+  failures are R-160's own tests) and R-160 goes on to its review; a failure of this test in another gate of R-160 is
+  again a D-029 finding, which ends the night as the same step failed twice (z. 1). Why: the sources predict the
+  answer (D-186), and a question would stop a ticket whose change the failure does not touch, and with its change
+  uncommitted, every night ticket after it. Cost: one more ticket in stage 6. Check: `audit.md` → A-100;
+  `## Tickets` row R-168; R-160's Decision 12.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3238,7 +3255,7 @@ The parts that G3 and G4 need: tickets and the board in a core spec module; owne
 `routes.json`; typed acceptance that Limen runs; a parsed verdict on the exact tip; ticket commands and a generated
 board; typed questions. Land itself stays as at `rebuild-base` until stage 7. Tickets: first, from gate 5.5
 (D-196 (3)), the fix R-139 (the mistake guard reads a here-string as one, so a coordinator's loop after it keeps
-D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098), and R-159 and R-160 (D-217: R-063's runner and T-10's registry of limits, split off R-063), and R-161 (D-218: a spawn's wait for the wrapper's handshake under load, A-099), and R-162 (D-219: the review and the wake wait for Limen's runs, split off R-159).
+D-153's 120 s bound, and refuses every timer an agent's Bash call makes, T-42); then R-061–R-066, R-068 and R-140 (D-198: the migration of step 6.2, split off R-061), and R-141 (D-199: the engine install places Claude Code's native binary), and R-142 (D-201: Pi starts only on root's Node), and R-144 (D-203: a contract test runs Pi's store of logins from the vendored package, with no model call), and R-152 and R-153 (D-210: R-062's routes and `limen init`, split off R-062), and R-154 (D-211: the reproduction and fix of A-097, a `ticket done` test that closed no tab once in R-141's gate), and R-155–R-157 (D-215: R-065's split), and R-158 (D-216: test runs without `--test-force-exit`, A-098), and R-159 and R-160 (D-217: R-063's runner and T-10's registry of limits, split off R-063), and R-161 (D-218: a spawn's wait for the wrapper's handshake under load, A-099), and R-162 (D-219: the review and the wake wait for Limen's runs, split off R-159), and R-168 (D-225: the reproduction and fix of A-100, a `limen status` test that named the alerts' timer inactive once under load).
 
 ### Stage 7 — Land by conditions and the owner's conversation (a0.7.0)
 
@@ -3423,13 +3440,14 @@ Columns:
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
-| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | active |
+| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | done |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | ready |
 | R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | ready |
 | R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | ready |
+| R-168 | A `limen status` test names the alerts' timer active under the gate's load: a reproduction and the fix | 6 | A-100, D-225 | R-160 | S | delegated | night | — | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
 | R-066 | The board is generated by every command that changes tickets, and by `limen spec fix` | 6 | T-23, A-045, A-072, T-18, T-10, §6, D-224 | R-065 | M | pair | night | yes | — | — | ready |
@@ -5128,9 +5146,21 @@ with a copy of `Next`, and keeps `Next`; the session then writes its entry above
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
 Night run (2026-12-05/06, until 08:30, started 18:28 by `night.mjs`): `log-previous` moved 1 paragraph of the
-section to `state-log.md`. R-160 `active` at `a9d00166`: its facts, gathered at `18d53216`, were refreshed (facts
-5–7) and Decision 5, a night default for Adrian to confirm, takes into `LIMITS` the limits that R-065, R-068, R-155
-and R-159 enforce since then.
+section to `state-log.md`.
+- R-160 `done` (commit `R-160:`), started at `a9d00166` with its facts refreshed (facts 5–7). The first implementer
+  run stopped at `BLOCKED` (marks in the files `limen init` copies would cost every role tokens and break five
+  budgets); answered as a **night default** (Decision 6: those files carry no mark, the test lists their lines).
+  Review round 1 `FAIL` (a GitHub claim's cuts missing, AC-6), round 2 `FAIL` (the 80 % deadline steer missing),
+  round 3 `PASS` with three notes to `outcome.md` → Open points 9–11. **Night defaults for Adrian to confirm**:
+  Decisions 5 (the limits of R-065, R-068, R-155 and R-159 join), 6, 8 (every cut a reader meets is a limit; formats,
+  Limen's own timing and read guards are not), 10 (2) (a warning after a silence or a quiet and a view's window are
+  limits) and 11 (three warning counts and the start queue's defaults in; `limen init`'s proposed route limits out);
+  open: `OVERDUE_MS` and `SEAT_RING_MS` stay out (Open point 9). 92 entries. Gate 2994/2994, tools 745/745 (one gate
+  failed F10 of `test-seat-check.mjs`, citations the change moved, fixed by Decision 9 under D-222 (3)).
+- D-225, settled by the night under D-183 and D-186 by D-133's method (as D-211, D-218): `fails-before.mjs` failed a
+  `limen status` test R-160 does not change (the alerts' install hint in its output); 10 of 10 runs alone pass;
+  finding A-100, ticket R-168 (`planned`, its `ticket.md` by day). For the day: `outcome.md` Open point 7, eight
+  citations of `seat-check.mjs` that missed their subject at `501b8008` already (a `Tools:` change).
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

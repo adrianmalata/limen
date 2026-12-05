@@ -190,6 +190,18 @@ test("a spawn drops each lone -- from its task words, so the job's task holds th
 	assert.equal(jobFile(p, id, "task.md"), "say kept");
 });
 
+// T-10: the label's cut of the registry, until T-24 builds the label from the record (R-067).
+test("a spawn with no --label takes the first 80 characters of its task's first line as its label", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const first = `say ${"a".repeat(100)}`;
+	const run = limen(p, ["spawn", `${first}\nsecond line`]);
+	assert.equal(run.status, 0, run.stderr);
+	const id = startedJob(run);
+	assert.equal(waitJob(p, id), "done");
+	assert.equal(jobRecord(p, id)?.label, first.slice(0, 80));
+});
+
 /** A branch `feature` one commit past main, and back on main. */
 function featureBranch(p: Plant): void {
 	git(p.root, "checkout", "-qb", "feature");

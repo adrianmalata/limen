@@ -4,15 +4,16 @@
 // same scan (R-058 Decisions 2 and 7). A hit posts the Limen fields and "content withheld". One module for that
 // guarantee (T-25 (1)): the poller (src/integrations/github-poller.ts) posts these bodies and builds none of them. Its
 // refusal reply and its pending notice carry only its own text and GitHub's logins, so they stay its own (Decision 7).
+import { limitValue } from "../limit-registry.ts";
 import { type GithubClaim, githubBranch, githubSubject } from "./github-review.ts";
 import { secretIn } from "./secret-scan.ts";
 
 /** The words a comment carries in place of a text the scan keeps back. */
 const WITHHELD = "content withheld";
-/** The most characters of a job's result, or of its log's last lines, a terminal comment carries, as before R-058. */
-const FRAGMENT = 1600;
-/** The last lines of the log a terminal comment carries for a job that wrote no result. */
-const LOG_LINES = 10;
+/** The most characters of a job's result, or of its log's last lines, a terminal comment carries (T-10). */
+const FRAGMENT = limitValue("github-fragment-characters");
+/** The last lines of the log a terminal comment carries for a job that wrote no result (T-10). */
+const LOG_LINES = limitValue("github-log-lines");
 
 /** A repository's visibility for one pass: private only when GitHub said so; `unread` names a read that failed. */
 export type Visibility = { readonly private: boolean; readonly unread?: string };

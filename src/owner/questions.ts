@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parseJson, refusedValue } from "../boundary.ts";
 import { type JobRecord, jobFolders, type Question, questionOf, readRecord } from "../job/record.ts";
 import type { JobReader } from "../job/unlanded.ts";
+import { limitValue } from "../limit-registry.ts";
 import type { StateView } from "../operation.ts";
 import { LimenError, refused } from "../outcome.ts";
 import { WIDTH } from "../parser.ts";
@@ -18,7 +19,7 @@ import { hasCode } from "../system-error.ts";
  * The open questions of kind decision a project holds before a worker spawn refuses, when its limits file sets no
  * `maxOpenDecisions` (T-05 (5), R-068 Change 6); requests do not count.
  */
-export const MAX_OPEN_DECISIONS = 2;
+export const MAX_OPEN_DECISIONS = limitValue("open-decisions");
 /** The file of a coordinator's question in `.limen/questions/`, by its number. */
 const QUESTION_FILE = /^(Q-\d{3,})\.json$/;
 /** A rule reference of a coordinator's decision, `path#anchor` (T-15 (2)); any other `--rule` is a reason in words. */

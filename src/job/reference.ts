@@ -9,6 +9,7 @@
 // lock (src/runtime/retiring.ts). A job of the archive has no reference: the resolver reads `.limen/jobs/` only.
 import { join } from "node:path";
 import { transport } from "../config.ts";
+import { limitValue } from "../limit-registry.ts";
 import { type Guarded, withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import type { Parsed } from "../parser.ts";
@@ -18,9 +19,9 @@ import { jobToken, makeJobId } from "./job.ts";
 import { archivedJobs, type JobRecord, jobFolderNames, jobFolders, readRecord } from "./record.ts";
 
 /** A shorter hint matches no id suffix and no label prefix, as the matcher before the resolver did. */
-const HINT_LENGTH = 3;
+const HINT_LENGTH = limitValue("reference-hint-characters");
 /** The most candidates a refusal lists; it counts the rest. */
-const CANDIDATES = 10;
+const CANDIDATES = limitValue("reference-candidates");
 const ALL = "limen status --all";
 
 /** A job argument: the word given and, from a command line, that command with another word in its place. */
@@ -139,7 +140,7 @@ async function refusal(
 
 /** The code and the first line of the refusal of `word`: a token several ids share, a well-formed id or token, or neither. */
 function problemOf(word: string, owners: readonly string[]): { readonly code: string; readonly problem: string } {
-	const exact = "name the job by its full id or its 8-character token";
+	const exact = `name the job by its full id or its ${limitValue("job-token-characters")}-character token`;
 	if (owners.length > 1) {
 		const problem = `the token ${word} ends the ids of ${owners.length} jobs, so it names none; name the job by its full id`;
 		return { code: "JOB_TOKEN_SHARED", problem };

@@ -98,14 +98,17 @@ async function plantFile(root: string, path: string, text: string): Promise<void
 /** The project's limits file with every module switched on. */
 const EVERY_MODULE = `{ "modules": { ${MODULES.map((module) => `"${module}": true`).join(", ")} } }\n`;
 
-/** `text` without its lines that hold only an HTML comment, as a message holds a package text (T-09). */
-function withoutCommentLines(text: string): string {
-	return text.replace(/^[ \t]*<!--.*-->[ \t]*\n/gm, "");
+/**
+ * `text` without its HTML comments, as a message holds a package text (T-09): a line that holds only a comment goes
+ * whole, and an inline one, such as a limit mark (T-10), goes alone.
+ */
+function withoutMaintainerComments(text: string): string {
+	return text.replace(/^[ \t]*<!--.*-->[ \t]*\n/gm, "").replace(/<!--.*?-->/g, "");
 }
 
-/** The package file at `path` as a message holds it: without its comment lines, trimmed. */
+/** The package file at `path` as a message holds it: without its comments, trimmed. */
 async function packageText(path: string): Promise<string> {
-	return withoutCommentLines(await readFile(join(PACKAGE, path), "utf8")).trim();
+	return withoutMaintainerComments(await readFile(join(PACKAGE, path), "utf8")).trim();
 }
 
 for (const { name, reference, role } of ROLES) {
@@ -758,7 +761,8 @@ test("A-011: an isolated worker's vision line, styleguide and AGENTS.md parts co
 	await editCheckout(root, ".agents/limen/styleguide.md", "# Styleguide\n\ncheckout-styleguide\n");
 	await editCheckout(root, "AGENTS.md", "# Project rules\n\ncheckout-agents\n");
 	const message = contextMessage(root, audience(root, "worker", true));
-	const styleguide = await packageText("templates/styleguide.md");
+	// The project's own styleguide keeps its comments, which packageText strips (D-142).
+	const styleguide = (await readFile(join(PACKAGE, "templates/styleguide.md"), "utf8")).trim();
 	assert.deepEqual(
 		[
 			message.includes(VISION_LINE),

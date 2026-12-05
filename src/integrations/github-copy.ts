@@ -6,6 +6,7 @@
 // imports it reaches no state transition (test/structure.test.ts).
 import { readdir, readFile } from "node:fs/promises";
 import { JOB_ID } from "../job/id.ts";
+import { limitValue } from "../limit-registry.ts";
 import { environmentError, type Refusal, refused, usageError } from "../outcome.ts";
 import { repoRoot } from "../project/git.ts";
 import { liveRegistration } from "../runtime/coordinator-registration.ts";
@@ -134,7 +135,7 @@ export async function doorbellStatus(root: string): Promise<string> {
 }
 
 /** The most characters of a request's text `github show` prints, above the claim's bounds (R-058 Decision 3). */
-const SHOWN_REQUEST = 24_000;
+const SHOWN_REQUEST = limitValue("github-request-characters");
 /** The parts of a request `github show` prints, each in a block of its own, with the claim's field that holds it. */
 const PARTS = [
 	["title", "title"],

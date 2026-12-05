@@ -602,6 +602,18 @@ test("a damaged progress.json: the status line still shows every running job, an
 	assert.match(damage[0] ?? "", new RegExp(`a file of job ${damaged} is damaged: .*${damaged}/progress\\.json: `));
 });
 
+// T-10: the status line and the tab title stay short with many jobs: they name three and count the rest.
+test("the status line names three of five running jobs and counts the other two", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-five-");
+	for (const [at, name] of ["alpha", "beta", "gamma", "delta", "epsilon"].entries()) {
+		await runningJob(jobs, `2026-11-21-${name}-001${at}`, name, '{"activity":"think","toolCalls":0}\n');
+	}
+	const coordinator = startCoordinator("wake-five-session");
+	await until(() => coordinator.statuses.some((status) => status?.startsWith("limen 5 · ")));
+	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
+	assert.match(status, /^limen 5 · (?:[a-z]+ think ){3}\+2$/);
+});
+
 // T-01: a job's progress tells the completion wake only whether the job produced nothing; a damaged one holds no wake.
 test("a finished job whose progress.json is damaged still gets its completion wake, and the hook names the damage once", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-finished-progress-");

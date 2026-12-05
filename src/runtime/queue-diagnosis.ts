@@ -6,12 +6,13 @@
 // (A-066), and `limen status` the rest. A job can name a unit and the folders of its tree, so every text the diagnosis
 // takes from the tree is quoted as data in Limen's sentence (z. 15), and a class is only the name's reading, no proof
 // of the unit.
+import { limitValue } from "../limit-registry.ts";
 import { platform, type UnitUsage } from "../platform/platform.ts";
 import { coordinatorOfScope } from "./coordinator-session.ts";
 import { jobOfScope } from "./launcher.ts";
 
 /** How many units each ranking names. */
-const RANKED = 3;
+const RANKED = limitValue("ranked-units");
 const MIB = 1_048_576;
 
 /**

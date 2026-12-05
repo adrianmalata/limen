@@ -8,18 +8,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { type JobRecord, type Progress, writeProgress } from "../src/job/record.ts";
-import {
-	activityReader,
-	CHECK_QUIET_MS,
-	FINISHED_SHOWN_MS,
-	type JobFiles,
-	jobActivity,
-	QUIET_MS,
-} from "../src/picture/activity.ts";
+import { activityReader, type JobFiles, jobActivity } from "../src/picture/activity.ts";
 import { processIdentity } from "../src/runtime/reap.ts";
 import { writeRecord } from "./plant.ts";
 
 const NOW = Date.parse("2026-10-08T12:00:00Z");
+/**
+ * The registry's bounds of a quiet job, of a quiet job that runs a check and of a finished job's stay on the page
+ * (`quiet-minutes`, `check-quiet-minutes`, `finished-shown-minutes`), as the tests' names say them.
+ */
+const QUIET_MS = 5 * 60_000;
+const CHECK_QUIET_MS = 15 * 60_000;
+const FINISHED_SHOWN_MS = 60 * 60_000;
 const job = (over: Partial<JobFiles>): JobFiles => ({
 	id: "2026-10-08-f932-live-1a2b3c4d",
 	state: "running",

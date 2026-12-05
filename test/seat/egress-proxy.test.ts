@@ -198,6 +198,20 @@ test("a CONNECT to a host not on the list is refused with 403 and its log line, 
 	);
 });
 
+// T-10: one log line stays one readable line, so a longer target than a DNS name can be keeps its start.
+test("the log line of a refused target longer than 260 characters shows its first 260, then an ellipsis", async (t) => {
+	const p = await proxy(t);
+	const target = `${"h".repeat(300)}.example:443`;
+	const response = await readUntil(p.client(`CONNECT ${target} HTTP/1.1\r\n\r\n`), RESPONSE_END);
+	assert.deepEqual(
+		{ status: statusLine(response), lines: p.lines },
+		{
+			status: "HTTP/1.1 403 Forbidden",
+			lines: [`refused ${target.slice(0, 260)}…: the host is not on the list`],
+		},
+	);
+});
+
 test("a CONNECT to a listed host on a port other than 443 is refused with 403 and its log line", async (t) => {
 	const p = await proxy(t);
 	const response = await readUntil(p.client("CONNECT github.com:22 HTTP/1.1\r\n\r\n"), RESPONSE_END);

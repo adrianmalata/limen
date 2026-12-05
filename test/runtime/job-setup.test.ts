@@ -8,7 +8,17 @@ import { test } from "node:test";
 import { ENVIRONMENT, engineEnvironment } from "../../src/config.ts";
 import { setUpJob } from "../../src/runtime/job-setup.ts";
 import { withEnvironment } from "../environment.ts";
-import { jobFile, jobRecord, plant, repository, republish, spawnJob, testCopyRoot, waitJob } from "../plant.ts";
+import {
+	jobFile,
+	jobRecord,
+	plant,
+	repository,
+	republish,
+	spawnJob,
+	testCopyRoot,
+	waitJob,
+	writeLimits,
+} from "../plant.ts";
 
 // R-087 (c): the prepare command is the project's code, as the engine's tools are, so it runs with what the engine
 // gets.
@@ -45,6 +55,28 @@ test("the prepare command runs with the engine's environment, with no Herdr name
 		],
 		[[], []],
 	);
+});
+
+// T-10: the prepare limit of the registry, which the limits file's `prepare` replaces, here with 1 s.
+test("a prepare command that outlives the prepare limit is ended, and the job's log says it timed out", async (t) => {
+	const folder = await mkdtemp(join(tmpdir(), "limen-job-setup-"));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	const [project, job] = [join(folder, "project"), join(folder, "job")];
+	await Promise.all([repository(project), mkdir(job)]);
+	await writeLimits(project, { prepare: "1s" });
+	await republish(project, await testCopyRoot(t));
+	withEnvironment(t, {
+		LIMEN_JOB_DIR: job,
+		LIMEN_WORKTREE: project,
+		LIMEN_LABEL: "setup",
+		LIMEN_INTERNAL_RUN: "1",
+		LIMEN_JOB_ID: "job-setup",
+		LIMEN_CONTEXT_ROOT: project,
+		LIMEN_SETUP: "1",
+		LIMEN_SETUP_PREPARE: "exec sleep 30",
+	});
+	await setUpJob(job, project, engineEnvironment(process.env, { LIMEN_JOB: "1", LIMEN_JOB_ID: "job-setup" }));
+	assert.match(readFileSync(join(job, "log"), "utf8"), /prepare failed: timed out after 1 s/);
 });
 
 // D-097 (4) (c), T-26 (2): before R-101 every spawn's setup pruned the project, so the sweep was not prune's one caller.

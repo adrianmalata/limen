@@ -77,6 +77,39 @@ test("JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with th
 	assert.deepEqual(lines, ["  d4821e3f  F001 review  done", "  7a2f0b1c  F001 implementation  done"]);
 });
 
+// T-20 (3): the refusal lists the matching jobs, at most ten, newest first, and counts the rest.
+test("the refusal of a label prefix that twelve jobs match lists the ten newest and counts the other two", async (t) => {
+	const root = await project(t);
+	for (let day = 10; day < 22; day++) {
+		const id = `2026-09-${day}-f009-part-${String(day).padStart(8, "0")}`;
+		const at = `2026-09-${day}T10:00:00.000Z`;
+		await writeRecord(join(root, ".limen", "jobs", id), {
+			label: `F009 part ${day}`,
+			state: "done",
+			transitions: [{ from: null, to: "starting", at }],
+		});
+	}
+	const error = await refusal(root, "F009");
+	const lines = error.message.split("\n").filter((line) => line.startsWith("  "));
+	assert.deepEqual(
+		[lines.length, lines[0], lines[9], lines[10]],
+		[
+			11,
+			"  00000021  F009 part 21  done",
+			"  00000012  F009 part 12  done",
+			"  and 2 more; limen status --all lists every job",
+		],
+	);
+});
+
+// T-20 (3): a word of two characters is too short to name a job by an end of its id or a start of its label.
+test("a reference of two characters lists no job whose id ends with it, and one of three does", async (t) => {
+	const root = await project(t);
+	const listed = async (word: string) =>
+		(await refusal(root, word)).message.split("\n").filter((line) => line.startsWith("  "));
+	assert.deepEqual([await listed("1c"), await listed("b1c")], [[], ["  7a2f0b1c  F001 implementation  done"]]);
+});
+
 test("JOB_NOT_FOUND: a well-formed id or token that names no job exits 2 with limen status --all", async (t) => {
 	const root = await project(t);
 	for (const word of ["2026-08-13-f001-implementation-00000000", "12345678"]) {

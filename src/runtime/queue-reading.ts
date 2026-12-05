@@ -2,8 +2,9 @@
 // the seat's gate file sets, the reading of the machine, and the queue's live entries in start order. It writes
 // nothing, so `limen seat queue` reads the queue without loading a state transition (T-04, R-105); its one wait is the
 // 2 s sample of the machine's CPU, a bounded reading that T-04 names (D-107 (3)). The waiting wrappers write the queue
-// (src/runtime/start-queue.ts). The gate's defaults, 25% CPU idle and 20% memory free, are the values Limen started
-// with, kept as the starting point of every limit (T-10); only the seat's gate file changes them (T-03).
+// (src/runtime/start-queue.ts). The gate's three defaults and the wait's two thresholds are the registry's limits
+// (src/limit-registry.ts), the values Limen started with as T-10's starting point; only the seat's gate file changes
+// them (T-03).
 import { readFileSync } from "node:fs";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, isAbsolute, join } from "node:path";
@@ -21,6 +22,7 @@ import {
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
 import { readRecord, textFile } from "../job/record.ts";
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { readOptional } from "../project/inherit.ts";
@@ -43,10 +45,21 @@ export type Entry = {
 };
 
 export const GATE_FILE = "start-gate.json";
-const DEFAULT_GATE: StartGate = { cpuIdle: 25, memoryFree: 20, settleMs: 60_000 };
+/** The gate of a gate file that sets none of its values (A-036). */
+const DEFAULT_GATE: StartGate = {
+	cpuIdle: limitValue("queue-cpu-idle-percent"),
+	memoryFree: limitValue("queue-memory-free-percent"),
+	settleMs: limitMilliseconds("queue-settle-seconds"),
+};
 /** The thresholds of a gate file that sets none (A-036), and the same as the file would write them, for its messages. */
-const DEFAULT_WAIT: WaitLimits = { diagnoseAfterMs: 30 * 60_000, failAfterMs: 2 * 3_600_000 };
-const DEFAULT_WAIT_TEXT = { diagnoseAfter: "30m", failAfter: "2h" } as const;
+const DEFAULT_WAIT: WaitLimits = {
+	diagnoseAfterMs: limitMilliseconds("queue-diagnosis-minutes"),
+	failAfterMs: limitMilliseconds("queue-fail-hours"),
+};
+const DEFAULT_WAIT_TEXT = {
+	diagnoseAfter: `${limitValue("queue-diagnosis-minutes")}m`,
+	failAfter: `${limitValue("queue-fail-hours")}h`,
+};
 const SAMPLE_MS = 2_000;
 /** The seat's queue folder: its entries, the last reading and the time of the last start. */
 export const queueDir = () => join(seatDir(), "start-queue");

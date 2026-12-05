@@ -1,6 +1,7 @@
 // hook/steering.ts: a job's steer reaches its model at the end of its next tool result, or as a steer at the end of a
 // turn that made no tool call, with its origin first, once; an entry without a valid envelope never does, a review job
-// gets only Limen's notice, and in a coordinator's session the factory returns before it reads a switch.
+// gets only Limen's notice, the job's log names a delivered steer by its start, and in a coordinator's session the
+// factory returns before it reads a switch.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -185,6 +186,15 @@ test("an entry pending when a tool result comes ends that result, after its own 
 		{ sent: hook.sent, delivered: deliveredNames(job), inbox: inboxNames(job), log: logLines(job) },
 		{ sent: [], delivered: ["0001"], inbox: [], log: ["steered: fix the test first"] },
 	);
+});
+
+// T-10: the job's log names each delivered steer in one line of bounded length, so a long steer keeps its start.
+test("the job's log names a delivered steer by the first 120 characters of its first line, the last an ellipsis", async (t) => {
+	const job = await jobSession(t, "worker");
+	await enqueueSteer(job, "coordinator", `${"s".repeat(130)}\nthe second line`);
+	const hook = await session(t);
+	await hook.toolResult();
+	assert.deepEqual(logLines(job), [`steered: ${"s".repeat(119)}…`]);
 });
 
 // R-149: Pi hands a message sent at any moment to a running query only after it, under the bridge, so the sweep that

@@ -1,3 +1,4 @@
+import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { DEAD_WRAPPER, formatDuration, type Job, type Pulse } from "./job.ts";
 
 /** A job as `limen status` and `limen show` show it, built from its record (src/job/record.ts) and its content files. */
@@ -179,15 +180,16 @@ function runningFacts(record: ShownJob, paint: Paint): string[] {
 		// A queued job has no engine yet, so its silence is no warning.
 		return [...facts, paint("dim", `queued · ${record.queue ?? "waiting"}`)];
 	} else {
-		facts.push(pulse === "tool" && record.lastTool ? clip(record.lastTool, 24) : pulse);
+		const tool = pulse === "tool" ? record.lastTool : undefined;
+		facts.push(tool ? clip(tool, limitValue("status-tool-characters")) : pulse);
 	}
 	if (record.toolCalls !== undefined) {
 		facts.push(`${record.toolCalls} tools`);
 	}
 	const silent = record.silentMs ?? 0;
-	if (silent >= 300_000) {
+	if (silent >= limitMilliseconds("silence-red-minutes")) {
 		facts.push(paint("red", `silent ${formatDuration(silent)}`));
-	} else if (silent >= 90_000) {
+	} else if (silent >= limitMilliseconds("silence-seconds")) {
 		facts.push(paint("yellow", `silent ${formatDuration(silent)}`));
 	}
 	return facts;

@@ -25,6 +25,7 @@ import {
 	shownField,
 	string,
 } from "../boundary.ts";
+import { limitValue } from "../limit-registry.ts";
 import { BORN } from "../lock.ts";
 import { environmentError, type LimenError } from "../outcome.ts";
 import { type AccountProcess, type ListedLines, platform, type UnitFiles } from "../platform/platform.ts";
@@ -39,10 +40,10 @@ import { jobOfScope } from "./launcher.ts";
 const FOREIGN_WORK_FILE = "foreign-work.json";
 /** Limen's own user timers on the agents' account, which the sweep's install writes (src/platform/systemd-units.ts). */
 const OWN_TIMERS: ReadonlySet<string> = new Set([SWEEP_TIMER, USAGE_TIMER]);
-/** The most characters the report keeps of a line or a command; a longer one ends with a visible ellipsis. */
-const TEXT_CHARACTERS = 300;
+/** The most characters the report keeps of a line or a command; a longer one ends with a visible ellipsis (T-10). */
+const TEXT_CHARACTERS = limitValue("foreign-work-characters");
 /** The width of every line Limen generates (T-10). */
-const LINE_LIMIT = 100;
+const LINE_LIMIT = limitValue("line-width");
 /** The command that runs the sweep again, the `next` of a listing that failed. */
 const AGAIN = "limen seat sweep";
 /** A crontab line that schedules nothing: an empty one or a comment. */

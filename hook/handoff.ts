@@ -1,4 +1,5 @@
 import { refusedValue } from "../src/boundary.ts";
+import { limitValue } from "../src/limit-registry.ts";
 import { type Archive, writeArchive } from "../src/project/handoff-archive.ts";
 import { limitCount, PLANT_LIMITS } from "../src/project/limits.ts";
 import { ownHooks, sessionRoot } from "../src/runtime/hook-set.ts";
@@ -35,12 +36,12 @@ const POINTER_SEND: PiSendOptions = { deliverAs: "followUp", triggerTurn: true }
  * The handoff limit when `limits.json` sets no `handoffPercent`: the share of the window the owner set on 2026-11-10
  * (A-034).
  */
-const HANDOFF_PERCENT = 30;
+const HANDOFF_PERCENT = limitValue("handoff-percent");
 /**
  * The points between two reminders after the limit (Decision 3): a mechanic, not a setting (T-03); with the window of
- * 1,000,000 tokens (E-8) a step is 100,000 tokens.
+ * 1,000,000 tokens (E-8) a point is 10,000 tokens.
  */
-const STEP = 10;
+const STEP = limitValue("handoff-step-percent");
 
 /**
  * What the hook holds for its session: the archive the tool wrote that no settle took yet, the archive a settle passed
@@ -56,8 +57,9 @@ type HandoffState = { pending?: Archive | undefined; due?: Archive | undefined; 
  * message from the hook is a `limen-handoff` custom message that names the archive and the command that prints it
  * with its SHA-256, never the note, so the note arrives as a tool result framed as a previous session's notes, and a
  * replaced archive is refused by `limen handoff show`. Before each run past the limit of `limits.json`
- * (`handoffPercent`, 30 when unset) and past every further 10 points, the run gets one reminder; a new session starts
- * from the limit again. Only a coordinator holds the hook (src/runtime/hook-set.ts).
+ * (`handoffPercent`, the registry's `handoff-percent` when unset) and past every further `handoff-step-percent` points,
+ * the run gets one reminder; a new session starts from the limit again. Only a coordinator holds the hook
+ * (src/runtime/hook-set.ts).
  */
 export default function limenHandoff(
 	pi: Pick<PiApi, "on" | "registerTool" | "registerCommand"> & PiCommandRunner,

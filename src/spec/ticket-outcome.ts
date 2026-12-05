@@ -10,13 +10,14 @@
 // each such file (`openOutcomes`).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { limitValue } from "../limit-registry.ts";
 import { type Refusal, refused } from "../outcome.ts";
 import { laneFolders } from "./tickets.ts";
 
 /** The name of the file in a ticket's folder that Limen writes when it closes or drops the ticket. */
 export const OUTCOME_FILE = "outcome.md";
-/** The widest line of a generated outcome (T-10: a generated view's lines are at most 100 characters). */
-export const OUTCOME_WIDTH = 100;
+/** The widest line of a generated outcome (T-10: a generated view's lines are at most the registry's line width). */
+export const OUTCOME_WIDTH = limitValue("line-width");
 /** How a cut line ends, so a reader sees that the rest is elsewhere. */
 const CUT = "…";
 

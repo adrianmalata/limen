@@ -16,6 +16,7 @@ import { createInterface } from "node:readline/promises";
 import { shownField } from "../boundary.ts";
 import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
+import { limitValue } from "../limit-registry.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
 import { type CommandText, failureOf, isRefusal, LimenError, type Refusal, refused } from "../outcome.ts";
 import { type OwnerRequest, ownerRequest } from "../owner/request.ts";
@@ -86,7 +87,7 @@ export type LandRequest = {
 };
 
 /** The most words of a coordinator's note in an outcome, as of a spawn's note (T-07). */
-const NOTE_WORDS = 120;
+const NOTE_WORDS = limitValue("note-words");
 
 /** Asks `question` and says whether the answer is yes. */
 export type Ask = (question: string) => Promise<boolean>;
@@ -760,7 +761,7 @@ function checkHeldCommits(
 	);
 }
 /** How many owner files a refusal names before it counts the rest, so its message stays bounded (R-054, z. 6). */
-const NAMED_OWNER_FILES = 20;
+const NAMED_OWNER_FILES = limitValue("named-files");
 
 /**
  * Refuses the merge of `branch` while it changes an owner file (gate 2 §2, A-011 (b), A-095): any path of the merge

@@ -14,6 +14,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
+import { limitValue } from "../src/limit-registry.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
 import { missingPath } from "../src/system-error.ts";
 import { refuseWhileJobsRun, unreadable } from "./running-jobs.ts";
@@ -24,7 +25,8 @@ const BRANCH = "adrian-rebuild";
 const UPSTREAM = `origin/${BRANCH}`;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
-const OUTPUT_TAIL_LINES = 20;
+/** The lines of a failed verification's output that its failure holds: the end, where a command says why. */
+const OUTPUT_TAIL_LINES = limitValue("failure-tail-lines");
 /** The variables that point git at another repository, index or namespace than the checkout's own (git(1)). */
 const REPOSITORY_LOCATION: ReadonlySet<string> = new Set([
 	"GIT_DIR",

@@ -1,16 +1,24 @@
 // The poller's claims and replies (src/integrations/github-poller.ts), with GitHub answered in the test's process: the
 // replies for a claim whose job retire moved to the job archive, before or during the reconcile; the mode of the
 // claim's readable copy under a strict umask; a pass whose settings file is missing; the no-job answer it takes only
-// from the project's live registered coordinator; the text a new claim keeps of the thread's authors; and what the
-// App's comments carry by the repository's visibility and the secret scan (A-026).
+// from the project's live registered coordinator; the text a new claim keeps of the thread's authors, and where it
+// cuts it (T-10), the comments of its discussion and a handoff's receipt too; and what the App's comments carry by the
+// repository's visibility and the secret scan (A-026).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { acceptGithubComment, pollGithub, reconcileGithubClaim } from "../../src/integrations/github-poller.ts";
+import {
+	acceptGithubComment,
+	boundedContext,
+	pollGithub,
+	reconcileGithubClaim,
+	unconfirmedReceipt,
+} from "../../src/integrations/github-poller.ts";
 import type { JobRecord } from "../../src/job/record.ts";
+import { limitValue } from "../../src/limit-registry.ts";
 import type { CommandText } from "../../src/outcome.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { withEnvironment } from "../environment.ts";
@@ -335,11 +343,17 @@ type Entry = { readonly id: number; readonly user: { readonly login: string } | 
 
 /**
  * A project bound to `REPO` with the poller's empty folders in its state and a `sudo` that refuses, so a handoff ends
- * at its first step; GitHub with pull request 7 of `author`, titled and described with the author's name, whose
- * comments are `entries`, in a private repository, where `alice` and `bob` can write and `mallory` can only read.
- * `asked` counts the questions for each login's permission; `fields` is the project's poll as the poller holds it.
+ * at its first step; GitHub with pull request 7 of `author`, titled and described with the author's name unless
+ * `thread` gives its title or body, whose comments are `entries`, in a private repository, where `alice` and `bob` can
+ * write and `mallory` can only read. `asked` counts the questions for each login's permission; `fields` is the
+ * project's poll as the poller holds it.
  */
-async function newClaimProject(t: TestContext, author: string, entries: readonly Entry[]) {
+async function newClaimProject(
+	t: TestContext,
+	author: string,
+	entries: readonly Entry[],
+	thread: { readonly title?: string; readonly body?: string } = {},
+) {
 	const parent = await realpath(await mkdtemp(join(tmpdir(), "limen-poller-claim-")));
 	t.after(() => rm(parent, { recursive: true, force: true }));
 	const root = join(parent, "project");
@@ -357,8 +371,8 @@ async function newClaimProject(t: TestContext, author: string, entries: readonly
 		number: 7,
 		state: "open",
 		html_url: `https://github.com/${REPO}/pull/7`,
-		title: `${author.toUpperCase()}-TITLE`,
-		body: `${author.toUpperCase()}-BODY`,
+		title: thread.title ?? `${author.toUpperCase()}-TITLE`,
+		body: thread.body ?? `${author.toUpperCase()}-BODY`,
 		user: { login: author },
 		base: { sha: sha("a"), ref: "main", repo: { full_name: REPO } },
 		head: { sha: sha("b"), repo: { full_name: REPO } },
@@ -392,9 +406,93 @@ const REQUEST = {
 };
 
 /** The poller's own claim 104 in the project's folder of its state. */
-async function heldClaim(state: string): Promise<{ title?: string; body?: string; discussion?: string }> {
+async function heldClaim(
+	state: string,
+): Promise<{ title?: string; body?: string; discussion?: string; command?: string }> {
 	return JSON.parse(await readFile(join(state, "claims", "104.json"), "utf8"));
 }
+
+/** The address of pull request 7 on GitHub, which a claim's cut title, body and discussion name. */
+const THREAD = `https://github.com/${REPO}/pull/7`;
+
+// T-10: a claim's text reaches the coordinator through github show, so each of its fields is cut at its bound, with a
+// line that says where the whole is.
+test("a new claim keeps 500 characters of a longer title, 6000 of a body and 4000 of the triggering comment, each with a line that names where the whole is", async (t) => {
+	const { state, binding, fields } = await newClaimProject(t, "alice", [], {
+		title: "t".repeat(501),
+		body: "b".repeat(6001),
+	});
+	const command = `@limen review this ${"c".repeat(4000)}`;
+	await acceptGithubComment(fields, binding, { ...REQUEST, body: command });
+	const claim = await heldClaim(state);
+	assert.deepEqual(
+		[claim.title, claim.body, claim.command],
+		[
+			`${"t".repeat(500)}\n[PR title truncated; see ${THREAD}]`,
+			`${"b".repeat(6000)}\n[PR body truncated; see ${THREAD}]`,
+			`${command.slice(0, 4000)}\n[Triggering comment truncated; see ${REQUEST.html_url}]`,
+		],
+	);
+});
+
+// T-10: each of a discussion's at most three listings keeps at most 3,500 characters, which leaves a thread's discussion
+// below its bound but for a few notice lines, so the test gives the claim's cut a longer discussion itself.
+test("a claim's discussion over 12000 characters is cut there, with a line that names the thread", () => {
+	const discussion = `alice: ${"d".repeat(12_000)}`;
+	assert.equal(
+		boundedContext(discussion, limitValue("github-discussion-characters"), "Discussion", THREAD),
+		`${discussion.slice(0, 12_000)}\n[Discussion truncated; see ${THREAD}]`,
+	);
+});
+
+// T-10: a comment of the discussion reaches the coordinator through github show, so it keeps an excerpt that says so.
+test("a new claim keeps the first 1200 characters of a longer comment of the discussion, marked as an excerpt", async (t) => {
+	const { state, binding, fields } = await newClaimProject(t, "alice", [
+		{ id: 101, user: { login: "alice" }, body: "e".repeat(1201) },
+	]);
+	await acceptGithubComment(fields, binding, REQUEST);
+	assert.equal((await heldClaim(state)).discussion, `alice: ${"e".repeat(1200)} [comment excerpt truncated]`);
+});
+
+// T-10: one listing of the discussion keeps its comments until they hold 3,500 characters, then names the thread.
+test("a new claim keeps a listing's comments until they hold 3500 characters, then a line that names the thread", async (t) => {
+	const entries = [101, 102, 103].map((id) => ({ id, user: { login: "alice" }, body: `${id}${"e".repeat(1197)}` }));
+	const { state, binding, fields } = await newClaimProject(t, "alice", entries);
+	await acceptGithubComment(fields, binding, REQUEST);
+	const lines = (await heldClaim(state)).discussion?.split("\n") ?? [];
+	// Each kept line is "alice: " and 1,200 characters: two hold 2,414, and a third would pass 3,500.
+	assert.deepEqual(
+		lines.map((line) => (line.startsWith("alice: ") ? line.slice(0, 10) : line)),
+		["alice: 101", "alice: 102", `[Further comments omitted; see ${THREAD}]`],
+	);
+});
+
+// T-10: the discussion reads the first page of each listing, and says when there may be more.
+test("a new claim reads the first 100 comments of a listing and says that more may exist", async (t) => {
+	const entries = Array.from({ length: 100 }, (_, at) => ({ id: 200 + at, user: { login: "alice" }, body: `n${at}` }));
+	const { state, binding, fields } = await newClaimProject(t, "alice", entries);
+	await acceptGithubComment(fields, binding, REQUEST);
+	const lines = (await heldClaim(state)).discussion?.split("\n") ?? [];
+	assert.deepEqual([lines.length, lines.at(-1)], [101, `[More comments may exist; first 100 fetched at ${THREAD}]`]);
+});
+
+// T-10: the receipt of a handoff Herdr did not confirm keeps Herdr's own words for the person who inspects the claim.
+test("an unconfirmed handoff's receipt keeps the first 250 characters of Herdr's words", () => {
+	const said = `herdr: ${"w".repeat(300)}`;
+	assert.equal(unconfirmedReceipt(` ${said}\n`), `handoff attempted; outcome unconfirmed (${said.slice(0, 250)})`);
+});
+
+// T-10: the person who asked learns on the thread that no job started, once the handoff had time to start one.
+test("a claim whose accepted prompt shows no job for 90 seconds gets a notice that no job was started", async (t) => {
+	const notices = async (seconds: number) => {
+		const attemptedAt = new Date(Date.now() - seconds * 1_000).toISOString();
+		const { root, pass, posts } = await archivedClaimJob(t, { receipt: "prompt accepted", attemptedAt });
+		await rm(join(root, FOLDER), { recursive: true });
+		await reconcileGithubClaim(pass, 104);
+		return posts.map((post) => post.body.includes("no job has been observed"));
+	};
+	assert.deepEqual([await notices(80), await notices(100)], [[], [true]]);
+});
 
 // A-007: text from authors who cannot write never reaches the coordinator or the job; one line counts what it left out.
 test("a new claim keeps the comments of authors who can write and counts the others on one line", async (t) => {

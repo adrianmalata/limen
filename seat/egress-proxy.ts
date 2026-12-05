@@ -13,6 +13,7 @@ import { lookup } from "node:dns/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { BlockList, connect, createServer, isIPv4, isIPv6, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
+import { limitValue } from "../src/limit-registry.ts";
 import { EGRESS_HOSTS, EGRESS_PORT } from "./egress.ts";
 import { printable, reason } from "./tool-outcome.ts";
 
@@ -20,7 +21,7 @@ const SCRIPT = "/opt/limen/seat/egress-proxy.ts";
 /** The one port the proxy tunnels to: HTTPS. */
 const TUNNEL_PORT = 443;
 /** The longest request head the proxy reads, its empty line included. */
-const HEAD_LIMIT = 8 * 1024;
+const HEAD_LIMIT = limitValue("egress-head-bytes");
 /** How long a client has to send its request head, and how long a refused client may stay before it is closed. */
 const HEAD_MS = 10_000;
 /** How long the connection to a host may take. */
@@ -28,7 +29,7 @@ const CONNECT_MS = 10_000;
 /** How long a tunnel may pass no byte either way before it is closed. */
 const IDLE_MS = 15 * 60_000;
 /** The longest target a log line shows, a little above the 253 characters of the longest DNS name. */
-const SHOWN = 260;
+const SHOWN = limitValue("egress-target-characters");
 const STATUS_TEXT = { 403: "Forbidden", 405: "Method Not Allowed" } as const;
 
 /** The proxy's time and its timers; a test gives one whose time moves only when the test moves it. */

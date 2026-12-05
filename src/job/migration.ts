@@ -21,6 +21,7 @@ import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import { arrayOf, isIsoTime, nullOr, numberIn, object, parseJson, string } from "../boundary.ts";
+import { limitValue } from "../limit-registry.ts";
 import { LimenError, type Success } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { branchTip, committerTime, isGitRepository, limenRoot } from "../project/git.ts";
@@ -554,7 +555,8 @@ async function migrateFolder(root: string, id: string, dryRun: boolean): Promise
 	const files = await oldFiles(jobDir);
 	const state = files.get("state") ?? "";
 	if (!OLD_STATES.includes(state)) {
-		const reason = state ? `unknown state ${JSON.stringify(state.slice(0, 40))}` : "no state";
+		const shown = state.slice(0, limitValue("quoted-value-characters"));
+		const reason = state ? `unknown state ${JSON.stringify(shown)}` : "no state";
 		if (!dryRun) {
 			await mkdir(join(root, ".limen", "unmigrated"), { recursive: true });
 			await atomicRename(jobDir, join(root, ".limen", "unmigrated", id));

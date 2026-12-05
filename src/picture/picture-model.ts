@@ -146,6 +146,7 @@ export interface PictureModel {
 // A missing child file is a gap; nothing is invented.
 
 import { basename } from "node:path";
+import { limitValue } from "../limit-registry.ts";
 import type { BoardEntry } from "../spec/board.ts";
 import { sectionNamed } from "../spec/sections.ts";
 import { type Diagnostic, ID_PATTERN, type TicketRecord } from "../spec/tickets.ts";
@@ -181,7 +182,8 @@ const KIND_DIRECTORIES = [
 	{ kind: "journey", directory: "journeys", keys: JOURNEY_KEYS },
 ] as const;
 const OWNER_LINE = /^owner:[ \t]*(\S.*?)[ \t]*$/;
-const SUMMARY_MAX = 200;
+/** The most characters of a place's summary, the first sentence of its body (T-10). */
+const SUMMARY_MAX = limitValue("picture-summary-characters");
 const LEVEL_RANK = { error: 0, warn: 1, info: 2 };
 const KIND_RANK: Record<string, number> = { module: 0 };
 

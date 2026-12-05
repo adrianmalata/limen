@@ -14,6 +14,7 @@ import { basename, dirname, resolve } from "node:path";
 import type { WrapperValues } from "../config.ts";
 import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
+import { limitValue } from "../limit-registry.ts";
 import { type Checked, cleanedUp, type Operation, type StateView, stepFailure, validated } from "../operation.ts";
 import { type CommandText, environmentError, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
 import { holdOpenDecisions } from "../owner/questions.ts";
@@ -278,6 +279,10 @@ function spawnOperation(
 		again,
 	};
 }
+/** The label of a spawn given none: its task's first line, cut to the registry's label-characters (T-10). */
+function taskLabel(task: string): string {
+	return task.trim().split(/\r?\n/, 1)[0]?.trim().slice(0, limitValue("label-characters")) || "job";
+}
 /**
  * Every check of a spawn, in the order the author's spawn made them; it writes nothing (T-38 (1)). `again` is the
  * command line that runs the spawn again, which a ticket the published copy lacks names in its `next`.
@@ -297,7 +302,7 @@ async function validateSpawn(
 	const options = {
 		...parsed,
 		task: loaded.text,
-		label: parsed.label ?? (loaded.text.trim().split(/\r?\n/, 1)[0]?.trim().slice(0, 80) || "job"),
+		label: parsed.label ?? taskLabel(loaded.text),
 	};
 	const extensions = await launchExtensions(group, options.extensions, cwd);
 	const place = resolveSpawnPlace(cwd, group, options.repo);

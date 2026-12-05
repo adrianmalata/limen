@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile } from "node:fs/promises";
+import { limitValue } from "../limit-registry.ts";
 import { platform } from "../platform/platform.ts";
 import type { GroupIdentity, GroupRun } from "./group-cabinet.ts";
 import { groupLock, groupPath, readRun, saveJson } from "./group-cabinet.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 
-const SHARE_CHARACTERS = 4_000;
+const SHARE_CHARACTERS = limitValue("share-characters");
+/** The most events, and the most characters of their text but the first event's, that one delivery holds (A-075). */
+const DELIVERY_EVENTS = limitValue("group-delivery-events");
+const DELIVERY_CHARACTERS = limitValue("group-delivery-characters");
 const DELIVERY_ATTEMPTS = 2;
 const CLAIM_STALE_MS = 30_000;
 
@@ -270,7 +274,8 @@ export async function acceptBatch(
 		await mkdir(`${groupPath(identity.run)}/receipts/${identity.recipient}`, { recursive: true });
 		for (const { event, recorded } of eligible) {
 			// The first event always goes, so a group result longer than the bound still reaches the lead whole.
-			if (selected.length >= 8 || (selected.length > 0 && characters + event.text.length > 8_000)) {
+			const full = selected.length > 0 && characters + event.text.length > DELIVERY_CHARACTERS;
+			if (selected.length >= DELIVERY_EVENTS || full) {
 				omitted++;
 				continue;
 			}
