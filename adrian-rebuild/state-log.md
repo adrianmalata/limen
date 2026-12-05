@@ -7205,3 +7205,62 @@ next session's acts:
    memory note); D-186 and D-187 as before.
 2. `Next` 1–6 above, in that order.
 The handover after it is `limen-rebuild-82`.
+
+`limen-rebuild-81` (2026-12-05, from about 16:10, Adrian at the terminal): `close-previous` closed `limen-rebuild-80`
+(its tmux session and its `claude` process); `log-previous` → "moved 3 paragraphs of ## State to
+adrian-rebuild/state-log.md". Before 5.16 on the seat, the session found that `EGRESS_HOSTS` lacks
+`platform.claude.com`, the host of Claude Code's OAuth token refresh for a claude.ai login (Claude Code's network
+requirements; Pi 1.5.1's `TOKEN_URL`), and that a host added by a commit reaches the seat only with stage 6's tickets
+since a0.5.3. Question Q-157 (four options, in a plain message with a push) → D-223, Adrian "zgodnie z rekomendacją":
+R-163 (S, `delegated`, `ready`) adds `platform.claude.com` and `claude.ai`; 5.16 and 5.11 move to a0.6.0 as step 6.6,
+with 5.23's open `LOOK`; stage 7's first commit waits for 6.6's measurement; 5.17 not done (no GitHub module). No
+seat action today.
+- The `Tools:` fix of check 5.15 (`evidence/seat-check-alerts-key/`): the check reads `copyAlerts`'s key
+  `<id>.state/<sha>/<since>/uncovered-commit`; the new tests over the old check 12 of 300 failed, after it 300/300;
+  review round 1 `PASS`, four notes, no change. It reaches the seat with a0.6.0.
+- The `Tools:` change `rebuild-cost.mjs` (`evidence/rebuild-cost/`, Adrian's "ok" (1) of 2026-12-04): a fresh
+  implementer's `DONE`, 22 tests, its gate 2937/2937 and tools 745/745; AC-5 on the window of
+  `evidence/cost-2026-12-04.md` gives 27.5 % and 57.2 % against 26 % and 59 %; review round 1 `PASS`, two notes into
+  `outcome.md`, three rejected. The first measurement of D-220 (`evidence/cost-2026-12-05.md`, told to Adrian): the
+  digest saves about 19k tokens at an implementer run's start, about 5 % of its cost, as the replay predicted; the cost
+  a run fell 3.12 M → 1.85 M, not attributable to D-220 (3) alone; D-220 (2) not yet measurable.
+
+- R-163 `done` (commit `R-163:`): the implementer's `BLOCKED` on F10 (two citations of `seat-check.mjs`)
+  answered by Decision 2 (D-222 (3)); its resumed run voided by `compare --git`, since the session wrote `ticket.md`
+  without a new snapshot (against D-035), and accepted by Adrian (Q-158 (a), D-224 (7)); the session's gate 2937/2937,
+  tools 745/745; review round 1 `PASS`, two notes already in `outcome.md`. Its `changes.md` entry went out with a
+  `Measurement` field `check.mjs` refuses (the chain read `check.mjs` through `grep`); fixed in this `State:` commit.
+- Adrian, about 18:05, on the evening of 2026-12-05 (he is away on 2026-12-06 until the evening): the pair tickets'
+  sheets by D-054 (3), written from three read-only inventories (`evidence/inventories/R-156.md`, `R-157.md`,
+  `R-066.md`; the Polish sheets in `/tmp/claude-1000/s/128902914658/scratchpad/inv/`), answered "zgodnie z
+  rekomendacjami" → D-224: 156.1 (b), 157.1 (a), 157.2 (a), 66.1 (b), R-066 split into R-066 (M), R-164, R-165, R-166
+  (stage 6, all `pair`) and R-167 (stage 8, `delegated`), a night until 08:30.
+
+Next (for `limen-rebuild-82`, 2026-12-05 in the evening; Adrian at the terminal until he leaves, away on 2026-12-06
+until the evening):
+1. `ticket.md` by protocol step 1 for R-156, R-157, R-066, R-164, R-165 and R-166, each from its inventory
+   (`evidence/inventories/R-156.md`, `R-157.md`, `R-066.md`; R-066's `## 6` holds the split), the sheet's settled
+   list (`/tmp/claude-1000/s/128902914658/scratchpad/inv/R-156-sheet.md`, `R-157-sheet.md`, `R-066-sheet.md`) and
+   D-224; each `## Decisions` quotes Adrian's dated answer (D-054 (3)), so its `Run` becomes `night` and its status
+   `ready` (R-164 and R-165 after R-066, R-166 after R-065). R-157 carries 157.2 (a)'s rule in R-159's runner
+   (`src/job/criteria-runs.ts`, the gate after the Checks) and states R-071's exception of 157.1 (a); R-156 takes the
+   manual's "Own work" passage (`templates/manual.md`, Own work).
+2. The night preflight (D-024, as at `89df4739` in `state-log.md`), then the night until 08:30 (D-224 (8)), started in
+   the background with `nohup` and the launcher log (D-102 (2)): protocol order R-160, R-161, R-162, R-157, R-156,
+   R-066, R-164, R-165, R-166; a stop of one leaves the others; fix rounds by a fresh implementer, the review never
+   beside the gate (D-220 (4), (6)). While the runner's lock is held the session only reads (D-102 (1)).
+3. On 2026-12-06 by day, Adrian away until the evening: protocol step 1 by day on what the night leaves; a question
+   goes in a plain message with a push and waits for the evening; nothing on the seat.
+4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`), first runs and fix rounds apart, `## State`'s
+   effect on day sessions; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
+   at a safe point (D-167, kept by D-220 (1)).
+
+Handover of 2026-12-05 (D-047, D-167, at about 41 % of context, after D-224's commit, with the tree clean and pushed,
+no subagent and no night running): `limen-rebuild-81` starts `limen-rebuild-82` with `node
+adrian-rebuild/tools/handover.mjs start 82` and ends its turn. The next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous` and `node adrian-rebuild/tools/handover.mjs log-previous`, whose lines open its entry. Write to
+   Adrian in Polish only, also right after an English tool output or a subagent's report; D-186 and D-187 as before.
+2. `Next` 1–5 above, in that order.
+The handover after it is `limen-rebuild-83`.
