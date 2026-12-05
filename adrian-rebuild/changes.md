@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161. -->
 
 # Changes
 
@@ -1116,3 +1116,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, the marks add nothing to a role's fixed context in a project; M-13's budgets pass unchanged)
 - Commit: R-160
 - Rollback: git revert $(git log --format=%H --grep='^R-160:' adrian-rebuild --)
+
+## 2026-12-06 R-161 A spawn's wait for the wrapper's handshake names its cause, and holds under load
+- What: `src/job/spawning.ts` (`waitForHandshake` fixes its cause, the bound or the wrapper's end, before Limen's own TERM, and names it in the error and the job's failure; the bound as an optional argument for tests); `test/job/spawning.test.ts` (three `WRAPPER_NOT_READY` tests); `outcome.md` → Cause (five runs of 23 test files at Node's default concurrency, no `WRAPPER_NOT_READY`, so `HANDSHAKE_MS` stays 10 s); `adrian-rebuild/audit.md` (A-100's evidence from those runs)
+- Why: A-099, D-218, D-221 (1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-161.gate` → exit 0 (2997/2997, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-161.fails` → exit 0 (2 of 8 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, the seat's `launch` failures, whose detail now names the bound or the wrapper's end)
+- Commit: R-161
+- Rollback: git revert $(git log --format=%H --grep='^R-161:' adrian-rebuild --)

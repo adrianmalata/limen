@@ -107,3 +107,10 @@ Settled by the main session under D-183 and D-186 on 2026-12-04 (`limen-rebuild-
   `test/cli/land.test.ts`, lines 497 and 695, SIGKILL and SIGTERM, while a review ran its tests beside the gate) are
   this ticket's data, with no measurement of their own; Change 3's runs also take `test/cli/land.test.ts`, which the
   22 files of R-158's run lack.
+- Decision 4 (2026-12-05/06, the night run; night default, for Adrian to confirm, by D-221 (1)'s reading and D-225):
+  in each of Change 3's five runs (through `fails-before.mjs` with the change in the copy) "T-10: every line of an open
+  question in limen status is at most 100 characters, a word of 150 characters cut across lines"
+  (`test/cli/status.test.ts`) failed with the alerts' install hint, A-100's symptom, in code R-161 does not change.
+  These five failures are R-168's data, with no measurement of their own, as D-221 (1) made R-065's
+  `WRAPPER_NOT_READY` R-161's; they stop neither Change 3 nor R-161. The test's five of five under that runner, against
+  ten of ten alone (D-225 (1)), goes into R-168's `ticket.md`.

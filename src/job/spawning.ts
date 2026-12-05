@@ -1092,14 +1092,15 @@ function lastLimenDetail(jobDir: string): string {
 }
 /**
  * Waits for the wrapper's handshake, its transition from starting (src/runtime/wrapper.ts); ends the job without it: at
- * its bound, or as soon as the wrapper's process ends with the job still starting, which no later handshake follows.
+ * its bound, `bound` ms, or as soon as the wrapper's process ends with the job still starting, which no later handshake
+ * follows. The error and the job's failure name which of the two applied (A-099).
  */
-export async function waitForHandshake(jobDir: string, wrapper: ScopedProcess): Promise<void> {
+export async function waitForHandshake(jobDir: string, wrapper: ScopedProcess, bound = HANDSHAKE_MS): Promise<void> {
 	let end: ProcessEnd | undefined;
 	void wrapper.ended.then((value) => {
 		end = value;
 	});
-	const deadline = Date.now() + HANDSHAKE_MS;
+	const deadline = Date.now() + bound;
 	while (Date.now() < deadline && end === undefined) {
 		if ((await readRecord(jobDir))?.state !== "starting") {
 			return;
@@ -1110,16 +1111,20 @@ export async function waitForHandshake(jobDir: string, wrapper: ScopedProcess): 
 	if ((await readRecord(jobDir))?.state !== "starting") {
 		return;
 	}
+	// The cause is fixed before Limen's own TERM below, whose end of the wrapper would read as one from outside (A-099).
+	const cause =
+		end === undefined
+			? `it did not leave starting within ${bound / 1000} s`
+			: `it ended with ${end.signal ?? `exit code ${end.code ?? "unknown"}`} before its handshake`;
 	platform.signalProcessGroup(wrapper.pid, "SIGTERM");
 	if (!(await waitForProcessGroup(wrapper.pid, 1_000))) {
 		platform.signalProcessGroup(wrapper.pid, "SIGKILL");
 		await waitForProcessGroup(wrapper.pid, KILL_WAIT_MS);
 	}
-	const how = end === undefined ? "" : ` (it ended with ${end.signal ?? `exit code ${end.code ?? "unknown"}`})`;
 	throw await cleanedUp(
-		environmentError("WRAPPER_NOT_READY", `detached wrapper did not start${how}; inspect the job record`),
+		environmentError("WRAPPER_NOT_READY", `detached wrapper did not start (${cause}); inspect the job record`),
 		async () => {
-			const detail = `detached wrapper did not become ready${how}`;
+			const detail = `detached wrapper did not become ready (${cause})`;
 			await finalizeJob(jobDir, { state: "failed", failure: { kind: "launch", detail } });
 		},
 	);

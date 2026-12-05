@@ -2008,8 +2008,12 @@ intents: `evidence/audit-pass2/history.md`.
   file alone on R-160's tree passed 10 of 10 (48 of 48 tests, 51–55 s). `alertsLines` prints the hint when
   `systemUnitState("limen-alerts.timer", "is-active")` is not `active`, and `unitAnswer` gives undefined for any call
   that does not exit 0, a `spawnSync` past `UNIT_QUESTION_TIMEOUT_MS` (3 s) too; the test's systemctl is a shell script
-  that `exec`s the plant's own. That the call ran past the 3 s under the run's load is the reading the evidence
-  allows, not shown.
+  that `exec`s the plant's own. That the call ran past the 3 s under the run's load was the first reading. The same
+  night R-161's five runs of 23 test files through `fails-before.mjs` (its copy of the repository in the gate's
+  private `TMPDIR`, Node's default concurrency) failed the test in each run, 5 of 5, with `limen-alerts.timer is not
+  active` and the hint, a line over 100 characters at the copy's path (`R-161-wrapper-handshake-under-load/outcome.md`
+  → Cause), while the gates and the runs alone passed it; so the cause may lie in that runner's copy rather than in
+  load, which R-168's reproduction decides.
 - Rule: z. 17, z. 2
 - Verdict: non-compliant
 - Direction: a reproduction that makes the unit question outlast its bound and fails before the change, and the fix at

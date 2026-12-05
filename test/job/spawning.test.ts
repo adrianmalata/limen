@@ -1,18 +1,23 @@
-// src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), and two
-// spawns of one project whose checks both ran before either wrote (A-014), and a review whose branch gained a newer job
-// in between (R-064), in a plant in the OS temporary folder.
+// src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), two
+// spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
+// between (R-064), in a plant in the OS temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { readdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
-import { capturedVersions, checkedSpawn, startChecked } from "../../src/job/spawning.ts";
+import { type TestContext, test } from "node:test";
+import { readRecord } from "../../src/job/record.ts";
+import { capturedVersions, checkedSpawn, startChecked, waitForHandshake } from "../../src/job/spawning.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
+import type { ProcessEnd, ScopedProcess } from "../../src/platform/platform.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	CLAUDE_CODE_VERSION,
 	engineInstallRoot,
+	fakeSystemd,
 	git,
 	jobDir,
 	plant,
@@ -133,4 +138,84 @@ test("a review whose branch gains a newer job between its checks and its writes 
 		"2026-12-04-worker-1a2b3c4d",
 		"2026-12-04-worker-5e6f7a8b",
 	]);
+});
+
+/**
+ * A starting job's folder in the OS temporary folder, removed after the test, with the tests' systemd first on PATH, so
+ * the job's end reaches no systemd of the machine; its record is the one a spawn writes before it starts the wrapper.
+ */
+async function startingJob(t: TestContext): Promise<string> {
+	const folder = await mkdtemp(join(tmpdir(), "limen-handshake-"));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	withEnvironment(t, await fakeSystemd(folder));
+	const job = join(folder, "job");
+	await writeRecord(job, { state: "starting" });
+	return job;
+}
+
+/**
+ * A stand-in for a job's wrapper that never hands shake: a Node process detached into a process group of its own, as a
+ * wrapper's start makes one, that runs `setup` and then waits, with no handler of its own for a TERM.
+ */
+function standIn(t: TestContext, setup = ""): ScopedProcess {
+	const child = spawn(process.execPath, ["-e", `${setup}\nsetInterval(() => {}, 1 << 30);`], {
+		detached: true,
+		stdio: "ignore",
+	});
+	// A pid of 0 would make the group signals below reach the test's own process group.
+	if (child.pid === undefined) {
+		throw new Error("the stand-in for the wrapper did not start");
+	}
+	t.after(() => child.kill("SIGKILL"));
+	const ended = once(child, "exit").then(([code, signal]): ProcessEnd => ({ code, signal }));
+	return { pid: child.pid, ended };
+}
+
+/** The job's state with its failure's kind and detail. */
+async function failure(job: string): Promise<readonly unknown[]> {
+	const record = await readRecord(job);
+	return [record?.state, record?.failure?.kind, record?.failure?.detail];
+}
+
+// A-099: at the bound Limen's own TERM ends the wrapper, and before R-161 the message was built from that end, "it ended
+// with SIGTERM", as for a TERM from outside. The bound is the third argument here, so no test waits the spawn's own.
+test("WRAPPER_NOT_READY: a wrapper still starting at the bound fails naming the bound, not the end of Limen's own TERM", async (t) => {
+	const job = await startingJob(t);
+	const cause = "it did not leave starting within 0.3 s";
+	await assert.rejects(waitForHandshake(job, standIn(t), 300), {
+		class: "environment",
+		code: "WRAPPER_NOT_READY",
+		message: `detached wrapper did not start (${cause}); inspect the job record`,
+	});
+	assert.deepEqual(await failure(job), ["failed", "launch", `detached wrapper did not become ready (${cause})`]);
+});
+
+// A-099: a TERM from outside, a stop's or a sweep's, ends the wrapper's group before the bound; the end is caught at once,
+// and the message says it came before the handshake, so it cannot be read as the bound's.
+test("WRAPPER_NOT_READY: a wrapper whose group a TERM from outside ends before its handshake fails naming that end", async (t) => {
+	const job = await startingJob(t);
+	const wrapper = standIn(t);
+	const waited = waitForHandshake(job, wrapper);
+	process.kill(-wrapper.pid, "SIGTERM");
+	const cause = "it ended with SIGTERM before its handshake";
+	await assert.rejects(waited, {
+		class: "environment",
+		code: "WRAPPER_NOT_READY",
+		message: `detached wrapper did not start (${cause}); inspect the job record`,
+	});
+	assert.deepEqual(await failure(job), ["failed", "launch", `detached wrapper did not become ready (${cause})`]);
+});
+
+// The end the wrapper gives itself was named before R-161 too: the message keeps it.
+test("WRAPPER_NOT_READY: a wrapper that exits before its handshake fails naming its exit code", async (t) => {
+	const job = await startingJob(t);
+	const exited = /^detached wrapper did not (?:start|become ready) \(it ended with exit code 3\b/;
+	await assert.rejects(waitForHandshake(job, standIn(t, "process.exit(3);")), (error: unknown) => {
+		assert.ok(error instanceof Error && "code" in error && error.code === "WRAPPER_NOT_READY");
+		assert.match(error.message, exited);
+		return true;
+	});
+	const [state, kind, detail] = await failure(job);
+	assert.deepEqual([state, kind], ["failed", "launch"]);
+	assert.match(String(detail), exited);
 });

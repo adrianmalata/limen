@@ -390,7 +390,7 @@ wdrożenia a0.6.0 (krok 6.6); narzędzie rebuild-cost.mjs i pierwszy pomiar D-22
 na arkusze R-156, R-157 i R-066 (podział R-066 na R-066, R-164–R-167); 5.12 wieczorem sześć ticket.md (R-156, R-157,
 R-066, R-164, R-165, R-166) gotowych na noc do 08:30. Noc 5–6.12: R-160 zamknięty (rejestr 92 limitów, decyzje
 nocne 5, 6, 8, 10 (2) i 11 do potwierdzenia); D-225: obca porażka testu `limen status` w `fails-before` zmierzona,
-znalezisko A-100 i ticket R-168. -->
+znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa przyczynę, limit 10 s zostaje). -->
 
 
 
@@ -3441,7 +3441,7 @@ Columns:
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | done |
-| R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | active |
+| R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | done |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | ready |
@@ -5161,7 +5161,13 @@ section to `state-log.md`.
   `limen status` test R-160 does not change (the alerts' install hint in its output); 10 of 10 runs alone pass;
   finding A-100, ticket R-168 (`planned`, its `ticket.md` by day). For the day: `outcome.md` Open point 7, eight
   citations of `seat-check.mjs` that missed their subject at `501b8008` already (a `Tools:` change).
-- R-161 `active` at `93fb851a`: its facts' places, gathered at `ad0ab96`, moved (fact 6); the facts hold.
+- R-161 `done` (commit `R-161:`), started at `93fb851a` (fact 6: the facts' places). The message of
+  `WRAPPER_NOT_READY` names the bound or the wrapper's end, fixed before Limen's own TERM. Change 3's five runs of 23
+  files at Node's default concurrency gave no `WRAPPER_NOT_READY`; `HANDSHAKE_MS` stays 10 s (the slowest handshake
+  under that load about 6.7 s). Each of the five failed the `limen status` test of A-100, 5 of 5 through
+  `fails-before.mjs`'s copy, which points at that runner's copy rather than load: R-168's data (**night default**,
+  Decision 4, by D-221 (1)); A-100's evidence says so. Gate 2997/2997, tools 745/745; `fails-before.mjs` exit 0 (2 of
+  8); review round 1 `PASS` with four notes, none to fix.
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by
