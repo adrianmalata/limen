@@ -12,8 +12,10 @@
 // (src/job/verdict.ts, R-064 Decision 6), so no reader sees the `done` without the verdict. A `done` end of a worker
 // whose record holds the question it asked with `limen ask` is `needs-decision` (T-05 (1), R-068), chosen from the
 // record the transition holds under the job's lock, so a question recorded after the finisher's first read still
-// counts. The transition is the commit point: a finisher that loses it writes nothing, and the group's events, the next
-// round of its group and the job's tab, which read the terminal record, follow only the winner;
+// counts. A writing role's `done` end on a ticket writes the run of its tip's criteria `pending` in that same
+// transition, and its runner starts after it, outside the job's scope (src/job/criteria-runs.ts, R-159 Decisions 2 and
+// 3). The transition is the commit point: a finisher that loses it writes nothing, and the criteria run's runner, the
+// group's events, the next round of its group and the job's tab, which read the terminal record, follow only the winner;
 // their failures go to the job's log, since nothing writes the record after a terminal state. The winner's last step,
 // also after a step before it failed, ends the job's systemd user scope (A-029), so no process of the job outlives its
 // end, a detached one included; what the steps before it start runs in a scope of its own (src/runtime/launcher.ts).
@@ -24,12 +26,14 @@ import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
 import { jobScope } from "../runtime/launcher.ts";
 import { askedJudgments } from "../spec/acceptance.ts";
+import { dueRun, startPendingRun } from "./criteria-runs.ts";
 import { jobMembership, startGroupAdvance } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
 import { limitKind } from "./quota.ts";
 import { type Effect, readOnlyEffect } from "./read-only.ts";
 import {
 	appendLimenLog,
+	type CriteriaRun,
 	type DetectedFailure,
 	type Failure,
 	type JobRecord,
@@ -128,6 +132,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	// The scope's readings just before the transition, while its processes still hold it (`memory.peak` goes with it).
 	const { readings, failures } = options.readings ?? (await readScope(record));
 	sideFailures.push(...failures);
+	const due = await dueEnd(jobDir, record, end);
 	const peak = options.cpuPeakPercent === undefined ? {} : { cpuPeakPercent: options.cpuPeakPercent };
 	const ended = await transition(jobDir, {
 		from,
@@ -147,20 +152,23 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 				await appendLimenLog(jobDir, one).catch((error: unknown) => sideFailures.push(sideFailure("log", error)));
 			}
 		},
-		set: (current) => ({
-			failure:
-				end.state === "failed"
-					? recordedFailure(end.failure, current.scope ? readings : UNREAD, current.quotaAttempt)
-					: null,
-			commits,
-			// A job that ends while it waits leaves the queue here, its wait kept with the time it left (A-036).
-			...queueLeft(current, new Date().toISOString()),
-			sideFailures: [...current.sideFailures, ...sideFailures],
-			...(current.scope ? { scope: { ...current.scope, ...readings, ...peak } } : {}),
-			...(endState(end, current) === "done" && current.role === "reviewer"
-				? { review: endedReview(jobDir, current) }
-				: {}),
-		}),
+		set: (current) => {
+			// The end the lock finds: a question recorded since the read above makes it no done end, with no run due.
+			const done = endState(end, current) === "done";
+			return {
+				failure:
+					end.state === "failed"
+						? recordedFailure(end.failure, current.scope ? readings : UNREAD, current.quotaAttempt)
+						: null,
+				commits,
+				// A job that ends while it waits leaves the queue here, its wait kept with the time it left (A-036).
+				...queueLeft(current, new Date().toISOString()),
+				sideFailures: [...current.sideFailures, ...sideFailures, ...(done ? due.failures : [])],
+				...(current.scope ? { scope: { ...current.scope, ...readings, ...peak } } : {}),
+				...(done && current.role === "reviewer" ? { review: endedReview(jobDir, current) } : {}),
+				...(done && due.run !== undefined ? { criteriaRuns: [due.run] } : {}),
+			};
+		},
 	});
 	if (!ended) {
 		return false;
@@ -181,6 +189,28 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
  */
 function endState(end: JobEnd, record: JobRecord): JobState {
 	return end.state === "done" && record.question !== undefined ? "needs-decision" : end.state;
+}
+
+/**
+ * The criteria run that the end `end` of the job of `jobDir`, whose record as the finisher first read it is `record`,
+ * writes with its terminal state (R-159 Decision 2), and the side failures of its reads, which the transition writes
+ * only when the end it finds under the lock is done. Only an end that is done reads the job's tip, here before the
+ * transition, so a failed or stopped end writes no failure of a run that is never due (review round 1 note 5).
+ */
+async function dueEnd(
+	jobDir: string,
+	record: JobRecord,
+	end: JobEnd,
+): Promise<{ readonly run: CriteriaRun | undefined; readonly failures: readonly SideFailure[] }> {
+	const failures: SideFailure[] = [];
+	if (endState(end, record) !== "done") {
+		return { run: undefined, failures };
+	}
+	const run = await dueRun(jobDir, record, failures).catch((error: unknown) => {
+		failures.push(sideFailure("criteria run", error));
+		return undefined;
+	});
+	return { run, failures };
 }
 
 /**
@@ -242,8 +272,11 @@ async function endJobScope(jobDir: string, ended: JobRecord, notEnded: (() => vo
 	}
 }
 
-/** What follows the terminal record: the group, leftover temps, the job's tab. */
+/** What follows the terminal record: the runner of its criteria run, the group, leftover temps, the job's tab. */
 async function afterEnd(jobDir: string, ended: JobRecord): Promise<void> {
+	await startPendingRun(jobDir, ended).catch((error: unknown) =>
+		appendLimenLog(jobDir, `the criteria run could not start: ${message(error)}`),
+	);
 	if (ended.group) {
 		const membership = await jobMembership(jobDir);
 		if (membership) {

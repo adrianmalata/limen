@@ -7,7 +7,8 @@ import { questionBlock } from "../owner/questions.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
-import { criterionLine } from "../spec/acceptance.ts";
+import { CHECK_TIMEOUT_MINUTES, criterionLine } from "../spec/acceptance.ts";
+import { criteriaOutputPath } from "./criteria-output.ts";
 import {
 	derivePulse,
 	formatDuration,
@@ -18,7 +19,15 @@ import {
 	producedNothing,
 	renderJob,
 } from "./job.ts";
-import { isRateLimit, type JobRecord, type Progress, type Queued, readProgress, readRecord } from "./record.ts";
+import {
+	isRateLimit,
+	type JobRecord,
+	type OutputCut,
+	type Progress,
+	type Queued,
+	readProgress,
+	readRecord,
+} from "./record.ts";
 import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
 import { verdictLine } from "./wake-text.ts";
@@ -197,11 +206,16 @@ function queuedText(queued: Queued): string {
 	return queued.detail ? `waiting${wait}: ${queued.detail}, ${queued.ahead ?? 0} ahead` : `waiting${wait}: deciding`;
 }
 /**
- * The criteria its ticket gave the job, a review's verdict, the open checks an older record holds, history of the cut
- * task note (A-044), its commits, and its side failures, as text blocks.
+ * The criteria its ticket gave the job, Limen's runs of them, whose output files are in the job folder `jobDir`, a
+ * review's verdict, the open checks an older record holds, history of the cut task note (A-044), its commits, and its
+ * side failures, as text blocks.
  */
-function recordTexts(record: JobRecord): {
+function recordTexts(
+	record: JobRecord,
+	jobDir: string,
+): {
 	criteria: string;
+	criteriaRuns: string;
 	review: string;
 	question: string;
 	openChecks: string;
@@ -210,6 +224,7 @@ function recordTexts(record: JobRecord): {
 } {
 	return {
 		criteria: criteriaText(record),
+		criteriaRuns: runsText(record, jobDir),
 		review: reviewText(record),
 		question: questionText(record),
 		openChecks: (record.openChecks ?? []).join("\n"),
@@ -227,6 +242,40 @@ function criteriaText(record: JobRecord): string {
 	}
 	const from = `${record.ticket} in the published copy at ${record.criteriaCommit ?? "an unknown commit"}`;
 	return [from, ...record.criteria.map(criterionLine)].join("\n");
+}
+/**
+ * Limen's runs of the job's criteria (R-159 Decision 10, step 6.5): per tip `criteria at <sha12>: <outcome>`, with the
+ * reason of an ID that has no result and the job a copied run is of, then per ID its end, `exit <code>`, the signal
+ * that ended it or `timed out after <m> min` (Decision 7), its time, and its tail indented, after a line that says what
+ * the tail leaves out and where the whole output is when it is cut (T-10); "" for a job with no run. The tail is the
+ * output of the project's code, so it reaches the coordinator only as the output of this command (A-008).
+ */
+function runsText(record: JobRecord, jobDir: string): string {
+	const limits = new Map((record.criteria ?? []).map((criterion) => [criterion.id, criterion]));
+	return (record.criteriaRuns ?? [])
+		.flatMap((run) => {
+			const from = run.copiedFrom === undefined ? "" : ` (the run of job ${run.copiedFrom})`;
+			const head = `criteria at ${run.tip.slice(0, 12)}: ${run.outcome}${run.reason === null ? "" : `: ${run.reason}`}`;
+			const results = run.results.flatMap((result) => {
+				const check = limits.get(result.id);
+				const minutes = check?.kind === "check" ? check.timeoutMinutes : undefined;
+				const end = [
+					...(result.timedOut ? [`timed out after ${minutes ?? CHECK_TIMEOUT_MINUTES} min`] : []),
+					result.exit === null ? `ended by ${result.signal ?? "an unknown cause"}` : `exit ${result.exit}`,
+				].join(", ");
+				const whole = criteriaOutputPath(jobDir, run.tip, result.id);
+				const cut = result.cut.bytes === 0 ? [] : [`[cut here: ${cutText(result.cut)}; the whole output is ${whole}]`];
+				const tail = [...cut, ...(result.tail === "" ? [] : result.tail.split("\n"))];
+				return [`${result.id} ${end} ${(result.ms / 1000).toFixed(1)}s`, ...tail.map((line) => `  ${line}`)];
+			});
+			return [`${head}${from}`, ...results];
+		})
+		.join("\n");
+}
+/** What a tail leaves out, as `limen show` says it: its lines and bytes, with commas between thousands. */
+function cutText(cut: OutputCut): string {
+	const lines = `${cut.lines.toLocaleString("en-US")} ${cut.lines === 1 ? "line" : "lines"}`;
+	return `${lines}, ${cut.bytes.toLocaleString("en-US")} bytes left out above`;
 }
 /**
  * The question the job asked the owner (T-05 (1), R-068): its rendered block, when it was asked, and its answer once
@@ -300,7 +349,7 @@ function spawnedBy(record: JobRecord): string {
 /** The indented lines under a job's first line, in the order the board has always shown them. */
 function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 	const { detailed, record, evidence } = loaded;
-	const texts = recordTexts(record);
+	const texts = recordTexts(record, loaded.jobDir);
 	const blocks: string[] = [];
 	const engine = record.route.engine;
 	const lines: ReadonlyArray<readonly [string, string | null | undefined]> = [
@@ -325,6 +374,8 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["stop-reason", record.stopReason ?? ""],
 		// What the job is checked against, from its record (R-063 Decision 12), in the detail alone.
 		["criteria", detailed ? texts.criteria : ""],
+		// What Limen's runs of those criteria gave at the job's tip (R-159 Decision 10), in the detail alone.
+		["criteria-runs", detailed ? texts.criteriaRuns : ""],
 		// What Limen read of a review's reply (R-064 Decision 8), in the detail alone.
 		["review", detailed ? texts.review : ""],
 		// The question the job asked the owner (R-068), in the detail alone.
@@ -350,7 +401,7 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 	const { job, observedAt, pulse, queue, recordedTools, empty } = facts;
 	const reason = stopSummary(record.stopReason || log.detail);
 	const running = job.phase === "running";
-	const texts = recordTexts(record);
+	const texts = recordTexts(record, loaded.jobDir);
 	const lastTool = loaded.progress?.lastTool;
 	const by = detailed ? spawnedBy(record) : "";
 	return {
@@ -379,6 +430,7 @@ function detailTexts(texts: ReturnType<typeof recordTexts>): Partial<ShownJob> {
 	return {
 		...(texts.commits ? { commits: texts.commits } : {}),
 		...(texts.criteria ? { criteria: texts.criteria } : {}),
+		...(texts.criteriaRuns ? { criteriaRuns: texts.criteriaRuns } : {}),
 		...(texts.review ? { review: texts.review } : {}),
 		...(texts.question ? { question: texts.question } : {}),
 		...(texts.openChecks ? { openChecks: texts.openChecks } : {}),

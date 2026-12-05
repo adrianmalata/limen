@@ -3,7 +3,8 @@ ticketu i komendę bramki projektu (`gateCommand` w `limits.json`), gdy job pisz
 `done`: raz na czubek, w osobnym worktree na czubku, każdy `Check` we własnym scope systemd poza scope joba, na koncie
 agentów, z limitem czasu i ogonem wyjścia w rekordzie (`criteriaRuns`) i pełnym wyjściem w pliku. Odmowa recenzji,
 wstrzymanie wake i jego linia to R-162 (podział D-219). Stan: `ready` od 4.12 (`limen-rebuild-78`), z inwentarza
-`evidence/inventories/R-159.md`. -->
+`evidence/inventories/R-159.md`; `done` 5.12 (noc, zbłąkany plik usunięty przez Adriana, runda poprawek 1, recenzja
+PASS w rundach 1–2). -->
 
 # R-159 Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope
 
@@ -69,6 +70,8 @@ T-10, T-18, T-25, T-26, T-27, T-28, T-29, T-38, T-43; A-008, A-015, A-031, A-059
    in `test/project/limits.test.ts`, `test/cli/migrate.test.ts`, `test/job/record.test.ts`, `test/job/finalize.test.ts`,
    `test/cli/sweep.test.ts`, `test/cli/show.test.ts` and `test/runtime/wrapper.test.ts`; the plant writes
    `gateCommand: "true"` (Decision 13).
+9. `adrian-rebuild/tools/seat-check.mjs`: the two comments that cite the lines of literals this change moves follow
+   them (Decision 15, a night default).
 
 ## Out of scope
 
@@ -158,3 +161,42 @@ Settled by the main session under D-183 and D-186 on 2026-12-04 (`limen-rebuild-
   runs one gate that passes; the runner's own tests use a fixture ticket with `Check` criteria.
 - Decision 14 [N8, the split]: R-159 does not touch the review spawn, the wake or the reviewer's steer, so it depends
   on R-063 alone and does not conflict with R-064; R-162 takes those (D-219).
+
+Night of 2026-12-04/05 (night run):
+- Decision 15 (2026-12-05), a night default for Adrian to confirm in the morning (D-054 (2) (b)): the gate after the
+  implementer's `BLOCKED` (below), `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-159.gate` →
+  exit 1, with two failures. (a) `adrian-rebuild/tools/test-seat-check.mjs:3022` "F10: a literal the module copies from
+  another file stands on the line its comment cites there": actual `['BOOT_ID_FILE cites src/platform/linux.ts:730',
+  'DAILY_STAMP cites src/runtime/sweeping.ts:74']`, expected `[]`; the change moved the boot id's path to
+  `src/platform/linux.ts:737` and `DAILY_STAMP` to `src/runtime/sweeping.ts:76`. Fix: the two comments of
+  `adrian-rebuild/tools/seat-check.mjs` (`:138`, `:215`) cite the new lines, in this ticket's commit (Change 9), as
+  R-153's Decision 7 and R-150's Decision 1 did; made by a fresh `rebuild-implementer` (D-220 (4)). (b)
+  `test/structure.test.ts:25` "runtime remains dependency-free and TypeScript basenames stay unambiguous": 378 !== 379,
+  from the untracked `src/commands/criteria.ts` of Decision 16; product tests 2933 of 2934.
+- Decision 16 (2026-12-05), waiting for Adrian (`.night/questions.md`): the implementer's `BLOCKED`. It first wrote the
+  command module as `src/commands/criteria.ts`, then moved it to `src/commands/criteria-run.ts`, and left the old file
+  untracked, holding only `export {};`; nothing imports it. Its basename repeats the tracked `src/job/criteria.ts`, so
+  the structure test of Decision 15 (b) fails while it exists. `rm` is denied to the sessions, and a workaround (`node
+  -e` with `fs.rmSync`, or `git add` then `git rm -f`) is not allowed (Q-110's precedent), so the file waits for Adrian
+  to remove it; then the gate runs again, then `## Agents` steps 5–7.
+  Answer (2026-12-05, Adrian, Q-156 option 1): he removed the file himself; the gate then ran alone → exit 0, product
+  2934 of 2934, tools 722 of 722 (`node_modules/.rebuild-review/R-159.gate`). Decision 15 (a), a night default,
+  confirmed by the main session under D-183 (as R-153's Decision 7 and R-150's Decision 1), Adrian's to overturn.
+- Decision 17 (2026-12-05, review round 1 `PASS` with seven notes, `review.md`), the findings to fix, by a fresh
+  `rebuild-implementer` (D-220 (4)); the how is the implementer's (D-054 (2) (b)), each with a test that fails before
+  its fix where it is a mechanism:
+  1. Note 1: `src/job/record.ts`, the comment "The marker of a landed job:the commit" gets its space back.
+  2. Note 2: `docs/jobs.md` → Criteria runs says what `isFinal` does: a run that passed or failed is final for its tip;
+     a `not run` run, results or not, is made again by the next `done` at that tip.
+  3. Note 3: a run the sweep marks `not run` after its runner's second loss leaves neither its worktree
+     `.criteria-<id>` nor its temporary folder behind; the step that marks it removes both (or the prune takes them),
+     with a test.
+  4. Note 4: the sweep's grace test asserts that the pending run exists and is left as it was, so it fails if no run
+     was written.
+  5. Note 5: only a `done` end of a ticketed writing job reads the tip and makes a run; a `failed` or `stopped` end
+     neither reads the tip nor records a side failure for it, with a test.
+  6. Note 7: a parent record that cannot be read does not leave the done job without a run: its run is made anew, and
+     the unreadable parent is named in its side failures, with a test.
+  Rejected: note 6 (guessed: a process the job detached commits after the tip is read). The job's scope ends right
+  after, and R-162's review and wake compare a run's tip with the branch's newest tip, so a later commit is caught
+  there.

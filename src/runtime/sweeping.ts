@@ -2,7 +2,8 @@
 // install, removal and status of the user timer that runs it, with the usage poll's timer (R-059). Only this run and
 // the explicit change commands finalize a job: the read commands and the coordinator's hook never reap. A run, through
 // the runner of src/operation.ts (T-38), does for each project in parallel: the reap of every dead running job
-// (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, the owner's hold of a
+// (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, one more start of
+// each criteria run whose runner is lost (src/job/criteria-runs.ts, R-159), the owner's hold of a
 // commit that holds publication and then each owner change the owner landed, when no job of the project runs
 // (src/runtime/hold-step.ts, src/runtime/owner-step.ts), the resume of each job the subscription limit stopped and the
 // release of the wakes the limit kept from a coordinator
@@ -25,6 +26,7 @@ import { atomicWrite, atomicWriteSync, TEMPORARY_NAME } from "../atomic-write.ts
 import { proxyValues } from "../config.ts";
 import { removeDeadRefusals } from "../integrations/coordinator-refusals.ts";
 import { closeLeftoverTabs, showSeatNotification } from "../integrations/herdr.ts";
+import { recoverRuns } from "../job/criteria-runs.ts";
 import { isTerminal } from "../job/job.ts";
 import { advisorySource, type JobRecord, jobFolderNames, readRecord, unmigratedFolder } from "../job/record.ts";
 import { advisoryFamily, receiptFamily } from "../job/wake-delivery.ts";
@@ -56,7 +58,7 @@ import { holdStep } from "./hold-step.ts";
 import { ownJobScope } from "./launcher.ts";
 import { ownerStep } from "./owner-step.ts";
 import { heldLine, keptLine, type PruneKept, pruneFinishedWorktrees, pruneLine } from "./pruning.ts";
-import { confirmDeadJobs, endLeftoverScopes, type JobFailure } from "./reap.ts";
+import { confirmDeadJobs, eachRecord, endLeftoverScopes, type JobFailure } from "./reap.ts";
 import { resumeAfterQuota } from "./resuming.ts";
 import { retiredLine, retireMarkedJobs } from "./retiring.ts";
 import { removeDeadEntries } from "./start-queue.ts";
@@ -219,6 +221,21 @@ async function sweepSeat(out: CommandText): Promise<void> {
 const FOREIGN_WORK = "the report of foreign work";
 
 /**
+ * The criteria runs of the project's jobs in `jobs` whose runner is lost (R-159 Decision 9): each starts once more, or
+ * after its second start is recorded `not run` (src/job/criteria-runs.ts). A job that fails to read or to start is
+ * returned with its failure, and the other jobs go on.
+ */
+async function recoverCriteriaRuns(jobs: string, out: CommandText): Promise<readonly JobFailure[]> {
+	const failed: JobFailure[] = [];
+	await eachRecord(jobs, failed, async (_id, jobDir, record) => {
+		if (record !== undefined) {
+			await recoverRuns(jobDir, record, out);
+		}
+	});
+	return failed;
+}
+
+/**
  * The run's report of foreign work (T-42, A-029, src/runtime/foreign-work.ts): the account's user timers but Limen's,
  * its crontab entries, its `at` jobs and its engines outside every job's and live coordinator's scope among
  * `projects`, written whole into the account's Limen home at every run, with one line that counts them when there is
@@ -303,6 +320,8 @@ async function sweepProject(
 	if (live !== undefined) {
 		await step(() => endLeftoverScopes(jobs, live));
 	}
+	// After the reap, whose end of a dead job writes and starts that job's run itself (R-159 Decision 9).
+	await step(() => recoverCriteriaRuns(jobs, out));
 	// After the reap and the scopes' end, so that a dead job does not count as running, and before the quota resume, so
 	// that no resumed job starts on a main the hold is about to move (R-134 Decision 8).
 	await step(async () => {

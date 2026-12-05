@@ -451,6 +451,10 @@ adrian-rebuild/tools/taste-digest.mjs --out adrian-rebuild/taste-digest.md`; `ch
   `uncovered-commit` with the fixed fields project and SHA (A-066). Rejected: `cover <sha>`, an owner approval that
   would turn reflexive (gate 2 §1) and would publish content no gate checked; the hook of (3) above stops innocent
   mistakes.
+- 2026-12-05 (Adrian, `plan.md` D-222 (2); R-155 Decision 5 (1)): the body rules run where a command commits or moves
+  a ticket's content (`limen ticket commit`, `limen ticket start`, land), not at the spawn of an active ticket that no
+  branch changed, so tickets written before R-155 keep starting with no migration; the spawn keeps the check of
+  `## Acceptance` (A-031 (1)).
 - Check: `limen ticket check` tests on fixtures (one valid ticket, one ticket per rule, and a false hit inside a code
   block that must pass); a refusal test with the rule ID, the line and the fix; the specs register's tokens measured
   before and after with the stage 1 script; a test that `ticket commit` commits no file outside the ticket's folder; a

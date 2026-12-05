@@ -1,5 +1,5 @@
-// src/project/limits.ts: the limits, the job limit, the test-line cap and the module switches of the limits file of a
-// project's published copy, the only place that sets them.
+// src/project/limits.ts: the limits, the job limit, the test-line cap, the gate command and the module switches of the
+// limits file of a project's published copy, the only place that sets them.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -194,7 +194,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, gateCommand or modules, got "2h"',
 			],
 		},
 	);
@@ -309,6 +309,49 @@ test("T-11: a testLineCap that is no such object, or whose lines or path does no
 			value,
 		);
 	}
+});
+
+// R-159 Decision 1: the project's gate command is a field of the file, one string that `sh` runs, read as maxJobs is.
+test("gateCommand reads as a shell command that is not empty, and a value that is not one is ignored with its reason", async (t) => {
+	const root = await project(t, '{ "gateCommand": "npm ci && npm run check" }\n');
+	assert.deepEqual(plantLimits(root), {
+		limits: { gateCommand: "npm ci && npm run check" },
+		modules: new Set(),
+		ignored: [],
+	});
+	for (const value of ['""', '" "', "1", '["npm","test"]', "null"]) {
+		await writeFile(join(root, PLANT_LIMITS), `{ "gateCommand": ${value} }\n`);
+		await publish(t, root);
+		assert.deepEqual(
+			[plantLimits(root).limits, plantLimits(root).ignored.map(({ message }) => message)],
+			[{}, [`.agents/limen/limits.json: gateCommand: expected a shell command that is not empty, got ${value}`]],
+			value,
+		);
+	}
+});
+
+// T-03, R-159 Decision 1: the gate command has no default, and its reader gives the reason a run records for AC-gate,
+// naming the copy's file and the field, instead of refusing, since the run happens after the job's end (D-217).
+test("the gate command of a project is its copy's gateCommand, and a copy that sets none gives the reason, naming the file and the field", async (t) => {
+	// Imported here, so that the file's other tests run on a limits module that has no such reader.
+	const { gateCommand, limitsFile } = await import("../../src/project/limits.ts");
+	const set = await project(t, '{ "maxJobs": 1, "gateCommand": "npm run check" }\n');
+	const [none, unset, wrong] = await Promise.all([
+		project(t),
+		project(t, '{ "maxJobs": 1 }\n'),
+		project(t, '{ "gateCommand": 7 }\n'),
+	]);
+	const fix =
+		"the owner sets gateCommand, a shell command that is not empty, such as npm ci && npm run check, in that file through the owner channel's land-owner";
+	assert.deepEqual(
+		[set, none, unset, wrong].map((root) => gateCommand(root)),
+		[
+			{ command: "npm run check" },
+			{ missing: `${limitsFile(none)} does not exist; ${fix}` },
+			{ missing: `${limitsFile(unset)} sets no gateCommand; ${fix}` },
+			{ missing: `${limitsFile(wrong)}: gateCommand: expected a shell command that is not empty, got 7; ${fix}` },
+		],
+	);
 });
 
 test("a limits file that is not a JSON object is ignored as a whole and named", async (t) => {

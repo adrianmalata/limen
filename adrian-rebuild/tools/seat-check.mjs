@@ -135,7 +135,7 @@ const LIVE_STATES = ["starting", "running"];
 const LIMEN_HOME = ".limen";
 /** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts:33). */
 const COORDINATOR_SESSIONS = "coordinator-sessions";
-/** The kernel's boot id (src/platform/linux.ts:730). */
+/** The kernel's boot id (src/platform/linux.ts:737). */
 const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
 /**
  * The names Limen sets to 1 for Claude Code in every job's and coordinator's environment (src/config.ts, `JOB_SETS` and
@@ -212,7 +212,7 @@ const CRONTAB_EDIT = "crontab -e";
 const [REFUSAL_HEAD, REFUSAL_TAIL] = timerRefusal(CRONTAB_EDIT).split(CRONTAB_EDIT);
 /** What makes a coordinator with no session file since its start write one (D-207 (3)). */
 const NO_SESSION_REMEDY = "send it one message, since Pi writes a session file only once it holds a conversation";
-/** The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts:74). */
+/** The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts:76). */
 const DAILY_STAMP = "daily-sweep";
 /** The deployment's tag, `deployed-<UTC date>-<hhmmss>` (seat/deploy.ts:434-437). */
 const DEPLOYED_TAG = /^deployed-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})$/;

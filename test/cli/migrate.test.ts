@@ -820,8 +820,12 @@ test("in a workspace without Git the report says it compares no owner file, sinc
 
 /** The report's lines that name an owner setting the readers lack or no longer read (R-062 Change 5, R-152 Change 8). */
 function settingLines(report: string): string[] {
-	return report.split("\n").filter((line) => /^(?:maxJobs|testLineCap|routes): /.test(line));
+	return report.split("\n").filter((line) => /^(?:maxJobs|testLineCap|gateCommand|routes): /.test(line));
 }
+
+/** The report's line of a copy whose limits file sets no gateCommand (R-159 Decision 1). */
+const NO_GATE =
+	"gateCommand: the published copy's .agents/limen/limits.json sets no valid gateCommand, so every criteria run records AC-gate not run until the owner sets gateCommand, a shell command that is not empty, such as npm ci && npm run check, there through the owner channel's land-owner";
 
 // R-152 Change 8, step 6.1: a copy with no routes file refuses every job start and the coordinator's, so the report
 // names it in one line for the owner to publish through land-owner; it writes no owner file (D-182 (2), (3)).
@@ -878,6 +882,7 @@ test("the report names a published limits file with no maxJobs and the test cap 
 	const expected = [
 		"maxJobs: the published copy's .agents/limen/limits.json sets no valid maxJobs, so every job start refuses until the owner sets maxJobs, an integer of at least 1, there through the owner channel's land-owner",
 		'testLineCap: the published copy\'s spec/vision.md caps test/ at 3,500 lines in a sentence Limen no longer reads; the owner sets "testLineCap": {"lines": 3500, "path": "test"} in .agents/limen/limits.json through the owner channel\'s land-owner',
+		NO_GATE,
 	];
 	assert.deepEqual(
 		[
@@ -895,10 +900,34 @@ test("the report names a published limits file with no maxJobs and the test cap 
 	);
 });
 
-test("the report names no owner setting while the published limits file sets maxJobs and the vision names no test cap", async (t) => {
+test("the report names no owner setting while the published limits file sets maxJobs and gateCommand and the vision names no test cap", async (t) => {
 	const p = await project(t);
 	const run = limen(p, ["migrate", "--dry-run"]);
 	assert.deepEqual([run.status, settingLines(outputText(run))], [0, []], run.stderr);
+});
+
+// R-159 Decision 1, step 6.1: the gate command is no part of init, so both runs name a copy without one, in one line,
+// for the owner to set through land-owner; neither writes the limits file.
+test("both runs of migrate name a published limits file with no gateCommand in one line, and write no owner file", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, ".agents/limen/limits.json"), '{ "maxJobs": 1, "gateCommand": "" }\n');
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = await readFile(join(p.root, ".agents/limen/limits.json"), "utf8");
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	assert.deepEqual(
+		[
+			runs.map((run) => [run.status, settingLines(outputText(run))]),
+			await readFile(join(p.root, ".agents/limen/limits.json"), "utf8"),
+		],
+		[
+			[
+				[0, [NO_GATE]],
+				[0, [NO_GATE]],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
 });
 
 /** Open tickets in the narrow front matter: an untyped planned one, an active one with no section, and a done one. */
@@ -919,10 +948,11 @@ test("both runs of migrate name each open ticket whose ## Acceptance is missing 
 	await commitTickets(p, UNTYPED_TICKETS);
 	const texts = () => Promise.all(Object.keys(UNTYPED_TICKETS).map((path) => readFile(join(p.root, path), "utf8")));
 	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
-	/** The acceptance lines of `report` that follow its maxJobs line, up to its first other line. */
+	/** The acceptance lines of `report` that follow its last settings line, up to its first other line. */
 	const afterSettings = (report: string) => {
 		const lines = report.split("\n");
-		const rest = lines.slice(lines.findIndex((line) => line.startsWith("maxJobs: ")) + 1);
+		const last = lines.findLastIndex((line) => settingLines(line).length > 0);
+		const rest = lines.slice(last + 1);
 		const end = rest.findIndex((line) => !line.startsWith("acceptance: "));
 		return rest.slice(0, end === -1 ? rest.length : end);
 	};

@@ -1,7 +1,8 @@
 // src/job/finalize.ts: the end of a job through its terminal transition: the log line and the failure it writes, no
 // open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
 // of the job's systemd user scope it writes with them, a worker's question read under the job's lock that makes a done
-// end needs-decision, the start of its group's next round, and the end of that scope after them.
+// end needs-decision, the start of its group's next round, a writing role's pending criteria run with its runner's start
+// (R-159), and the end of that scope after them.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -9,7 +10,7 @@ import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { finalizeJob, requestedEnd } from "../../src/job/finalize.ts";
+import { finalizeJob, type JobEnd, requestedEnd } from "../../src/job/finalize.ts";
 import { type JobRecord, type Question, readRecord, type Scope, transition } from "../../src/job/record.ts";
 import { withEnvironment } from "../environment.ts";
 import {
@@ -499,6 +500,151 @@ test("a reviewer that ends failed or stopped and a worker that ends done record 
 		["stopped", false],
 		["done", false],
 	]);
+});
+
+/** A ticket's criteria as a job's record holds them (R-063): one Check and one Judgment. */
+const TICKET_CRITERIA = {
+	ticket: "spec/features/active/F001-demo/ticket.md",
+	criteria: [
+		{ id: "AC-1", kind: "check", text: "npm test" },
+		{ id: "AC-2", kind: "judgment", text: "It holds." },
+	],
+	criteriaCommit: "0123456789abcdef0123456789abcdef01234567",
+} as const satisfies Partial<JobRecord>;
+
+// R-159 Decisions 2 and 3: the run is due in the same write as done, so no reader sees the end without it, and its
+// runner starts outside the job's scope before the scope ends; a runner that cannot start leaves the run pending,
+// which the seat sweep starts again (Decision 9), and the failure goes to the job's log.
+test("a worker's done end on a ticket writes a pending run at its branch's tip in the terminal record and starts its runner in a scope of its own", async (t) => {
+	const { folder } = await jobFolder(t);
+	process.env.PATH = `${await failingSystemdRun(folder)}:${process.env.PATH ?? ""}`;
+	const root = join(folder, "project");
+	await repository(root);
+	const tip = git(root, "rev-parse", "HEAD");
+	const job = join(root, ".limen", "jobs", "2026-12-05-worker-1a2b3c4d");
+	const fields = { identity: IDENTITY, role: "worker", branch: "main", worktree: root, base: tip };
+	await writeRecord(job, { state: "running", ...fields, ...TICKET_CRITERIA });
+	await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+	const record = await recordOf(job);
+	const claim = JSON.parse(readFileSync(join(job, "terminal"), "utf8"));
+	const { unit = "", at = "" } = record.criteriaRuns?.[0]?.runner ?? {};
+	assert.deepEqual(
+		[record.state, record.criteriaRuns, claim.criteriaRuns],
+		[
+			"done",
+			[
+				{
+					tip,
+					startedAt: null,
+					endedAt: null,
+					outcome: "pending",
+					reason: null,
+					results: [],
+					runner: { unit, starts: 1, at },
+				},
+			],
+			record.criteriaRuns,
+		],
+	);
+	assert.match(unit, /^limen-run-[0-9a-f]{8}\.scope$/);
+	assert.ok(Date.parse(at) <= Date.parse(record.finishedAt ?? ""), `${at} is no later than the end`);
+	assert.match(
+		readFileSync(join(job, "log"), "utf8"),
+		new RegExp(`\\] the criteria run could not start: systemd-run did not run .+ in the user scope ${unit}: `),
+	);
+});
+
+// R-159 Decision 2: only a writing role's done end on a ticket is due, since a read-only role changes no tip and a job
+// with no ticket has no criteria (R-063 Decision 5); a failed or stopped end has no tip to judge.
+test("a reviewer's done end, a worker's done end with no ticket, and a worker's failed or stopped end on a ticket write no run", async (t) => {
+	const { folder } = await jobFolder(t);
+	const reviewer = await reviewerJob(folder, "reviewer", passing);
+	await editRecord(reviewer, () => ({ ticket: TICKET_CRITERIA.ticket }));
+	const plain = await roleJob(folder, "plain", "worker");
+	const failed = await roleJob(folder, "failed", "worker");
+	const stopped = await roleJob(folder, "stopped", "worker");
+	for (const { job } of [failed, stopped]) {
+		await editRecord(job, () => TICKET_CRITERIA);
+	}
+	await finalizeJob(reviewer, { state: "done", detail: "pi exited 0" });
+	await finalizeJob(plain.job, { state: "done", detail: "pi exited 0" });
+	await finalizeJob(failed.job, { state: "failed", failure: { kind: "timeout", detail: "timeout after 3000ms" } });
+	await finalizeJob(stopped.job, { state: "stopped", detail: "stopped by request" });
+	const ends = [];
+	for (const job of [reviewer, plain.job, failed.job, stopped.job]) {
+		const record = await recordOf(job);
+		ends.push([record.state, "criteriaRuns" in record]);
+	}
+	assert.deepEqual(ends, [
+		["done", false],
+		["done", false],
+		["failed", false],
+		["stopped", false],
+	]);
+});
+
+/** A running worker of `TICKET_CRITERIA` in the project `root`, its folder `<root>/.limen/jobs/<id>`, with `fields`. */
+async function runningTicketWorker(root: string, id: string, fields: Partial<JobRecord>): Promise<string> {
+	const job = join(root, ".limen", "jobs", id);
+	const base = git(root, "rev-parse", "HEAD");
+	const worker = { identity: IDENTITY, role: "worker", branch: "main", worktree: root, base };
+	await writeRecord(job, { state: "running", ...worker, ...TICKET_CRITERIA, ...fields });
+	return job;
+}
+
+/** The side failures of the job `job` that its criteria run wrote, by their messages. */
+async function runFailures(job: string): Promise<string[]> {
+	const record = await recordOf(job);
+	return record.sideFailures.filter((failure) => failure.channel === "criteria run").map(({ message }) => message);
+}
+
+// R-159 Decision 2, review round 1 note 5: a run is due only at a done end, so no other end reads the job's tip or
+// writes a failure of a run that is never due; the done end beside them shows that the branch's tip cannot be read.
+test("only a done end of a worker on a ticket reads its tip: a failed or stopped end whose branch git cannot read writes no side failure of a criteria run", async (t) => {
+	const { folder } = await jobFolder(t);
+	const root = join(folder, "project");
+	await repository(root);
+	const gone = { branch: "limen/gone" };
+	const ends: [string, JobEnd][] = [
+		["2026-12-05-worker-0000d0e1", { state: "done", detail: "pi exited 0" }],
+		["2026-12-05-worker-0000fa11", { state: "failed", failure: { kind: "timeout", detail: "timeout after 3000ms" } }],
+		["2026-12-05-worker-00005709", { state: "stopped", detail: "stopped by request" }],
+	];
+	const written = [];
+	for (const [id, end] of ends) {
+		const job = await runningTicketWorker(root, id, gone);
+		await finalizeJob(job, end);
+		written.push([(await recordOf(job)).state, (await runFailures(job)).length]);
+	}
+	assert.deepEqual(written, [
+		["done", 1],
+		["failed", 0],
+		["stopped", 0],
+	]);
+});
+
+// R-159 Decision 2, review round 1 note 7: the parent's record is read only to copy a final run at the same tip, so a
+// parent record that cannot be read costs the copy, not the run: it is made anew, and a side failure names the parent.
+test("a worker's done end on a ticket whose parent's record cannot be read writes a pending run of its own and names the parent in a side failure", async (t) => {
+	const { folder } = await jobFolder(t);
+	process.env.PATH = `${await failingSystemdRun(folder)}:${process.env.PATH ?? ""}`;
+	const root = join(folder, "project");
+	await repository(root);
+	const parent = "2026-12-05-worker-0badf00d";
+	mkdirSync(join(root, ".limen", "jobs", parent), { recursive: true });
+	writeFileSync(join(root, ".limen", "jobs", parent, "record.json"), "{ damaged\n");
+	const job = await runningTicketWorker(root, "2026-12-05-worker-1a2b3c4d", { parent });
+	await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+	const runs = (await recordOf(job)).criteriaRuns ?? [];
+	const failures = await runFailures(job);
+	assert.deepEqual(
+		{
+			runs: runs.map((run) => [run.tip, run.outcome, run.results.length, "copiedFrom" in run]),
+			failures: failures.map((text) => text.startsWith(`the record of the parent job ${parent} could not be read, `)),
+		},
+		{ runs: [[git(root, "rev-parse", "HEAD"), "pending", 0, false]], failures: [true] },
+		JSON.stringify(failures),
+	);
 });
 
 // R-064 Decision 12 (5): the result is the job's file, read by the one rule and to a bound; each miss is no verdict.

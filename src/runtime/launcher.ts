@@ -3,9 +3,11 @@
 // reads, through the client function `readOutcome`, never the text for people before it. It also names Limen's
 // systemd user scopes (A-029), and tells a job's scope among other units (A-036): a job's wrapper starts in the job's
 // own scope, so the engine, its tools and whatever they detach run there, outside the spawner's cgroup; what a job's
-// end starts runs in a scope of its own, so the end of the job's scope does not end it (src/job/finalize.ts).
+// end starts runs in a scope of its own, so the end of the job's scope does not end it (src/job/finalize.ts), and so
+// does each command of a criteria run, so its time limit ends all it started (R-159).
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { chmod, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { jobTemporaryFolder, type WrapperValues, wrapperEnvironment } from "../config.ts";
@@ -100,30 +102,78 @@ export function ownJobScope(): string | undefined {
 }
 
 /**
- * Starts `command` with `args` detached in a new user scope of its own, `limen-run-<token>.scope`, so that the end of
- * the job whose finisher started it does not end it; resolves once it runs there, so a finisher that awaits it ends the
- * job's scope only after, and rejects when it could not start.
+ * A new name of a user scope for work that runs outside every job's scope, `limen-run-<token>.scope`; a caller that
+ * records the scope before its start, as a criteria run's runner is recorded (R-159 Decision 9), takes it first.
+ */
+export function runScope(): string {
+	return `limen-run-${randomBytes(4).toString("hex")}.scope`;
+}
+
+/**
+ * Where a start outside the job runs: its folder and environment, its scope (`runScope` by default), its output, and
+ * the check of whether it ran (`ScopedStart`).
+ */
+type OutsideStart = {
+	readonly cwd?: string;
+	readonly env: NodeJS.ProcessEnv;
+	readonly unit?: string;
+	readonly output?: number;
+	readonly ran?: () => boolean;
+};
+
+/**
+ * Starts `command` with `args` detached in a new user scope of its own, `options.unit` or a new `runScope()`, so that
+ * the end of the job whose finisher started it does not end it; resolves with the process once it runs there, so a
+ * finisher that awaits it ends the job's scope only after, and rejects when it could not start.
  */
 export async function startOutsideJob(
 	command: string,
 	args: readonly string[],
-	options: { readonly cwd?: string; readonly env: NodeJS.ProcessEnv },
-): Promise<void> {
-	const unit = `limen-run-${randomBytes(4).toString("hex")}.scope`;
-	await platform.startInScope({ unit, command, args, ...options });
+	options: OutsideStart,
+): Promise<ScopedProcess> {
+	const { unit = runScope(), ...rest } = options;
+	return platform.startInScope({ unit, command, args, ...rest });
 }
 
 /**
- * Starts the CLI with `args` in the background, detached, its output ignored: the group's next round, in a scope of its
- * own (`startOutsideJob`); resolves once it runs there, and rejects with what the system said when it could not start.
- * Its caller writes that failure where its work is read (T-01), and the next caller starts it again: the next finished
- * team job or `limen group status`.
+ * Starts the CLI with `args` in the background, detached, its output ignored, in a scope of its own (`startOutsideJob`),
+ * the one `options.unit` names when given: the group's next round, and the runner of a job's criteria (R-159); resolves
+ * once it runs there, and rejects with what the system said when it could not start. Its caller writes that failure
+ * where its work is read (T-01), and the next caller starts it again: the next finished team job or `limen group
+ * status`, and the seat sweep for a runner.
  */
 export async function startLimen(
 	args: readonly string[],
-	options: { readonly cwd?: string; readonly env: NodeJS.ProcessEnv },
+	options: { readonly cwd?: string; readonly env: NodeJS.ProcessEnv; readonly unit?: string },
 ): Promise<void> {
 	await startOutsideJob(process.execPath, [CLI, ...args], options);
+}
+
+/** The shell that runs a criterion's command, as Node's `shell: true` runs `--prepare` (src/runtime/job-setup.ts). */
+const SHELL = "/bin/sh";
+/**
+ * The script of the shell that runs in place in a criterion's new scope: it makes the file its first word names, the
+ * mark that it ran, then becomes `sh -c` of the command, its second word, in the same process.
+ */
+const MARKED = ': > "$1" && exec /bin/sh -c "$2"';
+
+/**
+ * Starts the command of one criterion of a run, or the project's gate, with `sh -c` in a new user scope of its own,
+ * outside the job's scope and the runner's (R-159 Decision 5), with its output in the open file `output`; resolves with
+ * its scope's unit and its process once it runs there. The shell makes the file `mark` before the command, since a
+ * command that ends at once with a failure ends before a read sees it run, and only that file tells it from a start
+ * that failed. A time limit's end of that scope reaches every process the command started, one it detached with
+ * `setsid` included (A-029), which a signal to its process group would miss.
+ */
+export async function startCriterion(
+	command: string,
+	options: { readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly output: number; readonly mark: string },
+): Promise<{ readonly unit: string; readonly process: ScopedProcess }> {
+	const { mark, ...where } = options;
+	const unit = runScope();
+	const ran = () => existsSync(mark);
+	const started = await startOutsideJob(SHELL, ["-c", MARKED, "sh", mark, command], { ...where, unit, ran });
+	return { unit, process: started };
 }
 
 /**

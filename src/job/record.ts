@@ -2,7 +2,8 @@
 // and lists job records and the job archive, so that every read goes through one validator and every write through
 // one lock (T-25 (1), T-27 (2)). A record changes through `transition` until its job finishes, and after that only
 // through `writeMarker`, once per marker and once per step of a land, so that what a finished job left stays as it was
-// (A-002; R-031, Decision 2; R-103).
+// (A-002; R-031, Decision 2; R-103), and through the writers of a field that comes after the job's end: the seat
+// sweep's `stuck`, an owed wake and Limen's criteria runs (R-032, R-034, R-159).
 import {
 	closeSync,
 	constants,
@@ -21,6 +22,7 @@ import { atomicWrite } from "../atomic-write.ts";
 import {
 	arrayOf,
 	at,
+	boolean,
 	checkValue,
 	either,
 	isoTime,
@@ -37,7 +39,7 @@ import {
 import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
-import { CRITERION_ID, type Criterion, FIXED_IDS } from "../spec/acceptance.ts";
+import { CRITERION_ID, type Criterion, FIXED_IDS, GATE_ID } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { QUOTA_RESUMES } from "./quota.ts";
@@ -197,6 +199,52 @@ export type Stuck = { readonly since: string; readonly attempts: number; readonl
  * delivers them then.
  */
 export type OwedWake = { readonly since: string; readonly resetAt: string | null };
+/**
+ * The outcomes of a criteria run (R-159 Decision 8): `pending` until its runner ends it; `passed` when every ID exited
+ * 0; `failed` when one did not, by its exit code, a signal or its time limit, a result that is final for its tip; `not
+ * run` when an ID has no result and none failed, as when the gate command is missing or the runner was lost twice,
+ * which a later run at the tip may replace and which counts as no round (A-015).
+ */
+export const RUN_OUTCOMES = ["pending", "passed", "failed", "not run"] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
+/** The lines and the bytes of an ID's output that its tail leaves out (T-10); both 0 for a whole output. */
+export type OutputCut = { readonly lines: number; readonly bytes: number };
+/**
+ * The result of one ID of a criteria run: its command, its exit code or the signal that ended it, whether its time
+ * limit ended it, how long it ran in milliseconds, and the last lines of its output with what they leave out; the
+ * whole output is a file of the job folder (src/job/criteria-output.ts).
+ */
+export type CriterionResult = {
+	readonly id: string;
+	readonly command: string;
+	readonly exit: number | null;
+	readonly signal: string | null;
+	readonly timedOut: boolean;
+	readonly ms: number;
+	readonly tail: string;
+	readonly cut: OutputCut;
+};
+/**
+ * The runner of a criteria run (R-159 Decisions 3 and 9): the user scope it runs in, chosen before its start, how many
+ * times it was started, the seat sweep's one start again included, and when its last start was asked.
+ */
+export type Runner = { readonly unit: string; readonly starts: number; readonly at: string };
+/**
+ * Limen's run of a job's Check criteria and of the project's gate at one tip of its branch (A-031 (3), (7), R-159
+ * Decision 8): when its runner began and ended it, its outcome with the reason of an ID that has no result, one result
+ * per ID in the order they ran, and its runner. `copiedFrom` names the parent whose run at the same tip a continuation
+ * took, since a run with results is final for its tip (Decision 2).
+ */
+export type CriteriaRun = {
+	readonly tip: string;
+	readonly startedAt: string | null;
+	readonly endedAt: string | null;
+	readonly outcome: RunOutcome;
+	readonly reason: string | null;
+	readonly results: readonly CriterionResult[];
+	readonly runner: Runner;
+	readonly copiedFrom?: string;
+};
 /** Where the job's wake goes: the Herdr tab and pane of its coordinator, and its Pi session. */
 export type Origin = { readonly tab: string | null; readonly pane: string | null; readonly session: string | null };
 /**
@@ -340,6 +388,12 @@ export type JobRecord = Facts & {
 	 * asked none, and a record from before R-068, has none (D-079).
 	 */
 	readonly question?: Question;
+	/**
+	 * Limen's runs of the job's Checks and of the project's gate, one per tip (R-159 Decision 8): the terminal transition
+	 * of a writing role's `done` end on a ticket writes its tip's run `pending`, and after that only `writeCriteriaRun`
+	 * writes it. A job with no such end, and a record from before R-159, has none (D-079).
+	 */
+	readonly criteriaRuns?: readonly CriteriaRun[];
 };
 
 /**
@@ -472,6 +526,7 @@ const RECORD_FIELDS = [
 	"criteriaCommit",
 	"review",
 	"question",
+	"criteriaRuns",
 ] as const;
 
 /**
@@ -1053,6 +1108,32 @@ export async function writeOwedWake(
 		}
 		const { owedWake: _earlier, ...rest } = current;
 		return owedWake === undefined ? rest : { ...rest, owedWake };
+	});
+}
+/**
+ * The one write of a criteria run after the job's end (R-159 Decision 3), as `writeStuck` writes `stuck`: under the
+ * job's lock it sets the run of the tip `tip` of a finished record of `jobDir` to what `update` makes of it as the lock
+ * finds it, and changes no other run and no other field. Its runner and the seat sweep call it; the terminal transition
+ * wrote the run `pending`, so a record that is not finished, or holds no run of that tip, is left as it is, and so is
+ * one `update` leaves as it is (undefined). Returns the record as it is after the call, undefined for no record.
+ */
+export async function writeCriteriaRun(
+	jobDir: string,
+	tip: string,
+	update: (run: CriteriaRun) => CriteriaRun | undefined,
+): Promise<JobRecord | undefined> {
+	return writeAnyState(jobDir, (current) => {
+		const runs = current.criteriaRuns ?? [];
+		const index = runs.findIndex((run) => run.tip === tip);
+		const run = runs[index];
+		if (!isTerminal(current.state) || run === undefined) {
+			return undefined;
+		}
+		const next = update(run);
+		if (next === undefined || JSON.stringify(next) === JSON.stringify(run)) {
+			return undefined;
+		}
+		return { ...current, criteriaRuns: runs.map((one, at) => (at === index ? next : one)) };
 	});
 }
 /**
@@ -1736,6 +1817,57 @@ function recordedReview(value: unknown, field: string): Review {
 	return { verdict, sha, reason: read("reason", oneOf([null])), ...parts };
 }
 
+/** The ID of a result of a run: a ticket's criterion, or the project's gate (R-159 Decision 8). */
+const RESULT_ID = either(TICKET_ID, oneOf([GATE_ID]));
+/** A count of a run: a whole number of at least 0. */
+const COUNT = numberIn({ integer: true, min: 0 });
+function outputCutOf(value: unknown, field: string): OutputCut {
+	const fields = object(["lines", "bytes"])(value, field);
+	return {
+		lines: COUNT(fields.get("lines"), at(field, "lines")),
+		bytes: COUNT(fields.get("bytes"), at(field, "bytes")),
+	};
+}
+function criterionResultOf(value: unknown, field: string): CriterionResult {
+	const fields = object(["id", "command", "exit", "signal", "timedOut", "ms", "tail", "cut"])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	return {
+		id: read("id", RESULT_ID),
+		command: read("command", string),
+		exit: read("exit", nullOr(numberIn({ integer: true, min: 0, max: 255 }))),
+		signal: read("signal", nullOr(string)),
+		timedOut: read("timedOut", boolean),
+		ms: read("ms", COUNT),
+		tail: read("tail", string),
+		cut: read("cut", outputCutOf),
+	};
+}
+function runnerOf(value: unknown, field: string): Runner {
+	const fields = object(["unit", "starts", "at"])(value, field);
+	return {
+		unit: matching(SCOPE_UNIT, "the unit of a systemd user scope")(fields.get("unit"), at(field, "unit")),
+		starts: numberIn({ integer: true, min: 1 })(fields.get("starts"), at(field, "starts")),
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
+}
+/** The validator of one criteria run (R-159 Decision 8); a run another job's record holds names that job. */
+function criteriaRunOf(value: unknown, field: string): CriteriaRun {
+	const keys = ["tip", "startedAt", "endedAt", "outcome", "reason", "results", "runner", "copiedFrom"];
+	const fields = object(keys)(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	const copied = fields.has("copiedFrom") ? { copiedFrom: read("copiedFrom", matching(SESSION_ID, "a job ID")) } : {};
+	return {
+		tip: read("tip", commitOf),
+		startedAt: read("startedAt", nullOr(isoTime)),
+		endedAt: read("endedAt", nullOr(isoTime)),
+		outcome: read("outcome", oneOf(RUN_OUTCOMES)),
+		reason: read("reason", nullOr(string)),
+		results: read("results", arrayOf(criterionResultOf)),
+		runner: read("runner", runnerOf),
+		...copied,
+	};
+}
+
 /** The fields of a question as the record holds it, and its answer's. */
 const QUESTION_FIELDS = ["id", "kind", "asked", "question", "options", ...QUESTION_TEXTS, "answer"] as const;
 const ANSWER_FIELDS = ["source", "quote", "commit", "at"] as const;
@@ -1794,6 +1926,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 	const owedWake = fields.has("owedWake") ? { owedWake: read("owedWake", owedWakeOf) } : {};
 	const review = fields.has("review") ? { review: read("review", recordedReview) } : {};
 	const question = fields.has("question") ? { question: read("question", questionOf) } : {};
+	const runs = fields.has("criteriaRuns") ? { criteriaRuns: read("criteriaRuns", arrayOf(criteriaRunOf)) } : {};
 	return {
 		version: read("version", oneOf([RECORD_VERSION])),
 		id: read("id", matching(SESSION_ID, "a job ID")),
@@ -1842,6 +1975,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...criteriaFields(fields, field),
 		...review,
 		...question,
+		...runs,
 	};
 }
 function progressOf(value: unknown, field: string): Progress {

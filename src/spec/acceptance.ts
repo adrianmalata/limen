@@ -2,7 +2,7 @@
 // reader (src/spec/sections.ts, T-25), and its one writer of a criterion. One criterion per line, each a list item
 // with an ID and a type (R-063 Decision 1):
 //   - AC-<n> Check: `<command>`                        passes when the command exits 0
-//   - AC-<n> Check [timeout: <minutes>m]: `<command>`  with its own time limit, whose default and bound are R-159's
+//   - AC-<n> Check [timeout: <minutes>m]: `<command>`  with its own time limit, 30 minutes by default, with no bound
 //   - AC-<n> Judgment: <criterion>                     judged by the reviewer
 //   - AC-<n> Judgment [paths: <path>, …]: <criterion>  limited to those paths of the repository (T-06)
 // `<n>` is a positive integer with no leading zero, each ID once, and the command is one backtick span with nothing
@@ -10,7 +10,8 @@
 // so no filler stays (Decision 3). A refusal is a problem with its rule, `ticket.acceptance-<rule>`, its line in the
 // ticket's text and its fix; the parser goes on after a refused line, so each one is named. There is no count limit
 // (T-10: Acceptance excluded). Beside the grammar stand the two fixed judgments Limen adds to every review (A-031 (5)),
-// whose IDs no ticket can hold, and the criteria a review asks. Its quote of a refused fragment is the one that T-22's
+// whose IDs no ticket can hold, the criteria a review asks, and the ID and the default time limit of the project's gate
+// command, which Limen runs after a ticket's Checks (A-031 (3), (6), R-159). Its quote of a refused fragment is the one that T-22's
 // rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader.
 import { sectionNamed } from "./sections.ts";
 
@@ -43,6 +44,17 @@ export const DOCS_JUDGMENT: Criterion = {
 };
 /** The IDs of the fixed judgments, which a reviewer's record alone may hold (R-064 Decision 12 (8)). */
 export const FIXED_IDS: readonly string[] = [TESTS_JUDGMENT.id, DOCS_JUDGMENT.id];
+
+/**
+ * The ID of the project's gate command in a criteria run, after the ticket's Checks (A-031 (6), R-159 Decision 8): it
+ * stands only in the runs, never in a record's `criteria`, so no ticket can hold it.
+ */
+export const GATE_ID = "AC-gate";
+/**
+ * The time limit of a Check without `[timeout: <m>m]`, and of the gate (A-031 (3), R-159 Decision 7): a code constant, a
+ * mechanic the owner does not set (T-03); a Check's own limit has no upper bound, since tickets come from main.
+ */
+export const CHECK_TIMEOUT_MINUTES = 30;
 
 /**
  * The criteria of `criteria` that a review asks (R-064 Decision 2): its judgments, since Limen runs each Check itself

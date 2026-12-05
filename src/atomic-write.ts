@@ -22,12 +22,19 @@ import { dirname, resolve } from "node:path";
 // in one rename; the folder is synced after it, so the new name survives a crash. A second name for a file is made the
 // same way, a link at a temp renamed onto the target. A new folder that a move goes into is made here too, with its name
 // synced, since a move is durable only through the folders it ends in. A line of a log is the one write in place:
-// appended at the end, a crash can cut that line but no earlier one. The scan in test/structure.test.ts bans the write
-// primitives outside this file.
+// appended at the end, a crash can cut that line but no earlier one; a process's output file is such a log, which the
+// process appends to and Limen opens once (R-159). The scan in test/structure.test.ts bans the write primitives outside
+// this file.
 
 /** An append's flags: no link followed (ELOOP), no wait on a pipe, the file made when there is none. */
 const APPEND_FLAGS =
 	constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+/**
+ * The flags of a process's output file: read and appended to, made new, never one that is there or a link (EEXIST),
+ * so no file another process left or planted at the path takes the output.
+ */
+const OUTPUT_FLAGS =
+	constants.O_RDWR | constants.O_APPEND | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW;
 
 export type WriteOptions = {
 	/** The permission bits of a new file, before the umask; 0o666 by default, as `writeFile` has. */
@@ -152,6 +159,16 @@ export function appendInPlaceSync(path: string, data: string, accept: (info: Sta
 	} finally {
 		closeSync(descriptor);
 	}
+}
+
+/**
+ * Makes the new file `path`, mode 0o600, for the output of a process that Limen starts, and returns its descriptor, open
+ * to read and to append (`OUTPUT_FLAGS`): the process writes its standard output and error there in place, as a log is
+ * written, and its starter reads the file back through the descriptor it holds, so no file put at the path since counts
+ * (R-159 Decision 8). A file or a link at `path` fails with EEXIST; the caller closes the descriptor.
+ */
+export function openOutputSync(path: string): number {
+	return openSync(path, OUTPUT_FLAGS, 0o600);
 }
 
 /**

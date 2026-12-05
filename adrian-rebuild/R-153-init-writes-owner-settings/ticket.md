@@ -189,3 +189,6 @@ From Adrian's answers to the variants sheet (D-214, 2026-12-04, "wszystko zgodni
   ACL text of the fake `getfacl` in `test/project/seat.test.ts` (`:30`, the constant `ACL`) names the seat's alerts
   account, which D-085 keeps on the seat (gate 2 §0.5); it names a neutral account instead (for example `reader`), and
   every expectation that quotes it follows. No other change.
+- 2026-12-05: Decision 7, a night default, confirmed by the main session under D-183 (as R-150's Decision 1: a
+  ticket whose change moves a literal that `adrian-rebuild/tools/seat-check.mjs` cites fixes the citation in its own
+  commit), Adrian's to overturn (D-222 (3)).

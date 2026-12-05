@@ -107,10 +107,13 @@ Modules: off by default; the owner switches them on in limits.json through the o
 
 ## Internal commands
 
-Each line names who runs the command: the GitHub poller, team members and team jobs, and the coordinator, which runs `github review`, `work` and `resolve` when a GitHub claim's prompt names them. `limen --help` does not list them, and `limen <command> --help` shows each. Generated from the command registry, like the list above.
+Each line names who runs the command: the end of a job and the seat sweep, the GitHub poller, team members and team jobs, and the coordinator, which runs `github review`, `work` and `resolve` when a GitHub claim's prompt names them. `limen --help` does not list them, and `limen <command> --help` shows each. Generated from the command registry, like the list above.
 
 <!-- registry:internal:begin -->
 ```text
+limen criteria <job>
+      run a done job's Check criteria and the project's gate at its tip, outside its scope
+      run by the done end of a job on a ticket, and limen seat sweep for a lost runner
 limen github ensure [<root>]
       check that the project's registered coordinator is live in a Herdr pane
       run by the GitHub poller
@@ -225,6 +228,8 @@ In a terminal, `show` shows the job for people. Through a pipe, it prints the co
 The `tokens` line of `limen show` ends with the job's cost, `cost $N.NN`, and `limen stats` adds a `cost` column to its table of jobs by route and role, the cost per land to its `Lands` line and the cost of the coordinator's sessions to its `Coordinator` line. A cost is what the tokens would cost at the API's prices: the bridge writes every answer's cost as 0, since the subscription has no price per token, so Limen prices each entry of a transcript that carries a usage, one model call each, at the rates of Pi's own catalog for the model that served it, the id after its provider, so a turn on `pi-claude/claude-opus-5-5` takes the rates of Anthropic's `claude-opus-5-5`. A compaction, which names no model, takes the session's model, the one its last model change or turn named. The rule is pi-ai's: the tier whose threshold the call's input tokens (input, cache read and cache write) cross replaces the base rates, and the four parts add up. The bridge gives no split of its cache writes between 5 minutes and 1 hour, and the seat's Claude Code writes 1 h ones, so every cache write is priced as a 1 h one, at twice the input rate; a run whose writes were 5 min ones costs less than shown. The rates come from the seat's price file, which every Limen session writes from Pi's catalog when it starts ([The price file](jobs.md#the-price-file)); Limen keeps no price of its own. An entry the file cannot price makes every sum it belongs to `unknown`, never 0: with no price file, with one that does not read, for a model the file has no rates for, and for a compaction before the session named a model. `limen show` then adds a line `unpriced <n> entries: <why>`, and `limen stats` names each such reason on its `Not read` line as `the cost of <n> entries: <why>`.
 
 For a job that asked the owner, `limen show <id>` shows `question`: the question's block, as `limen ask` renders it, and `Asked at <time>; open.`, or once answered the source and the quote ([Questions for the owner](#questions-for-the-owner)); the wake names only its number.
+
+For a done job on a ticket, `limen show <id>` shows `criteria-runs`: per tip of its branch Limen's run of the ticket's `Check` criteria and the project's gate, `criteria at <sha12>: <outcome>`, then per ID its exit code, its time and the tail of its output, with where the whole output is when the tail is cut ([Criteria runs](jobs.md#criteria-runs)); the wake carries none of it.
 
 For a failed job, `limen show <id>` shows `failure <kind>`, the kind the code that detected the failure set ([Job states](jobs.md#job-states)), and for `quota` its reset time after it, `· resets <time>`, or `· resets unknown` when none was read.
 

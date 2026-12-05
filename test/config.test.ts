@@ -9,7 +9,6 @@ import {
 	coordinatorEnvironment,
 	ENVIRONMENT,
 	engineEnvironment,
-	groupAdvanceEnvironment,
 	ignoredSettings,
 	type Kind,
 	type Name,
@@ -113,6 +112,7 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * the process tree the seat sweep reads for engines in the tests (R-060). LIMEN_PACKAGE ended with the project stub,
  * and LIMEN_PACKAGE_ROOT is the package whose texts the tests read in place of the running one (R-130).
  * LIMEN_WORKER_MODEL, the last exception, ended with the routes file, and the kind of exceptions with it (R-152).
+ * LIMEN_CRITERIA_MINUTE_MS is the length of a minute of a Check's time limit in the tests of Limen's runs (R-159).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -158,6 +158,7 @@ const INVENTORY = {
 		"LIMEN_COPY_ROOT",
 		"LIMEN_PACKAGE_ROOT",
 		"LIMEN_TEST_MODE",
+		"LIMEN_CRITERIA_MINUTE_MS",
 	],
 	removed: [
 		"LIMEN_PREPARE_MS",
@@ -666,7 +667,10 @@ test("engineEnvironment drops every wrapper transport name and every Herdr name 
 	});
 });
 
-test("groupAdvanceEnvironment drops every transport name and the job's Pi session and Herdr pane and tab", (t) => {
+// R-159 Decision 3: `limen criteria` starts at a job's end as `limen group advance` does, so both take this one.
+test("endedJobEnvironment drops every transport name and the job's Pi session and Herdr pane and tab", async (t) => {
+	// Imported here, so that the file's other tests run on a configuration module that has no such function.
+	const { endedJobEnvironment } = await import("../src/config.ts");
 	withEnvironment(t, {
 		...Object.fromEntries(namesOf("transport").map((name) => [name, "1"])),
 		PI_SESSION_ID: "session",
@@ -674,7 +678,7 @@ test("groupAdvanceEnvironment drops every transport name and the job's Pi sessio
 		HERDR_TAB_ID: "tab",
 		LIMEN_HOME: "/home",
 	});
-	const built = groupAdvanceEnvironment();
+	const built = endedJobEnvironment();
 	const names = [...namesOf("transport"), "PI_SESSION_ID", "HERDR_PANE_ID", "HERDR_TAB_ID"];
 	assert.deepEqual(
 		Object.keys(built).filter((name) => names.includes(name)),

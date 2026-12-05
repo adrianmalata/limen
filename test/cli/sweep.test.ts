@@ -1,6 +1,7 @@
 // `limen seat sweep` (src/runtime/sweeping.ts): a run over every registered project reaps dead jobs, ends the scopes
 // finished jobs left, counts and escalates a job it cannot end, removes dead start-queue entries, rings for unheard
-// ends and advisories, per advisory source, names each project that fails, and once a day per project, after its minute
+// ends and advisories, per advisory source, starts a lost criteria run once more and records a second loss, with what
+// its runner left removed (R-159), names each project that fails, and once a day per project, after its minute
 // steps, runs the daily steps, the retire among them; then it reports the foreign work of the agents' account on the
 // tests' systemd, crontab, atq and process tree; its refusals; the install, removal and status of its user timer and
 // the usage poll's against the tests' systemd; and the old name `limen sweep`.
@@ -20,7 +21,7 @@ import {
 } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Identity, type JobRecord, readRecordSync, type Scope } from "../../src/job/record.ts";
@@ -57,6 +58,7 @@ import {
 	scopeCalls,
 	scopeProcess,
 	spawnJob,
+	TICKET,
 	treeProcess,
 	waitJob,
 	writeRecord,
@@ -453,6 +455,126 @@ test("limen seat sweep: resumes a due quota job of a registered project once, on
 			said: true,
 			again: false,
 		},
+	);
+});
+
+/**
+ * A done job of the plant's ticket whose run passed, its run then made pending again with no result and a runner whose
+ * scope never ran, `limen-run-0badc0de.scope`, started `starts` times, the last one at `at`, as a reboot leaves it;
+ * the job's id and its tip.
+ */
+async function lostRun(p: Plant, starts: number, at: string): Promise<{ readonly id: string; readonly tip: string }> {
+	const id = spawnJob(p, `commit\nsay done\nTicket: ${TICKET}`);
+	assert.equal(waitJob(p, id), "done");
+	await editRecord(jobDir(p, id), (record) => ({
+		criteriaRuns: (record.criteriaRuns ?? []).map((run) => ({
+			...run,
+			startedAt: null,
+			endedAt: null,
+			outcome: "pending" as const,
+			results: [],
+			runner: { unit: LOST_RUNNER, starts, at },
+		})),
+	}));
+	return { id, tip: jobRecord(p, id)?.criteriaRuns?.[0]?.tip ?? "" };
+}
+/** The scope of a runner no process runs in, which the tests' systemctl reads as gone. */
+const LOST_RUNNER = "limen-run-0badc0de.scope";
+
+// R-159 Decision 9, T-01: a runner lost to a reboot leaves its run pending, so the sweep starts it once more.
+test("limen seat sweep: starts a pending criteria run whose runner's scope is gone once more, and the run ends with its results", async (t) => {
+	const p = await fresh(t);
+	const { id, tip } = await lostRun(p, 1, new Date(Date.now() - HOUR).toISOString());
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(waitJob(p, id), "done");
+	const ended = jobRecord(p, id)?.criteriaRuns?.[0];
+	assert.deepEqual(
+		{
+			said: outputText(run)
+				.split("\n")
+				.filter((line) => line.includes("criteria run")),
+			outcome: ended?.outcome,
+			results: ended?.results.map((result) => [result.id, result.exit]),
+			runner: [ended?.runner.starts, ended?.runner.unit !== LOST_RUNNER],
+		},
+		{
+			said: [`restarted the criteria run of ${id} at ${tip.slice(0, 12)}, start 2 of 2`],
+			outcome: "passed",
+			results: [["AC-gate", 0]],
+			runner: [2, true],
+		},
+	);
+});
+
+// R-159 Decision 9: a second loss is recorded with its reason, so the run is never left pending, and a run with no
+// result counts as no round (A-015).
+test("a pending criteria run whose runner's scope is gone after its second start is recorded not run with the reason, once", async (t) => {
+	const p = await fresh(t);
+	const { id, tip } = await lostRun(p, 2, new Date(Date.now() - HOUR).toISOString());
+	const first = sweep(p);
+	const ended = jobRecord(p, id);
+	const second = sweep(p);
+	const reason = `its runner ended twice with no result: its scope ${LOST_RUNNER} is gone`;
+	assert.deepEqual(
+		{
+			statuses: [first.status, second.status],
+			said: [first, second].map((run) =>
+				outputText(run)
+					.split("\n")
+					.filter((line) => line.includes("criteria run")),
+			),
+			run: [ended?.criteriaRuns?.[0]?.outcome, ended?.criteriaRuns?.[0]?.reason, ended?.criteriaRuns?.[0]?.endedAt],
+			again: jobRecord(p, id),
+		},
+		{
+			statuses: [0, 0],
+			said: [[`the criteria run of ${id} at ${tip.slice(0, 12)} is not run: ${reason}`], []],
+			run: ["not run", reason, ended?.criteriaRuns?.[0]?.endedAt ?? "an end time"],
+			again: ended,
+		},
+	);
+});
+
+// R-159 Decision 9, review round 1 note 3: no runner of the job comes after a second loss, so the step that records it
+// removes what the lost runner left at the tip, its worktree and its TMPDIR.
+test("a criteria run recorded not run after its runner's second loss leaves neither its worktree nor its temporary folder", async (t) => {
+	const p = await fresh(t);
+	const { id, tip } = await lostRun(p, 2, new Date(Date.now() - HOUR).toISOString());
+	const worktree = join(dirname(p.root), `.${basename(p.root)}-limen-worktrees`, `.criteria-${id}`);
+	git(p.root, "worktree", "add", "-q", "--detach", worktree, tip);
+	await mkdir(`${worktree}.tmp`, { mode: 0o700 });
+	await writeFile(join(`${worktree}.tmp`, "left"), "a check's temporary file\n");
+	const run = sweep(p);
+	assert.deepEqual(
+		{
+			status: run.status,
+			outcome: jobRecord(p, id)?.criteriaRuns?.[0]?.outcome,
+			left: [
+				existsSync(worktree),
+				existsSync(`${worktree}.tmp`),
+				git(p.root, "worktree", "list").includes(".criteria-"),
+			],
+		},
+		{ status: 0, outcome: "not run", left: [false, false, false] },
+		run.stderr,
+	);
+});
+
+// R-159 Decision 3: a finisher writes the run, then starts its runner, so a sweep in between leaves the run to it.
+test("a pending criteria run whose runner was started less than a minute ago is left to it", async (t) => {
+	const p = await fresh(t);
+	const { id } = await lostRun(p, 1, new Date().toISOString());
+	const before = jobRecord(p, id);
+	const run = sweep(p);
+	assert.deepEqual(
+		[
+			run.status,
+			outputText(run).includes("criteria run"),
+			before?.criteriaRuns?.map((one) => [one.outcome, one.runner.unit, one.runner.starts]),
+			jobRecord(p, id),
+		],
+		[0, false, [["pending", LOST_RUNNER, 1]], before],
 	);
 });
 

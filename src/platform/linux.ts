@@ -264,13 +264,13 @@ function scopedCommand(unit: string, command: readonly [string, ...string[]]): r
  * runs the command in place, so the command keeps the pid and the process group that `detached` gives it, and
  * `--collect` removes the scope once it ends, a failed one too. It resolves only once the command runs, so in its new
  * scope: until then the process sits in its starter's cgroup, and the end of a job's scope would end it there. A host
- * whose user manager does not run fails here.
+ * whose user manager does not run fails here. The command's output goes to `start.output` when given, else nowhere.
  */
 async function startInScope(start: ScopedStart): Promise<ScopedProcess> {
 	const child = spawn(SYSTEMD_RUN, [...scopeWords(start.unit), start.command, ...start.args], {
 		...(start.cwd === undefined ? {} : { cwd: start.cwd }),
 		detached: true,
-		stdio: "ignore",
+		stdio: start.output === undefined ? "ignore" : ["ignore", start.output, start.output],
 		env: start.env,
 	});
 	const ended = new Promise<ProcessEnd>((resolve) => child.once("exit", (code, signal) => resolve({ code, signal })));
@@ -280,7 +280,7 @@ async function startInScope(start: ScopedStart): Promise<ScopedProcess> {
 	});
 	child.unref();
 	const pid = child.pid ?? 0;
-	const failure = pid > 0 ? await commandRuns(pid, ended) : "it has no pid";
+	const failure = pid > 0 ? await commandRuns(pid, ended, start.ran) : "it has no pid";
 	if (failure !== undefined) {
 		throw new Error(`${SYSTEMD_RUN} did not run ${start.command} in the user scope ${start.unit}: ${failure}`);
 	}
@@ -289,9 +289,14 @@ async function startInScope(start: ScopedStart): Promise<ScopedProcess> {
 
 /**
  * Why the process `pid` did not come to run its command, or undefined once it does: its program is no longer
- * systemd-run, or it ended with exit code 0 before a read saw the change. One that passes the bound is ended.
+ * systemd-run, or it ended before a read saw the change with exit code 0 or after `ran` says it ran. One that passes
+ * the bound is ended.
  */
-async function commandRuns(pid: number, ended: Promise<ProcessEnd>): Promise<string | undefined> {
+async function commandRuns(
+	pid: number,
+	ended: Promise<ProcessEnd>,
+	ran: (() => boolean) | undefined,
+): Promise<string | undefined> {
 	let end: ProcessEnd | undefined;
 	void ended.then((value) => {
 		end = value;
@@ -303,7 +308,9 @@ async function commandRuns(pid: number, ended: Promise<ProcessEnd>): Promise<str
 			return;
 		}
 		if (end !== undefined) {
-			return end.code === 0 ? undefined : `it ended with ${end.signal ?? `exit code ${end.code ?? "unknown"}`}`;
+			return end.code === 0 || ran?.()
+				? undefined
+				: `it ended with ${end.signal ?? `exit code ${end.code ?? "unknown"}`}`;
 		}
 		if (Date.now() >= deadline) {
 			signalTarget(-pid, "SIGKILL");

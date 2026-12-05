@@ -1,5 +1,6 @@
 // src/job/record.ts: the job's record.json, its reads, the one function that writes it, a failure's kind, the reset
-// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), the markers
+// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), the criteria
+// runs with their writer after the job's end (R-159), the markers
 // `landed` and `abandoned` and a land's steps with their one writer, and the job archive's listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -650,6 +651,72 @@ test("writeOwedWake sets owedWake on a finished record and removes it, and chang
 	const owed = await readRecord(dir);
 	await writeOwedWake(dir, () => undefined);
 	assert.deepEqual([owed, await readRecord(dir)], [before && { ...before, owedWake: OWED }, before]);
+});
+
+/** A run of Limen's checks at a job's tip (R-159 Decision 8): its runner's scope, and one result per ID. */
+const RUN: NonNullable<JobRecord["criteriaRuns"]>[number] = {
+	tip: "0123456789abcdef0123456789abcdef01234567",
+	startedAt: "2026-11-21T11:00:01.000Z",
+	endedAt: "2026-11-21T11:00:09.000Z",
+	outcome: "failed",
+	reason: null,
+	results: [
+		{
+			id: "AC-1",
+			command: "npm test",
+			exit: 1,
+			signal: null,
+			timedOut: false,
+			ms: 4200,
+			tail: "1 failing",
+			cut: { lines: 120, bytes: 9000 },
+		},
+		{
+			id: "AC-gate",
+			command: "npm run check",
+			exit: null,
+			signal: "SIGTERM",
+			timedOut: true,
+			ms: 1_800_000,
+			tail: "",
+			cut: { lines: 0, bytes: 0 },
+		},
+	],
+	runner: { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-11-21T11:00:00.000Z" },
+};
+
+// D-079, R-159 Decision 8: the runs are an optional field of version 1, so a job done before R-159 reads with none.
+test("a record reads with its optional criteriaRuns, a copied run with the job it came from, and a record without them reads with none", async (t) => {
+	const copied = { ...RUN, outcome: "passed", copiedFrom: "2026-11-21-parent-5e6f7a8b" } as const;
+	const full = await readRecord(await recorded(t, { ...DONE, ...CRITERIA, criteriaRuns: [RUN, copied] }));
+	const plain = await readRecord(await recorded(t, DONE));
+	assert.deepEqual([full?.criteriaRuns, plain && "criteriaRuns" in plain], [[RUN, copied], false]);
+});
+
+test("BAD_DATA: a criteria run whose outcome is none of pending, passed, failed and not run gives a typed error that names the field", async (t) => {
+	const dir = await recorded(t, { ...DONE, ...CRITERIA, criteriaRuns: [RUN] });
+	const text = (await readFile(join(dir, "record.json"), "utf8")).replace('"outcome": "failed"', '"outcome": "red"');
+	await writeFile(join(dir, "record.json"), text);
+	const error = await thrown(() => readRecord(dir));
+	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "criteriaRuns.0.outcome"]);
+});
+
+// R-159 Decision 3: the results come after the job's end, so a writer of the record in any state writes them, as
+// `stuck` and `owedWake` are written, and only the run of its tip.
+test("writeCriteriaRun changes the run of one tip of a finished record and no other field, and changes nothing of a running one", async (t) => {
+	// Imported here, so that the file's other tests run on a record module that has no such writer.
+	const { writeCriteriaRun } = await import("../../src/job/record.ts");
+	const other = { ...RUN, tip: "89abcdef0123456789abcdef0123456789abcdef", outcome: "pending" } as const;
+	const dir = await recorded(t, { ...DONE, ...CRITERIA, criteriaRuns: [RUN, other] });
+	const running = await recorded(t, { ...RUNNING, ...CRITERIA, criteriaRuns: [other] }, "2026-11-21-running-5e6f7a8b");
+	const before = await readRecord(dir);
+	const ended = { ...other, outcome: "not run", reason: "its runner was lost twice" } as const;
+	await writeCriteriaRun(dir, other.tip, () => ended);
+	await writeCriteriaRun(running, other.tip, () => ended);
+	assert.deepEqual(
+		[await readRecord(dir), (await readRecord(running))?.criteriaRuns],
+		[before && { ...before, criteriaRuns: [RUN, ended] }, [other]],
+	);
 });
 
 const LANDED = { sha: "0123456789abcdef0123456789abcdef01234567", at: "2026-11-21T12:00:00.000Z" } as const;

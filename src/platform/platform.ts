@@ -44,13 +44,20 @@ export type CoreTimes = { readonly idle: number; readonly total: number };
 export type MemoryReading = { readonly availableKib: number; readonly totalKib: number };
 /** How a process ended: its exit code, or the signal that ended it. */
 export type ProcessEnd = { readonly code: number | null; readonly signal: NodeJS.Signals | null };
-/** What runs in a new user scope: the scope's unit, the program with its words, and its environment and folder. */
+/**
+ * What runs in a new user scope: the scope's unit, the program with its words, and its environment and folder; `output`
+ * is the descriptor of an open file that takes its standard output and error, which are ignored without one. `ran`
+ * tells, for a command that can end before a read sees it run, whether it ran: a mark the command itself left, since
+ * its exit code alone cannot tell its own failure from the start's.
+ */
 export type ScopedStart = {
 	readonly unit: string;
 	readonly command: string;
 	readonly args: readonly string[];
 	readonly env: NodeJS.ProcessEnv;
 	readonly cwd?: string;
+	readonly output?: number;
+	readonly ran?: () => boolean;
 };
 /** A process started in a new user scope: its pid, which the scope keeps as it runs the command in place; its end. */
 export type ScopedProcess = { readonly pid: number; readonly ended: Promise<ProcessEnd> };

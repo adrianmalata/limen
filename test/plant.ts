@@ -55,9 +55,11 @@ const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url))
  * The child `waitJob` runs, so its caller stays synchronous. It watches the job folder (argument 1) and prints the
  * state of the job's record once it is one of the terminal states (argument 2, JSON) and the process the record names
  * has exited: the wrapper writes the terminal record first and then finishes, and while that process lives a command
- * such as `limen keeper` refuses the job (A-088). A process's exit raises no file event, so the waiter reads the
- * process again every 50 ms once the record is terminal; a zombie counts as exited. A missing record, or a state that
- * is neither starting, running nor terminal, fails it. The one-second re-check closes the gap of a watch that starts
+ * such as `limen keeper` refuses the job (A-088). A done job's criteria run (R-159) is waited for too, until no run of
+ * its record is `pending`: the runner writes the record, its output files and a worktree of its own after the job's
+ * end, and a test reads them as they stay. A process's exit raises no file event, so the waiter reads the process
+ * again every 50 ms once the record is terminal; a zombie counts as exited. A missing record, or a state that is
+ * neither starting, running nor terminal, fails it. The one-second re-check closes the gap of a watch that starts
  * late, as in `until`.
  */
 const WAITER = `
@@ -86,6 +88,10 @@ function settle() {
 		return;
 	}
 	if (ended && record.identity?.pid && !exited(record.identity.pid)) {
+		poll ??= setInterval(() => settle(), 50);
+		return;
+	}
+	if (ended && (record.criteriaRuns ?? []).some((run) => run.outcome === "pending")) {
 		poll ??= setInterval(() => settle(), 50);
 		return;
 	}
@@ -472,15 +478,22 @@ async function runnerGit(parent: string, nodeFolder: string): Promise<string[]> 
  * plant run several jobs at once, so it is above what any of them starts; a test of the limit writes its own.
  */
 export const PLANT_MAX_JOBS = 100;
+/**
+ * The `gateCommand` of every limits file the fixture writes (R-159 Decision 13): a done job of a ticket runs the gate
+ * at its tip, and `true` passes at once, so a test job's run ends with no work; the tests of the runner write their own.
+ */
+export const PLANT_GATE = "true";
 
 /**
- * Writes the limits file of the checkout of the project at `root` with `fields` and the fixture's `maxJobs`
- * (`PLANT_MAX_JOBS`, which a field of `fields` replaces), replacing the file it held. Limen reads the file only from
- * the published copy, so a test publishes it with `republish` before a reader takes it (R-137).
+ * Writes the limits file of the checkout of the project at `root` with `fields`, the fixture's `maxJobs`
+ * (`PLANT_MAX_JOBS`) and its `gateCommand` (`PLANT_GATE`), each of which a field of `fields` replaces, and a field
+ * whose value is undefined leaves out, replacing the file it held. Limen reads the file only from the published copy,
+ * so a test publishes it with `republish` before a reader takes it (R-137).
  */
 export async function writeLimits(root: string, fields: Readonly<Record<string, unknown>> = {}): Promise<void> {
 	await mkdir(join(root, ".agents/limen"), { recursive: true });
-	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify({ maxJobs: PLANT_MAX_JOBS, ...fields })}\n`);
+	const limits = { maxJobs: PLANT_MAX_JOBS, gateCommand: PLANT_GATE, ...fields };
+	await writeFile(join(root, PLANT_LIMITS), `${JSON.stringify(limits)}\n`);
 }
 
 /**
@@ -497,7 +510,8 @@ export function moduleRequest(module: Module): string {
 
 /**
  * Writes the limits file of the checkout of the project at `root` with `modules` switched on and every other module
- * off (G1.10, src/project/modules.ts), and the fixture's `maxJobs` (`writeLimits`), replacing the file it held.
+ * off (G1.10, src/project/modules.ts), and the fixture's `maxJobs` and `gateCommand` (`writeLimits`), replacing the
+ * file it held.
  */
 export async function switchModules(root: string, modules: readonly Module[]): Promise<void> {
 	await writeLimits(root, { modules: Object.fromEntries(modules.map((name) => [name, true])) });

@@ -63,9 +63,14 @@ const toolCallCap = (): number => limitCount("toolCalls", MAX_TOOL_CALLS);
 /** What the 80 % steer asks of a role that writes work, and of a role that `DEADLINE_ASKS` does not name. */
 const COMMIT_ASK = "commit your work now.";
 /**
+ * What the 80 % steer says to a writing role whose record names a ticket (A-059, R-159 Decision 11): its done end
+ * starts Limen's run of the ticket's Checks and the project's gate at its tip (src/job/criteria-runs.ts).
+ */
+const CHECKS_ASK = "commit your work now; Limen runs the checks.";
+/**
  * What the 80 % steer asks of each role, only what is true at this commit (D-121): a verdict of the roles that judge,
  * the final report of a researcher, a commit of every role that writes, a group's team (`coordinator`) and its workers
- * included. R-063 adds that Limen runs the checks once it does.
+ * included; a writing role on a ticket hears `CHECKS_ASK` instead, since only its end starts a run.
  */
 const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 	["reviewer", "write your verdict now."],
@@ -77,9 +82,14 @@ const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 	["coordinator", COMMIT_ASK],
 ]);
 
-/** The 80 % steer of a job of `role`, its record's, with `minutes` left before its timeout. */
-export function deadlineSteerText(role: string | null, minutes: number): string {
-	return `${minutes} min left before the timeout: ${DEADLINE_ASKS.get(role ?? "") ?? COMMIT_ASK}`;
+/**
+ * The 80 % steer of the job whose record is `record`, by its role, a worker's for a record that names none, with
+ * `minutes` left before its timeout.
+ */
+export function deadlineSteerText(record: Pick<JobRecord, "role" | "ticket"> | undefined, minutes: number): string {
+	const role = record?.role ?? "worker";
+	const ask = record?.ticket !== undefined && jobRole(role)?.readOnly === false ? CHECKS_ASK : DEADLINE_ASKS.get(role);
+	return `${minutes} min left before the timeout: ${ask ?? COMMIT_ASK}`;
 }
 // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: split pending: internal job runner
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: same split as the line above
@@ -363,7 +373,7 @@ export async function runInternalJob(): Promise<void> {
 			return;
 		}
 		const minutes = Math.max(1, Math.round((timeoutMs - steerAt) / 60_000));
-		void enqueueSteer(jobDir, "limen-deadline", deadlineSteerText(record?.role ?? null, minutes)).catch(failLog);
+		void enqueueSteer(jobDir, "limen-deadline", deadlineSteerText(record, minutes)).catch(failLog);
 	}, steerAt);
 	const result = await outcome;
 	engineEnded = true;

@@ -1,0 +1,513 @@
+// Limen's own run of a job's Check criteria and of the project's gate command at the job's tip (A-031 (3), (6), (7),
+// A-059, R-159), outside the model session and outside the job's scope, on the agents' account. A writing role's `done`
+// end on a ticket writes its tip's run `pending` in its terminal record (`dueRun`, src/job/finalize.ts), unless its
+// parent's run at that tip passed or failed, which is final for the tip and is copied instead (Decision 2); the end then
+// starts the runner, `limen criteria <id>`, in the scope the run names (Decision 3). The runner claims the run when it
+// runs in that scope, makes a detached worktree at the tip under the worktree lock, never the job's own, which continue,
+// land and prune use (Decision 4), and runs each Check in the order of its ID's number, then the gate as `AC-gate`, each
+// in a scope of its own with its time limit (src/runtime/launcher.ts, Decisions 5 and 7), in an environment built from
+// the allow-list with a TMPDIR of the run's own (Decision 6), its output in a file of the job folder whose counted tail
+// goes to the record (src/job/criteria-output.ts, Decision 8). A failing ID does not stop the run. It records each
+// result as it comes and the run's outcome at its end through the record's writer after a job's end, then removes the
+// worktree. The seat sweep starts a run whose runner is gone once more, and records a second loss once it has removed
+// what that runner left (Decision 9). No output reaches a wake or an alert: `limen show` prints it (A-008, Decision 10).
+import { closeSync, existsSync } from "node:fs";
+import { chmod, mkdir, rm } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { criteriaEnvironment, endedJobEnvironment, testKnob } from "../config.ts";
+import { runOperation, stepFailure } from "../operation.ts";
+import { type CommandText, environmentError, LimenError } from "../outcome.ts";
+import { jobAgentFolder } from "../platform/job-agent-folder.ts";
+import { type ProcessEnd, platform, type ScopedProcess } from "../platform/platform.ts";
+import { addDetachedWorktree, branchTip, pruneWorktrees } from "../project/git.ts";
+import { gateCommand } from "../project/limits.ts";
+import { engineRoute, runsBridgeIsolated } from "../runtime/engine.ts";
+import { runScope, startCriterion, startLimen } from "../runtime/launcher.ts";
+import { removeTrash, removeWorktree, worktreeRootOf } from "../runtime/pruning.ts";
+import { KILL_WAIT_MS, stopGraceMs } from "../runtime/reap.ts";
+import { jobRole } from "../runtime/roles.ts";
+import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
+import { worktreeLock } from "./creation.ts";
+import { freshOutputFolder, openOutput, outputTail, ranMark } from "./criteria-output.ts";
+import { isTerminal } from "./job.ts";
+import {
+	appendLimenLog,
+	type CriteriaRun,
+	type CriterionResult,
+	type JobRecord,
+	type RunOutcome,
+	readRecord,
+	type SideFailure,
+	writeCriteriaRun,
+} from "./record.ts";
+import { type JobReference, resolveJob } from "./reference.ts";
+
+/** One minute of a time limit, which the test knob LIMEN_CRITERIA_MINUTE_MS shortens in test mode. */
+const MINUTE_MS = 60_000;
+/** The longest delay one timer of Node takes; a longer time limit waits in several (Decision 7: no upper bound). */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+/**
+ * How long after a runner's start the seat sweep leaves its pending run to it, though it finds no scope of it: the end
+ * that wrote the run starts the runner next, within the 10 s bound of a start in a scope (src/platform/linux.ts).
+ */
+const RUNNER_START_GRACE_MS = 60_000;
+/** The starts of one run's runner: the end's, and the seat sweep's one start again (Decision 9). */
+const RUNNER_STARTS = 2;
+/** The prefix of the worktree of a run, a dot entry of the worktree root, which no prune removes. */
+const RUN_WORKTREE = ".criteria-";
+
+/** A command a run runs: its ID, its command and its time limit in minutes. */
+type Planned = { readonly id: string; readonly command: string; readonly minutes: number };
+/** Where a run runs: its worktree at the tip, and its own temporary folder beside it. */
+type Place = { readonly worktree: string; readonly temporary: string };
+/** What the runner's validate found: the job, its project, its record and the run this process is the runner of. */
+type RunPlan = {
+	readonly id: string;
+	readonly jobDir: string;
+	readonly root: string;
+	readonly record: JobRecord;
+	readonly run: CriteriaRun;
+};
+
+/** The project root of the job folder `jobDir`, `<root>/.limen/jobs/<id>`. */
+function projectOf(jobDir: string): string {
+	return dirname(dirname(dirname(jobDir)));
+}
+
+/** The repository the job of `record` works in: its workspace repository, else the project's root. */
+function repositoryOf(root: string, record: JobRecord): string {
+	return record.repo ? resolve(root, record.repo) : root;
+}
+
+/** Whether a run has results that make it final for its tip (Decision 2): it passed or failed. */
+function isFinal(run: CriteriaRun): boolean {
+	return run.outcome === "passed" || run.outcome === "failed";
+}
+
+/**
+ * The run the terminal transition of the job of `jobDir`, whose record is `record`, writes when it ends `done`
+ * (Decision 2), which its finisher asks only for such an end: none unless the record holds a ticket (R-063 Decision 5)
+ * and its role writes, since a read-only role changes no tip (A-081); else the run of its branch's tip, `pending`, with
+ * the runner's scope chosen now, so the sweep finds it when that runner is lost; or, when its parent's run at the same
+ * tip passed or failed, that run, naming the job it is of. A tip that cannot be read is the environment's failure,
+ * which the end writes as a side failure; a parent record that cannot be read goes to `failures` (`parentRuns`).
+ */
+export async function dueRun(
+	jobDir: string,
+	record: JobRecord,
+	failures: SideFailure[],
+): Promise<CriteriaRun | undefined> {
+	if (record.ticket === undefined || jobRole(record.role ?? "worker")?.readOnly !== false || !record.branch) {
+		return undefined;
+	}
+	const repository = repositoryOf(projectOf(jobDir), record);
+	const tip = branchTip(repository, record.branch);
+	if (tip === undefined) {
+		throw environmentError(
+			"CRITERIA_TIP",
+			`the tip of branch ${record.branch} could not be read in ${repository}, so no criteria run is due`,
+		);
+	}
+	const final = (await parentRuns(jobDir, record, failures)).find((run) => run.tip === tip && isFinal(run));
+	if (record.parent && final !== undefined) {
+		return { ...final, copiedFrom: final.copiedFrom ?? record.parent };
+	}
+	const runner = { unit: runScope(), starts: 1, at: new Date().toISOString() };
+	return { tip, startedAt: null, endedAt: null, outcome: "pending", reason: null, results: [], runner };
+}
+
+/**
+ * The criteria runs of the parent of the job of `jobDir`, whose record is `record`: none for a job with no parent or
+ * whose parent's folder holds no record. They serve only to copy a final run, so a parent record that cannot be read
+ * gives none, and its failure, which names the parent, goes to `failures`; the job's run is then made anew, never lost
+ * (T-01, review round 1 note 7).
+ */
+async function parentRuns(jobDir: string, record: JobRecord, failures: SideFailure[]): Promise<readonly CriteriaRun[]> {
+	const { parent } = record;
+	if (!parent) {
+		return [];
+	}
+	const read = await readRecord(join(dirname(jobDir), parent)).catch((error: unknown) => {
+		const message = `the record of the parent job ${parent} could not be read, so the run is made anew: ${thrownText(error)}`;
+		failures.push({ channel: "criteria run", message, at: new Date().toISOString() });
+		return undefined;
+	});
+	return read?.criteriaRuns ?? [];
+}
+
+/**
+ * Starts the runner of the pending run of the terminal record `ended` of `jobDir` in the scope the run names, outside
+ * the job's scope (Decision 3); resolves once it runs there. Its caller writes a failure to the job's log, and the seat
+ * sweep starts the runner again (Decision 9).
+ */
+export async function startPendingRun(jobDir: string, ended: JobRecord): Promise<void> {
+	const run = ended.criteriaRuns?.find((one) => one.outcome === "pending");
+	if (ended.state !== "done" || run === undefined) {
+		return;
+	}
+	await startLimen(["criteria", ended.id], {
+		cwd: projectOf(jobDir),
+		env: endedJobEnvironment(),
+		unit: run.runner.unit,
+	});
+}
+
+/** The unit of the scope this process runs in, the last part of its cgroup; undefined when the system gives none. */
+function ownScope(): string | undefined {
+	return platform.ownCgroup()?.split("/").at(-1);
+}
+
+/**
+ * `limen criteria <job>`: runs the pending run of the job `reference` names whose runner's scope is the one this process
+ * runs in; prints that there is nothing to run for any other, as a runner the sweep replaced finds (exit 0). A failure
+ * after its first write is a step's (T-38 (3)), which leaves the run pending for the sweep.
+ */
+export async function runCriteria(
+	cwd: string,
+	reference: JobReference,
+	out: CommandText,
+	again: string | null,
+): Promise<void> {
+	const plan = await runOperation<RunPlan | null, RunPlan | null>({
+		again,
+		validate: async (view) => {
+			const { id, jobDir } = await resolveJob(cwd, reference, "read");
+			const record = await view.record(jobDir);
+			const unit = ownScope();
+			const run = record?.criteriaRuns?.find((one) => one.outcome === "pending" && one.runner.unit === unit);
+			return record && run ? { id, jobDir, root: projectOf(jobDir), record, run } : null;
+		},
+		apply: async (plan) => plan,
+	});
+	if (plan === null) {
+		out.line("nothing to run: no pending criteria run of this job names the scope this process runs in");
+		return;
+	}
+	try {
+		await executeRun(plan, out);
+	} catch (error) {
+		throw stepFailure(error);
+	}
+}
+
+/** Whether `current` is still the pending run that `run`'s runner owns. */
+function owned(current: CriteriaRun, run: CriteriaRun): boolean {
+	return current.outcome === "pending" && current.runner.unit === run.runner.unit;
+}
+
+/** The run of `plan`, from its claim to its outcome, with a line per ID and one for the outcome. */
+async function executeRun(plan: RunPlan, out: CommandText): Promise<void> {
+	const { jobDir, run } = plan;
+	const startedAt = new Date().toISOString();
+	const claimed = await writeCriteriaRun(jobDir, run.tip, (current) =>
+		owned(current, run) ? { ...current, startedAt, endedAt: null, reason: null, results: [] } : undefined,
+	);
+	if (claimed?.criteriaRuns?.find((one) => one.tip === run.tip)?.startedAt !== startedAt) {
+		out.line("nothing to run: another runner holds this run");
+		return;
+	}
+	await freshOutputFolder(jobDir, run.tip);
+	const reasons: string[] = [];
+	const results = await atTip(plan, reasons);
+	const { outcome, reason } = outcomeOf(results, reasons);
+	const endedAt = new Date().toISOString();
+	await writeCriteriaRun(jobDir, run.tip, (current) =>
+		owned(current, run) ? { ...current, endedAt, outcome, reason } : undefined,
+	);
+	for (const result of results) {
+		out.line(`${result.id}: ${result.timedOut ? "timed out" : (result.signal ?? `exit ${result.exit}`)}`);
+	}
+	out.line(`criteria at ${run.tip.slice(0, 12)} of job ${plan.id}: ${outcome}${reason === null ? "" : `: ${reason}`}`);
+}
+
+/**
+ * Each result of the run of `plan`, in a worktree at its tip made for it and removed after it; each ID with no result
+ * adds its reason to `reasons`, and a worktree that cannot be made runs nothing.
+ */
+async function atTip(plan: RunPlan, reasons: string[]): Promise<CriterionResult[]> {
+	const repository = repositoryOf(plan.root, plan.record);
+	const place = placeOf(repository, plan.id);
+	const made = await makePlace(plan, repository, place).then(
+		() => true,
+		(error: unknown) => {
+			reasons.push(`the worktree at ${plan.run.tip.slice(0, 12)} could not be made: ${thrownText(error)}`);
+			return false;
+		},
+	);
+	if (!made) {
+		return [];
+	}
+	try {
+		return await eachResult(plan, place, reasons);
+	} finally {
+		await removePlace(plan.jobDir, repository, place).catch((error: unknown) =>
+			appendLimenLog(
+				plan.jobDir,
+				`the worktree ${place.worktree} of a criteria run was not removed: ${thrownText(error)}`,
+			),
+		);
+	}
+}
+
+/**
+ * The ticket's Checks of `plan` in the order of their IDs' numbers, then the gate (Decision 5), each run to its end and
+ * its result written before the next starts, so `limen show` sees each as it comes; an ID with no result, the gate
+ * when the setting gives none (Decision 1), adds its reason instead.
+ */
+async function eachResult(plan: RunPlan, place: Place, reasons: string[]): Promise<CriterionResult[]> {
+	const route = engineRoute(plan.record.route.provider ?? undefined, plan.record.route.model ?? undefined);
+	const engine = { agentFolder: jobAgentFolder(), bridgeIsolated: runsBridgeIsolated(route) };
+	const env = criteriaEnvironment(plan.jobDir, engine, place.temporary);
+	const results: CriterionResult[] = [];
+	const record = async (planned: Planned) => {
+		const result = await runOne(plan, place, env, planned);
+		if ("notRun" in result) {
+			reasons.push(result.notRun);
+			return;
+		}
+		results.push(result);
+		await writeCriteriaRun(plan.jobDir, plan.run.tip, (current) =>
+			owned(current, plan.run) ? { ...current, results: [...current.results, result] } : undefined,
+		);
+	};
+	for (const planned of checksOf(plan.record.criteria)) {
+		await record(planned);
+	}
+	const gate = gateOf(plan.root);
+	if ("missing" in gate) {
+		reasons.push(`${GATE_ID} not run: ${gate.missing}`);
+	} else {
+		await record({ id: GATE_ID, command: gate.command, minutes: CHECK_TIMEOUT_MINUTES });
+	}
+	return results;
+}
+
+/** The Checks of `criteria` in the order of their IDs' numbers, each with its own time limit or the default. */
+function checksOf(criteria: readonly Criterion[] | undefined): Planned[] {
+	const number = (id: string) => Number(id.slice(id.lastIndexOf("-") + 1));
+	return (criteria ?? [])
+		.flatMap((criterion) =>
+			criterion.kind === "check"
+				? [{ id: criterion.id, command: criterion.text, minutes: criterion.timeoutMinutes ?? CHECK_TIMEOUT_MINUTES }]
+				: [],
+		)
+		.sort((left, right) => number(left.id) - number(right.id));
+}
+
+/**
+ * The gate command of the project at `root`, or why there is none: the setting's own reason, or the typed failure of a
+ * limits file that cannot be read or a project with no copy, which the run records as the gate's reason (T-01).
+ */
+function gateOf(root: string): { readonly command: string } | { readonly missing: string } {
+	try {
+		return gateCommand(root);
+	} catch (error) {
+		if (error instanceof LimenError) {
+			return { missing: error.message };
+		}
+		throw error;
+	}
+}
+
+/**
+ * Runs one command of the run of `plan` in `place` with `env`, its output in its file, to its end or its time limit;
+ * its result, or why it has none when its scope did not start.
+ */
+async function runOne(
+	plan: RunPlan,
+	place: Place,
+	env: NodeJS.ProcessEnv,
+	planned: Planned,
+): Promise<CriterionResult | { readonly notRun: string }> {
+	const output = openOutput(plan.jobDir, plan.run.tip, planned.id);
+	try {
+		const began = Date.now();
+		const mark = ranMark(plan.jobDir, plan.run.tip, planned.id);
+		const started = await startCriterion(planned.command, { cwd: place.worktree, env, output, mark }).then(
+			(value) => value,
+			(error: unknown) => ({ failed: thrownText(error) }),
+		);
+		if ("failed" in started) {
+			return { notRun: `${planned.id} did not start: ${started.failed}` };
+		}
+		const { end, timedOut } = await endOf(plan, started, planned.minutes * minuteMs());
+		const ms = Date.now() - began;
+		const { tail, cut } = outputTail(output);
+		const { id, command } = planned;
+		return { id, command, exit: end.code, signal: end.signal, timedOut, ms, tail, cut };
+	} finally {
+		closeSync(output);
+	}
+}
+
+/** One minute of a time limit: 60 s, or the test knob's milliseconds in test mode. */
+function minuteMs(): number {
+	const raw = Number(testKnob("LIMEN_CRITERIA_MINUTE_MS"));
+	return Number.isFinite(raw) && raw > 0 ? raw : MINUTE_MS;
+}
+
+/**
+ * How the command `started` of `plan` ended: by itself within `limitMs`, after which its scope is ended, so nothing it
+ * left behind outlives it; or by its time limit, a TERM to its whole scope, the stop's grace, then the scope's end by
+ * KILL (Decision 7). A scope that could not be signalled or ended is written to the job's log.
+ */
+async function endOf(
+	plan: RunPlan,
+	started: { readonly unit: string; readonly process: ScopedProcess },
+	limitMs: number,
+): Promise<{ readonly end: ProcessEnd; readonly timedOut: boolean }> {
+	const { unit, process: child } = started;
+	const timedOut = !(await settlesWithin(child.ended, limitMs));
+	if (timedOut) {
+		const termed = platform.signalScope(unit, "SIGTERM");
+		if (termed.kind === "failed") {
+			await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run got no TERM: ${termed.detail}`);
+		}
+		await settlesWithin(child.ended, stopGraceMs());
+	}
+	const ended = platform.endScope(unit, undefined);
+	if (ended.kind === "failed") {
+		await appendLimenLog(plan.jobDir, `the scope ${unit} of a criteria run was not ended: ${ended.detail}`);
+	}
+	const settled = await settlesWithin(child.ended, KILL_WAIT_MS);
+	return { end: settled ? await child.ended : { code: null, signal: null }, timedOut };
+}
+
+/**
+ * Whether `promise` settles within `ms`, waited for in timers of at most `LONGEST_TIMER_MS` each, every one cleared
+ * after; the timer keeps this process alive while it waits, since the command it waits for is detached.
+ */
+async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+	const settled = promise.then(() => true);
+	for (let left = ms; left > 0; left -= LONGEST_TIMER_MS) {
+		let timer: NodeJS.Timeout | undefined;
+		const bound = new Promise<boolean>((done) => {
+			timer = setTimeout(done, Math.min(left, LONGEST_TIMER_MS), false);
+		});
+		const won = await Promise.race([settled, bound]);
+		clearTimeout(timer);
+		if (won) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** The outcome of a run with `results` and the reasons of the IDs with none (Decision 8). */
+function outcomeOf(
+	results: readonly CriterionResult[],
+	reasons: readonly string[],
+): { readonly outcome: RunOutcome; readonly reason: string | null } {
+	const reason = reasons.length > 0 ? reasons.join("; ") : null;
+	if (results.some((result) => result.exit !== 0 || result.signal !== null || result.timedOut)) {
+		return { outcome: "failed", reason };
+	}
+	return { outcome: reason === null ? "passed" : "not run", reason };
+}
+
+/** The worktree of the run of the job `id` in `repository`, a dot entry of its worktree root, and its TMPDIR beside. */
+function placeOf(repository: string, id: string): Place {
+	const worktree = join(worktreeRootOf(repository), `${RUN_WORKTREE}${id}`);
+	return { worktree, temporary: `${worktree}.tmp` };
+}
+
+/**
+ * Makes the worktree of the run of `plan` at its tip, detached, under the worktree lock that prune and land take, after
+ * what a lost runner of the job left there; then the run's own TMPDIR beside it, 0700, so no other account opens it.
+ */
+async function makePlace(plan: RunPlan, repository: string, place: Place): Promise<void> {
+	await mkdir(worktreeRootOf(repository), { recursive: true });
+	const trash = await worktreeLock(dirname(plan.jobDir), async () => {
+		const left = await moveWorktreeAside(repository, place);
+		addDetachedWorktree(repository, place.worktree, plan.run.tip);
+		return left;
+	});
+	if (trash !== undefined) {
+		await removeTrash(trash);
+	}
+	await rm(place.temporary, { recursive: true, force: true });
+	await mkdir(place.temporary, { recursive: true, mode: 0o700 });
+	await chmod(place.temporary, 0o700);
+}
+
+/**
+ * Removes the worktree and the TMPDIR of a run of the job of `jobDir` at `place`, the worktree under the worktree lock;
+ * a worktree already gone leaves only git's entry of it, which the prune drops.
+ */
+async function removePlace(jobDir: string, repository: string, place: Place): Promise<void> {
+	const trash = await worktreeLock(dirname(jobDir), () => moveWorktreeAside(repository, place));
+	if (trash !== undefined) {
+		await removeTrash(trash);
+	}
+	await rm(place.temporary, { recursive: true, force: true });
+}
+
+/**
+ * Moves the worktree at `place` out of git's list when there is one, then drops git's entries of worktrees gone; the
+ * folder it moved, for its caller to delete outside the lock. Its caller holds the worktree lock.
+ */
+async function moveWorktreeAside(repository: string, place: Place): Promise<string | undefined> {
+	const moved = existsSync(place.worktree) ? await removeWorktree(repository, place.worktree) : undefined;
+	pruneWorktrees(repository);
+	return moved;
+}
+
+/**
+ * The seat sweep's step for the job of `jobDir`, whose record is `record` (Decision 9): each pending run of a finished
+ * job whose runner was started more than `RUNNER_START_GRACE_MS` ago and whose scope is gone gets its runner started
+ * once more, in a new scope it names first; after its second start it is `not run`, with the reason (T-01), so no run
+ * stays pending, and what its runner left is removed first. A scope whose state the user manager does not give is the
+ * environment's failure.
+ */
+export async function recoverRuns(jobDir: string, record: JobRecord, out: CommandText): Promise<void> {
+	if (!isTerminal(record.state)) {
+		return;
+	}
+	for (const run of record.criteriaRuns ?? []) {
+		if (run.outcome !== "pending" || Date.now() - Date.parse(run.runner.at) < RUNNER_START_GRACE_MS) {
+			continue;
+		}
+		const state = platform.scopeState(run.runner.unit, undefined);
+		if (state.kind === "failed") {
+			throw environmentError("RUNNER_UNREAD", `the scope ${run.runner.unit} of a criteria run: ${state.detail}`);
+		}
+		if (state.kind === "gone") {
+			await recoverRun(jobDir, record, run, out);
+		}
+	}
+}
+
+/**
+ * Starts the lost runner of `run` of the job of `record` once more, or records the run not run after its second start.
+ * No runner of the job comes after that, so the worktree and the TMPDIR its last runner left go before the run is
+ * recorded (review round 1 note 3); a removal that fails leaves the run pending, and the next sweep tries again.
+ */
+async function recoverRun(jobDir: string, record: JobRecord, run: CriteriaRun, out: CommandText): Promise<void> {
+	const { id } = record;
+	const at = run.tip.slice(0, 12);
+	if (run.runner.starts >= RUNNER_STARTS) {
+		const repository = repositoryOf(projectOf(jobDir), record);
+		await removePlace(jobDir, repository, placeOf(repository, id));
+		const reason = `its runner ended twice with no result: its scope ${run.runner.unit} is gone`;
+		const endedAt = new Date().toISOString();
+		await writeCriteriaRun(jobDir, run.tip, (current) =>
+			owned(current, run) ? { ...current, endedAt, outcome: "not run", reason } : undefined,
+		);
+		out.line(`the criteria run of ${id} at ${at} is not run: ${reason}`);
+		return;
+	}
+	const runner = { unit: runScope(), starts: run.runner.starts + 1, at: new Date().toISOString() };
+	const written = await writeCriteriaRun(jobDir, run.tip, (current) =>
+		owned(current, run) ? { ...current, runner } : undefined,
+	);
+	if (written?.criteriaRuns?.find((one) => one.tip === run.tip)?.runner.unit !== runner.unit) {
+		return;
+	}
+	await startLimen(["criteria", id], { cwd: projectOf(jobDir), env: endedJobEnvironment(), unit: runner.unit });
+	out.line(`restarted the criteria run of ${id} at ${at}, start ${runner.starts} of ${RUNNER_STARTS}`);
+}
+
+/** The message of a thrown value, for a reason or a log line. */
+function thrownText(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}

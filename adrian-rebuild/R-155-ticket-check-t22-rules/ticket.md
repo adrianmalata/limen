@@ -161,3 +161,6 @@ Settled by the main session under D-183 and D-186 on 2026-12-04 (`limen-rebuild-
   The code stays (Change 1 names no start check; Decision 1); the text follows the code in `docs/jobs.md:39`, the JSDoc
   of `checkTicketText` (`src/spec/ticket-check.ts`), the header of `src/spec/ticket-rules.ts` and `outcome.md` →
   Deviation 1. No change of behaviour and no test change.
+- 2026-12-05 (Adrian, "przyjmuję rekomendacje", D-222 (2)): Decision 5 (1) confirmed: T-22's body rules run where a
+  command commits or moves a ticket's content (`ticket commit`, `ticket start`, land), not at the spawn of an active
+  ticket no branch changed; `taste.md` → T-22 carries the dated amendment.

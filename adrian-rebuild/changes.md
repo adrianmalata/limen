@@ -1092,3 +1092,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, the specs register 352 bytes smaller in each role's context)
 - Commit: R-155
 - Rollback: git revert $(git log --format=%H --grep='^R-155:' adrian-rebuild --)
+
+## 2026-12-05 R-159 Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope
+- What: `src/job/criteria-runs.ts` (the run at a done job's tip, one scope per command, the tail in `criteriaRuns`, the sweep's recovery of a lost runner), `src/commands/criteria-run.ts` (the internal `limen criteria <id>`), `src/job/finalize.ts`, `src/job/record.ts`, `src/config.ts`, `src/runtime/launcher.ts`, the migration of records, `limen show`, `docs/jobs.md`; the two citations of `adrian-rebuild/tools/seat-check.mjs` (Decision 15 (a)); tests
+- Why: A-031, A-059, A-015, T-03, D-121, D-217
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-159.gate` → exit 0 (2937/2937, tools 722/722); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-159.fails` → exit 0 (27 of 408 fail at HEAD); review PASS in rounds 1 and 2
+- Measurement: unmeasured (plan.md → Measurement: M-06, the checks part of the lead time; M-11, a failed run as a round from R-069)
+- Commit: R-159
+- Rollback: git revert $(git log --format=%H --grep='^R-159:' adrian-rebuild --) (the record migration's reverse: R-159 `ticket.md` → Rollback)

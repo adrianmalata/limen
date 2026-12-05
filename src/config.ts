@@ -142,6 +142,10 @@ export const ENVIRONMENT = {
 		kind: "test",
 		carries: "1 in a process of the tests or of a manual check, which alone reads the knobs and passes them to a job",
 	},
+	LIMEN_CRITERIA_MINUTE_MS: {
+		kind: "test",
+		carries: "the length of one minute of a criteria run's time limits, in place of 60 s",
+	},
 	LIMEN_WORKER_MODEL: {
 		kind: "removed",
 		carries: "the model of a continue without --model, which a team job's continue read too",
@@ -658,11 +662,30 @@ export function engineEnvironment(
 }
 
 /**
- * The environment of `limen group advance`, started by a team job that ended: without any transport name, the job's
- * Pi session or its Herdr pane and tab, a child would act as the finished job (claim its membership, run it again, or
- * wake its pane).
+ * The environment of each command of a criteria run of the job folder `jobDir` (R-159 Decision 6): built from the
+ * allow-list as the engine's is, never a copy of `spawner`, the runner's own, which differs by who ended the job (its
+ * wrapper, `limen stop` in the coordinator's environment, the seat sweep): `wrapperEnvironment` with the job's
+ * `JOB_SETS` for its engine's side `engine`, then `engineEnvironment`'s removals, since the commands are the project's
+ * code, as the engine's tools are (R-087 (c)). Its `TMPDIR` is `temporary`, the run's own folder, not the job's.
  */
-export function groupAdvanceEnvironment(): NodeJS.ProcessEnv {
+export function criteriaEnvironment(
+	jobDir: string,
+	engine: JobEngine,
+	temporary: string,
+	spawner: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
+	const { environment } = wrapperEnvironment({ LIMEN_JOB_DIR: jobDir }, engine, spawner);
+	return { ...engineEnvironment(environment, {}), TMPDIR: temporary };
+}
+
+/**
+ * The environment of a Limen command that a job's end starts outside the job's scope: `limen group advance`, which a
+ * team job that ended starts, and `limen criteria`, the runner of a done job's criteria (R-159). Without any transport
+ * name, the job's Pi session or its Herdr pane and tab, a child would act as the finished job (claim its membership,
+ * run it again, or wake its pane). The runner builds each command's environment from the allow-list again
+ * (`criteriaEnvironment`), so none of it reaches a project's code.
+ */
+export function endedJobEnvironment(): NodeJS.ProcessEnv {
 	const kept = without(process.env, (entry) => entry.kind === "transport");
 	for (const name of ["PI_SESSION_ID", "HERDR_PANE_ID", "HERDR_TAB_ID"]) {
 		delete kept[name];

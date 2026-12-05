@@ -27,13 +27,18 @@ import { promptRoot } from "./published-copy.ts";
 // which every job can write, so no job raises its own limits or switches a module on (A-011 (a), T-03, z. 16): a
 // published edit reaches a running job at its next read, and an edit made only in the checkout reaches none. The file
 // is the only source: no environment variable overrides it (T-03, R-015). It also holds the module switches (G1.10,
-// R-044), one boolean per module under `modules`, and the two settings of R-062: the job limit `maxJobs`, which every
+// R-044), one boolean per module under `modules`, the two settings of R-062: the job limit `maxJobs`, which every
 // job start requires, since a setting has no silent default (T-03, A-014), and the optional test-line cap of land,
-// `testLineCap` (T-11). The other limits are mechanics the owner does not have to set, so each keeps its caller's
-// default (T-03's last sentence).
+// `testLineCap` (T-11); and the project's gate command, `gateCommand` (R-159), which a criteria run runs after the
+// ticket's Checks and which no init asks for (D-214), so a run without one records why (`gateCommand`). The other
+// limits are mechanics the owner does not have to set, so each keeps its caller's default (T-03's last sentence).
 export const PLANT_LIMITS = ".agents/limen/limits.json";
 /** What `maxJobs` holds: the most jobs of the project that run at once, of any role (A-014). */
 const MAX_JOBS_EXPECTED = "an integer of at least 1";
+/** What `gateCommand` holds: one command that `sh -c` runs at a job's tip, as `--prepare` runs (R-159 Decision 1). */
+export const GATE_EXPECTED = "a shell command that is not empty";
+/** The example of a gate command a message names: an install, then the project's full checks (Decision 4). */
+export const GATE_EXAMPLE = "npm ci && npm run check";
 /** What the path of `testLineCap` holds: a path inside the project, no `..` segment out of it (T-11). */
 const CAP_PATH_EXPECTED = "a relative path with no .. segment";
 /** A path that does not start with `/`, holds no `..` segment and is one line; git reads it as literal (T-12). */
@@ -56,11 +61,12 @@ function testLineCapField(value: unknown, field: string): TestLineCap {
 /**
  * Each limit and its validator: `prepare`, `toolStall` and `wakeGrace` in the `--timeout` form as milliseconds,
  * `toolCalls` a count, `handoffPercent` the whole percent of the coordinator's context window at which its handoff
- * reminders begin, `maxJobs` the job limit, `testLineCap` the test-line cap, and `maxOpenDecisions` the most open
- * questions of kind decision before a worker spawn refuses (T-05 (5)). `wakeGrace` came with R-132 (A-033),
- * `handoffPercent` with R-052 (A-034), `maxJobs` and `testLineCap` with R-062 and `maxOpenDecisions` with R-068, so a
- * file of an older form reads as it did: each limit it lacks keeps its caller's default, no `testLineCap` is no cap,
- * and no `maxJobs` makes a start refuse (`maxJobs`).
+ * reminders begin, `maxJobs` the job limit, `testLineCap` the test-line cap, `maxOpenDecisions` the most open
+ * questions of kind decision before a worker spawn refuses (T-05 (5)), and `gateCommand` the project's gate command.
+ * `wakeGrace` came with R-132 (A-033), `handoffPercent` with R-052 (A-034), `maxJobs` and `testLineCap` with R-062,
+ * `maxOpenDecisions` with R-068 and `gateCommand` with R-159, so a file of an older form reads as it did: each limit it
+ * lacks keeps its caller's default, no `testLineCap` is no cap, no `maxJobs` makes a start refuse (`maxJobs`), and no
+ * `gateCommand` leaves the gate of every run not run (`gateCommand`).
  */
 const LIMITS = {
 	prepare: duration,
@@ -71,6 +77,7 @@ const LIMITS = {
 	maxJobs: numberIn({ integer: true, min: 1 }),
 	testLineCap: testLineCapField,
 	maxOpenDecisions: numberIn({ integer: true, min: 1 }),
+	gateCommand: matching(/\S/, GATE_EXPECTED),
 };
 type Duration = "prepare" | "toolStall" | "wakeGrace";
 type Count = "toolCalls" | "handoffPercent" | "maxOpenDecisions";
@@ -150,7 +157,7 @@ export function maxJobs(root: string): number {
 	}
 	throw environmentError(
 		"LIMITS_FIELD",
-		`${noMaxJobs(limitsFile(root), text, ignored)}; every job start refuses until the owner sets maxJobs, ${MAX_JOBS_EXPECTED}, in that file through the owner channel's land-owner`,
+		`${noSetting(limitsFile(root), text, ignored, "maxJobs")}; every job start refuses until the owner sets maxJobs, ${MAX_JOBS_EXPECTED}, in that file through the owner channel's land-owner`,
 		ownerRequest({
 			need: `maxJobs, ${MAX_JOBS_EXPECTED}, set in ${PLANT_LIMITS}`,
 			without: "no job of this project starts",
@@ -160,19 +167,47 @@ export function maxJobs(root: string): number {
 }
 
 /**
- * Why the limits file at `file`, whose text is `text` and whose ignored entries are `ignored`, sets no maxJobs: there
+ * Why the limits file at `file`, whose text is `text` and whose ignored entries are `ignored`, sets no `setting`: there
  * is no file, its text is no JSON object, it has no such field, or its value is refused, which the entry's message
  * names.
  */
-function noMaxJobs(file: string, text: string | undefined, ignored: readonly BadData[]): string {
+function noSetting(
+	file: string,
+	text: string | undefined,
+	ignored: readonly BadData[],
+	setting: "maxJobs" | "gateCommand",
+): string {
 	if (text === undefined) {
 		return `${file} does not exist`;
 	}
-	const refused = ignored.find(({ field }) => field === "maxJobs");
+	const refused = ignored.find(({ field }) => field === setting);
 	if (refused !== undefined) {
 		return `${file}: ${ignoredText(refused)}`;
 	}
-	return ignored.some(({ field }) => field === "") ? `${file} is no JSON object` : `${file} sets no maxJobs`;
+	return ignored.some(({ field }) => field === "") ? `${file} is no JSON object` : `${file} sets no ${setting}`;
+}
+
+/** The gate command of a project (R-159 Decision 1): the command, or why its limits file gives none. */
+export type GateCommand = { readonly command: string } | { readonly missing: string };
+
+/**
+ * The gate command of the project at `root`: `gateCommand` of its published copy's limits file, which a criteria run
+ * runs as `AC-gate` after the ticket's Checks. It is a setting with no default (T-03) and no part of `limen init`
+ * (D-214), and a run comes after the job's end, so there is nobody for a refusal to stop: a file that is missing, is no
+ * JSON object or sets no valid one gives the reason the run records, naming the file, the field, what it expects and
+ * how the owner sets it (D-217, Decision 1). A file that cannot be read fails as `limitsText` says, and a project with
+ * no copy as `limitsFile` says.
+ */
+export function gateCommand(root: string): GateCommand {
+	const text = limitsText(root);
+	const { limits, ignored } = limitsOf(text);
+	if (limits.gateCommand !== undefined) {
+		return { command: limits.gateCommand };
+	}
+	const why = noSetting(limitsFile(root), text, ignored, "gateCommand");
+	return {
+		missing: `${why}; the owner sets gateCommand, ${GATE_EXPECTED}, such as ${GATE_EXAMPLE}, in that file through the owner channel's land-owner`,
+	};
 }
 
 /**

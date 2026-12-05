@@ -13,7 +13,8 @@ i powiadomienia nie dodają tury (D-114 (1), D-120); 1.12 T-04 wymienia dwie now
 (poller zużycia, R-059), według D-107 (3); tego samego dnia T-24: karta Herdra koordynatora nosi nazwę folderu
 projektu (D-179 (6)); tego samego dnia T-16: jedynym wyjątkiem skanu `sendUserMessage` jest funkcja uruchamiająca
 własną komendę hooka przekazania koordynatora (D-180); 4.12 T-19: nagłówek modułów nie wymienia `limen init`, które
-niczego nie pyta i zapisuje wszystkie moduły wyłączone (D-214). -->
+niczego nie pyta i zapisuje wszystkie moduły wyłączone (D-214); 5.12 T-22: reguły treści ticketu działają w
+poleceniach, które go commitują albo przenoszą, a nie przy spawnie aktywnego ticketu bez zmian (D-222 (2)). -->
 
 # Taste
 
@@ -1172,6 +1173,10 @@ the author's choice. Taste decisions taken after this interview are added here w
   `uncovered-commit` with the fixed fields project and SHA (A-066). Rejected: `cover <sha>`, an owner approval that
   would turn reflexive (gate 2 §1) and would publish content no gate checked; the hook of (3) above stops innocent
   mistakes.
+- 2026-12-05 (Adrian, `plan.md` D-222 (2); R-155 Decision 5 (1)): the body rules run where a command commits or moves
+  a ticket's content (`limen ticket commit`, `limen ticket start`, land), not at the spawn of an active ticket that no
+  branch changed, so tickets written before R-155 keep starting with no migration; the spawn keeps the check of
+  `## Acceptance` (A-031 (1)).
 - Why: the author forbids these things in prose (about 855 tokens of the specs register), and nothing checks them
   (AU-131).
 - Check: `limen ticket check` tests on fixtures (one valid ticket, one ticket per rule, and a false hit inside a code

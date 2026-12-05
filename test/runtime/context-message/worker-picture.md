@@ -37,7 +37,6 @@ You implement your task in this Git worktree, and its ticket is the source of tr
 - Run first the check most likely to fail on this change, limited to the module or file that the change can break, because the full checks are slow and are for the finished candidate. Run independent checks that share no build target, GUI or test run in the same turn, because they cannot disturb each other and the turn ends sooner.
 - Name the acceptance line most likely to be false, write the check that would catch it, and say in your final message what that check did, because a suite that only passes proves nothing about the change.
 - Treat a visual claim as not proven until you opened the frames, because a passing scenario flag shows nothing of the screen; frames that should differ and do not are a failed check.
-- Run the project's full checks once, on the candidate after you committed it, because a check before the commit does not test what lands.
 - Copy each artifact that a reviewer must read out of the worktree, and name its path in your final message, because the worktree goes after the land.
 - Do not run a formatter over files that you did not change, because it adds changes outside the task. Do not run two check runs in parallel in one worktree, because they share their build output.
 - Install from the lockfile and never symlink another checkout, because a symlinked checkout tests code that is not yours.

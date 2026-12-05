@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { atomicWrite, TEMPORARY_NAME } from "../atomic-write.ts";
-import { groupAdvanceEnvironment, transport } from "../config.ts";
+import { endedJobEnvironment, transport } from "../config.ts";
 import { withLock } from "../lock.ts";
 import { stateChanged } from "../operation.ts";
 import { type LimenError, refused, usageError } from "../outcome.ts";
@@ -341,12 +341,12 @@ export async function claimMember(
 }
 /**
  * Runs `limen group advance` in its own process: a team job that ended may start the next round or finish the group.
- * Its environment holds no transport name of the finished job (`groupAdvanceEnvironment`). It runs in a systemd user
+ * Its environment holds no transport name of the finished job (`endedJobEnvironment`). It runs in a systemd user
  * scope of its own, and resolves once it runs there, so the end of the finished job's scope that follows cannot end it;
  * it rejects when it could not start.
  */
 export async function startGroupAdvance(run: GroupRun): Promise<void> {
-	await startLimen(["group", "advance", run.id], { cwd: run.root, env: groupAdvanceEnvironment() });
+	await startLimen(["group", "advance", run.id], { cwd: run.root, env: endedJobEnvironment() });
 }
 export async function jobMembership(jobDir: string): Promise<GroupIdentity | undefined> {
 	const id = (await readRecord(jobDir))?.group;

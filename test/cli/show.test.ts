@@ -1,7 +1,7 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
-// published copy's commit (R-063), a review's verdict, answers and findings (R-064), the question it asked the owner
-// (R-068), and the cost of its turns (R-129);
+// published copy's commit (R-063), the runs of its criteria at its tip (R-159), a review's verdict, answers and
+// findings (R-064), the question it asked the owner (R-068), and the cost of its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -136,6 +136,68 @@ test("the detail of a job whose record names a ticket shows each recorded criter
 				`    spec/features/active/F001-demo/ticket.md in the published copy at ${commit}`,
 				"    AC-1 Check [timeout: 5m]: `npm test`",
 				"    AC-2 Judgment [paths: src/, docs/jobs.md]: It holds.",
+			],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-159 Decision 10, step 6.5, T-10: the coordinator reads each ID's exit code at the job's tip from the command it ran,
+// never from a wake (A-008), and a cut tail says what it left out and where the whole output is.
+test("the detail of a job whose record holds a criteria run shows its outcome at its tip, each ID's end, time and tail, and where a cut tail's whole is", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const tip = "0123456789abcdef0123456789abcdef01234567";
+	const none = { lines: 0, bytes: 0 };
+	const result = { signal: null, timedOut: false, tail: "", cut: none } as const;
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		ticket: "spec/features/active/F001-demo/ticket.md",
+		criteria: [
+			{ id: "AC-1", kind: "check", text: "npm test" },
+			{ id: "AC-2", kind: "check", text: "npm run lint", timeoutMinutes: 5 },
+		],
+		criteriaCommit: tip,
+		criteriaRuns: [
+			{
+				tip,
+				startedAt: "2026-11-22T10:00:01.000Z",
+				endedAt: "2026-11-22T10:31:00.000Z",
+				outcome: "failed",
+				reason: null,
+				results: [
+					{ ...result, id: "AC-1", command: "npm test", exit: 0, ms: 1500, tail: "ok" },
+					{
+						...result,
+						id: "AC-2",
+						command: "npm run lint",
+						exit: 2,
+						ms: 2400,
+						tail: "a.ts:3 unused\n1 problem",
+						cut: { lines: 40, bytes: 2048 },
+					},
+					{ ...result, id: "AC-gate", command: "true", exit: null, signal: "SIGTERM", timedOut: true, ms: 1_800_250 },
+				],
+				runner: { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-11-22T10:00:00.000Z" },
+			},
+		],
+	});
+	const run = limen(p, ["show", READ]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("  criteria-runs:");
+	const whole = join(jobDir(p, READ), "criteria-runs", tip.slice(0, 12), "AC-2");
+	assert.deepEqual(
+		[run.status, at > 0 && lines.slice(at + 1, at + 9)],
+		[
+			0,
+			[
+				"    criteria at 0123456789ab: failed",
+				"    AC-1 exit 0 1.5s",
+				"      ok",
+				"    AC-2 exit 2 2.4s",
+				`      [cut here: 40 lines, 2,048 bytes left out above; the whole output is ${whole}]`,
+				"      a.ts:3 unused",
+				"      1 problem",
+				"    AC-gate timed out after 30 min, ended by SIGTERM 1800.3s",
 			],
 		],
 		`${run.stdout}${run.stderr}`,

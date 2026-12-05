@@ -706,8 +706,11 @@ async function projectUnregistered(repositories: Iterable<string>): Promise<Read
 function unregisteredIn(candidates: ReadonlyMap<string, boolean>): string[] {
 	return [...candidates].flatMap(([path, registered]) => (registered ? [] : [path]));
 }
-/** The folder beside `repository` that Limen makes its job worktrees in. */
-function worktreeRootOf(repository: string): string {
+/**
+ * The folder beside `repository` that Limen makes its job worktrees in; a criteria run makes its worktree there too,
+ * as a dot entry, which no prune removes (src/job/criteria-runs.ts).
+ */
+export function worktreeRootOf(repository: string): string {
 	return `${dirname(repository)}/.${basename(repository)}-limen-worktrees`;
 }
 /**

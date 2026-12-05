@@ -7,6 +7,7 @@ import { answerCommand } from "./commands/answer.ts";
 import { askCommand } from "./commands/ask.ts";
 import { boardCommand } from "./commands/board-view.ts";
 import { continueCommand } from "./commands/continue.ts";
+import { criteriaCommand } from "./commands/criteria-run.ts";
 import { diffCommand } from "./commands/diff.ts";
 import {
 	githubConnectCommand,
@@ -564,6 +565,20 @@ const JOBS: readonly Entry[] = [
 		refuses: refusals(IN_PROJECT, JOB_WORD, ["HERDR_UNAVAILABLE"]),
 		example: "limen open a1b2c3d4",
 		handler: openCommand,
+	},
+	{
+		name: "criteria",
+		object: "job",
+		kind: "change",
+		visibility: "internal",
+		caller: "the done end of a job on a ticket, and limen seat sweep for a lost runner",
+		summary: "run a done job's Check criteria and the project's gate at its tip, outside its scope",
+		schema: [JOB],
+		ids: [],
+		// A run with nothing to do, as one whose runner the sweep replaced, says so and exits 0 (T-02).
+		refuses: refusals(IN_PROJECT, JOB_WORD),
+		example: "limen criteria a1b2c3d4",
+		handler: criteriaCommand,
 	},
 ];
 

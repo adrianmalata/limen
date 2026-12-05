@@ -31,6 +31,11 @@ export type ShownJob = {
 	 * line (R-063 Decision 12).
 	 */
 	readonly criteria?: string;
+	/**
+	 * Detail only: Limen's runs of the job's criteria, per tip its outcome, then per ID its end, its time and its tail
+	 * (R-159 Decision 10).
+	 */
+	readonly criteriaRuns?: string;
 	/** Detail only: a review's verdict line, one line per answer and its findings by weight (R-064 Decision 8). */
 	readonly review?: string;
 	/** Detail only: the question the job asked the owner, its rendered block and whether it is answered (R-068). */
@@ -118,6 +123,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("commits", record.commits);
 	put("stop-reason", record.stopReason);
 	put("criteria", record.criteria);
+	put("criteria-runs", record.criteriaRuns);
 	put("review", record.review);
 	put("question", record.question);
 	put("open-checks", record.openChecks);

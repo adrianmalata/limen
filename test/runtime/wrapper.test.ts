@@ -323,18 +323,31 @@ test("a job's engine argv names the hooks of its set, in its order, and no other
 });
 
 // D-121: one text for every role asked a reviewer to commit and every role to mark checks for the cut task note (A-044);
-// the steer now says per role only what is true, and R-063 adds that Limen runs the checks.
-test("the 80 % steer asks a reviewer and a judge for the verdict, a researcher for the report and a worker for a commit, naming no note", () => {
-	const roles = ["reviewer", "judge", "researcher", "worker"];
-	const texts = roles.map((role) => deadlineSteerText(role, 18));
+// the steer now says per role only what is true, so only a writing role on a ticket hears that Limen runs the checks,
+// since only its done end starts a run (A-059, R-159 Decision 11).
+test("the 80 % steer asks a reviewer and a judge for the verdict, a researcher for the report and a writing role for a commit, and on a ticket says Limen runs the checks", () => {
+	const ticket = "spec/features/active/F001-demo/ticket.md";
+	const records = [
+		{ role: "reviewer", ticket },
+		{ role: "judge" },
+		{ role: "researcher" },
+		{ role: "worker" },
+		{ role: "worker", ticket },
+		{ role: "keeper", ticket },
+		{ role: null, ticket },
+	];
+	const texts = records.map((record) => deadlineSteerText(record, 18));
 	assert.deepEqual(
-		{ texts, note: texts.filter((text) => /note|unverified|checks/i.test(text)) },
+		{ texts, note: texts.filter((text) => /note|unverified/i.test(text)) },
 		{
 			texts: [
 				"18 min left before the timeout: write your verdict now.",
 				"18 min left before the timeout: write your verdict now.",
 				"18 min left before the timeout: give your report in your final message now.",
 				"18 min left before the timeout: commit your work now.",
+				"18 min left before the timeout: commit your work now; Limen runs the checks.",
+				"18 min left before the timeout: commit your work now; Limen runs the checks.",
+				"18 min left before the timeout: commit your work now; Limen runs the checks.",
 			],
 			note: [],
 		},
