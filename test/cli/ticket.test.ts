@@ -1,8 +1,9 @@
 // `limen ticket`: check refuses a failing ticket through the final line, an open ticket's untyped `## Acceptance` among
-// them (R-063), new takes its number under the lock, and done closes a ticket with its board and its outcome.md in one
-// commit, marks its landed jobs and closes their Herdr tabs, or refuses before anything moves (T-38), and run again
-// goes on with the markers an earlier close owes; start, drop and commit each make one commit of the ticket, or move
-// its folder in a workspace with no Git, or refuse with nothing changed (R-065).
+// them (R-063) and a changed open ticket that breaks T-22's rules (R-155), new takes its number under the lock, and
+// done closes a ticket with its board and its outcome.md in one commit, marks its landed jobs and closes their Herdr
+// tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
+// drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
+// nothing changed (R-065).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -201,6 +202,103 @@ test("ticket check passes a branch that changes a done ticket whose ## Acceptanc
 	assert.deepEqual(
 		[run.status, outputText(run).trimEnd().split("\n").at(-1)],
 		[0, "ticket check: 1 changed ticket on history pass against main"],
+		run.stderr,
+	);
+});
+
+/** A planned ticket that breaks two of T-22's rules: a status line at its line 7 and a bare ticket number at line 11. */
+const RULE_BREAKER =
+	"---\nopened: 2026-12-04\n---\n\n# F002 · A ticket breaks two rules\n\nStatus: planned\n\n## Outcome\n\nIt builds on F001.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
+const RULE_BREAKER_PATH = "spec/features/planned/F002-rules/ticket.md";
+
+// T-22, R-155 Decision 2: a ticket's body holds no status line and names another ticket only as (FNNN); a refusal names
+// the rule, the line, the fragment and the fix.
+test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket with a status line and a bare ticket number exits 1, names each line with its rule, fragment and fix, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await ticketBranch(p, "rules", { [RULE_BREAKER_PATH]: RULE_BREAKER });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "rules"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.startsWith("error ")),
+			snapshot(p.root),
+		],
+		[
+			1,
+			{ class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket check rules" },
+			[
+				`error ${RULE_BREAKER_PATH}:7: ticket.status-line: "Status: planned"; a status line in the body; fix: remove the line; the ticket's folder and the board hold its state`,
+				`error ${RULE_BREAKER_PATH}:11: ticket.bare-number: "F001"; a ticket number not written as (FNNN); fix: write it as (F001) after a sentence that says what that ticket is, or remove it`,
+			],
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** An active ticket written before T-22's rules: its title, a status line, a box and a branch name break them. */
+const OLD_ACTIVE = "spec/features/active/F004-old/ticket.md";
+const OLD_TEXT =
+	"---\nopened: 2026-10-01\nstarted: 2026-10-01\n---\n\n# F004: Old\n\nStatus: active\n\n- [x] Phase 1 landed on limen/old.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
+
+/** Commits `OLD_ACTIVE` on main in `p`, as a commit made before T-22's rules would hold it. */
+async function oldActiveTicket(p: Plant): Promise<void> {
+	await mkdir(join(p.root, dirname(OLD_ACTIVE)), { recursive: true });
+	await writeFile(join(p.root, OLD_ACTIVE), OLD_TEXT);
+	git(p.root, "add", OLD_ACTIVE);
+	git(p.root, "commit", "-qm", "an active ticket that breaks T-22's rules");
+}
+
+// R-155 Decision 1: only the tickets a branch adds, changes or moves are checked, so an old ticket on main that breaks
+// T-22's rules holds back no other ticket until a change of its own.
+test("TICKET_CHECK_FAILED: ticket check names the rule breaks of the ticket a branch adds and none of an unchanged ticket on main that breaks the rules, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await oldActiveTicket(p);
+	await ticketBranch(p, "rules", { [RULE_BREAKER_PATH]: RULE_BREAKER });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "rules"]);
+	const errors = outputText(run)
+		.split("\n")
+		.filter((line) => line.startsWith("error "));
+	assert.deepEqual(
+		[
+			run.status,
+			errors.length,
+			errors.every((line) => line.startsWith(`error ${RULE_BREAKER_PATH}:`)),
+			outputText(run).includes("F004"),
+			snapshot(p.root),
+		],
+		[1, 2, true, false, before],
+		run.stderr,
+	);
+});
+
+// R-155 Decision 5 (2): T-22's rules check only a planned or active ticket, so the close of a ticket written before them
+// moves it to done/ and lands.
+test("ticket check passes a branch that moves an active ticket that breaks T-22's rules to done/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await oldActiveTicket(p);
+	const done = "spec/features/done/2026-12/F004-old/ticket.md";
+	git(p.root, "checkout", "-qb", "close");
+	await mkdir(join(p.root, dirname(done)), { recursive: true });
+	git(p.root, "mv", OLD_ACTIVE, done);
+	await writeFile(
+		join(p.root, done),
+		OLD_TEXT.replace("started: 2026-10-01\n", "started: 2026-10-01\nlanded: 2026-12-05\n"),
+	);
+	git(p.root, "commit", "-qam", "close F004");
+	git(p.root, "checkout", "-q", "main");
+	const run = limen(p, ["ticket", "check", "close"]);
+	assert.deepEqual(
+		[run.status, outputText(run).trimEnd().split("\n").at(-1)],
+		[0, "ticket check: 1 changed ticket on close pass against main"],
 		run.stderr,
 	);
 });
@@ -761,7 +859,10 @@ test("TICKET_CLOSED: ticket drop of a ticket in done/ exits 1 and leaves the sna
 	);
 });
 
-/** Writes a new ticket with `ticket new` and types its `## Acceptance`; the ticket's path, which is not committed. */
+/**
+ * Writes a new ticket with `ticket new`, drops the template's `## Scope` and `## Out of scope`, whose one placeholder
+ * item each T-22's count refuses (R-155), and types its `## Acceptance`; the ticket's path, which is not committed.
+ */
 async function newTypedTicket(p: Plant): Promise<string> {
 	const made = limen(p, ["ticket", "new", "A ticket the coordinator wrote"]);
 	assert.equal(made.status, 0, made.stderr);
@@ -769,7 +870,7 @@ async function newTypedTicket(p: Plant): Promise<string> {
 	const text = await readFile(join(p.root, path), "utf8");
 	await writeFile(
 		join(p.root, path),
-		`${text.slice(0, text.indexOf("## Acceptance"))}## Acceptance\n\n- AC-1 Judgment: It holds.\n`,
+		`${text.slice(0, text.indexOf("## Scope"))}## Acceptance\n\n- AC-1 Judgment: It holds.\n`,
 	);
 	await writeFile(join(p.root, dirname(path), "notes.md"), "where to start\n");
 	return path;

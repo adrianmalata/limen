@@ -1173,6 +1173,20 @@ test("TICKET_CHECK_FAILED: a spawn of a ticket whose published front matter fail
 	);
 });
 
+// R-155 Decision 5 (1): T-22's rules of a ticket's body check only the text a command commits or moves (Decision 1), so
+// an active ticket committed before them that breaks one still starts its jobs.
+test("a spawn of a published active ticket whose body breaks one of T-22's rules, a status line, starts its job", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	const text = await readFile(join(p.root, TYPED), "utf8");
+	await writeFile(join(p.root, TYPED), text.replace("## Outcome", "Status: active\n\n## Outcome"));
+	git(p.root, "commit", "-qam", "the ticket with a status line, committed with no ticket check");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
+	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.ticket], ["done", TYPED]);
+});
+
 // R-063 Decision 5: A-031 (1) speaks of a spawn for a ticket, so a task with no ticket pointer spawns as before.
 test("a spawn whose task names no ticket starts its job and records no ticket and no criteria", async (t) => {
 	const p = await plant();

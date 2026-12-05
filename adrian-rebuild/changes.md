@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-068, R-144, R-153. -->
+R-152, R-154, R-158, R-068, R-144, R-153, R-155. -->
 
 # Changes
 
@@ -1084,3 +1084,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-153
 - Rollback: git revert $(git log --format=%H --grep='^R-153:' adrian-rebuild --) (the files `limen init` wrote stay in the projects as owner files)
+
+## 2026-12-05 R-155 `limen ticket check` refuses what T-22's rules forbid in a ticket
+- What: `src/spec/ticket-rules.ts` (eight rules `ticket.status-line`, `meta-line`, `bare-number`, `progress-marker`, `branch-name`, `too-long`, `title`, `item-count`, outside front matter and code), `src/spec/ticket-check.ts` (the rules for a changed ticket in `planned/` or `active/`; none at spawn), `src/job/criteria.ts`, `src/spec/sections.ts` (`fencedLines`, `headings`), `src/spec/acceptance.ts` (`quoted`), `templates/registers/specs.md` (the checked lines leave, three judgment questions), `docs/jobs.md`, `docs/commands.md`; tests in `test/spec/ticket-rules.test.ts`, `test/cli/ticket.test.ts`, `test/cli/spawn.test.ts`, three references of `test/runtime/context-message/`
+- Why: T-22, D-215
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-155.gate` → exit 0 (2916/2916, tools 722/722); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-155.fails` → exit 0 (13 of 139 fail at `HEAD`); `node adrian-rebuild/tools/check.mjs` → exit 0
+- Measurement: unmeasured (plan.md → Measurement: M-01, the specs register 352 bytes smaller in each role's context)
+- Commit: R-155
+- Rollback: git revert $(git log --format=%H --grep='^R-155:' adrian-rebuild --)

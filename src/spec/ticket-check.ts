@@ -3,7 +3,11 @@
 // ticket's `touches:` against the map, through the one seam of src/spec/map-check.ts (A-048); with it off the map is
 // never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063). The
 // check of one ticket's own text, `checkTicketText`, is the one that `limen ticket commit` and a spawn run too (R-065
-// Decision 7 (b)), where R-155 adds T-22's rules.
+// Decision 7 (b)). T-22's rules of a ticket's body (src/spec/ticket-rules.ts, R-155) run in it only on a planned or
+// active ticket that a branch adds, changes or moves, whose text `limen ticket commit` commits, or that `limen ticket
+// start` takes from `active/` after a hand move; never at a spawn, at the start of a ticket in `planned/` or in the
+// reader of every ticket, so a ticket written before them holds back no work until it changes (R-155 Decisions 1, 5
+// and 6).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -16,13 +20,16 @@ import { currentBranch, gitText, limenRoot, repoRoot } from "../project/git.ts";
 import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { takenElsewhere } from "./series.ts";
-import { TICKET_FORM } from "./ticket-number.ts";
+import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
+import { ruleMessage, ticketRules } from "./ticket-rules.ts";
 import { type Diagnostic, laneFolders, readTickets, ticketFileLane, ticketTextDiagnostics } from "./tickets.ts";
 
 /**
  * What the check of one ticket's text found, each a print-ready line `<level> <path>:<line>: <message>`: the errors and
- * warnings of its front matter as the reader reports them, and the errors of its `## Acceptance`, which only a planned
- * or active ticket must hold typed, since a done or dropped one is history that no spawn reads again (R-063 Decision 3).
+ * warnings of its front matter as the reader reports them, then the errors of T-22's rules, `<rule ID>: "<fragment>";
+ * <problem>; fix: <fix>`; and the errors of its `## Acceptance`. Only a planned or active ticket must keep the rules and
+ * hold typed criteria, since a done or dropped one is history that no spawn reads again (R-063 Decision 3, R-155
+ * Decision 5 (2)).
  */
 export type TicketFindings = {
 	readonly errors: readonly string[];
@@ -32,16 +39,30 @@ export type TicketFindings = {
 
 /**
  * The one check of a ticket's own text `text`, whose file is `path` from the project's root (T-22, R-065 Decision 7
- * (b)): `limen ticket commit` runs it on the text it commits, a spawn on the published text its criteria come from, and
- * `landTicketCheck` on each ticket a branch changes. A check that needs other tickets or the map, a duplicate number or
- * a place of `touches:`, stays the land check's.
+ * (b)): `limen ticket commit` runs it on the text it commits, `limen ticket start` on a planned ticket moved to
+ * `active/` by hand, whose files its commit takes as the checkout holds them (`activeStart` in
+ * src/spec/ticket-moves.ts), `landTicketCheck` on each ticket a branch changes, and a spawn on the published text its
+ * criteria come from. The start of a ticket in `planned/` does not run it: its commit moves the folder as HEAD holds it
+ * and adds the `started` date alone (R-155 Decision 6). A spawn changes no ticket, so it passes `change` `unchanged`,
+ * and T-22's rules do not run on its ticket (R-155 Decisions 1 and 5 (1)). A check that needs other tickets or the map,
+ * a duplicate number or a place of `touches:`, stays the land check's.
  */
-export function checkTicketText(path: string, text: string): TicketFindings {
+export function checkTicketText(
+	path: string,
+	text: string,
+	change: "changed" | "unchanged" = "changed",
+): TicketFindings {
 	const diagnostics = ticketTextDiagnostics(path, text);
 	const lane = ticketFileLane(path);
-	const read = lane === "planned" || lane === "active" ? ticketAcceptance(text) : undefined;
+	const open = lane === "planned" || lane === "active";
+	const read = open ? ticketAcceptance(text) : undefined;
+	const code = open && change === "changed" ? TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "")?.[1] : undefined;
+	const rules = code === undefined ? [] : ticketRules(text, code);
 	return {
-		errors: diagnostics.filter((d) => d.level === "error").map(diagnosticLine),
+		errors: [
+			...diagnostics.filter((d) => d.level === "error").map(diagnosticLine),
+			...rules.map((problem) => `error ${path}:${problem.line}: ${ruleMessage(problem)}`),
+		],
 		warnings: diagnostics.filter((d) => d.level === "warn").map(diagnosticLine),
 		acceptance:
 			read === undefined || read.valid

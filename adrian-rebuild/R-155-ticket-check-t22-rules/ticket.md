@@ -2,7 +2,8 @@
 specs do `limen ticket check`: linia statusu, linie daty, autora, tagów i odznak poza front matter, gołe numery innych
 ticketów, znaczniki postępu i checkboxy, nazwy gałęzi, długość ponad 500 słów, tytuł `FNNN · …` i liczby punktów w
 sekcjach (bez Acceptance). Sprawdzane są tylko tickety, które gałąź dodaje albo zmienia; rejestr zostaje z regułami
-osądu. Stan: napisany 4.12 przez `limen-rebuild-77` (część R-065 po D-215); `ready`. -->
+osądu. Stan: napisany 4.12 przez `limen-rebuild-77` (część R-065 po D-215); w nocy 4/5.12 doszły Decyzje 5 i 6 z
+recenzji (reguły nie przy spawnie i tylko w `planned/` i `active/`; tekst o `ticket start`), ticket zamknięty. -->
 
 # R-155 `limen ticket check` refuses what T-22's rules forbid in a ticket
 
@@ -130,3 +131,33 @@ Settled by the main session under D-183 and D-186 on 2026-12-04 (`limen-rebuild-
   point rather than an edit list, Out of scope only for likely mistakes, each with a reviewer question. The lines that
   code now checks leave, the length rule of `:6` with its "survey job" among them. The other renames to "survey
   ticket" stay R-157's (D-215).
+- Decision 5 (2026-12-05, night run, review round 1 in `review.md`), the findings to fix, by a fresh
+  `rebuild-implementer` (D-220 (4)); the how is the implementer's (D-054 (2) (b)):
+  1. The spawn's check (`src/job/criteria.ts:98`, `checkTicketText` on the published text of an active ticket nobody
+     changed) runs without T-22's rules, as Change 1 ("called by `landTicketCheck` for the changed tickets alone"),
+     Decision 1 (old tickets do not block work), Out of scope ("the spawn's run of the check (R-065)") and `##
+     Migration` ("None on disk: … an old ticket is checked only when someone changes or moves it") say; `outcome.md`
+     → Deviation 1 ran them at spawn, so an active ticket committed before R-155 that breaks a rule would refuse its
+     next spawn in a project with no migration (review notes 1 and 3). `ticket commit`, `ticket start` and land keep
+     the rules, since each commits or moves a ticket's content. A test: a spawn of an active ticket that breaks a rule
+     and that no branch changed is not refused for it.
+  2. The rules check a changed ticket only in `planned/` and `active/`, as R-063's Acceptance check does, so a move to
+     `done/` or `dropped/` (closing or dropping a ticket written before R-155) or an edit of a closed one is not refused
+     for its form (review note 2; Decision 1). A test: a branch that moves a rule-breaking ticket to `done/` passes the
+     land check.
+  3. `docs/jobs.md:39` (review note 1) says where the rules run after 1 and 2; the header comment of
+     `test/cli/ticket.test.ts:1-4` is reflowed (review note 7). `outcome.md` → Deviations 1 and 2 follow.
+
+  For Adrian to confirm in the morning (review round 2, note 2): T-22's Rule says "The check runs in the command that
+  commits a ticket's content, at spawn (A-031 (1)) and at land"; 5 1 keeps T-22's body rules off the spawn (the spawn
+  still checks the front matter and `## Acceptance`, A-031 (1)), because this ticket's Change 1, Decision 1 and
+  `## Migration` rest on the changed tickets alone and no migration rewrites the projects' active tickets. To overturn
+  it: a ticket that adds the body rules at spawn together with a migration of the projects' tickets (R-157's
+  `--survey` names them).
+- Decision 6 (2026-12-05, night run, review round 2 in `review.md`), the finding to fix, by a fresh
+  `rebuild-implementer` (D-220 (4)), the last round of fixes: the text claims that `limen ticket start` runs T-22's
+  rules on the ticket it moves, while the ordinary start of a planned ticket (`src/spec/ticket-moves.ts:99-117`,
+  `startOperation`) runs no `checkTicketText`, and only the start of a hand-moved folder (`activeStart`, `:151`) does.
+  The code stays (Change 1 names no start check; Decision 1); the text follows the code in `docs/jobs.md:39`, the JSDoc
+  of `checkTicketText` (`src/spec/ticket-check.ts`), the header of `src/spec/ticket-rules.ts` and `outcome.md` →
+  Deviation 1. No change of behaviour and no test change.

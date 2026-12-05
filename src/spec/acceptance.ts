@@ -10,7 +10,8 @@
 // so no filler stays (Decision 3). A refusal is a problem with its rule, `ticket.acceptance-<rule>`, its line in the
 // ticket's text and its fix; the parser goes on after a refused line, so each one is named. There is no count limit
 // (T-10: Acceptance excluded). Beside the grammar stand the two fixed judgments Limen adds to every review (A-031 (5)),
-// whose IDs no ticket can hold, and the criteria a review asks. It imports only the section reader.
+// whose IDs no ticket can hold, and the criteria a review asks. Its quote of a refused fragment is the one that T-22's
+// rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader.
 import { sectionNamed } from "./sections.ts";
 
 /** A criterion's ID: `AC-` and a positive integer with no leading zero; the record's reader checks it too. */
@@ -150,8 +151,11 @@ function problemOf(rule: AcceptanceRule, line: number, problem: string, fix: str
 	return { code: `ticket.acceptance-${rule}`, line, problem, fix };
 }
 
-/** `text` in quotes, cut after `QUOTED` characters with a visible `…`. */
-function quoted(text: string): string {
+/**
+ * `text` in quotes, cut after `QUOTED` characters with a visible `…`: the one form of the fragment a ticket check's
+ * refusal quotes, T-22's rules too (src/spec/ticket-rules.ts).
+ */
+export function quoted(text: string): string {
 	const points = [...text];
 	return `"${points.length > QUOTED ? `${points.slice(0, QUOTED - 1).join("")}…` : text}"`;
 }

@@ -6,8 +6,9 @@
 // refusal here comes before any write (T-38): a task that names more than one ticket, a ticket the copy lacks, and an
 // `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule. A spawn also refuses a ticket
 // whose last commit on main the copy does not hold yet, and runs the one check of a ticket on the copy's text (T-22
-// (2), R-065 Change 8 and Decision 8). A review's criteria come from the record of the job it reviews instead, with
-// Limen's fixed judgments after them (R-064 Decisions 1–3).
+// (2), R-065 Change 8 and Decision 8), without T-22's rules of the body, since a spawn changes no ticket (R-155
+// Decision 5 (1)). A review's criteria come from the record of the job it reviews instead, with Limen's fixed
+// judgments after them (R-064 Decisions 1–3).
 import { basename, dirname } from "node:path";
 import { refused } from "../outcome.ts";
 import { changedPaths, headRef, holdsCommit, isAncestor, lastCommitOf } from "../project/git.ts";
@@ -72,10 +73,10 @@ export function taskTicket(task: string): string | undefined {
  * main only at land (R-065 Decision 8). In a workspace with no Git that branch is the one of `place.repository`. A
  * commit the copy lacks, and a ticket the copy holds no file of, refuse with TICKET_NOT_PUBLISHED, whose `next` is
  * `again`, the same command, since the owner channel publishes main on its next run. Then the one check of a ticket
- * runs on the copy's text (R-065 Decision 7 (b)): a fault of its fields refuses with TICKET_CHECK_FAILED, and an
- * `## Acceptance` that is missing or untyped alone with ACCEPTANCE_INVALID, naming each refused line with its rule
- * (A-031 (1)); either fix is an edit, so neither names a command. With no copy it ends NO_PUBLISHED_COPY (exit code 4),
- * as the job's prompts do.
+ * runs on the copy's text (R-065 Decision 7 (b)), T-22's rules of the body aside (R-155 Decision 5 (1)): a fault of
+ * its fields refuses with TICKET_CHECK_FAILED, and an `## Acceptance` that is missing or untyped alone with
+ * ACCEPTANCE_INVALID, naming each refused line with its rule (A-031 (1)); either fix is an edit, so neither names a
+ * command. With no copy it ends NO_PUBLISHED_COPY (exit code 4), as the job's prompts do.
  */
 export function copiedCriteria(
 	place: { readonly root: string; readonly repository: string; readonly workspace: string | undefined },
@@ -95,7 +96,8 @@ export function copiedCriteria(
 		);
 	}
 	const text = copiedText(tree, ticket);
-	const findings = text === undefined ? undefined : checkTicketText(ticket, text);
+	// An active ticket committed before T-22's rules must still start its jobs, as no migration rewrites it (R-155).
+	const findings = text === undefined ? undefined : checkTicketText(ticket, text, "unchanged");
 	if (findings !== undefined && findings.errors.length > 0) {
 		const code = TICKET_FOLDER_NAME.exec(basename(dirname(ticket)))?.[1];
 		const commit = code === undefined ? "a ticket commit" : `limen ticket commit ${code}`;

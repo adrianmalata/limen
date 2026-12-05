@@ -3349,7 +3349,7 @@ Columns:
 | R-152 | Routes per role come from `routes.json`; route flags are refused; the coordinator's route comes from the file | 6 | A-030, A-059, T-03, D-210 | R-062, R-137 | L | delegated | night | yes | — | 6.1 | done |
 | R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | done |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
-| R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | ready |
+| R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | done |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | day-after | yes | — | — | planned |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
@@ -5057,6 +5057,12 @@ paragraph of ## State to adrian-rebuild/state-log.md".
   did). Review round 1 `FAIL`: a test named the seat's alerts account (D-085), now `reader` (Decision 8); round 2
   `PASS`. Gate 2895/2895, tools 722/722; `fails-before.mjs` exit 0 (9 tests). The fix run noted that about 35 files of
   `adrian-rebuild/` hold the string `limen-alerts` (unit names and, in `state-log.md`, an install command): for the day.
+- R-155 `done` (commit `R-155:`): the implementer's `DONE` ran the rules at spawn and in every lane (its Deviations 1,
+  2); review round 1 `PASS` with seven notes, three fixed (Decision 5: no body rules at spawn, as Change 1, Decision 1
+  and `## Migration` say, so the projects' active tickets keep starting; the rules only in `planned/` and `active/`;
+  the docs). Round 2 `PASS`: the text claimed `ticket start` runs the rules; fixed in the last round (Decision 6).
+  Round 3 `PASS`. Gate 2916/2916, tools 722/722; `fails-before.mjs` exit 0 (13 tests). **For Adrian to confirm**:
+  Decision 5 (1) keeps T-22's body rules off the spawn, against the letter of T-22's "at spawn (A-031 (1))".
 
 Next (for the night of 2026-12-04/05 until 08:30, then the day session of 2026-12-05 with Adrian at the terminal):
 1. The night (D-221 (2)), its first act `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above):
