@@ -7264,3 +7264,38 @@ adrian-rebuild/tools/handover.mjs start 82` and ends its turn. The next session'
    Adrian in Polish only, also right after an English tool output or a subagent's report; D-186 and D-187 as before.
 2. `Next` 1–5 above, in that order.
 The handover after it is `limen-rebuild-83`.
+
+`limen-rebuild-82` (2026-12-05, from about 18:00, Adrian at the terminal): `close-previous` closed
+`limen-rebuild-81` (its tmux session and `claude` 34139); `log-previous` → "moved 3 paragraphs of ## State to
+adrian-rebuild/state-log.md". By protocol step 1 the session wrote six `ticket.md` from the inventories
+(`evidence/inventories/R-156.md`, `R-157.md`, `R-066.md`), the sheets' settled lists and D-224, each `## Decisions`
+quoting Adrian's dated answers (D-054 (3)), so each row is `pair`, `night`, `ready`:
+- `R-156-hook-on-main/`: a `reference-transaction` hook refusing, for processes that carry the session marker
+  `LIMEN_SESSION` (`COORDINATOR_SETS`, `JOB_SETS`, D-224 (1)), a move of `main` without the pass `LIMEN_MAIN_BY` that
+  only the git calls moving `main` get, and every backward move but `hold`; `publish:diverged` naming the published
+  commit; the repair in `docs/seat/README.md`; the manual's inline-work sentences. Its seat check (block `publish` of
+  `seat-check.mjs`, a step after 6.1) stays a `Tools:` change of D-105's form, by day after R-156's commit.
+- `R-157-ticket-new-survey/`: `--survey`'s two criteria and 157.2 (a)'s skip of the gate in R-159's runner; its size
+  goes from S to M (stage 6: 27, 9 / 12 / 6). R-071's exception (157.1 (a)) and R-067's survey sentence stand as notes
+  under `## Tickets` → Notes of D-224.
+- `R-066-board-generated/` (66.1 (b), the 78-character title limit), `R-164-board-migration/`,
+  `R-165-board-check-keeper-cut/`, `R-166-ticket-renumber/`. Settled by the session under D-183, each in its ticket's
+  `## Decisions` for Adrian to overturn: the names `LIMEN_SESSION` and `LIMEN_MAIN_BY`; R-066's title room (78 in
+  Proven and Dropped, 91 in Now and Next) and the generator that never fails; R-165's board check on `main`'s `HEAD`;
+  R-166 renumbering only a planned ticket on `main`, a job moving its own by `limen continue`.
+- Every grep criterion run at `616b2591`: exit 0 before the change, every match in a place its ticket removes.
+
+Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
+1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by
+   `limen-rebuild-82` in the background with `nohup` and the launcher log (D-102 (2)): protocol order R-160, R-161,
+   R-162, R-157, R-156, R-066, R-164, R-165, R-166; a stop of one leaves the others that do not depend on it; fix
+   rounds by a fresh implementer, the review never beside the gate (D-220 (4), (6)). While the runner's lock is held
+   the session only reads (D-102 (1)).
+2. On 2026-12-06 by day, Adrian away until the evening: the night's questions and night defaults (D-054 (2)) listed for
+   him; protocol step 1 by day on what the night leaves; R-156's `Tools:` change of the seat check once R-156 is
+   `done`; a question goes in a plain message with a push and waits for the evening; nothing on the seat.
+3. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`), first runs and fix rounds apart, `## State`'s
+   effect on day sessions; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
+4. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
+   at a safe point (D-167, kept by D-220 (1)); `limen-rebuild-82` hands over once the night's lock is gone, the next
+   session being `limen-rebuild-83`.

@@ -1,7 +1,8 @@
 <!-- PL: Ticket R-160 (T-10, D-217 (3)): jeden rejestr limitów w kodzie (wartość, jednostka, miejsce egzekwowania,
 powód, źródło, test), z którego kod egzekwujący bierze wartości, generowany do sekcji `docs/setup.md`, oraz test T-10,
 który wymaga, by każda liczba-limit w `templates/` pochodziła z rejestru albo miała znacznik reguły osądu. Stan:
-napisany 4.12 przez `limen-rebuild-79` z faktów zebranych przy `18d53216` (M, D-161 (b)); `ready`, bez zależności. -->
+napisany 4.12 przez `limen-rebuild-79` z faktów zebranych przy `18d53216` (M, D-161 (b)); noc 5/6.12 odświeżyła
+fakty przy `a9d00166` (limity z R-065, R-068, R-155 i R-159 wchodzą do rejestru, decyzja nocna 5); `active`. -->
 
 # R-160 One registry of limits in code, generated into the docs, with T-10's check over `templates/`
 
@@ -43,6 +44,23 @@ Facts at `18d53216`:
    `spec/build.md:5` and `:11` "at most three bullets".
 4. The context message strips every HTML comment, own-line and inline (`src/runtime/context-message.ts:255`), so a
    mark in a comment costs a role no token.
+
+Facts at `a9d00166`, refreshed by the night run of 2026-12-05/06 (18 commits after `18d53216`; Decision 5):
+5. Moved: `BOARD_ADVISORY_LINES` is `hook/communication.ts:79`, `RECORD_BYTES` `src/job/record.ts:57`; the rest of
+   fact 1 stands where it was.
+6. Limits that tickets landed since `18d53216` enforce, each a local constant: `NOTE_WORDS` 120
+   (`src/job/landing.ts:89`, `land --note`, R-065); `OUTCOME_WIDTH` 100 (`src/spec/ticket-outcome.ts:19`, the generated
+   `outcome.md`, R-065); `MAX_OPEN_DECISIONS` 2 (`src/owner/questions.ts:21`, owner key `maxOpenDecisions`, R-068);
+   `MOST_WORDS` 500 and `ITEM_BOUNDS` (Scope 3–6, Out of scope 2–4 bullets) (`src/spec/ticket-rules.ts:48`, `:52`,
+   `limen ticket check`, R-155); `CHECK_TIMEOUT_MINUTES` 30 (`src/spec/acceptance.ts:57`) and the tail's
+   `TAIL_LINES` 20 and `TAIL_BYTES` 4096 (`src/job/criteria-output.ts:16`, `:18`), R-159; `LINE_LIMIT` 100
+   (`src/runtime/foreign-work.ts:45`). One fact 1 left out: `PROVEN_SHOWN` 10 (`src/spec/lanes.ts:48`, the board's
+   PROVEN).
+7. Fact 3 at `a9d00166`: `registers/specs.md` no longer holds "under five hundred" (R-155 moved the bound into
+   `ticket check`); new bound numbers are `manual.md:97` "at most 120 words" (`land --note`, now enforced),
+   `manual.md:51` "about forty characters" (the label, R-067), `manual.md:119` "about two hundred words",
+   `worker.md:15` "After ten reads", `spec/build.md:5` "the last ten landed features" (`PROVEN_SHOWN`) and
+   `modules/quality/manual.md:2` "After ten proven landings"; `spec/build.md:11` lies inside an HTML comment.
 
 ## Change
 
@@ -118,3 +136,10 @@ Adrian's to overturn.
   into `limit:` by the ticket that enforces it (Out of scope).
 - Decision 4: the module's name is `limit-registry`, not `limits`, since `src/project/limits.ts` reads the owner's
   `limits.json` (T-18); an owner-settable entry names its key, and `src/project/limits.ts` keeps reading the file.
+- Decision 5 (2026-12-05, the night run; night default, for Adrian to confirm in the morning, D-054 (2) (b)): the
+  ticket's base is `a9d00166`, the HEAD the night starts it from, so AC-6 reads facts 5–7 with facts 1 and 3. The
+  limits of fact 6 join `LIMITS` now, by the rule of R-159's Out of scope ("whichever lands second") and this ticket's
+  Out of scope, which assumed those tickets would land after R-160; their enforcing sites read their values from
+  their entries, and the template lines of a limit now enforced (`manual.md:97`, `spec/build.md:5`) carry `limit:`
+  marks, the others `judgment`. Out of scope's "`land --note` at 120 words: R-065" and "the ticket's prose sections
+  in `ticket check`: R-155" are thus done here, not by those tickets.

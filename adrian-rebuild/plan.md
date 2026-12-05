@@ -3423,7 +3423,7 @@ Columns:
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
-| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | ready |
+| R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | active |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
@@ -5127,25 +5127,10 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-82` (2026-12-05, from about 18:00, Adrian at the terminal): `close-previous` closed
-`limen-rebuild-81` (its tmux session and `claude` 34139); `log-previous` → "moved 3 paragraphs of ## State to
-adrian-rebuild/state-log.md". By protocol step 1 the session wrote six `ticket.md` from the inventories
-(`evidence/inventories/R-156.md`, `R-157.md`, `R-066.md`), the sheets' settled lists and D-224, each `## Decisions`
-quoting Adrian's dated answers (D-054 (3)), so each row is `pair`, `night`, `ready`:
-- `R-156-hook-on-main/`: a `reference-transaction` hook refusing, for processes that carry the session marker
-  `LIMEN_SESSION` (`COORDINATOR_SETS`, `JOB_SETS`, D-224 (1)), a move of `main` without the pass `LIMEN_MAIN_BY` that
-  only the git calls moving `main` get, and every backward move but `hold`; `publish:diverged` naming the published
-  commit; the repair in `docs/seat/README.md`; the manual's inline-work sentences. Its seat check (block `publish` of
-  `seat-check.mjs`, a step after 6.1) stays a `Tools:` change of D-105's form, by day after R-156's commit.
-- `R-157-ticket-new-survey/`: `--survey`'s two criteria and 157.2 (a)'s skip of the gate in R-159's runner; its size
-  goes from S to M (stage 6: 27, 9 / 12 / 6). R-071's exception (157.1 (a)) and R-067's survey sentence stand as notes
-  under `## Tickets` → Notes of D-224.
-- `R-066-board-generated/` (66.1 (b), the 78-character title limit), `R-164-board-migration/`,
-  `R-165-board-check-keeper-cut/`, `R-166-ticket-renumber/`. Settled by the session under D-183, each in its ticket's
-  `## Decisions` for Adrian to overturn: the names `LIMEN_SESSION` and `LIMEN_MAIN_BY`; R-066's title room (78 in
-  Proven and Dropped, 91 in Now and Next) and the generator that never fails; R-165's board check on `main`'s `HEAD`;
-  R-166 renumbering only a planned ticket on `main`, a job moving its own by `limen continue`.
-- Every grep criterion run at `616b2591`: exit 0 before the change, every match in a place its ticket removes.
+Night run (2026-12-05/06, until 08:30, started 18:28 by `night.mjs`): `log-previous` moved 1 paragraph of the
+section to `state-log.md`. R-160 `active` at `a9d00166`: its facts, gathered at `18d53216`, were refreshed (facts
+5–7) and Decision 5, a night default for Adrian to confirm, takes into `LIMITS` the limits that R-065, R-068, R-155
+and R-159 enforce since then.
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by
