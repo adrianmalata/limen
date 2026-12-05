@@ -893,7 +893,9 @@ function scratchStory(fx) {
 	fx.on(AGENTS.name, ["git", "-C", SCRATCH.root, "for-each-ref", "--format=%(refname)", "refs/heads/limen/held/"], {
 		stdout: `refs/heads/limen/held/${HELD.slice(0, 12)}\n`,
 	});
-	fx.nodes.get("/var/lib/limen-alerts/reported").text += `scratch/main/${HELD}/${iso(T0)}/blocked\n`;
+	// The key seat/alerts.ts `copyAlerts` records for a held commit: the copy's state file, the commit, its first time.
+	fx.nodes.get("/var/lib/limen-alerts/reported").text +=
+		`${basename(layout.state)}/${HELD}/${iso(T0)}/uncovered-commit\n`;
 	fx.file(holdRecordPath(layout.state), "{}", { uid: OWNER.uid });
 	const records = ownerRecordFolder(layout.state);
 	fx.dir(records, { uid: OWNER.uid });
@@ -2155,6 +2157,12 @@ const CASES = [
 		"publish",
 		["5.15 the alerts reported the scratch project's uncovered commit"],
 		(fx) => setText(fx, "/var/lib/limen-alerts/reported", `${BETA.root}/checks/${FAILED_CHECK}/check:failed\n`),
+	],
+	// regression: the check matched `<project>/main/<sha>/<since>/blocked`, a key the alerts never write (a0.5.3's seat).
+	[
+		"publish",
+		["5.15 the alerts reported the scratch project's uncovered commit"],
+		(fx) => setText(fx, "/var/lib/limen-alerts/reported", `scratch/main/${HELD}/${iso(T0)}/blocked\n`),
 	],
 	[
 		"publish",

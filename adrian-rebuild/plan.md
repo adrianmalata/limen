@@ -5089,15 +5089,14 @@ since a0.5.3. Question Q-157 (four options, in a plain message with a push) → 
 R-163 (S, `delegated`, `ready`) adds `platform.claude.com` and `claude.ai`; 5.16 and 5.11 move to a0.6.0 as step 6.6,
 with 5.23's open `LOOK`; stage 7's first commit waits for 6.6's measurement; 5.17 not done (no GitHub module). No
 seat action today.
+- The `Tools:` fix of check 5.15 (`evidence/seat-check-alerts-key/`): the check reads `copyAlerts`'s key
+  `<id>.state/<sha>/<since>/uncovered-commit`; the new tests over the old check 12 of 300 failed, after it 300/300;
+  review round 1 `PASS`, four notes, no change. It reaches the seat with a0.6.0.
 
 Next (for `limen-rebuild-81`, 2026-12-05, by day; Adrian at the terminal):
-1. The `Tools:` fix of `adrian-rebuild/tools/seat-check.mjs`, check 5.15 "the alerts reported the scratch project's
-   uncovered commit": the key `<id>.state/<sha>/<since>/uncovered-commit` (the shape `copyAlerts` builds in
-   `seat/alerts.ts`; `state-log.md` → `limen-rebuild-80`'s seat entry), its test first in `test-seat-check.mjs`, a
-   review; it reaches the seat with a0.6.0.
-2. The `Tools:` change `rebuild-cost.mjs` (`state-log.md` → `limen-rebuild-80`, Adrian's "ok" (1)), its test first
+1. The `Tools:` change `rebuild-cost.mjs` (`state-log.md` → `limen-rebuild-80`, Adrian's "ok" (1)), its test first
    and a review; then the first measurement of D-220 (2) and (3) once a dozen implementer runs exist after 2026-12-04
    21:31; D-220 (5)'s trial on the next L ticket, with its design shown to Adrian first.
-3. Protocol step 1 by day: R-163 (S, D-223), R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
-4. In the evening: the night question to Adrian with the `ready` set.
-5. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
+2. Protocol step 1 by day: R-163 (S, D-223), R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
+3. In the evening: the night question to Adrian with the `ready` set.
+4. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).

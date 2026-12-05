@@ -2837,16 +2837,14 @@ function publish(seat, report) {
 		}
 		return names;
 	};
+	// The key seat/alerts.ts `copyAlerts` records for a held commit: `<copy state file>/<sha>/<since>/uncovered-commit`.
 	report.check("5.15", "the alerts reported the scratch project's uncovered commit", () => {
 		const reported = lines(text(seat, REPORTED));
+		const state = basename(layoutOf(scratch()).state);
 		const ok = held().some((sha12) =>
-			reported.some((line) =>
-				new RegExp(
-					`^(?:${escaped(scratch().root)}|${escaped(scratch().name)})/main/${sha12}[0-9a-f]{28}/[^/]+/blocked$`,
-				).test(line),
-			),
+			reported.some((line) => new RegExp(`^${escaped(state)}/${sha12}[0-9a-f]{28}/[^/]+/uncovered-commit$`).test(line)),
 		);
-		return ok ? undefined : "no reported key .../main/<held sha>/<since>/blocked";
+		return ok ? undefined : `no reported key ${state}/<held sha>/<since>/uncovered-commit`;
 	});
 	report.check("5.15", "the scratch project's hold record is a file with mode 0644", () => {
 		const found = info(seat, holdRecordPath(layoutOf(scratch()).state));
