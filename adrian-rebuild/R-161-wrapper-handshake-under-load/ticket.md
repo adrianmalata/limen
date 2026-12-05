@@ -3,7 +3,8 @@ z `WRAPPER_NOT_READY` w biegu `fails-before.mjs` przy współbieżności 11, a 2
 przeszło. Komunikat „it ended with SIGTERM” powstaje po własnym TERM Limena na granicy 10 s, więc nie odróżnia
 handshake'u po limicie od TERM z zewnątrz. Ticket: reprodukcja obu przyczyn, komunikat, który je nazywa, ustalenie,
 która zakończyła te dwa testy, i poprawka u przyczyny. Od D-221 poszukiwanie przyczyny obejmuje też
-`test/cli/land.test.ts`, gdzie A-099 wystąpiło dwa razy w R-065. Stan: `ready` od 4.12 (`limen-rebuild-78`). -->
+`test/cli/land.test.ts`, gdzie A-099 wystąpiło dwa razy w R-065. Stan: `ready` od 4.12 (`limen-rebuild-78`);
+noc 5/6.12 dopisała miejsca faktów przy `93fb851a` (fakt 6) i ticket jest `active`. -->
 
 # R-161 A spawn's wait for the wrapper's handshake names its cause, and holds under load
 
@@ -31,6 +32,12 @@ Facts at `ad0ab96`:
 4. The tests start wrappers through the tests' `systemd-run` of `test/plant.ts` (a shell script that logs its
    arguments and runs the command in a scope folder of its own).
 5. The coordinator's Bash calls end at 120 s (D-153), so a `limen spawn` the coordinator runs must return well within it.
+6. Places at `93fb851a` (the night run of 2026-12-05/06; facts 1–5 hold): `waitForHandshake` is
+   `src/job/spawning.ts:1097`, called at `src/job/spawning.ts:816` and `src/job/continuation.ts:657`;
+   `HANDSHAKE_POLL_MS` and `HANDSHAKE_MS` are `src/job/spawning.ts:129`–`:131`; the wrapper's transition from
+   `starting` to `running` is `src/runtime/wrapper.ts:196`–`:197`; `test/config.test.ts:216` checks the removed
+   variable's line. R-160's registry of limits (`src/limit-registry.ts`) leaves `HANDSHAKE_MS` out as Limen's own
+   timing (R-160 Decision 8 (2)), so Change 3 changes the constant where it stands.
 
 Rules: z. 2 (a message names its cause), z. 17 (a failure is measured, not rerun), z. 1, T-29; D-029, D-133, D-218.
 
