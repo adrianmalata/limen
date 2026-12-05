@@ -5140,3 +5140,14 @@ Next (for `limen-rebuild-81`, 2026-12-05, by day; Adrian at the terminal and rea
 4. Protocol step 1 by day: R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
 5. In the evening: the night question to Adrian with the `ready` set.
 6. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
+
+Handover of 2026-12-05 (D-047, D-167, at about 52 % of context, after R-159's commit and this one, with the tree clean
+and pushed, no subagent and no night running): `limen-rebuild-80` starts `limen-rebuild-81` with `node
+adrian-rebuild/tools/handover.mjs start 81` and ends its turn. Adrian is at the terminal and ready for the seat. The
+next session's acts:
+1. A push notification to Adrian (one line in Polish) that it takes over; then `node adrian-rebuild/tools/handover.mjs
+   close-previous` and `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above), whose lines open its
+   entry. Write to Adrian in Polish only, also right after an English tool output or a subagent's report (the project
+   memory note); D-186 and D-187 as before.
+2. `Next` 1–6 above, in that order.
+The handover after it is `limen-rebuild-82`.
