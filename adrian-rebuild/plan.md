@@ -3354,7 +3354,7 @@ Columns:
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | S | pair | day-after | — | — | — | planned |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
-| R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | ready |
+| R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | blocked |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | ready |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | ready |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | ready |
@@ -5063,15 +5063,24 @@ paragraph of ## State to adrian-rebuild/state-log.md".
   the docs). Round 2 `PASS`: the text claimed `ticket start` runs the rules; fixed in the last round (Decision 6).
   Round 3 `PASS`. Gate 2916/2916, tools 722/722; `fails-before.mjs` exit 0 (13 tests). **For Adrian to confirm**:
   Decision 5 (1) keeps T-22's body rules off the spawn, against the letter of T-22's "at spawn (A-031 (1))".
+- R-159 `blocked` (its change uncommitted in the working tree): the implementer's `BLOCKED` (it left an untracked
+  `src/commands/criteria.ts`, `export {};`, after moving the module to `src/commands/criteria-run.ts`; `rm` is denied).
+  `compare --git` within its limits; the gate → exit 1: product 2933 of 2934 (`test/structure.test.ts:25`, the stray
+  file's basename) and tools 721 of 722 (F10, two citations of `seat-check.mjs`, fixed by a fresh implementer as a
+  **night default**, `ticket.md` → Decision 15 (a), Change 9; `test-seat-check.mjs` 299/299). `fails-before.mjs` exit 0
+  (24 of 405). Question **Q-156** in `.night/questions.md` (Decision 16): Adrian removes the file (recommended). No
+  review yet, the gate not green.
+- The end, reason `no-ticket` in `.night/status.json`: R-160 and R-161 do not depend on R-159, but every gate fails
+  while the stray file exists, and R-159's uncommitted change holds the working tree, so neither could close.
 
-Next (for the night of 2026-12-04/05 until 08:30, then the day session of 2026-12-05 with Adrian at the terminal):
-1. The night (D-221 (2)), its first act `node adrian-rebuild/tools/handover.mjs log-previous` (the pointer above):
-   the `ready` tickets in protocol order (`## Agents`, step 1): R-068 (L, `pair` with its sheet, so
-   `rebuild-implementer`, D-054 (3)), R-144 (S), R-153 (M, `pair` with its sheet), R-155 (M), R-159 (L), R-160 (M),
-   R-161 (S, with D-221 (1)), R-162 (M, after R-159). A stop of one leaves the others, R-162 waiting for R-159. Fix
-   rounds by a fresh implementer, the review never beside the gate or `fails-before.mjs` (D-220 (4), (6)).
-2. In the morning: the night's questions in `.night/questions.md` to Adrian, and what the night left by protocol
-   step 1 by day.
+Next (for the day session of 2026-12-05 with Adrian at the terminal):
+1. Morning, to Adrian: Q-156 (the stray file of R-159); the night defaults to confirm: R-153 Decision 7 and R-159
+   Decision 15 (a) (the cited lines of `adrian-rebuild/tools/seat-check.mjs` in the ticket's commit), R-155 Decision 5
+   (1) (T-22's body rules not at spawn); and the observation of R-153's fix run: about 35 files of `adrian-rebuild/`
+   hold `limen-alerts` (unit names, and in `state-log.md` an install command naming the account, D-085).
+2. Once the file is gone: R-159 from `## Agents` step 4 (`gate.mjs --out node_modules/.rebuild-review/R-159.gate`;
+   `fails-before.mjs` ran at night, exit 0, and runs again only if a test changes), then the review (round 1), steps
+   5–7. Then by protocol step 1: R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
 3. On the seat with Adrian in the morning of 2026-12-05, paste-ready with the real names (the project memory note on
    intervention info): the scratch project's archive check, the owner channel's install again, block `publish` with
    `--scratch`, then the pack hook removed and the held branch deleted by Adrian, then blocks `egress`, `github`,
