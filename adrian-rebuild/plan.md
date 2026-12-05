@@ -5092,11 +5092,16 @@ seat action today.
 - The `Tools:` fix of check 5.15 (`evidence/seat-check-alerts-key/`): the check reads `copyAlerts`'s key
   `<id>.state/<sha>/<since>/uncovered-commit`; the new tests over the old check 12 of 300 failed, after it 300/300;
   review round 1 `PASS`, four notes, no change. It reaches the seat with a0.6.0.
+- The `Tools:` change `rebuild-cost.mjs` (`evidence/rebuild-cost/`, Adrian's "ok" (1) of 2026-12-04): a fresh
+  implementer's `DONE`, 22 tests, its gate 2937/2937 and tools 745/745; AC-5 on the window of
+  `evidence/cost-2026-12-04.md` gives 27.5 % and 57.2 % against 26 % and 59 %; review round 1 `PASS`, two notes into
+  `outcome.md`, three rejected. The first measurement of D-220 (`evidence/cost-2026-12-05.md`, told to Adrian): the
+  digest saves about 19k tokens at an implementer run's start, about 5 % of its cost, as the replay predicted; the cost
+  a run fell 3.12 M → 1.85 M, not attributable to D-220 (3) alone; D-220 (2) not yet measurable.
 
 Next (for `limen-rebuild-81`, 2026-12-05, by day; Adrian at the terminal):
-1. The `Tools:` change `rebuild-cost.mjs` (`state-log.md` → `limen-rebuild-80`, Adrian's "ok" (1)), its test first
-   and a review; then the first measurement of D-220 (2) and (3) once a dozen implementer runs exist after 2026-12-04
-   21:31; D-220 (5)'s trial on the next L ticket, with its design shown to Adrian first.
+1. D-220's measurement again at stage 6's close, first runs and fix rounds apart, `## State`'s effect on day
+   sessions; D-220 (5)'s trial on the next L ticket (R-066 unless split), with its design shown to Adrian first.
 2. Protocol step 1 by day: R-163 (S, D-223), R-160 (M), R-161 (S, D-221 (1)), R-162 (M, after R-159), all `ready`.
 3. In the evening: the night question to Adrian with the `ready` set.
 4. Commit only with D-192's chain; a handover at 40–50 % of context at a safe point (D-167, kept by D-220 (1)).
