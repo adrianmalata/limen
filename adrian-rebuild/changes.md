@@ -1100,3 +1100,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06, the checks part of the lead time; M-11, a failed run as a round from R-069)
 - Commit: R-159
 - Rollback: git revert $(git log --format=%H --grep='^R-159:' adrian-rebuild --) (the record migration's reverse: R-159 `ticket.md` → Rollback)
+
+## 2026-12-05 R-163 The egress list holds Claude Code's sign-in hosts
+- What: `seat/egress.ts` (`EGRESS_HOSTS` gains `platform.claude.com` and `claude.ai`; the module's and the list's comments name step 6.6), `docs/seat/README.md` → Egress, `test/seat/egress.test.ts`; the two citations of `adrian-rebuild/tools/seat-check.mjs` (Decision 2)
+- Why: D-175, D-223 (B2c)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-163.main.gate` → exit 0 (2937/2937, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-163.fails` → exit 0 (1 of 20 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Deployment: 6.6, the refused lines of the proxy's journal and block `egress`)
+- Commit: R-163
+- Rollback: git revert $(git log --format=%H --grep='^R-163:' adrian-rebuild --); on the seat, the install again and a restart of both egress units

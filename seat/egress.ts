@@ -3,7 +3,8 @@
  * it. The account's outbound traffic reaches only loopback, where Limen's own proxy (seat/egress-proxy.ts) tunnels
  * `CONNECT <host>:443` to the names of `EGRESS_HOSTS`; the nftables rule for the account's uid rejects every other
  * packet of it, a resolver's on port 53 included, so only the proxy resolves names. The list starts from B2c's
- * categories and grows only by step 5.16's measurement, each name by a commit.
+ * categories and Claude Code's documented sign-in hosts, and grows by the install's measurement (step 6.6, D-223), each
+ * name by a commit.
  *
  *   node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>   root, once
  *   node /opt/limen/seat/egress.ts uninstall                                          root: rules and proxy removed
@@ -33,12 +34,16 @@ const USAGE = [`usage: ${INSTALL}`, `       node ${SCRIPT} uninstall`, `       n
 export const EGRESS_PORT = 3128;
 /**
  * The names the proxy tunnels to, each compared exactly with the host of a `CONNECT` (B2c). The starting list holds
- * B2c's categories by the default host of each tool and the one Anthropic host Limen's code names; every other name,
- * Claude Code's own among them, comes from step 5.16's measurement and is added here by a commit (R-056 Decision 1).
+ * B2c's categories by the default host of each tool, the one Anthropic host Limen's code names, and Claude Code's
+ * documented sign-in hosts (D-223); every other name comes from the measurement of the install (step 6.6 of the plan's
+ * `## Deployment`, D-223) and is added here by a commit (R-056 Decision 1).
  */
 export const EGRESS_HOSTS: readonly string[] = [
 	// Anthropic: the model's API, which the usage poll calls too (seat/usage-poll.ts).
 	"api.anthropic.com",
+	// A claude.ai login (D-223, Claude Code's network requirements): its OAuth token exchange and refresh; its sign-in.
+	"platform.claude.com",
+	"claude.ai",
 	// GitHub read: the host git fetches from, the API gh calls, and the host of source archives.
 	"github.com",
 	"api.github.com",

@@ -171,7 +171,7 @@ const OLD_EXTENSIONS = [
 const TOOLCHAIN = ["npm", "java", "mvn"];
 /** The groups that read the whole journal (plan.md step 5.7, item 8). */
 const JOURNAL_GROUPS = ["adm", "systemd-journal"];
-/** A host on the proxy's list (seat/egress.ts:44) and one off it. */
+/** A host on the proxy's list (seat/egress.ts:49) and one off it. */
 const LISTED_HOST = "api.github.com";
 const OFF_LIST_HOST = "example.com";
 /** The proxy's journal lines (seat/egress-proxy.ts:119,193,220). */
@@ -237,7 +237,7 @@ const MCP_MARKER = "/tmp/limen-seat-check-mcp-server";
  * (seat/units.ts:162-172), so a hook that ran there and wrote into `/tmp` would leave no file anyone else sees.
  */
 const PACK_HOOK_MARKER = join(OWNER_STATE_FOLDER, "limen-seat-check-pack-hook");
-/** Root's nft, which the egress rules' unit runs (seat/egress.ts:126). */
+/** Root's nft, which the egress rules' unit runs (seat/egress.ts:131). */
 const ROOT_NFT = "/usr/sbin/nft";
 /**
  * The name a DNS64 resolver answers with the IPv6 prefix it uses (RFC 7050), and the one NAT64 prefix the proxy judges

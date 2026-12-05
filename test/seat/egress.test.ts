@@ -27,13 +27,16 @@ const PROXY_ACCOUNT = "egress-proxy";
 const INSTALL = ["install", "--account", AGENTS, "--proxy-account", PROXY_ACCOUNT] as const;
 const HEADER = "# Written by /opt/limen/seat/egress.ts install, which writes it again only when its text changes.";
 
-test("the starting list holds B2c's categories: Anthropic's API, GitHub's web, API and archive hosts, npm and Maven Central", () => {
+// D-223: Claude Code's network requirements name the two sign-in hosts, through which it refreshes a claude.ai login.
+test("the starting list holds B2c's categories and Claude Code's sign-in hosts: Anthropic's API, Claude's sign-in hosts, GitHub's web, API and archive hosts, npm and Maven Central", () => {
 	assert.deepEqual(
 		{ port: EGRESS_PORT, hosts: EGRESS_HOSTS },
 		{
 			port: 3128,
 			hosts: [
 				"api.anthropic.com",
+				"platform.claude.com",
+				"claude.ai",
 				"github.com",
 				"api.github.com",
 				"codeload.github.com",

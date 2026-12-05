@@ -45,7 +45,10 @@ measurement"), D-010 (typed definitions), D-175, D-223.
    other name comes from the measurement of the install (step 6.6 of `## Deployment`, D-223) and is added by a commit.
 3. `docs/seat/README.md` → Egress: the first paragraph's list of hosts names the two new ones, in the list's order and
    grouping (Anthropic's API and Claude's sign-in hosts first); step 4 of its install order stays.
-4. No other change: the proxy, the rules, the units, `install` and `seat-check.mjs` stay as they are.
+4. No other change: the proxy, the rules, the units, `install` and `seat-check.mjs` stay as they are, but for 5.
+5. `adrian-rebuild/tools/seat-check.mjs` (Decision 2): only its two citations of `seat/egress.ts` lines that the change
+   moves, `seat/egress.ts:44` above `LISTED_HOST` and `seat/egress.ts:126` above `ROOT_NFT`, name the literals' new
+   lines.
 
 ## Out of scope
 
@@ -89,3 +92,13 @@ step 6.6, which renders the units and starts the proxy from the deployed release
 - Decision 1 (2026-12-05, Adrian, D-223 (1)): the two hosts come from Claude Code's documented network requirements,
   not from a measurement, since the token refresh follows the token's expiry, which no short measurement window
   reaches; the measurement of step 6.6 confirms the rest.
+- Decision 2 (2026-12-05, the main session on the implementer's `BLOCKED`, settled by D-222 (3), as R-150's Decision 1,
+  R-153's Decision 7 and R-159's Decision 15 (a)): the new list lines move two literals that `seat-check.mjs` cites by
+  line (`api.github.com` from line 44 to 49, `/usr/sbin/nft` from 126 to 131), and F10 of `test-seat-check.mjs` fails on
+  the first; the ticket fixes both citations in its own commit (Change 5) and nothing else of that file. Fact 6 was
+  wrong: `seat-check.mjs` names two hosts, `LISTED_HOST` (`api.github.com`) and `OFF_LIST_HOST`; neither changes.
+- Decision 3 (2026-12-05, Adrian: "zgodnie z rekomendacjami", Q-158 (a), D-224 (5)): `compare --git` voided the
+  implementer's resumed run because the main session wrote Decision 2 and Change 5 into this file while the implementer
+  stood at `BLOCKED` and took no new snapshot before resuming it, against D-035's rule; the file's diff holds only those
+  two entries, and HEAD, the refs, the index and git's config and hooks were unchanged. The run is accepted as D-035
+  accepted R-007's: a new `snapshot --git`, `compare --git` exit 0, then the gate, the review and the commit.
