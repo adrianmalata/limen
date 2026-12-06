@@ -3032,6 +3032,26 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   and the index are kept" (untrue after `reset --hard` or a rebase) among them. The gate before the tag: `node
   adrian-rebuild/tools/gate.mjs` at `bd107a87` exit 0, 3130/3130 and tools 773/773 in 860 s. Check: `git rev-parse
   'a0.6.0^{commit}'`.
+- 2026-12-06 D-232 (settled by `limen-rebuild-85` under D-183, from a read-only draft of a0.6.0's seat steps checked
+  against the code; Adrian may overturn any part; amends `## Deployment` → After stage 6): (1) 6.0's routes file holds
+  `coordinator`, `worker` and `reviewer` alone: R-165 cut `keeper`, `researcher`, `judge` and `quality` belong to
+  modules that are off, and `limen init` writes those three (`src/project/setup.ts`, `PROPOSED_ROUTES`); the
+  coordinator keeps the route of root's file at a0.5.3 (`pi-claude`, `claude-opus-5-5`, `xhigh`), worker and reviewer
+  take init's values. (2) **`gateCommand` moves into 6.0's commit**: without it every run of a ticketed job records
+  `AC-gate` not run and is `not run` (`docs/setup.md` → Limits file), and a review spawn then refuses with
+  `CRITERIA_NOT_RUN` (`src/job/criteria.ts`, `requirePassedRun`), so no review would start in synchronizer and ledger
+  until a second `land-owner`; each coordinator proposes its project's own full check from the project's files, which
+  Adrian reads in `git show` before his `land-owner`; limen-scratch takes `true`, as the plant does (R-159 Decision 13).
+  (3) Order: 6.2 and 6.4 are one `limen migrate` run (`src/job/migration.ts`), 6.4's status check before it; the
+  coordinators start after it, since every board writer refuses an old board (`BOARD_NOT_GENERATED`,
+  `src/spec/lanes.ts`) and the context message is fixed for a session; 6.3 follows 6.5's job, since a review spawn needs
+  the reviewed job's passed run. (4) 6.1: init's `created` lines in a new empty `git init` folder, removed after it,
+  the sweep dropping its registry entry; no GitHub poller's `r--` on the registry while 5.17 is not done; root moves
+  `/etc/limen/coordinator-route.json` into root's snapshot folder rather than deleting it, since 0.7's rollback to a0.5.3
+  reads it. (5) Risk at 6.2, guessed from the code: a ticket the migration cannot convert stops the run, and its fix by
+  a ticket command meets the old board's refusal; a dry run that names one stops the window, and the session opens a
+  finding. The paste-ready steps hold seat details, so they stay untracked (gate 2 §0.5):
+  `adrian-rebuild/.night/seat-a0.6.0-runbook.md`. Check: `## Deployment` → 6.0, 6.1.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -5066,24 +5086,26 @@ The window, in order; each block is one run as root and one output that Adrian p
 
 ### After stage 6 (a0.6.0)
 
-- **6.0** Before the deployment, each project's `.agents/limen/routes.json` (the roles `coordinator`, `worker`,
-  `reviewer`, `keeper`, `researcher`, `judge`, `quality`, each with `provider`, `model`, `thinking`, and `timeout` for
-  every role but `coordinator`) and `limits.json`'s `maxJobs` reach its published copy through the owner channel's
-  `land-owner`, since from a0.6.0 a project without them starts no job and no coordinator, and the release before it
-  ignores both (R-152, R-062). Then deploy a0.6.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA
+- **6.0** Before the deployment, each project's `.agents/limen/routes.json` (the roles `coordinator`, `worker` and
+  `reviewer`, each with `provider`, `model`, `thinking`, and `timeout` for the two job roles; no `keeper` since R-165,
+  and `researcher`, `judge` and `quality` only for a module switched on) and `limits.json`'s `maxJobs` and
+  `gateCommand` (D-232 (2)) reach its published copy through the owner channel's `land-owner`, since from a0.6.0 a
+  project without them starts no job and no coordinator, or reviews no ticketed job, and the release before it ignores
+  them (R-152, R-062, R-159). Then deploy a0.6.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA
   from gate 5.6.
 - **6.1** `limen migrate --dry-run` in each project names a missing `maxJobs`, a missing routes file or a missing
   `coordinator`, `worker` or `reviewer` entry, and an old cap sentence of `spec/vision.md` (R-062, R-152); then
   `limen init` (R-153, D-214) asks nothing: in each project, which has both files from 6.0, it prints `kept
-  .agents/limen/limits.json` and `kept .agents/limen/routes.json` and changes neither; in a new scratch checkout it
-  prints `created` with each proposed value (`maxJobs` 1, every module off, the routes of `coordinator`, `worker` and
-  `reviewer`; no `keeper` since R-165), and `getfacl` of the agents' `~/.limen/projects` after it still shows the alerts', the
-  poller's and the owner channel's `r--`. The gate command (R-159, D-217), the test-line cap (R-062, optional) and the
-  round limit (R-069, stage 7) are no part of init (item 9; D-004; D-210; D-214); `limen migrate --dry-run` names a
-  missing gate command, which Adrian sets through the owner channel. Each coordinator
-  starts by its start tool on its copy's `coordinator` route; then root removes `/etc/limen/coordinator-route.json`,
-  which no code reads from a0.6.0 (R-152), and `LIMEN_WORKER_MODEL` and `LIMEN_REVIEWER_MODEL` leave the environment
-  (item 5).
+  .agents/limen/limits.json` and `kept .agents/limen/routes.json` and changes neither; in a new empty `git init` folder
+  it prints `created` with each proposed value (`maxJobs` 1, every module off, the routes of `coordinator`, `worker` and
+  `reviewer`; no `keeper` since R-165), the folder is removed after it and the sweep drops its registry entry, and
+  `getfacl` of the agents' `~/.limen/projects` after it still shows the alerts' and the owner channel's `r--` (the
+  poller's too once 5.17 is done; D-232 (4)). The gate command (R-159, D-217), the test-line cap (R-062, optional) and
+  the round limit (R-069, stage 7) are no part of init (item 9; D-004; D-210; D-214); the gate command came with 6.0
+  (D-232 (2)). Each coordinator starts by its start tool on its copy's `coordinator` route after 6.2 and 6.4's one
+  `limen migrate` run (D-232 (3)); then root moves `/etc/limen/coordinator-route.json`, which no code reads from a0.6.0
+  (R-152), into root's snapshot folder, where 0.7's rollback finds it, and `LIMEN_WORKER_MODEL` and
+  `LIMEN_REVIEWER_MODEL` leave the environment (item 5).
 - **6.2** The front-matter migration of R-140 (a step of `limen migrate`) with `--dry-run`, then for real; open tickets get a typed
   `## Acceptance` at their next spawn (item 10; R-063).
 - **6.3** A review job's final message starts with `PASS <sha>` or `FAIL <sha>`, and its record holds the verdict and
@@ -5404,11 +5426,19 @@ tools 773/773, 860 s. The local tag `a0.6.0` is on `9f87525ca3aaa3c92bffcc4f7c2b
 gate 5.6 decided (D-231)` (`git rev-parse 'a0.6.0^{commit}'`). M-01 at the tag (`evidence/context-size-a0.6.0.md`):
 coordinator 31012 B ≈7753, worker 9921 B ≈2480, reviewer 8527 B ≈2132, cues 192 B and 215 B, as gate 5.6's summary
 had them; M-10 (`evidence/gate-time-a0.6.0.md`): the gate at the tag exit 0, 3130/3130, tools 773/773, 911.3 s (its
-"Tree clean: no" is the untracked context-size file alone).
+"Tree clean: no" is the untracked context-size file alone). a0.6.0's seat steps drafted by a read-only agent from
+`## Deployment`, `docs/seat/README.md` and the tickets, read by the session against the code: D-232 corrects 6.0 and
+6.1 (three roles; `gateCommand` in 6.0's commit; the order of 6.2–6.5; the route file moved aside) and keeps the
+paste-ready steps untracked in `adrian-rebuild/.night/seat-a0.6.0-runbook.md` (18 steps; step 13's `settings.xml`
+written only where none exists). Step 1 (6.0's three owner commits on a0.5.3) went to Adrian; each next step goes
+once the previous output is read, with the values it returned.
 
 Next (for `limen-rebuild-85`, the evening of 2026-12-06):
-1. The seat steps 6.0–6.7 for Adrian with the full SHA of `a0.6.0`, paste-ready (`## Deployment` → Every tag, After
-   stage 6), checked against their sources before they go to him. Stage 7 starts in a new session after the gate (the rebuild prompt, stage 5).
+1. a0.6.0's seat window with Adrian, by `adrian-rebuild/.night/seat-a0.6.0-runbook.md`, one step at a time: read each
+   pasted output against the runbook's "Czego się spodziewać", then give the next step paste-ready with the values the
+   output returned (the owner commits' SHAs for `land-owner`, job ids); review each next step's commands against
+   their sources before sending it (D-232). A dry run of 6.2 that names an unconvertible ticket stops the window
+   (D-232 (5)). Stage 7 starts in a new session after the gate (the rebuild prompt, stage 5).
 2. When Adrian deploys a0.6.0, he pastes each block's output; the session reads it against the steps, and a false
    `FAIL` of the tool is a `Tools:` fix with its test and a review (D-196 (2)); a refused host at 6.6 is a PATCH
    a0.6.1 (D-223 (3)).
