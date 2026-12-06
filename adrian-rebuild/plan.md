@@ -395,7 +395,9 @@ zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na
 (`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`); R-156 zamknięty (hook na `main`,
 `publish:diverged`); D-226: nieważny przebieg R-156 przyjęty jak D-188; R-066 zamknięty (cała tablica generowana,
 `limen spec fix`); R-164 zamknięty (krok tablicy w `limen migrate`); R-165 zamknięty (kontrola tablicy, keeper usunięty);
-noc skończona ok. 09:45 powodem `end-time`, R-166 zostaje `ready`. -->
+noc skończona ok. 09:45 powodem `end-time`, R-166 zostaje `ready`. 6.12 rano D-227: praca bez Adriana, dopóki nie jest
+potrzebny, ponowne uruchomienie nocy po wcześniejszym końcu i rozstrzyganie problemu blokującego po dwóch rundach
+przez sesję; punkt „After a night” w protokole. -->
 
 
 
@@ -2937,6 +2939,30 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   exit 0. The night's lesson: a ticket whose change may move a line `seat-check.mjs` cites names the file in `## Change`
   before its implementer starts, as R-160's Change 6 did. Revisit when: Adrian says a void must reach him. Check:
   R-156 `ticket.md` → Change 10 and Decision (5).
+- 2026-12-05 D-227 (Adrian, to `limen-rebuild-82` while the night of 2026-12-05/06 ran: about 18:35, "dopóki nie będę
+  potrzebny, to rób tickety, jak się przebieg nocny skończy wcześniej, albo będzie miał jakieś pytania, na które nie
+  muszę odpowiadać, to działaj normalnie beze mnie, nie musisz się zatrzymywać dopóki nie będę potrzebny"; about
+  18:40, "jak noc się skończy wcześniej przed swoim końcem i będzie na to przestrzeń, to możesz znowu uruchomić noc";
+  about 18:45, "Możesz to normalnie też wprowadzić do procedury"; about 23:00, "no ale nawet jak będzie blocked to sobie
+  z tym poradzić nie?"; amends D-024, D-054 (2) and protocol steps 4 and 6): (1) **Work goes on until Adrian is
+  needed**: a day session, also between two runs of a night and after a night's early end, settles each
+  `.night/questions.md` entry and each `BLOCKED` that fails the question threshold (D-183, D-186) itself, records it
+  in the ticket's `## Decisions` as settled under D-183, marks the entry resolved, resumes the ticket and goes on with
+  protocol step 1; it stops only for a question whose answer turns on what only Adrian knows or values, and for the
+  rebuild prompt's consents (an irreversible change, `reset --hard`, `push --force`, deleting a branch or a tag). Such a
+  question goes to him in a plain message with a push and waits, while the work that does not depend on it goes on.
+  (2) **Restart of a night**: when `night.mjs` ends before its `--until` time and a ticket of the stage can be made
+  `ready`, the main session makes it `ready` (protocol step 1 by day, D-054 (1)), commits and pushes, repeats D-024's
+  preflight and starts `nohup node adrian-rebuild/tools/night.mjs --until <the same time>` with stdout and stderr
+  appended to `adrian-rebuild/.night/launcher.log` (D-102 (2)), with no new word from Adrian; D-024's "when Adrian
+  asks" still holds for a night's first start. After `failed-twice` it restarts only once the cause is removed. A
+  session past D-167's threshold hands over first, in the gap between the runs, and the next session restarts the
+  night (`handover.mjs start` refuses while the lock is held, D-102 (5)). Precedent: 2026-12-04, `no-ticket` at 04:38,
+  a new start at 04:40. (3) **A blocking finding after the two fix rounds**, and a second failure of the same step
+  (protocol steps 4 and 6, "goes to Adrian"): the session settles it under the question threshold like any other
+  question, with a further round by a fresh implementer, the gate and the review, and records it as settled under
+  D-183; it goes to Adrian only when it turns on what only he knows or values. Revisit when: a ticket closed by (3)
+  breaks on the seat. Check: `## Agents` → protocol, the bullet "After a night"; `launcher.log`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -5105,6 +5131,11 @@ Protocol per ticket (rebuild stage 5):
   before its reply was saved runs again from step 5.
 - While `adrian-rebuild/.night/lock` is held by a live `night.mjs`, a day session only reads and changes nothing in the
   repository (D-102 (1)); `handover.mjs start` and `close-previous` refuse then (D-102 (5)).
+- After a night (D-227): the day session settles the night's questions, a `BLOCKED` and a blocking finding after the
+  two fix rounds that fail the question threshold (D-183, D-186), and goes on without Adrian until a question only he
+  can answer; when the night ended before its `--until` time and a ticket can be made `ready`, it makes it `ready`,
+  commits, pushes, repeats D-024's preflight and starts `night.mjs` again with the same `--until`, after a handover
+  first when past D-167's threshold.
 - `## State` holds only the pointer to `adrian-rebuild/state-log.md`, the newest entry and `Next` (D-220 (2)): a
   session's first act after `close-previous`, and a night run's first act, is
   `node adrian-rebuild/tools/handover.mjs log-previous`; `check.mjs` refuses a second entry or a second `Next`.
@@ -5167,98 +5198,33 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-Night run (2026-12-05/06, until 08:30, started 18:28 by `night.mjs`): `log-previous` moved 1 paragraph of the
-section to `state-log.md`.
-- R-160 `done` (commit `R-160:`), started at `a9d00166` with its facts refreshed (facts 5–7). The first implementer
-  run stopped at `BLOCKED` (marks in the files `limen init` copies would cost every role tokens and break five
-  budgets); answered as a **night default** (Decision 6: those files carry no mark, the test lists their lines).
-  Review round 1 `FAIL` (a GitHub claim's cuts missing, AC-6), round 2 `FAIL` (the 80 % deadline steer missing),
-  round 3 `PASS` with three notes to `outcome.md` → Open points 9–11. **Night defaults for Adrian to confirm**:
-  Decisions 5 (the limits of R-065, R-068, R-155 and R-159 join), 6, 8 (every cut a reader meets is a limit; formats,
-  Limen's own timing and read guards are not), 10 (2) (a warning after a silence or a quiet and a view's window are
-  limits) and 11 (three warning counts and the start queue's defaults in; `limen init`'s proposed route limits out);
-  open: `OVERDUE_MS` and `SEAT_RING_MS` stay out (Open point 9). 92 entries. Gate 2994/2994, tools 745/745 (one gate
-  failed F10 of `test-seat-check.mjs`, citations the change moved, fixed by Decision 9 under D-222 (3)).
-- D-225, settled by the night under D-183 and D-186 by D-133's method (as D-211, D-218): `fails-before.mjs` failed a
-  `limen status` test R-160 does not change (the alerts' install hint in its output); 10 of 10 runs alone pass;
-  finding A-100, ticket R-168 (`planned`, its `ticket.md` by day). For the day: `outcome.md` Open point 7, eight
-  citations of `seat-check.mjs` that missed their subject at `501b8008` already (a `Tools:` change).
-- R-161 `done` (commit `R-161:`), started at `93fb851a` (fact 6: the facts' places). The message of
-  `WRAPPER_NOT_READY` names the bound or the wrapper's end, fixed before Limen's own TERM. Change 3's five runs of 23
-  files at Node's default concurrency gave no `WRAPPER_NOT_READY`; `HANDSHAKE_MS` stays 10 s (the slowest handshake
-  under that load about 6.7 s). Each of the five failed the `limen status` test of A-100, 5 of 5 through
-  `fails-before.mjs`'s copy, which points at that runner's copy rather than load: R-168's data (**night default**,
-  Decision 4, by D-221 (1)); A-100's evidence says so. Gate 2997/2997, tools 745/745; `fails-before.mjs` exit 0 (2 of
-  8); review round 1 `PASS` with four notes, none to fix.
-- R-162 `done` (commit `R-162:`), started at `660866b2` (facts 11–14: the facts checked against R-159's code). Review
-  round 1 `PASS` with four notes, three fixed in fix round 1 (Decision 8): the wake's `not run` line names no reason,
-  only `limen show <id>` (**night default**: a reason can carry git's stderr with a path the job committed, A-008);
-  a `--role reviewer` spawn without `--review` refuses too (**night default**, A-031 (7)), with a test; the release
-  test split (T-29). In fix round 1 its new reviewer test failed once (output not kept); cause read as the job's lock
-  outliving the outcome write, fixed in the test's helper, measured 10 of 10 alone (Decision 9, **night default**, by
-  D-133's method); the same gap in `test/plant.ts`'s `waitJob` is `outcome.md` Open point 3 for the day (no failure
-  seen, so no finding). Round 2 `PASS`. Gate 3011/3011, tools 745/745; `fails-before.mjs` exit 0 (14 of 243).
-- R-157 `done` (commit `R-157:`), started at `a9b31d6b` (facts checked after R-160–R-162; a run whose gate is skipped
-  is `not run`, which R-162's review spawn refuses, without effect for a survey, D-224 (2)). The implementer's open
-  point settled as a **night default** (Decision (6)): the gate skip reads the branch's change from its merge base
-  with `main`, not the record's `base`, so a continuation of a code ticket that adds only `spec/` files still runs the
-  gate and its review is not stuck; with no merge base the gate runs. Review round 1 `PASS` with four notes, none
-  fixed in a round (two to `outcome.md` → Open points 6–7). The success words wait for gate 5.6. Gate 3023/3023, tools
-  745/745; `fails-before.mjs` exit 0 (16 of 124).
-- R-156 `done` (commit `R-156:`), started at `8b75a18d` (facts checked after R-160–R-162 and R-157). `compare --git`
-  voided the implementer's run only for `adrian-rebuild/tools/seat-check.mjs` (two citations of `seat/alerts.ts` the
-  change moved, D-222 (3)), which `## Change` did not name; accepted by **D-226** (settled by the night as D-188, for
-  Adrian to overturn): Change 10 names the file, a new `snapshot --git`, `compare --git` exit 0. Gate 3064/3064 (809
-  s), tools 745/745; `fails-before.mjs` exit 0 (28 of 397, A-100's test among them again). Review round 1 `PASS` with
-  five notes, no round: a guessed refusal of `git checkout --detach` on `main` goes to the seat check of block
-  `publish` by day (`outcome.md` → Open point 6); the refusal's words after `reset --hard` wait for gate 5.6. For the
-  day: R-156's `Tools:` change of the seat check (D-215 (3)), with a detach case.
-- R-066 `done` (commit `R-066:`), started at `c6631b4a` (facts checked; R-160's registry entries and R-156's
-  `MAIN_MOVERS`, which `spec fix` joins; Change 11 named `seat-check.mjs` before the run, D-226's lesson). The first
-  implementer run stopped at `BLOCKED` before any change: Change 2's `next: git restore spec/build.md` breaks T-37;
-  answered as a **night default** (Decision (6): `next` is the same command, the restore in the message, as
-  `busyRefusal`), with the run's twelve engineering choices confirmed as **night defaults** (Decision (7)). Review
-  round 1 `PASS` with five notes, four fixed in fix round 1 (Decision (8), **night default** for its words: the
-  refusal names the fix per state of the board; the board computed after `pre-commit`; `ticket commit`'s `behind`
-  message; a `limen board` test), one rejected. Round 2 `PASS`; its note on `migrate`'s tickets step without
-  `boardRefusal` went to R-164's `## Decisions` (5). Gate 3098/3098, tools 745/745; `fails-before.mjs` exit 0 (48 of
-  551).
-- R-164 `done` (commit `R-164:`), started at `70f8b7ec` at about 07:00, before 08:30 (facts checked after R-066;
-  `## Deployment` 6.4 names its printout). The implementer's open point settled as a **night default** (Decision
-  (6)): an uncommitted edit of an old prose board is refused with "commit it, so that limen migrate prints it …, or
-  restore it", not R-066's plain restore, which would drop prose no commit holds (the "commit it" is a person's hand
-  commit, which the hook refuses for a session and no coverage rule covers: for Adrian to weigh). Review round 1
-  `PASS` with four notes, no round: 6.4 now says how to read the old board when a run fails after the board's commit.
-  Gate 3112/3112, tools 745/745; `fails-before.mjs` exit 0 (15 of 90).
-- R-165 `done` (commit `R-165:`), started at `f7796c19` at about 08:12, before 08:30, the night's last start (facts
-  checked after R-066 and R-164; `## Deployment` 6.1 and 6.4 worded without the keeper). The gate failed 3 of 745 tool
-  tests (`test-context-size.mjs` kept the keeper's row), fixed by a fresh implementer as a **night default** (Decision
-  (5), Change 6 naming the tool before the run); then 3109/3109, tools 745/745; `fails-before.mjs` exit 0 (28 of 677).
-  Review round 1 `PASS` with five notes, no round: three on land's conditions go to R-071 (`outcome.md` → Open points
-  2–4: the unreachable `BOARD_NOT_GENERATED` of land, a land with no closing commit leaving the board stale, ticket
-  commands inside a job); `biome.jsonc`'s stale keeper override is Open point 1.
-- The end at about 09:45, after the current ticket (the rule: no start after 08:30), reason `end-time` in
-  `.night/status.json`: 8 of the 9 tickets `done` (R-160, R-161, R-162, R-157, R-156, R-066, R-164, R-165); R-166
-  stays `ready`. No question went to `.night/questions.md`: each stop was settled by its sources (D-183, D-186) and
-  listed below for Adrian. Permission refusals: only compound or `awk` reads, rerun as single listed commands.
+`limen-rebuild-82` (2026-12-06, about 09:40, after the night; Adrian away until the evening): the night of
+2026-12-05/06 (its entry now in `state-log.md`) ended `end-time` at 09:37 with 8 of 9 tickets `done` (R-160, R-161,
+R-162, R-157, R-156, R-066, R-164, R-165), no question, `HEAD` = `origin/adrian-rebuild` = `54817b8f`. D-227 records
+Adrian's three answers of the evening (work on without him until he is needed; a night restarted after an early end;
+a blocking finding after two rounds settled by the session), with the protocol's bullet "After a night" in
+`## Agents`; the night had taken D-225 and D-226. The night's decisions to confirm (Next 1 of the night) went to
+Adrian in one plain message: R-160 Decisions 5, 6, 8, 10 (2), 11; D-225; R-161 Decision 4; R-162 Decisions 8 (2),
+8 (3), 9; R-157 Decision (6); D-226; R-066 Decisions (6)–(8); R-164 Decision (6), with its "commit it" for Adrian to
+weigh; R-165 Decision (5).
 
-Next (for the day of 2026-12-06, Adrian away until the evening):
-1. For Adrian, in one plain message with a push, as decisions to confirm (D-054 (2)), none blocking: R-160 Decisions
-   5, 6, 8, 10 (2), 11 (what the registry of limits counts); D-225 (A-100, R-168); R-161 Decision 4; R-162 Decisions
-   8 (2) (no reason in a wake's `not run` line), 8 (3) (a reviewer without `--review` refused too), 9; R-157 Decision
-   (6) (the gate skip from the merge base with `main`); D-226 (R-156's void run accepted as D-188); R-066 Decisions
-   (6)–(8); R-164 Decision (6); R-165 Decision (5). The texts of R-156, R-157, R-066, R-164 and R-165 wait for gate
-   5.6.
-2. By day: R-168's `ticket.md` (A-100: the `limen status` test fails in every `fails-before.mjs` run that holds
+Next (for `limen-rebuild-83`, the day of 2026-12-06, Adrian away until the evening, D-227):
+1. By day: R-168's `ticket.md` (A-100: the `limen status` test fails in every `fails-before.mjs` run that holds
    `test/cli/status.test.ts`, 8 of 8 this night, and passes alone and in each gate), early, since every ticket whose
    change touches that file meets it; R-156's `Tools:` change of the seat check (D-215 (3)) with a detach case
    (R-156 Open point 6) and block 5.1's reading of printed prose (R-164 review note 2); a `Tools:` change of the stale
    citations of `seat-check.mjs` (R-160 Open point 7, R-066 review round 2 note 2).
-3. The night of 2026-12-06/07, if Adrian asks: R-166 (`ready`); protocol step 1 on what follows. A ticket that may
-   move a line `seat-check.mjs` cites, or break a tool's test, names the file in `## Change` before its implementer
-   starts (D-226). R-071's notes take R-165's Open points 2–4 (land's conditions after the generated board).
+2. By day as well (the memory rule "Day: tickets"): R-166 (`ready`), then R-168 once its `ticket.md` is written;
+   protocol step 1 on what follows. A ticket that may move a line `seat-check.mjs` cites, or break a tool's test, names
+   the file in `## Change` before its implementer starts (D-226). R-071's notes take R-165's Open points 2–4 (land's
+   conditions after the generated board). With stage 6's tickets `done`, the summary of gate 5.6 for the evening
+   (tickets, closed findings, `unmeasured` changes, fixed context before and after, the texts' list of D-104 and
+   D-145, the seat steps); the tag is set at the gate with Adrian.
+3. Adrian's answers to the night's decisions, when he writes in the evening; a question only he can answer goes in a
+   plain message with a push and waits (D-227 (1)).
 4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`); D-220 (5)'s trial on the next L ticket kept
    whole (R-073 or R-077), its design shown first.
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
-   at a safe point (D-167, kept by D-220 (1)); `limen-rebuild-82` hands over once the night's lock is gone, the next
-   session being `limen-rebuild-83`.
+   at a safe point (D-167, kept by D-220 (1)). `limen-rebuild-83`'s first acts: a push to Adrian (one line in Polish)
+   that it takes over, then `node adrian-rebuild/tools/handover.mjs close-previous` and `node
+   adrian-rebuild/tools/handover.mjs log-previous`; Polish to Adrian only. The handover after it is `limen-rebuild-84`.
