@@ -6,9 +6,16 @@ import type { Parsed } from "../parser.ts";
 import { closeDoneTickets, newTicket } from "../spec/ticket-folders.ts";
 import { commitTicket, dropTicket, startTicket } from "../spec/ticket-moves.ts";
 
-/** `limen ticket new`: writes a ticket in planned/ with the next free number; its success names it in `ids.ticket`. */
+/**
+ * `limen ticket new`: writes a ticket in planned/ with the next free number, a survey ticket's criteria with
+ * `--survey`; its success names it in `ids.ticket`.
+ */
 export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {
-	const request = { title: values.get("title") ?? "", touches: values.get("touches")?.split(",") ?? [] };
+	const request = {
+		title: values.get("title") ?? "",
+		touches: values.get("touches")?.split(",") ?? [],
+		survey: values.has("survey"),
+	};
 	return newTicket(request, cwd);
 }
 

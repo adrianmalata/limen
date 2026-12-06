@@ -78,7 +78,7 @@ const R132_REFUSALS = {
 };
 // The role R-009 removed with its refusal, written out so that a change of wording fails here.
 const SCOUT_REFUSAL =
-	"role scout was removed with the scout role (R-009); the coordinator answers a short question itself; a long one is a survey job, whose deliverable is a notes file";
+	"role scout was removed with the scout role (R-009); the coordinator answers a short question itself; a long one is a survey ticket, whose deliverable is a notes file";
 /** The four route flags that `picture tick` and `picture watch on` took, which their old words keep. */
 const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "t"];
 /** A job id that names no job: a refusal reads no job record, so the id need not exist. */

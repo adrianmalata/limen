@@ -383,7 +383,7 @@ export const OLD_ROLES: readonly OldValue[] = [
 		feature: "the scout role",
 		ticket: "R-009",
 		instead:
-			"the coordinator answers a short question itself; a long one is a survey job, whose deliverable is a notes file",
+			"the coordinator answers a short question itself; a long one is a survey ticket, whose deliverable is a notes file",
 		next: null,
 	},
 ];

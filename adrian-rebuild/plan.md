@@ -391,7 +391,8 @@ na arkusze R-156, R-157 i R-066 (podział R-066 na R-066, R-164–R-167); 5.12 w
 R-066, R-164, R-165, R-166) gotowych na noc do 08:30. Noc 5–6.12: R-160 zamknięty (rejestr 92 limitów, decyzje
 nocne 5, 6, 8, 10 (2) i 11 do potwierdzenia); D-225: obca porażka testu `limen status` w `fails-before` zmierzona,
 znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa przyczynę, limit 10 s zostaje); R-162
-zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu). -->
+zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu); R-157 zamknięty
+(`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`). -->
 
 
 
@@ -3437,7 +3438,7 @@ Columns:
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | done |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | night | yes | — | — | ready |
-| R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | M | pair | night | — | — | — | active |
+| R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | M | pair | night | — | — | — | done |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
@@ -5177,9 +5178,13 @@ section to `state-log.md`.
   outliving the outcome write, fixed in the test's helper, measured 10 of 10 alone (Decision 9, **night default**, by
   D-133's method); the same gap in `test/plant.ts`'s `waitJob` is `outcome.md` Open point 3 for the day (no failure
   seen, so no finding). Round 2 `PASS`. Gate 3011/3011, tools 745/745; `fails-before.mjs` exit 0 (14 of 243).
-- R-157 `active` at `a9b31d6b`: its facts, checked at `616b2591`, hold after R-160–R-162 (`## Problem`, the last
-  item); a run whose gate is skipped is `not run`, which R-162's review spawn refuses, without effect for a survey
-  (D-224 (2)).
+- R-157 `done` (commit `R-157:`), started at `a9b31d6b` (facts checked after R-160–R-162; a run whose gate is skipped
+  is `not run`, which R-162's review spawn refuses, without effect for a survey, D-224 (2)). The implementer's open
+  point settled as a **night default** (Decision (6)): the gate skip reads the branch's change from its merge base
+  with `main`, not the record's `base`, so a continuation of a code ticket that adds only `spec/` files still runs the
+  gate and its review is not stuck; with no merge base the gate runs. Review round 1 `PASS` with four notes, none
+  fixed in a round (two to `outcome.md` → Open points 6–7). The success words wait for gate 5.6. Gate 3023/3023, tools
+  745/745; `fails-before.mjs` exit 0 (16 of 124).
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

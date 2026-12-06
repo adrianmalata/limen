@@ -1,10 +1,11 @@
 // `limen ticket`: check refuses a failing ticket through the final line, an open ticket's untyped `## Acceptance` among
-// them (R-063) and a changed open ticket that breaks T-22's rules (R-155), new takes its number under the lock, and
-// done closes a ticket with its board and its outcome.md in one commit, marks its landed jobs and closes their Herdr
+// them (R-063) and a changed open ticket that breaks T-22's rules (R-155), new takes its number under the lock and with
+// --survey writes a survey ticket's criteria (R-157), and done closes a ticket with its board and its outcome.md in one commit, marks its landed jobs and closes their Herdr
 // tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
 // drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
 // nothing changed (R-065).
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -313,6 +314,148 @@ test("A-048: ticket new --touches with the picture module off writes a ticket wh
 	assert.match(text, /^---\ntouches:\n {2}- nope\nopened: \d{4}-\d\d-\d\d\n---\n\n# F002 · A place outside the map\n/);
 });
 
+/** The title of the survey tickets of these tests, and the ticket `ticket new --survey` writes with it in the plant. */
+const SURVEY_TITLE = "Which seams the importer has";
+const SURVEY = "spec/features/planned/F002-which-seams-the-importer-has/ticket.md";
+/** The two criteria a survey ticket of number F002 holds (T-34 (2), D-224 (6)). */
+const SURVEY_CRITERIA = [
+	"- AC-1 Check: `test -s spec/features/*/F002-*/notes.md`",
+	"- AC-2 Judgment: The notes answer the ticket's questions.",
+];
+
+// T-34 (2), R-157 Change 2: Limen writes a survey ticket's criteria in R-063's grammar in place of the template's
+// comment, and leaves every other section of the template as it is.
+test("T-34: ticket new --survey writes the Check of the ticket's notes.md and the Judgment on its answers as its ## Acceptance", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]);
+	assert.equal(run.status, 0, run.stderr);
+	const text = await readFile(join(p.root, SURVEY), "utf8");
+	assert.deepEqual(
+		{
+			acceptance: section(text, "Acceptance"),
+			headings: text.split("\n").filter((line) => line.startsWith("#")),
+			notes: section(text, "Notes"),
+		},
+		{
+			acceptance: SURVEY_CRITERIA,
+			headings: [`# F002 · ${SURVEY_TITLE}`, "## Outcome", "## Scope", "## Out of scope", "## Acceptance", "## Notes"],
+			notes: ["<!-- Optional decisions or open questions; no progress log. -->"],
+		},
+	);
+});
+
+// R-063 Decision 9, R-155: the survey's criteria pass the check at once; the template's placeholder items of ## Scope
+// and ## Out of scope, which T-22's count refuses in every new ticket, are the coordinator's to write or remove.
+test("ticket commit passes a ticket from ticket new --survey whose Outcome holds the questions, its template's Scope and Out of scope removed, with the criteria as Limen wrote them", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]).status, 0);
+	const text = await readFile(join(p.root, SURVEY), "utf8");
+	const questions = "Which modules read the import file? Where does a bad row stop the import?";
+	const outcome = text.indexOf("## Outcome\n");
+	await writeFile(
+		join(p.root, SURVEY),
+		`${text.slice(0, outcome)}## Outcome\n\n${questions}\n\n${text.slice(text.indexOf("## Acceptance"))}`,
+	);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	const committed = git(p.root, "show", `HEAD:${SURVEY}`);
+	assert.deepEqual(
+		[run.status, section(committed, "Outcome"), section(committed, "Acceptance")],
+		[0, [questions], SURVEY_CRITERIA],
+		run.stderr,
+	);
+});
+
+// R-157 Change 2, D-224 (6): the flag combines with the places a ticket touches, which go to its front matter.
+test("ticket new --survey --touches writes the places in the front matter and the survey's criteria as its ## Acceptance", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", SURVEY_TITLE, "--touches", "nope", "--survey"]);
+	assert.equal(run.status, 0, run.stderr);
+	const text = await readFile(join(p.root, SURVEY), "utf8");
+	assert.match(
+		text,
+		/^---\ntouches:\n {2}- nope\nopened: \d{4}-\d\d-\d\d\n---\n\n# F002 · Which seams the importer has\n/,
+	);
+	assert.deepEqual(section(text, "Acceptance"), SURVEY_CRITERIA);
+});
+
+// R-157 Change 2: a project's own template serves a survey too; one with no ## Acceptance gets the section at its end,
+// so the criteria are never left out.
+test("ticket new --survey with a project's own template that has no ## Acceptance writes the survey's criteria in one at its end", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const template =
+		"---\nopened: YYYY-MM-DD\n---\n\n# FNNN · What becomes true\n\n## Outcome\n\n## Context\n\nWhy now.\n";
+	await mkdir(join(p.root, "spec/features/_template"), { recursive: true });
+	await writeFile(join(p.root, "spec/features/_template/ticket.md"), template);
+	const run = limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]);
+	assert.equal(run.status, 0, run.stderr);
+	const text = await readFile(join(p.root, SURVEY), "utf8");
+	assert.equal(
+		text.slice(text.indexOf("## Outcome")),
+		`## Outcome\n\n${SURVEY_TITLE}.\n\n## Context\n\nWhy now.\n\n## Acceptance\n\n${SURVEY_CRITERIA.join("\n")}\n`,
+	);
+});
+
+// z. 11: the success of a survey's ticket names its next step, the questions in its Outcome, then its commit.
+test("ticket new --survey names limen ticket commit with the ticket's number in next, after its path and a line on the Outcome's questions", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run)],
+		[
+			0,
+			{ class: "ok", code: null, next: "limen ticket commit F002", ids: { ticket: "F002" } },
+			`${SURVEY}\nwrite the survey's questions in its Outcome, then limen ticket commit F002\n`,
+		],
+		run.stderr,
+	);
+});
+
+/** The exit code of `command` run by `sh -c` in a worktree of its own at the plant's HEAD, as Limen runs a Check. */
+function checkAtHead(p: Plant, command: string): number | null {
+	const worktree = join(p.parent, "check-at-head");
+	git(p.root, "worktree", "add", "-q", "--detach", worktree, "HEAD");
+	try {
+		return spawnSync("/bin/sh", ["-c", command], { cwd: worktree, stdio: "ignore" }).status;
+	} finally {
+		git(p.root, "worktree", "remove", "--force", worktree);
+	}
+}
+
+// T-34 (2), R-157 Change 2: the Check names the folder by its number and any lane, since the folder moves from
+// planned/ to active/ while a job runs and no variable names it; `test -s` fails on a missing or empty file.
+test("the Check of ticket new --survey fails until a commit adds a non-empty notes.md to the ticket's folder, then passes in planned/ and after ticket start moved it to active/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]).status, 0);
+	const check = /^- AC-1 Check: `(.+)`$/m.exec(await readFile(join(p.root, SURVEY), "utf8"))?.[1] ?? "";
+	const notes = join(p.root, dirname(SURVEY), "notes.md");
+	const commit = (message: string) => {
+		git(p.root, "add", "-A", "spec");
+		git(p.root, "commit", "-qm", message);
+	};
+	commit("F002: a survey ticket");
+	const none = checkAtHead(p, check);
+	await writeFile(notes, "");
+	commit("F002: empty notes");
+	const empty = checkAtHead(p, check);
+	await writeFile(notes, "The importer reads the file in one module.\n");
+	const uncommitted = checkAtHead(p, check);
+	commit("F002: the notes");
+	const planned = checkAtHead(p, check);
+	const start = limen(p, ["ticket", "start", "F002"]);
+	const active = checkAtHead(p, check);
+	assert.deepEqual(
+		{ none, empty, uncommitted, planned, start: start.status, active },
+		{ none: 1, empty: 1, uncommitted: 1, planned: 0, start: 0, active: 0 },
+		start.stderr,
+	);
+});
+
 // A-055: two `ticket new` runs at once took one number, since the number was read with no lock.
 test("LOCK_TIMEOUT: ticket new exits 3 and writes no ticket while the ticket-number lock is held, then takes the next number", async (t) => {
 	const p = await plant();
@@ -331,7 +474,7 @@ test("LOCK_TIMEOUT: ticket new exits 3 and writes no ticket while the ticket-num
 	assert.deepEqual([readOutcome(free).ids, existsSync(folder)], [{ ticket: "F002" }, true]);
 });
 
-/** The lines of the board section `heading`, without the heading itself, up to the next section. */
+/** The lines of the section `heading` of a board or a ticket, without the heading itself, up to the next section. */
 function section(board: string, heading: string): string[] {
 	const lines = board.split("\n");
 	const start = lines.indexOf(`## ${heading}`);

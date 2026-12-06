@@ -557,6 +557,15 @@ export function isAncestor(cwd: string, ancestor: string, commit: string): boole
 	throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git merge-base failed");
 }
 /**
+ * The best common ancestor of the commits `left` and `right` (`git merge-base`), or undefined when git gives none: the
+ * two share no history, one of them names no commit, as `refs/heads/main` in a repository with no `main`, or git fails.
+ * A criteria run takes each alike and runs the gate, the side on which no change escapes it (R-157 Decision (6)).
+ */
+export function mergeBase(cwd: string, left: string, right: string): string | undefined {
+	const result = git(cwd, ["merge-base", left, right]);
+	return result.status === 0 ? result.stdout.trim() : undefined;
+}
+/**
  * The last commit of the history of `commit` that changed a path below the folder `folder`, or undefined when none
  * did: the ticket commit that main holds for the ticket's folder, which a spawn needs published (T-22 (2), R-065
  * Decision 8).

@@ -140,3 +140,15 @@ From Adrian's answers to the variants sheet (D-224, 2026-12-05, about 18:05, "zg
   notes file and the survey's are one file, `notes.md` in the ticket's folder (inventory open point 8, T-18); an empty
   change runs the gate as today (the skip needs at least one path); the size goes from S to M with the runner's rule.
 - 2026-12-05 (5) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-06 (6) The night run; night default, for Adrian to confirm in the morning, D-054 (2) (b): the implementer's
+  open point 1. Change 3's "the job's change against its base commit" read as the record's `base` makes a
+  continuation's change the commits since its parent's tip (`src/job/continuation.ts:581`), so a continuation of a code
+  ticket that adds only `notes.md` or another `spec/` file would skip the gate, its run would be `not run`, and R-162's
+  review spawn would refuse `CRITERIA_NOT_RUN` until a commit outside `spec/`: a ticket stuck with nothing to change.
+  So the change Change 3 reads is the branch's, what land merges (A-031 (7) ties a run to what is merged): `git diff
+  --name-only <merge base> <tip>`, the merge base of the tip and the project's `main` (`git merge-base`); when no merge
+  base can be read (no `main`, a Git failure), the gate runs, as for an empty change. A survey ticket's branch touches
+  only `spec/`, so its gate is still skipped. The skip's reason and every other part of Change 3 stay. Rejected: (a)
+  the record's `base`, as written (the stuck continuation above); (b) the base of the branch's first job, found through
+  the records of the continuations (more moving parts for the same commits as the merge base while `main` holds no
+  part of the branch). R-071's land condition reads the same change (its note).

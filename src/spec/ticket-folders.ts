@@ -1,5 +1,6 @@
 // The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one in `planned/` with the next free
-// number, its front matter through the one writer (src/spec/front-matter.ts), and `limen ticket done` closes active
+// number, its front matter through the one writer (src/spec/front-matter.ts), with `--survey` the criteria of a survey
+// ticket through the one writer of a criterion (src/spec/acceptance.ts, T-34 (2)), and `limen ticket done` closes active
 // ones as `limen land` does, with an `outcome.md` of its title and landed date (src/spec/ticket-outcome.ts, R-065
 // Change 6). `limen ticket start` moves a planned ticket to `active/` (src/spec/ticket-moves.ts, R-065). `--touches`
 // names map places, which the Picture module checks against its map only while it is on (src/spec/map-check.ts, A-048).
@@ -22,8 +23,10 @@ import {
 	type Success,
 	usageError,
 } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import { limenRoot, repoRoot, shortCommit } from "../project/git.ts";
+import { type Criterion, criterionLine } from "./acceptance.ts";
 import { frontMatterText } from "./front-matter.ts";
 import {
 	closeOperation,
@@ -35,19 +38,65 @@ import {
 	unparsedRefusal,
 } from "./lanes.ts";
 import { pictureMapCheck } from "./map-check.ts";
+import { sectionNamed } from "./sections.ts";
 import { withNextTicketCode } from "./series.ts";
 import { landedOutcome } from "./ticket-outcome.ts";
 import { ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
 
-/** What `limen ticket new` was asked: the title and the map places it touches. */
-export type NewTicket = { readonly title: string; readonly touches: readonly string[] };
+/** What `limen ticket new` was asked: the title, the map places it touches, and whether it is a survey ticket. */
+export type NewTicket = { readonly title: string; readonly touches: readonly string[]; readonly survey: boolean };
+
+/** The file a survey ticket's job writes in the ticket's folder, its answer (T-34 (2), D-215). */
+const SURVEY_NOTES = "notes.md";
+
+/**
+ * The criteria of the survey ticket numbered `code` (T-34 (2), D-224 (6)): a Check that its folder holds a non-empty
+ * notes file, by its number in any lane, since the folder moves from `planned/` to `active/` while a job runs and no
+ * variable names it, and `*` reaches no `done/<YYYY-MM>/`; no match, or two, fail in `sh`. Then a Judgment on the
+ * answers, with no scope, since a scope path holds no glob (R-063 Decision 1).
+ */
+function surveyCriteria(code: string): readonly Criterion[] {
+	return [
+		{ id: "AC-1", kind: "check", text: `test -s spec/features/*/${code}-*/${SURVEY_NOTES}` },
+		{ id: "AC-2", kind: "judgment", text: "The notes answer the ticket's questions." },
+	];
+}
+
+/**
+ * `text` with its `## Acceptance` section holding `criteria` alone, each line written by `criterionLine` (T-25 (1)), in
+ * place of what the template held there, so a project's own template works too; a template with no such section gets
+ * one at its end.
+ */
+function withCriteria(text: string, criteria: readonly Criterion[]): string {
+	const items = criteria.map((criterion) => `- ${criterionLine(criterion)}`);
+	const lines = text.split("\n");
+	const section = sectionNamed(lines, "Acceptance");
+	if (section === undefined) {
+		return `${text.trimEnd()}\n\n## Acceptance\n\n${items.join("\n")}\n`;
+	}
+	return [...lines.slice(0, section.start + 1), "", ...items, "", ...lines.slice(section.end)].join("\n");
+}
+
+/**
+ * The success of `ticket new` for the ticket `code` at `path`: its path, and for a survey ticket the next step, its
+ * questions in its Outcome and its commit, which `next` names (z. 11).
+ */
+function newTicketSuccess(path: string, code: string, survey: boolean): Success {
+	if (!survey) {
+		return { next: null, ids: { ticket: code }, text: path };
+	}
+	const commit = limenCommand("ticket commit", { positionals: [code] });
+	const text = `${path}\nwrite the survey's questions in its Outcome, then ${commit}`;
+	return { next: commit, ids: { ticket: code }, text };
+}
 
 /**
  * Writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket start`
- * moves it to `active/` (R-065 Change 9); its success names it in `ids.ticket` and its path in the text.
+ * moves it to `active/` (R-065 Change 9); a survey ticket's `## Acceptance` holds its two criteria (T-34 (2)). Its
+ * success names it in `ids.ticket` and its path in the text.
  */
 export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
-	const { title, touches } = request;
+	const { title, touches, survey } = request;
 	const lane = "planned";
 	if (/[\r\n]/.test(title) || !title.trim()) {
 		throw new Error("a ticket's title is one line that says what becomes true");
@@ -94,10 +143,10 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 		const text = `${front}\n# ${code} · ${normalizedTitle}\n\n${template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`)}`;
 		mkdirSync(join(base, lane), { recursive: true });
 		mkdirSync(join(root, dirname(path)));
-		atomicWriteSync(join(root, path), text, { exclusive: true });
+		atomicWriteSync(join(root, path), survey ? withCriteria(text, surveyCriteria(code)) : text, { exclusive: true });
 		return { path, code };
 	});
-	return { next: null, ids: { ticket: written.code }, text: written.path };
+	return newTicketSuccess(written.path, written.code, survey);
 }
 
 /**

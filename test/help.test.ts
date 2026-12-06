@@ -100,7 +100,7 @@ const COMMAND_LINES = [
 	"      put the covered commits of a held branch back on main as new commits",
 	"",
 	"Tickets: files under spec/features/",
-	'  limen ticket new "what becomes true" [--touches <ids>]',
+	'  limen ticket new "what becomes true" [--touches <ids>] [--survey]',
 	"                                             write a ticket in planned/ with the next free number",
 	"  limen ticket start <FNNN>",
 	"      move a planned ticket to active/ in one commit, when its work begins",

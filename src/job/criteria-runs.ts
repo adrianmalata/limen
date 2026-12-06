@@ -7,10 +7,12 @@
 // land and prune use (Decision 4), and runs each Check in the order of its ID's number, then the gate as `AC-gate`, each
 // in a scope of its own with its time limit (src/runtime/launcher.ts, Decisions 5 and 7), in an environment built from
 // the allow-list with a TMPDIR of the run's own (Decision 6), its output in a file of the job folder whose counted tail
-// goes to the record (src/job/criteria-output.ts, Decision 8). A failing ID does not stop the run. It records each
-// result as it comes and the run's outcome at its end through the record's writer after a job's end, then removes the
-// worktree. The seat sweep starts a run whose runner is gone once more, and records a second loss once it has removed
-// what that runner left (Decision 9). No output reaches a wake or an alert: `limen show` prints it (A-008, Decision 10).
+// goes to the record (src/job/criteria-output.ts, Decision 8). The gate does not run for a branch whose change since
+// its merge base with `main` touches only `spec/`, whose reason the run records (R-157, D-224 (3)). A failing ID does
+// not stop the run. It records each result as it comes and the run's outcome at its end through the record's writer
+// after a job's end, then removes the worktree. The seat sweep starts a run whose runner is gone once more, and records
+// a second loss once it has removed what that runner left (Decision 9). No output reaches a wake or an alert: `limen
+// show` prints it (A-008, Decision 10).
 import { closeSync, existsSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -19,7 +21,7 @@ import { runOperation, stepFailure } from "../operation.ts";
 import { type CommandText, environmentError, LimenError } from "../outcome.ts";
 import { jobAgentFolder } from "../platform/job-agent-folder.ts";
 import { type ProcessEnd, platform, type ScopedProcess } from "../platform/platform.ts";
-import { addDetachedWorktree, branchTip, pruneWorktrees } from "../project/git.ts";
+import { addDetachedWorktree, branchTip, changedPaths, mergeBase, pruneWorktrees } from "../project/git.ts";
 import { gateCommand } from "../project/limits.ts";
 import { engineRoute, runsBridgeIsolated } from "../runtime/engine.ts";
 import { runScope, startCriterion, startLimen } from "../runtime/launcher.ts";
@@ -55,6 +57,12 @@ const RUNNER_START_GRACE_MS = 60_000;
 const RUNNER_STARTS = 2;
 /** The prefix of the worktree of a run, a dot entry of the worktree root, which no prune removes. */
 const RUN_WORKTREE = ".criteria-";
+/** The folder whose changes alone need no gate (D-224 (3)). */
+const SPEC = "spec/";
+/** The branch land merges a job's branch into, whose merge base with a tip starts the change the gate rule reads. */
+const MAIN = "refs/heads/main";
+/** Why the gate did not run then, the run's reason after `AC-gate not run: `, as R-071's land will read it. */
+const ONLY_SPEC = "the change touches only spec/";
 
 /** A command a run runs: its ID, its command and its time limit in minutes. */
 type Planned = { readonly id: string; readonly command: string; readonly minutes: number };
@@ -252,7 +260,7 @@ async function atTip(plan: RunPlan, reasons: string[]): Promise<CriterionResult[
 /**
  * The ticket's Checks of `plan` in the order of their IDs' numbers, then the gate (Decision 5), each run to its end and
  * its result written before the next starts, so `limen show` sees each as it comes; an ID with no result, the gate
- * when the setting gives none (Decision 1), adds its reason instead.
+ * when the setting gives none (Decision 1) or the change touches only `spec/` (R-157), adds its reason instead.
  */
 async function eachResult(plan: RunPlan, place: Place, reasons: string[]): Promise<CriterionResult[]> {
 	const route = engineRoute(plan.record.route.provider ?? undefined, plan.record.route.model ?? undefined);
@@ -273,7 +281,7 @@ async function eachResult(plan: RunPlan, place: Place, reasons: string[]): Promi
 	for (const planned of checksOf(plan.record.criteria)) {
 		await record(planned);
 	}
-	const gate = gateOf(plan.root);
+	const gate = gateOf(plan);
 	if ("missing" in gate) {
 		reasons.push(`${GATE_ID} not run: ${gate.missing}`);
 	} else {
@@ -295,18 +303,38 @@ function checksOf(criteria: readonly Criterion[] | undefined): Planned[] {
 }
 
 /**
- * The gate command of the project at `root`, or why there is none: the setting's own reason, or the typed failure of a
- * limits file that cannot be read or a project with no copy, which the run records as the gate's reason (T-01).
+ * The gate command of the run of `plan`, or why it does not run: a change that touches only `spec/` (D-224 (3)), the
+ * setting's own reason, or the typed failure of a limits file that cannot be read, a project with no copy or a change
+ * git cannot list, which the run records as the gate's reason (T-01), so every reader takes a skipped gate as it takes
+ * a project with no gate command.
  */
-function gateOf(root: string): { readonly command: string } | { readonly missing: string } {
+function gateOf(plan: RunPlan): { readonly command: string } | { readonly missing: string } {
 	try {
-		return gateCommand(root);
+		return touchesOnlySpec(plan) ? { missing: ONLY_SPEC } : gateCommand(plan.root);
 	} catch (error) {
 		if (error instanceof LimenError) {
 			return { missing: error.message };
 		}
 		throw error;
 	}
+}
+
+/**
+ * Whether the change of the branch of the job of `plan` at the run's tip, since the merge base of that tip and `main`
+ * of the job's repository (`git diff --name-only <merge base> <tip>`), names at least one path and every path under
+ * `spec/`, such as a survey's notes (D-224 (3)). It is the branch's change, what land merges, not the commits since the
+ * record's base, which for a continuation are only its own: a continuation that adds notes to a branch that changed
+ * code still runs the gate (R-157 Decision (6)). An empty change runs the gate as before (Decision (4)), and so does a
+ * tip with no merge base git gives, as in a repository with no `main`, which has no change to read (Decision (6)).
+ */
+function touchesOnlySpec(plan: RunPlan): boolean {
+	const repository = repositoryOf(plan.root, plan.record);
+	const base = mergeBase(repository, plan.run.tip, MAIN);
+	if (base === undefined) {
+		return false;
+	}
+	const paths = changedPaths(repository, base, plan.run.tip);
+	return paths.length > 0 && paths.every((path) => path.startsWith(SPEC));
 }
 
 /**

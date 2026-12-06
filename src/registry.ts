@@ -813,6 +813,11 @@ const TICKETS: readonly Entry[] = [
 			// R-065 Change 9: a ticket starts in planned/, and `ticket start` moves it to active/.
 			{ removed: "lane" },
 			{ flag: "touches", value: "ids", about: "the map places it changes, as module ids joined by commas" },
+			// T-34 (2), R-157: a switch that combines with --touches and writes the survey's two criteria.
+			{
+				flag: "survey",
+				about: "a survey ticket: its criteria ask for notes.md answering the questions in its Outcome",
+			},
 		],
 		ids: ["ticket"],
 		// --touches reads the map its places come from, only while the picture module is on (A-048).

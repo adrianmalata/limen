@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157. -->
 
 # Changes
 
@@ -1132,3 +1132,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06, the time a review waits for the run and a wake is held; M-13, the reviewer's message one sentence shorter)
 - Commit: R-162
 - Rollback: git revert $(git log --format=%H --grep='^R-162:' adrian-rebuild --)
+
+## 2026-12-06 R-157 `limen ticket new --survey` writes a survey ticket's criteria
+- What: `src/registry.ts` (`ticket new --survey`), `src/commands/ticket.ts`, `src/spec/ticket-folders.ts` (the two criteria by `criterionLine`); `src/job/criteria-runs.ts` (the gate is not run when the branch's change from its merge base with `main` touches only `spec/`, reason `AC-gate not run: the change touches only spec/`), `src/project/git.ts` (`mergeBase`); `src/old-names.ts`; `templates/registers/specs.md`, `templates/worker.md`, `templates/manual.md` and the six reference files of the context message; `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`; tests in `test/cli/ticket.test.ts`, `test/job/criteria-runs.test.ts`, `test/cli/old-names.test.ts`, `test/help.test.ts`
+- Why: T-34 (2), D-214, D-215, D-224 (2), (3), (6)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-157.gate` → exit 0 (3023/3023, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-157.fails` → exit 0 (16 of 124 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-06, a survey's run no longer waits for the gate; M-05, the coordinator's use of survey tickets)
+- Commit: R-157
+- Rollback: git revert $(git log --format=%H --grep='^R-157:' adrian-rebuild --)

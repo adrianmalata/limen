@@ -1,7 +1,7 @@
 // src/job/criteria-runs.ts: Limen's own run of a done job's Check criteria and of the project's gate command at the
 // job's tip (A-031 (3), (6), (7), R-159): each ID in a scope of its own outside the job's, in a worktree of its own at
 // the tip, with its time limit, an environment built from the allow-list and its output in a file of the job folder,
-// and the results in the record.
+// and the results in the record; no gate for a branch that touches only spec/ since its merge base with main (R-157).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -18,6 +18,7 @@ import {
 	type Plant,
 	plant,
 	type RunOptions,
+	release,
 	republish,
 	scopeCalls,
 	spawnJob,
@@ -227,6 +228,136 @@ test("a run's environment comes from the allow-list, with the same names after t
 		{ same: true, out: [], in: true, temporary: [true, true] },
 		JSON.stringify({ wrapper, stopper }),
 	);
+});
+
+/** Waits until the job `id` holds at its first `block`. */
+async function blocked(p: Plant, t: TestContext, id: string): Promise<void> {
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
+}
+
+/**
+ * Commits `files` in the worktree of the job `id`, held at its first `block`, each path with its text, then releases
+ * it and waits until it ended done with its run. No file makes no commit. The fake's `commit` would also write a file
+ * at the worktree's root, a path outside `spec/`, so the job's change is the test's own.
+ */
+async function commitAndRelease(
+	p: Plant,
+	t: TestContext,
+	id: string,
+	files: Readonly<Record<string, string>>,
+): Promise<void> {
+	await blocked(p, t, id);
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(dirname(join(worktree, path)), { recursive: true });
+		await writeFile(join(worktree, path), text);
+	}
+	if (Object.keys(files).length > 0) {
+		git(worktree, "add", "-A");
+		git(worktree, "commit", "-qm", "the job's change");
+	}
+	await release(jobDir(p, id), t.signal);
+	assert.equal(waitJob(p, id), "done");
+}
+
+/** A worker of the fixture ticket whose change is `files` (`commitAndRelease`); its id once its run ended. */
+async function workerCommitting(p: Plant, t: TestContext, files: Readonly<Record<string, string>>): Promise<string> {
+	const id = spawnJob(p, `block\nsay done\nTicket: ${CHECKED}`);
+	await commitAndRelease(p, t, id, files);
+	return id;
+}
+
+/** A continuation of the job `parent` whose own change is `files` (`commitAndRelease`); its id once its run ended. */
+async function continuationCommitting(
+	p: Plant,
+	t: TestContext,
+	parent: string,
+	files: Readonly<Record<string, string>>,
+): Promise<string> {
+	const id = startedJob(limen(p, ["continue", parent, "block\nsay done"]));
+	await commitAndRelease(p, t, id, files);
+	return id;
+}
+
+/** The outcome, the reason and each result's ID with its exit code of the one run of the job `id`. */
+function runSummary(p: Plant, id: string): readonly unknown[] {
+	const run = onlyRun(p, id);
+	return [run.outcome, run.reason, run.results.map((result) => [result.id, result.exit])];
+}
+
+/** The notes file of the fixture ticket's folder, the one path a survey's job changes. */
+const NOTES = join(dirname(CHECKED), "notes.md");
+/** The text of the notes the tests commit. */
+const NOTES_TEXT = "The checks run in one module.\n";
+/** A run whose Check passed and whose gate ran and passed, as `runSummary` gives it. */
+const GATE_RAN = [
+	"passed",
+	null,
+	[
+		["AC-1", 0],
+		["AC-gate", 0],
+	],
+];
+/** A run whose Check passed and whose gate did not run, since the change touches only spec/, as `runSummary` gives it. */
+const GATE_SKIPPED = ["not run", "AC-gate not run: the change touches only spec/", [["AC-1", 0]]];
+
+// D-224 (3), R-157 Change 3: a change that touches only spec/ needs no project gate, so a notes-only answer waits for no
+// gate and no red main; the reason is the one field a run without a gate command fills.
+test("a run of a job whose branch touches only spec/ runs each Check and no gate, and records not run with the reason AC-gate not run: the change touches only spec/", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, ["- AC-1 Check: `test -s spec/features/*/F002-*/notes.md`"]);
+	const id = await workerCommitting(p, t, { [NOTES]: NOTES_TEXT });
+	assert.deepEqual(runSummary(p, id), GATE_SKIPPED);
+});
+
+// D-224 (3): one path outside spec/ makes the change the gate's again.
+test("a run of a job whose branch touches spec/ and one path outside it runs the gate as AC-gate after the Checks", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, ["- AC-1 Check: `true`"]);
+	const id = await workerCommitting(p, t, { [NOTES]: NOTES_TEXT, "src.txt": "code\n" });
+	assert.deepEqual(runSummary(p, id), GATE_RAN);
+});
+
+// R-157 Decision (4): the skip needs at least one changed path, so a job that changed nothing runs the gate as before.
+test("a run of a job that changed nothing runs the gate as AC-gate after the Checks", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, ["- AC-1 Check: `true`"]);
+	const id = await workerCommitting(p, t, {});
+	assert.deepEqual(runSummary(p, id), GATE_RAN);
+});
+
+// R-157 Decision (6): the change the rule reads is the branch's since its merge base with main, what land merges, not
+// the commits since the record's base, so a continuation that adds notes to a branch that changed code is not stuck
+// with a run that is not run.
+test("a run of a continuation whose own commit touches only spec/, on a branch that changed a path outside spec/, runs the gate as AC-gate after the Checks", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, ["- AC-1 Check: `true`"]);
+	const parent = await workerCommitting(p, t, { "src.txt": "code\n" });
+	const child = await continuationCommitting(p, t, parent, { [NOTES]: NOTES_TEXT });
+	assert.deepEqual(runSummary(p, child), GATE_RAN);
+});
+
+// R-157 Decision (6), T-34 (2): a survey's branch touches only spec/ since its merge base with main, so the continuation
+// that writes the notes its parent's run failed for runs no gate either.
+test("a run of a continuation that commits the notes its survey parent's run failed for runs each Check and no gate, since the branch touches only spec/", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, ["- AC-1 Check: `test -s spec/features/*/F002-*/notes.md`"]);
+	const parent = await workerCommitting(p, t, {});
+	assert.equal(onlyRun(p, parent).outcome, "failed");
+	const child = await continuationCommitting(p, t, parent, { [NOTES]: NOTES_TEXT });
+	assert.deepEqual(runSummary(p, child), GATE_SKIPPED);
+});
+
+// R-157 Decision (6): with no merge base to read, as in a repository with no main, the rule has no change to read, so
+// the gate runs, as for an empty change.
+test("a run of a job whose repository has no main runs the gate as AC-gate after the Checks, though its change touches only spec/", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, ["- AC-1 Check: `true`"]);
+	const id = spawnJob(p, `block\nsay done\nTicket: ${CHECKED}`);
+	await blocked(p, t, id);
+	git(p.root, "branch", "-m", "main", "trunk");
+	await commitAndRelease(p, t, id, { [NOTES]: NOTES_TEXT });
+	assert.deepEqual(runSummary(p, id), GATE_RAN);
 });
 
 // R-159 Decision 2, A-031 (7): a run with exit codes is final for its tip, so a continuation that ends done at the tip
