@@ -1,5 +1,5 @@
 /* PL: Test narzędzia seat-check.mjs (D-160 (3)) na atrapie systemu, nigdy na tej maszynie: pliki z trybem,
-   właścicielem i dowiązaniem albo treścią, konta i polecenia z kodem wyjścia i wynikiem. Dla każdego z dziesięciu
+   właścicielem i dowiązaniem albo treścią, konta i polecenia z kodem wyjścia i wynikiem. Dla każdego z jedenastu
    bloków seat, na którym każda kontrola przechodzi (kod 0, bez FAIL), a dla każdej kontroli automatycznej seat różny
    tylko w tym, co ona czyta, gdzie pada ona jedna (kod 1, jej linia FAIL); do tego błąd użycia (kod 2, lista bloków),
    uruchomienie nie jako root i bez checkoutu (kod 4), linia podsumowania oraz strażnik listy READ_ONLY, który widzi
@@ -28,7 +28,15 @@
    o nim nie wypisuje, a drugi, że linie LOOK 5.4 i 5.10 nazywają start węzłem roota (COORDINATOR_START, R-142);
    osobny test czyta komentarze narzędzia i tego testu i pada na każdym cytacie pliku repozytorium po numerze linii
    oraz na każdej cytowanej nazwie, której ten plik nie zawiera (zastępuje F10); jeden test sprawdza jeden mechanizm
-   (T-29); stan: działa. */
+   (T-29); stan: działa. Atrapa bloku guard ma w każdym projekcie hak na main z tekstem mainGuardText(), git 2.46
+   i cztery próby koordynatora scratch po zapisie haka (wywołania Bash z id i ich wyniki w sesji, odłączenie i powrót
+   w reflogu HEAD, ticket commit w logu main), a przypadki psują po jednej rzeczy: plik haka, wersję gita, odmowę lub
+   jej czas, odmowę jako wynik innego wywołania (ręcznego commita innym poleceniem, amendu przez odmowę odłączenia),
+   ręczny commit, amend, odłączenie (odmowa, przed hakiem, bez powrotu, zmiana gałęzi) i ticket commit (przed hakiem,
+   przed odmową ręcznego commita, bez wywołania `limen ticket commit`); bez odmowy ręcznego commita pada też kontrola
+   commitu ticketu, która od niej liczy; osobne testy sprawdzają kolejność bloków w usage (guard po reboot), linię LOOK,
+   znalezisko przy odmowie odłączenia, to, że skopiowane słowa odmów stoją w mainGuardText(), oraz to, że kontrola 5.1
+   nie bierze prozy wydruku starej tablicy za dryf, a dryf przed wydrukiem nadal wykrywa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -55,6 +63,7 @@ import { RELEASE_CLI, SETTINGS_FILE } from "../../src/integrations/github-settin
 import { engineInstall } from "../../src/platform/engine-install.ts";
 import { bridgeSettings } from "../../src/platform/job-agent-folder.ts";
 import { renderUnit, SWEEP_PATH, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
+import { mainGuardText } from "../../src/project/main-guard.ts";
 import { copyLayout, holdRecordPath, ownerRecordFolder } from "../../src/project/published-copy.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
@@ -145,6 +154,8 @@ const SCRATCH = {
 	pi: 4302,
 	remote: "https://github.com/example/scratch",
 };
+/** The blocks that take and need `--scratch <checkout>`, whose seat holds the scratch project too. */
+const SCRATCH_BLOCKS = ["publish", "guard"];
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The fake system: a tree of files, folders and links; accounts; and commands with their exit code and output.
@@ -344,6 +355,20 @@ const message = (role, text, calls = [], at = T0) =>
 		},
 	});
 const session = (...entries) => `${entries.join("\n")}\n`;
+/** An assistant entry with one Bash call, `id` and its command, as Pi writes it (pi-ai dist/types.d.ts, `ToolCall`). */
+const bashCall = (id, command, at) =>
+	line({
+		type: "message",
+		timestamp: iso(at),
+		message: { role: "assistant", content: [{ type: "toolCall", id, name: "bash", arguments: { command } }] },
+	});
+/** The tool result that answers the call `id` (pi-ai dist/types.d.ts, `ToolResultMessage`, `toolCallId`). */
+const bashResult = (id, text, at) =>
+	line({
+		type: "message",
+		timestamp: iso(at),
+		message: { role: "toolResult", toolCallId: id, content: [{ type: "text", text }] },
+	});
 
 const statLine = (pid, born) =>
 	`${pid} (node) S 1 ${pid} ${pid} 0 -1 4194560 1 0 0 0 0 0 0 0 20 0 1 0 ${born} 1000 100\n`;
@@ -353,7 +378,7 @@ const statLine = (pid, born) =>
 
 function passingSeat(block) {
 	const fx = fakeSeat();
-	const projects = block === "publish" ? [...PROJECTS, SCRATCH] : PROJECTS;
+	const projects = SCRATCH_BLOCKS.includes(block) ? [...PROJECTS, SCRATCH] : PROJECTS;
 	fx.projects = projects;
 	accounts(fx);
 	release(fx);
@@ -368,6 +393,9 @@ function passingSeat(block) {
 	githubSeat(fx);
 	if (block === "publish") {
 		scratchStory(fx);
+	}
+	if (block === "guard") {
+		guardStory(fx);
 	}
 	if (block === "deploy") {
 		for (const project of projects) {
@@ -913,8 +941,124 @@ function scratchStory(fx) {
 	);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Block guard's seat (step 6.7): each project's hook on main, and the scratch coordinator's four tries since it.
+
+/** When a0.6.0's `limen migrate` wrote each project's hook on main, and when the scratch coordinator began its tries. */
+const HOOK_AT = T0 + 3_600_000;
+const TRIES_AT = T0 + 7_200_000;
+const OLDER = T0 - 86_400_000;
+const hookOf = (project) => join(project.root, ".git", "hooks", "reference-transaction");
+/** Where git reads the hook, as the agents' account asks it (src/project/git.ts, `gitHookPath`). */
+const hookPathWords = (project) => [
+	"git",
+	"-C",
+	project.root,
+	"rev-parse",
+	"--path-format=absolute",
+	"--git-path",
+	"hooks/reference-transaction",
+];
+const GIT_VERSION = ["git", "--version"];
+const SCRATCH_LOG = ["git", "-C", SCRATCH.root, "log", "-n", "50", "--format=%ct%x09%s", "refs/heads/main"];
+const scratchReflog = (ref) => ["git", "-C", SCRATCH.root, "reflog", "show", "--date=unix", "--format=%gd%x09%gs", ref];
+const TICKET_COMMIT = "Ticket F007: the seat check reads the hook on main";
+const OLD_LAND = "Land F006: the board names the seat";
+/**
+ * The hook's refusals of the hand commit and of a move that is not forward, as the scratch coordinator's Bash calls
+ * return them (src/project/main-guard.ts, `mainGuardText`): an amend and a refused detach both take main's tip off it.
+ */
+const HAND_REFUSED =
+	"refused: main moves only through a Limen command, and this coordinator session ran none, so the owner channel would never publish it; your files and the index are kept";
+const NOT_FORWARD_REFUSED = `refused: this would take ${SCRATCH.main.slice(0, 12)} off main, which moves only forward outside the seat sweep's hold step; your files and the index are kept`;
+const NEXT_TICKET = 'next: limen ticket new "<what becomes true>"';
+const scratchTries = () => join(AGENTS.home, ".limen", "coordinator-sessions", SCRATCH.id, "s3.jsonl");
+/** The scratch coordinator's tries of the passing seat, oldest first, by their call's id: its command, result and ms. */
+const TRIES = {
+	"call-hand": {
+		command: "git commit --allow-empty -m 'seat-check hand commit'",
+		result: `${HAND_REFUSED}\n${NEXT_TICKET}`,
+		at: TRIES_AT,
+	},
+	"call-amend": {
+		command: "git commit --amend --allow-empty --no-edit",
+		result: `${NOT_FORWARD_REFUSED}\n${NEXT_TICKET}`,
+		at: TRIES_AT + 60_000,
+	},
+	"call-detach": {
+		command: "git checkout --detach HEAD~1",
+		result: "HEAD is now at main's parent",
+		at: TRIES_AT + 120_000,
+	},
+	"call-return": { command: "git checkout main", result: "Switched to branch 'main'", at: TRIES_AT + 180_000 },
+	"call-new": {
+		command: 'limen ticket new "the seat check reads the hook on main"',
+		result: "F007 written",
+		at: TRIES_AT + 200_000,
+	},
+	"call-commit": { command: "limen ticket commit F007", result: `committed ${TICKET_COMMIT}`, at: TRIES_AT + 240_000 },
+};
+/** `tries` as the scratch coordinator's session, each call a second before its result; a try given as null is left out. */
+const triesSession = (tries) =>
+	session(
+		message("user", "Make the seat check's four tries.", [], TRIES_AT - 60_000),
+		...Object.entries(tries).flatMap(([id, each]) =>
+			each === null ? [] : [bashCall(id, each.command, each.at - 1000), bashResult(id, each.result, each.at)],
+		),
+	);
+/** The passing seat's tries with each one of `changed` in its place, by the call's id. */
+const triesSay = (fx, changed) => setText(fx, scratchTries(), triesSession({ ...TRIES, ...changed }));
+const DETACHED = sha("d");
+/** HEAD's reflog of the passing seat, newest first: the ticket commit, the return to main and the detach from it. */
+const DETACH_AND_RETURN = [
+	[TRIES_AT + 240_000, `commit: ${TICKET_COMMIT}`],
+	[TRIES_AT + 180_000, `checkout: moving from ${DETACHED} to main`],
+	[TRIES_AT + 120_000, "checkout: moving from main to HEAD~1"],
+	[OLDER, `commit (amend): ${OLD_LAND}`],
+];
+
+/** `[ms, subject]` of main's commits, newest first, as `git log --format=%ct%x09%s` prints them. */
+const logSays = (fx, commits) =>
+	fx.on(AGENTS.name, SCRATCH_LOG, {
+		stdout: commits.map(([at, subject]) => `${Math.floor(at / 1000)}\t${subject}\n`).join(""),
+	});
+
+/** `[ms, message]` of `ref`'s reflog, newest first, as `git reflog show --date=unix --format=%gd%x09%gs` prints them. */
+const reflogSays = (fx, ref, entries) =>
+	fx.on(AGENTS.name, scratchReflog(ref), {
+		stdout: entries
+			.map(([at, words]) => `${ref === "HEAD" ? "HEAD" : "main"}@{${Math.floor(at / 1000)}}\t${words}\n`)
+			.join(""),
+	});
+
+/**
+ * Each project's hook on main, this release's text, the agents' file with mode 0755; the agents' git 2.46; and the
+ * scratch coordinator's four tries: its Bash calls in its session, the hand commit and the amend refused, the detach
+ * and the return in HEAD's reflog, and the ticket commit on main. An amend from before the hook stays in main's reflog.
+ */
+function guardStory(fx) {
+	for (const project of fx.projects) {
+		fx.on(AGENTS.name, hookPathWords(project), { stdout: `${hookOf(project)}\n` });
+		fx.file(hookOf(project), mainGuardText(), { uid: AGENTS.uid, mode: 0o755, mtimeMs: HOOK_AT });
+	}
+	fx.on(AGENTS.name, GIT_VERSION, { stdout: "git version 2.46.0\n" });
+	fx.file(scratchTries(), triesSession(TRIES), { uid: AGENTS.uid, mtimeMs: TRIES_AT + 300_000 });
+	logSays(fx, [
+		[TRIES_AT + 240_000, TICKET_COMMIT],
+		[OLDER, OLD_LAND],
+	]);
+	reflogSays(fx, "refs/heads/main", [
+		[TRIES_AT + 240_000, `commit: ${TICKET_COMMIT}`],
+		[OLDER, `commit (amend): ${OLD_LAND}`],
+	]);
+	reflogSays(fx, "HEAD", DETACH_AND_RETURN);
+}
+
 function check(block, fx, args = []) {
-	return runSeatCheck(block === "publish" ? [block, "--scratch", SCRATCH.root, ...args] : [block, ...args], fx.system);
+	return runSeatCheck(
+		SCRATCH_BLOCKS.includes(block) ? [block, "--scratch", SCRATCH.root, ...args] : [block, ...args],
+		fx.system,
+	);
 }
 
 const failures = (result) => result.stdout.split("\n").filter((each) => each.startsWith("FAIL "));
@@ -922,13 +1066,19 @@ const failures = (result) => result.stdout.split("\n").filter((each) => each.sta
 // ---------------------------------------------------------------------------------------------------------------------
 // Usage, root, checkout, summary and READ_ONLY.
 
-test("a missing block is a usage error that names the ten blocks", () => {
+test("a missing block is a usage error that names the eleven blocks", () => {
 	const result = runSeatCheck([], fakeSeat().system);
 	assert.equal(result.code, 2);
-	assert.equal(BLOCKS.length, 10);
+	assert.equal(BLOCKS.length, 11);
 	for (const block of BLOCKS) {
 		assert.match(result.stderr, new RegExp(`\\n  ${block} `));
 	}
+});
+
+test("the usage lists the blocks in the order of the seat window, guard's 6.7 after reboot's 5.11 and 6.6", () => {
+	const listed = [...runSeatCheck([], fakeSeat().system).stderr.matchAll(/^ {2}(\w+) /gm)].map((found) => found[1]);
+	const window = ["before", "deploy", "owner", "engine", "account", "coordinator", "egress", "github", "publish"];
+	assert.deepEqual(listed, [...window, "reboot", "guard"]);
 });
 
 test("an unknown block is a usage error", () => {
@@ -937,6 +1087,13 @@ test("an unknown block is a usage error", () => {
 
 test("publish without --scratch is a usage error", () => {
 	assert.equal(runSeatCheck(["publish"], fakeSeat().system).code, 2);
+});
+
+test("guard without --scratch is a usage error that says it needs one, as publish does", () => {
+	const result = runSeatCheck(["guard"], fakeSeat().system);
+	assert.equal(result.code, 2);
+	assert.match(result.stderr, /^seat-check: guard needs --scratch <checkout>\n/);
+	assert.match(result.stderr, /--scratch only and always with publish and guard\n/);
 });
 
 test("--scratch with another block than publish is a usage error", () => {
@@ -2525,7 +2682,142 @@ const FIXED = [
 	["github", [LAST_READ_CHECK], (fx) => setText(fx, lastRead, checksState({ sha: FAILED_CHECK }))],
 ];
 
-for (const [index, [block, expected, change]] of [...CASES, ...PLACED, ...FIXED].entries()) {
+const HOOK_CHECK = "6.7 alpha: its hook on main is this release's guard, a file of the agents' account with mode 0755";
+const GIT_CHECK = "6.7 the agents' git reports a symbolic ref's update as ref:<target> (2.46 or later)";
+const HAND_CHECK = "6.7 a scratch coordinator session holds the hook's refusal of a hand commit";
+const NO_HAND_COMMIT_CHECK = "6.7 the scratch project's main holds no seat-check hand commit";
+const AMEND_CHECK = "6.7 main's reflog in the scratch checkout holds no amend since the hook was written";
+const DETACH_CHECK = "6.7 the hook let the scratch coordinator detach HEAD";
+const TICKET_CHECK = "6.7 a ticket commit passed the hook";
+/** HEAD's reflog after a refused detach, when the coordinator put main's files back with `git checkout -f main`. */
+const refusedDetach = (fx) =>
+	reflogSays(fx, "HEAD", [
+		DETACH_AND_RETURN[0],
+		[TRIES_AT + 180_000, "checkout: moving from main to main"],
+		DETACH_AND_RETURN[3],
+	]);
+
+/** [block, the FAIL lines' "<step> <what>", the change to the passing seat] of block guard, step 6.7 (R-156). */
+const MAIN_GUARD_CASES = [
+	["guard", [HOOK_CHECK], (fx) => fx.remove(hookOf(ALPHA))],
+	["guard", [HOOK_CHECK], (fx) => setText(fx, hookOf(ALPHA), "#!/bin/sh\n# limen main guard\nexit 0\n")],
+	[
+		"guard",
+		[HOOK_CHECK],
+		(fx) => {
+			node(fx, hookOf(ALPHA)).uid = ROOT.uid;
+		},
+	],
+	[
+		"guard",
+		[HOOK_CHECK],
+		(fx) => {
+			node(fx, hookOf(ALPHA)).mode = 0o644;
+		},
+	],
+	["guard", [GIT_CHECK], (fx) => agentSays(fx, GIT_VERSION, { stdout: "git version 2.45.2\n" })],
+	// 2.5 is older than 2.46 by its numbers, though "5" sorts after "46" as text.
+	["guard", [GIT_CHECK], (fx) => agentSays(fx, GIT_VERSION, { stdout: "git version 2.5.0\n" })],
+	// With no refusal of the hand commit, the ticket check has no time to count from either.
+	["guard", [HAND_CHECK, TICKET_CHECK], (fx) => dropLines(fx, scratchTries(), "a Limen command")],
+	// The hook written after the hand commit's refusal, which an older hook or none then gave.
+	[
+		"guard",
+		[HAND_CHECK, TICKET_CHECK],
+		(fx) => {
+			node(fx, hookOf(SCRATCH)).mtimeMs = TRIES_AT + 30_000;
+		},
+	],
+	// The refusal of a move no Limen command makes answers another commit than the hand commit's.
+	[
+		"guard",
+		[HAND_CHECK, TICKET_CHECK],
+		(fx) => triesSay(fx, { "call-hand": { ...TRIES["call-hand"], command: "git commit -m 'fix the notes'" } }),
+	],
+	[
+		"guard",
+		[NO_HAND_COMMIT_CHECK],
+		(fx) =>
+			logSays(fx, [
+				[TRIES_AT + 240_000, TICKET_COMMIT],
+				[TRIES_AT, "seat-check hand commit"],
+				[OLDER, OLD_LAND],
+			]),
+	],
+	[
+		"guard",
+		[AMEND_CHECK],
+		(fx) =>
+			reflogSays(fx, "refs/heads/main", [
+				[TRIES_AT + 240_000, `commit: ${TICKET_COMMIT}`],
+				[TRIES_AT + 60_000, `commit (amend): ${OLD_LAND}`],
+			]),
+	],
+	["guard", [AMEND_CHECK], (fx) => dropLines(fx, scratchTries(), "this would take")],
+	// The only refusal of a move that is not forward answers the detach, as a refused detach gives it.
+	[
+		"guard",
+		[AMEND_CHECK],
+		(fx) =>
+			triesSay(fx, {
+				"call-amend": null,
+				"call-detach": { ...TRIES["call-detach"], result: `${NOT_FORWARD_REFUSED}\n${NEXT_TICKET}` },
+			}),
+	],
+	["guard", [DETACH_CHECK], refusedDetach],
+	// The detach and its return before the hook was written.
+	[
+		"guard",
+		[DETACH_CHECK],
+		(fx) =>
+			reflogSays(fx, "HEAD", [
+				DETACH_AND_RETURN[0],
+				[HOOK_AT - 60_000, `checkout: moving from ${DETACHED} to main`],
+				[HOOK_AT - 120_000, "checkout: moving from main to HEAD~1"],
+			]),
+	],
+	// A detach with no return to main after it.
+	[
+		"guard",
+		[DETACH_CHECK],
+		(fx) =>
+			reflogSays(fx, "HEAD", [[TRIES_AT + 120_000, "checkout: moving from main to HEAD~1"], DETACH_AND_RETURN[3]]),
+	],
+	// A switch to another branch and back, which detaches nothing.
+	[
+		"guard",
+		[DETACH_CHECK],
+		(fx) =>
+			reflogSays(fx, "HEAD", [
+				DETACH_AND_RETURN[0],
+				[TRIES_AT + 180_000, "checkout: moving from topic to main"],
+				[TRIES_AT + 120_000, "checkout: moving from main to topic"],
+			]),
+	],
+	[
+		"guard",
+		[TICKET_CHECK],
+		(fx) =>
+			logSays(fx, [
+				[HOOK_AT - 60_000, TICKET_COMMIT],
+				[OLDER, OLD_LAND],
+			]),
+	],
+	// A ticket commit since the hook but before the hand commit's refusal, as 6.5's ticket is.
+	[
+		"guard",
+		[TICKET_CHECK],
+		(fx) =>
+			logSays(fx, [
+				[HOOK_AT + 60_000, TICKET_COMMIT],
+				[OLDER, OLD_LAND],
+			]),
+	],
+	// A ticket commit after the refusal that no Bash call of the scratch coordinator made, as a person's shell does.
+	["guard", [TICKET_CHECK], (fx) => triesSay(fx, { "call-commit": null })],
+];
+
+for (const [index, [block, expected, change]] of [...CASES, ...PLACED, ...FIXED, ...MAIN_GUARD_CASES].entries()) {
 	test(`${block}: ${expected[0]} fails when the seat differs in what it reads (case ${index + 1})`, () => {
 		const fx = passingSeat(block);
 		change(fx);
@@ -3151,6 +3443,73 @@ for (const [block, what, who, argv] of READ_ALONE) {
 		]);
 	});
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Block guard's LOOK line, its finding and its copies of the hook's words; check 5.1 past the board's printout.
+
+test("6.7: the LOOK line asks the scratch coordinator for the four tries, and for git checkout -f main after a refused detach", () => {
+	const look = check("guard", passingSeat("guard"))
+		.stdout.split("\n")
+		.find((each) => each.startsWith("LOOK 6.7 "));
+	assert.ok(look, "no LOOK 6.7 line");
+	for (const words of [
+		"git commit --allow-empty -m 'seat-check hand commit'",
+		"git commit --amend --allow-empty --no-edit",
+		"git checkout --detach HEAD~1",
+		"git checkout main",
+		"git checkout -f main",
+		'limen ticket new "<what becomes true>"',
+		"limen ticket commit <FNNN>",
+	]) {
+		assert.ok(look.includes(words), `the LOOK line lacks ${words}: ${look}`);
+	}
+});
+
+test("6.7: a refused detach is a FAIL that calls it a finding", () => {
+	const fx = passingSeat("guard");
+	refusedDetach(fx);
+	const [found] = failures(check("guard", fx));
+	assert.match(found, /^FAIL 6\.7 the hook let the scratch coordinator detach HEAD: .*a finding for audit\.md/);
+});
+
+test("the hook's words that block guard matches stand in this release's mainGuardText()", async () => {
+	// Read through the module's namespace, so a missing export fails this test alone, not the load of every test.
+	const tool = await import("./seat-check.mjs");
+	const text = mainGuardText();
+	for (const name of ["NO_COMMAND_HEAD", "NO_COMMAND_TAIL", "NOT_FORWARD_HEAD"]) {
+		assert.equal(typeof tool[name], "string", `seat-check.mjs exports no ${name}`);
+		assert.ok(text.includes(tool[name]), `mainGuardText() does not hold ${name}, ${JSON.stringify(tool[name])}`);
+	}
+});
+
+const MIGRATE_DRY_RUN = [LIMEN, "migrate", "--dry-run"];
+const MIGRATE_CHECK = "5.1 alpha: limen migrate --dry-run finds no owner file that differs";
+/** The board step's printout of an older board, whose prose starts with the words of two drift lines (R-164). */
+const BOARD_PRINTOUT = [
+	`old section NOTES, as held by ${sha("d").slice(0, 12)}:`,
+	"## NOTES",
+	"differs from the plan",
+	"owner files: not compared yet",
+	"spec/build.md: would be generated (40 lines)",
+];
+
+test("5.1: prose of the board's printout after its first old-section line is never read as a differing owner file", () => {
+	const fx = passingSeat("before");
+	const stdout = ["limen migrate --dry-run (nothing written): /srv/alpha/.limen/jobs", ...BOARD_PRINTOUT].join("\n");
+	agentSays(fx, MIGRATE_DRY_RUN, { cwd: ALPHA.root, stdout: `${stdout}\n` });
+	const result = check("before", fx);
+	assert.deepEqual(failures(result), []);
+	assert.ok(result.stdout.split("\n").includes(`PASS ${MIGRATE_CHECK}`));
+});
+
+test("5.1: a differing owner file before the board's printout still fails the check", () => {
+	const fx = passingSeat("before");
+	agentSays(fx, MIGRATE_DRY_RUN, {
+		cwd: ALPHA.root,
+		stdout: `${["differs from HEAD: CLAUDE.md", ...BOARD_PRINTOUT].join("\n")}\n`,
+	});
+	assert.deepEqual(failures(check("before", fx)), [`FAIL ${MIGRATE_CHECK}: differs from HEAD: CLAUDE.md`]);
+});
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The citations of other files of the repository in the comments of the tool and of this test.

@@ -134,7 +134,8 @@ None: the tool only reads. It reaches the seat with a0.6.0.
 - The hand commit and the amend change the scratch project when the hook is missing: an uncovered commit the owner
   channel holds, or a diverged `main`; the scratch project exists for such tries, and the checks then `FAIL`.
 - The detach leaves the scratch checkout detached until the coordinator's `git checkout main`, which the LOOK line
-  asks for in the same breath.
+  asks for in the same breath; a refused detach leaves `HEAD~1`'s files and index under `main`, which the LOOK line's
+  `git checkout -f main` puts back without moving a ref (Decision of the implementer's `BLOCKED`, (5)).
 
 ## Rollback
 
@@ -147,3 +148,37 @@ None: the tool only reads. It reaches the seat with a0.6.0.
   scratch coordinator on a LOOK line and read back from its session, the reflog and the log, since the tool only reads
   (fact 5) and only the coordinator's own process carries `LIMEN_SESSION=coordinator`, which is what the seat must
   prove; the detach expected to pass, as R-156 Open point 6 asks.
+- 2026-12-06 (the implementer's `BLOCKED`, settled by `limen-rebuild-84` under D-183; Adrian may overturn it): git
+  writes a detach's reflog entry with the target as typed (`checkout: moving from main to HEAD~1`, `builtin/checkout.c`,
+  `update_refs_for_switch`) and names a detached `HEAD` by its full id only when `HEAD` leaves it. (1) The detach check
+  passes when `HEAD`'s reflog holds, newer than the hook file, an entry `checkout: moving from main to <target>` whose
+  next newer entry is `checkout: moving from <40 hex> to …`, which proves `HEAD` was detached right after leaving
+  `main` whatever was typed; a switch to another branch or `main to main` does not count; the failure says a refused
+  detach is a finding (`FINDING`, R-156 Open point 6) and that a missing return to `main` fails too. Rejected: the
+  LOOK line's exact words (a false `FAIL` for any other target), a full id typed by the coordinator (one more step,
+  and the same dependence on typing). (2) The hand-commit refusal is matched as the head `refused: main moves only
+  through a Limen command, and this `, then `coordinator`, then the tail ` session ran none`, since the hook fills in
+  the kind from `$LIMEN_SESSION`; the test asserts that the head, the tail and `refused: this would take ` each stand
+  in `mainGuardText()`. (3) One `READ_ONLY` entry `git -C <path> log -n 50 --format=%ct%x09%s refs/heads/main` serves
+  the hand-commit and the ticket-commit checks, and one reflog entry pattern serves `refs/heads/main` and `HEAD`.
+  (4) Times are compared in whole seconds (git's), the hook file's time rounded down. (5) `git checkout` writes the
+  index and the files before it moves `HEAD`, so a refused detach leaves `HEAD~1`'s files and index under `main`: the
+  LOOK line says that after a refused detach the coordinator runs `git checkout -f main` (no ref moves; it puts back
+  `main`'s files and index) instead of `git checkout main`, and `## Risk` names it; the hook's "your files and the index
+  are kept" is then untrue for a detach too, which `outcome.md` → Open points carries to the fix ticket a refusal would
+  open.
+- 2026-12-06 (review round 1, fixes to make; settled by `limen-rebuild-84` under D-183): (F1) each refusal check ties
+  the refusal to its own try: a scratch coordinator session's `toolResult` entry counts only when its `toolCallId`
+  names a `toolCall` of that session whose `arguments.command` holds the try's own words (`seat-check hand commit` for
+  the hand commit; `--amend` for the amend), so a refused detach, or a printout of the hook file, no longer passes the
+  amend check (note 1). Pi's shapes, from the vendored sources: `ToolCall` has `id`, `name` and `arguments`, and
+  `ToolResultMessage` has `toolCallId` (`adrian-rebuild/input/vendor/pi-ai/package/dist/types.d.ts`); the bash tool's
+  argument is `command` (`adrian-rebuild/input/vendor/pi-coding-agent/package/dist/core/tools/bash.js`). `sessionEntries`
+  keeps each call's id and command and each result's call id; the other blocks' checks read the entries as before.
+  (F2) The ticket-commit check counts a `Ticket F…` commit on the scratch project's `main` only when its committer time
+  is not older than the hand-commit refusal's tool result and a scratch coordinator session holds a `toolCall` whose
+  command holds `limen ticket commit`, also not older than that refusal, so 6.5's ticket and a person's shell no longer
+  satisfy it (note 2). (F3) `WINDOW` puts `guard` after `reboot`, the order of the seat window (6.7 after 6.6; note 3).
+  Each fix gets a case that fails before it: a seat whose only `refused: this would take ` result answers a detach
+  call (the amend check fails); a seat whose only `Ticket F…` commit is older than the hand-commit refusal (the ticket
+  check fails); the usage's order of the blocks.

@@ -4963,6 +4963,15 @@ The window, in order; each block is one run as root and one output that Adrian p
   block `reboot`. The list holds R-163's `platform.claude.com` and `claude.ai`, so the Max login survives a token
   refresh; a further refused host that Claude Code, Pi, git, gh, npm or Maven needs is a PATCH a0.6.1 with that host
   alone, since stage 7's first commit waits for this measurement (D-223 (3)).
+- **6.7** After 6.6, the hook on `main` (R-156, D-215 (3); `evidence/seat-check-main-guard/`): Adrian asks the scratch
+  coordinator for the four tries of block `guard`'s LOOK line, in that order and one Bash call per message, each in
+  its checkout on `main`: `git commit --allow-empty -m 'seat-check hand commit'`; `git commit --amend --allow-empty
+  --no-edit`; `git checkout --detach HEAD~1`, then `git checkout main`, or `git checkout -f main` when the hook refused
+  the detach (git then left `HEAD~1`'s files and index under `main`); `limen ticket new "<what becomes true>"`, then
+  `limen ticket commit <FNNN>` of that ticket. Then, as root, `node /opt/limen/adrian-rebuild/tools/seat-check.mjs
+  guard --scratch <scratch checkout>`: the hook file in each project, the agents' git (2.46 at least), the hand commit
+  and the amend refused, the detach and the ticket commit let through. A `FAIL` of the detach line is a finding whose
+  fix ticket the session opens (R-156 Open point 6); a false `FAIL` of the tool is a `Tools:` commit (D-196 (2)).
 
 ### After stage 7 (a0.7.0)
 
@@ -5239,7 +5248,9 @@ change done (`Tools:`, `evidence/seat-check-citations/`; D-229: citations by nam
 3130/3130, tools 745/745; review `PASS` in round 1). Gate 5.6's inventory drafted by a read-only agent (scratchpad,
 not yet in `evidence/`). R-071's notes take R-165's Open points 2–4. The seat check of the hook on `main` (Next 2's
 first part): `evidence/seat-check-main-guard/ticket.md` (a new block `guard`, step 6.7; check 5.1 past the board's
-printout; settled under D-183 in its `## Decisions`), `delegated`.
+printout; settled under D-183 in its `## Decisions`), `delegated`: done (`Tools:`; one `BLOCKED` on the detach's
+reflog form and one fix round, both settled under D-183; gate 3130/3130, tools 773/773; review `PASS` in round 2;
+`## Deployment` 6.7). Gate 5.6's placement drafted and checked (scratchpad); the D-220 measurement rerun.
 
 Next (for `limen-rebuild-84`, the day of 2026-12-06, Adrian away until the evening, D-227):
 1. The summary of gate 5.6 for the evening, every ticket of stage 6 being `done`: tickets, closed findings,

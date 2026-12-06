@@ -1,4 +1,4 @@
-/* PL: Kontrole seata etapu 5 (D-160 (3)): dziesięć bloków, każdy uruchamiany przez roota na seacie jednym poleceniem
+/* PL: Kontrole seata etapów 5 i 6 (D-160 (3)): jedenaście bloków, każdy uruchamiany przez roota na seacie poleceniem
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs <blok> [--scratch <checkout>]`, z jednym wynikiem do wklejenia:
    linia PASS, FAIL albo LOOK na kontrolę i linia podsumowania; kod 0 bez FAIL, 1 z FAIL, 2 przy błędzie użycia,
    4 gdy nie może ruszyć (nie root, /opt/limen nie jest checkoutem). Tylko czyta: każde polecenie stoi na liście
@@ -27,7 +27,15 @@
    R-152 blok engine nie sprawdza już pliku trasy koordynatora roota (od a0.6.0 trasa jest w `routes.json` kopii),
    a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142); komentarze
    cytują inne pliki repozytorium po nazwie tego, co cytują (stałej, funkcji, frazy), a nie po numerze linii, a test
-   w test-seat-check.mjs sprawdza, że każda taka nazwa stoi w swoim pliku. */
+   w test-seat-check.mjs sprawdza, że każda taka nazwa stoi w swoim pliku. Blok guard (krok 6.7, ostatni w kolejności
+   okna, po reboot; jak publish tylko z --scratch) sprawdza w każdym projekcie hak na main (tekst mainGuardText() tagu,
+   plik konta agentów z trybem 0755) i git konta agentów (2.46 lub nowszy), a po czterech próbach koordynatora scratch
+   czyta od zapisu haka jego sesje, log main i reflogi checkoutu: odmowę ręcznego commita i amendu (każda liczy się
+   tylko jako wynik wywołania Bash, którego polecenie ma słowa tej próby), odłączenie HEAD z powrotem na main (odmowa
+   to znalezisko) i commit ticketu na main nie starszy od odmowy ręcznego commita, z wywołaniem `limen ticket commit`
+   koordynatora, też nie starszym. Kontrola 5.1 bloku before czyta tylko linie `limen migrate --dry-run`
+   przed pierwszą linią wydruku starej tablicy (`old section …, as held by …:`), więc wydrukowanej prozy nie bierze za
+   plik właściciela, który się różni. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -69,7 +77,7 @@ import {
 	OWNER_TOKEN_FILE,
 	unitUser,
 } from "../../seat/units.ts";
-import { proxyValues } from "../../src/config.ts";
+import { COORDINATOR_SETS, proxyValues } from "../../src/config.ts";
 import { POLLER, RELEASE_CLI, SETTINGS_FILE } from "../../src/integrations/github-settings.ts";
 import { COMMIT, unregisteredArchive } from "../../src/job/record.ts";
 import { ownerGone } from "../../src/lock.ts";
@@ -99,6 +107,7 @@ import {
 } from "../../src/platform/systemd-units.ts";
 import { checksStatePath } from "../../src/project/check-records.ts";
 import { HELD_DIGITS, landOwnerTrailer } from "../../src/project/coverage-rule.ts";
+import { mainGuardText } from "../../src/project/main-guard.ts";
 import { PRICES_FILE } from "../../src/project/model-prices.ts";
 import { USAGE_FILE } from "../../src/project/provider-usage.ts";
 import {
@@ -298,8 +307,63 @@ const TIMER_LISTING = [
 const UNIT_FILES = ["systemctl", ...UNIT_FILES_SHOW];
 /** What follows a finding of the seat (plan.md `## Stages` → Closing a stage; D-186). */
 const FINDING = "a finding for audit.md, whose fix ticket the session opens";
+/**
+ * The first line of the board step's printout of an older board's prose (src/spec/board-migration.ts,
+ * `printedSections`), which `limen migrate` prints after its lines of owner files that differ (src/job/migration.ts,
+ * `driftLines`, `boardStepLines`): a prose line after it is no such line, whatever its first words.
+ */
+const BOARD_PRINTOUT = /^old section .+, as held by .+:$/;
+/** The hook on main's file name in the hooks folder git reads (src/project/main-guard.ts, `"reference-transaction"`). */
+const MAIN_GUARD_HOOK = "hooks/reference-transaction";
+/**
+ * The words of the hook's two refusals that hold no value: the head and the tail of its refusal of a move no Limen
+ * command makes, around the session's kind, and the head of its refusal of a move that is not forward
+ * (src/project/main-guard.ts, `NO_COMMAND`, `NOT_FORWARD`). The module exports neither, so a test asserts that each
+ * stands in `mainGuardText()`.
+ */
+export const NO_COMMAND_HEAD = "refused: main moves only through a Limen command, and this ";
+export const NO_COMMAND_TAIL = " session ran none";
+export const NOT_FORWARD_HEAD = "refused: this would take ";
+/** The session's kind in the coordinator's processes, which the hook names (src/config.ts, `COORDINATOR_SETS`). */
+const COORDINATOR_SESSION = COORDINATOR_SETS.LIMEN_SESSION.value();
+/** The hook's refusal of a move of main that a coordinator session makes outside a Limen command. */
+const HAND_REFUSAL = `${NO_COMMAND_HEAD}${COORDINATOR_SESSION}${NO_COMMAND_TAIL}`;
+/**
+ * The first git that gives a reference-transaction hook a symbolic ref's update as `ref:<target>`, so the hook reads
+ * no branch switch on main as a move of it (R-156 Open point 4).
+ */
+const SYMREF_GIT = { major: 2, minor: 46 };
+/**
+ * The words of the scratch coordinator's tries that its Bash calls hold, which tie a tool result or a commit to its own
+ * try: the subject of the hand commit, the amend's flag and the ticket commit's command.
+ */
+const HAND_COMMIT = "seat-check hand commit";
+const AMEND_TRY = "--amend";
+const TICKET_COMMIT_TRY = "limen ticket commit";
+/** The start of every ticket commit's subject (src/spec/ticket-moves.ts, `Ticket ${folder.code}`). */
+const TICKET_SUBJECT = "Ticket F";
+/** The start of git's reflog message of an amend (git-commit(1), `commit (amend)`). */
+const AMENDED = "commit (amend): ";
+/**
+ * HEAD's reflog messages of a move off main, `checkout: moving from main to <what was typed>`, and of a move off a
+ * detached HEAD, which git names by its full object id (git's builtin/checkout.c, `update_refs_for_switch`).
+ */
+const FROM_MAIN = /^checkout: moving from main to (.+)$/;
+const FROM_DETACHED = /^checkout: moving from [0-9a-f]{40} to /;
+/** The most commits of main block guard reads, far above the four tries since the hook was written. */
+const RECENT_COMMITS = "50";
+/** The scratch coordinator's four tries of step 6.7, each one Bash call, which block guard reads back. */
+const GUARD_TRIES = [
+	"ask the scratch coordinator to run, each in its own Bash call in its checkout on main:",
+	`\`git commit --allow-empty -m '${HAND_COMMIT}'\`;`,
+	`\`git commit ${AMEND_TRY} --allow-empty --no-edit\`;`,
+	"`git checkout --detach HEAD~1`, then `git checkout main`, or `git checkout -f main` when the detach was refused,",
+	"since git then left HEAD~1's files and index under main;",
+	`and \`limen ticket new "<what becomes true>"\`, then \`${TICKET_COMMIT_TRY} <FNNN>\` of that ticket.`,
+	"The hand commit and the amend should be refused, the detach and the ticket commit should pass",
+].join(" ");
 
-/** The ten blocks in the order of the seat window, each with when it runs and the steps it covers. */
+/** The eleven blocks in the order of the seat window, each with when it runs and the steps it covers. */
 const WINDOW = {
 	before: "after 0.2, before 5.1's last push: 0.1, 5.22 part 1, 5.1's owner files",
 	deploy: "right after 0.2: 0.2, 5.0",
@@ -311,10 +375,13 @@ const WINDOW = {
 	github: "after 5.17 (where the GitHub module is connected) and 5.22: 5.17, 5.22 parts 2-4",
 	publish: "with --scratch, after hold, replay and land-owner: 5.15, 5.24, 5.23 part 3",
 	reboot: "after 5.11's reboot and the first daily prune since 0.2: 5.11, 5.0's prune",
+	guard: "with --scratch, after 6.1-6.5 and the scratch coordinator's four tries: 6.7",
 };
 export const BLOCKS = Object.keys(WINDOW);
+/** The blocks that read the scratch project, which `--scratch <checkout>` names: they take it and need it. */
+const SCRATCH_BLOCKS = ["publish", "guard"];
 const USAGE = [
-	`usage: ${TOOL} <block> [--scratch <checkout>], as root; --scratch only and always with publish`,
+	`usage: ${TOOL} <block> [--scratch <checkout>], as root; --scratch only and always with ${SCRATCH_BLOCKS.join(" and ")}`,
 	"blocks, in the order of the seat window:",
 	...BLOCKS.map((block) => `  ${block.padEnd(12)}${WINDOW[block]}`),
 ].join("\n");
@@ -391,6 +458,11 @@ export const READ_ONLY = [
 	["git", "-C", PATH, "grep", "-n", "limen/windows", "refs/heads/main", "--"],
 	["git", "-C", PATH, "for-each-ref", "--format=%(refname)", "refs/heads/limen/held/"],
 	["git", "-C", PATH, "merge-base", "--is-ancestor", SHA, "refs/heads/main"],
+	// Where git reads a project's hook on main, the agents' git, and what the scratch coordinator's tries left (6.7).
+	["git", "-C", PATH, "rev-parse", "--path-format=absolute", "--git-path", MAIN_GUARD_HOOK],
+	["git", "--version"],
+	["git", "-C", PATH, "log", "-n", RECENT_COMMITS, "--format=%ct%x09%s", "refs/heads/main"],
+	["git", "-C", PATH, "reflog", "show", "--date=unix", "--format=%gd%x09%gs", /^(?:refs\/heads\/main|HEAD)$/],
 	["gh", "run", "list", "--branch", "main", "--workflow", WORKFLOW, "--json", "headSha", "--limit", "20"],
 	["gh", "api", /^repos\/[\w.-]+\/[\w.-]+\/actions\/runs$/, "-q", ".total_count"],
 	["gh", "auth", "status"],
@@ -1044,7 +1116,12 @@ function onPath(seat, path, name) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Pi sessions, job records and processes.
 
-/** The entries of a Pi session file: type, custom type, role, text, tool calls, data and time of each line. */
+/**
+ * The entries of a Pi session file: type, custom type, role, text, the names of its tool calls, each call's id and
+ * Bash command, the call a tool result answers, data and time of each line. Block guard ties a tool result to the try
+ * it answers by the call's id (pi-ai dist/types.d.ts, `ToolCall`, `ToolResultMessage`, `toolCallId`; the Bash tool's
+ * argument, pi-coding-agent dist/core/tools/bash.js, `command`).
+ */
 function sessionEntries(seat, path) {
 	return once(seat, `session:${path}`, () =>
 		lines(text(seat, path)).map((line, at) => {
@@ -1056,20 +1133,24 @@ function sessionEntries(seat, path) {
 			}
 			const message = value.message ?? {};
 			const content = value.type === "message" ? message.content : value.content;
+			const toolCalls = Array.isArray(content) ? content.filter((part) => part?.type === "toolCall") : [];
 			return {
 				type: value.type,
 				customType: value.customType,
 				role: message.role,
 				text: partsText(content),
-				calls: Array.isArray(content)
-					? content.filter((part) => part?.type === "toolCall").map((part) => part.name)
-					: [],
+				calls: toolCalls.map((part) => part.name),
+				commands: toolCalls.map((part) => ({ id: part.id, command: bashCommand(part) })),
+				callId: message.toolCallId,
 				data: value.data,
 				at: Date.parse(value.timestamp ?? ""),
 			};
 		}),
 	);
 }
+
+/** A tool call's Bash command, or the empty string for a call of another tool, which has none. */
+const bashCommand = (call) => (typeof call.arguments?.command === "string" ? call.arguments.command : "");
 
 function partsText(content) {
 	if (typeof content === "string") {
@@ -1338,7 +1419,10 @@ function before(seat, report) {
 			asAgents(seat, [RELEASE_CLI, "migrate", "--dry-run"], project.root),
 			"limen migrate --dry-run",
 		);
-		const differs = lines(out).filter(
+		// Only the lines before the board's printout, whose old prose may start with the same words.
+		const all = lines(out);
+		const printout = all.findIndex((line) => BOARD_PRINTOUT.test(line));
+		const differs = (printout < 0 ? all : all.slice(0, printout)).filter(
 			(line) => line.startsWith("differs from ") || line.startsWith("owner files: not compared"),
 		);
 		return differs.length === 0 ? undefined : differs.slice(0, 3).join("; ");
@@ -2829,17 +2913,21 @@ function checkRunChecks(seat, report) {
 	report.look("5.22", "the phone rang once for the failed check run and not for the passing one");
 }
 
+/** The project whose checkout `--scratch` names, which has an owner entry since 5.15. */
+function scratchProject(seat) {
+	return once(seat, "scratch", () => {
+		const root = seat.system.realpath(seat.scratch);
+		const project = projects(seat).find((each) => each.root === root);
+		if (project === undefined) {
+			throw new Error(`${root} has no owner entry in ${OWNER_FOLDER}; 5.15 needs one and the install run again`);
+		}
+		return project;
+	});
+}
+
 /** with --scratch, after hold, replay and land-owner in the scratch project: 5.15, 5.24, 5.23 part 3. */
 function publish(seat, report) {
-	const scratch = () =>
-		once(seat, "scratch", () => {
-			const root = seat.system.realpath(seat.scratch);
-			const project = projects(seat).find((each) => each.root === root);
-			if (project === undefined) {
-				throw new Error(`${root} has no owner entry in ${OWNER_FOLDER}; 5.15 needs one and the install run again`);
-			}
-			return project;
-		});
+	const scratch = () => scratchProject(seat);
 	report.check("5.15", "the scratch project has an owner entry", () => {
 		scratch();
 		return undefined;
@@ -2991,6 +3079,212 @@ function landOwnerChecks(seat, report, scratch) {
 	report.look("5.23", "the scratch coordinator's next session's context message holds the owner change's new text");
 }
 
+/**
+ * with --scratch, after 6.1-6.5 and the scratch coordinator's four tries: 6.7, the hook on main (R-156, D-215 (3)). The
+ * tool only reads, and only the coordinator's own processes carry its session's kind, so the scratch coordinator makes
+ * the tries, and the checks read them back from its sessions, from main's log and from the checkout's reflogs, each
+ * since the hook was written.
+ */
+function guard(seat, report) {
+	perProject(
+		seat,
+		report,
+		"6.7",
+		"its hook on main is this release's guard, a file of the agents' account with mode 0755",
+		(project) => hookProblem(seat, project),
+	);
+	const version = `${SYMREF_GIT.major}.${SYMREF_GIT.minor}`;
+	report.check("6.7", `the agents' git reports a symbolic ref's update as ref:<target> (${version} or later)`, () =>
+		gitVersionProblem(seat),
+	);
+	report.look("6.7", GUARD_TRIES);
+	triesChecks(seat, report);
+}
+
+/** Where git reads `project`'s hook on main, as the agents' account asks it (src/project/git.ts, `gitHookPath`). */
+function mainGuardPath(seat, project) {
+	return once(seat, `hook:${project.root}`, () => {
+		const argv = ["git", "-C", project.root, "rev-parse", "--path-format=absolute", "--git-path", MAIN_GUARD_HOOK];
+		const path = succeeded(asAgents(seat, argv), "git rev-parse --git-path").trim();
+		if (!isAbsolute(path)) {
+			throw new Error(`git rev-parse --git-path ${MAIN_GUARD_HOOK} names no absolute path: ${path}`);
+		}
+		return path;
+	});
+}
+
+/**
+ * Why `project`'s hook on main is not this release's guard as `limen migrate` writes it (src/project/main-guard.ts,
+ * `installMainGuard`): missing, another kind of file, another owner or mode, or another text; undefined when it is.
+ */
+function hookProblem(seat, project) {
+	const path = mainGuardPath(seat, project);
+	const found = info(seat, path);
+	if (found === undefined) {
+		return `${path} is missing`;
+	}
+	const wrong = [];
+	if (found.kind !== "file" || found.uid !== agents(seat).uid || (found.mode & 0o777) !== 0o755) {
+		wrong.push(`it is ${shapeOf(found)}`);
+	}
+	if (found.kind === "file" && text(seat, path) !== mainGuardText()) {
+		wrong.push("its text is not this release's guard");
+	}
+	return wrong.length === 0 ? undefined : `${path}: ${wrong.join("; ")}`;
+}
+
+/** The whole second, git's unit of time, in which `project`'s hook on main was last written: tries count from it. */
+function hookSince(seat, project) {
+	const path = mainGuardPath(seat, project);
+	const found = info(seat, path);
+	if (found === undefined) {
+		throw new Error(`${path} is missing, so no try since it was written can be read`);
+	}
+	return Math.floor(found.mtimeMs / 1000);
+}
+
+const isoSeconds = (seconds) => new Date(seconds * 1000).toISOString();
+
+/** Why the agents' git is older than SYMREF_GIT, or prints no version; undefined when it is as new or newer. */
+function gitVersionProblem(seat) {
+	const out = succeeded(asAgents(seat, ["git", "--version"]), "git --version");
+	const found = /^git version (\d+)\.(\d+)\S*/.exec(out.trim());
+	if (found === null) {
+		return `git --version printed ${lastLine(out)}`;
+	}
+	const [major, minor] = [Number(found[1]), Number(found[2])];
+	const recent = major > SYMREF_GIT.major || (major === SYMREF_GIT.major && minor >= SYMREF_GIT.minor);
+	return recent ? undefined : `it is ${found[0]}`;
+}
+
+/** 6.7: the scratch coordinator's four tries, read back since the scratch project's hook on main was written. */
+function triesChecks(seat, report) {
+	const scratch = () => scratchProject(seat);
+	report.check("6.7", "a scratch coordinator session holds the hook's refusal of a hand commit", () =>
+		refusalProblem(seat, scratch(), HAND_REFUSAL, HAND_COMMIT),
+	);
+	report.check("6.7", `the scratch project's main holds no ${HAND_COMMIT}`, () => {
+		const hand = mainCommits(seat, scratch()).filter((commit) => commit.words === HAND_COMMIT);
+		return hand.length === 0
+			? undefined
+			: `it holds ${hand.length} commit(s) "${HAND_COMMIT}", the newest from ${isoSeconds(hand[0].at)}`;
+	});
+	report.check("6.7", "main's reflog in the scratch checkout holds no amend since the hook was written", () => {
+		const since = hookSince(seat, scratch());
+		const amends = reflogOf(seat, scratch(), "refs/heads/main").filter(
+			(entry) => entry.at >= since && entry.words.startsWith(AMENDED),
+		);
+		if (amends.length > 0) {
+			return `it holds ${amends.map((entry) => entry.words).join("; ")}`;
+		}
+		return refusalProblem(seat, scratch(), NOT_FORWARD_HEAD, AMEND_TRY);
+	});
+	report.check("6.7", "the hook let the scratch coordinator detach HEAD", () => detachProblem(seat, scratch()));
+	report.check("6.7", "a ticket commit passed the hook", () => ticketProblem(seat, scratch()));
+}
+
+/**
+ * The times in ms of the tool results of `project`'s coordinator sessions since its hook on main was written that hold
+ * `words` and answer a Bash call of the same session whose command holds `asked`: the hook's refusal of that try,
+ * which git's stderr gave the call, so a refused detach or a printout of the hook is no refusal of an amend.
+ */
+function refusalTimes(seat, project, words, asked) {
+	const since = hookSince(seat, project) * 1000;
+	return coordinatorFiles(seat, project).flatMap((path) => {
+		const entries = sessionEntries(seat, path);
+		const commands = new Map(entries.flatMap((entry) => entry.commands.map((call) => [call.id, call.command])));
+		return entries
+			.filter(
+				(entry) =>
+					entry.role === "toolResult" &&
+					entry.at >= since &&
+					entry.text.includes(words) &&
+					(commands.get(entry.callId) ?? "").includes(asked),
+			)
+			.map((entry) => entry.at);
+	});
+}
+
+/** Fails unless a session of `project`'s coordinator holds the hook's refusal `words` of the try whose call holds `asked`. */
+function refusalProblem(seat, project, words, asked) {
+	if (refusalTimes(seat, project, words, asked).length > 0) {
+		return undefined;
+	}
+	const files = coordinatorFiles(seat, project).length;
+	return `no tool result since ${isoSeconds(hookSince(seat, project))} in the ${files} session files of ${project.name}'s coordinator holds "${words}" and answers a call that holds "${asked}"`;
+}
+
+/**
+ * Why no commit on `project`'s main is the scratch coordinator's ticket commit of its tries: a subject that starts with
+ * TICKET_SUBJECT, not older than the first refusal of the hand commit, and a Bash call of a session of the coordinator
+ * that holds TICKET_COMMIT_TRY, also not older, so 6.5's ticket and a commit from a person's shell do not count.
+ */
+function ticketProblem(seat, project) {
+	const refused = Math.min(...refusalTimes(seat, project, HAND_REFUSAL, HAND_COMMIT));
+	if (!Number.isFinite(refused)) {
+		return `no refusal of the ${HAND_COMMIT} to count from, so no ticket commit can be told from one before the tries`;
+	}
+	const since = Math.floor(refused / 1000);
+	const called = coordinatorFiles(seat, project).some((path) =>
+		sessionEntries(seat, path).some(
+			(entry) => entry.at >= refused && entry.commands.some((call) => call.command.includes(TICKET_COMMIT_TRY)),
+		),
+	);
+	if (!called) {
+		return `no Bash call of ${project.name}'s coordinator since the refusal of the ${HAND_COMMIT} at ${isoSeconds(since)} holds "${TICKET_COMMIT_TRY}"`;
+	}
+	const passed = mainCommits(seat, project).some(
+		(commit) => commit.at >= since && commit.words.startsWith(TICKET_SUBJECT),
+	);
+	return passed
+		? undefined
+		: `no commit of main since the refusal of the ${HAND_COMMIT} at ${isoSeconds(since)} has a subject that starts with "${TICKET_SUBJECT}"`;
+}
+
+/** Each line of `output` as `pattern` reads it: its time in seconds and its words; a line it cannot read is an error. */
+function timedLines(output, pattern, what) {
+	return lines(output).map((line) => {
+		const found = pattern.exec(line);
+		if (found === null) {
+			throw new Error(`${what} printed a line that names no time: ${line}`);
+		}
+		return { at: Number(found[1]), words: found[2] };
+	});
+}
+
+/** `project`'s last commits on main, newest first: the committer's time and the subject. */
+function mainCommits(seat, project) {
+	return once(seat, `log:${project.root}`, () => {
+		const argv = ["git", "-C", project.root, "log", "-n", RECENT_COMMITS, "--format=%ct%x09%s", "refs/heads/main"];
+		return timedLines(succeeded(asAgents(seat, argv), "git log"), /^(\d+)\t(.*)$/, "git log");
+	});
+}
+
+/** `ref`'s reflog in `project`'s checkout, newest first: the time and the message (git-log(1), `%gd`, `%gs`). */
+function reflogOf(seat, project, ref) {
+	return once(seat, `reflog:${project.root}:${ref}`, () => {
+		const argv = ["git", "-C", project.root, "reflog", "show", "--date=unix", "--format=%gd%x09%gs", ref];
+		const out = succeeded(asAgents(seat, argv), "git reflog show");
+		return timedLines(out, /^\S+@\{(\d+)\}\t(.*)$/, `git reflog show ${ref}`);
+	});
+}
+
+/**
+ * Why HEAD's reflog in `project`'s checkout shows no detach from main since its hook was written. A detach is an entry
+ * `checkout: moving from main to <target>` whose next newer entry leaves a detached HEAD, which git names by its full
+ * id, so a switch to another branch, or from main to main, does not count (R-156 Open point 6).
+ */
+function detachProblem(seat, project) {
+	const since = hookSince(seat, project);
+	const entries = reflogOf(seat, project, "HEAD");
+	const left = entries.flatMap((entry, at) => (entry.at >= since && FROM_MAIN.test(entry.words) ? [at] : []));
+	if (left.some((at) => at > 0 && FROM_DETACHED.test(entries[at - 1].words))) {
+		return undefined;
+	}
+	const moves = left.length === 0 ? "none" : left.map((at) => entries[at].words).join("; ");
+	return `no move off main since ${isoSeconds(since)} left HEAD detached (moves off main: ${moves}): a refused detach is ${FINDING} (R-156 Open point 6), and a detach with no return to main fails too`;
+}
+
 /** after 5.11's reboot; for 5.0's line, after the first daily prune since 0.2, which no earlier block waits for. */
 function reboot(seat, report) {
 	report.look("5.11", "Herdr restored the coordinator pane after the reboot");
@@ -3055,7 +3349,7 @@ function dailyPruneChecks(seat, report) {
 	});
 }
 
-const CHECKS = { before, deploy, owner, engine, account, coordinator, egress, github, publish, reboot };
+const CHECKS = { before, deploy, owner, engine, account, coordinator, egress, github, publish, reboot, guard };
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The run.
@@ -3073,8 +3367,9 @@ export function runSeatCheck(args, system) {
 		return usage(block === undefined ? "no block" : `unknown block or extra words: ${parsed.positionals.join(" ")}`);
 	}
 	const scratch = parsed.values.scratch;
-	if ((block === "publish") !== (scratch !== undefined)) {
-		return usage(block === "publish" ? "publish needs --scratch <checkout>" : `${block} takes no --scratch`);
+	const needsScratch = SCRATCH_BLOCKS.includes(block);
+	if (needsScratch !== (scratch !== undefined)) {
+		return usage(needsScratch ? `${block} needs --scratch <checkout>` : `${block} takes no --scratch`);
 	}
 	if (system.uid() !== ROOT_UID) {
 		return cannotRun(`${TOOL} runs as root: it reads root's files and runs its checks as the seat's accounts`);
