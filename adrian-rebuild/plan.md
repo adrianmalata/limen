@@ -3459,7 +3459,7 @@ Columns:
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | done |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | done |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
-| R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | ready |
+| R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | active |
 | R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | ready |
 | R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | ready |
 | R-168 | A `limen status` test names the alerts' timer active under the gate's load: a reproduction and the fix | 6 | A-100, D-225 | R-160 | S | delegated | night | — | — | — | planned |
@@ -4882,8 +4882,9 @@ The window, in order; each block is one run as root and one output that Adrian p
   `## Acceptance` at their next spawn (item 10; R-063).
 - **6.3** A review job's final message starts with `PASS <sha>` or `FAIL <sha>`, and its record holds the verdict and
   one answer per criterion (item 12; A-086, A-051; R-064).
-- **6.4** The board migration of R-164 (D-224) prints the old prose sections; what should stay goes into the milestone plan in
-  `docs/` through a normal ticket.
+- **6.4** The board migration of R-164 (D-224): `limen migrate` in each project prints each old prose section of
+  `spec/build.md` whole, with the commit that holds it, then commits the generated board; that printout is the text
+  Adrian reads, and what should stay goes into the milestone plan in `docs/` through a normal ticket.
 - **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
   the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
   the job's tip (R-159, D-217; its `ticket.md` fills in the commands and their expected lines).
@@ -5216,6 +5217,8 @@ section to `state-log.md`.
   message; a `limen board` test), one rejected. Round 2 `PASS`; its note on `migrate`'s tickets step without
   `boardRefusal` went to R-164's `## Decisions` (5). Gate 3098/3098, tools 745/745; `fails-before.mjs` exit 0 (48 of
   551).
+- R-164 `active` at `70f8b7ec` (started at about 07:00, before 08:30): its facts checked after R-066; `## Deployment`
+  6.4 names the step's printout as the text Adrian reads (its Change 4).
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

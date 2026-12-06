@@ -2,7 +2,8 @@
 `spec/build.md` tablicą generowaną przez R-066 jednym pokrytym commitem i wcześniej drukuje w całości każdą starą sekcję
 prozy (TRACK, NEXT, PARKED, DROPPED i inne) z commitem, który ją trzyma; `--dry-run` niczego nie zapisuje. Wydruk z
 każdego projektu jest materiałem do decyzji Adriana w kroku 6.4. Stan: napisany 5.12 przez `limen-rebuild-82` z
-inwentarza `evidence/inventories/R-066.md` (§5, §7 część 2) i D-224; czeka na R-066. -->
+inwentarza `evidence/inventories/R-066.md` (§5, §7 część 2) i D-224; noc 5/6.12 sprawdziła fakty po R-066 przy
+`70f8b7ec` i ticket jest `active`. -->
 
 # R-164 `limen migrate` writes the generated board and prints the old prose sections
 
@@ -24,6 +25,14 @@ Sources (`evidence/inventories/R-066.md` §5 and §7 part 2, read-only at `5756e
   then the tickets step of R-140 with its commit (`src/spec/ticket-migration.ts:83`, `:378-387`), the precedent; it
   refuses while a job runs or starts, and `--dry-run` writes nothing. Its commit's trailer `Limen-Command: migrate …` is
   covered (`src/project/coverage-rule.ts:85`).
+- Checked by the night run of 2026-12-05/06 at `70f8b7ec`, after R-066 (done) and R-156: the facts hold, at these
+  places. `migrateTickets` is `src/spec/ticket-migration.ts:379` (trailer `Limen-Command: migrate tickets`, made by
+  `commitOnHead`), `uncommittedTickets` `:114`; the coverage rule's `migrate` entry (`src/project/coverage-rule.ts:87`)
+  covers `spec/build.md` and ticket files since R-066; `boardRefusal(root, again)` is `src/spec/lanes.ts:91` and the
+  generator `src/spec/board.ts` (its header marks a generated board); R-066 Decision (7) (c): the tickets step leaves an
+  old prose board untouched and carries a generated one. `migrate` is in R-156's `MAIN_MOVERS`, so the step's commit
+  passes the hook on `main` through `commitOnHead`. Change 4's step is `## Deployment` → 6.4, which the main session
+  words in this ticket's `active` commit.
 
 ## Change
 
