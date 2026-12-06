@@ -3437,7 +3437,7 @@ Columns:
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | done |
 | R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | night | yes | — | — | ready |
-| R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | M | pair | night | — | — | — | ready |
+| R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | M | pair | night | — | — | — | active |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
@@ -5177,6 +5177,9 @@ section to `state-log.md`.
   outliving the outcome write, fixed in the test's helper, measured 10 of 10 alone (Decision 9, **night default**, by
   D-133's method); the same gap in `test/plant.ts`'s `waitJob` is `outcome.md` Open point 3 for the day (no failure
   seen, so no finding). Round 2 `PASS`. Gate 3011/3011, tools 745/745; `fails-before.mjs` exit 0 (14 of 243).
+- R-157 `active` at `a9b31d6b`: its facts, checked at `616b2591`, hold after R-160–R-162 (`## Problem`, the last
+  item); a run whose gate is skipped is `not run`, which R-162's review spawn refuses, without effect for a survey
+  (D-224 (2)).
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

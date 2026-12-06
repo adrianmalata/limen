@@ -3,7 +3,7 @@ gramatyce R-063 (`AC-1` Check, że `notes.md` istnieje, i `AC-2` Judgment, że n
 R-159 nie uruchamia bramki projektu, gdy zmiana joba dotyka tylko `spec/` (157.2 (a)). Wyjątek landu bez `met` na
 Judgmentach dla zmiany tylko w `spec/` (157.1 (a)) zapisze R-071; tu stoi jako fakt. Stan: napisany 5.12 przez
 `limen-rebuild-82` z inwentarza `evidence/inventories/R-157.md` i odpowiedzi Adriana na arkusz wariantów (D-224),
-sprawdzony przy `616b2591`. -->
+sprawdzony przy `616b2591`; noc 5/6.12 sprawdziła go ponownie przy `a9b31d6b` (po R-160–R-162) i ticket jest `active`. -->
 
 # R-157 `limen ticket new --survey` writes a survey ticket's criteria
 
@@ -28,6 +28,16 @@ Sources (`evidence/inventories/R-157.md`, read-only at `5756e053`; the code it c
   (`src/job/criteria.ts:4-5`) and no variable names it (`src/config.ts:671-679`); the runner runs the gate after the
   Checks of every writing job's `done` (`src/job/criteria-runs.ts:273-281`), so a notes-only answer waits for the whole
   gate (Limen's own about 580 s, D-213) and a red `main` keeps it from passing.
+- Checked by the night run of 2026-12-05/06 at `a9b31d6b`, after R-160, R-161 and R-162: the facts hold, at these
+  places. `ticket new` is `src/registry.ts:801`; the runner's gate branch is `src/job/criteria-runs.ts:276`–`:281`
+  (`eachResult`), and `outcomeOf` (`:397`–`:406`) makes a run with a reason and no failed result `not run`, so a run
+  whose gate was skipped is `not run` with Change 3's reason, as one with no gate command is. R-162 (done) holds the wake
+  only while a run is `pending`, so it releases such a run as any other; its review spawn refuses `CRITERIA_NOT_RUN`
+  for it, which D-224 (2) (157.1 (a): a survey's `AC-2` needs no review) leaves without effect for a survey. The
+  manual's marker is `templates/manual.md:122`; `src/old-names.ts:386` and `test/cli/old-names.test.ts:81` are as
+  cited; `templates/worker.md:20` and `:22`, `templates/registers/specs.md:7`, `:11` and `:20` hold the cited texts.
+  R-160's templates check (`test/templates.test.ts`) asks a `<!-- limit: <id> -->` or `<!-- judgment -->` mark, after
+  the line's last character, on a template line with a number of a bound; the lines Change 4 edits keep their marks.
 
 ## Change
 
