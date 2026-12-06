@@ -63,8 +63,6 @@ const AGENT_REGISTER = "templates/registers/agent.md";
 const JOB_REGISTER = "templates/registers/job.md";
 /** The glossary: one `- <term>: <definition>` line per term, of which a message holds the terms it uses (T-14). */
 const GLOSSARY = "templates/registers/glossary.md";
-/** The job roles that write tickets beside the coordinator, so they get the specs register too (A-038). */
-const SPECS_ROLES: readonly string[] = ["keeper"];
 /**
  * The name the marker and the role part give a job of the role `coordinator`, a group's team
  * (`templates/coordinator.md`), whose record keeps that role until R-077, so that `coordinator` names only the owner's
@@ -81,15 +79,16 @@ const GROUP_TEAM = "group team";
 export type ContextAudience =
 	| { readonly session: "coordinator"; readonly bridgeIsolated: boolean }
 	| { readonly session: "job"; readonly role: string; readonly preamble: string; readonly bridgeIsolated: boolean };
-/** Of a session's audience, what decides whether its message holds the specs register: the session, a job's role. */
-export type SpecsAudience = { readonly session: "coordinator" } | { readonly session: "job"; readonly role: string };
+/** Of a session's audience, what decides whether its message holds the specs register: the session alone. */
+export type SpecsAudience = { readonly session: "coordinator" | "job" };
 
 /**
- * Whether the context message of `audience` holds the specs register: the coordinator's, and that of a job role that
- * writes tickets (A-038). The communication hook appends the register's section after an edit under spec/ only there.
+ * Whether the context message of `audience` holds the specs register: the coordinator's alone, since R-165 cut the one
+ * job role that wrote tickets (A-038). The communication hook appends the register's section after an edit under
+ * spec/ only there.
  */
 export function holdsSpecs(audience: SpecsAudience): boolean {
-	return audience.session === "coordinator" || SPECS_ROLES.includes(audience.role);
+	return audience.session === "coordinator";
 }
 
 /** The tag that closes every message, after the last part. */

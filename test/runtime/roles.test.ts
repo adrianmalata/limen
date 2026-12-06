@@ -85,7 +85,7 @@ test("resolvePreamble returns the package's templates/worker.md although the pro
 
 /** The refusal of a role outside the role table (src/runtime/roles.ts), as resolvePreamble words it. */
 const notJobRole = (role: string) =>
-	`${role} is no job role; a job runs as worker, reviewer, judge, researcher, quality, keeper, coordinator or group-member`;
+	`${role} is no job role; a job runs as worker, reviewer, judge, researcher, quality, coordinator or group-member`;
 
 // A-042: a project file no longer adds a role, so a role outside the package's table refuses.
 test("ROLE_UNKNOWN: a role the package has no template for refuses, naming the job roles, although the project holds .agents/limen/<role>.md, and leaves the snapshot identical", async (t) => {

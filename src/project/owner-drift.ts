@@ -5,8 +5,9 @@
 // the checkout's HEAD, which the last hand push publishes (R-137 Decision 5). Beside it, the owner settings those
 // readers lack or no longer read (R-062 Change 5, step 6.1): a limits file with no valid `maxJobs`, which makes every
 // job start refuse (T-03, A-014), the test cap that only the vision's old sentence names, which land no longer reads
-// (T-11), a limits file with no valid `gateCommand`, which leaves every criteria run's gate not run (R-159), and a
-// routes file that is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152 Change 8).
+// (T-11), a limits file with no valid `gateCommand`, which leaves every criteria run's gate not run (R-159), a routes
+// file that is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152 Change 8), and a routes
+// file that still holds the route of the cut keeper, which no start reads (R-165 Change 4).
 // `limen migrate` prints them, so the owner commits, lands or sets each through the owner channel's
 // land-owner; it reads the files as data, takes no setting from them, and writes nothing (D-182 (2), (3)).
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
@@ -19,7 +20,7 @@ import { GATE_EXAMPLE, GATE_EXPECTED, limitsOf, PLANT_LIMITS } from "./limits.ts
 import type { Module } from "./modules.ts";
 import { isOwnerPath } from "./owner-files.ts";
 import { missingCopy, promptRoot } from "./published-copy.ts";
-import { missingRouteLines, PLANT_ROUTES } from "./routes.ts";
+import { cutRouteLines, missingRouteLines, PLANT_ROUTES } from "./routes.ts";
 
 /** The board, which the report compares beside the owner files, since the coordinator's digest reads it (R-133). */
 const BOARD = "spec/build.md";
@@ -174,8 +175,8 @@ function entryDrift(mine: Entry | undefined, theirs: Entry | undefined): FileDri
  * The report's lines of the owner settings that the readers of the project at `root` lack or no longer read (R-062
  * Change 5): one when the limits file sets no valid `maxJobs`, one when the vision holds the old cap sentence, with
  * the number it names and the `testLineCap` to set, one when the limits file sets no valid `gateCommand`, which no
- * init asks for (R-159 Decision 1, step 6.1), and the routes file's (`missingRouteLines`, R-152 Change 8); none
- * when nothing of these holds. It reads the published copy's files, or
+ * init asks for (R-159 Decision 1, step 6.1), and the routes file's (`missingRouteLines`, R-152 Change 8;
+ * `cutRouteLines`, R-165 Change 4); none when nothing of these holds. It reads the published copy's files, or
  * HEAD's while the project has no copy, as the owner-file report compares; nothing in a root that is no Git repository
  * or has neither, since no reader takes its settings from a checkout.
  */
@@ -204,7 +205,8 @@ export function settingLines(root: string): string[] {
 			`gateCommand: ${whose} ${PLANT_LIMITS} sets no valid gateCommand, so every criteria run records ${GATE_ID} not run until the owner sets gateCommand, ${GATE_EXPECTED}, such as ${GATE_EXAMPLE}, there through the owner channel's land-owner`,
 		);
 	}
-	return [...lines, ...missingRouteLines(whose, text(PLANT_ROUTES))];
+	const routes = text(PLANT_ROUTES);
+	return [...lines, ...missingRouteLines(whose, routes), ...cutRouteLines(routes)];
 }
 
 /**

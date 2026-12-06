@@ -117,8 +117,9 @@ function highestTaken(plants: readonly string[]): number {
 		const jobs = join(plant, ".limen", "jobs");
 		const ids = jobFoldersSync(jobs);
 		const labels = ids.map((id) => readRecordSync(join(jobs, id))?.label ?? "");
-		// A job's id and its branch end in the job's token (src/job/id.ts), and a keeper's branch in a short commit, whose
-		// hex digits can read as F and digits; their last part is no ticket number, so it is left out.
+		// A job's id and its branch end in the job's token (src/job/id.ts), and a branch an older keeper job made, before
+		// R-165 cut it, in a short commit, whose hex digits can read as F and digits; their last part is no ticket number,
+		// so it is left out.
 		const names = [...(branches.stdout ?? "").split("\n"), ...ids].map((name) => name.replace(/[-/][^-/]*$/, ""));
 		const named = ticketNumbersIn([...names, ...labels].join("\n"));
 		for (const number of [

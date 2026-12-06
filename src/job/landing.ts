@@ -1,7 +1,8 @@
 // The land of a done job (A-021, T-26 (2)): an operation of the runner (T-38) whose apply takes three steps, each
 // recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch of the branch's
-// commit that the refusal of owner files (R-054), the ticket check, the test-line cap and the refusals of its ticket
-// close read (R-055, Decision 9), with the `landed` marker (A-002) and where the target was when it merged (R-055);
+// commit that the refusal of owner files (R-054) and of a change of the board (R-165), the board check of main, the
+// ticket check, the test-line cap and the refusals of its ticket close read (R-055, Decision 9), with the `landed`
+// marker (A-002) and where the target was when it merged (R-055);
 // `closed`, the close of the job's active tickets that `limen ticket done` makes, under the same lock (R-037), with
 // the trailer `Limen-Command: land <id>` and each ticket's generated `outcome.md`, which holds the merge, the job's
 // commits and the coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change 6); and `cleaned`, the delete of
@@ -20,6 +21,7 @@ import { limitValue } from "../limit-registry.ts";
 import { type Checked, type Operation, STATE_CHANGED, type StateView, validated } from "../operation.ts";
 import { type CommandText, failureOf, isRefusal, LimenError, type Refusal, refused } from "../outcome.ts";
 import { type OwnerRequest, ownerRequest } from "../owner/request.ts";
+import { limenCommand } from "../parser.ts";
 import { commandTrailer, heldAmong } from "../project/coverage-rule.ts";
 import {
 	abortMerge,
@@ -50,6 +52,7 @@ import { limitsFile, PLANT_LIMITS, plantLimits } from "../project/limits.ts";
 import { isOwnerPath } from "../project/owner-files.ts";
 import { heldBranch, heldNames } from "../project/replaying.ts";
 import { deleteLandedBranches, keptLine } from "../runtime/pruning.ts";
+import { BOARD } from "../spec/board.ts";
 import {
 	checkoutBehind,
 	closeOperation,
@@ -62,7 +65,7 @@ import {
 	type TicketClose,
 	type TicketsClosed,
 } from "../spec/lanes.ts";
-import { landTicketCheck } from "../spec/ticket-check.ts";
+import { checkBoard, landTicketCheck } from "../spec/ticket-check.ts";
 import { landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
@@ -274,8 +277,9 @@ function checkNoteClose(request: LandRequest, features: readonly string[] | unde
 /**
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file the
- * merge changes, no commit a hold moved off the target, no owner file the merge changes, the strict ticket check, the
- * test-line cap, and, unless `--keep-open`, the close's own refusals. The branch's commit is resolved once, as a held
+ * merge changes, no commit a hold moved off the target, no owner file and no board the merge changes, the board of the
+ * target's HEAD as its ticket folders generate it (A-072), the strict ticket check, the test-line cap, and, unless
+ * `--keep-open`, the close's own refusals. The branch's commit is resolved once, as a held
  * fact, and every check and the merge take that commit, so a process still writing in the done job's worktree cannot
  * add a commit that no check read: one added before the land's lock ends the land in STATE_CHANGED, and one added after
  * it is not merged (R-055, Decision 9). A refusal that a run again mends once the checkout is changed names the land's
@@ -306,12 +310,14 @@ async function mergeChecks(
 		checkHeldCommits(repository, { id, branch, tip, target }),
 	);
 	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch, tip));
+	await view.hold(`the board the merge of ${branch} changes`, () => checkBranchBoard(repository, id, tip));
 	const dirty = dirtyPaths(repository).paths;
 	if (dirty.length) {
 		out.line(
 			`land: ${dirty.length} uncommitted file${dirty.length === 1 ? "" : "s"} in ${repository} stay untouched; none is in this merge`,
 		);
 	}
+	await view.hold(`the board of ${root}`, () => checkBoard(root));
 	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
 	const features = request.keepOpen ? undefined : await closingTickets(root, repository, job, tip, request.again);
 	checkNoteClose(request, features);
@@ -790,6 +796,23 @@ function checkOwnerFiles(repository: string, branch: string, tip: string): undef
 			without: `${branch} stays unlanded until it changes none of them`,
 			question: `Do you land the change of ${named} through the owner channel?`,
 		}),
+	);
+}
+/**
+ * Refuses the merge of `tip`, the branch's held commit, of the job `id` while its change against the merge base touches
+ * the board, `spec/build.md` (BRANCH_CHANGES_BOARD; D-181 (5), gate 2 §2, R-165 Change 2): only Limen's commands write
+ * the board, generated from the ticket folders, and land's closing commit writes the one its merge generates (T-23). The
+ * board is no owner file, so this is no owner request beside `checkOwnerFiles`: the job's continuation undoes its change
+ * on its own branch (R-165 Decision (3)).
+ */
+function checkBranchBoard(repository: string, id: string, tip: string): undefined {
+	if (!mergePaths(repository, tip).has(BOARD)) {
+		return undefined;
+	}
+	throw refused(
+		"BRANCH_CHANGES_BOARD",
+		`the job's branch changes ${BOARD}, which only Limen's commands write`,
+		limenCommand("continue", { positionals: [id, `Restore ${BOARD} as it was at your base`] }),
 	);
 }
 /**

@@ -15,11 +15,6 @@ Decide engineering questions yourself, because the owner's attention is the scar
 
 You implement your task in this Git worktree, and its ticket is the source of truth for the asked outcome. Read the code only to answer a question that your next edit raises, because a read without an edit costs tokens and proves nothing.
 
-## Ticket contract
-
-- New ticket: `limen ticket new "what becomes true" [--touches id,id]` writes `spec/features/planned/FNNN-<slug>/ticket.md` from `spec/features/_template/ticket.md`, with the next number that no lane, archive row, `limen/*` branch or job label uses (source: `limen ticket new`).
-- Check: `limen ticket check` checks the tickets your branch adds or changes, as `limen land` will. Each diagnostic names the file, the line and the fix (source: `limen ticket check`).
-
 ## How to work
 
 - Before the first edit, read the ticket, the findings file if there is one, and the file that the task names, because they hold the asked outcome and where to start. After ten reads with no changed file, make a first edit, because an edit shows more than another read.

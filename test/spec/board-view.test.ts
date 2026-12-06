@@ -266,10 +266,19 @@ test("the board holds the ticket folders at HEAD, so a ticket the checkout holds
 /** The final line of a success that names nothing. */
 const OK = { class: "ok", code: null, next: null };
 
-// The plant commits its active ticket F001 by hand after `limen init`, so the board its HEAD holds lists no ticket.
+/**
+ * Commits a line by hand at the end of the board of `p`, so the board its HEAD holds differs from the one its ticket
+ * folders generate: the plant commits its active ticket F001 with the generated board (test/plant.ts).
+ */
+async function boardByHand(p: Plant): Promise<void> {
+	await appendFile(join(p.root, BOARD), "A line by hand.\n");
+	git(p.root, "commit", "-qm", "the board by hand", "--", BOARD);
+}
+
 test("limen spec fix: commits the generated board alone with its subject and trailer, and prints its commit", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	await boardByHand(p);
 	const head = git(p.root, "rev-parse", "HEAD");
 	const run = limen(p, ["spec", "fix"]);
 	const sha = git(p.root, "rev-parse", "HEAD");
@@ -314,6 +323,7 @@ test("a second spec fix on a board that matches spec/features/ says so, exits 0 
 test("spec fix keeps every other change of the checkout uncommitted and untouched, and the old board in its parent", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	await boardByHand(p);
 	const old = git(p.root, "show", `HEAD:${BOARD}`);
 	await writeFile(join(p.root, "README.md"), "another session's edit\n");
 	await writeFile(join(p.root, "staged.txt"), "staged by hand\n");
@@ -477,6 +487,7 @@ test("TICKETS_UNCOMMITTED: spec fix with a staged board HEAD does not hold says 
 test("the commit of spec fix is covered by its trailer under the coverage rule", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
+	await boardByHand(p);
 	assert.equal(limen(p, ["spec", "fix"]).status, 0);
 	const tips = { git: repositoryReader(p.root), base: "", markers: [], held: [], ownerChanges: [] };
 	assert.deepEqual([...judgeCommits(tips, [git(p.root, "rev-parse", "HEAD")]).values()], ["command"]);

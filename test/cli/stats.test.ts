@@ -228,6 +228,26 @@ test("limen stats counts a job of the job archive as a record of its route and r
 	]);
 });
 
+// R-165 Change 3: the keeper role is cut, and the records of the keepers that ran stay history in the job archive, read
+// like any other role, as a scout's are (T-33).
+test("limen stats reads an archived record of a keeper job as a row of its role", async (t) => {
+	const p = await project(t);
+	const times = ["2026-10-02T08:00:00.000Z", "2026-10-02T08:01:00.000Z", "2026-10-02T08:15:00.000Z"];
+	const archived = join(p.root, ".limen", "archive", "2026-10", "2026-10-02-keeper-5e6f7a8b");
+	await writeRecord(archived, { role: "keeper", route: HIGH, ...ran("done", times) });
+	const run = limen(p, ["stats"]);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[
+			run.status,
+			lines[0],
+			lines.filter((line) => /^ {2}anthropic\/claude-opus-5-5 high {2}keeper +1 +1 +0 /.test(line)),
+		],
+		[0, "Jobs by route and role (1 record, 2026-10-02 to 2026-10-02)", [lines[2]]],
+		run.stderr,
+	);
+});
+
 // R-101 review round 2, G2: before R-101 the daily prune deleted a record that never started and a folder with no
 // record, and now it moves them into the job archive; neither ran, so the counts skip them there (`everRan`), as the
 // claim lookup does (F1), and a project's counts stay what they were before the crash left them.

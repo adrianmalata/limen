@@ -1284,8 +1284,8 @@ test("T-20 (4): the module of every handler that takes an argument of type job, 
 	}
 	assert.deepEqual(
 		{ count: typed.length, unresolved },
-		{ count: 10, unresolved: [] },
-		"continue, steer, stop, abandon, land, diff, show, open, criteria and keeper take a job",
+		{ count: 9, unresolved: [] },
+		"continue, steer, stop, abandon, land, diff, show, open and criteria take a job",
 	);
 });
 

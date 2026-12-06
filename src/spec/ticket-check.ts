@@ -1,23 +1,35 @@
-// The strict check of the tickets a branch changes (T-26 (2)): `limen land` runs it before it merges, a keeper reads it
-// into its task, and `limen ticket check` runs it on demand. With the picture module on it also checks each changed
-// ticket's `touches:` against the map, through the one seam of src/spec/map-check.ts (A-048); with it off the map is
-// never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1), R-063). The
-// check of one ticket's own text, `checkTicketText`, is the one that `limen ticket commit` and a spawn run too (R-065
-// Decision 7 (b)). T-22's rules of a ticket's body (src/spec/ticket-rules.ts, R-155) run in it only on a planned or
-// active ticket that a branch adds, changes or moves, whose text `limen ticket commit` commits, or that `limen ticket
-// start` takes from `active/` after a hand move; never at a spawn, at the start of a ticket in `planned/` or in the
-// reader of every ticket, so a ticket written before them holds back no work until it changes (R-155 Decisions 1, 5
-// and 6).
+// The strict check of the tickets a branch changes (T-26 (2)): `limen land` runs it before it merges, and `limen ticket
+// check` runs it on demand. Both check first that the board, `spec/build.md`, is the one the ticket folders of main's
+// HEAD generate (`checkBoard`, A-072, T-23): only Limen's commands write it, and land's closing commit writes it itself
+// (R-165 Decision (3)), so what `limen spec fix` leaves as it is passes land. With the picture module on it also checks
+// each changed ticket's `touches:` against the map, through the one seam of src/spec/map-check.ts (A-048); with it off
+// the map is never read. Each changed planned or active ticket's `## Acceptance` must hold typed criteria (A-031 (1),
+// R-063). The check of one ticket's own text, `checkTicketText`, is the one that `limen ticket commit` and a spawn run
+// too (R-065 Decision 7 (b)). T-22's rules of a ticket's body (src/spec/ticket-rules.ts, R-155) run in it only on a
+// planned or active ticket that a branch adds, changes or moves, whose text `limen ticket commit` commits, or that
+// `limen ticket start` takes from `active/` after a hand move; never at a spawn, at the start of a ticket in `planned/`
+// or in the reader of every ticket, so a ticket written before them holds back no work until it changes (R-155
+// Decisions 1, 5 and 6).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { transport } from "../config.ts";
-import { type CommandText, LimenError } from "../outcome.ts";
+import { type CommandText, LimenError, refused } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
-import { currentBranch, fileAtCommit, gitText, limenRoot, repoRoot } from "../project/git.ts";
+import {
+	currentBranch,
+	fileAtCommit,
+	gitText,
+	hasCommit,
+	headCommit,
+	isGitRepository,
+	limenRoot,
+	repoRoot,
+} from "../project/git.ts";
 import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
+import { BOARD, boardDiffers } from "./board.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { takenElsewhere } from "./series.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
@@ -83,8 +95,28 @@ function diagnosticLine(d: Diagnostic): string {
 export const TICKET_PATH = new RegExp(`^spec/features/(?:[^/]+/)*(${TICKET_FORM})-[^/]+/ticket\\.md$`);
 
 /**
- * `limen ticket check`: the land gate on demand, so a hand merge or a keeper can check a branch before it reaches the
- * plant branch. A failing ticket is a refusal (D-028): its lines go to stderr, then the refusal that `main` ends with.
+ * The board check of the project at `root` (A-072, T-23, R-165 Change 1): it refuses (BOARD_DIFFERS) while the board
+ * that HEAD of its checked-out branch, main, holds differs from the one HEAD's ticket folders generate
+ * (`boardDiffers`), or, in a root with no Git or no commit yet, while its board differs from the one its folders
+ * generate, with `limen spec fix`, which writes the generated board, in `next`. It only reads, so land's validate and
+ * `limen ticket check` run it before anything is written (T-38, T-04).
+ */
+export async function checkBoard(root: string): Promise<undefined> {
+	if (!(await boardDiffers(root))) {
+		return undefined;
+	}
+	const at = isGitRepository(root) && hasCommit(root) ? `at ${headCommit(root).slice(0, 12)}` : "in place";
+	throw refused(
+		"BOARD_DIFFERS",
+		`${BOARD} differs from the board generated from spec/features/ ${at}`,
+		"limen spec fix",
+	);
+}
+
+/**
+ * `limen ticket check`: the land gate on demand, so a hand merge can check a branch before it reaches main: the board
+ * of main first (`checkBoard`), then the tickets the branch changes. A failing ticket is a refusal (D-028): its lines go
+ * to stderr, then the refusal that `main` ends with.
  */
 export async function checkBranchTickets(named: string | undefined, cwd: string, out: CommandText): Promise<void> {
 	if (named?.startsWith("-")) {
@@ -99,6 +131,7 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 			`ticket check compares a branch with ${target}; name the branch to check: limen ticket check BRANCH`,
 		);
 	}
+	await checkBoard(plant);
 	const job =
 		branch.startsWith("limen/") && existsSync(join(plant, ".limen", "jobs", branch.slice("limen/".length)))
 			? branch.slice("limen/".length)
@@ -123,8 +156,8 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 
 /**
  * The strict ticket check for tickets that `branch` adds, changes or moves against `target`, read at the branch tip.
- * `lines` is print-ready: the no-map note, warnings, errors, the errors of each open ticket's `## Acceptance`, then
- * the keeper command when another error refuses: a keeper never rewrites an Acceptance (templates/keeper.md).
+ * `lines` is print-ready: the no-map note, warnings, errors, the errors of each open ticket's `## Acceptance`, then,
+ * when a ticket fails, the continuation of the job `job`, the job's own way to change its branch (R-165 Decision (3)).
  */
 export async function landTicketCheck(
 	repository: string,
@@ -155,24 +188,21 @@ export async function landTicketCheck(
 			(d) => d.code === "ticket.duplicate-id" && d.source !== null && changed.has(d.source),
 		);
 		const failing = touched.filter((d) => d.level === "error");
-		const errors = [...own.flatMap(({ findings }) => findings.errors), ...failing.map(diagnosticLine)];
-		let bad = own.find(({ findings }) => findings.errors.length > 0)?.path ?? failing[0]?.source ?? undefined;
-		for (const duplicate of duplicateTicketErrors(repository, root, branch, changed)) {
-			errors.push(duplicate.error);
-			bad ??= duplicate.path;
-		}
+		const errors = [
+			...own.flatMap(({ findings }) => findings.errors),
+			...failing.map(diagnosticLine),
+			...duplicateTicketErrors(repository, root, branch, changed),
+		];
 		lines.push(
 			...own.flatMap(({ findings }) => findings.warnings),
 			...[...duplicated, ...touched].filter((d) => d.level === "warn").map(diagnosticLine),
 		);
 		const untyped = own.flatMap(({ findings }) => findings.acceptance);
 		lines.push(...errors, ...untyped);
-		if (errors.length === 0) {
-			return { ok: untyped.length === 0, tickets, lines };
+		if (errors.length === 0 && untyped.length === 0) {
+			return { ok: true, tickets, lines };
 		}
-		bad ??= tickets[0];
-		// The keeper runs on the keeper's route of the routes file, so its command names no route (R-152).
-		lines.push(`fix: limen keeper ${bad} --job ${job}`);
+		lines.push(`fix: limen continue ${job} "Fix the tickets limen ticket check names"`);
 		return { ok: false, tickets, lines };
 	} finally {
 		await rm(tip, { recursive: true, force: true });
@@ -218,14 +248,14 @@ function extractTicketsAtTip(repository: string, branch: string, tip: string): v
 	});
 	execFileSync("tar", ["-x", "-C", tip], { input: archive });
 }
-/** An added ticket whose F number another ticket at the branch or the plant's archive already uses. */
+/** The error line of each added ticket whose F number another ticket at the branch or the plant's archive already uses. */
 function duplicateTicketErrors(
 	repository: string,
 	root: string,
 	branch: string,
 	changed: ReadonlyMap<string, string>,
-): { readonly path: string; readonly error: string }[] {
-	const duplicates: { readonly path: string; readonly error: string }[] = [];
+): string[] {
+	const duplicates: string[] = [];
 	const all = gitText(repository, ["ls-tree", "-r", "--name-only", branch, "--", "spec/features"]).split("\n");
 	const elsewhere = takenElsewhere(root);
 	for (const [path, status] of changed) {
@@ -238,10 +268,9 @@ function duplicateTicketErrors(
 		if (!other) {
 			continue;
 		}
-		duplicates.push({
-			path,
-			error: `error ${path}:1: ${code} is also used by ${other}; fix: move this ticket to a free F number (limen ticket new picks one)`,
-		});
+		duplicates.push(
+			`error ${path}:1: ${code} is also used by ${other}; fix: move this ticket to a free F number (limen ticket new picks one)`,
+		);
 	}
 	return duplicates;
 }

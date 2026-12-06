@@ -394,7 +394,8 @@ znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa 
 zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu); R-157 zamknięty
 (`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`); R-156 zamknięty (hook na `main`,
 `publish:diverged`); D-226: nieważny przebieg R-156 przyjęty jak D-188; R-066 zamknięty (cała tablica generowana,
-`limen spec fix`); R-164 zamknięty (krok tablicy w `limen migrate`). -->
+`limen spec fix`); R-164 zamknięty (krok tablicy w `limen migrate`); R-165 zamknięty (kontrola tablicy, keeper usunięty);
+noc skończona ok. 09:45 powodem `end-time`, R-166 zostaje `ready`. -->
 
 
 
@@ -3460,7 +3461,7 @@ Columns:
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | done |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | done |
-| R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | active |
+| R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | done |
 | R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | ready |
 | R-168 | A `limen status` test names the alerts' timer active under the gate's load: a reproduction and the fix | 6 | A-100, D-225 | R-160 | S | delegated | night | — | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
@@ -5229,22 +5230,33 @@ section to `state-log.md`.
   commit, which the hook refuses for a session and no coverage rule covers: for Adrian to weigh). Review round 1
   `PASS` with four notes, no round: 6.4 now says how to read the old board when a run fails after the board's commit.
   Gate 3112/3112, tools 745/745; `fails-before.mjs` exit 0 (15 of 90).
-- R-165 `active` at `f7796c19`, started at about 08:15, before 08:30, the night's last start: its facts checked after
-  R-066 and R-164; `## Deployment` 6.1 (no keeper route) and 6.4 (the `keeper` key's removal) worded (its Change 4).
+- R-165 `done` (commit `R-165:`), started at `f7796c19` at about 08:12, before 08:30, the night's last start (facts
+  checked after R-066 and R-164; `## Deployment` 6.1 and 6.4 worded without the keeper). The gate failed 3 of 745 tool
+  tests (`test-context-size.mjs` kept the keeper's row), fixed by a fresh implementer as a **night default** (Decision
+  (5), Change 6 naming the tool before the run); then 3109/3109, tools 745/745; `fails-before.mjs` exit 0 (28 of 677).
+  Review round 1 `PASS` with five notes, no round: three on land's conditions go to R-071 (`outcome.md` → Open points
+  2–4: the unreachable `BOARD_NOT_GENERATED` of land, a land with no closing commit leaving the board stale, ticket
+  commands inside a job); `biome.jsonc`'s stale keeper override is Open point 1.
+- The end at about 09:45, after the current ticket (the rule: no start after 08:30), reason `end-time` in
+  `.night/status.json`: 8 of the 9 tickets `done` (R-160, R-161, R-162, R-157, R-156, R-066, R-164, R-165); R-166
+  stays `ready`. No question went to `.night/questions.md`: each stop was settled by its sources (D-183, D-186) and
+  listed below for Adrian. Permission refusals: only compound or `awk` reads, rerun as single listed commands.
 
 Next (for the day of 2026-12-06, Adrian away until the evening):
 1. For Adrian, in one plain message with a push, as decisions to confirm (D-054 (2)), none blocking: R-160 Decisions
    5, 6, 8, 10 (2), 11 (what the registry of limits counts); D-225 (A-100, R-168); R-161 Decision 4; R-162 Decisions
    8 (2) (no reason in a wake's `not run` line), 8 (3) (a reviewer without `--review` refused too), 9; R-157 Decision
    (6) (the gate skip from the merge base with `main`); D-226 (R-156's void run accepted as D-188); R-066 Decisions
-   (6)–(8); R-164 Decision (6). The texts of R-156, R-157, R-066 and R-164 wait for gate 5.6.
+   (6)–(8); R-164 Decision (6); R-165 Decision (5). The texts of R-156, R-157, R-066, R-164 and R-165 wait for gate
+   5.6.
 2. By day: R-168's `ticket.md` (A-100: the `limen status` test fails in every `fails-before.mjs` run that holds
    `test/cli/status.test.ts`, 8 of 8 this night, and passes alone and in each gate), early, since every ticket whose
    change touches that file meets it; R-156's `Tools:` change of the seat check (D-215 (3)) with a detach case
    (R-156 Open point 6) and block 5.1's reading of printed prose (R-164 review note 2); a `Tools:` change of the stale
    citations of `seat-check.mjs` (R-160 Open point 7, R-066 review round 2 note 2).
-3. The night of 2026-12-06/07, if Adrian asks: R-165, R-166 (`ready`); protocol step 1 on what follows. A ticket that
-   may move a line `seat-check.mjs` cites names the file in `## Change` before its implementer starts (D-226).
+3. The night of 2026-12-06/07, if Adrian asks: R-166 (`ready`); protocol step 1 on what follows. A ticket that may
+   move a line `seat-check.mjs` cites, or break a tool's test, names the file in `## Change` before its implementer
+   starts (D-226). R-071's notes take R-165's Open points 2–4 (land's conditions after the generated board).
 4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`); D-220 (5)'s trial on the next L ticket kept
    whole (R-073 or R-077), its design shown first.
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context

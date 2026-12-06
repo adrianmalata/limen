@@ -47,7 +47,6 @@ const PROPOSED_ROUTES: readonly {
 	{ role: "coordinator", thinking: "high" },
 	{ role: "worker", thinking: "high", timeout: "90m" },
 	{ role: "reviewer", thinking: "xhigh", timeout: "60m" },
-	{ role: "keeper", thinking: "medium", timeout: "15m" },
 ];
 
 /** `value` as an owner file holds it: JSON indented by two spaces, with a final newline. */

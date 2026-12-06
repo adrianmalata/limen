@@ -29,7 +29,12 @@ export const PLANT_ROUTES = ".agents/limen/routes.json";
  * The keys of the routes file: the owner-facing coordinator, which is no job, and each job role that starts outside a
  * group (R-152 Decision 2). A group's team and its members take their team's route, so no key names a group role.
  */
-export const ROUTE_ROLES = ["coordinator", "worker", "reviewer", "keeper", "researcher", "judge", "quality"] as const;
+export const ROUTE_ROLES = ["coordinator", "worker", "reviewer", "researcher", "judge", "quality"] as const;
+/**
+ * The key of a role that R-165 cut, the keeper's: no start reads it, so `ignoredRoutes` names it to the coordinator as
+ * any unknown key, and `limen migrate` names it for the owner channel's removal (`cutRouteLines`).
+ */
+const CUT_ROUTE = "keeper";
 type RouteRole = (typeof ROUTE_ROLES)[number];
 /** A job role that the routes file gives a route. */
 type JobRouteRole = Exclude<RouteRole, "coordinator">;
@@ -271,6 +276,20 @@ export function missingRouteLines(whose: string, text: string | undefined): stri
 					`routes: ${file} has no valid ${role} entry, so every ${role} start refuses until the owner sets ${role}'s ${together(fieldsOf(role))} ${tail}`,
 				],
 	);
+}
+
+/**
+ * The line of `limen migrate`'s report for a routes file whose text is `text` that still holds the key of the cut
+ * keeper (R-165 Change 4): the file is an owner file, which keeps the key until the owner removes it through the owner
+ * channel, so the report names it; none when the file holds no such key, is missing or is no JSON object. It reads no
+ * file and writes none (D-182 (2), (3)).
+ */
+export function cutRouteLines(text: string | undefined): string[] {
+	const routes = text === undefined ? undefined : parseJson(PLANT_ROUTES, text, object());
+	if (routes === undefined || routes instanceof LimenError || !routes.has(CUT_ROUTE)) {
+		return [];
+	}
+	return [`${CUT_ROUTE} route in ${PLANT_ROUTES}: no longer read; remove it through the owner channel`];
 }
 
 /** Whether `value` is a valid entry of `role`: an object whose every field of the role holds. */

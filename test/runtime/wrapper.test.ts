@@ -342,7 +342,7 @@ test("the 80 % steer asks a reviewer of a candidate for the verdict and the judg
 		{ role: "researcher" },
 		{ role: "worker" },
 		{ role: "worker", ticket },
-		{ role: "keeper", ticket },
+		{ role: "quality", ticket },
 		{ role: null, ticket },
 	];
 	const texts = records.map((record) => deadlineSteerText(record, 18));

@@ -1,16 +1,17 @@
-// `limen spec fix` (A-045, T-23, T-18): the deterministic work of the keeper as a script. It writes the board generated
-// from the ticket folders at HEAD (src/spec/board.ts) in one commit `Board: from spec/features/` with the trailer
-// `Limen-Command: spec fix`, by which the owner channel covers it (D-182 (2)), the way every ticket command commits
-// (`commitOnHead`, src/spec/lanes.ts); in a workspace with no Git it writes the board in place. A board that matches
-// already is no work: it says so and makes no commit, so a clean check never acts (A-045). A board with an uncommitted
-// edit, or an older one a person wrote, refuses before anything is written (`boardRefusal`, T-01, T-38). It normalises
-// nothing beyond the board (R-066 Decision (4)).
+// `limen spec fix` (A-045, T-23, T-18): the deterministic fix of the board as a script, where a model job fixed it
+// after the work before R-165. It writes the board generated from the ticket folders at HEAD (src/spec/board.ts) in
+// one commit `Board: from spec/features/` with the trailer `Limen-Command: spec fix`, by which the owner channel covers
+// it (D-182 (2)), the way every ticket command commits (`commitOnHead`, src/spec/lanes.ts); in a workspace with no Git
+// it writes the board in place. A board that matches already is no work: it says so and makes no commit, so a clean
+// check never acts (A-045); its "differs" is the board check of `limen ticket check` and land (`boardDiffers`, A-072).
+// A board with an uncommitted edit, or an older one a person wrote, refuses before anything is written
+// (`boardRefusal`, T-01, T-38). It normalises nothing beyond the board (R-066 Decision (4)).
 import { join } from "node:path";
 import { type Operation, runOperation } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
-import { fileAtHead, hasCommit, headCommit, isGitRepository, limenRoot } from "../project/git.ts";
-import { BOARD, checkoutBoard, generateBoard } from "./board.ts";
+import { hasCommit, headCommit, isGitRepository, limenRoot } from "../project/git.ts";
+import { BOARD, boardDiffers } from "./board.ts";
 import { boardRefusal, commitBehind, commitOnHead, writeBoardInPlace } from "./lanes.ts";
 
 /** The command line of `limen spec fix`, the `next` of its refusals and failures. */
@@ -75,9 +76,7 @@ async function planFix(root: string): Promise<FixPlan> {
 		throw refusal;
 	}
 	const committed = isGitRepository(root) && hasCommit(root);
-	const current = committed ? fileAtHead(root, BOARD) : await checkoutBoard(root);
-	const stale = (await generateBoard(root)) !== current;
-	return { root, head: committed ? headCommit(root) : null, stale };
+	return { root, head: committed ? headCommit(root) : null, stale: await boardDiffers(root) };
 }
 
 /** `limen spec fix`: runs the fix and says what it did, with its commit's first digits. */

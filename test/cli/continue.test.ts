@@ -304,7 +304,6 @@ const CONTINUED: ReadonlyArray<{
 	{ name: "worker", reference: "worker", modules: [], parent: spawned([]) },
 	{ name: "reviewer", reference: "reviewer", modules: [], parent: reviewerParent },
 	{ name: "judge", reference: "judge", modules: ["research"], parent: spawned(["--role", "judge"]) },
-	{ name: "keeper", reference: "keeper", modules: [], parent: spawned(["--role", "keeper"]) },
 	{ name: "researcher", reference: "researcher", modules: ["research"], parent: spawned(["--role", "researcher"]) },
 	{ name: "quality", reference: "quality", modules: ["quality"], parent: spawned(["--role", "quality"]) },
 	{ name: "group team", reference: "group-team", modules: ["group"], parent: teamParent },

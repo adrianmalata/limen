@@ -86,7 +86,6 @@ const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 	["judge", "write your verdict now."],
 	["researcher", "give your report in your final message now."],
 	["worker", COMMIT_ASK],
-	["keeper", COMMIT_ASK],
 	["quality", COMMIT_ASK],
 	["coordinator", COMMIT_ASK],
 ]);

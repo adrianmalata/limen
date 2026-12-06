@@ -109,10 +109,8 @@ const COMMAND_LINES = [
 	"  limen ticket commit <FNNN>",
 	"      commit a planned or active ticket's folder after an edit, once its ticket check passes",
 	"  limen ticket check [<branch>]",
-	"      the ticket check land runs, for the tickets a branch changes",
+	"      the check land runs: main's board, and the tickets a branch changes",
 	"  limen ticket done <FNNN> … [--on <date>]   close a ticket that landed without limen land",
-	"  limen keeper <ticket> …",
-	"      a short job fixes the ticket, board and map links after the work",
 	"",
 	// R-066 Change 3, T-18: the group of `limen spec fix`.
 	"Spec: the board, spec/build.md, generated from spec/features/",

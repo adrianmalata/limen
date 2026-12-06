@@ -1,7 +1,7 @@
 // The job limit of a project (A-014): at most `maxJobs` of its jobs run at once, of any role, since the jobs of one
 // project share the seat's subscription window, and jobs started beside each other hit its limit together. Every path
-// that starts a job asks the one check here in its validate (T-25 (1)): spawn, which keeper, the GitHub jobs and a
-// team's member launches go through, continue, which the seat sweep's resume goes through, and group start for all its
+// that starts a job asks the one check here in its validate (T-25 (1)): spawn, which the GitHub jobs and a team's
+// member launches go through, continue, which the seat sweep's resume goes through, and group start for all its
 // team jobs at once. The check is a fact the runner reads again under the jobs lock, where the job is created, so two
 // starts that both found the last slot free never both start (T-38 (2)).
 import type { StateView } from "../operation.ts";

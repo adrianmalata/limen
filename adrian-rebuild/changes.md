@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066, R-164. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066, R-164, R-165. -->
 
 # Changes
 
@@ -1164,3 +1164,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-164
 - Rollback: git revert $(git log --format=%H --grep='^R-164:' adrian-rebuild --) (a project's board commit is reverted with `git revert` of that commit)
+
+## 2026-12-06 R-165 `ticket check` and land refuse a board that differs from the generated one; the keeper is cut
+- What: `src/spec/ticket-check.ts` and `src/job/landing.ts` (`BOARD_DIFFERS` on `main`'s board, `BRANCH_CHANGES_BOARD` for a job branch that changes `spec/build.md`, both in land's validate), `src/spec/board.ts` (`boardDiffers`), `src/spec/spec-fix.ts`; the keeper cut: `src/commands/keeper.ts`, `templates/keeper.md`, `templates/modules/picture/keeper.md`, `templates/modules/group/keeper.md`, `test/cli/keeper.test.ts`, `test/s6-keeper.test.ts` and the keeper's two context-message references deleted by `git rm`, the role, its route, init's proposal and `SPECS_ROLES` out, `limen keeper` exits 2 naming `limen spec fix` (`src/registry.ts`, `src/old-names.ts`, `src/runtime/roles.ts`, `src/project/routes.ts`, `src/project/setup.ts`, `src/runtime/context-message.ts`, `src/runtime/wrapper.ts` and others); `src/project/owner-drift.ts` (`limen migrate` names a `keeper` route key); texts in `templates/manual.md`, `templates/worker.md`, `docs/`, `CONTRIBUTING.md`; `adrian-rebuild/tools/test-context-size.mjs` (the keeper's row, Change 6); `adrian-rebuild/plan.md` → `## Deployment` 6.1 and 6.4; tests in 18 files, `test/plant.ts` among them
+- Why: T-23, A-072, A-045, T-18, D-224 (5), (6)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-165.gate` → exit 0 (3109/3109, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-165.fails` → exit 0 (28 of 677 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's land with the board checked; M-13, the roles' messages without the keeper)
+- Commit: R-165
+- Rollback: git revert $(git log --format=%H --grep='^R-165:' adrian-rebuild --) (the keeper and its files come back with the revert)

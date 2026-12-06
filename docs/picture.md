@@ -4,7 +4,7 @@
 
 Picture keeps a project's code structure, and the places its specified features and journeys name, as data: a Markdown dataset, the model that `limen picture build` reads from it, and the job activity that `limen picture serve` serves. It draws no page.
 
-Picture is a module, off by default: the `.agents/limen/limits.json` of the project's published copy switches it on with `"modules": {"picture": true}`, which the owner changes through the owner channel's `land-owner` ([Modules](setup.md#modules)). While it is off, `limen picture` refuses with `MODULE_OFF`, no context message holds the picture's text (the place ids, the map check), and the keeper's task names `Map: none`.
+Picture is a module, off by default: the `.agents/limen/limits.json` of the project's published copy switches it on with `"modules": {"picture": true}`, which the owner changes through the owner channel's `land-owner` ([Modules](setup.md#modules)). While it is off, `limen picture` refuses with `MODULE_OFF`, and no context message holds the picture's text (the place ids, the map check).
 
 ## The dataset
 

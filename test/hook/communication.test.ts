@@ -268,7 +268,7 @@ test("the coordinator's context message names an unknown role and an unknown fie
 	const part = [
 		"## Ignored routes (.agents/limen/routes.json)",
 		"Limen ignores each entry below of the published routes file; the owner fixes the file through the owner channel's land-owner.",
-		'- scout: expected one of the roles coordinator, worker, reviewer, keeper, researcher, judge or quality, got {"model":"m"}',
+		'- scout: expected one of the roles coordinator, worker, reviewer, researcher, judge or quality, got {"model":"m"}',
 		'- worker.engine: expected one of the fields provider, model, thinking or timeout, got "pi"',
 	].join("\n");
 	assert.equal(sent.includes(`\n\n${part}\n\n`), true, sent);
@@ -1031,8 +1031,9 @@ test("A-041: with the picture module on, a picture specs file that holds only it
 	assert.deepEqual([text.endsWith(end), text.includes("Picture module")], [true, false], text);
 });
 
-// A-038: only the roles that write tickets hold the specs register in their message, so only they get it again.
-test("A-038: the specs reminder reaches a coordinator and a keeper, whose context message holds the register, and no worker", async (t) => {
+// A-038: only the coordinator, the one role that writes tickets since R-165 cut the keeper, holds the specs register in
+// its message, so only it gets it again; a job gets none, whatever role its record names.
+test("A-038: the specs reminder reaches a coordinator, whose context message holds the register, and no job, a keeper's record included", async (t) => {
 	const { project, home, job } = await fixture(t);
 	environment(t, coordinatorSession(home));
 	const coordinator = specsWrite(project);
@@ -1042,7 +1043,7 @@ test("A-038: the specs reminder reaches a coordinator and a keeper, whose contex
 	const keeper = specsWrite(project);
 	await writeRecord(job, { role: "worker" });
 	const worker = specsWrite(project);
-	assert.deepEqual([coordinator.includes("[limen] Specs"), keeper.includes("[limen] Specs"), worker], [true, true, ""]);
+	assert.deepEqual([coordinator.includes("[limen] Specs"), keeper, worker], [true, "", ""]);
 });
 
 // An error result changed nothing in the file, so the hook appends nothing, and the rules have not come yet.

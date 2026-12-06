@@ -6,7 +6,8 @@
 // report names each owner file and module switch in which the checkout differs from the published copy, or from HEAD
 // while there is none (R-137). It also names the owner settings to set (R-062): maxJobs when the limits file has no
 // valid one, and testLineCap when the vision still holds the old test cap sentence, which Limen no longer reads, and
-// the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152), and then
+// the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152) or still
+// holds the cut keeper's (R-165), and then
 // each open ticket whose `## Acceptance` is missing or untyped, which a spawn of it refuses (R-063). Its
 // tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
 // refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file. Its
@@ -857,8 +858,11 @@ test("the report names a published copy with no routes file in one line, and wri
 
 test("the report names each of the coordinator's, the worker's and the reviewer's entries the published routes file lacks", async (t) => {
 	const p = await project(t);
-	const keeper = { provider: "p", model: "m", thinking: "high", timeout: "20m" };
-	await writeFile(join(p.root, ".agents/limen/routes.json"), `${JSON.stringify({ keeper, worker: { model: "m" } })}\n`);
+	const quality = { provider: "p", model: "m", thinking: "high", timeout: "20m" };
+	await writeFile(
+		join(p.root, ".agents/limen/routes.json"),
+		`${JSON.stringify({ quality, worker: { model: "m" } })}\n`,
+	);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const run = limen(p, ["migrate", "--dry-run"]);
 	const line = (role: string, fields: string) =>
@@ -875,6 +879,46 @@ test("the report names each of the coordinator's, the worker's and the reviewer'
 		],
 		run.stderr,
 	);
+});
+
+/** The report's line of a published routes file that still holds the cut keeper's route (R-165 Change 4). */
+const KEEPER_ROUTE = "keeper route in .agents/limen/routes.json: no longer read; remove it through the owner channel";
+
+// R-165 Change 4, step 6.4: no start reads the keeper's route since its cut, and the routes file is an owner file, so
+// both runs name the key for the owner channel's removal and write no owner file (D-182 (2), (3)).
+test("the report of both runs names a keeper route the published routes file still holds, and writes no owner file", async (t) => {
+	const p = await project(t);
+	const routes = join(p.root, ".agents/limen/routes.json");
+	const keeper = { provider: "p", model: "m", thinking: "medium", timeout: "15m" };
+	await writeFile(routes, `${JSON.stringify({ ...JSON.parse(await readFile(routes, "utf8")), keeper })}\n`);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = await readFile(routes, "utf8");
+	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
+	assert.deepEqual(
+		[
+			runs.map((run) => [
+				run.status,
+				outputText(run)
+					.split("\n")
+					.filter((line) => line.startsWith("keeper route")),
+			]),
+			await readFile(routes, "utf8"),
+		],
+		[
+			[
+				[0, [KEEPER_ROUTE]],
+				[0, [KEEPER_ROUTE]],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join(""),
+	);
+});
+
+test("the report names no keeper route when the published routes file holds none", async (t) => {
+	const p = await project(t);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual([run.status, outputText(run).includes(KEEPER_ROUTE)], [0, false], run.stderr);
 });
 
 // R-062 Change 5, step 6.1: a copy whose limits file sets no maxJobs refuses every start, and the published vision's

@@ -48,7 +48,6 @@ export const JOB_ROLES: readonly JobRole[] = [
 	{ name: "judge", module: "research", ...READS },
 	{ name: "researcher", module: "research", ...READS },
 	{ name: "quality", module: "quality", ...WRITES },
-	{ name: "keeper", ...WRITES },
 	{ name: "coordinator", module: "group", ...WRITES },
 	{ name: "group-member", module: "group", ...WRITES },
 ];
@@ -122,8 +121,8 @@ export function requireRoleModule(root: string, role: string): void {
 
 /**
  * Refuses with MODULE_OFF a job that needs a module that is off in the project at `root` (G1.10, AC-16): its role's
- * module, and the workspace module for a job in a workspace repository (`repo`). Spawn, continue and the keeper call it
- * before their first write (T-38; R-044 Decision 19 F5, Decision 20 G1).
+ * module, and the workspace module for a job in a workspace repository (`repo`). Spawn and continue call it before
+ * their first write (T-38; R-044 Decision 19 F5, Decision 20 G1).
  */
 export function requireJobModules(
 	root: string,

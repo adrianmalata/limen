@@ -238,6 +238,15 @@ export const OLD_NAMES: readonly OldName[] = [
 			},
 		},
 	},
+	// R-165, A-045, T-18: a model job fixed the ticket, board and map links after the work; the board is generated, and
+	// `limen spec fix` commits it, so any words after the name name that one command.
+	{
+		name: "keeper",
+		feature: "the spec keeper",
+		ticket: "R-165",
+		instead: "limen spec fix commits spec/build.md generated from the ticket folders",
+		next: "limen spec fix",
+	},
 ];
 
 /**
@@ -281,7 +290,6 @@ const ROUTE_FLAGS = ["--engine", "--provider", "--model", "--thinking"] as const
 const ROUTE_COMMANDS: ReadonlyArray<readonly [string, readonly string[]]> = [
 	["spawn", [...ROUTE_FLAGS, "--timeout"]],
 	["continue", [...ROUTE_FLAGS, "--timeout"]],
-	["keeper", [...ROUTE_FLAGS, "--timeout"]],
 	["github review", ROUTE_FLAGS],
 	["github work", ROUTE_FLAGS],
 ];
@@ -394,6 +402,15 @@ export const OLD_ROLES: readonly OldValue[] = [
 		instead:
 			"the coordinator answers a short question itself; a long one is a survey ticket, whose deliverable is a notes file",
 		next: null,
+	},
+	// R-165: the keeper's records stay history, which `limen stats` reads as any role's; a spawn or a continuation of
+	// the role refuses.
+	{
+		name: "keeper",
+		feature: "the spec keeper",
+		ticket: "R-165",
+		instead: "limen spec fix commits spec/build.md generated from the ticket folders",
+		next: "limen spec fix",
 	},
 ];
 

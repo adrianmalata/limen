@@ -17,6 +17,7 @@ import { repositoryReader } from "../../src/project/git.ts";
 import { localDay } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
+	commitWithBoard,
 	git,
 	herdrFake,
 	installHook,
@@ -115,6 +116,77 @@ test("A-048: ticket check with the picture module off passes a ticket that touch
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).trimEnd().split("\n").at(-1)],
 		[0, { class: "ok", code: null, next: null }, "ticket check: 1 changed ticket on bad pass against main"],
+		run.stderr,
+	);
+});
+
+/** A planned ticket that a commit of main adds by hand, with no board, so the board main holds misses it. */
+const LATER = "spec/features/planned/F003-later/ticket.md";
+
+/** Commits `LATER` on main in `p` without the board, as a commit made before the migration or by hand leaves it. */
+async function laterWithoutBoard(p: Plant): Promise<void> {
+	await mkdir(join(p.root, dirname(LATER)), { recursive: true });
+	await writeFile(join(p.root, LATER), "---\nopened: 2026-12-06\n---\n\n# F003 · A later ticket is planned\n");
+	git(p.root, "add", LATER);
+	git(p.root, "commit", "-qm", "F003: a planned ticket without its board");
+}
+
+/** The words of the board check's refusal for the board of main at `head`, its HEAD. */
+const boardDiffers = (head: string) =>
+	`spec/build.md differs from the board generated from spec/features/ at ${head.slice(0, 12)}`;
+
+// A-072, T-23: "fixed" and "passes land" are one check, so ticket check refuses a board on main that differs from the
+// one its ticket folders generate, which only limen spec fix writes; before R-165 it checked the branch's tickets alone.
+test("BOARD_DIFFERS: ticket check while main holds a board changed by hand exits 1, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await appendFile(join(p.root, "spec/build.md"), "\nA line written by hand.\n");
+	git(p.root, "commit", "-qam", "the board by hand");
+	await badBranch(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "bad"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(boardDiffers(git(p.root, "rev-parse", "HEAD"))),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "BOARD_DIFFERS", next: "limen spec fix" }, true, before],
+		run.stderr,
+	);
+});
+
+test("BOARD_DIFFERS: ticket check while main's board misses a ticket committed without it exits 1, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await laterWithoutBoard(p);
+	await badBranch(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "bad"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(boardDiffers(git(p.root, "rev-parse", "HEAD"))),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "BOARD_DIFFERS", next: "limen spec fix" }, true, before],
+		run.stderr,
+	);
+});
+
+// The fix the refusal names is the check's own pass: a board that limen spec fix leaves as it is passes the check.
+test("ticket check passes a branch once limen spec fix commits the board that main's ticket folders generate", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await laterWithoutBoard(p);
+	await badBranch(p);
+	const fix = limen(p, ["spec", "fix"]);
+	const run = limen(p, ["ticket", "check", "bad"]);
+	assert.deepEqual(
+		[fix.status, run.status, readOutcome(run), outputText(run).trimEnd().split("\n").at(-1)],
+		[0, 0, { class: "ok", code: null, next: null }, "ticket check: 1 changed ticket on bad pass against main"],
 		run.stderr,
 	);
 });
@@ -391,12 +463,14 @@ const OLD_ACTIVE = "spec/features/active/F004-old/ticket.md";
 const OLD_TEXT =
 	"---\nopened: 2026-10-01\nstarted: 2026-10-01\n---\n\n# F004: Old\n\nStatus: active\n\n- [x] Phase 1 landed on limen/old.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
 
-/** Commits `OLD_ACTIVE` on main in `p`, as a commit made before T-22's rules would hold it. */
+/**
+ * Commits `OLD_ACTIVE` on main in `p`, as a commit made before T-22's rules would hold it, with the board it generates,
+ * so the board check of main passes (A-072).
+ */
 async function oldActiveTicket(p: Plant): Promise<void> {
 	await mkdir(join(p.root, dirname(OLD_ACTIVE)), { recursive: true });
 	await writeFile(join(p.root, OLD_ACTIVE), OLD_TEXT);
-	git(p.root, "add", OLD_ACTIVE);
-	git(p.root, "commit", "-qm", "an active ticket that breaks T-22's rules");
+	await commitWithBoard(p.root, "an active ticket that breaks T-22's rules");
 }
 
 // R-155 Decision 1: only the tickets a branch adds, changes or moves are checked, so an old ticket on main that breaks

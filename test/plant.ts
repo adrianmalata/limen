@@ -45,6 +45,7 @@ import { COPY_FOLDER, copyFolder, copyLayout, copyTrees, readCopy, treeName } fr
 import type { BridgeView } from "../src/runtime/bridge-view.ts";
 import { registrationFile } from "../src/runtime/coordinator-registration.ts";
 import { GATE_FILE } from "../src/runtime/queue-reading.ts";
+import { BOARD, treeBoard } from "../src/spec/board.ts";
 import { hasCode } from "../src/system-error.ts";
 import { withEnvironment } from "./environment.ts";
 import { readOutcome } from "./final-line.ts";
@@ -54,8 +55,8 @@ const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url))
 /**
  * The child `waitJob` runs, so its caller stays synchronous. It watches the job folder (argument 1) and prints the
  * state of the job's record once it is one of the terminal states (argument 2, JSON) and the process the record names
- * has exited: the wrapper writes the terminal record first and then finishes, and while that process lives a command
- * such as `limen keeper` refuses the job (A-088). A done job's criteria run (R-159) is waited for too, until no run of
+ * has exited: the wrapper writes the terminal record first and then finishes, and while that process lives a reader of
+ * the job's liveness still counts it alive (A-088). A done job's criteria run (R-159) is waited for too, until no run of
  * its record is `pending`: the runner writes the record, its output files and a worktree of its own after the job's
  * end, and a test reads them as they stay. A process's exit raises no file event, so the waiter reads the process
  * again every 50 ms once the record is terminal; a zombie counts as exited. A missing record, or a state that is
@@ -525,13 +526,12 @@ export const PLANT_ROUTE = { provider: "p", model: "m", thinking: "high" } as co
 
 /**
  * Each role's entry in the fixture's routes file (R-152): every route `PLANT_ROUTE`, and each job role's time limit
- * the one a job had before routes came from the file, 90 minutes, a keeper's 20, so the tests' jobs run as they did.
+ * the one a job had before routes came from the file, 90 minutes, so the tests' jobs run as they did.
  */
 const FIXTURE_ROUTES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 	coordinator: PLANT_ROUTE,
 	worker: { ...PLANT_ROUTE, timeout: "90m" },
 	reviewer: { ...PLANT_ROUTE, timeout: "90m" },
-	keeper: { ...PLANT_ROUTE, timeout: "20m" },
 	researcher: { ...PLANT_ROUTE, timeout: "90m" },
 	judge: { ...PLANT_ROUTE, timeout: "90m" },
 	quality: { ...PLANT_ROUTE, timeout: "90m" },
@@ -855,10 +855,21 @@ export async function plant(options: { readonly modules?: readonly Module[] } = 
 	await writeFile(join(root, ".limen/picture/nodes/demo.place.md"), node("module", "demo.place", "demo"));
 	await switchModules(root, options.modules ?? []);
 	await writeRoutes(root);
-	git(root, "add", "-A");
-	git(root, "commit", "-q", "-m", "limen init");
+	await commitWithBoard(root, "limen init");
 	await republish(root, env.LIMEN_COPY_ROOT);
 	return made;
+}
+
+/**
+ * Commits every change of the checkout at `root` with `message` and the board, `spec/build.md`, that the commit's
+ * ticket folders generate (src/spec/board.ts), as every Limen commit that changes ticket folders carries it, so that
+ * `limen ticket check` and land find on main the board they generate (T-23, A-072).
+ */
+export async function commitWithBoard(root: string, message: string): Promise<void> {
+	git(root, "add", "-A");
+	await writeFile(join(root, BOARD), treeBoard(root, git(root, "write-tree")));
+	git(root, "add", BOARD);
+	git(root, "commit", "-q", "-m", message);
 }
 
 /**

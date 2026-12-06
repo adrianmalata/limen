@@ -11,6 +11,7 @@ import { ownerRequest } from "../../src/owner/request.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	commitWithBoard,
 	git,
 	jobDir,
 	jobRecord,
@@ -217,8 +218,7 @@ test("TICKET_NOT_ACTIVE: land of a job whose ticket is in planned/ exits 1 befor
 	const planned = "spec/features/planned/F002-next/ticket.md";
 	await mkdir(join(p.root, dirname(planned)), { recursive: true });
 	await writeFile(join(p.root, planned), "---\nopened: 2026-12-01\n---\n\n# F002 · Next\n");
-	git(p.root, "add", "-A", "spec");
-	git(p.root, "commit", "-qm", "F002: a planned ticket");
+	await commitWithBoard(p.root, "F002: a planned ticket");
 	const id = done(p, "commit", ["--label", "F002 next work"]);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
@@ -268,8 +268,9 @@ test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge,
 	);
 });
 
-// The ticket fails on a place id the map lacks, which land checks only with the picture module on (A-048).
-test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the keeper command and leaves the snapshot identical", async (t) => {
+// The ticket fails on a place id the map lacks, which land checks only with the picture module on (A-048). The fix line
+// names the job's continuation, the job's own way to change its branch, since R-165 cut the keeper it named before.
+test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check exits 1 with the job's continuation and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["picture"] });
 	t.after(() => p.cleanup());
 	const id = done(p);
@@ -284,7 +285,7 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 			readOutcome(run),
 			after,
 			outputText(run).includes(`${ticket}:3`),
-			outputText(run).includes(`limen keeper ${ticket} --job ${id}`),
+			outputText(run).includes(`\nfix: limen continue ${id} "Fix the tickets limen ticket check names"\n`),
 		],
 		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: `limen land ${id}` }, before, true, true],
 		run.stderr,
@@ -498,17 +499,90 @@ test("HELD_COMMIT: land of a branch that reaches a commit a held branch names an
 	);
 });
 
-// D-181 (5), gate 2 §2: the board joins the refusal only in R-066, and docs/ is no owner file.
-test("land of a branch that changes only spec/build.md and docs/, which are no owner files, merges it", async (t) => {
+// D-181 (5), gate 2 §2: land refuses a job branch that touches spec/build.md, which only Limen's commands write (T-23).
+// The board is no owner file, so the refusal asks the owner nothing: the job undoes its change in a continuation. Before
+// R-165 such a branch merged.
+test("BRANCH_CHANGES_BOARD: land of a branch that changes spec/build.md beside docs/ exits 1, names the job's continuation in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const board = `${await readFile(join(p.root, "spec/build.md"), "utf8")}\nA line the job added.\n`;
 	const id = await branchJob(p, "2026-11-25-board-0a0b0c30", (worktree) =>
 		writeFiles(worktree, { "spec/build.md": board, "docs/guide.md": "# Guide\n" }),
 	);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{
+				class: "refused",
+				code: "BRANCH_CHANGES_BOARD",
+				next: `limen continue ${id} 'Restore spec/build.md as it was at your base'`,
+			},
+			"the job's branch changes spec/build.md, which only Limen's commands write\n",
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// docs/ is no owner file and the board is the one main generates, so nothing refuses this branch.
+test("land of a branch that changes only docs/, which is no owner file, merges it", async (t) => {
+	const p = await fresh(t);
+	const id = await branchJob(p, "2026-11-25-docs-0a0b0c31", (worktree) =>
+		writeFiles(worktree, { "docs/guide.md": "# Guide\n" }),
+	);
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, git(p.root, "show", "HEAD:docs/guide.md"), jobRecord(p, id)?.landed?.sha],
 		[0, null, "# Guide", git(p.root, "rev-parse", "HEAD")],
+		run.stderr,
+	);
+});
+
+/** The words of the board check's refusal for the board of main at `head`, its HEAD (A-072). */
+const boardDiffers = (head: string) =>
+	`spec/build.md differs from the board generated from spec/features/ at ${head.slice(0, 12)}`;
+
+// A-072, R-165 Decision (3): land checks the board of main's HEAD in its validate, so a board that differs from the one
+// main's ticket folders generate refuses before the merge and writes nothing (T-38), with limen spec fix in next.
+test("BOARD_DIFFERS: land while main holds a board changed by hand exits 1 before its merge, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = done(p);
+	await writeFile(
+		join(p.root, "spec/build.md"),
+		`${await readFile(join(p.root, "spec/build.md"), "utf8")}\nBy hand.\n`,
+	);
+	git(p.root, "commit", "-qam", "the board by hand");
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "BOARD_DIFFERS", next: "limen spec fix" },
+			`${boardDiffers(git(p.root, "rev-parse", "HEAD"))}\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+test("BOARD_DIFFERS: land while main's board misses a ticket committed without it exits 1 before its merge, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = done(p);
+	await writeFiles(p.root, {
+		"spec/features/planned/F003-later/ticket.md": "---\nopened: 2026-12-06\n---\n\n# F003 · Later\n",
+	});
+	git(p.root, "add", "-A", "spec");
+	git(p.root, "commit", "-qm", "F003: a planned ticket without its board");
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "BOARD_DIFFERS", next: "limen spec fix" },
+			`${boardDiffers(git(p.root, "rev-parse", "HEAD"))}\n`,
+			before,
+		],
 		run.stderr,
 	);
 });

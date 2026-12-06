@@ -39,7 +39,6 @@ const ROLES = [
 	{ name: "worker", reference: "worker.md", role: "worker" },
 	{ name: "reviewer", reference: "reviewer.md", role: "reviewer" },
 	{ name: "judge", reference: "judge.md", role: "judge" },
-	{ name: "keeper", reference: "keeper.md", role: "keeper" },
 	{ name: "researcher", reference: "researcher.md", role: "researcher" },
 	{ name: "quality", reference: "quality.md", role: "quality" },
 	{ name: "group team", reference: "group-team.md", role: "coordinator" },
@@ -147,12 +146,11 @@ test("G1.10: with every module off no role's message holds a module part or the 
 });
 
 // A-040: an enabled module's text is always on, as its own part right after the part it adds to, in the module order.
-test("A-040: with the picture module on, the worker's, keeper's and coordinator's messages hold their picture file right after its part", async (t) => {
+test("A-040: with the picture module on, the worker's and coordinator's messages hold their picture file right after its part", async (t) => {
 	const root = await initProject(t);
 	await plantFile(root, ".agents/limen/limits.json", '{ "modules": { "picture": true } }\n');
 	const pairs: ReadonlyArray<readonly [string | undefined, string, string, string]> = [
 		["worker", "templates/worker.md", "Role: worker", "templates/modules/picture/worker.md"],
-		["keeper", "templates/keeper.md", "Role: keeper", "templates/modules/picture/keeper.md"],
 		[undefined, "templates/manual.md", "Coordinator manual", "templates/modules/picture/manual.md"],
 		[undefined, "templates/registers/specs.md", "Specs register", "templates/modules/picture/specs.md"],
 	];
@@ -286,10 +284,9 @@ const REGISTER_HEADINGS = {
 /** The registers of the roles that get more than the agent register, by their name in `ROLES` (A-038). */
 const WIDER_REGISTERS: Readonly<Record<string, readonly string[]>> = {
 	coordinator: ["agent", "specs", "owner"],
-	keeper: ["agent", "specs"],
 };
 
-test("A-038: the coordinator's message holds the owner, agent and specs registers, the keeper's agent and specs, every other role's the agent register alone", async (t) => {
+test("A-038: the coordinator's message holds the owner, agent and specs registers, every job role's the agent register alone", async (t) => {
 	const root = await initProject(t);
 	const held = everyMessage(root).map((message, index) => [
 		ROLES[index]?.name,
@@ -584,7 +581,6 @@ const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
 	worker: 2_804,
 	reviewer: 2_202,
 	judge: 1_451,
-	keeper: 3_063,
 	researcher: 1_468,
 	quality: 1_551,
 	"group team": 1_546,

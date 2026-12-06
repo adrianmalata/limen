@@ -55,14 +55,12 @@ const OBJECTS = [
 const TYPES = ["job", "ticket", "text", "path", "branch", "word"];
 // D-039, D-042 and D-096 (1): the commands a subsequent ticket moves or cuts, each with that ticket.
 const MOVED = {
-	keeper: "R-066",
 	"group wait": "R-077",
 };
 // Change 1: the entries that return identifiers, with their keys; every other entry returns none (D-022).
 const IDS = {
 	spawn: ["job"],
 	continue: ["job"],
-	keeper: ["job"],
 	"github review": ["job"],
 	"github work": ["job"],
 	// R-068: a question's number, Q-NNN (T-37, D-022).

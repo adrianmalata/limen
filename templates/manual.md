@@ -101,11 +101,6 @@ Read the ticket and use judgment proportional to the stakes:
 
 A path outside a worktree that you make or name in a task, a brief or a team note, such as a shared build folder, a scratch checkout or a browser profile, is yours to delete, because no job removes it. Write it in the ticket, so step 7 can find it. Stop each server, watcher or browser that you start for a check when the check ends, because a process left running holds the seat's memory and ports. Do not stop a server or browser that the owner or a live job started, because it is still in use.
 
-## Spec keeper
-<!-- source: AU-107, removed by R-066 (A-045) -->
-
-**Spec keeper, before landing.** When a finished job added, moved or changed a ticket, start a keeper before you land: `limen keeper spec/features/active/FNNN-slug/ticket.md --job <id>`. The keeper refuses while a listed job runs. It works on its own branch at the job's tip. It fixes the ticket front matter there. Then land the keeper job, not the worker job: it carries the work and the fixes. Several jobs on one integration branch take `--candidate <branch>`. `limen land` refuses a branch whose changed tickets fail the check and prints this command. Before an ordinary `git merge`, run `limen ticket check <branch>`, the same check.
-
 ## Tasks
 <!-- source: AU-127, AU-107, removed by R-067 (T-07) -->
 

@@ -74,9 +74,9 @@ function overlaps(registry: readonly string[], kept: readonly string[]): string[
 	return found;
 }
 
-/** The roles of the package and the two a cut removed, whose project copies no code reads since R-040. */
-const ROLES = ["coordinator", "group-member", "judge", "keeper", "quality", "researcher", "reviewer", "worker"];
-const REMOVED_ROLES = ["picture", "scout"];
+/** The roles of the package and the three a cut removed, whose project copies no code reads since R-040. */
+const ROLES = ["coordinator", "group-member", "judge", "quality", "researcher", "reviewer", "worker"];
+const REMOVED_ROLES = ["keeper", "picture", "scout"];
 /** The project copies of Limen's texts that R-040 leaves unread: the register and a file per role. */
 const ROLE_TEXTS = [
 	".agents/limen/communication.md",

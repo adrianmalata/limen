@@ -182,7 +182,7 @@ export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">
 			lastTouch = touchLine(event, asks) ?? lastTouch;
 			const root = sessionRoot(context.cwd);
 			const reminders = asks
-				.filter((ask) => ask.kind !== "specs" || sessionHoldsSpecs(root))
+				.filter((ask) => ask.kind !== "specs" || sessionHoldsSpecs())
 				.flatMap((ask) => [
 					reminder(shown, ask, root, context.cwd),
 					...(ask.kind === "specs" ? moduleSpecsReminders(shown, root) : []),
@@ -595,16 +595,9 @@ function writesTicket(call: string): boolean {
 	return TICKET_NEW !== undefined && group === "ticket" && name === "new" && tryParse(TICKET_NEW, rest) !== undefined;
 }
 
-/**
- * Whether this session's context message holds the specs register (A-038): a coordinator's, or a job's by the role its
- * record holds, the one its spawn built the message for and a continuation builds it again from (src/job/spawning.ts,
- * src/job/continuation.ts, which reads a record with none as a worker's).
- */
-function sessionHoldsSpecs(root: string): boolean {
-	if (transport("LIMEN_JOB") !== "1") {
-		return holdsSpecs({ session: "coordinator" });
-	}
-	return holdsSpecs({ session: "job", role: sessionRecord(root)?.role || "worker" });
+/** Whether this session's context message holds the specs register (A-038): a coordinator's, and no job's. */
+function sessionHoldsSpecs(): boolean {
+	return holdsSpecs({ session: transport("LIMEN_JOB") === "1" ? "job" : "coordinator" });
 }
 
 /**

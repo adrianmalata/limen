@@ -5,14 +5,15 @@
 // Dropped, the newest dropped tickets; with no emoji and no status mark (T-14). Every line is at most the registry's
 // line width: a title, or a milestone, too long for its line is cut at a word with `…`, and the number on the line names
 // the whole (T-10). It never fails on a ticket's content. Every Limen commit that changes ticket folders carries its
-// output (`commitOnHead`, src/spec/lanes.ts), and so does `limen spec fix` (src/spec/spec-fix.ts). A board with no
+// output (`commitOnHead`, src/spec/lanes.ts), and so does `limen spec fix` (src/spec/spec-fix.ts); `limen ticket check`
+// and land refuse a board that differs from it (`checkBoard`, src/spec/ticket-check.ts, A-072). A board with no
 // generated header is an older one a person wrote, which no command overwrites (T-01). `readBoard` is the Picture
 // module's reader of the board's older format, its emoji marks, until R-167 reads the generated one.
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
-import { blobTexts, hasCommit, isGitRepository, treeFiles } from "../project/git.ts";
+import { blobTexts, fileAtHead, hasCommit, isGitRepository, treeFiles } from "../project/git.ts";
 import { hasCode } from "../system-error.ts";
 import { sections } from "./sections.ts";
 import { ARCHIVE, type ArchiveRow, archiveRows, archiveRowsOf } from "./series.ts";
@@ -73,6 +74,18 @@ export function treeBoard(root: string, tree: string, changed: ReadonlyMap<strin
 	const read = files.map(({ path }, index) => ({ path, text: changed.get(path) ?? texts[index] ?? "" }));
 	const archive = read.find(({ path }) => path === ARCHIVE)?.text;
 	return boardText(ticketRecords(read).tickets, archive === undefined ? [] : archiveRowsOf(archive));
+}
+
+/**
+ * Whether the board of the project at `root` differs from the one its ticket folders generate: the board HEAD holds
+ * against HEAD's tree, or, in a root with no Git or no commit yet, the checkout's board against its folders; a missing
+ * board differs. `limen spec fix` writes the generated board when it does, and `limen ticket check` and land refuse
+ * while it does, so "fixed" and "passes land" are one check (A-072).
+ */
+export async function boardDiffers(root: string): Promise<boolean> {
+	const committed = isGitRepository(root) && hasCommit(root);
+	const current = committed ? fileAtHead(root, BOARD) : await checkoutBoard(root);
+	return (await generateBoard(root)) !== current;
 }
 
 /** The board of `tickets` and of the archive register's rows `archived`: its whole text, with a final line break. */

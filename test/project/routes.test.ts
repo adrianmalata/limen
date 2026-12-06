@@ -25,13 +25,12 @@ const FULL = {
 	coordinator: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high" },
 	worker: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: "90m" },
 	reviewer: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "xhigh", timeout: "60m" },
-	keeper: { provider: "pi-claude", model: "claude-sonnet-5", thinking: "low", timeout: "15m" },
 	researcher: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "medium", timeout: "45m" },
 	judge: { provider: "openai-codex", model: "gpt-6.1-sol", thinking: "high", timeout: "45m" },
-	quality: { provider: "pi-claude", model: "claude-opus-5-5", thinking: "high", timeout: "30m" },
+	quality: { provider: "pi-claude", model: "claude-sonnet-5", thinking: "low", timeout: "15m" },
 } as const;
 /** The job roles of the file, each with its route of `FULL`. */
-const JOB_ROLES = ["worker", "reviewer", "keeper", "researcher", "judge", "quality"] as const;
+const JOB_ROLES = ["worker", "reviewer", "researcher", "judge", "quality"] as const;
 /** The fields of a job role's entry, in the order the file names them. */
 const JOB_FIELDS = ["provider", "model", "thinking", "timeout"] as const;
 
@@ -188,15 +187,34 @@ test("ROUTE_MISSING: a field of a job role that is not one word, or a time limit
 		t,
 		fullWith((routes) => {
 			Object.assign(routes.reviewer ?? {}, { model: "two words" });
-			Object.assign(routes.keeper ?? {}, { timeout: "20 minutes" });
+			Object.assign(routes.quality ?? {}, { timeout: "20 minutes" });
 		}),
 	);
 	assert.deepEqual(
-		[thrown(() => jobRoute(root, "reviewer")).message, thrown(() => jobRoute(root, "keeper")).message],
+		[thrown(() => jobRoute(root, "reviewer")).message, thrown(() => jobRoute(root, "quality")).message],
 		[
 			`${routesFile(root)}: reviewer.model: expected one word, got "two words"; every reviewer start refuses until the owner sets reviewer.model in that file through the owner channel's land-owner`,
-			`${routesFile(root)}: keeper.timeout: expected a duration such as 90s, 20m or 2h, got "20 minutes"; every keeper start refuses until the owner sets keeper.timeout in that file through the owner channel's land-owner`,
+			`${routesFile(root)}: quality.timeout: expected a duration such as 90s, 20m or 2h, got "20 minutes"; every quality start refuses until the owner sets quality.timeout in that file through the owner channel's land-owner`,
 		],
+	);
+});
+
+// R-165 Change 4: no start reads the keeper's route since its cut, so a project's routes file that still holds it
+// names it to the coordinator as an ignored entry until the owner removes it through the owner channel.
+test("a keeper route is no role of the file: it is ignored and named, and the role has no route of its own", async (t) => {
+	const root = await project(
+		t,
+		fullWith((routes) => {
+			routes.keeper = { provider: "pi-claude", model: "claude-opus-5-5", thinking: "medium", timeout: "15m" };
+		}),
+	);
+	assert.deepEqual(
+		{
+			roles: ROUTE_ROLES.map(String).includes("keeper"),
+			ignored: ignoredRoutes(root).map(({ field }) => field),
+			keeper: thrown(() => jobRoute(root, "keeper")).code,
+		},
+		{ roles: false, ignored: ["keeper"], keeper: "ROUTE_MISSING" },
 	);
 });
 

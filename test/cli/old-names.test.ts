@@ -477,6 +477,9 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	"ticket new --lane": ["limen ticket new --help", "limen ticket new a1b2c3d4"],
 	// R-066 Change 6: the one command that writes the board, whatever words followed.
 	"board --write": ["limen spec fix", "limen spec fix"],
+	// R-165, A-045: the keeper's deterministic work is the board's fix, the command and the role alike.
+	keeper: ["limen spec fix", "limen spec fix"],
+	"role keeper": ["limen spec fix", "limen spec fix"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */
@@ -720,6 +723,50 @@ test("REMOVED: limen board --write exits 2, says limen spec fix commits the boar
 			2,
 			{ class: "usage", code: "REMOVED", next: "limen spec fix" },
 			"limen board --write was removed with the generated board (R-066); limen spec fix commits spec/build.md generated from the ticket folders\n",
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** The refusal of the cut keeper, the command's and the role's, written out so that a change of wording fails here. */
+const KEEPER_INSTEAD = "limen spec fix commits spec/build.md generated from the ticket folders";
+
+// R-165, A-045, T-18: a model job fixed the links after the work; `limen spec fix` does that work as a script, and
+// land refuses a board that differs from the generated one, so the name exits 2 with its replacement in next.
+test("REMOVED: limen keeper with its old words exits 2, says limen spec fix commits the board, names it in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["keeper", TICKET, "--job", NO_JOB]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			2,
+			{ class: "usage", code: "REMOVED", next: "limen spec fix" },
+			`limen keeper was removed with the spec keeper (R-165); ${KEEPER_INSTEAD}\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-165 Change 3: a keeper job recorded before the cut is history; a continuation of it refuses as one of the role
+// scout does.
+test("REMOVED: continue of a job whose record names the role keeper exits 1 with the removal line, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "commit");
+	await settled(p, parent);
+	await editRecord(jobDir(p, parent), () => ({ role: "keeper" }));
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "x"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			1,
+			{ class: "refused", code: "REMOVED", next: "limen spec fix" },
+			`role keeper was removed with the spec keeper (R-165); ${KEEPER_INSTEAD}\n`,
 			before,
 		],
 		run.stderr,

@@ -1,4 +1,4 @@
-// The spawn of a job (T-26 (2)): `limen spawn`, keeper, group start and the GitHub jobs start one through
+// The spawn of a job (T-26 (2)): `limen spawn`, group start and the GitHub jobs start one through
 // `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
 // its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
 // criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
@@ -73,8 +73,8 @@ import { type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } fr
 import { ANSWER_FORM } from "./verdict.ts";
 
 /**
- * A spawn as its flags give it, before any check: the handler reads it from the command line, and keeper, group start
- * and the GitHub jobs build it themselves (T-26). No caller gives a route: the spawn takes its job's route and time
+ * A spawn as its flags give it, before any check: the handler reads it from the command line, and group start and the
+ * GitHub jobs build it themselves (T-26). No caller gives a route: the spawn takes its job's route and time
  * limit from the published routes file, a group's job its team's (`spawnRoute`, A-030). `branchAt`, which no flag
  * gives, is the GitHub review's: `branch` does not exist yet, and the spawn makes it at that commit once the job's
  * record names it, before the worktree (`launchChecked`).
@@ -353,8 +353,8 @@ async function validateSpawn(
 		await checkWorkerSpawn(view, { root, repository, branch: options.branch, worktree, criteria });
 	}
 	await checkMemberSlot(view, group);
-	// A job of any role takes a slot of the project's job limit: a review, a keeper, a team's job and its members, and
-	// a GitHub job too (A-014).
+	// A job of any role takes a slot of the project's job limit: a review, a team's job and its members, and a GitHub
+	// job too (A-014).
 	await holdJobSlots(view, root);
 	await warnLabel(view, jobsRoot, options.label, out);
 	return {
@@ -434,7 +434,7 @@ async function checkWorkerSpawn(
  * so it refuses only a spawn for its own ticket, which a continuation with the answer takes on: a spawn whose task
  * names another ticket passes it (T-05 (5), R-068); the job's ticket is its task's `Ticket:` path, as its record
  * holds it (R-063), until R-067. Validate holds the fact, so work that a job leaves before apply ends the spawn in
- * STATE_CHANGED. A reviewer, keeper or team coordinator works on a candidate, so its spawn does not refuse.
+ * STATE_CHANGED. A reviewer or team coordinator works on a candidate, so its spawn does not refuse.
  */
 async function checkNoUnlandedWork(
 	view: StateView,

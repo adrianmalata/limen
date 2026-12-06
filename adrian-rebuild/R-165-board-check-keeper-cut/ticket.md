@@ -78,6 +78,8 @@ Sources (`evidence/inventories/R-066.md` §1.3–§1.5 and §7 part 3, read-only
    `test/cli/ticket.test.ts`, `test/cli/land-refusals.test.ts`, `test/cli/old-names.test.ts`, `test/cli/init.test.ts`,
    `test/cli/migrate.test.ts`, `test/project/routes.test.ts`, `test/registry.test.ts`, and `test/plant.ts` where it
    names the keeper.
+6. `adrian-rebuild/tools/test-context-size.mjs`: its table of roles (`ROWS`) loses the keeper's row with its
+   reference file, which Change 3 deletes (Decision (5)).
 
 ## Out of scope
 
@@ -128,3 +130,12 @@ revert.
   `main`'s `HEAD` (inventory open point 5), since land's closing commit writes the board itself; the land check's fix
   and the branch refusal name `limen continue <job>`, the job's own way to change its branch.
 - 2026-12-05 (4) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-06 (5) The night run; night default, for Adrian to confirm (D-054 (2) (b), as R-153 Decision 7 and R-160
+  Decision 9 fixed a tool their change broke in their own commit): the main session's gate after the implementer's
+  `DONE` (`node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-165.gate` → exit 1) passed 3109 of
+  3109 tests of the repository and failed 3 of 745 of `adrian-rebuild/tools`, all in
+  `adrian-rebuild/tools/test-context-size.mjs`, whose `ROWS` (`:30`) still holds `["keeper", "keeper.md"]`: ":88 the
+  report gives each role's context message, the size of its reference, and the cue" → `ENOENT … 
+  test/runtime/context-message/keeper.md`; ":104 each role's cue is the turn cue, which is never empty" → `[ 'keeper',
+  false ]` against `true`; ":117 the report has a row for each role template of the ref and no other" → no `keeper`
+  row. The keeper's row goes from `ROWS` (Change 6), with the file's Polish summary if it names the roles.

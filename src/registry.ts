@@ -35,7 +35,6 @@ import {
 import { groupWaitCommand } from "./commands/group-wait.ts";
 import { handoffShowCommand } from "./commands/handoff-show.ts";
 import { initCommand, workspaceInitCommand } from "./commands/init.ts";
-import { keeperCommand } from "./commands/keeper.ts";
 import { landCommand } from "./commands/land.ts";
 import { migrateCommand } from "./commands/migrate.ts";
 import { openCommand } from "./commands/open.ts";
@@ -507,11 +506,14 @@ const JOBS: readonly Entry[] = [
 		// first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
 		// A job that names a ticket outside active/ (A-070), a hand-written outcome.md in its folder and a note that the
 		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7), and so does an older board written by
-		// hand, which the closing commit's board would write over (R-066 Change 2).
+		// hand, which the closing commit's board would write over (R-066 Change 2). So do a board on the target that
+		// differs from the generated one and a branch that changes the board, which only Limen's commands write (R-165).
 		refuses: refusals(JOB_WORD, [
 			"BAD_NOTE",
 			"BAD_REPO",
+			"BOARD_DIFFERS",
 			"BOARD_NOT_GENERATED",
+			"BRANCH_CHANGES_BOARD",
 			"HELD_COMMIT",
 			"JOB_NOT_DONE",
 			"JOB_NO_BASE",
@@ -913,7 +915,7 @@ const TICKETS: readonly Entry[] = [
 		object: "ticket",
 		kind: "read",
 		visibility: "public",
-		summary: "the ticket check land runs, for the tickets a branch changes",
+		summary: "the check land runs: main's board, and the tickets a branch changes",
 		schema: [
 			{
 				positional: "branch",
@@ -923,8 +925,9 @@ const TICKETS: readonly Entry[] = [
 			},
 		],
 		ids: [],
-		// The map is read only while the picture module is on and where it exists, so a missing one gives no refusal.
-		refuses: refusals(IN_PROJECT, ["PICTURE_NOT_A_FOLDER", "TICKET_CHECK_FAILED"]),
+		// The map is read only while the picture module is on and where it exists, so a missing one gives no refusal; a
+		// board on main that differs from the generated one refuses first, as in land (R-165 Change 1).
+		refuses: refusals(IN_PROJECT, ["BOARD_DIFFERS", "PICTURE_NOT_A_FOLDER", "TICKET_CHECK_FAILED"]),
 		example: "limen ticket check limen/2026-11-19-f012-a1b2c3d4",
 		handler: ticketCheckCommand,
 	},
@@ -951,33 +954,6 @@ const TICKETS: readonly Entry[] = [
 		// The close's commit moves the folder with the files it held; a run again goes on with the markers (D-075).
 		irreversible: true,
 		handler: ticketDoneCommand,
-	},
-	{
-		name: "keeper",
-		object: "ticket",
-		kind: "change",
-		visibility: "public",
-		summary: "a short job fixes the ticket, board and map links after the work",
-		abbreviated: true,
-		schema: [
-			{
-				positional: "ticket",
-				type: "path",
-				about: "the ticket file, spec/features/<lane>/FNNN-slug/ticket.md",
-			},
-			{ flag: "job", value: "job", repeatable: true, about: "a finished job whose work it reads; repeat for more" },
-			{ flag: "group", value: "group", about: "a group whose member jobs it reads" },
-			{ flag: "candidate", value: "branch", about: "the branch it starts from; needed for several jobs" },
-			...ROUTE_REMOVED,
-			TIMEOUT_REMOVED,
-		],
-		ids: ["job"],
-		// It runs spawn's operation for its job, whose codes spawn declares; a group member is refused first, and its
-		// --group while the group module is off (MODULE_OFF).
-		refuses: refusals(JOB_WORD, GROUP_RUN, MODULE_SWITCH, ["BAD_REPO", "NOT_A_PROJECT", "PICTURE_NOT_A_FOLDER"]),
-		example: "limen keeper spec/features/active/F012-demo/ticket.md --job a1b2c3d4",
-		movedBy: "R-066",
-		handler: keeperCommand,
 	},
 ];
 

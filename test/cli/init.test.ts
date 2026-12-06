@@ -225,7 +225,10 @@ const PROPOSED_LIMITS = [
 	"",
 ].join("\n");
 
-/** The routes file `limen init` proposes, written out (R-153 Change 1): four roles, each on pi-claude/claude-opus-5-5. */
+/**
+ * The routes file `limen init` proposes, written out (R-153 Change 1): three roles, each on pi-claude/claude-opus-5-5,
+ * and no keeper, which R-165 cut.
+ */
 const PROPOSED_ROUTES = [
 	"{",
 	'  "coordinator": {',
@@ -244,12 +247,6 @@ const PROPOSED_ROUTES = [
 	'    "model": "claude-opus-5-5",',
 	'    "thinking": "xhigh",',
 	'    "timeout": "60m"',
-	"  },",
-	'  "keeper": {',
-	'    "provider": "pi-claude",',
-	'    "model": "claude-opus-5-5",',
-	'    "thinking": "medium",',
-	'    "timeout": "15m"',
 	"  }",
 	"}",
 	"",
@@ -258,7 +255,7 @@ const PROPOSED_ROUTES = [
 /** The line of each proposal that `limen init` writes, with the values it holds. */
 const CREATED_LIMITS = "created .agents/limen/limits.json (maxJobs 1, every module off)";
 const CREATED_ROUTES =
-	"created .agents/limen/routes.json (pi-claude/claude-opus-5-5: coordinator high, worker high 90m, reviewer xhigh 60m, keeper medium 15m)";
+	"created .agents/limen/routes.json (pi-claude/claude-opus-5-5: coordinator high, worker high 90m, reviewer xhigh 60m)";
 
 /** The text of the owner settings files of the project at `root`: its limits file, then its routes file. */
 function ownerSettings(root: string): string[] {
@@ -313,7 +310,7 @@ test("limen init keeps a limits.json that is there and creates the routes.json t
 
 // T-03: the files init writes pass both readers of the published copy, so a job start and the coordinator's start find
 // every setting they need, and no entry is ignored.
-test("the limits and routes files limen init writes, read from a published copy, give maxJobs 1, no module on, the four routes and no ignored entry", async (t) => {
+test("the limits and routes files limen init writes, read from a published copy, give maxJobs 1, no module on, the three routes and no ignored entry", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const fresh = join(p.parent, "fresh");
@@ -330,7 +327,7 @@ test("the limits and routes files limen init writes, read from a published copy,
 			modules: [...plantLimits(fresh).modules],
 			ignored: [...plantLimits(fresh).ignored, ...ignoredRoutes(fresh)],
 			coordinator: coordinatorRoute(fresh),
-			jobs: ["worker", "reviewer", "keeper"].map((role) => jobRoute(fresh, role)),
+			jobs: ["worker", "reviewer"].map((role) => jobRoute(fresh, role)),
 		},
 		{
 			maxJobs: 1,
@@ -340,7 +337,6 @@ test("the limits and routes files limen init writes, read from a published copy,
 			jobs: [
 				{ ...route("high"), timeout: minutes(90) },
 				{ ...route("xhigh"), timeout: minutes(60) },
-				{ ...route("medium"), timeout: minutes(15) },
 			],
 		},
 	);

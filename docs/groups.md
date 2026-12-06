@@ -98,7 +98,7 @@ Resume the original lead session to recover its subscription and bounded catch-u
 
 When the result needs filing, the lead puts selected round results in the feature's `group/findings/` and writes `group/synthesis.md`. The lead commits them as an ordinary documentation change. Moving the feature does not move or strand its live cabinet.
 
-The lead lands through the spec keeper. After merging the team branches it keeps onto one integration branch, the lead starts one keeper for the feature ticket: `limen keeper <ticket> --group GROUP-ID --candidate <integration branch>`, which runs on the keeper's route of the routes file. `--group` lists every member job in the packet, so the keeper can read each transcript. The keeper refuses while a member runs and fixes ticket, board and map links on its own branch at the integration tip. The lead then lands the keeper job, which carries the integration and the fixes. Members cannot start a keeper or land.
+The lead lands a group's result through `limen group land`, a command that is not built yet; until it is, the group module stays off in every project, so no group runs. Members cannot land.
 
 ## Reproducible proof setup
 

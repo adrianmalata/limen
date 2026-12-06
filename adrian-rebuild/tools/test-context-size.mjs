@@ -1,8 +1,8 @@
 /* PL: Test narzędzia context-size.mjs (M-01, R-039, R-042) w obu formach. Forma nowa: kod drzewa roboczego
-   zatwierdzony w repozytorium tymczasowym, gdzie raport daje dla każdej roli z szablonów wiadomość kontekstową
-   o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz niepuste cue (także cue budzenia
-   koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts` (od R-042) żadnej linii
-   o notatce zadania. Forma stara: ref a0.3.0, gdzie zostają kolumny promptu systemowego i rozmiary notatki. Oba
+   zatwierdzony w repozytorium tymczasowym, gdzie raport daje dla każdej roli z szablonów (od R-165 bez keepera)
+   wiadomość kontekstową o rozmiarze jej pliku wzorcowego z test/runtime/context-message/ oraz niepuste cue (także
+   cue budzenia koordynatora) z pierwszego handlera hooka (od R-110 są trzy), a bez `src/job/task-note.ts` (od R-042)
+   żadnej linii o notatce zadania. Forma stara: ref a0.3.0, gdzie zostają kolumny promptu systemowego i rozmiary notatki. Oba
    przebiegi idą bez `pi` na PATH, bo fikstura daje atrapę (od R-127 fiksturę robi plant testów refu z instalacją
    silnika i kopią opublikowaną, więc repozytorium tymczasowe ma też `test/`), a raport trafia do katalogu
    tymczasowego systemu. Stan: działa. */
@@ -27,7 +27,6 @@ const IDENTITY = ["-c", "user.name=context-size", "-c", "user.email=context-size
 const ROWS = [
 	["coordinator (owner-facing)", "owner-facing-coordinator.md"],
 	["judge", "judge.md"],
-	["keeper", "keeper.md"],
 	["quality", "quality.md"],
 	["researcher", "researcher.md"],
 	["reviewer", "reviewer.md"],
