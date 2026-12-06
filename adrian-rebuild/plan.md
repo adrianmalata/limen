@@ -5400,13 +5400,15 @@ it") in the form of options. No other work is open: every row of stage 6 is `don
 stages 7–9, and stage 7's first commit waits for the gate and for step 6.6 on the seat (D-223 (3)). Gate 5.6
 decided (about 13:40): Adrian's "zgodnie z rekomendacjami" → D-231 (go on; R-164 Decision (6) stands, with the copy
 aside at 6.4 in `## Deployment`; stage 6's settled points stand); the gate before it at `bd107a87` exit 0, 3130/3130,
-tools 773/773, 860 s. The local tag `a0.6.0` goes on the commit `State: gate 5.6 decided (D-231)`.
+tools 773/773, 860 s. The local tag `a0.6.0` is on `9f87525ca3aaa3c92bffcc4f7c2bafd770903481`, the commit `State:
+gate 5.6 decided (D-231)` (`git rev-parse 'a0.6.0^{commit}'`). M-01 at the tag (`evidence/context-size-a0.6.0.md`):
+coordinator 31012 B ≈7753, worker 9921 B ≈2480, reviewer 8527 B ≈2132, cues 192 B and 215 B, as gate 5.6's summary
+had them; M-10 (`evidence/gate-time-a0.6.0.md`): the gate at the tag exit 0, 3130/3130, tools 773/773, 911.3 s (its
+"Tree clean: no" is the untracked context-size file alone).
 
 Next (for `limen-rebuild-85`, the evening of 2026-12-06):
-1. After the tag: `node adrian-rebuild/tools/context-size.mjs a0.6.0 --out adrian-rebuild/evidence/context-size-a0.6.0.md`
-   and `node adrian-rebuild/tools/gate-time.mjs --out adrian-rebuild/evidence/gate-time-a0.6.0.md` (M-01, M-10) in a
-   `State:` commit; then the seat steps 6.0–6.7 for Adrian with the full SHA of `a0.6.0`, paste-ready (`## Deployment`
-   → Every tag, After stage 6). Stage 7 starts in a new session after the gate (the rebuild prompt, stage 5).
+1. The seat steps 6.0–6.7 for Adrian with the full SHA of `a0.6.0`, paste-ready (`## Deployment` → Every tag, After
+   stage 6), checked against their sources before they go to him. Stage 7 starts in a new session after the gate (the rebuild prompt, stage 5).
 2. When Adrian deploys a0.6.0, he pastes each block's output; the session reads it against the steps, and a false
    `FAIL` of the tool is a `Tools:` fix with its test and a review (D-196 (2)); a refused host at 6.6 is a PATCH
    a0.6.1 (D-223 (3)).
