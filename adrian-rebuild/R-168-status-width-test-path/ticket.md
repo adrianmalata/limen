@@ -3,7 +3,7 @@ który go obejmuje, a przechodzi w bramce i w pojedynkę. Reprodukcja z 6.12 ran
 (test trwał 0,8 s), lecz linia podpowiedzi instalacji alertów, która zawiera ścieżkę pakietu i w kopii repo pod
 długą ścieżką TMPDIR bramki ma 116 znaków. Poprawka jest w teście: uruchamia `limen status` z aktywnym timerem
 alertów, więc jego sprawdzenie każdej linii nie zależy od miejsca checkoutu. Stan: napisany 6.12 przez
-`limen-rebuild-83`, `ready`. -->
+`limen-rebuild-83`; zamknięty tego samego dnia (bramka zielona, recenzja PASS). -->
 
 # R-168 The T-10 width test of `limen status` holds at any checkout path
 

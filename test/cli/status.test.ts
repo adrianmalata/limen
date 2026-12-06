@@ -465,7 +465,9 @@ test("T-21: limen status lists each open question as waiting for owner since its
 });
 
 // T-10: every generated view has lines of at most 100 characters, so a word longer than a line, such as a URL in a
-// question's parts, goes on in the next line (R-068 review round 1, finding 4).
+// question's parts, goes on in the next line (R-068 review round 1, finding 4). The test's systemctl says the alerts'
+// timer is active, so status prints no alerts' install hint: the hint holds the package root, so its width depends on
+// where the repository is checked out (A-100), and every test that checks each line of a plant's status needs the same.
 test("T-10: every line of an open question in limen status is at most 100 characters, a word of 150 characters cut across lines", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -480,7 +482,7 @@ test("T-10: every line of an open question in limen status is at most 100 charac
 		without: "the poller stays off",
 	};
 	writeFileSync(join(p.root, ".limen", "questions", "Q-001.json"), `${JSON.stringify(request)}\n`);
-	const run = limen(p, ["status"]);
+	const run = limen(p, ["status"], { env: { PATH: pathWithAlerts(p, "active", "inactive") } });
 	const lines = run.stdout.split("\n");
 	const at = lines.indexOf("Open questions (1):");
 	assert.deepEqual(

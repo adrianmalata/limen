@@ -1172,3 +1172,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's land with the board checked; M-13, the roles' messages without the keeper)
 - Commit: R-165
 - Rollback: git revert $(git log --format=%H --grep='^R-165:' adrian-rebuild --) (the keeper and its files come back with the revert)
+
+## 2026-12-06 R-168 The T-10 width test of `limen status` holds at any checkout path
+- What: `test/cli/status.test.ts` (the T-10 test of an open question runs `limen status` with the alerts' timer active, so no line names the checkout's path); `src/` unchanged
+- Why: A-100, D-225
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-168.gate` → exit 0 (3109/3109, tools 745/745); `node --test test/cli/status.test.ts` → exit 0 (49/49); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-168.fails test/cli/status.test.ts` → exit 1 as expected (49 of 49 pass at the gate's long path, where the reproduction at `d2bbdaaf` failed this test); review PASS in round 1
+- Measurement: measured
+- Commit: R-168
+- Rollback: git revert $(git log --format=%H --grep='^R-168:' adrian-rebuild --)
