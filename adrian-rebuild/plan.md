@@ -5212,15 +5212,10 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-83` (2026-12-06, about 09:40–11:10; Adrian away until the evening, D-227): took over from
-`limen-rebuild-82` (`close-previous` closed its tmux session and process, exit 0) at `d2bbdaaf`. R-168's `ticket.md`
-(`135a4c2f`): the reproduction showed the checkout's path in `fails-before.mjs`'s copy, not load. R-168 `done`
-(`19786246`; gate 3109/3109, tools 745/745; review PASS in round 1). R-166 `done` (`pair`, without Adrian by D-227;
-gate 3130/3130, tools 745/745; review PASS in round 2 after one round of fixes; its words for gate 5.6 in `outcome.md`
-→ Open point 1). The session ran no `review-guard.mjs compare` and no `review-verdict.mjs` after R-166's round 1, then
-checked the verdict afterwards (`review.md` → Round 1). D-228 records Adrian's word of about 10:00: no push for a
-take-over, a push whenever he is needed. Every ticket of stage 6 is `done`. Handover to `limen-rebuild-84` at about
-42 % of context.
+`limen-rebuild-84` (2026-12-06, from about 11:15; Adrian away until the evening, D-227): took over from
+`limen-rebuild-83` (`close-previous` closed its tmux session and process, exit 0) at `d25e82bd`. Next 2's citation
+change first: `evidence/seat-check-citations/ticket.md` (citations by name, a test that checks them; settled under
+D-183 in its `## Decisions`), `delegated`.
 
 Next (for `limen-rebuild-84`, the day of 2026-12-06, Adrian away until the evening, D-227):
 1. The summary of gate 5.6 for the evening, every ticket of stage 6 being `done`: tickets, closed findings,
