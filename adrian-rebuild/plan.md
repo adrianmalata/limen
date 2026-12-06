@@ -3437,7 +3437,7 @@ Columns:
 | R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | done |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | done |
-| R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | night | yes | — | — | ready |
+| R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | night | yes | — | — | active |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | M | pair | night | — | — | — | done |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
@@ -5185,6 +5185,8 @@ section to `state-log.md`.
   gate and its review is not stuck; with no merge base the gate runs. Review round 1 `PASS` with four notes, none
   fixed in a round (two to `outcome.md` → Open points 6–7). The success words wait for gate 5.6. Gate 3023/3023, tools
   745/745; `fails-before.mjs` exit 0 (16 of 124).
+- R-156 `active` at `8b75a18d`: its facts, checked at `616b2591`, hold after R-160–R-162 and R-157 (`## Problem`, the
+  last item: the places, and R-157's sentence inside the manual's "Own work" paragraph, which Change 8 keeps).
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

@@ -3,7 +3,8 @@ który odmawia procesom sesji Limen (koordynator i joby, rozpoznane po znaczniku
 komendą Limen i każdego cofnięcia `main` poza krokiem hold; powłoka człowieka commituje jak dziś. Instalują go `limen
 init` i `limen migrate`; rozjazd `main` dzwoni raz zdarzeniem `publish:diverged`, a naprawę opisuje `docs/seat/README.md`.
 Stan: napisany 5.12 przez `limen-rebuild-82` z inwentarza `evidence/inventories/R-156.md` i odpowiedzi Adriana na
-arkusz wariantów (D-224, 156.1 (b)), sprawdzony przy `616b2591`; kontrola na seacie idzie osobną zmianą `Tools:`. -->
+arkusz wariantów (D-224, 156.1 (b)), sprawdzony przy `616b2591`; kontrola na seacie idzie osobną zmianą `Tools:`.
+Noc 5/6.12 sprawdziła fakty ponownie przy `8b75a18d` (po R-160–R-162 i R-157) i ticket jest `active`. -->
 
 # R-156 A hook on `main` refuses a commit no Limen command made and a rewrite of `main`
 
@@ -39,6 +40,22 @@ only changes since are `seat/egress.ts`, one line of `docs/seat/README.md` and `
   rings again (`seat/owner-channel.ts:950-961`, `seat/alerts.ts:212-226`); `hold` refuses `diverged` with a `next` that
   names no repair (`seat/owner-channel.ts:356-361`, R-134 Decision 1); the manual's "Own work" tells the coordinator to
   commit small changes inline and undo with `git revert` (`templates/manual.md:121-124`).
+- Checked by the night run of 2026-12-05/06 at `8b75a18d`, after R-160, R-161, R-162 and R-157: the facts hold, at
+  these places. `src/project/leftovers.ts:85`–`:87` (the old marker `# limen picture watch `),
+  `test/project/leftovers.test.ts:368` and `:397`; `judgeTips` `src/project/coverage-rule.ts:175`; `mergeCommit`
+  `src/project/git.ts:336`, `moveHead` `:763`, `git()` `:1033` (R-157 added `mergeBase` beside `isAncestor`, reading
+  `git merge-base`, no ref move); the land's call `src/job/landing.ts:333`; `commitOnHead` `src/spec/lanes.ts:683`;
+  `moveMain` `src/project/main-move.ts:101`; `heldBy` (a block keeps its `since` while its `sha` and reason stay)
+  `seat/owner-channel.ts:959`–`:967`, `hold`'s refusal of `diverged` `:362`–`:366`; the alerts' block rule
+  `seat/alerts.ts:215`–`:222`, whose `BLOCKED_AFTER` R-160 reads from the registry entry `held-commit-runs`; the copy's
+  block `sha` `src/project/published-copy.ts:232` and `:248`; `docs/setup.md:65` ("No hook file"); `COORDINATOR_SETS`
+  `src/config.ts:515`, `JOB_SETS` `:420`. In `templates/manual.md` → Own work (`:120`–`:124`) R-157 put its sentence
+  "When a survey ticket's job fails its run for want of `notes.md`, give it `limen continue <id>` to write them, since
+  its Check reads them on the job's tip." inside the paragraph that opens "Own hands or a worker: **do it yourself**",
+  and dropped `removed by R-157 (T-34)` from the section's marker; Change 8 removes the paragraph's other sentences it
+  names and keeps R-157's two. R-160's templates check asks a `<!-- limit: <id> -->` or `<!-- judgment -->` mark,
+  after the line's last character, on a template line with a number of a bound ("about a minute" leaves with its
+  sentence).
 
 ## Change
 
