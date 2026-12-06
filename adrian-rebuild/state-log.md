@@ -7455,3 +7455,45 @@ Next (for `limen-rebuild-84`, the day of 2026-12-06, Adrian away until the eveni
    40–50 % of context at a safe point (D-167, kept by D-220 (1)). The next session's first acts, with no push (D-228
    (1)): `node adrian-rebuild/tools/handover.mjs close-previous` and `node adrian-rebuild/tools/handover.mjs
    log-previous`; Polish to Adrian only. The handover after it is `limen-rebuild-85`.
+
+`limen-rebuild-84` (2026-12-06, about 11:15–13:30; Adrian away until the evening, D-227): took over from
+`limen-rebuild-83` (`close-previous` closed its tmux session and process, exit 0) at `d25e82bd`. Next 2 done: two
+`Tools:` changes of `seat-check.mjs`, each by a fresh implementer with its test and review: citations by name with a
+test that checks them (`46efaca6`, D-229; review `PASS` in round 1), and block `guard` for the hook on `main` with
+check 5.1 read past the board's printout (`a884986a`; one `BLOCKED` and one fix round settled under D-183; review
+`PASS` in round 2; `## Deployment` 6.7); R-071's notes took R-165's Open points 2–4 (`1bceeba4`). Gate 5.6 prepared
+(D-230): inventory, placement and its check in `evidence/gate-5.6-*.md`; notes for eleven planned tickets; a fix
+ticket R-169 first in stage 7; the cost table and step 5.15 corrected; D-220's measurement again
+(`evidence/cost-2026-12-06.md`). Summary of gate 5.6, for Adrian (sent in a plain message with a push, D-228 (2)):
+- Tickets: the 28 of stage 6 are `done` (10 S, 12 M, 6 L); gate at `a884986a` 3130/3130, tools 773/773.
+- Findings cited by them: 15 (A-013, A-014, A-015, A-025, A-030, A-031, A-045, A-048, A-059, A-070, A-072,
+  A-097–A-100; inventory section 6); A-013's V2–V3 and A-015's round limit end with R-071 and R-069 in stage 7.
+- `unmeasured`: 41 items in 23 tickets (inventory section 4), measured on the seat by 6.0–6.7 and `## Measurement`.
+- Fixed context (`context-size.mjs`, `a0.5.3` → `1bceeba4`): coordinator 38006 B ≈9502 → 31012 B ≈7753 (−18 %);
+  worker 10533 → 9921 B; reviewer 8613 → 8527 B; the keeper role (10101 B) gone (R-165); judge, quality,
+  researcher and group team unchanged.
+- Texts: the words and codes of D-230 (4), to stand as written (as D-104 and D-145).
+- Seat steps: 6.0–6.7 (`## Deployment` → After stage 6), with the full SHA of the tag.
+- D-220: an implementer run 2.26 M token-equivalents against 3.12 before (−28 %); the main session 20.6 % of the cost.
+- Adrian decides: go on to stage 7, a fix, or a change of the plan; D-229 and D-230 stand or not; the tag a0.6.0 on
+  the gate's commit; and Next 3's night defaults.
+Handover to `limen-rebuild-85` at about 42 % of context.
+
+Next (for `limen-rebuild-85`, the evening of 2026-12-06):
+1. Gate 5.6 with Adrian, from the summary above (sent; he answers in the session that is live): his decision on each
+   point goes to `## Decisions` (D-231 on); on "go on", the local tag `a0.6.0` on the commit that records the
+   decision (`git tag a0.6.0 <sha>`), `node adrian-rebuild/tools/context-size.mjs a0.6.0 --out
+   adrian-rebuild/evidence/context-size-a0.6.0.md` and `node adrian-rebuild/tools/gate-time.mjs --out
+   adrian-rebuild/evidence/gate-time-a0.6.0.md`, and the seat steps 6.0–6.7 with the full SHA, paste-ready. Stage 7
+   starts in a new session after the gate (the rebuild prompt, stage 5).
+2. Adrian's answers to the night's decisions (the list in `state-log.md`, `limen-rebuild-82`'s entry, with D-230 (4)'s
+   night defaults of R-160 and R-164), when he writes; a question only he can answer goes in a plain message with a
+   push and waits (D-227 (1), D-228 (2)).
+3. Stage 7 opens with R-169 (`ticket.md` from D-230 (2) and R-068 Open point 4: a test that a link landed in the
+   copy is read through `copiedText` first), then D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077),
+   its design shown first.
+4. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)). The next session's first acts, with no push (D-228
+   (1)): `node adrian-rebuild/tools/handover.mjs close-previous` and `node adrian-rebuild/tools/handover.mjs
+   log-previous`; Polish to Adrian only. The handover after it is `limen-rebuild-86`.
