@@ -4332,6 +4332,16 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     R-157 builds the runner's part).
   - R-067: A-044's task sentence "the reviewer will judge them" is false for a survey ticket, whose `AC-2` no review
     judges (D-224 (2)); the task built for a survey says who reads the notes instead.
+- Notes of R-165 (`outcome.md` → Open points 2–4, review round 1 notes 1–3; D-092's destination, placed by
+  `limen-rebuild-84` under D-183 as Next 2 of `limen-rebuild-83` names them):
+  - R-071: a land with `--keep-open`, or of a job that names no ticket, whose branch adds or moves a ticket leaves
+    `main`'s board stale after the merge, since no closing commit writes it, and the next land or `ticket check`
+    refuses with `limen spec fix` (R-165 Open point 2); land's conditions write or check the board for such a land.
+  - R-071: land still declares `BOARD_NOT_GENERATED`, which `checkBoard`'s `BOARD_DIFFERS` now always precedes
+    (`src/registry.ts`, land's entry; R-165 Open point 3); the rewrite of land's conditions drops the declared code.
+  - R-071: a job that runs `limen ticket commit`, `start` or `drop` in its worktree commits the board on its branch,
+    which land refuses (`BRANCH_CHANGES_BOARD`), with a `next` that repairs the branch; whether the ticket commands
+    refuse inside a job, as the sweep does (`SWEEP_IN_JOB`), is R-071's to decide (R-165 Open point 4).
 
 ## Deployment
 
@@ -5227,7 +5237,9 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 `limen-rebuild-83` (`close-previous` closed its tmux session and process, exit 0) at `d25e82bd`. Next 2's citation
 change done (`Tools:`, `evidence/seat-check-citations/`; D-229: citations by name, a test that checks them; gate
 3130/3130, tools 745/745; review `PASS` in round 1). Gate 5.6's inventory drafted by a read-only agent (scratchpad,
-not yet in `evidence/`). Next: the seat check of the hook on `main` (Next 2's first part).
+not yet in `evidence/`). R-071's notes take R-165's Open points 2–4. The seat check of the hook on `main` (Next 2's
+first part): `evidence/seat-check-main-guard/ticket.md` (a new block `guard`, step 6.7; check 5.1 past the board's
+printout; settled under D-183 in its `## Decisions`), `delegated`.
 
 Next (for `limen-rebuild-84`, the day of 2026-12-06, Adrian away until the evening, D-227):
 1. The summary of gate 5.6 for the evening, every ticket of stage 6 being `done`: tickets, closed findings,
