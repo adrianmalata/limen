@@ -19,8 +19,9 @@ koordynatora wczytuje pliki projektu z checkoutu, który job może zapisać bezp
 R-158 po D-216); tego samego dnia A-099 (czekanie spawnu na handshake wrappera padło dwa razy pod obciążeniem,
 a komunikat nie odróżnia przekroczenia limitu od TERM z zewnątrz; fix w R-161 po D-218); w nocy 5/6.12 A-100
 (test `limen status` raz pokazał podpowiedź instalacji alertów, bo pytanie do systemctl planta przekroczyło 3 s pod
-obciążeniem `fails-before`; fix w R-168 po D-225); razem fix 89, accepted-risk 1, rejected 9, rejected / fix 1; pole
-Final dojdzie w etapie 6. -->
+obciążeniem `fails-before`; fix w R-168 po D-225); 6.12 wieczorem przy wdrożeniu a0.6.0 A-101 (hak na `main`
+odrzuca odłączony worktree recenzji, więc żadna recenzja nie startuje z sesji; high, fix w R-170 po D-233); razem fix
+90, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2027,6 +2028,35 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added in rebuild stage 6 (the night of 2026-12-05/06, `plan.md` D-225), settled by the night run under D-183
   and D-186 by D-133's method, as D-211 and D-218 were.
 - Decision: fix — R-168 (D-225).
+
+### A-101 The hook on `main` refuses a review's detached worktree, so no review starts from a session
+- Area: reliability
+- Severity: high
+- Location: `src/project/git.ts:214`
+- Evidence: at a0.6.0's seat window (2026-12-06, step 6.3 in the scratch project) the review spawn of a done worker
+  failed at launch with `GIT_FAILED` (exit 4, no model turn), the git step refused by the hook on `main` ("main moves
+  only through a Limen command"), while the worker on its new branch had started. The hook (R-156,
+  `src/project/main-guard.ts`, `mainGuardText`) judges a `HEAD` line while `git symbolic-ref HEAD` names
+  `refs/heads/main`; `git worktree add --detach <path> <commit>` (`addDetachedWorktree`, the call at this location at
+  `rebuild-base`, used by a review spawn and by a criteria run) writes the new worktree's `HEAD` from the process in
+  the main checkout, so the hook resolves the main checkout's `HEAD`, takes the line for a move of `main` and refuses
+  it in a process that carries `LIMEN_SESSION`; a worktree on a new branch is a symbolic ref's creation, which it
+  skips. The scratch coordinator reproduced it in a throwaway repository with the seat's git 2.53. No test spawned a
+  review from a session with the hook installed. The failed review's record also names "git is not on PATH", the
+  message of `gitStartFailure` for `ENOENT` (`src/platform/requirements.ts`), not yet explained.
+- Rule: z. 14, z. 31
+- Verdict: non-compliant
+- Direction: a `HEAD` line that does not move `refs/heads/main` (another worktree's `HEAD`, `HEAD` written detached
+  with no dereference) is no move of `main`; a test that spawns a review from a session with the hook installed fails
+  before the change; the hand commit, the amend and a move back stay refused (R-170, D-233).
+- Scenario: After a0.6.0 every review a coordinator spawns fails at launch, so no ticketed job reaches land in
+  synchronizer and ledger.
+- Candidates: none (found at a0.6.0's seat window, step 6.3, 2026-12-06)
+- Status: new
+- History: Related: A-012 (land conditions), R-156 Open point 6 (a guessed refusal of `git checkout --detach` on
+  `main`, step 6.7).
+- Note: Added at a0.6.0's seat window (`plan.md` D-233), settled by `limen-rebuild-85` under D-183.
+- Decision: fix — R-170 (D-233).
 
 ## Pass 2: hypotheses from the owner's analysis
 
