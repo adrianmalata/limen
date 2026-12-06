@@ -106,6 +106,7 @@ const COMMAND_LINES = [
 	"      move a planned ticket to active/ in one commit, when its work begins",
 	'  limen ticket drop <FNNN> "why"',
 	"      give up on a planned or active ticket: it moves to dropped/ with why, in one commit",
+	"  limen ticket renumber <FNNN> <FMMM>        give a planned ticket a free number, in one commit",
 	"  limen ticket commit <FNNN>",
 	"      commit a planned or active ticket's folder after an edit, once its ticket check passes",
 	"  limen ticket check [<branch>]",

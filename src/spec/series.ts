@@ -107,30 +107,58 @@ function ticketFolders(root: string): { readonly code: string; readonly path: st
 
 /** The highest number the plants have taken, each plant once. */
 function highestTaken(plants: readonly string[]): number {
-	let highest = 0;
+	return Math.max(0, ...takenNumbers(plants).keys());
+}
+
+/**
+ * The code after every number the plants have taken and every number of `also`, such as the tickets of a branch that
+ * this checkout does not hold, without the lock of `withNextTicketCode`: a number a refusal names, which the command it
+ * names takes again under its own checks.
+ */
+export function nextFreeCode(plants: readonly string[], also: Iterable<number> = []): string {
+	return ticketCode(Math.max(highestTaken(plants), ...also) + 1);
+}
+
+/**
+ * Each number the plants have taken, each plant once, with the first place that names it: a ticket folder in any lane,
+ * a row of the archive register, a local `limen/*` branch, or a job's id or label.
+ */
+export function takenNumbers(plants: readonly string[]): ReadonlyMap<number, string> {
+	const taken = new Map<number, string>();
+	const take = (codes: readonly string[], where: string) => {
+		for (const code of codes) {
+			const number = Number(code.slice(1));
+			if (!taken.has(number)) {
+				taken.set(number, where);
+			}
+		}
+	};
 	for (const plant of new Set(plants.map(real))) {
+		for (const folder of ticketFolders(plant)) {
+			take([folder.code], folder.path);
+		}
+		for (const row of archiveRows(plant)) {
+			take([`F${row.number}`], `${ARCHIVE}:${row.line}`);
+		}
 		// A number can live only on a branch or in a job before its folder reaches this checkout (the two F778 tickets).
+		// A job's id and its branch end in the job's token (src/job/id.ts), and a branch an older keeper job made, before
+		// R-165 cut it, in a short commit, whose hex digits can read as F and digits; their last part is no ticket number,
+		// so it is left out.
+		const withoutToken = (name: string) => name.replace(/[-/][^-/]*$/, "");
 		const branches = spawnSync("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads/limen/"], {
 			cwd: plant,
 			encoding: "utf8",
 		});
+		for (const branch of (branches.stdout ?? "").split("\n").filter(Boolean)) {
+			take(ticketNumbersIn(withoutToken(branch)), `the branch ${branch}`);
+		}
 		const jobs = join(plant, ".limen", "jobs");
-		const ids = jobFoldersSync(jobs);
-		const labels = ids.map((id) => readRecordSync(join(jobs, id))?.label ?? "");
-		// A job's id and its branch end in the job's token (src/job/id.ts), and a branch an older keeper job made, before
-		// R-165 cut it, in a short commit, whose hex digits can read as F and digits; their last part is no ticket number,
-		// so it is left out.
-		const names = [...(branches.stdout ?? "").split("\n"), ...ids].map((name) => name.replace(/[-/][^-/]*$/, ""));
-		const named = ticketNumbersIn([...names, ...labels].join("\n"));
-		for (const number of [
-			...ticketFolders(plant).map((folder) => folder.code.slice(1)),
-			...archiveRows(plant).map((row) => row.number),
-			...named.map((code) => code.slice(1)),
-		]) {
-			highest = Math.max(highest, Number(number));
+		for (const id of jobFoldersSync(jobs)) {
+			const label = readRecordSync(join(jobs, id))?.label ?? "";
+			take(ticketNumbersIn(`${withoutToken(id)}\n${label}`), `the job ${id}`);
 		}
 	}
-	return highest;
+	return taken;
 }
 
 function subdirectories(path: string): string[] {

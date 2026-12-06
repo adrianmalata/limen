@@ -31,7 +31,7 @@ import {
 import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { BOARD, boardDiffers } from "./board.ts";
 import { pictureMapCheck } from "./map-check.ts";
-import { takenElsewhere } from "./series.ts";
+import { nextFreeCode, takenElsewhere } from "./series.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
 import { type DocsReader, ruleMessage, ticketRules } from "./ticket-rules.ts";
 import { type Diagnostic, laneFolders, readTickets, ticketFileLane, ticketTextDiagnostics } from "./tickets.ts";
@@ -191,7 +191,7 @@ export async function landTicketCheck(
 		const errors = [
 			...own.flatMap(({ findings }) => findings.errors),
 			...failing.map(diagnosticLine),
-			...duplicateTicketErrors(repository, root, branch, changed),
+			...duplicateTicketErrors(repository, root, { branch, target, job }, changed),
 		];
 		lines.push(
 			...own.flatMap(({ findings }) => findings.warnings),
@@ -248,29 +248,61 @@ function extractTicketsAtTip(repository: string, branch: string, tip: string): v
 	});
 	execFileSync("tar", ["-x", "-C", tip], { input: archive });
 }
-/** The error line of each added ticket whose F number another ticket at the branch or the plant's archive already uses. */
+/**
+ * The error line of each added ticket whose F number another ticket of the merge or the plant's archive already uses,
+ * with its fix (A-045, R-166 Change 2): the renumber of the other ticket when `target` holds it in `planned/`, so the
+ * job's keeps its number, else the continuation of the job `job`, which moves its own ticket on its branch, each to a
+ * free number of its own, after the branch's tickets too. The merge's tickets are the target's, without those the
+ * branch deletes or moves away, and the ones it adds, changes or moves in (Decision (8)): a ticket the target added
+ * after the branch's base is one of them, and one the target renumbered since is not.
+ */
 function duplicateTicketErrors(
 	repository: string,
 	root: string,
-	branch: string,
+	refs: { readonly branch: string; readonly target: string; readonly job: string },
 	changed: ReadonlyMap<string, string>,
 ): string[] {
-	const duplicates: string[] = [];
-	const all = gitText(repository, ["ls-tree", "-r", "--name-only", branch, "--", "spec/features"]).split("\n");
+	const { branch, target, job } = refs;
+	const tickets = (ref: string) =>
+		gitText(repository, ["ls-tree", "-r", "--name-only", ref, "--", "spec/features"])
+			.split("\n")
+			.filter((path) => TICKET_PATH.test(path));
+	const atTarget = tickets(target);
+	const gone = removedTickets(repository, branch, target);
+	const merged = [...atTarget.filter((path) => !gone.has(path)), ...changed.keys()];
 	const elsewhere = takenElsewhere(root);
+	const numberOf = (path: string) => TICKET_PATH.exec(path)?.[1] ?? "";
+	const branchNumbers = tickets(branch).map((path) => Number(numberOf(path).slice(1)));
+	const duplicates: string[] = [];
+	const assigned: number[] = [];
 	for (const [path, status] of changed) {
 		if (status !== "A") {
 			continue;
 		}
-		const code = TICKET_PATH.exec(path)?.[1] ?? "";
-		const other =
-			all.find((candidate) => candidate !== path && TICKET_PATH.exec(candidate)?.[1] === code) ?? elsewhere.get(code);
+		const code = numberOf(path);
+		const other = merged.find((candidate) => candidate !== path && numberOf(candidate) === code) ?? elsewhere.get(code);
 		if (!other) {
 			continue;
 		}
-		duplicates.push(
-			`error ${path}:1: ${code} is also used by ${other}; fix: move this ticket to a free F number (limen ticket new picks one)`,
-		);
+		// Each collision takes its own number, so the fixes of two do not collide in turn (review round 1, finding 4).
+		const next = nextFreeCode([root], [...branchNumbers, ...assigned]);
+		assigned.push(Number(next.slice(1)));
+		const fix =
+			atTarget.includes(other) && other.startsWith("spec/features/planned/")
+				? limenCommand("ticket renumber", { positionals: [code, next] })
+				: `limen continue ${job} "Move ${code} to ${next}: its folder name and its title line"`;
+		duplicates.push(`error ${path}:1: ${code} is also used by ${other}; fix: ${fix}`);
 	}
 	return duplicates;
+}
+/** Ticket paths the branch deletes, or moves away, against the target. */
+function removedTickets(repository: string, branch: string, target: string): ReadonlySet<string> {
+	const removed = new Set<string>();
+	for (const row of gitText(repository, ["diff", "--name-status", "-M", `${target}...${branch}`]).split("\n")) {
+		const [status = "", path = ""] = row.split("\t");
+		if (/^[DR]/.test(status) && TICKET_PATH.test(path)) {
+			removed.add(path);
+		}
+	}
+	return removed;
 }

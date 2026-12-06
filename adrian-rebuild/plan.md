@@ -3502,7 +3502,7 @@ Columns:
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | done |
 | R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | done |
-| R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | active |
+| R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | done |
 | R-168 | The T-10 width test of `limen status` holds at any checkout path | 6 | A-100, D-225 | R-160 | S | delegated | night | — | — | — | done |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
@@ -5212,30 +5212,31 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-83` (2026-12-06, from about 09:40; Adrian away until the evening, D-227): took over from
-`limen-rebuild-82` (`close-previous` closed its tmux session and process, exit 0), `HEAD` = `origin/adrian-rebuild` =
-`d2bbdaaf`, context 8 %. Works through `Next` below: R-168's `ticket.md` first (`135a4c2f`; the reproduction showed
-the checkout's path, not load), then R-168 by its implementer while R-166's code is read (R-168 `done`: gate 3109/3109,
-tools 745/745, review PASS in round 1), then R-166. D-228 records
-Adrian's word of about 10:00: no push for a take-over, a push whenever he is needed.
+`limen-rebuild-83` (2026-12-06, about 09:40–11:10; Adrian away until the evening, D-227): took over from
+`limen-rebuild-82` (`close-previous` closed its tmux session and process, exit 0) at `d2bbdaaf`. R-168's `ticket.md`
+(`135a4c2f`): the reproduction showed the checkout's path in `fails-before.mjs`'s copy, not load. R-168 `done`
+(`19786246`; gate 3109/3109, tools 745/745; review PASS in round 1). R-166 `done` (`pair`, without Adrian by D-227;
+gate 3130/3130, tools 745/745; review PASS in round 2 after one round of fixes; its words for gate 5.6 in `outcome.md`
+→ Open point 1). The session ran no `review-guard.mjs compare` and no `review-verdict.mjs` after R-166's round 1, then
+checked the verdict afterwards (`review.md` → Round 1). D-228 records Adrian's word of about 10:00: no push for a
+take-over, a push whenever he is needed. Every ticket of stage 6 is `done`. Handover to `limen-rebuild-84` at about
+42 % of context.
 
-Next (for `limen-rebuild-83`, the day of 2026-12-06, Adrian away until the evening, D-227):
-1. By day: R-168's `ticket.md` (A-100: the `limen status` test fails in every `fails-before.mjs` run that holds
-   `test/cli/status.test.ts`, 8 of 8 this night, and passes alone and in each gate), early, since every ticket whose
-   change touches that file meets it; R-156's `Tools:` change of the seat check (D-215 (3)) with a detach case
-   (R-156 Open point 6) and block 5.1's reading of printed prose (R-164 review note 2); a `Tools:` change of the stale
-   citations of `seat-check.mjs` (R-160 Open point 7, R-066 review round 2 note 2).
-2. By day as well (the memory rule "Day: tickets"): R-166 (`ready`), then R-168 once its `ticket.md` is written;
-   protocol step 1 on what follows. A ticket that may move a line `seat-check.mjs` cites, or break a tool's test, names
-   the file in `## Change` before its implementer starts (D-226). R-071's notes take R-165's Open points 2–4 (land's
-   conditions after the generated board). With stage 6's tickets `done`, the summary of gate 5.6 for the evening
-   (tickets, closed findings, `unmeasured` changes, fixed context before and after, the texts' list of D-104 and
-   D-145, the seat steps); the tag is set at the gate with Adrian.
-3. Adrian's answers to the night's decisions, when he writes in the evening; a question only he can answer goes in a
-   plain message with a push and waits (D-227 (1)).
-4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`); D-220 (5)'s trial on the next L ticket kept
-   whole (R-073 or R-077), its design shown first.
-5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
-   at a safe point (D-167, kept by D-220 (1)). The next session's first acts, with no push (D-228 (1)): `node
-   adrian-rebuild/tools/handover.mjs close-previous` and `node adrian-rebuild/tools/handover.mjs log-previous`; a push
-   only when Adrian is needed (D-228 (2)); Polish to Adrian only. The handover after it is `limen-rebuild-84`.
+Next (for `limen-rebuild-84`, the day of 2026-12-06, Adrian away until the evening, D-227):
+1. The summary of gate 5.6 for the evening, every ticket of stage 6 being `done`: tickets, closed findings,
+   `unmeasured` changes, fixed context before and after (`node adrian-rebuild/tools/context-size.mjs <ref>`), the
+   texts' list of D-104 and D-145 (R-166's words among them), the seat steps; D-220's measurement again at the stage's
+   close (`rebuild-cost.mjs`). The tag is set at the gate with Adrian; the gate's decision gets a push (D-228 (2)).
+2. By day before that: R-156's `Tools:` change of the seat check (D-215 (3)) with a detach case (R-156 Open point 6)
+   and block 5.1's reading of printed prose (R-164 review note 2); a `Tools:` change of the stale citations of
+   `seat-check.mjs` and `test-seat-check.mjs` (R-160 Open point 7, R-066 review round 2 note 2, R-156 Open point 3),
+   each with its test and a review (D-105). R-071's notes take R-165's Open points 2–4 (land's conditions after the
+   generated board).
+3. Adrian's answers to the night's decisions (the list in `state-log.md`, `limen-rebuild-82`'s entry), when he writes
+   in the evening; a question only he can answer goes in a plain message with a push and waits (D-227 (1), D-228 (2)).
+4. D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)). The next session's first acts, with no push (D-228
+   (1)): `node adrian-rebuild/tools/handover.mjs close-previous` and `node adrian-rebuild/tools/handover.mjs
+   log-previous`; Polish to Adrian only. The handover after it is `limen-rebuild-85`.

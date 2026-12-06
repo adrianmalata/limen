@@ -490,7 +490,7 @@ test("the install refuses a hooks folder inside the working tree with MAIN_HOOK_
 });
 
 // R-156 Change 9: Limen's own commands pass with the marker set, since each names itself to the hook.
-test("T-22: limen ticket commit and limen ticket start of a coordinator session pass the hook on main", async (t) => {
+test("T-22: limen ticket commit, ticket renumber and ticket start of a coordinator session pass the hook on main", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const ticket = "spec/features/planned/F002-next/ticket.md";
@@ -502,16 +502,19 @@ test("T-22: limen ticket commit and limen ticket start of a coordinator session 
 	const env = { LIMEN_SESSION: "coordinator" };
 	const before = git(p.root, "rev-parse", "main");
 	const committed = limen(p, ["ticket", "commit", "F002"], { env });
-	const started = limen(p, ["ticket", "start", "F002"], { env });
+	// R-166: the renumber names itself to the hook as the other ticket commands do.
+	const renumbered = limen(p, ["ticket", "renumber", "F002", "F005"], { env });
+	const started = limen(p, ["ticket", "start", "F005"], { env });
 	assert.deepEqual(
 		[
 			mainGuardState(p.root).state,
 			committed.status,
+			renumbered.status,
 			started.status,
 			git(p.root, "rev-list", "--count", `${before}..main`),
 		],
-		["installed", 0, 0, "2"],
-		committed.stderr + started.stderr,
+		["installed", 0, 0, 0, "3"],
+		committed.stderr + renumbered.stderr + started.stderr,
 	);
 });
 

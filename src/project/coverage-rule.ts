@@ -77,8 +77,9 @@ function inTicketFolder(path: string, code: string, lanes: readonly string[]): b
  * those alone (R-140 Change 3, R-066 Decision (7) (c)); `limen ticket start` and `limen ticket drop` move their
  * ticket's folder out of `planned/` or `active/` and write the board, a drop into its month of `dropped/`; `limen
  * ticket commit` commits its ticket's folders in `planned/` and `active/` and the board (T-22 (1), R-065 Change 5, R-066
- * Change 2); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045). R-070 adds its command
- * here; `limen replay` and the owner step's merge of a land-owner record's commit have rules of their own
+ * Change 2); `limen ticket renumber FNNN FMMM` moves its planned ticket's folder from the one number to the other and
+ * writes the board (A-045, R-166); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045).
+ * R-070 adds its command here; `limen replay` and the owner step's merge of a land-owner record's commit have rules of their own
  * (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of paths.
  */
 const COMMANDS = {
@@ -88,6 +89,11 @@ const COMMANDS = {
 	"ticket start": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active"]),
 	"ticket drop": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active", "dropped"]),
 	"ticket commit": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active"]),
+	"ticket renumber": (path, codes) => {
+		const [from, to, ...more] = codes.split(" ");
+		const own = (code = "") => inTicketFolder(path, code, ["planned"]);
+		return more.length === 0 && to !== undefined && (path === BOARD || own(from) || own(to));
+	},
 	"spec fix": (path) => path === BOARD,
 } as const satisfies Readonly<Record<string, (path: string, argument: string) => boolean>>;
 

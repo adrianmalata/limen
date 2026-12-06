@@ -30,7 +30,8 @@
    `seat/egress-proxy.ts`, `hook/handoff.ts` i `hook/steering.ts`; od R-156 (D-222 (3)) także dwa numery linii
    `seat/alerts.ts` (plik zgłoszonych zdarzeń i wyjście 4 przy nieczytelnym folderze stanu), które R-156 przesunął,
    a od R-066 (D-226) numery `src/config.ts` (klucz XDG_RUNTIME_DIR, który cytat wcześniej mijał) i
-   `hook/communication.ts` (typy wpisów sesji), które R-066 przesunął. */
+   `hook/communication.ts` (typy wpisów sesji), które R-066 przesunął; od R-166 ten sam klucz XDG_RUNTIME_DIR
+   w `src/config.ts` o linię niżej, za nowym wpisem `ticket renumber` listy MAIN_MOVERS. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -636,7 +637,7 @@ function run(seat, argv, cwd) {
 
 /**
  * Runs `argv` as `account` through `runuser`, with the environment of its login: its home, its runtime folder and user
- * bus, where `systemctl --user` finds its user manager (XDG_RUNTIME_DIR, src/config.ts:429; pam_systemd's
+ * bus, where `systemctl --user` finds its user manager (XDG_RUNTIME_DIR, src/config.ts:430; pam_systemd's
  * `/run/user/<uid>`), the declared PATH (SWEEP_PATH, R-128), and the profile's proxy names once the egress rule is in
  * place (docs/seat/README.md:117-123), since the agents' account then reaches the network only through the proxy.
  */

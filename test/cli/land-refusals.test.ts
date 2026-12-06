@@ -650,3 +650,90 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 		/\n## Now\n\n- none\n[\s\S]*\n## Proven\n\n[^\n]*\n\n- The demo plant has one ticket \(F001\) · \d{4}-\d\d-\d\d\n/,
 	);
 });
+
+/** A planned ticket's text numbered `code` that passes the strict check of a changed ticket. */
+const plannedText = (code: string, title: string) =>
+	`---\nopened: 2026-12-01\n---\n\n# ${code} · ${title}\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n`;
+
+// A-045, R-166 Change 2: main's planned ticket with the number moves, so the job's keeps its number; before R-166 the
+// check read only the branch's tree, which lacks a ticket main added after the job's base.
+test("TICKET_CHECK_FAILED: land of a branch that adds a ticket whose number a planned ticket main added since holds names limen ticket renumber of main's ticket to the next free number", async (t) => {
+	const p = await fresh(t);
+	const added = "spec/features/planned/F002-job-ticket/ticket.md";
+	const id = await branchJob(p, "2026-11-25-dup-0a0b0c31", (worktree) =>
+		writeFiles(worktree, { [added]: plannedText("F002", "A job files its own ticket") }),
+	);
+	const mains = "spec/features/planned/F002-main-ticket/ticket.md";
+	await writeFiles(p.root, { [mains]: plannedText("F002", "Main plans its own ticket") });
+	await commitWithBoard(p.root, "F002: main plans a ticket");
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "TICKET_CHECK_FAILED", before], run.stderr);
+	assert.ok(
+		outputText(run).includes(
+			`\nerror ${added}:1: F002 is also used by ${mains}; fix: limen ticket renumber F002 F003\n`,
+		),
+		outputText(run),
+	);
+});
+
+// R-166 Change 2: a ticket main holds outside planned/ keeps its number, so the job moves its own on its branch.
+test("TICKET_CHECK_FAILED: land of a branch that adds a ticket whose number main's active ticket holds names the job's continuation that moves its ticket to the next free number", async (t) => {
+	const p = await fresh(t);
+	const added = "spec/features/planned/F001-job-ticket/ticket.md";
+	const id = await branchJob(p, "2026-11-25-dup-0a0b0c32", (worktree) =>
+		writeFiles(worktree, { [added]: plannedText("F001", "A job files its own ticket") }),
+	);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual([run.status, readOutcome(run).code, after], [1, "TICKET_CHECK_FAILED", before], run.stderr);
+	assert.ok(
+		outputText(run).includes(
+			`\nerror ${added}:1: F001 is also used by ${TICKET}; fix: limen continue ${id} "Move F001 to F002: its folder name and its title line"\n`,
+		),
+		outputText(run),
+	);
+});
+
+// R-166 Decision (8): the merge's tickets are main's, so once main renumbered its planned ticket, which the branch's
+// tree still holds from its base, the job's added ticket keeps its number and the check passes.
+test("limen ticket check of a branch that adds a ticket whose number main's planned ticket held at its base passes once main renumbered that ticket", async (t) => {
+	const p = await fresh(t);
+	const mains = "spec/features/planned/F002-main-ticket/ticket.md";
+	await writeFiles(p.root, { [mains]: plannedText("F002", "Main plans its own ticket") });
+	await commitWithBoard(p.root, "F002: main plans a ticket");
+	const id = await branchJob(p, "2026-11-25-dup-0a0b0c33", (worktree) =>
+		writeFiles(worktree, { "spec/features/planned/F002-job-ticket/ticket.md": plannedText("F002", "A job's ticket") }),
+	);
+	const branch = `limen/${id}`;
+	const collided = limen(p, ["ticket", "check", branch]);
+	const renumbered = limen(p, ["ticket", "renumber", "F002", "F003"]);
+	const checked = limen(p, ["ticket", "check", branch]);
+	assert.deepEqual(
+		[
+			collided.status,
+			outputText(collided).includes(`fix: limen ticket renumber F002 F003`),
+			renumbered.status,
+			checked.status,
+		],
+		[1, true, 0, 0],
+		collided.stderr + renumbered.stderr + checked.stderr,
+	);
+});
+
+// R-166 review round 1, finding 4: each collision of one branch takes its own free number.
+test("TICKET_CHECK_FAILED: land of a branch that adds two tickets whose number main's active ticket holds names a different free number for each", async (t) => {
+	const p = await fresh(t);
+	const first = "spec/features/planned/F001-first-job-ticket/ticket.md";
+	const second = "spec/features/planned/F001-second-job-ticket/ticket.md";
+	const id = await branchJob(p, "2026-11-25-dup-0a0b0c34", (worktree) =>
+		writeFiles(worktree, {
+			[first]: plannedText("F001", "A job files its first ticket"),
+			[second]: plannedText("F001", "A job files its second ticket"),
+		}),
+	);
+	const { run } = refusedLand(p, [id]);
+	const moves = outputText(run)
+		.split("\n")
+		.filter((line) => line.startsWith("error ") && line.includes("is also used by"))
+		.map((line) => / "Move F001 to (F\d+):/.exec(line)?.[1]);
+	assert.deepEqual([run.status, moves], [1, ["F002", "F003"]], outputText(run));
+});

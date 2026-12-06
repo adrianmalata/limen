@@ -156,13 +156,13 @@ const isPositional = (part: Part): part is Positional => "positional" in part;
 /** A ticket number as a command takes it, in any case (src/spec/ticket-number.ts). */
 const TICKET = new RegExp(`^${TICKET_FORM}$`, "i");
 
-/** A positional as the usage line shows it: `<job>`, `<FNNN>`, `"task"`, `<branch>`. */
+/** A positional as the usage line shows it: `<job>`, `<FNNN>` (or its `shown`, `<FMMM>`), `"task"`, `<branch>`. */
 export function positionalTerm(part: Positional): string {
 	const name = part.shown ?? part.positional;
 	return part.type === "job"
 		? "<job>"
 		: part.type === "ticket"
-			? "<FNNN>"
+			? `<${part.shown ?? "FNNN"}>`
 			: part.type === "text"
 				? `"${name}"`
 				: `<${name}>`;

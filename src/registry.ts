@@ -54,6 +54,7 @@ import {
 	ticketDoneCommand,
 	ticketDropCommand,
 	ticketNewCommand,
+	ticketRenumberCommand,
 	ticketStartCommand,
 } from "./commands/ticket.ts";
 import { ticketCheckCommand } from "./commands/ticket-read.ts";
@@ -888,6 +889,22 @@ const TICKETS: readonly Entry[] = [
 		// The folder moves in a commit whose files are those it held; a run again on a dropped ticket changes nothing.
 		irreversible: true,
 		handler: ticketDropCommand,
+	},
+	{
+		name: "ticket renumber",
+		object: "ticket",
+		kind: "change",
+		visibility: "public",
+		summary: "give a planned ticket a free number, in one commit",
+		schema: [ONE_TICKET, { positional: "to", type: "ticket", shown: "FMMM", about: "the free number it takes" }],
+		ids: ["ticket"],
+		// A-045, R-166: only a planned ticket moves, since a job finds an active one by its folder's name; a number a
+		// folder, an archive row, a branch or a job names refuses with the next free one (Decision (5)).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, ["NUMBER_TAKEN", "TICKET_CHECK_FAILED", "TICKET_STARTED"]),
+		example: "limen ticket renumber F012 F031",
+		// The folder moves in a commit whose files are those it held; a run again on a renumbered ticket changes nothing.
+		irreversible: true,
+		handler: ticketRenumberCommand,
 	},
 	{
 		name: "ticket commit",

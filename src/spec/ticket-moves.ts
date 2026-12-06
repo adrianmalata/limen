@@ -11,17 +11,23 @@
 // lane by hand is no ticket commit, so the start stays the one way to `active/`, and it takes a planned ticket moved
 // there by hand from where the folder is (R-065 Decisions (10) 1). Each commit names its command in its
 // trailer, by which the owner channel covers it (D-182 (2), src/project/coverage-rule.ts). A command run again with
-// nothing to do says so and exits 0.
+// nothing to do says so and exits 0. `limen ticket renumber` gives a planned ticket a free number: its folder moves within
+// `planned/` with its title line, in one such commit, for a number two tickets share (A-045, R-166).
+import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { type Operation, runOperation } from "../operation.ts";
+import { atomicRename, atomicWrite } from "../atomic-write.ts";
+import { withLock } from "../lock.ts";
+import { type Operation, runOperation, stateChanged } from "../operation.ts";
 import { type CommandText, type Refusal, refused, type Success, usageError } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import {
 	addFoldersToIndex,
 	fileAtHead,
 	folderChanges,
 	followCommit,
+	gitText,
 	headCommit,
 	indexFollows,
 	isGitRepository,
@@ -39,13 +45,17 @@ import {
 	commitMoves,
 	commitOnHead,
 	filesBelow,
+	folderMoveEntries,
 	type LaneMove,
 	localDay,
 	type MoveWords,
 	moveInPlace,
 	stayedLine,
 	unparsedRefusal,
+	writeBoardInPlace,
 } from "./lanes.ts";
+import { sectionNamed } from "./sections.ts";
+import { nextFreeCode, takenNumbers } from "./series.ts";
 import { checkTicketText } from "./ticket-check.ts";
 import { TICKET_FOLDER_NAME } from "./ticket-number.ts";
 import { droppedOutcome, outcomeRefusal } from "./ticket-outcome.ts";
@@ -496,7 +506,7 @@ async function planCommit(root: string, code: string, again: string): Promise<Co
 	if (others.length > 0) {
 		const used = others.map((other) => other.path).join(", ");
 		throw failed([
-			`error ${path}:1: ${folder.code} is also used by ${used}; fix: keep one folder of the number, or give the other an unused F number (limen ticket new picks one)`,
+			`error ${path}:1: ${folder.code} is also used by ${used}; fix: keep one folder of the number, or give the other the free number ${nextFreeCode([root])} in its folder name and its title line`,
 		]);
 	}
 	const text = await readFile(join(root, path), "utf8").catch((error: unknown) => {
@@ -601,4 +611,193 @@ export async function commitTicket(code: string, cwd: string, out: CommandText, 
 	}
 	out.line(`committed ${committed.folder} in ${committed.commit}`);
 	return { next: null, ids: { ticket: committed.code.toUpperCase() } };
+}
+
+/**
+ * A renumber as its validate decided it (T-38 (1)): `move`, the planned ticket's folder to `to` in one commit from
+ * `head` (null in a workspace with no Git); `already`, a ticket renumbered by an earlier run (Decision (7)); `same`, a
+ * number asked for the number it has. `folder` is where the ticket is, or moves from.
+ */
+export type RenumberPlan = {
+	readonly kind: "move" | "already" | "same";
+	readonly root: string;
+	readonly from: string;
+	readonly to: string;
+	readonly folder: string;
+	readonly target: string;
+	readonly subject: string;
+	readonly head: string | null;
+};
+
+/**
+ * What a renumber did: its plan, its commit, if it made one, and the old folder when it still exists, since it holds
+ * files git does not track, which the checkout's catch-up leaves where they are, as after a start (R-037, Decision 19).
+ */
+export type Renumbered = { readonly plan: RenumberPlan; readonly commit?: string; readonly stayed: readonly string[] };
+
+/**
+ * The operation of `limen ticket renumber FNNN FMMM` (A-045, R-166): the one planned ticket of `FNNN` moves to
+ * `planned/FMMM-<slug>/`, its title line and its Acceptance's Check of its folder rewritten, with the board, in one
+ * commit `Renumber FNNN to FMMM: <title>` with the trailer `Limen-Command: ticket renumber FNNN FMMM`, under the lock of
+ * the ticket lanes and, for the commit, the plant's ticket-number lock, so `ticket new` never takes the same number
+ * (Decision (6)). Its refusals come before any write (Decision (5)): an active ticket (TICKET_STARTED), a closed one
+ * (TICKET_CLOSED), none (NO_TICKET), two planned folders of the number (TICKET_CHECK_FAILED), a number taken
+ * (NUMBER_TAKEN), and a start's refusals of the board, the folder and the place it moves to.
+ */
+export function renumberOperation(request: TicketRequest, wanted: string): Operation<RenumberPlan, Renumbered> {
+	return {
+		validate: async (view) => {
+			const root = request.root();
+			return view.hold(`the ticket ${request.code} in ${root}`, () => planRenumber(root, request, wanted));
+		},
+		lock: (planned) => ({ file: join(planned.root, ".limen", "ticket-lanes") }),
+		apply: async (planned) => {
+			const { root, folder, target, head, from, to } = planned;
+			if (planned.kind !== "move") {
+				return { plan: planned, stayed: [] };
+			}
+			const ticket = (text: string) => renumberedText(text, from, to);
+			if (head === null) {
+				const text = ticket(await readFile(join(root, folder, "ticket.md"), "utf8"));
+				await atomicRename(join(root, folder), join(root, target));
+				await atomicWrite(join(root, target, "ticket.md"), text);
+				await writeBoardInPlace(root);
+				return { plan: planned, stayed: [] };
+			}
+			const number = join(realpathSync(root), ".limen", "ticket-number");
+			const made = await withLock({ file: number }, async () => {
+				if (takenNumbers([root]).has(Number(to.slice(1)))) {
+					throw stateChanged(`the number ${to} in ${root}`, request.again);
+				}
+				const words = { commit: `the renumber commit of ${from}`, whole: "the renumber" };
+				return commitOnHead({
+					root,
+					head,
+					entries: async (index) => folderMoveEntries(root, index, folder, target, ticket),
+					message: `${planned.subject}\n\n${commandTrailer("ticket renumber", `${from} ${to}`)}\n`,
+					what: words.commit,
+					whole: words.whole,
+					again: request.again,
+					by: "ticket renumber",
+					behind: (step, error) => commitBehind(root, words, step, error, null),
+				});
+			});
+			const stayed = existsSync(join(root, folder)) ? [folder] : [];
+			return { plan: planned, commit: made.short, stayed };
+		},
+		again: request.again,
+	};
+}
+
+/** The plan of a renumber of the ticket `request.code` to `wanted` in the checkout at `root`, or its refusal. */
+async function planRenumber(root: string, request: TicketRequest, wanted: string): Promise<RenumberPlan> {
+	const to = wanted.toUpperCase();
+	// A folder with no ticket.md is no ticket: the one a renumber left for an ignored file (review round 1, finding 1).
+	const folders = ticketFolders(root, request.code);
+	const found = folders.filter(({ path }) => existsSync(join(root, path, "ticket.md")));
+	const from = found[0]?.code ?? request.code.toUpperCase();
+	const plan = { root, from, to, folder: "", target: "", subject: "", head: null };
+	if (Number(from.slice(1)) === Number(to.slice(1))) {
+		if (found[0] === undefined) {
+			throw missingRefusal(root, from, found);
+		}
+		return { ...plan, kind: "same", folder: found[0].path };
+	}
+	const planned = found.filter(({ lane }) => lane === "planned");
+	const [only, second] = planned;
+	if (only === undefined) {
+		const active = found.find(({ lane }) => lane === "active");
+		if (active !== undefined) {
+			throw refused(
+				"TICKET_STARTED",
+				`ticket ${active.code} is in ${active.path}, and a job finds its ticket by its folder's name; only a planned ticket takes a new number`,
+			);
+		}
+		const renumbered = found.length === 0 ? renumberedFolder(root, from, to) : undefined;
+		const bare = folders.find(({ lane }) => lane === "planned");
+		if (renumbered === undefined && bare !== undefined) {
+			await openTicket(root, bare, request.again);
+		}
+		if (renumbered === undefined) {
+			throw missingRefusal(root, from, found);
+		}
+		return { ...plan, kind: "already", folder: renumbered };
+	}
+	if (second !== undefined) {
+		const paths = planned.map(({ path }) => path).join(", ");
+		throw refused(
+			"TICKET_CHECK_FAILED",
+			`${from} names two planned tickets, ${paths}, so it names no one ticket to renumber`,
+		);
+	}
+	const ticket = await openTicket(root, only, request.again);
+	const holder = takenNumbers([root]).get(Number(to.slice(1)));
+	if (holder !== undefined) {
+		const next = limenCommand("ticket renumber", { positionals: [from, nextFreeCode([root])] });
+		throw refused("NUMBER_TAKEN", `${to} is taken by ${holder}; a renumber takes a number nothing names`, next);
+	}
+	const slug = TICKET_FOLDER_NAME.exec(basename(only.path))?.[2] ?? "";
+	const target = `spec/features/planned/${to}-${slug}`;
+	const head = moveHead(root, only, target, request.again, "renumber");
+	const subject = `Renumber ${from} to ${to}: ${ticket.title}`;
+	return { ...plan, kind: "move", folder: only.path, target, subject, head };
+}
+
+/**
+ * The folder of `to` that an earlier renumber of `from` made, when HEAD's history holds that renumber's commit, by its
+ * trailer (Decision (7)); undefined in a workspace with no Git, and when no such commit or folder is there.
+ */
+function renumberedFolder(root: string, from: string, to: string): string | undefined {
+	if (!isGitRepository(root)) {
+		return undefined;
+	}
+	const trailer = commandTrailer("ticket renumber", `${from} ${to}`);
+	const commit = gitText(root, ["log", "-1", "--format=%H", "--fixed-strings", `--grep=${trailer}`, "HEAD"]).trim();
+	return commit === "" ? undefined : ticketFolders(root, to)[0]?.path;
+}
+
+/**
+ * The ticket text `text` numbered `to` in place of `from`: its title line `# FNNN · <title>`, and in its `## Acceptance`
+ * each Check of its own folder, `spec/features/*\/FNNN-*`, as a survey ticket's (R-157); other mentions stay.
+ */
+function renumberedText(text: string, from: string, to: string): string {
+	const lines = text.split("\n");
+	const title = lines.findIndex((line) => line.startsWith(`# ${from} · `));
+	if (title >= 0) {
+		lines[title] = `# ${to} · ${lines[title]?.slice(`# ${from} · `.length)}`;
+	}
+	const acceptance = sectionNamed(lines, "Acceptance");
+	for (let index = acceptance?.start ?? 0; acceptance !== undefined && index < acceptance.end; index += 1) {
+		lines[index] = (lines[index] ?? "").replaceAll(`/${from}-`, `/${to}-`);
+	}
+	return lines.join("\n");
+}
+
+/**
+ * `limen ticket renumber`: gives the planned ticket `code` the free number `to` (`renumberOperation`) and says where it
+ * is now, with its commit; its success names it by its new number in `ids.ticket`, or says that there was nothing to do.
+ */
+export async function renumberTicket(
+	code: string,
+	to: string,
+	cwd: string,
+	out: CommandText,
+	again: string,
+): Promise<Success> {
+	const { plan, commit, stayed } = await runOperation(
+		renumberOperation({ root: () => limenRoot(cwd), code, again }, to),
+	);
+	if (plan.kind === "same") {
+		out.line(`${plan.from} has that number already: ${plan.folder}`);
+		return { next: null };
+	}
+	if (plan.kind === "already") {
+		out.line(`${plan.from} is ${plan.to} already: ${plan.folder}`);
+		return { next: null };
+	}
+	out.line(`${plan.from} is now ${plan.to}: ${plan.target}${commit ? ` in ${commit}` : ""}; the board regenerated`);
+	for (const folder of stayed) {
+		out.line(stayedLine(folder));
+	}
+	return { next: null, ids: { ticket: plan.to } };
 }

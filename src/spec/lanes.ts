@@ -602,15 +602,31 @@ export async function commitHandMove(
 async function moveEntries(root: string, moves: readonly LaneMove[], index: string): Promise<IndexEntry[]> {
 	const entries: IndexEntry[] = [];
 	for (const { from, to, key, day, outcome } of moves) {
-		for (const entry of indexEntries(root, index, `${from}/`)) {
-			const path = `${to}${entry.path.slice(from.length)}`;
-			const ticket = entry.path === `${from}/ticket.md`;
-			const oid = ticket ? storeBlob(root, withDate(blobText(root, entry.oid), key, day, from)) : entry.oid;
-			entries.push({ mode: "0", oid: "0".repeat(entry.oid.length), path: entry.path }, { ...entry, oid, path });
-		}
+		entries.push(...folderMoveEntries(root, index, from, to, (text) => withDate(text, key, day, from)));
 		if (outcome !== undefined) {
 			entries.push({ mode: "100644", oid: storeBlob(root, outcome), path: `${to}/${OUTCOME_FILE}` });
 		}
+	}
+	return entries;
+}
+
+/**
+ * The index entries that move the ticket folder `from` to `to` in the index `index`: each of its files at its old path
+ * removed and at its new path added, its `ticket.md` as `ticket` rewrites it, every other file byte for byte. A lane
+ * move rewrites its date (`moveEntries`), and `limen ticket renumber` its number (src/spec/ticket-moves.ts).
+ */
+export function folderMoveEntries(
+	root: string,
+	index: string,
+	from: string,
+	to: string,
+	ticket: (text: string) => string,
+): IndexEntry[] {
+	const entries: IndexEntry[] = [];
+	for (const entry of indexEntries(root, index, `${from}/`)) {
+		const path = `${to}${entry.path.slice(from.length)}`;
+		const oid = entry.path === `${from}/ticket.md` ? storeBlob(root, ticket(blobText(root, entry.oid))) : entry.oid;
+		entries.push({ mode: "0", oid: "0".repeat(entry.oid.length), path: entry.path }, { ...entry, oid, path });
 	}
 	return entries;
 }

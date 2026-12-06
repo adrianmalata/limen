@@ -71,6 +71,7 @@ const TICKET_IDS = {
 	"ticket new": ["ticket"],
 	"ticket start": ["ticket"],
 	"ticket drop": ["ticket"],
+	"ticket renumber": ["ticket"],
 	"ticket commit": ["ticket"],
 };
 
@@ -188,6 +189,11 @@ const IRREVERSIBLE = {
 		file: "test/cli/ticket.test.ts",
 		again: "a second ticket drop of a dropped ticket says so, exits 0 and changes nothing",
 		kept: "ticket drop keeps every committed file of the ticket's folder byte for byte in dropped/",
+	},
+	"ticket renumber": {
+		file: "test/cli/ticket.test.ts",
+		again: "a second ticket renumber of a renumbered ticket says so, exits 0 and changes nothing",
+		kept: "ticket renumber keeps every committed file of the ticket's folder byte for byte under its new number",
 	},
 	"ticket commit": {
 		file: "test/cli/ticket.test.ts",

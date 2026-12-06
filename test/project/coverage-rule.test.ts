@@ -319,6 +319,27 @@ test("a commit whose trailer names ticket commit is covered only while it change
 	assert.deepEqual(reasons, ["covered", "covered", "uncovered", "uncovered", "uncovered"]);
 });
 
+// A-045, R-166 Change 1: `ticket renumber FNNN FMMM` moves a planned ticket's folder from one number to the other in
+// planned/ and writes the board, so its trailer covers those paths alone, and only with both numbers.
+test("a commit whose trailer names ticket renumber is covered only while it moves that ticket's planned folder between its two numbers and writes the board", async (t) => {
+	const renumbered = "spec/features/planned/F005-next/ticket.md";
+	const move = { [PLANNED]: null, [renumbered]: "# F005\n", "spec/build.md": "# Board\n\nF005 next\n" };
+	const reasons: unknown[] = [];
+	for (const [command, files] of [
+		["ticket renumber F002 F005", move],
+		["ticket renumber F002 F005", { ...move, "spec/features/planned/F003-other/ticket.md": "# F003\n" }],
+		["ticket renumber F002 F005", { [PLANNED]: null, "spec/features/active/F005-next/ticket.md": "# F005\n" }],
+		["ticket renumber F002", move],
+		["ticket renumber F002 F005 F006", move],
+	] as const) {
+		const { root, base } = await fixture(t);
+		await commandCommit(root, "ticket commit F002", { [PLANNED]: "# F002\n" });
+		await commandCommit(root, command, files);
+		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+	}
+	assert.deepEqual(reasons, ["covered", "uncovered", "uncovered", "uncovered", "uncovered"]);
+});
+
 // A-045, R-066 Change 3: `limen spec fix` writes the board alone, and its trailer names no argument.
 test("a commit whose trailer is Limen-Command: spec fix is covered only while it changes spec/build.md alone", async (t) => {
 	const reasons: unknown[] = [];

@@ -14,7 +14,7 @@ import { dayOnlyTime } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
-import { localDay } from "../../src/spec/lanes.ts";
+import { localDay, stayedLine } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	commitWithBoard,
@@ -1598,4 +1598,261 @@ test("the commits of ticket commit, ticket start and ticket drop are each covere
 	}
 	const tips = { git: repositoryReader(p.root), base: "", markers: [], held: [], ownerChanges: [] };
 	assert.deepEqual([...judgeCommits(tips, made).values()], ["command", "command", "command"]);
+});
+
+// A-045, R-166: a number collision makes land name the renumber of main's planned ticket; before R-166 no command gave a
+// ticket another number, and after R-156 no hand commit on main may.
+const RENUMBERED = "spec/features/planned/F005-next/ticket.md";
+/** The success line of a renumber of F002 to F005 in the commit `commit`. */
+const renumberedLine = (commit: string) =>
+	`F002 is now F005: ${dirname(RENUMBERED)} in ${commit}; the board regenerated\n`;
+
+test("limen ticket renumber: moves a planned ticket to a free number with its title line and the board in one commit, its subject Renumber FNNN to FMMM: <title> and its trailer, which the coverage rule covers", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const run = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	assert.equal(run.status, 0, run.stderr);
+	const board = await readFile(join(p.root, "spec/build.md"), "utf8");
+	const tips = { git: repositoryReader(p.root), base: "", markers: [], held: [], ownerChanges: [] };
+	assert.deepEqual(
+		[
+			readOutcome(run),
+			outputText(run),
+			git(p.root, "log", "-1", "--format=%B"),
+			headChange(p),
+			await readFile(join(p.root, RENUMBERED), "utf8"),
+			[board.includes("- The next ticket is planned (F005)"), board.includes("(F002)")],
+			[...judgeCommits(tips, [git(p.root, "rev-parse", "HEAD")]).values()],
+			git(p.root, "status", "--porcelain"),
+		],
+		[
+			{ class: "ok", code: null, next: null, ids: { ticket: "F005" } },
+			renumberedLine(git(p.root, "rev-parse", "--short", "HEAD")),
+			"Renumber F002 to F005: The next ticket is planned\n\nLimen-Command: ticket renumber F002 F005",
+			[
+				"M\tspec/build.md",
+				`D\t${dirname(PLANNED)}/notes.md`,
+				`D\t${PLANNED}`,
+				`A\t${dirname(RENUMBERED)}/notes.md`,
+				`A\t${RENUMBERED}`,
+			].join("\n"),
+			PLANNED_TEXT.replace("# F002 · ", "# F005 · "),
+			[true, false],
+			["command"],
+			"",
+		],
+		run.stderr,
+	);
+});
+
+test("ticket renumber rewrites the number in a survey ticket's Check of its notes.md", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]).status, 0);
+	// Committed by hand with its board, as the test of the survey's Check above commits it.
+	await commitWithBoard(p.root, "F002: a survey ticket");
+	const run = limen(p, ["ticket", "renumber", "F002", "F007"]);
+	assert.equal(run.status, 0, run.stderr);
+	const text = await readFile(join(p.root, SURVEY.replace("/F002-", "/F007-")), "utf8");
+	assert.deepEqual(
+		[text.split("\n").find((line) => line.startsWith("# ")), section(text, "Acceptance"), text.includes("F002")],
+		[`# F007 · ${SURVEY_TITLE}`, SURVEY_CRITERIA.map((line) => line.replace("F002", "F007")), false],
+		text,
+	);
+});
+
+test("a second ticket renumber of a renumbered ticket says so, exits 0 and changes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	assert.equal(limen(p, ["ticket", "renumber", "F002", "F005"]).status, 0);
+	const before = snapshot(p.root);
+	const again = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	assert.deepEqual(
+		[again.status, outputText(again), snapshot(p.root)],
+		[0, `F002 is F005 already: ${dirname(RENUMBERED)}\n`, before],
+		again.stderr,
+	);
+});
+
+test("ticket renumber keeps every committed file of the ticket's folder byte for byte under its new number", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const blob = git(p.root, "rev-parse", `HEAD:${dirname(PLANNED)}/notes.md`);
+	assert.equal(limen(p, ["ticket", "renumber", "F002", "F005"]).status, 0);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", `HEAD:${dirname(RENUMBERED)}/notes.md`),
+			await readFile(join(p.root, dirname(RENUMBERED), "notes.md"), "utf8"),
+			existsSync(join(p.root, dirname(PLANNED))),
+		],
+		[blob, "a seam worth a look\n", false],
+	);
+});
+
+test("ticket renumber of a ticket to its own number has nothing to do, says so, exits 0 and changes nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F002", "F002"]);
+	assert.deepEqual(
+		[run.status, outputText(run), snapshot(p.root)],
+		[0, `F002 has that number already: ${dirname(PLANNED)}\n`, before],
+		run.stderr,
+	);
+});
+
+test("NUMBER_TAKEN: ticket renumber to a number another ticket holds exits 1, names that folder, has the renumber to the next free number in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F002", "F001"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(dirname(TICKET)), snapshot(p.root)],
+		[1, { class: "refused", code: "NUMBER_TAKEN", next: "limen ticket renumber F002 F003" }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_STARTED: ticket renumber of a ticket in active/ exits 1, says a job finds it by its folder's name, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	assert.equal(limen(p, ["ticket", "start", "F002"]).status, 0);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("by its folder's name"), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_STARTED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_CLOSED: ticket renumber of a ticket in done/ exits 1, names its folder, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F001", "F005"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("spec/features/done/2026-11/F001-demo"), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CLOSED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("NO_TICKET: ticket renumber of a number with no ticket folder exits 1, names the number, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F009", "F010"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("no ticket F009 in"), snapshot(p.root)],
+		[1, { class: "refused", code: "NO_TICKET", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("BAD_ARGUMENT: ticket renumber to a word that is no ticket number exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F002", "5"]);
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [2, "BAD_ARGUMENT", before], run.stderr);
+});
+
+test("ticket renumber in a workspace with no Git moves the ticket's folder in place with its title line and makes no commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const root = await workspaceWithTicket(p);
+	const run = limen(p, ["ticket", "renumber", "F002", "F005"], { cwd: root });
+	assert.deepEqual(
+		[
+			run.status,
+			existsSync(join(root, PLANNED)),
+			await readFile(join(root, RENUMBERED), "utf8"),
+			existsSync(join(root, ".git")),
+		],
+		[0, false, PLANNED_TEXT.replace("# F002 · ", "# F005 · "), false],
+		run.stderr,
+	);
+});
+
+// R-166 Decision (9): an uncommitted folder refuses the renumber, so ticket commit's refusal names the free number.
+test("TICKET_CHECK_FAILED: ticket commit of a number two open folders hold exits 1, names the free number for the other, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const twin = "spec/features/planned/F002-twin/ticket.md";
+	await mkdir(join(p.root, dirname(twin)), { recursive: true });
+	await writeFile(join(p.root, twin), PLANNED_TEXT);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes("give the other the free number F003 in its folder name and its title line"),
+			snapshot(p.root),
+		],
+		[1, "TICKET_CHECK_FAILED", true, before],
+		run.stderr,
+	);
+});
+
+// R-166 review round 1, finding 1: git keeps an ignored file where the folder was, as after a start or a drop.
+test("ticket renumber names the old folder an ignored file keeps, and a run again then says the ticket is renumbered already", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	await appendFile(join(p.root, ".git/info/exclude"), "*.swp\n");
+	await writeFile(join(p.root, dirname(PLANNED), ".ticket.md.swp"), "an editor's swap file\n");
+	const run = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	const again = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	assert.deepEqual(
+		[run.status, outputText(run).split("\n").slice(1, 2), again.status, outputText(again)],
+		[0, [stayedLine(dirname(PLANNED))], 0, `F002 is F005 already: ${dirname(RENUMBERED)}\n`],
+		run.stderr + again.stderr,
+	);
+});
+
+test("TICKET_CHECK_FAILED: ticket renumber of a number two planned folders hold exits 1, names both, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const twin = "spec/features/planned/F002-twin/ticket.md";
+	await mkdir(join(p.root, dirname(twin)), { recursive: true });
+	await writeFile(join(p.root, twin), PLANNED_TEXT);
+	await commitWithBoard(p.root, "F002: a second folder of the number");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			[dirname(PLANNED), dirname(twin)].every((folder) => outputText(run).includes(folder)),
+			snapshot(p.root),
+		],
+		[1, "TICKET_CHECK_FAILED", true, before],
+		run.stderr,
+	);
+});
+
+test("TICKETS_UNCOMMITTED: ticket renumber of a ticket whose folder has uncommitted changes exits 1, names ticket commit in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	await appendFile(join(p.root, PLANNED), "\nAn edit not yet committed.\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "renumber", "F002", "F005"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKETS_UNCOMMITTED", next: "limen ticket commit F002" }, before],
+		run.stderr,
+	);
 });

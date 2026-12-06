@@ -22,7 +22,7 @@ import {
 } from "../src/operation.ts";
 import { type CommandText, EXIT_CODES, failureOf, LimenError, refused } from "../src/outcome.ts";
 import { ticketDoneOperation } from "../src/spec/ticket-folders.ts";
-import { dropOperation, startOperation, ticketCommitOperation } from "../src/spec/ticket-moves.ts";
+import { dropOperation, renumberOperation, startOperation, ticketCommitOperation } from "../src/spec/ticket-moves.ts";
 import { withEnvironment } from "./environment.ts";
 import { git, plant, TICKET } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
@@ -306,6 +306,19 @@ test("STATE_CHANGED: a ticket start whose HEAD moved between validate and apply 
 	const again = "limen ticket start F002";
 	const checked = await validated(startOperation({ root: () => p.root, code: "F002", again }));
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "another commit on main");
+	const changed = snapshot(p.root);
+	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: again });
+	assert.deepEqual(snapshot(p.root), changed);
+});
+
+// R-166 Decision (6): a number the renumber's validate found free, which a branch named before its apply, is taken.
+test("STATE_CHANGED: a ticket renumber whose number a branch took between validate and apply exits 3 and moves nothing", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p.root, true);
+	const again = "limen ticket renumber F002 F005";
+	const checked = await validated(renumberOperation({ root: () => p.root, code: "F002", again }, "F005"));
+	git(p.root, "branch", "limen/F005-x");
 	const changed = snapshot(p.root);
 	await assert.rejects(checked.apply(), { class: "transient", code: STATE_CHANGED, next: again });
 	assert.deepEqual(snapshot(p.root), changed);

@@ -348,6 +348,7 @@ export const MAIN_MOVERS = [
 	"land",
 	"ticket start",
 	"ticket drop",
+	"ticket renumber",
 	"ticket commit",
 	"ticket done",
 	"migrate",

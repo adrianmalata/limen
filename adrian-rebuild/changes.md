@@ -1180,3 +1180,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-168
 - Rollback: git revert $(git log --format=%H --grep='^R-168:' adrian-rebuild --)
+
+## 2026-12-06 R-166 `limen ticket renumber` moves a ticket to a free number
+- What: `limen ticket renumber <FNNN> <FMMM>` (`src/registry.ts`, `src/commands/ticket.ts`, `src/spec/ticket-moves.ts`; `src/spec/lanes.ts` → `folderMoveEntries`; `src/spec/series.ts` → `takenNumbers`, `nextFreeCode`; `src/project/coverage-rule.ts`; `src/config.ts` → `MAIN_MOVERS`; `src/parser.ts`); the duplicate refusal over the merge's tickets with the renumber or the job's continuation as its fix (`src/spec/ticket-check.ts`), `ticket commit`'s refusal names the free number; `adrian-rebuild/tools/seat-check.mjs` (a citation of `src/config.ts`); `docs/commands.md`; tests in `test/cli/ticket.test.ts`, `test/cli/land-refusals.test.ts`, `test/operation.test.ts`, `test/project/coverage-rule.test.ts`, `test/project/main-guard.test.ts`, `test/registry.test.ts`, `test/help.test.ts`
+- Why: A-045, D-224 (5), (6)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-166.gate` → exit 0 (3130/3130, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-166.fails` → exit 0 (28 of 229 fail at HEAD); review PASS in round 2 after one round of fixes
+- Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's use of the duplicate refusal's fix)
+- Commit: R-166
+- Rollback: git revert $(git log --format=%H --grep='^R-166:' adrian-rebuild --) (a renumbered ticket keeps its new number)

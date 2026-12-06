@@ -3,7 +3,7 @@ wolny numer jednym pokrytym commitem (nazwa folderu, numer w tytule, numer w Che
 duplikatu numeru w `ticket check`, `ticket commit` i landzie wskazuje tę komendę albo, gdy kopia na `main` nie jest
 zaplanowana, `limen continue` joba. Stan: napisany 5.12 przez `limen-rebuild-82` z inwentarza
 `evidence/inventories/R-066.md` (§1.5, §7 część 4, punkt otwarty 12) i D-224; zależy tylko od R-065 (zrobiony). 6.12
-`limen-rebuild-83` dopisał miejsca faktów przy `19786246` i decyzje (5)–(9) (kody, blokady, scalenie); ticket `active`. -->
+`limen-rebuild-83` dopisał miejsca faktów przy `19786246` i decyzje (5)–(11) i zamknął ticket (dwie rundy recenzji, PASS). -->
 
 # R-166 `limen ticket renumber` moves a ticket to a free number
 
@@ -56,8 +56,8 @@ Sources (`evidence/inventories/R-066.md` §1.5 and §7 part 4, read-only at `575
    number in place of "(limen ticket new picks one)" (Decision (9)).
 3. Tests, the failing ones first (T-29): in `test/cli/ticket.test.ts` the renumber of a planned ticket (folder, title
    line, survey Check, board, trailer covered), each refusal, the no-op; in `test/cli/land-refusals.test.ts` the
-   duplicate's two `fix` lines; `test/project/coverage-rule.test.ts`, `test/registry.test.ts` and `test/help.test.ts`
-   as their checks need.
+   duplicate's two `fix` lines; `test/project/coverage-rule.test.ts`, `test/project/main-guard.test.ts` (the renumber
+   passes the hook on `main`), `test/registry.test.ts` and `test/help.test.ts` as their checks need.
 4. `src/config.ts`: `ticket renumber` in `MAIN_MOVERS`; `adrian-rebuild/tools/seat-check.mjs`: the citation of the
    `XDG_RUNTIME_DIR` key follows its line, with the file's Polish summary (D-222 (3), D-226). `src/parser.ts`: a ticket
    positional with `shown` shows it, so the usage reads `limen ticket renumber <FNNN> <FMMM>`. `docs/commands.md`: the
@@ -114,9 +114,10 @@ None: a new command; the duplicate refusal's `fix` line changes its words only.
   `limen ticket renumber FNNN <the next free number>`. Two planned folders of `FNNN` refuse `TICKET_CHECK_FAILED`,
   naming both, since the number names no one ticket. A planned and an active folder of `FNNN` move the planned one, so
   the command mends the collision that Change 2 sends it.
-- 2026-12-06 (6) Settled under D-183: the operation holds the lanes' lock, as start and drop do, and its apply takes
-  the plant's ticket-number lock too (lanes first, the order no other command reverses), reading the taken numbers
-  again there; a number taken since validate ends it in `STATE_CHANGED` before its commit (T-38 (2)).
+- 2026-12-06 (6) Settled under D-183: the operation holds the lanes' lock, as start and drop do, and in a Git repository
+  its apply takes the plant's ticket-number lock too (Decision (11) 5; lanes first, the order no other command
+  reverses), reading the taken numbers again there; a number taken since validate ends it in `STATE_CHANGED` before
+  its commit (T-38 (2)).
 - 2026-12-06 (7) Settled under D-183: a run again, where `FNNN` has no folder, a folder of `FMMM` exists and HEAD's
   history holds a commit with the trailer `Limen-Command: ticket renumber FNNN FMMM`, says `FNNN is FMMM already:
   <folder>` and exits 0 (the registry's irreversible rule: a run again changes nothing); without that commit it is
@@ -132,3 +133,16 @@ None: a new command; the duplicate refusal's `fix` line changes its words only.
   names the free number but not `renumber`, since an uncommitted folder refuses the renumber (`TICKETS_UNCOMMITTED`,
   whose `next` is `ticket commit`), which would send the two refusals to each other. The reader's warning
   `ticket.duplicate-id` (`src/spec/tickets.ts:186`) stays as it is.
+- 2026-12-06 (10) Settled by `limen-rebuild-83` under D-183 while implementing (`pair`): `ticket commit`'s refusal of
+  Decision (9) had no test, so one is added in `test/cli/ticket.test.ts`; the renumber's pass through the hook on
+  `main` joins the coordinator test of `test/project/main-guard.test.ts` (Change 3), since `MAIN_MOVERS` alone is what
+  the hook reads; the success line adds the commit and "the board regenerated", as start's and drop's do.
+- 2026-12-06 (11) Review round 1 (PASS, `review.md`), the findings to fix, by the main session (`pair`): (1) the
+  success line names each old folder that stayed (`stayedLine`, as start and drop), and the plan counts only folders of
+  the number that hold a `ticket.md`, so a run again after such a stay says `FNNN is FMMM already`; (2) tests of the
+  renumber's `TICKET_CHECK_FAILED` (two planned folders) and `TICKETS_UNCOMMITTED`; (3) a race test of Decision (6) in
+  `test/operation.test.ts` (a number a branch takes between validate and apply ends in `STATE_CHANGED`) and a test of
+  Decision (8) (`limen ticket check` of a branch passes once `main` renumbered its planned ticket that existed at the
+  branch's base); (4) several colliding tickets of one branch get successive free numbers; (5) Decision (6)'s lock is a
+  Git repository's: a workspace with no Git has no plant, branch or job that takes a number. Finding 6 is rejected
+  (`review.md`).

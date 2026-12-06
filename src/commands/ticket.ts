@@ -4,7 +4,7 @@ import { operationHandler } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
 import type { Parsed } from "../parser.ts";
 import { closeDoneTickets, newTicket } from "../spec/ticket-folders.ts";
-import { commitTicket, dropTicket, startTicket } from "../spec/ticket-moves.ts";
+import { commitTicket, dropTicket, renumberTicket, startTicket } from "../spec/ticket-moves.ts";
 
 /**
  * `limen ticket new`: writes a ticket in planned/ with the next free number, a survey ticket's criteria with
@@ -36,6 +36,15 @@ export const ticketDropCommand = operationHandler(async function ticketDropComma
 	out: CommandText,
 ): Promise<Success> {
 	return dropTicket(values.get("ticket") ?? "", values.get("why") ?? "", cwd, out, values.commandLine());
+});
+
+/** `limen ticket renumber`: gives a planned ticket a free number in one commit (A-045, R-166). */
+export const ticketRenumberCommand = operationHandler(async function ticketRenumberCommand(
+	values: Parsed,
+	cwd: string,
+	out: CommandText,
+): Promise<Success> {
+	return renumberTicket(values.get("ticket") ?? "", values.get("to") ?? "", cwd, out, values.commandLine());
 });
 
 /** `limen ticket commit`: commits a planned or active ticket's folder alone, once the ticket check passes. */
