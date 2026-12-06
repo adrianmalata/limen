@@ -397,7 +397,9 @@ zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na
 `limen spec fix`); R-164 zamknięty (krok tablicy w `limen migrate`); R-165 zamknięty (kontrola tablicy, keeper usunięty);
 noc skończona ok. 09:45 powodem `end-time`, R-166 zostaje `ready`. 6.12 rano D-227: praca bez Adriana, dopóki nie jest
 potrzebny, ponowne uruchomienie nocy po wcześniejszym końcu i rozstrzyganie problemu blokującego po dwóch rundach
-przez sesję; punkt „After a night” w protokole. -->
+przez sesję; punkt „After a night” w protokole. 6.12: D-228 (push tylko, gdy Adrian jest potrzebny), D-229
+(`seat-check.mjs` cytuje pliki po nazwie), D-230 (zamknięcie etapu 6, R-169) i D-231: bramka 5.6 przyjęta zgodnie z
+rekomendacjami, tag `a0.6.0`, etap 7 zaczyna R-169 po kroku 6.6 na seacie. -->
 
 
 
@@ -3011,6 +3013,25 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   the rest of Next 3. (5) The cost table of `## Stages` counts 28 tickets and 8 seat steps for stage 6, 12 tickets for
   stage 7 and 7 for stage 9; step 5.15 names R-156 for the hook. Why: each place follows from a source (D-092, D-196
   (3)); none turns on what only Adrian knows. Check: the three evidence files; `## Tickets` row R-169 and the notes.
+- 2026-12-06 D-231 (Adrian: "zgodnie z rekomendacjami", gate 5.6, to `limen-rebuild-85`'s message of about 13:35):
+  (1) **Go on**: the local tag `a0.6.0` on the commit that records this decision; stage 7 starts in a new session
+  after the gate, R-169 first (D-230 (2)), its first commit waiting for step 6.6 on the seat (D-223 (3)). (2) **R-164
+  Decision (6) stands as written** (option A): `TICKETS_UNCOMMITTED`'s words for an uncommitted edit of the old board
+  keep "commit it … or restore it", since the old board lives only until step 6.4, once in each project of the seat,
+  and a change of the words would reach the seat after 6.4 (stage 7 at the earliest). If a command refuses with those
+  words at 6.4, the session leads Adrian to copy `spec/build.md` outside the checkout and restore it, not to a hand
+  commit, which no coverage rule covers and which would stop the owner channel's publication of `main` until a `hold`
+  (`## Deployment` → 6.4). Rejected: B, a refusal that advises the copy (a code change for a state gone by the time it
+  ships, YAGNI); C, R-066's plain restore for both states (it drops prose that no commit holds, the text 6.4 exists to
+  print). (3) **Stage 6's settled points stand**, none overturned, as D-197 had them for stage 5: the 142 points the
+  sessions settled in 27 tickets (`evidence/gate-5.6-inventory.md` → section 1), the night lists of 2026-12-03/04
+  among them (R-062 Decisions 8–9, R-140 2–3, R-141 1–2 with D-211 and A-097, R-142 2–3); the 21 night defaults, the
+  18 that waited for Adrian among them (R-152 Decisions 7–8; R-154 2; R-160 5, 6, 8, 10 (2), 11; R-161 4; R-162 8 (2),
+  8 (3), 9; R-157 (6); R-066 (6)–(8); R-164 (6); R-165 (5)); D-225, D-226, D-229 and D-230 (1)–(5); and the stage's
+  codes and texts of D-230 (4) as written, the final words and help staying R-085's, R-156 Open point 1's "your files
+  and the index are kept" (untrue after `reset --hard` or a rebase) among them. The gate before the tag: `node
+  adrian-rebuild/tools/gate.mjs` at `bd107a87` exit 0, 3130/3130 and tools 773/773 in 860 s. Check: `git rev-parse
+  'a0.6.0^{commit}'`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -5074,7 +5095,10 @@ The window, in order; each block is one run as root and one output that Adrian p
   then the parent of that commit: `git show "$(git log -1 --format=%H --grep='^Board: generated, old prose printed by
   limen migrate')^:spec/build.md"` in the project (R-164 review round 1, note 1). The same report names a `keeper` key
   in the published `.agents/limen/routes.json`, which no code reads since R-165; Adrian removes it through the owner
-  channel.
+  channel. Before the run, `git status --short spec/build.md` in each project; an uncommitted edit of the old board
+  makes every board writer refuse with "commit it … or restore it" (R-164 Decision (6)), and the session then leads
+  Adrian to copy the file outside the checkout and restore it, never to a hand commit, which no coverage rule covers
+  and which would stop the publication of `main` until a `hold` (D-231 (2)).
 - **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
   the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
   the job's tip (R-159, D-217; its `ticket.md` fills in the commands and their expected lines). Then, as root,
@@ -5373,18 +5397,19 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 paragraph) at `625157b8`. Gate 5.6's summary (`state-log.md`, `limen-rebuild-84`'s entry) put to Adrian again in this
 session's message, verdict first, with the one point the night left for him to weigh (R-164 Decision (6), its "commit
 it") in the form of options. No other work is open: every row of stage 6 is `done`, the rest `planned` in
-stages 7–9, and stage 7's first commit waits for the gate and for step 6.6 on the seat (D-223 (3)).
+stages 7–9, and stage 7's first commit waits for the gate and for step 6.6 on the seat (D-223 (3)). Gate 5.6
+decided (about 13:40): Adrian's "zgodnie z rekomendacjami" → D-231 (go on; R-164 Decision (6) stands, with the copy
+aside at 6.4 in `## Deployment`; stage 6's settled points stand); the gate before it at `bd107a87` exit 0, 3130/3130,
+tools 773/773, 860 s. The local tag `a0.6.0` goes on the commit `State: gate 5.6 decided (D-231)`.
 
 Next (for `limen-rebuild-85`, the evening of 2026-12-06):
-1. Gate 5.6 with Adrian, from the summary above (sent; he answers in the session that is live): his decision on each
-   point goes to `## Decisions` (D-231 on); on "go on", the local tag `a0.6.0` on the commit that records the
-   decision (`git tag a0.6.0 <sha>`), `node adrian-rebuild/tools/context-size.mjs a0.6.0 --out
-   adrian-rebuild/evidence/context-size-a0.6.0.md` and `node adrian-rebuild/tools/gate-time.mjs --out
-   adrian-rebuild/evidence/gate-time-a0.6.0.md`, and the seat steps 6.0–6.7 with the full SHA, paste-ready. Stage 7
-   starts in a new session after the gate (the rebuild prompt, stage 5).
-2. Adrian's answers to the night's decisions (the list in `state-log.md`, `limen-rebuild-82`'s entry, with D-230 (4)'s
-   night defaults of R-160 and R-164), when he writes; a question only he can answer goes in a plain message with a
-   push and waits (D-227 (1), D-228 (2)).
+1. After the tag: `node adrian-rebuild/tools/context-size.mjs a0.6.0 --out adrian-rebuild/evidence/context-size-a0.6.0.md`
+   and `node adrian-rebuild/tools/gate-time.mjs --out adrian-rebuild/evidence/gate-time-a0.6.0.md` (M-01, M-10) in a
+   `State:` commit; then the seat steps 6.0–6.7 for Adrian with the full SHA of `a0.6.0`, paste-ready (`## Deployment`
+   → Every tag, After stage 6). Stage 7 starts in a new session after the gate (the rebuild prompt, stage 5).
+2. When Adrian deploys a0.6.0, he pastes each block's output; the session reads it against the steps, and a false
+   `FAIL` of the tool is a `Tools:` fix with its test and a review (D-196 (2)); a refused host at 6.6 is a PATCH
+   a0.6.1 (D-223 (3)).
 3. Stage 7 opens with R-169 (`ticket.md` from D-230 (2) and R-068 Open point 4: a test that a link landed in the
    copy is read through `copiedText` first), then D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077),
    its design shown first.
