@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
 import type { CommandText } from "../outcome.ts";
 import { checkRequirements } from "../platform/requirements.ts";
+import { BOARD, generateBoard } from "../spec/board.ts";
 import { hasCommit, isGitRepository, NO_COMMIT, repoRoot, workspaceRoot } from "./git.ts";
 import { removeHookCopies } from "./inherit.ts";
 import { dropLeftovers, LEFTOVERS } from "./leftovers.ts";
@@ -24,11 +25,11 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 /**
  * A file `limen init` makes when nothing is at its path, by its path in the project: a copy of a package template, or
- * an owner setting it proposes, with the values its line names.
+ * a text it writes, an owner setting it proposes with the values its line names, or the generated board.
  */
 type ProjectFile =
 	| { readonly path: string; readonly template: string }
-	| { readonly path: string; readonly text: string; readonly shown: string };
+	| { readonly path: string; readonly text: string; readonly shown?: string };
 
 /** The limits file `limen init` proposes: one job at a time (A-014) and every module off (G1.10); no optional field. */
 const PROPOSED_LIMITS = { maxJobs: 1, modules: Object.fromEntries(MODULES.map((name) => [name, false])) };
@@ -130,8 +131,9 @@ export async function initWorkspace(cwd: string, out: CommandText): Promise<void
 	await initialize(resolve(cwd), false, out);
 }
 /**
- * Makes each project file that is not there, a template's copy or, in a Git repository, an owner setting, and keeps
- * every byte of one that is; then the job folder, the registration and, in a repository, the ignore line.
+ * Makes each project file that is not there, a template's copy, the board generated from the project's ticket folders,
+ * empty in a new project (src/spec/board.ts, T-23), or, in a Git repository, an owner setting, and keeps every byte of
+ * one that is; then the job folder, the registration and, in a repository, the ignore line.
  */
 async function initialize(root: string, repository: boolean, out: CommandText): Promise<void> {
 	const copy = (path: string, template = path): ProjectFile => ({ path, template: `${ROOT}/templates/${template}` });
@@ -139,7 +141,7 @@ async function initialize(root: string, repository: boolean, out: CommandText): 
 		copy(".agents/limen/styleguide.md", "styleguide.md"),
 		...(repository ? OWNER_SETTINGS : []),
 		copy("spec/vision.md"),
-		copy("spec/build.md"),
+		{ path: BOARD, text: await generateBoard(root) },
 		...(repository ? [] : [copy("spec/workspace.md")]),
 		copy("spec/features/_template/ticket.md"),
 		...["planned", "active", "done", "dropped"].map((lane) => copy(`spec/features/${lane}/.gitkeep`)),
@@ -151,7 +153,7 @@ async function initialize(root: string, repository: boolean, out: CommandText): 
 		if (!exists) {
 			await atomicWrite(target, "text" in file ? file.text : await readFile(file.template), { exclusive: true });
 		}
-		const shown = exists || !("shown" in file) ? "" : ` (${file.shown})`;
+		const shown = exists || !("text" in file) || file.shown === undefined ? "" : ` (${file.shown})`;
 		out.line(`${exists ? "kept" : "created"} ${file.path}${shown}`);
 	}
 	if (repository) {

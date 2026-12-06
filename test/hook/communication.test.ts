@@ -1151,20 +1151,25 @@ async function runIn(hook: ReturnType<typeof loadHook>, project: string, entries
 const typesOf = (messages: readonly Message[]) => messages.map(({ customType }) => customType);
 
 /**
- * Writes the project's board in its checkout with the line `now` under `## NOW` and one ticket under `## NEXT`, then
- * publishes it unless `published` is false, as an edit the owner channel has not published yet.
+ * Writes the project's board in its checkout as the generator heads it (src/spec/board.ts), with the line `now` under
+ * `## Now` and one ticket under `## Next`, then publishes it unless `published` is false, as a change the owner channel
+ * has not published yet.
  */
 async function board(project: string, now: string, published = true): Promise<void> {
 	await mkdir(join(project, "spec"), { recursive: true });
-	await writeFile(join(project, "spec", "build.md"), `# Build\n\n## NOW\n\n- ${now}\n\n## NEXT\n\n- F002 next\n`);
+	const sections = ["## Milestone", "", "- none", "", "## Now", "", `- ${now}`, "", "## Next", "", "- Next one (F002)"];
+	await writeFile(
+		join(project, "spec", "build.md"),
+		`# Build\n\n${[...sections, "", "## Proven", "", "- none"].join("\n")}\n`,
+	);
 	if (published) {
 		await publish(project);
 	}
 }
 
-/** The board digest of the board `board` writes with `now`: its NOW and NEXT under one heading, in its tag pair. */
+/** The board digest of the board `board` writes with `now`: its Now and Next under one heading, in its tag pair. */
 function digest(now: string): string {
-	const sections = ["## NOW", "", `- ${now}`, "", "## NEXT", "", "- F002 next"];
+	const sections = ["## Now", "", `- ${now}`, "", "## Next", "", "- Next one (F002)"];
 	return ["<limen-board>", "## Board digest (spec/build.md)", ...sections, "</limen-board>"].join("\n");
 }
 
@@ -1252,46 +1257,26 @@ test("A-011: a board edit in the checkout reaches the coordinator's digest only 
 	);
 });
 
-/** The cue's line on a board of `count` lines (hook/communication.ts, `boardAdvisory`). */
-const advisory = (count: number) =>
-	`spec/build.md is ${count} lines; trim TRACK and NEXT, and close landed tickets (limen board lists them).`;
-
-/** Writes a board of `count` lines in the checkout and publishes it unless `published` is false. */
-async function boardOf(project: string, count: number, published = true): Promise<void> {
-	const lines = ["# Build", ...Array.from({ length: count - 1 }, (_, index) => `- line ${index + 2}`)];
-	await mkdir(join(project, "spec"), { recursive: true });
-	await writeFile(join(project, "spec", "build.md"), `${lines.join("\n")}\n`);
-	if (published) {
-		await publish(project);
-	}
-}
-
-// T-10: the board advisory, which no test covered: over 120 lines the coordinator's cue names the board's length.
-test("T-10: a coordinator's cue holds the board advisory for a board of 121 lines, and none for one of 120", async (t) => {
-	const { project, home } = await fixture(t);
-	environment(t, coordinatorSession(home));
-	await boardOf(project, 121);
-	const over = cueText(await sessionStart(project));
-	await boardOf(project, 120);
-	const within = cueText(await sessionStart(project));
+// R-066 Change 7: the generator heads its sections `## Now` and `## Next`, and the digest read the older `## NOW` and
+// `## NEXT`, so a generated board's digest held nothing.
+test("A-037: a coordinator's digest of a generated board holds its Now and Next and no other section", async (t) => {
+	const { hook, project, entries } = await coordinatorWithBoard(t);
+	const content = (await runIn(hook, project, entries)).at(-1)?.content ?? "";
 	assert.deepEqual(
-		[over, within],
-		[await expectedCue([OWNER_AUDIENCE, advisory(121)]), await expectedCue([OWNER_AUDIENCE])],
+		[content, ["## Milestone", "## Proven", "- none"].filter((line) => content.split("\n").includes(line))],
+		[digest("F001 now"), []],
 	);
 });
 
-// A-011 (a), R-133: the advisory counts the published board's lines, so it stays until the trim is published.
-test("A-011: the board advisory follows the published board: a trim in the checkout keeps it until the trim is published", async (t) => {
+// T-23, R-066 Change 7: the generator bounds the board, so the cue no longer counts its lines.
+test("a coordinator's cue holds no line on the board's length, however long the published board is", async (t) => {
 	const { project, home } = await fixture(t);
 	environment(t, coordinatorSession(home));
-	await boardOf(project, 130);
-	await boardOf(project, 40, false);
-	const unpublished = cueText(await sessionStart(project));
+	const lines = ["# Build", ...Array.from({ length: 200 }, (_, index) => `- line ${index + 2}`)];
+	await mkdir(join(project, "spec"), { recursive: true });
+	await writeFile(join(project, "spec", "build.md"), `${lines.join("\n")}\n`);
 	await publish(project);
-	assert.deepEqual(
-		[unpublished, cueText(await sessionStart(project))],
-		[await expectedCue([OWNER_AUDIENCE, advisory(130)]), await expectedCue([OWNER_AUDIENCE])],
-	);
+	assert.equal(cueText(await sessionStart(project)), await expectedCue([OWNER_AUDIENCE]));
 });
 
 /** The project's styleguide, a part of every role's context message. */
@@ -1365,7 +1350,9 @@ async function failureCode(run: () => unknown): Promise<string> {
 }
 
 // D-181 (3): a hook that meets no copy throws, which Pi reports as an extension error, instead of leaving a part out.
-test("NO_PUBLISHED_COPY: with no published copy a coordinator's session_start and each before_agent_start handler fail with it", async (t) => {
+// R-066 Change 7: the coordinator's cue read the published board only to count its lines; with that line gone it reads no
+// project file, so it runs, and every handler that reads one fails.
+test("NO_PUBLISHED_COPY: with no published copy a coordinator's session_start and each before_agent_start handler that reads a project file fail with it", async (t) => {
 	const { project, home } = await fixture(t);
 	const empty = await mkdtemp(join(tmpdir(), "limen-context-tools-no-copies-"));
 	t.after(() => rm(empty, { recursive: true, force: true }));
@@ -1387,7 +1374,7 @@ test("NO_PUBLISHED_COPY: with no published copy a coordinator's session_start an
 			),
 		)),
 	];
-	assert.deepEqual(codes, ["NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY"]);
+	assert.deepEqual(codes, ["NO_PUBLISHED_COPY", "ran", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY"]);
 });
 
 // A-037, A-011 (a): the notice compares the frozen message with the published copy, so a checkout edit is no change.

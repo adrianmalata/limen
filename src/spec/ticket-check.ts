@@ -16,12 +16,12 @@ import { join } from "node:path";
 import { transport } from "../config.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
-import { currentBranch, gitText, limenRoot, repoRoot } from "../project/git.ts";
+import { currentBranch, fileAtCommit, gitText, limenRoot, repoRoot } from "../project/git.ts";
 import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { takenElsewhere } from "./series.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
-import { ruleMessage, ticketRules } from "./ticket-rules.ts";
+import { type DocsReader, ruleMessage, ticketRules } from "./ticket-rules.ts";
 import { type Diagnostic, laneFolders, readTickets, ticketFileLane, ticketTextDiagnostics } from "./tickets.ts";
 
 /**
@@ -44,20 +44,23 @@ export type TicketFindings = {
  * src/spec/ticket-moves.ts), `landTicketCheck` on each ticket a branch changes, and a spawn on the published text its
  * criteria come from. The start of a ticket in `planned/` does not run it: its commit moves the folder as HEAD holds it
  * and adds the `started` date alone (R-155 Decision 6). A spawn changes no ticket, so it passes `change` `unchanged`,
- * and T-22's rules do not run on its ticket (R-155 Decisions 1 and 5 (1)). A check that needs other tickets or the map,
- * a duplicate number or a place of `touches:`, stays the land check's.
+ * and T-22's rules do not run on its ticket (R-155 Decisions 1 and 5 (1)). `docs` reads a file of `docs/` at the commit
+ * the ticket is checked for, HEAD for a ticket commit and a start, the branch's tip for land, by which the rules check a
+ * `milestone:` (R-066 Decision (7) (g)); with none, no file exists. A check that needs other tickets or the map, a
+ * duplicate number or a place of `touches:`, stays the land check's.
  */
 export function checkTicketText(
 	path: string,
 	text: string,
 	change: "changed" | "unchanged" = "changed",
+	docs: DocsReader = () => undefined,
 ): TicketFindings {
 	const diagnostics = ticketTextDiagnostics(path, text);
 	const lane = ticketFileLane(path);
 	const open = lane === "planned" || lane === "active";
 	const read = open ? ticketAcceptance(text) : undefined;
 	const code = open && change === "changed" ? TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "")?.[1] : undefined;
-	const rules = code === undefined ? [] : ticketRules(text, code);
+	const rules = code === undefined ? [] : ticketRules(text, code, docs);
 	return {
 		errors: [
 			...diagnostics.filter((d) => d.level === "error").map(diagnosticLine),
@@ -141,7 +144,7 @@ export async function landTicketCheck(
 	const tip = await mkdtemp(join(tmpdir(), "limen-land-"));
 	try {
 		extractTicketsAtTip(repository, branch, tip);
-		const own = await changedFindings(tip, changed);
+		const own = await changedFindings(tip, changed, (path) => fileAtCommit(repository, branch, path));
 		const read = await readTickets(tip);
 		const places = fromMap?.places;
 		const touched = (map && places ? map.checkTickets(read.tickets, places) : []).filter(
@@ -176,18 +179,21 @@ export async function landTicketCheck(
 	}
 }
 /**
- * The check of each ticket of `changed` that the lanes hold at the branch's tip in `tip` (`checkTicketText`), in the
- * order the reader reads the lanes; a changed file elsewhere below `spec/features/` is no ticket the reader reads.
+ * The check of each ticket of `changed` that the lanes hold at the branch's tip in `tip` (`checkTicketText`), its
+ * `milestone:` against the files `docs` reads at that tip, in the order the reader reads the lanes; a changed file
+ * elsewhere below `spec/features/` is no ticket the reader reads.
  */
 async function changedFindings(
 	tip: string,
 	changed: ReadonlyMap<string, string>,
+	docs: DocsReader,
 ): Promise<{ readonly path: string; readonly findings: TicketFindings }[]> {
 	const found: { path: string; findings: TicketFindings }[] = [];
 	for (const folder of laneFolders(tip)) {
 		const path = `${folder.path}/ticket.md`;
 		if (changed.has(path) && existsSync(join(tip, path))) {
-			found.push({ path, findings: checkTicketText(path, await readFile(join(tip, path), "utf8")) });
+			const text = await readFile(join(tip, path), "utf8");
+			found.push({ path, findings: checkTicketText(path, text, "changed", docs) });
 		}
 	}
 	return found;

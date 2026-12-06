@@ -1,7 +1,9 @@
 // T-22's rules of a ticket that code can check (R-155, D-215), each with its rule ID `ticket.<rule>`: what never goes in
 // a ticket's body (a status line; a date, author or tag line, or a badge; a ticket number not written as `(FNNN)`; a
 // check box, a phase, a landed or remaining marker; a branch name), its length, its title `# FNNN · <title>` with its
-// folder's number, and the list items of its `## Scope` and `## Out of scope`. Each pattern reads the body below the
+// folder's number and at most the registry's characters, which the board's lines leave a title (T-10, D-224 (4)), the
+// list items of its `## Scope` and `## Out of scope`, and its `milestone:`, a heading of a file in `docs/` at the commit
+// the ticket is checked for (T-23, R-066). Each pattern reads the body below the
 // front matter, outside the fenced code blocks (src/spec/sections.ts) and the inline code spans, so a `Check:` command
 // never matches, and each refusal names its line, the fragment, the problem and the fix (z. 12, T-02). The one check of
 // a ticket's text runs them (src/spec/ticket-check.ts) on a planned or active ticket that a branch adds, changes or
@@ -11,6 +13,7 @@
 // 5 and 6). Whether the sentence before a `(FNNN)` says what that ticket is, and how many sentences the Outcome holds,
 // stay judgments of the specs register (T-09). The bounds are the register's; `## Acceptance` has none, and its words
 // do not count (T-10); their values come from the registry of limits (src/limit-registry.ts).
+import { posix } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { quoted } from "./acceptance.ts";
 import { parseFrontMatter } from "./front-matter.ts";
@@ -26,7 +29,11 @@ export type TicketRule =
 	| "branch-name"
 	| "too-long"
 	| "title"
-	| "item-count";
+	| "item-count"
+	| "milestone";
+
+/** The text of a file of the project, by its path from the root, at the commit a ticket is checked for; none for none. */
+export type DocsReader = (path: string) => string | undefined;
 
 /** A refusal: its rule's code, its line in the ticket's text from 1, the fragment it quotes, what is wrong, the fix. */
 export type RuleProblem = {
@@ -47,6 +54,12 @@ type Broken = { readonly rule: TicketRule; readonly problem: string; readonly fi
 
 /** The most words a body holds, its front matter, its fenced code and its `## Acceptance` not counted (T-22). */
 const MOST_WORDS = limitValue("ticket-words");
+/** The most characters of a title: a board's line of Proven and Dropped leaves this room (T-10, D-224 (4)). */
+const TITLE_MOST = limitValue("title-characters");
+/** The characters of a title too long that its refusal quotes, then `…`. */
+const TITLE_QUOTED = limitValue("title-quote-characters");
+/** A milestone's value: a Markdown file of `docs/` and the anchor of one of its headings. */
+const MILESTONE = /^(docs\/[^#\s]+\.md)#([^#\s]+)$/;
 /** The section that neither the length nor a count reads (T-10). */
 const ACCEPTANCE = "Acceptance";
 /** The bounds of the list items of `## Scope` and of `## Out of scope`. */
@@ -141,13 +154,16 @@ const LABELS: ReadonlyMap<string, Broken> = new Map([
 /**
  * Each refusal of T-22's rules in the ticket `text`, whose folder holds the number `code`, in the order of their lines;
  * on one line, the title's first, then the patterns', each by its column. A front matter whose fence is not closed
- * leaves no body to read, and the reader names its fence.
+ * leaves no body to read, and the reader names its fence. `docs` reads the file a `milestone:` names.
  */
-export function ticketRules(text: string, code: string): RuleProblem[] {
+export function ticketRules(text: string, code: string, docs: DocsReader): RuleProblem[] {
 	const front = parseFrontMatter(text);
 	if (front.present && !front.closed) {
 		return [];
 	}
+	const milestone = front.fields.get("milestone");
+	const pointer = typeof milestone === "string" && milestone !== "" ? milestoneProblem(milestone, docs) : undefined;
+	const milestoneLine = front.keyLines.get("milestone") ?? 1;
 	const all = (text.startsWith(BOM) ? text.slice(BOM.length) : text).split("\n");
 	const offset = all.length - front.body.split("\n").length;
 	const body = all.slice(offset).map((line) => line.replace(/\r$/, ""));
@@ -161,6 +177,7 @@ export function ticketRules(text: string, code: string): RuleProblem[] {
 	);
 	const title = headings(body)[0]?.index;
 	const found = [
+		...(pointer === undefined ? [] : [{ ...pointer, line: milestoneLine }]),
 		...titleProblems(lines, title, code),
 		...lines.flatMap((line, index) => lineProblems(line, index === title)),
 		...lengthProblems(lines, body),
@@ -197,7 +214,8 @@ function titleProblems(lines: readonly BodyLine[], index: number | undefined, co
 	}
 	const number = TITLE.exec(heading.text)?.[1];
 	if (number === code) {
-		return [];
+		const long = titleLengthProblem(heading.text.trim().slice(`# ${code} · `.length).trim());
+		return long === undefined ? [] : [{ ...long, line: heading.number }];
 	}
 	const broken: Broken =
 		number === undefined
@@ -212,6 +230,77 @@ function titleProblems(lines: readonly BodyLine[], index: number | undefined, co
 					fix: `write the folder's number in the title: ${form}`,
 				};
 	return [refusal(heading, heading.text.trim(), broken)];
+}
+
+/**
+ * The refusal of a title over `TITLE_MOST` characters, its line aside, quoting its first `TITLE_QUOTED` characters: the
+ * one check of `limen ticket new` before it writes anything and of the rules of a ticket a command commits (D-224 (4)).
+ * Undefined for a title within it.
+ */
+export function titleLengthProblem(title: string): Omit<RuleProblem, "line"> | undefined {
+	const points = [...title];
+	if (points.length <= TITLE_MOST) {
+		return undefined;
+	}
+	return {
+		code: "ticket.title",
+		fragment: `${points.slice(0, TITLE_QUOTED).join("")}…`,
+		problem: `the title is ${points.length} characters, over ${TITLE_MOST}`,
+		fix: `say what becomes true in at most ${TITLE_MOST} characters`,
+	};
+}
+
+/**
+ * The refusal of the milestone `value`, its line aside, with the files of `docs` (T-23, R-066 Change 4): a value that is
+ * no `docs/<path>.md#<anchor>`, a path that leaves `docs/`, a file `docs` does not hold, and an anchor that no heading of
+ * that file has, as GitHub writes a heading's anchor (`headingAnchors`). Undefined for a heading's anchor.
+ */
+export function milestoneProblem(value: string, docs: DocsReader): Omit<RuleProblem, "line"> | undefined {
+	const refusal = (problem: string, fix: string) => ({
+		code: "ticket.milestone" as const,
+		fragment: value,
+		problem,
+		fix,
+	});
+	const [, path = "", anchor = ""] = MILESTONE.exec(value) ?? [];
+	if (path === "") {
+		const fix = "write the path of a Markdown file of docs/, then # and the anchor of one of its headings";
+		return refusal("a milestone is docs/<path>.md#<anchor>", fix);
+	}
+	if (posix.normalize(path) !== path || !path.startsWith("docs/")) {
+		const fix = "name a Markdown file of docs/ by its path from the project's root, with no . or .. in it";
+		return refusal(`${path} is outside docs/`, fix);
+	}
+	const text = docs(path);
+	if (text === undefined) {
+		const fix = "name a file of docs/ that the commit holds, or commit that file first";
+		return refusal(`${path} does not exist at the commit`, fix);
+	}
+	if (!headingAnchors(text).includes(anchor)) {
+		return refusal(
+			`#${anchor} is no heading of ${path}`,
+			"name one of its headings by its anchor: lower case, a blank as -, every other mark but - and _ left out",
+		);
+	}
+	return undefined;
+}
+
+/**
+ * The anchors of the headings of the Markdown `text`, outside fenced code, as GitHub writes them: the heading's text in
+ * lower case, each blank as `-`, every character but a letter, a digit, `-` and `_` left out; a second heading of the
+ * same anchor gets `-1`, a third `-2`.
+ */
+export function headingAnchors(text: string): string[] {
+	const seen = new Map<string, number>();
+	return headings(text.split("\n")).map(({ title }) => {
+		const anchor = title
+			.toLowerCase()
+			.replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "")
+			.replace(/\s/g, "-");
+		const count = seen.get(anchor) ?? 0;
+		seen.set(anchor, count + 1);
+		return count === 0 ? anchor : `${anchor}-${count}`;
+	});
 }
 
 /** The refusals of the patterns on one `line` of the body, `title` when it is the first heading's line. */

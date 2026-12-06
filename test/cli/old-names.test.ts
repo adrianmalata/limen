@@ -475,6 +475,8 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	"group publish": ["limen group share --help", "limen group share a1b2c3d4"],
 	// R-065: the old words without the lane are the same ticket new; with no title they do not parse.
 	"ticket new --lane": ["limen ticket new --help", "limen ticket new a1b2c3d4"],
+	// R-066 Change 6: the one command that writes the board, whatever words followed.
+	"board --write": ["limen spec fix", "limen spec fix"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */
@@ -704,4 +706,22 @@ test("REMOVED: limen rule and each of its old subcommands exit 2 with the remova
 		forms.map(() => [2, { class: "usage", code: "REMOVED", next: null }, `${RULE_LINE}\n`]),
 	);
 	assert.deepEqual([snapshot(p.root, ["../.limen"]), existsSync(join(p.parent, ".limen", "rules"))], [before, false]);
+});
+
+// R-066 Change 6, A-045: `--write` rewrote NOW and PROVEN in the file; `limen spec fix` commits the whole board now.
+test("REMOVED: limen board --write exits 2, says limen spec fix commits the board, names it in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["board", "--write"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), snapshot(p.root)],
+		[
+			2,
+			{ class: "usage", code: "REMOVED", next: "limen spec fix" },
+			"limen board --write was removed with the generated board (R-066); limen spec fix commits spec/build.md generated from the ticket folders\n",
+			before,
+		],
+		run.stderr,
+	);
 });

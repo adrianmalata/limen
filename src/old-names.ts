@@ -361,6 +361,15 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 			},
 		},
 	},
+	// R-066 Change 6, A-045: the board is generated whole, and `limen spec fix` commits it; `limen board` stays a read.
+	{
+		command: "board",
+		name: "--write",
+		feature: "the generated board",
+		ticket: "R-066",
+		instead: "limen spec fix commits spec/build.md generated from the ticket folders",
+		next: "limen spec fix",
+	},
 	{
 		command: "picture serve",
 		name: "--dir",

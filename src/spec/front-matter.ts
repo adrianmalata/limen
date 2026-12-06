@@ -8,13 +8,15 @@
 // grammar, is Picture's own (src/picture/frontmatter.ts) until R-080. This module imports nothing.
 
 /**
- * The keys a ticket's front matter may hold (R-061 Decisions 6 and 7): the map places it touches, its dates, the owner's
- * open question (until R-075) and a known problem. The dates are the days Limen's commands write: `ticket new` the
- * opened one, `ticket start` the started one, a close the landed one and `ticket drop` the dropped one (R-065 Change 10).
- * A new key, such as R-066's `milestone`, joins here.
+ * The keys a ticket's front matter may hold (R-061 Decisions 6 and 7): the map places it touches, the section of the
+ * plan in `docs/` it belongs to, which the board's Milestone section names (T-23), its dates, the owner's open question
+ * (until R-075) and a known problem. The dates are the days Limen's commands write: `ticket new` the opened one, `ticket
+ * start` the started one, a close the landed one and `ticket drop` the dropped one (R-065 Change 10). A new key joins
+ * here.
  */
 export const TICKET_KEYS = [
 	"touches",
+	"milestone",
 	"opened",
 	"started",
 	"landed",

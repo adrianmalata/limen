@@ -39,7 +39,19 @@ import { jobDir, jobRecord, limen, type Plant, plant, spawnJob, waitJob, writeRe
 import { snapshot } from "./snapshot.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const OBJECTS = ["job", "owner", "project", "ticket", "handoff", "seat", "github", "group", "picture", "workspace"];
+const OBJECTS = [
+	"job",
+	"owner",
+	"project",
+	"ticket",
+	"spec",
+	"handoff",
+	"seat",
+	"github",
+	"group",
+	"picture",
+	"workspace",
+];
 const TYPES = ["job", "ticket", "text", "path", "branch", "word"];
 // D-039, D-042 and D-096 (1): the commands a subsequent ticket moves or cuts, each with that ticket.
 const MOVED = {
@@ -182,7 +194,7 @@ const IRREVERSIBLE = {
 	"ticket commit": {
 		file: "test/cli/ticket.test.ts",
 		again: "a second ticket commit with nothing changed in the ticket's folder says so, exits 0 and changes nothing",
-		kept: "T-22: ticket commit commits only the ticket folder, and every other change of the checkout stays uncommitted and untouched",
+		kept: "T-22: ticket commit commits the ticket folder and the board alone, and every other change of the checkout stays uncommitted and untouched",
 	},
 	// D-075: the irreversible mark of `ticket done` comes with R-065.
 	"ticket done": {
@@ -190,6 +202,12 @@ const IRREVERSIBLE = {
 		again:
 			"ticket done run again on a ticket its own close closed, with no job left to mark, says so, exits 0 and changes nothing",
 		kept: "ticket done keeps every committed file of the ticket's folder byte for byte in done/",
+	},
+	// A-045, R-066 Change 3.
+	"spec fix": {
+		file: "test/spec/board-view.test.ts",
+		again: "a second spec fix on a board that matches spec/features/ says so, exits 0 and changes nothing",
+		kept: "spec fix keeps every other change of the checkout uncommitted and untouched, and the old board in its parent",
 	},
 };
 

@@ -215,15 +215,26 @@ test("a commit whose trailer names migrate tickets and that changes only ticket 
 	);
 });
 
-test("a commit whose trailer names migrate tickets is covered by no command when it changes spec/build.md, another file of a ticket folder, or a file outside spec/features/", async (t) => {
+// R-066 Decision (7) (c): the tickets step carries the board its tickets generate.
+test("a commit whose trailer names migrate tickets and that changes ticket files and spec/build.md is covered by its command", async (t) => {
+	const { root, base } = await fixture(t);
+	const migrated = await commit(
+		root,
+		{ [TICKET]: "---\nopened: 2026-10-06\n---\n# F001\n", "spec/build.md": "# Board\n\nF001 active\n" },
+		MIGRATED,
+	);
+	assert.equal(judged(root, base, []).covered.get(migrated), "command");
+});
+
+test("a commit whose trailer names migrate tickets is covered by no command when it changes another file of a ticket folder, or a file outside spec/features/", async (t) => {
 	const judgments: unknown[] = [];
-	for (const path of ["spec/build.md", "spec/features/planned/F002-next/notes.md", "spec/notes.md", "src/a.ts"]) {
+	for (const path of ["spec/features/planned/F002-next/notes.md", "spec/notes.md", "src/a.ts"]) {
 		const { root, base } = await fixture(t);
 		const made = await commit(root, { [path]: "changed\n" }, MIGRATED);
 		const tips = { git: reader(root), base, markers: [], held: [], ownerChanges: [] };
 		judgments.push(judgeCommits(tips, [made]).get(made));
 	}
-	assert.deepEqual(judgments, ["uncovered", "uncovered", "uncovered", "uncovered"]);
+	assert.deepEqual(judgments, ["uncovered", "uncovered", "uncovered"]);
 });
 
 // D-182 (1): until R-065 a temporary rule covered a hand commit of ticket folders and the board; `limen ticket commit`
@@ -290,12 +301,13 @@ test("a commit whose trailer names ticket drop and that changes only that ticket
 	assert.equal(judged(root, base, []).covered.get(made), "command");
 });
 
-// R-065 Change 5, T-22 (1): `ticket commit` commits its ticket's open folder alone, so nothing else rides on its trailer.
-test("a commit whose trailer names ticket commit is covered only while it changes that ticket's folders in planned/ or active/", async (t) => {
+// R-065 Change 5, T-22 (1), R-066 Change 2: `ticket commit` commits its ticket's open folder and the board it generates,
+// so nothing else rides on its trailer.
+test("a commit whose trailer names ticket commit is covered only while it changes that ticket's folders in planned/ or active/ and the board", async (t) => {
 	const reasons: unknown[] = [];
 	for (const extra of [
 		{},
-		{ "spec/build.md": "# Board\n\nedited\n" },
+		{ "spec/build.md": "# Board\n\nF002 next\n" },
 		{ "spec/features/planned/F003-other/ticket.md": "# F003\n" },
 		{ "spec/features/done/2026-12/F002-next/outcome.md": "# F002\n" },
 		{ "src/a.ts": "code\n" },
@@ -304,7 +316,23 @@ test("a commit whose trailer names ticket commit is covered only while it change
 		await commandCommit(root, "ticket commit F002", { [PLANNED]: "# F002\n", ...extra });
 		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
 	}
-	assert.deepEqual(reasons, ["covered", "uncovered", "uncovered", "uncovered", "uncovered"]);
+	assert.deepEqual(reasons, ["covered", "covered", "uncovered", "uncovered", "uncovered"]);
+});
+
+// A-045, R-066 Change 3: `limen spec fix` writes the board alone, and its trailer names no argument.
+test("a commit whose trailer is Limen-Command: spec fix is covered only while it changes spec/build.md alone", async (t) => {
+	const reasons: unknown[] = [];
+	for (const [command, files] of [
+		["spec fix", { "spec/build.md": "# Board\n\nregenerated\n" }],
+		["spec fix", { "spec/build.md": "# Board\n\nregenerated\n", [PLANNED]: "# F002\n" }],
+		["spec fix", { "src/a.ts": "code\n" }],
+		["spec fix now", { "spec/build.md": "# Board\n\nregenerated\n" }],
+	] as const) {
+		const { root, base } = await fixture(t);
+		await commandCommit(root, command, files);
+		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+	}
+	assert.deepEqual(reasons, ["covered", "uncovered", "uncovered", "uncovered"]);
 });
 
 // R-055, Decision 14 (F2): an empty hand commit passed the trailer rule and the temporary rule, both true of no path.

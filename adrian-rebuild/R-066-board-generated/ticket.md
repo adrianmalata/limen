@@ -113,6 +113,8 @@ Sources (`evidence/inventories/R-066.md`, read-only at `5756e053`; the code it c
     anchor rule; the old-board refusal; the digest's headings. In `test/spec/board-view.test.ts` (new) and the existing
     `test/cli/ticket.test.ts`, `test/project/lanes.test.ts`, `test/hook/communication.test.ts`,
     `test/cli/init.test.ts`, `test/project/coverage-rule.test.ts`, `test/cli/old-names.test.ts`.
+11. `adrian-rebuild/tools/seat-check.mjs`: a citation of a line the change moves follows it (D-222 (3), D-226), such
+    as `src/config.ts:382`, below `MAIN_MOVERS`, which `spec fix` joins.
 
 ## Out of scope
 
@@ -180,3 +182,42 @@ From Adrian's answers to the variants sheet (D-224, 2026-12-05, about 18:05, "zg
   made or changed, and the generator never fails, so a renamed heading in `docs/` holds no land (risk R4); `spec fix`
   normalises nothing beyond the board (open point 7: R-140's step did the front matter).
 - 2026-12-05 (5) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-06 (6) The night run; night default, for Adrian to confirm in the morning, D-054 (2) (a), (b): the first
+  implementer run's `BLOCKED` (before any change). Change 2's `next: git restore spec/build.md` breaks T-37 (`next` is a
+  Limen command with concrete values, or null; D-045, D-046), which `LimenError` enforces (`src/outcome.ts:55`,
+  `:100`–`:101`) and `test/final-line.ts` checks. So, as Change 2's own "refuses as `busyRefusal` does today" says
+  (`src/spec/lanes.ts:358`, whose `next` is the command run again): the refusal of an uncommitted edit of the board
+  keeps the code `busyRefusal` gives it, names the fix in its message, `spec/build.md has an uncommitted edit; restore
+  it, since the board is generated: git restore spec/build.md, then run <the same command>`, and its `next` is that
+  same command (`ticket start`, `drop`, `done`, `commit`, `spec fix`, or the land's call). Rejected: `next` null with
+  the restore in the message (a Limen command still has to run after it); T-37 changed (taste, Adrian's).
+- 2026-12-06 (7) The night run; night defaults, for Adrian to confirm (D-054 (2) (b)): the run's engineering choices,
+  as it proposed them. (a) The generator lives in `src/spec/board.ts` (`src/commands/board-view.ts` exists, and
+  `test/structure.test.ts` wants unique file names); its tests in `test/spec/board-view.test.ts` as AC-1 names. (b) The
+  generator reads the tickets and `spec/features/archive.tsv` from the tree being committed, not the checkout (as
+  `landTicketCheck` reads it), and every `commitOnHead` commit adds the board after its other entries; a project with
+  no `spec/build.md` gets it created. (c) `limen migrate`'s tickets step leaves an old prose board untouched without
+  refusing, since `limen migrate` is that refusal's `next` and R-164 adds the board step; on a generated board it
+  carries the board, and the coverage rule lets `migrate` change `spec/build.md`. (d) Each title's room is computed
+  from its own line, so a longer number keeps the line within 100 characters; a `milestone:` value too long for its
+  line is cut with `…` too. (e) `ticket new`'s title refusal uses `TICKET_CHECK_FAILED` and the rules' form with code
+  `ticket.title`, without the `error <path>:<line>:` prefix, since no file exists yet. (f) New registry entries
+  `title-characters` (78), `dropped-tickets` (3) and `title-quote-characters` (40); `board-lines` goes;
+  `proven-tickets` and `line-width` name `src/spec/board.ts`; `docs/setup.md`'s table is regenerated. (g) The
+  `milestone:` anchor is checked against the `docs/` file at HEAD for `ticket new` and `ticket commit`, at the
+  branch's tip for `ticket check` and land. (h) `limen board` prints the board generated from HEAD with each active
+  ticket's jobs under its Now line, and a line naming `limen spec fix` when the file differs. (i) The keeper's
+  `movedBy: "R-066"` and the markers `removed by R-066 (A-045)` and `removed by R-066 (A-072)` stay for R-165 (D-224
+  (5)). (j) The docs prose on `board --write` and NOW/PROVEN follows (`docs/commands.md`, `docs/jobs.md`,
+  `docs/setup.md`). (k) `seat-check.mjs:637`'s citation `src/config.ts:382` already missed its subject
+  (`XDG_RUNTIME_DIR`'s `reaches: "job"`, `:428` at HEAD); Change 11 moves it to that line as this change leaves it.
+- 2026-12-06 (8) The night run; review round 1, `review.md` → Round 1; night defaults where they choose words or a
+  form, for Adrian to confirm (D-054 (2) (b)): the findings to fix. (1) The refusal of an uncommitted board names the
+  fix for the state it found: an edit, staged or not, of a board `HEAD` holds → `git restore --source=HEAD --staged
+  --worktree spec/build.md`; a board `HEAD` does not hold (untracked, as after `limen init` before its commit) →
+  commit it as init's `next` says, or remove it; `next` stays the same command (Decision (6)); a test for each state.
+  (2) The board's entries are computed from the index after the `pre-commit` hook ran, so a hook that changes ticket
+  files commits a board that matches its tree; a test with a hook that stages a ticket file's change. (3) When
+  `ticket commit`'s catch-up of the checkout fails, the `behind` message names the board with the ticket's paths and
+  a fix that brings both; a test. (4) A test reads `limen board`'s job lines under a Now line of the generated board.
+  Finding 5 is rejected, with the reason in `review.md`.

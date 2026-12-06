@@ -8,14 +8,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { runOperation, type StateView } from "../../src/operation.ts";
 import { LimenError } from "../../src/outcome.ts";
-import {
-	closeOperation,
-	landClosingCommitOf,
-	provenLines,
-	type TicketClose,
-	writeBoard,
-} from "../../src/spec/lanes.ts";
-import type { TicketRecord } from "../../src/spec/tickets.ts";
+import { generateBoard } from "../../src/spec/board.ts";
+import { closeOperation, landClosingCommitOf, type TicketClose } from "../../src/spec/lanes.ts";
 import { git, installHook, plant, repository, TICKET } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -63,7 +57,7 @@ async function rejection(promise: Promise<unknown>): Promise<LimenError> {
 	assert.fail("the close succeeded");
 }
 
-test("a close commits on HEAD alone the moved ticket with its landed date and outcome.md and the board that limen board --write writes, and keeps another session's edit", async (t) => {
+test("a close commits on HEAD alone the moved ticket with its landed date and outcome.md and the board its tree generates, and keeps another session's edit", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const head = git(p.root, "rev-parse", "HEAD");
@@ -85,10 +79,14 @@ test("a close commits on HEAD alone the moved ticket with its landed date and ou
 		],
 		[head, `M\t${BOARD}\nD\t${TICKET}\nA\t${DONE}/outcome.md\nA\t${DONE}/ticket.md`, true],
 	);
-	// The status shows the board the checkout holds is the commit's, and `limen board --write` finds nothing to change.
+	// The status shows the board the checkout holds is the commit's, and the one the ticket folders at HEAD generate.
 	assert.deepEqual(
-		[git(p.root, "status", "--porcelain"), await readFile(join(p.root, "README.md"), "utf8"), await writeBoard(p.root)],
-		["M README.md", "another session's edit\n", false],
+		[
+			git(p.root, "status", "--porcelain"),
+			await readFile(join(p.root, "README.md"), "utf8"),
+			await readFile(join(p.root, BOARD), "utf8"),
+		],
+		["M README.md", "another session's edit\n", await generateBoard(p.root)],
 	);
 });
 
@@ -120,6 +118,34 @@ test("a pre-commit hook under core.hooksPath sees the close's rename in the inde
 	await installHook(p, "pre-commit", `git diff --cached --name-status > "${seen}"`);
 	await closeF001(p.root);
 	assert.match(await readFile(seen, "utf8"), new RegExp(`^R\\d+\\t${TICKET}\\t${DONE}/ticket\\.md$`, "m"));
+});
+
+// R-066 review round 1, finding 2 (Decision (8) (2)): the board went into the index before the pre-commit hook,
+// so a ticket file the hook staged was committed with a board that did not name it.
+test("the board of a closing commit is generated after the pre-commit hook, so a ticket the hook stages is on it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const ticket = ["---", "opened: 2026-11-20", "---", "", "# F002 · A ticket the hook stages"].map(
+		(line) => `'${line}'`,
+	);
+	await installHook(
+		p,
+		"pre-commit",
+		[
+			`oid=$(printf '%s\\n' ${ticket.join(" ")} | git hash-object -w --stdin)`,
+			'git update-index --add --cacheinfo "100644,$oid,spec/features/planned/F002-hooked/ticket.md"',
+		].join("\n"),
+	);
+	await closeF001(p.root);
+	const board = git(p.root, "show", `HEAD:${BOARD}`);
+	assert.deepEqual(
+		[
+			board.includes("\n## Next\n\n- A ticket the hook stages (F002)\n"),
+			board === (await generateBoard(p.root)).trimEnd(),
+		],
+		[true, true],
+		board,
+	);
 });
 
 test("a commit-msg hook's edit of the message is the closing commit's message", async (t) => {
@@ -260,38 +286,4 @@ test("landClosingCommitOf tests only the job's own closing commits and returns t
 		return true;
 	});
 	assert.deepEqual([tested, found?.sha], [[second, first], first]);
-});
-
-/** `n` with leading zeros to `width` digits, as a day or a ticket number writes it. */
-const padded = (n: number, width = 2) => String(n).padStart(width, "0");
-
-/** The done ticket F0NN of November 2026, landed on day `n`. */
-function landedTicket(n: number): TicketRecord {
-	const code = `F${padded(n, 3)}`;
-	return {
-		id: `${code}-demo`,
-		code,
-		slug: "demo",
-		title: `Feature ${n}`,
-		lane: "done",
-		path: `spec/features/done/2026-11/${code}-demo/ticket.md`,
-		body: "",
-		touches: [],
-		touchLines: {},
-		opened: null,
-		landed: `2026-11-${padded(n)}`,
-		needsAdam: null,
-		wrong: null,
-		unparsed: [],
-	};
-}
-
-// T-10, T-23: PROVEN's bound of the registry; the month's count line still counts every landed ticket.
-test("PROVEN names the last 10 landed tickets, newest first, then one count line per month", () => {
-	const tickets = Array.from({ length: 11 }, (_, index) => landedTicket(index + 1));
-	const named = (n: number) => `- \`F${padded(n, 3)}-demo\` (🟢 PROVEN): Feature ${n}; landed 2026-11-${padded(n)}`;
-	assert.deepEqual(provenLines(tickets, []), [
-		...[11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map(named),
-		"- 2026-11: 11 landed. spec/features/done/2026-11/",
-	]);
 });

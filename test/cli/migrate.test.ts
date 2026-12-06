@@ -1072,7 +1072,8 @@ test("--dry-run names each ticket the tickets step would change with each change
 });
 
 // R-140 Change 2, D-182 (2): one commit of the changed ticket files alone, which the owner channel covers by its trailer.
-test("limen migrate: commits the changed ticket files alone in one commit with the trailer Limen-Command: migrate tickets", async (t) => {
+// R-066 Decision (7) (c): the commit carries the board its tickets generate, as every commit of ticket files does.
+test("limen migrate: commits the changed ticket files and the board they generate in one commit with the trailer Limen-Command: migrate tickets", async (t) => {
 	const p = await project(t);
 	const day = await commitTickets(p, OLD_TICKETS);
 	const head = git(p.root, "rev-parse", "HEAD");
@@ -1091,12 +1092,32 @@ test("limen migrate: commits the changed ticket files alone in one commit with t
 		[
 			head,
 			"Migrate tickets to the narrow front matter\n\nLimen-Command: migrate tickets",
-			`${QUOTED}\n${NEXT}`,
+			`spec/build.md\n${QUOTED}\n${NEXT}`,
 			"",
 			`---\nopened: ${day}\n---\n\n# F002 · Next\n\n## Outcome\n\nIt runs.\n`,
 			"---\ntouches:\n  - demo.place\nopened: 2026-10-07\n---\n\n# F003 · Quoted\n",
 			`tickets: 2 changed in commit ${git(p.root, "rev-parse", "--short", "HEAD")}`,
 		],
+	);
+});
+
+// R-066 Decision (7) (c): `limen migrate` is the next of the refusal of an older board, so its tickets step leaves such a
+// board as it is, which R-164's step converts.
+test("the tickets step of limen migrate commits the tickets and leaves an older board written by hand as it is", async (t) => {
+	const p = await project(t);
+	const old = "# Build\n\n## TRACK\n\n- the owner's direction\n";
+	await writeFile(join(p.root, "spec/build.md"), old);
+	git(p.root, "commit", "-qam", "an older board");
+	await commitTickets(p, OLD_TICKETS);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[
+			run.status,
+			git(p.root, "show", "HEAD:spec/build.md"),
+			git(p.root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD"),
+		],
+		[0, old.trimEnd(), `${QUOTED}\n${NEXT}`],
+		run.stderr,
 	);
 });
 

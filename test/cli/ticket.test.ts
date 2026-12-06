@@ -242,6 +242,150 @@ test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket with a st
 	);
 });
 
+/** A title of 83 characters, over the 78 that a board's line of Proven leaves a title (D-224 (4)). */
+const LONG_TITLE = "Large files copy in chunks so that a run never holds a whole file in memory at once";
+/** The refusal of `LONG_TITLE` after its file and line, in the form of T-22's rules. */
+const LONG_TITLE_REFUSAL = `ticket.title: "Large files copy in chunks so that a run…"; the title is 83 characters, over 78; fix: say what becomes true in at most 78 characters`;
+
+// D-224 (4), T-10: before R-066 no command bounded a title, and 31 of 200 titles at rebuild-base were longer than 78.
+test("TICKET_CHECK_FAILED: ticket new with a title over 78 characters exits 1, quotes its first 40 characters, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", LONG_TITLE]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(LONG_TITLE_REFUSAL), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket whose title is over 78 characters exits 1, names the title's line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = "spec/features/planned/F002-chunks/ticket.md";
+	const text = `---\nopened: 2026-12-04\n---\n\n# F002 · ${LONG_TITLE}\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n`;
+	await ticketBranch(p, "long", { [path]: text });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "long"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.startsWith("error ")),
+			snapshot(p.root),
+		],
+		[
+			1,
+			{ class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket check long" },
+			[`error ${path}:5: ${LONG_TITLE_REFUSAL}`],
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** The plan in docs/ of the milestone tests, whose `## M2: Incremental sync` GitHub anchors `#m2-incremental-sync`. */
+const PLAN = "# Plan\n\n## M1: Full sync\n\n## M2: Incremental sync\n";
+
+/** Commits `PLAN` on main in `p` as docs/plan.md. */
+async function committedPlan(p: Plant): Promise<void> {
+	await mkdir(join(p.root, "docs"), { recursive: true });
+	await writeFile(join(p.root, "docs/plan.md"), PLAN);
+	git(p.root, "add", "docs/plan.md");
+	git(p.root, "commit", "-qm", "the plan");
+}
+
+// T-23, R-066 Change 4: the board's Milestone section names the heading a ticket's milestone: points at.
+test("ticket new --milestone writes the milestone, a heading of a file of docs/ at HEAD, in the ticket's front matter", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await committedPlan(p);
+	const run = limen(p, [
+		"ticket",
+		"new",
+		"Deleted files are removed",
+		"--milestone",
+		"docs/plan.md#m2-incremental-sync",
+	]);
+	const path = outputText(run).split("\n")[0] ?? "";
+	assert.deepEqual(
+		[run.status, (await readFile(join(p.root, path), "utf8")).split("\n").slice(0, 4)],
+		[0, ["---", "milestone: docs/plan.md#m2-incremental-sync", `opened: ${localDay()}`, "---"]],
+		run.stderr,
+	);
+});
+
+// T-23's Check: "a test that the anchor of milestone: must exist".
+test("TICKET_CHECK_FAILED: ticket new --milestone with an anchor that is no heading of its file of docs/ exits 1, names the anchor, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await committedPlan(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "Deleted files are removed", "--milestone", "docs/plan.md#m3-conflicts"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(
+				'ticket.milestone: "docs/plan.md#m3-conflicts"; #m3-conflicts is no heading of docs/plan.md; fix:',
+			),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// R-066 Decision (7) (g): land and ticket check read the milestone's file at the branch's tip.
+test("TICKET_CHECK_FAILED: ticket check of a branch that adds a ticket whose milestone names a file docs/ does not hold at its tip exits 1, names the milestone's line, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = "spec/features/planned/F002-deletions/ticket.md";
+	const text =
+		"---\nmilestone: docs/plan.md#m2-incremental-sync\nopened: 2026-12-04\n---\n\n# F002 · Deleted files are removed\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
+	await ticketBranch(p, "milestone", { [path]: text });
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "check", "milestone"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run)
+				.split("\n")
+				.filter((line) => line.startsWith("error "))
+				.map((line) => line.split("; fix:")[0]),
+			snapshot(p.root),
+		],
+		[
+			1,
+			"TICKET_CHECK_FAILED",
+			[
+				`error ${path}:2: ticket.milestone: "docs/plan.md#m2-incremental-sync"; docs/plan.md does not exist at the commit`,
+			],
+			before,
+		],
+		run.stderr,
+	);
+});
+
+test("ticket check passes a branch that adds docs/plan.md and a ticket whose milestone names one of its headings", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = "spec/features/planned/F002-deletions/ticket.md";
+	const text =
+		"---\nmilestone: docs/plan.md#m2-incremental-sync\nopened: 2026-12-04\n---\n\n# F002 · Deleted files are removed\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
+	await ticketBranch(p, "milestone", { "docs/plan.md": PLAN, [path]: text });
+	const run = limen(p, ["ticket", "check", "milestone"]);
+	assert.deepEqual(
+		[run.status, outputText(run).trimEnd().split("\n").at(-1)],
+		[0, "ticket check: 1 changed ticket on milestone pass against main"],
+		run.stderr,
+	);
+});
+
 /** An active ticket written before T-22's rules: its title, a status line, a box and a branch name break them. */
 const OLD_ACTIVE = "spec/features/active/F004-old/ticket.md";
 const OLD_TEXT =
@@ -482,8 +626,8 @@ function section(board: string, heading: string): string[] {
 	return lines.slice(start + 1, end < 0 ? undefined : end).filter((line) => line.trim() !== "");
 }
 
-// Gate 2 §6: a close leaves the board true. NOW drops the ticket and PROVEN names it with its date and its month.
-test("limen ticket done: moves the ticket to its month with its landed date and commits it with a board whose NOW and PROVEN follow", async (t) => {
+// Gate 2 §6: a close leaves the board true. Now drops the ticket and Proven names it with its date.
+test("limen ticket done: moves the ticket to its month with its landed date and commits it with a board whose Now and Proven follow", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const board = join(p.root, "spec/build.md");
@@ -492,14 +636,8 @@ test("limen ticket done: moves the ticket to its month with its landed date and 
 	const done = "spec/features/done/2026-11/F001-demo/ticket.md";
 	const text = await readFile(board, "utf8");
 	assert.deepEqual(
-		[section(text, "NOW").some((line) => line.includes("F001")), section(text, "PROVEN").slice(1)],
-		[
-			false,
-			[
-				"- `F001-demo` (🟢 PROVEN): The demo plant has one ticket; landed 2026-11-21",
-				"- 2026-11: 1 landed. spec/features/done/2026-11/",
-			],
-		],
+		[section(text, "Now"), section(text, "Proven").slice(1)],
+		[["- none"], ["- The demo plant has one ticket (F001) · 2026-11-21"]],
 	);
 	assert.match(await readFile(join(p.root, done), "utf8"), /^---\n[\s\S]*\nlanded: 2026-11-21\n---\n/);
 	assert.deepEqual(
@@ -798,7 +936,7 @@ const headChange = (p: Plant): string =>
 	git(p.root, "diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-status", "HEAD");
 
 // A-070: before R-065 the coordinator moved the folder to active/ by hand, with no board line and no commit of its own.
-test("limen ticket start: moves a planned ticket to active/ with its started date and NOW in one commit, its subject Start FNNN: <title> and its trailer", async (t) => {
+test("limen ticket start: moves a planned ticket to active/ with its started date and the board in one commit, its subject Start FNNN: <title> and its trailer", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await plannedTicket(p);
@@ -813,7 +951,7 @@ test("limen ticket start: moves a planned ticket to active/ with its started dat
 			(await readFile(join(p.root, STARTED), "utf8")).startsWith(
 				`---\nopened: 2026-12-01\nstarted: ${localDay()}\n---\n`,
 			),
-			section(board, "NOW").some((line) => line.includes("`F002-next`")),
+			section(board, "Now").includes("- The next ticket is planned (F002)"),
 			git(p.root, "status", "--porcelain"),
 		],
 		[
@@ -923,17 +1061,18 @@ test("limen ticket drop: moves the ticket to its month in dropped/ with its drop
 			headChange(p),
 			(await readFile(join(p.root, folder, "ticket.md"), "utf8")).includes(`\ndropped: ${localDay()}\n---\n`),
 			await readFile(join(p.root, folder, "outcome.md"), "utf8"),
-			section(board, "NOW").some((line) => line.includes("F001")),
+			section(board, "Now"),
+			section(board, "Dropped"),
 			git(p.root, "status", "--porcelain"),
 		],
 		[
 			{ class: "ok", code: null, next: null, ids: { ticket: "F001" } },
 			"Drop F001: the owner chose another way\n\nLimen-Command: ticket drop F001",
-			// The plant's board lists no active ticket yet, so the drop leaves its NOW as it was.
-			[`D\t${TICKET}`, `A\t${folder}/outcome.md`, `A\t${folder}/ticket.md`].join("\n"),
+			["M\tspec/build.md", `D\t${TICKET}`, `A\t${folder}/outcome.md`, `A\t${folder}/ticket.md`].join("\n"),
 			true,
 			`# F001 · The demo plant has one ticket\n\nDropped: ${localDay()}\nWhy: the owner chose another way\n`,
-			false,
+			["- none"],
+			[`- The demo plant has one ticket (F001) · ${localDay()}`],
 			"",
 		],
 		run.stderr,
@@ -1019,8 +1158,9 @@ async function newTypedTicket(p: Plant): Promise<string> {
 	return path;
 }
 
-// T-22 (1): before R-065 the coordinator committed a ticket by hand, which the owner channel then did not publish.
-test("limen ticket commit: commits a new ticket's folder, its untracked files included, in one commit, its subject Ticket FNNN: <title> and its trailer", async (t) => {
+// T-22 (1): before R-065 the coordinator committed a ticket by hand, which the owner channel then did not publish. R-066
+// Change 2: before it, the commit left the board's Next without the new planned ticket.
+test("limen ticket commit: commits a new ticket's folder, its untracked files included, with a board whose Next names it, in one commit, its subject Ticket FNNN: <title> and its trailer", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const path = await newTypedTicket(p);
@@ -1031,21 +1171,24 @@ test("limen ticket commit: commits a new ticket's folder, its untracked files in
 			readOutcome(run),
 			git(p.root, "log", "-1", "--format=%B"),
 			headChange(p),
+			section(await readFile(join(p.root, "spec/build.md"), "utf8"), "Next"),
 			git(p.root, "status", "--porcelain"),
 		],
 		[
 			0,
 			{ class: "ok", code: null, next: null, ids: { ticket: "F002" } },
 			"Ticket F002: A ticket the coordinator wrote\n\nLimen-Command: ticket commit F002",
-			[`A\t${dirname(path)}/notes.md`, `A\t${path}`].join("\n"),
+			["M\tspec/build.md", `A\t${dirname(path)}/notes.md`, `A\t${path}`].join("\n"),
+			["- A ticket the coordinator wrote (F002)"],
 			"",
 		],
 		run.stderr,
 	);
 });
 
-// T-22 (1), T-29 (2): the commit holds the ticket's folder alone, and every other change of the checkout stays as it was.
-test("T-22: ticket commit commits only the ticket folder, and every other change of the checkout stays uncommitted and untouched", async (t) => {
+// T-22 (1), T-29 (2): the commit holds the ticket's folder and the board alone, and every other change of the checkout
+// stays as it was.
+test("T-22: ticket commit commits the ticket folder and the board alone, and every other change of the checkout stays uncommitted and untouched", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const path = await newTypedTicket(p);
@@ -1064,7 +1207,7 @@ test("T-22: ticket commit commits only the ticket folder, and every other change
 			await readFile(join(p.root, "README.md"), "utf8"),
 		],
 		[
-			[`${dirname(path)}/notes.md`, path].join("\n"),
+			["spec/build.md", `${dirname(path)}/notes.md`, path].join("\n"),
 			["A  staged.txt", "M README.md", `M ${TICKET}`],
 			"another session's edit\n",
 		],
@@ -1134,7 +1277,7 @@ test("TICKET_MOVED: ticket commit of a planned ticket moved to active/ by hand e
 
 // R-065 Decisions (10) 1: the start that TICKET_MOVED's next names takes the folder where the hand move put it, so
 // nobody moves it back first, and the ticket ends in active/ with its started date, as a start from planned/ leaves it.
-test("ticket start, the next of ticket commit's refusal of a planned ticket moved to active/ by hand, starts it from that folder in one commit with its started date, NOW and its trailer", async (t) => {
+test("ticket start, the next of ticket commit's refusal of a planned ticket moved to active/ by hand, starts it from that folder in one commit with its started date, the board and its trailer", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await movedByHand(p);
@@ -1153,7 +1296,7 @@ test("ticket start, the next of ticket commit's refusal of a planned ticket move
 			(await readFile(join(p.root, STARTED), "utf8")).startsWith(
 				`---\nopened: 2026-12-01\nstarted: ${localDay()}\n---\n`,
 			),
-			section(board, "NOW").some((line) => line.includes("`F002-next`")),
+			section(board, "Now").includes("- The next ticket is planned (F002)"),
 			git(p.root, "status", "--porcelain"),
 		],
 		[
@@ -1292,6 +1435,73 @@ test("OUTCOME_EXISTS: ticket done of a ticket whose folder holds an outcome.md e
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes(outcome), snapshot(p.root)],
 		[1, { class: "refused", code: "OUTCOME_EXISTS", next: "limen ticket commit F001" }, true, before],
+		run.stderr,
+	);
+});
+
+// T-01, T-38, R-066 Change 2: no command writes the generated board over prose a person wrote; `limen migrate` takes
+// it (R-164).
+test("BOARD_NOT_GENERATED: ticket start with an older board written by hand exits 1, names limen migrate in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	await writeFile(join(p.root, "spec/build.md"), "# Build\n\n## TRACK\n\n- the owner's direction\n\n## NOW\n\n");
+	git(p.root, "commit", "-qam", "an older board");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("no command writes over its prose"), snapshot(p.root)],
+		[1, { class: "refused", code: "BOARD_NOT_GENERATED", next: "limen migrate" }, true, before],
+		run.stderr,
+	);
+});
+
+// The ticket's Decision (6): the next of a refusal is a Limen command, so the restore goes in its words (T-37).
+test("TICKETS_UNCOMMITTED: ticket commit with an uncommitted edit of the board exits 1, says to restore it, names the same ticket commit in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await newTypedTicket(p);
+	await appendFile(join(p.root, "spec/build.md"), "a line by hand\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(
+				"spec/build.md has an uncommitted edit; restore it, since the board is generated: git restore --source=HEAD --staged --worktree spec/build.md, then run limen ticket commit F002",
+			),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKETS_UNCOMMITTED", next: "limen ticket commit F002" }, true, before],
+		run.stderr,
+	);
+});
+
+// R-066 review round 1, finding 3 (Decision (8) (3)): the message named the ticket's paths alone and `git
+// update-index -q --refresh`, which does not bring the board the commit changed.
+test("CHECKOUT_BEHIND: a ticket commit whose board another session edits during the hooks names the board with the ticket's paths and the read-tree that brings both", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newTypedTicket(p);
+	const head = git(p.root, "rev-parse", "HEAD");
+	await installHook(p, "pre-commit", `printf "another session's line\\n" >> spec/build.md`);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	const tip = git(p.root, "rev-parse", "HEAD");
+	const text = outputText(run);
+	const named = [
+		run.status,
+		readOutcome(run),
+		text.includes(`as they were before it: spec/build.md, ${dirname(path)}/notes.md, ${path}.`),
+		text.includes(`then git read-tree -m -u ${head} ${tip}`),
+	];
+	// The fix the message names: the board that changed moved out of the checkout, then the refresh and the read-tree.
+	await rename(join(p.root, "spec/build.md"), join(p.parent, "build.md.aside"));
+	git(p.root, "update-index", "-q", "--refresh");
+	git(p.root, "read-tree", "-m", "-u", head, tip);
+	assert.deepEqual(
+		[...named, git(p.root, "status", "--porcelain")],
+		[4, { class: "environment", code: "CHECKOUT_BEHIND", next: null }, true, true, ""],
 		run.stderr,
 	);
 });

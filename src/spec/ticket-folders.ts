@@ -25,7 +25,8 @@ import {
 } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
-import { limenRoot, repoRoot, shortCommit } from "../project/git.ts";
+import { fileAtHead, hasCommit, isGitRepository, limenRoot, repoRoot, shortCommit } from "../project/git.ts";
+import { readOptional } from "../project/inherit.ts";
 import { type Criterion, criterionLine } from "./acceptance.ts";
 import { frontMatterText } from "./front-matter.ts";
 import {
@@ -41,10 +42,19 @@ import { pictureMapCheck } from "./map-check.ts";
 import { sectionNamed } from "./sections.ts";
 import { withNextTicketCode } from "./series.ts";
 import { landedOutcome } from "./ticket-outcome.ts";
+import { milestoneProblem, ruleMessage, titleLengthProblem } from "./ticket-rules.ts";
 import { ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
 
-/** What `limen ticket new` was asked: the title, the map places it touches, and whether it is a survey ticket. */
-export type NewTicket = { readonly title: string; readonly touches: readonly string[]; readonly survey: boolean };
+/**
+ * What `limen ticket new` was asked: the title, the map places it touches, the section of the plan in `docs/` it belongs
+ * to, if any, and whether it is a survey ticket.
+ */
+export type NewTicket = {
+	readonly title: string;
+	readonly touches: readonly string[];
+	readonly milestone: string | undefined;
+	readonly survey: boolean;
+};
 
 /** The file a survey ticket's job writes in the ticket's folder, its answer (T-34 (2), D-215). */
 const SURVEY_NOTES = "notes.md";
@@ -91,12 +101,35 @@ function newTicketSuccess(path: string, code: string, survey: boolean): Success 
 }
 
 /**
+ * TICKET_CHECK_FAILED of `ticket new` before it writes anything (D-224 (4), R-066 Change 4): a title over the
+ * registry's characters, and a milestone that is no heading of a file of `docs/` at HEAD of the project at `root`, or of
+ * its checkout with no commit (R-066 Decision (7) (e), (g)), each in the rules' form with no file and line, since no
+ * file exists yet; no `next`, since only new words mend it.
+ */
+function newTicketRefusal(root: string, title: string, milestone: string | undefined): Refusal | undefined {
+	const committed = isGitRepository(root) && hasCommit(root);
+	const docs = (path: string) => (committed ? fileAtHead(root, path) : readOptional(join(root, path)));
+	const problems = [
+		titleLengthProblem(title),
+		milestone === undefined ? undefined : milestoneProblem(milestone, docs),
+	].flatMap((problem) => (problem === undefined ? [] : [ruleMessage({ ...problem, line: 1 })]));
+	if (problems.length === 0) {
+		return undefined;
+	}
+	return refused(
+		"TICKET_CHECK_FAILED",
+		["the new ticket fails the ticket check, so nothing is written:", ...problems].join("\n"),
+		null,
+	);
+}
+
+/**
  * Writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket start`
- * moves it to `active/` (R-065 Change 9); a survey ticket's `## Acceptance` holds its two criteria (T-34 (2)). Its
- * success names it in `ids.ticket` and its path in the text.
+ * moves it to `active/` (R-065 Change 9); a survey ticket's `## Acceptance` holds its two criteria (T-34 (2)), and a
+ * ticket of a milestone its `milestone:` (T-23). Its success names it in `ids.ticket` and its path in the text.
  */
 export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
-	const { title, touches, survey } = request;
+	const { title, touches, milestone, survey } = request;
 	const lane = "planned";
 	if (/[\r\n]/.test(title) || !title.trim()) {
 		throw new Error("a ticket's title is one line that says what becomes true");
@@ -113,6 +146,10 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 		throw new Error("a ticket's title needs a letter or a digit, for the name of its folder");
 	}
 	const root = repoRoot(cwd);
+	const refusal = newTicketRefusal(root, title.trim(), milestone);
+	if (refusal !== undefined) {
+		throw refusal;
+	}
 	const plant = transport("LIMEN_CONTEXT_ROOT") ?? root;
 	if (touches.length) {
 		await (await pictureMapCheck(plant))?.checkTouches(root, plant, touches);
@@ -137,7 +174,11 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 	if (start < 0) {
 		throw new Error("ticket template needs an ## Outcome section");
 	}
-	const front = frontMatterText([...(touches.length ? [["touches", touches] as const] : []), ["opened", opened]]);
+	const front = frontMatterText([
+		...(touches.length ? [["touches", touches] as const] : []),
+		...(milestone === undefined ? [] : [["milestone", milestone] as const]),
+		["opened", opened],
+	]);
 	const written = await withNextTicketCode(root, plant, async (code) => {
 		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
 		const text = `${front}\n# ${code} · ${normalizedTitle}\n\n${template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`)}`;

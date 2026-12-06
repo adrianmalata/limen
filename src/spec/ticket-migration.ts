@@ -1,5 +1,6 @@
 // The tickets step of `limen migrate` (R-140, D-198, T-12 (1)): it brings every ticket file that HEAD tracks in the
-// four lanes to the narrow front matter of src/spec/front-matter.ts, in one commit of those files alone. A planned
+// four lanes to the narrow front matter of src/spec/front-matter.ts, in one commit of those files and of the board they
+// generate, which an older board written by hand does not take (R-066 Decision (7) (c), R-164). A planned
 // ticket with no front matter gets one, written by the one writer, with `opened:` the committer day of the oldest
 // commit that changed the file at its path, so it keeps the age it has (R-140 Decision 1); a done or dropped one stays
 // without, as history (R-061 Decision 4, z. 10). In every lane a byte-order mark at the start goes, every CRLF or CR
@@ -368,9 +369,9 @@ export function ticketsRefusal(plan: TicketPlan): Refusal | undefined {
 }
 
 /**
- * The run of `plan`, which nothing stops: one commit of its changed ticket files alone, with the subject and the one
- * trailer `Limen-Command: migrate tickets`, made the close's way (`commitOnHead`); none with nothing to change. HEAD
- * and the ticket files are checked again right before the commit, so a change since the plan ends the run in
+ * The run of `plan`, which nothing stops: one commit of its changed ticket files and the board, with the subject and
+ * the one trailer `Limen-Command: migrate tickets`, made the close's way (`commitOnHead`); none with nothing to change.
+ * HEAD and the ticket files are checked again right before the commit, so a change since the plan ends the run in
  * STATE_CHANGED before it commits (T-38 (2)). It returns the commit, short, or undefined when it made none. Its
  * failures say that the migration wrote nothing, which holds since `migrateProject` runs it before the job steps' first
  * write (src/job/migration.ts, R-140 Decision 3).

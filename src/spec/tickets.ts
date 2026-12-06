@@ -5,7 +5,8 @@
 // is a diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing
 // file throws (T-01). It checks only the syntax of `touches:`; the Picture module checks its places against the map
 // while it is on (src/spec/map-check.ts), and reads the same records for its model. It also names the open tickets
-// whose `## Acceptance` is missing or untyped, for the report of `limen migrate` (R-063).
+// whose `## Acceptance` is missing or untyped, for the report of `limen migrate` (R-063). The board's generator reads
+// the same records from the ticket files of a commit's tree (`ticketRecords`, src/spec/board.ts, T-23).
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -44,6 +45,10 @@ export interface TicketRecord {
 	touchLines: Record<string, number>;
 	opened: string | null;
 	landed: string | null;
+	/** The day a drop moved it to `dropped/`, its `dropped` date; null when it has none. */
+	dropped: string | null;
+	/** The section of the plan in `docs/` it belongs to, `docs/<path>.md#<anchor>`, as written (T-23); null for none. */
+	milestone: string | null;
 	needsAdam: { ask: string; on: string } | null;
 	wrong: { problem: string; on: string } | null;
 	/**
@@ -119,19 +124,58 @@ function folderNames(root: string, path: string): string[] {
 
 /** Read ticket files in the four feature lanes, without deriving dates or state from the clock. */
 export async function readTickets(root: string): Promise<{ tickets: TicketRecord[]; diagnostics: Diagnostic[] }> {
-	const tickets: TicketRecord[] = [];
-	const diagnostics: Diagnostic[] = [];
+	const files: { folder: TicketFolder; text: string }[] = [];
 	for (const folder of laneFolders(root)) {
-		const path = `${folder.path}/ticket.md`;
-		const text = await readFile(join(root, path), "utf8").catch((error: unknown) => {
+		const text = await readFile(join(root, folder.path, "ticket.md"), "utf8").catch((error: unknown) => {
 			if (hasCode(error, "ENOENT")) {
 				return null;
 			}
 			throw error;
 		});
-		if (text === null) {
-			continue;
+		if (text !== null) {
+			files.push({ folder, text });
 		}
+	}
+	return recordsOf(files);
+}
+
+/**
+ * The records of the ticket files `files`, each a path from the project's root and its text, as `readTickets` reads
+ * them from a checkout: the board's reading of a commit's tree (src/spec/board.ts, T-23). A path that is no ticket
+ * file of the lanes (`ticketFileLane`) is none; the others go in the order `laneFolders` reads them.
+ */
+export function ticketRecords(files: ReadonlyArray<{ readonly path: string; readonly text: string }>): {
+	tickets: TicketRecord[];
+	diagnostics: Diagnostic[];
+} {
+	const read = files.flatMap(({ path, text }) => {
+		const folder = ticketFolderOf(path);
+		return folder === undefined ? [] : [{ folder, text }];
+	});
+	const lane = (folder: TicketFolder) => LANES.indexOf(folder.lane);
+	read.sort((a, b) => lane(a.folder) - lane(b.folder) || (a.folder.path < b.folder.path ? -1 : 1));
+	return recordsOf(read);
+}
+
+/** The ticket folder of the ticket file `path`, from the root, when it is one of the lanes (`ticketFileLane`). */
+function ticketFolderOf(path: string): TicketFolder | undefined {
+	const lane = ticketFileLane(path);
+	const folder = path.slice(0, path.lastIndexOf("/"));
+	const [, code, slug] = TICKET_FOLDER_NAME.exec(folder.split("/").at(-1) ?? "") ?? [];
+	return lane === undefined || code === undefined || slug === undefined
+		? undefined
+		: { lane, path: folder, code, slug };
+}
+
+/** The records of the ticket texts `files`, in their order; a second folder with a number already read stays out. */
+function recordsOf(files: ReadonlyArray<{ readonly folder: TicketFolder; readonly text: string }>): {
+	tickets: TicketRecord[];
+	diagnostics: Diagnostic[];
+} {
+	const tickets: TicketRecord[] = [];
+	const diagnostics: Diagnostic[] = [];
+	for (const { folder, text } of files) {
+		const path = `${folder.path}/ticket.md`;
 		const ticket = parseTicket(text, path, folder, diagnostics);
 		// One feature number is one work item; a second folder with the same number stays out and warns.
 		const first = tickets.find((other) => other.id === ticket.id);
@@ -184,13 +228,12 @@ export async function untypedTickets(
  * (`ticketFileLane`) has none, since the reader would not read it.
  */
 export function ticketTextDiagnostics(path: string, text: string): Diagnostic[] {
-	const lane = ticketFileLane(path);
-	const [, code, slug] = TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "") ?? [];
-	if (lane === undefined || code === undefined || slug === undefined) {
+	const folder = ticketFolderOf(path);
+	if (folder === undefined) {
 		return [];
 	}
 	const diagnostics: Diagnostic[] = [];
-	parseTicket(text, path, { lane, path: path.slice(0, path.lastIndexOf("/")), code, slug }, diagnostics);
+	parseTicket(text, path, folder, diagnostics);
 	return diagnostics;
 }
 
@@ -231,6 +274,8 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		touchLines: {},
 		opened: null,
 		landed: null,
+		dropped: null,
+		milestone: null,
 		needsAdam: null,
 		wrong: null,
 		unparsed,
@@ -247,6 +292,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 	}
 	readDates(ticket, front, report);
 	readTouches(ticket, front, report);
+	readMilestone(ticket, front, report);
 	for (const pair of PAIRS) {
 		readPair(ticket, front, pair, report);
 	}
@@ -291,6 +337,7 @@ function readDates(ticket: TicketRecord, front: FrontMatter, report: Report): vo
 	ticket.landed = dateOf(front, "landed", report);
 	dateOf(front, "started", report);
 	const dropped = dateOf(front, "dropped", report);
+	ticket.dropped = dropped;
 	if (ticket.landed && ticket.lane !== "done") {
 		const fix = 'remove "landed" until the ticket moves to done/';
 		report("error", "ticket.bad-field", "landed is only for done tickets", fix, front.keyLines.get("landed") ?? 1);
@@ -326,6 +373,30 @@ function readTouches(ticket: TicketRecord, front: FrontMatter, report: Report): 
 			ticket.touchLines[place] = line;
 		}
 	}
+}
+
+/**
+ * Sets the ticket's milestone, one line as written; a block list is an error. Only T-22's rule of a ticket a command
+ * commits checks its file and its anchor in `docs/` (src/spec/ticket-rules.ts), so the board's generator, which reads
+ * every ticket, never fails on a heading renamed since (T-23).
+ */
+function readMilestone(ticket: TicketRecord, front: FrontMatter, report: Report): void {
+	const value = front.fields.get("milestone");
+	if (value === undefined) {
+		return;
+	}
+	if (typeof value !== "string" || value.trim() === "") {
+		const fix = 'write "milestone: docs/<path>.md#<anchor>" on one line';
+		report(
+			"error",
+			"ticket.bad-field",
+			"milestone must be one docs/<path>.md#<anchor> value",
+			fix,
+			front.keyLines.get("milestone") ?? 1,
+		);
+		return;
+	}
+	ticket.milestone = value;
 }
 
 /** The fields that come in pairs: a one-line text and the date it was written. */

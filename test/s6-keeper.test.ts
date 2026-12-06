@@ -104,7 +104,10 @@ test("cancelled and archived numbers stay taken, and readers follow", async () =
 	assert.match(limen(p, ["ticket", "new", "a"]).stdout, /F013-a/);
 	// The daily close of leftover Herdr tabs reads an archived ticket as closed (R-101 cut `limen close`, which did).
 	assert.ok(closedFeatures(p.root).has("F012"));
-	assert.match(limen(p, ["board"]).stdout, /`F012-c` \(🟢 PROVEN\): c\n- 2026-09: 1 landed\. \S+archive\.tsv\n/);
+	// The board reads the register as HEAD holds it (T-23), and counts its landed ticket among the earlier ones.
+	git(p.root, "add", "spec/features/archive.tsv");
+	git(p.root, "commit", "-qm", "the archive register");
+	assert.match(limen(p, ["board"]).stdout, /\n- 1 earlier landed ticket\n/);
 	const check = limen(p, ["ticket", "check", "dup"]);
 	assert.match(`${check.status} ${check.stderr}`, /^1 .*F012-c.*archive\.tsv:2/s);
 });

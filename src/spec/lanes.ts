@@ -1,13 +1,14 @@
 // The lanes of the ticket folders (T-26 (2)): the close that `limen land` and `limen ticket done` make, one commit that
 // moves each ticket to its month in `done/` with its `landed` date and its generated `outcome.md`
-// (src/spec/ticket-outcome.ts) and regenerates the board's NOW and PROVEN, and the tickets that count as closed. The
-// moves of `limen ticket start` and `limen ticket drop` (src/spec/ticket-moves.ts) are commits of the same kind
-// (`LaneMove`). A close reads its tickets through the narrow front matter and refuses one that does not parse before
-// it rewrites anything (R-061 Decision 14); its date goes through the one writer (src/spec/front-matter.ts), and the
-// board's sections through the one section reader (src/spec/sections.ts). Its way of committing, `commitOnHead`, is
-// the one way a Limen command commits ticket files on the checkout's branch, which `limen ticket commit` and the
-// tickets step of `limen migrate` take too (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1)).
-import { existsSync, readdirSync } from "node:fs";
+// (src/spec/ticket-outcome.ts), and the tickets that count as closed. The moves of `limen ticket start` and `limen
+// ticket drop` (src/spec/ticket-moves.ts) are commits of the same kind (`LaneMove`). A close reads its tickets through
+// the narrow front matter and refuses one that does not parse before it rewrites anything (R-061 Decision 14); its date
+// goes through the one writer (src/spec/front-matter.ts). Its way of committing, `commitOnHead`, is the one way a
+// Limen command commits ticket files on the checkout's branch, which `limen ticket commit`, the tickets step of `limen
+// migrate` (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1)) and `limen spec fix` take too; each such commit
+// carries the board generated from its own tree (src/spec/board.ts, T-23), and each such command refuses before it
+// writes while the board has an uncommitted edit or is an older one a person wrote (`boardRefusal`, T-01, T-38).
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -25,6 +26,7 @@ import {
 	commitTree,
 	dirtyPaths,
 	editIndex,
+	fileAtHead,
 	followCommit,
 	headCommit,
 	headHistory,
@@ -40,14 +42,12 @@ import {
 	shortCommit,
 	storeBlob,
 } from "../project/git.ts";
+import { BOARD, generateBoard, isGeneratedBoard, treeBoard } from "./board.ts";
 import { frontMatterText, parseFrontMatter } from "./front-matter.ts";
-import { sectionNamed, sections } from "./sections.ts";
-import { ARCHIVE, type ArchiveRow, archiveRows } from "./series.ts";
+import { archiveRows } from "./series.ts";
 import { OUTCOME_FILE, outcomeRefusal } from "./ticket-outcome.ts";
 import { type Lane, laneFolders, readTickets, type TicketRecord } from "./tickets.ts";
 
-/** PROVEN names this many landed features; every month folder keeps a count line below them. */
-const PROVEN_SHOWN = limitValue("proven-tickets");
 /** The reason `limen land` gives its closing commit, before the job's id: `Close <codes>: landed by <id>`. */
 const LANDED_BY = "landed by ";
 /** The lines of a rejecting hook's output that its failure holds: the end, where a hook says why. */
@@ -59,106 +59,66 @@ const HOOK_LINES = limitValue("failure-tail-lines");
 export const CHECKOUT_BEHIND = "CHECKOUT_BEHIND";
 /** The subject of a closing commit: the ticket codes joined by `, `, then its reason. */
 const CLOSE_SUBJECT = /^Close [^:]+: (.*)$/;
-const BOARD = "spec/build.md";
-const GENERATED = (lane: string) =>
-	`<!-- Generated from spec/features/${lane}/ by limen land, limen ticket done and limen board --write. Edit the tickets, not these lines. -->`;
-
-/** One line per active ticket, newest number first, with an open owner ask or known problem from its front matter. */
-export function nowLines(tickets: readonly TicketRecord[]): string[] {
-	return tickets
-		.filter((ticket) => ticket.lane === "active")
-		.sort((a, b) => number(b) - number(a))
-		.map((ticket) => {
-			const ask = ticket.needsAdam ? `; needs Adam since ${ticket.needsAdam.on}: ${ticket.needsAdam.ask}` : "";
-			const wrong = ticket.wrong ? `; wrong since ${ticket.wrong.on}: ${ticket.wrong.problem}` : "";
-			return `- \`${folder(ticket)}\` (🟠 ACTIVE): ${ticket.title}${ask}${wrong}`;
-		});
-}
 
 /**
- * The last landed features by `landed` date (month folder when it has none), then one count line per month. Archived
- * done tickets count by their close month, and a month's line names the register when it holds some of them.
+ * The board of a root that is no Git repository, a workspace's, written in place after a move there: the board of its
+ * folders as they are now, or none when the board there is an older one a person wrote, which validate refused
+ * already (`boardRefusal`). Returns whether it wrote one.
  */
-export function provenLines(tickets: readonly TicketRecord[], archived: readonly ArchiveRow[]): string[] {
-	const present = new Set(tickets.map((ticket) => ticket.code));
-	const done = [
-		...tickets
-			.filter((ticket) => ticket.lane === "done")
-			.map((ticket) => ({
-				month: ticket.path.split("/")[3] ?? "",
-				date: ticket.landed,
-				number: number(ticket),
-				line: `- \`${folder(ticket)}\` (🟢 PROVEN): ${ticket.title}${ticket.landed ? `; landed ${ticket.landed}` : ""}`,
-				archived: false,
-			})),
-		...archived
-			.filter((row) => row.code && row.lane === "done" && !present.has(row.code))
-			.map((row) => ({
-				month: row.month,
-				date: null,
-				number: row.number,
-				line: `- \`${basename(row.path)}\` (🟢 PROVEN): ${row.title}`,
-				archived: true,
-			})),
-	].sort((a, b) => (b.date ?? b.month).localeCompare(a.date ?? a.month) || b.number - a.number);
-	const months = new Map<string, { count: number; folder: boolean; register: boolean }>();
-	for (const { month, archived: register } of done) {
-		const seen = months.get(month) ?? { count: 0, folder: false, register: false };
-		months.set(month, { count: seen.count + 1, folder: seen.folder || !register, register: seen.register || register });
-	}
-	return [
-		...done.slice(0, PROVEN_SHOWN).map((entry) => entry.line),
-		...[...months]
-			.sort(([a], [b]) => b.localeCompare(a))
-			.map(([month, seen]) => {
-				const where = [seen.folder ? `spec/features/done/${month}/` : "", seen.register ? ARCHIVE : ""];
-				return `- ${month}: ${seen.count} landed. ${where.filter(Boolean).join(" and ")}`;
-			}),
-	];
-}
-
-/** The board text with NOW and PROVEN rebuilt from the lanes; every other line stays as written. */
-export function renderBoard(text: string, tickets: readonly TicketRecord[], archived: readonly ArchiveRow[]): string {
-	const now = nowLines(tickets);
-	const proven = provenLines(tickets, archived);
-	const board = replaceSection(
-		text,
-		"NOW",
-		[GENERATED("active"), ...(now.length ? ["", ...now] : [])],
-		["NEXT", "PROVEN"],
-	);
-	return replaceSection(board, "PROVEN", [GENERATED("done"), ...(proven.length ? ["", ...proven] : [])], []);
-}
-
-/** Rewrites NOW and PROVEN in the project's board. A project without a board gets none. Returns whether it changed. */
-export async function writeBoard(root: string): Promise<boolean> {
+export async function writeBoardInPlace(root: string): Promise<boolean> {
 	const path = join(root, BOARD);
-	if (!existsSync(path)) {
+	const old = existsSync(path) ? await readFile(path, "utf8") : undefined;
+	if (old !== undefined && !isGeneratedBoard(old)) {
 		return false;
 	}
-	const text = await readFile(path, "utf8");
-	const next = await boardOf(root, text, []);
-	if (next === text) {
+	const text = await generateBoard(root);
+	if (text === old) {
 		return false;
 	}
-	await atomicWrite(path, next);
+	await mkdir(dirname(path), { recursive: true });
+	await atomicWrite(path, text);
 	return true;
 }
 
 /**
- * The board `text` as `limen board --write` renders it from the lanes of the checkout at `root`, once each of `moves`
- * has put its ticket in its lane, with its `landed` date when that lane is `done/`.
+ * The refusal of a command that writes the board of the project at `root` (T-01, T-38): in a Git repository, a board
+ * the checkout holds uncommitted refuses with the fix for its state in its words (`uncommittedBoard`) and `again`, the
+ * command run once more, in `next` (TICKETS_UNCOMMITTED, as `busyRefusal` names the folders; R-066 Decision (6)); and a
+ * board with no generated header, at HEAD or in a root with no Git, is an older one a person wrote, whose prose no
+ * command overwrites: `limen migrate` converts it and prints that prose (BOARD_NOT_GENERATED, R-164). A project with no
+ * board has none to refuse; the command writes it. Undefined when nothing refuses.
  */
-async function boardOf(root: string, text: string, moves: readonly LaneMove[]): Promise<string> {
-	const tickets = (await readTickets(root)).tickets.map((ticket) => {
-		const move = moves.find(({ from }) => `${from}/ticket.md` === ticket.path);
-		if (move === undefined) {
-			return ticket;
-		}
-		const landed = move.lane === "done" ? move.day : ticket.landed;
-		return { ...ticket, lane: move.lane, path: `${move.to}/ticket.md`, landed };
-	});
-	return renderBoard(text, tickets, archiveRows(root));
+export function boardRefusal(root: string, again: string): Refusal | undefined {
+	const repository = isGitRepository(root);
+	const dirty = repository ? dirtyPaths(root) : undefined;
+	if (dirty?.paths.includes(BOARD)) {
+		return refused("TICKETS_UNCOMMITTED", `${BOARD} ${uncommittedBoard(root, dirty.staged)}, then run ${again}`, again);
+	}
+	const path = join(root, BOARD);
+	const board = repository ? fileAtHead(root, BOARD) : existsSync(path) ? readFileSync(path, "utf8") : undefined;
+	if (board === undefined || isGeneratedBoard(board)) {
+		return undefined;
+	}
+	return refused(
+		"BOARD_NOT_GENERATED",
+		`${BOARD} holds no header of the generated board, so it is an older board written by hand, and no command writes over its prose; limen migrate converts it`,
+		"limen migrate",
+	);
+}
+
+/**
+ * What the board the checkout at `root` holds uncommitted is, and the fix that clears that state, by the paths
+ * `staged` whose change is in the index (R-066 Decision (8) (1)): an edit, staged or not, of the board HEAD holds is
+ * undone in the index and the file alike, since a plain `git restore` keeps a staged one; a board HEAD lacks, as `limen
+ * init` leaves it until its files are committed, is committed with them or removed, from the index too when it is
+ * staged there, since `git restore` refuses a file git does not track.
+ */
+function uncommittedBoard(root: string, staged: readonly string[]): string {
+	if (fileAtHead(root, BOARD) !== undefined) {
+		return `has an uncommitted edit; restore it, since the board is generated: git restore --source=HEAD --staged --worktree ${BOARD}`;
+	}
+	const remove = staged.includes(BOARD) ? `git rm -f ${BOARD}` : `rm ${BOARD}`;
+	return `is uncommitted and HEAD holds no board, as after limen init until its files are committed; commit it with them as limen init's next line says, or remove it: ${remove}`;
 }
 
 /**
@@ -300,7 +260,8 @@ export type TicketClose = {
 
 /**
  * The close of each named active ticket, decided and not yet made: the tickets and the commit it builds on, and a
- * refusal when the board or one of their folders has uncommitted changes, since another session is editing it, or a
+ * refusal when the board refuses (`boardRefusal`), when one of their folders has uncommitted changes, since another
+ * session is editing it, or a
  * file is where a folder moves to, which the close would otherwise meet only after it began, or when a folder holds an
  * `outcome.md` already, which the close's generated one would take the place of (OUTCOME_EXISTS, R-065 Change 6). It
  * writes nothing. A refusal names `retry`, the command to run once the paths are committed or moved: `limen ticket
@@ -320,6 +281,10 @@ export async function planTicketClose(
 	);
 	const again = retry ?? `limen ticket done ${tickets.map((ticket) => ticket.code).join(" ")}`;
 	const committed = tickets.length > 0 && isGitRepository(root);
+	const board = tickets.length > 0 ? boardRefusal(root, again) : undefined;
+	if (board !== undefined) {
+		throw board;
+	}
 	if (committed) {
 		const folders = tickets.map((ticket) => dirname(ticket.path));
 		const busy = busyRefusal(root, folders, again, false);
@@ -348,12 +313,11 @@ export async function planTicketClose(
 }
 
 /**
- * The refusal of a move of the ticket folders `folders` in the checkout at `root` while the board or one of them has
- * uncommitted changes, since another session is editing it (TICKETS_UNCOMMITTED): a ticket's folder commits with
- * `limen ticket commit`, since a hand commit is not published (T-22), and the board changes in a job's land until
- * R-066 generates it, so its edit is moved aside; `again` runs once they are, and is the refusal's `next`, but for a
- * busy folder with `commitNext`, whose `next` is that ticket's `limen ticket commit`, as a start and a drop name it.
- * Undefined when none has.
+ * The refusal of a move of the ticket folders `folders` in the checkout at `root` while one of them has uncommitted
+ * changes, since another session is editing it (TICKETS_UNCOMMITTED): a ticket's folder commits with `limen ticket
+ * commit`, since a hand commit is not published (T-22); `again` runs once they are, and is the refusal's `next`, but
+ * with `commitNext`, whose `next` is that ticket's `limen ticket commit`, as a start and a drop name it. The board's
+ * own refusal comes first (`boardRefusal`). Undefined when none has.
  */
 export function busyRefusal(
 	root: string,
@@ -361,20 +325,14 @@ export function busyRefusal(
 	again: string,
 	commitNext: boolean,
 ): Refusal | undefined {
-	const busy = dirtyPaths(root).paths.filter(
-		(path) => path === BOARD || folders.some((from) => path.startsWith(`${from}/`)),
-	);
-	if (busy.length === 0) {
+	const busy = dirtyPaths(root).paths.filter((path) => folders.some((from) => path.startsWith(`${from}/`)));
+	const folder = folders.find((from) => busy.some((path) => path.startsWith(`${from}/`)));
+	if (folder === undefined) {
 		return undefined;
 	}
-	const folder = folders.find((from) => busy.some((path) => path.startsWith(`${from}/`)));
-	const commit = folder === undefined ? undefined : `limen ticket commit ${basename(folder).split("-")[0]}`;
-	const how =
-		commit === undefined
-			? "the board changes in a land of a job, so move the edit aside"
-			: `a ticket's folder commits with ${commit}, so commit them`;
-	const message = `uncommitted changes in ${busy.join(", ")}; ${how}, then run ${again}`;
-	return refused("TICKETS_UNCOMMITTED", message, commitNext && commit !== undefined ? commit : again);
+	const commit = `limen ticket commit ${basename(folder).split("-")[0]}`;
+	const message = `uncommitted changes in ${busy.join(", ")}; a ticket's folder commits with ${commit}, so commit them, then run ${again}`;
+	return refused("TICKETS_UNCOMMITTED", message, commitNext ? commit : again);
 }
 
 /**
@@ -538,7 +496,7 @@ export type LaneMove = {
 /**
  * The moves `moves` in a root that is no Git repository, a workspace's, where a move commits nothing: every ticket's
  * new text first, so a ticket the writer refuses stops it before any folder moves; then each folder moved, its
- * `ticket.md` and its `outcome.md` written; then the board.
+ * `ticket.md` and its `outcome.md` written; then the board of the folders as they are now (`writeBoardInPlace`).
  */
 export async function moveInPlace(root: string, moves: readonly LaneMove[]): Promise<void> {
 	const texts = await Promise.all(
@@ -554,7 +512,7 @@ export async function moveInPlace(root: string, moves: readonly LaneMove[]): Pro
 			await atomicWrite(join(root, to, OUTCOME_FILE), outcome);
 		}
 	}
-	await writeBoard(root);
+	await writeBoardInPlace(root);
 }
 
 /** What a commit of lane moves is named by, the command that makes it, and what it does on a failure, as `HeadCommit`. */
@@ -562,7 +520,7 @@ export type MoveWords = Pick<HeadCommit, "message" | "what" | "whole" | "again" 
 
 /**
  * The commit of `moves` in a Git repository (A-021, A-057's pattern), made by `commitOnHead` from `head`: the folders
- * moved with their date and their `outcome.md`, and the board rendered after the moves (`moveEntries`); the message is
+ * moved with their date and their `outcome.md` (`moveEntries`), and the board of the tree after the moves; the message is
  * the subject and, after a blank line, the trailer of the command, before any hook runs. It returns the commit with
  * each old folder that still exists, since it holds files git does not track, which the checkout's catch-up leaves where
  * they are (R-037, Decision 19).
@@ -581,7 +539,7 @@ export async function commitMoves(
  * The commit of `move`, a start whose ticket folder the checkout holds at `move.to` while HEAD holds it at `move.from`,
  * since it was moved there by hand (R-065 Decisions (10) 1), made by `commitOnHead` from `head`: the folder's files as
  * the checkout holds them and the old folder gone (`addFoldersToIndex`, as `limen ticket commit` takes a folder), then
- * its `ticket.md` with its date and the board rendered after the move. The checkout follows from the tree of the folder
+ * its `ticket.md` with its date, and the board of the tree after the move. The checkout follows from the tree of the folder
  * as it holds it: its index takes the folders' files from that tree (`indexFollows`), then git brings the date and the
  * board from there as after any move (`followCommit`), so a file that changed since the checks is never overwritten.
  */
@@ -604,7 +562,7 @@ export async function commitHandMove(
 				throw stateChanged(`${move.to}/ticket.md in ${root}`, words.again);
 			}
 			const text = withDate(blobText(root, ticket.oid), move.key, move.day, move.to);
-			return [{ ...ticket, oid: storeBlob(root, text) }, ...(await boardEntries(root, index, [move]))];
+			return [{ ...ticket, oid: storeBlob(root, text) }];
 		},
 		...words,
 		behind: (step, error) => words.behind({ ...step, head: held }, error),
@@ -618,7 +576,7 @@ export async function commitHandMove(
 
 /**
  * The index entries of the commit of `moves` in the index `index` read from its head: each folder's entries moved with
- * the new `ticket.md` and the `outcome.md` of the move, and the board rendered after the moves.
+ * the new `ticket.md` and the `outcome.md` of the move.
  */
 async function moveEntries(root: string, moves: readonly LaneMove[], index: string): Promise<IndexEntry[]> {
 	const entries: IndexEntry[] = [];
@@ -633,20 +591,24 @@ async function moveEntries(root: string, moves: readonly LaneMove[], index: stri
 			entries.push({ mode: "100644", oid: storeBlob(root, outcome), path: `${to}/${OUTCOME_FILE}` });
 		}
 	}
-	return [...entries, ...(await boardEntries(root, index, moves))];
+	return entries;
 }
 
-/** The board's entry in the index `index`, rendered after `moves`, when that changes it; none otherwise. */
-async function boardEntries(root: string, index: string, moves: readonly LaneMove[]): Promise<IndexEntry[]> {
-	const entries: IndexEntry[] = [];
-	for (const board of indexEntries(root, index, BOARD)) {
-		const text = blobText(root, board.oid);
-		const rendered = await boardOf(root, text, moves);
-		if (rendered !== text) {
-			entries.push({ ...board, oid: storeBlob(root, rendered) });
-		}
+/**
+ * The board's entry of a commit whose tree the index `index` holds once its other entries and its `pre-commit` hook's
+ * changes are in it: the board that tree generates (`treeBoard`, src/spec/board.ts, T-23), the one place a commit's
+ * entries take it; none when the index
+ * holds that board already, or an older board a person wrote, which no command writes over (`boardRefusal` refuses it
+ * before, and the tickets step of `limen migrate` leaves it to R-164's step). A project with no board gets it.
+ */
+function boardEntries(root: string, index: string): IndexEntry[] {
+	const [board] = indexEntries(root, index, BOARD);
+	const old = board === undefined ? undefined : blobText(root, board.oid);
+	if (old !== undefined && !isGeneratedBoard(old)) {
+		return [];
 	}
-	return entries;
+	const text = treeBoard(root, indexTree(root, index));
+	return text === old ? [] : [{ mode: board?.mode ?? "100644", oid: storeBlob(root, text), path: BOARD }];
 }
 
 /** A commit on the branch: the HEAD it moved from, its full and short ids, and the paths it changed. */
@@ -682,8 +644,9 @@ export type HeadCommit = {
 };
 
 /**
- * Makes `made`'s commit, the one way of the close, of the ticket commands and of the tickets migration (A-021, A-057's
- * pattern, T-25 (1)): built in a temporary index from its `head`, through the hooks `git commit -m` runs before it
+ * Makes `made`'s commit, the one way of the close, of the ticket commands, of the tickets migration and of `limen spec
+ * fix` (A-021, A-057's pattern, T-25 (1)), with the board its tree generates (T-23): built in a temporary index from its
+ * `head`, through the hooks `git commit -m` runs before it
  * commits, then the branch moved from `head` by compare-and-swap, so until then nothing but git's object store holds
  * any of it; only then does the checkout follow (`made.follow`, else `followCommit`). A HEAD that left `head` ends it
  * in STATE_CHANGED with nothing moved.
@@ -712,9 +675,10 @@ export async function commitOnHead(made: HeadCommit): Promise<CommitStep> {
 
 /**
  * The commit object of `made` and its subject, the branch not moved yet: the index of the folder `scratch` read from
- * its head with its entries, then the hooks of `git commit -m` in its order and environment: `pre-commit`, the index
- * read again for its tree, as git does, so that a hook's change to it is committed, then `prepare-commit-msg` and
- * `commit-msg` on the message file, read back after.
+ * its head with its entries, then the hooks of `git commit -m` in its order and environment: `pre-commit`, then the
+ * board of the index as that hook left it (`boardEntries`), so a ticket file the hook changes is on the board its
+ * commit carries (R-066 Decision (8) (2)), and the index read again for its tree, as git does, so that a hook's change
+ * to it is committed, then `prepare-commit-msg` and `commit-msg` on the message file, read back after.
  */
 async function commitObject(
 	made: HeadCommit,
@@ -727,6 +691,7 @@ async function commitObject(
 	const hooks = { ...indexEnvironment(index), GIT_EDITOR: ":" };
 	const hook = (name: string, args: readonly string[]) => passHook(made, { name, args, env: hooks });
 	hook("pre-commit", []);
+	editIndex(root, index, boardEntries(root, index));
 	const tree = indexTree(root, index);
 	const file = join(scratch, "COMMIT_EDITMSG");
 	await atomicWrite(file, made.message);
@@ -820,24 +785,6 @@ export function filesBelow(root: string, folder: string): string[] {
 }
 
 /**
- * The board `text` with its section `heading` (src/spec/sections.ts) holding `body`; a board without the section gets
- * it before the first section named in `before`, or at its end.
- */
-function replaceSection(text: string, heading: string, body: readonly string[], before: readonly string[]): string {
-	const lines = text.split("\n");
-	const block = [`## ${heading}`, "", ...body, ""];
-	const section = sectionNamed(lines, heading);
-	if (section === undefined) {
-		const at = sections(lines).find(({ name }) => before.includes(name))?.start;
-		if (at === undefined) {
-			return `${text.trimEnd()}\n\n${block.join("\n")}`;
-		}
-		return [...lines.slice(0, at), ...block, ...lines.slice(at)].join("\n");
-	}
-	return [...lines.slice(0, section.start), ...block, ...lines.slice(section.end)].join("\n");
-}
-
-/**
  * The `text` of the ticket in `folder` with `date` as its date `key`, written through the one writer of front matter
  * after the fields it holds; a ticket with none gets one. A ticket whose front matter does not parse is no text to
  * rewrite: it refuses, TICKET_CHECK_FAILED, which the validate of a close, a start and a drop makes first
@@ -855,14 +802,6 @@ function withDate(text: string, key: MoveDate, date: string, folder: string): st
 	}
 	const kept = [...front.fields].filter(([field]) => field !== key);
 	return `${frontMatterText([...kept, [key, date]])}${front.body}`;
-}
-
-function folder(ticket: TicketRecord): string {
-	return basename(dirname(ticket.path));
-}
-
-function number(ticket: TicketRecord): number {
-	return Number(ticket.code.slice(1));
 }
 
 /** The local day of `at` as `YYYY-MM-DD`: the `landed` date of a close that names none, as land's close. */

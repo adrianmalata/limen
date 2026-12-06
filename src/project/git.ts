@@ -742,6 +742,42 @@ export function storeBlob(cwd: string, text: string): string {
 export function blobText(cwd: string, oid: string): string {
 	return requireGit(cwd, ["cat-file", "blob", oid]).stdout;
 }
+/**
+ * The texts of the blobs `oids`, in their order, read by one `git cat-file --batch`, which gives each object's header
+ * line, `<oid> <type> <size>`, then its bytes: the board's reading of every ticket of a tree (src/spec/board.ts). A
+ * blob git lacks is the environment's failure, as any failed git call.
+ */
+export function blobTexts(cwd: string, oids: readonly string[]): readonly string[] {
+	if (oids.length === 0) {
+		return [];
+	}
+	const run = spawnSync(gitBin || "git", ["cat-file", "--batch"], {
+		cwd: resolve(cwd),
+		input: `${oids.join("\n")}\n`,
+		maxBuffer: Number.POSITIVE_INFINITY,
+	});
+	if (run.error || run.status !== 0) {
+		const words = run.error?.message ?? run.stderr.toString("utf8").trim();
+		throw environmentError("GIT_FAILED", words || "git cat-file --batch failed");
+	}
+	const out = run.stdout;
+	const texts: string[] = [];
+	let at = 0;
+	for (const oid of oids) {
+		const end = out.indexOf(10, at);
+		const [, type, size] = out
+			.subarray(at, end < 0 ? out.length : end)
+			.toString("utf8")
+			.split(" ");
+		if (end < 0 || type !== "blob") {
+			throw environmentError("GIT_FAILED", `git cat-file --batch holds no blob ${oid}`);
+		}
+		const start = end + 1;
+		texts.push(out.subarray(start, start + Number(size)).toString("utf8"));
+		at = start + Number(size) + 1;
+	}
+	return texts;
+}
 /** What a hook run gave: the hook's exit status, 0 when there is no such hook, and its output, stdout first. */
 export type HookRun = { readonly status: number; readonly output: string };
 /**
@@ -969,7 +1005,14 @@ export function firstCommitDay(cwd: string, path: string): string | undefined {
 }
 /** The text of the file `path` in HEAD of the checkout at `cwd`; undefined when HEAD holds no file at `path`. */
 export function fileAtHead(cwd: string, path: string): string | undefined {
-	const result = git(cwd, ["cat-file", "blob", `HEAD:${path}`]);
+	return fileAtCommit(cwd, "HEAD", path);
+}
+/**
+ * The text of the file `path` in the commit `commit`, such as a branch's tip, of the repository at `cwd`; undefined when
+ * it holds no file at `path`.
+ */
+export function fileAtCommit(cwd: string, commit: string, path: string): string | undefined {
+	const result = git(cwd, ["cat-file", "blob", `${commit}:${path}`]);
 	return result.status === 0 ? result.stdout : undefined;
 }
 /**

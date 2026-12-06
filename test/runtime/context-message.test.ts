@@ -29,7 +29,6 @@ const REFERENCES = fileURLToPath(new URL("./context-message", import.meta.url));
 const INIT_COPIES = [
 	["templates/styleguide.md", ".agents/limen/styleguide.md"],
 	["templates/spec/vision.md", "spec/vision.md"],
-	["templates/spec/build.md", "spec/build.md"],
 ] as const;
 /**
  * Each role with the name its marker gives it and its reference file: the owner's coordinator, which is no job, then
@@ -271,9 +270,9 @@ test("A-085: every job role's message holds the job part once, right after its r
 });
 
 // A-037: the board changes at every land, so a message that held it would change within a session.
-test("A-037: the coordinator's message holds no board digest: the board's NOW and NEXT stay out of it", async (t) => {
+test("A-037: the coordinator's message holds no board digest: the board's Now and Next stay out of it", async (t) => {
 	const root = await initProject(t);
-	await plantFile(root, "spec/build.md", "# Build\n\n## NOW\n\n- now-marker\n\n## NEXT\n\n- next-marker\n");
+	await plantFile(root, "spec/build.md", "# Build\n\n## Now\n\n- now-marker\n\n## Next\n\n- next-marker\n");
 	const message = contextMessage(root, COORDINATOR);
 	assert.deepEqual([message.includes("now-marker"), message.includes("next-marker")], [false, false]);
 });

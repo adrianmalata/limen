@@ -2,11 +2,12 @@
 // T-38 under the lock of the ticket lanes, which every close takes too (src/spec/lanes.ts). `limen ticket start` moves
 // a planned ticket to `active/` with its `started` date, and `limen ticket drop` a planned or active one to its month
 // in `dropped/` with its `dropped` date and its generated `outcome.md` (src/spec/ticket-outcome.ts); each moves the
-// folder and regenerates the board's NOW and PROVEN in one commit, or in place in a workspace with no Git, as the close
-// does (`LaneMove`). `startOperation` is the one move from `planned/` to `active/`, which R-067's spawn takes. `limen
-// ticket commit` commits a planned or active ticket's folder after an edit, once the one check of a ticket passes on
-// the text it commits (src/spec/ticket-check.ts), through a temporary index, so the rest of the checkout stays
-// untouched (T-22 (1)); a ticket in `done/` or `dropped/` changes only by Limen's own commits, and one moved to another
+// folder with the generated board in one commit, or in place in a workspace with no Git, as the close does
+// (`LaneMove`). `startOperation` is the one move from `planned/` to `active/`, which R-067's spawn takes. `limen
+// ticket commit` commits a planned or active ticket's folder after an edit, with the generated board (T-23), once the
+// one check of a ticket passes on the text it commits (src/spec/ticket-check.ts), through a temporary index, so the
+// rest of the checkout stays untouched (T-22 (1)); each refuses first while the board has an uncommitted edit or is an
+// older one a person wrote (`boardRefusal`). A ticket in `done/` or `dropped/` changes only by Limen's own commits, and one moved to another
 // lane by hand is no ticket commit, so the start stays the one way to `active/`, and it takes a planned ticket moved
 // there by hand from where the folder is (R-065 Decisions (10) 1). Each commit names its command in its
 // trailer, by which the owner channel covers it (D-182 (2), src/project/coverage-rule.ts). A command run again with
@@ -14,11 +15,13 @@
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { type Operation, runOperation } from "../operation.ts";
-import { type CommandText, environmentError, type Refusal, refused, type Success, usageError } from "../outcome.ts";
+import { type CommandText, type Refusal, refused, type Success, usageError } from "../outcome.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import {
 	addFoldersToIndex,
+	fileAtHead,
 	folderChanges,
+	followCommit,
 	headCommit,
 	indexFollows,
 	isGitRepository,
@@ -26,8 +29,11 @@ import {
 	treeFiles,
 } from "../project/git.ts";
 import { hasCode } from "../system-error.ts";
+import { BOARD } from "./board.ts";
 import {
+	boardRefusal,
 	busyRefusal,
+	type CommitStep,
 	commitBehind,
 	commitHandMove,
 	commitMoves,
@@ -143,12 +149,12 @@ async function activeStart(root: string, active: TicketFolder, again: string): P
 			: (busyRefusal(root, [active.path], again, true) ?? unseenRefusal(active));
 	}
 	const ticket = await openTicket(root, active, again);
-	const busy = busyRefusal(root, [], again, true);
-	if (busy !== undefined) {
-		throw busy;
+	const board = boardRefusal(root, again);
+	if (board !== undefined) {
+		throw board;
 	}
 	const path = `${active.path}/ticket.md`;
-	const findings = checkTicketText(path, await readFile(join(root, path), "utf8"));
+	const findings = checkTicketText(path, await readFile(join(root, path), "utf8"), "changed", docsAtHead(root));
 	if (findings.errors.length + findings.acceptance.length > 0) {
 		throw checkRefusal(active.code, [...findings.errors, ...findings.acceptance], again);
 	}
@@ -247,11 +253,15 @@ function moveWords(plan: MovePlan, move: LaneMove, again: string): MoveWords {
 }
 
 /**
- * The HEAD a move of the ticket folder `found` to `to` builds on, after its refusals: in a Git repository, the board
- * or the folder with uncommitted changes (TICKETS_UNCOMMITTED, whose `next` is the ticket's `limen ticket commit` for
- * the folder's), and in any root a file where the folder moves; null in a workspace with no Git.
+ * The HEAD a move of the ticket folder `found` to `to` builds on, after its refusals: the board's (`boardRefusal`); in a
+ * Git repository, the folder with uncommitted changes (TICKETS_UNCOMMITTED, whose `next` is the ticket's `limen ticket
+ * commit`); and in any root a file where the folder moves; null in a workspace with no Git.
  */
 function moveHead(root: string, found: TicketFolder, to: string, again: string, verb: string): string | null {
+	const board = boardRefusal(root, again);
+	if (board !== undefined) {
+		throw board;
+	}
 	const committed = isGitRepository(root);
 	if (committed) {
 		const busy = busyRefusal(root, [found.path], again, true);
@@ -354,7 +364,7 @@ function movedResult(
 		out.line(`${code.toUpperCase()} is ${words.already}: ${moved.folder}`);
 		return { next: null };
 	}
-	out.line(`${words.done} ${moved.folder}${moved.commit ? ` in ${moved.commit}` : ""}; NOW and PROVEN regenerated`);
+	out.line(`${words.done} ${moved.folder}${moved.commit ? ` in ${moved.commit}` : ""}; the board regenerated`);
 	for (const folder of moved.stayed) {
 		out.line(stayedLine(folder));
 	}
@@ -381,8 +391,10 @@ export type CommitPlan = {
 /**
  * The operation of `limen ticket commit` (T-22 (1), R-065 Change 4): the one check of a ticket on the text it commits,
  * then one commit `Ticket FNNN: <title>` with the trailer `Limen-Command: ticket commit FNNN` of the ticket's folders
- * alone, built in a temporary index from HEAD, so every other change of the checkout stays as it was; the checkout's
- * index then takes the commit's entries of those paths, and no file of the working tree changes. Validate holds the
+ * and the board generated from that tree (T-23), built in a temporary index from HEAD, so every other change of the
+ * checkout stays as it was; the checkout's index then takes the commit's entries of those paths, and of the working
+ * tree only the board changes (`followTicketCommit`); a catch-up git refuses names the board with the folder's paths
+ * and the read-tree that brings both, as a close's does (`commitBehind`). Validate holds the
  * folders' uncommitted content, so an edit there before the lock ends it in STATE_CHANGED (T-38 (2)). A root that is
  * no Git repository has no commit to make (NOT_A_REPOSITORY), a folder in another lane than HEAD holds it in moved by
  * hand (TICKET_MOVED, `movedRefusal`), and a ticket whose folders hold nothing uncommitted has nothing to commit.
@@ -421,18 +433,46 @@ export function ticketCommitOperation(request: TicketRequest): Operation<CommitP
 				whole: "the ticket commit",
 				again,
 				by: "ticket commit",
+				// The read-tree it names brings the board, and the folder's paths, whose index lags or whose files moved aside.
 				behind: (step, error) =>
-					environmentError(
-						"CHECKOUT_BEHIND",
-						`the commit ${step.short} of ticket ${plan.code} is on the branch of ${root}, but the checkout's index could not take its paths: ${failureText(error)}; run in ${root}: git update-index -q --refresh`,
+					commitBehind(
+						root,
+						{ commit: `the commit ${step.short} of ticket ${plan.code}`, whole: "the ticket commit" },
+						step,
+						error,
 						null,
 					),
-				follow: (step) => indexFollows(root, step.commit, step.paths),
+				follow: (step) => followTicketCommit(root, step),
 			});
 			return { ...done, commit: made.short };
 		},
 		again,
 	};
+}
+
+/**
+ * The catch-up of the checkout at `root` to a ticket commit `step`: the index of the folder's paths takes the commit's
+ * entries, since the working tree holds those files already (`indexFollows`); then, when the commit changed the board,
+ * which the working tree holds as HEAD did, git brings it as after any move (`followCommit`), and the paths whose index
+ * now holds the commit's entries stay as they are.
+ */
+function followTicketCommit(root: string, step: CommitStep): void {
+	indexFollows(
+		root,
+		step.commit,
+		step.paths.filter((path) => path !== BOARD),
+	);
+	if (step.paths.includes(BOARD)) {
+		followCommit(root, step.head, step.commit);
+	}
+}
+
+/**
+ * The reader of a file of `docs/` at HEAD of the checkout at `root`, by which T-22's rule checks a ticket's `milestone:`
+ * where `limen ticket commit` and `limen ticket start` take it (src/spec/ticket-rules.ts, R-066 Decision (7) (g)).
+ */
+function docsAtHead(root: string): (path: string) => string | undefined {
+	return (path) => fileAtHead(root, path);
 }
 
 /** What a ticket commit did: the ticket's number and folder, the warnings of its check, and its commit, if it made one. */
@@ -470,9 +510,13 @@ async function planCommit(root: string, code: string, again: string): Promise<Co
 			`error ${path}:1: the ticket's folder holds no ticket.md; fix: write its ticket.md, or delete the folder`,
 		]);
 	}
-	const findings = checkTicketText(path, text);
+	const findings = checkTicketText(path, text, "changed", docsAtHead(root));
 	if (findings.errors.length + findings.acceptance.length > 0) {
 		throw failed([...findings.errors, ...findings.acceptance]);
+	}
+	const board = boardRefusal(root, again);
+	if (board !== undefined) {
+		throw board;
 	}
 	const head = headCommit(root);
 	const atHead = headFolders(root, head, folder.code);
@@ -540,11 +584,6 @@ function movedRefusal(folder: TicketFolder, atHead: Pick<TicketFolder, "lane" | 
 		`ticket ${folder.code} is in ${folder.path}, but HEAD holds it in ${atHead.path}, and a ticket commit keeps a ticket in its lane; ${fix}`,
 		start ? `limen ticket start ${folder.code}` : null,
 	);
-}
-
-/** The words of a failure of git or the file system, for a message. */
-function failureText(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 /**

@@ -1,6 +1,6 @@
-// `limen board`: the board with each active ticket's running or last job; with `--write` it rewrites NOW and PROVEN in
-// spec/build.md from the ticket folders. Its NOW section is the one section reader's (src/spec/sections.ts).
-import { readFile } from "node:fs/promises";
+// `limen board`, a read (T-04, R-066 Change 6): the board generated from the ticket folders at HEAD (src/spec/board.ts)
+// with each active ticket's running or last job under its Now line, and a line naming `limen spec fix` when the file
+// differs; `limen spec fix` writes it. Its Now section is the one section reader's (src/spec/sections.ts).
 import { join } from "node:path";
 import { jobFeatures } from "../job/job.ts";
 import { shownState } from "../job/listing.ts";
@@ -8,14 +8,12 @@ import { jobFolders, readRecord } from "../job/record.ts";
 import { formatAge } from "../job/view.ts";
 import { commitList, limenRoot, unlandedBranches, workspaceRepository } from "../project/git.ts";
 import { readOptional } from "../project/inherit.ts";
-import { renderBoard, writeBoard } from "./lanes.ts";
+import { BOARD, checkoutBoard, generateBoard } from "./board.ts";
 import { sectionNamed } from "./sections.ts";
-import { archiveRows } from "./series.ts";
 import { TICKET_FORM } from "./ticket-number.ts";
-import { readTickets } from "./tickets.ts";
 
-/** A NOW line's ticket: `` - `FNNN-slug` ``, as `nowLines` (src/spec/lanes.ts) writes it. */
-const NOW_TICKET = new RegExp(`^- \`(${TICKET_FORM})-`);
+/** A Now line's ticket: `- <title> (FNNN)`, as the generator writes it (src/spec/board.ts). */
+const NOW_TICKET = new RegExp(`^- .* \\((${TICKET_FORM})\\)$`);
 
 interface BoardJob {
 	readonly id: string;
@@ -28,37 +26,26 @@ interface BoardJob {
 	readonly finishedAt: number;
 }
 
-/** The board of the project at `cwd` with each active ticket's jobs, or with `write` the rewrite of NOW and PROVEN. */
-export async function projectBoard(cwd: string, write: boolean): Promise<string> {
+/**
+ * The board of the project at `cwd` generated from its ticket folders at HEAD, with each active ticket's jobs, and a
+ * last line naming `limen spec fix` when the checkout's board differs from it, an older board written by hand too.
+ */
+export async function projectBoard(cwd: string): Promise<string> {
 	const root = limenRoot(cwd);
-	const text = await readFile(join(root, "spec/build.md"), "utf8").catch((error: NodeJS.ErrnoException) => {
-		if (error.code === "ENOENT") {
-			return undefined;
-		}
-		throw error;
-	});
-	if (write) {
-		if (text === undefined) {
-			throw new Error(`no board at ${root}/spec/build.md; limen init writes one`);
-		}
-		const changed = await writeBoard(root);
-		return `spec/build.md: NOW and PROVEN ${changed ? "rewritten from the lanes" : "already match the lanes"}`;
-	}
-	const board = renderBoard(text ?? "# Build\n", (await readTickets(root)).tickets, archiveRows(root));
+	const board = await generateBoard(root);
+	const stale = (await checkoutBoard(root)) !== board;
 	return [
 		withJobs(board, await readJobs(root)).trimEnd(),
-		...(text !== undefined && board !== text
-			? ["\nspec/build.md is behind the lanes; limen board --write rewrites NOW and PROVEN."]
-			: []),
+		...(stale ? [`\n${BOARD} differs from the board of the ticket folders; limen spec fix writes it.`] : []),
 	].join("\n");
 }
 
-/** Puts each active ticket's jobs under its NOW line, and lists running jobs that name no active ticket. */
+/** Puts each active ticket's jobs under its Now line, and lists running jobs that name no active ticket. */
 function withJobs(board: string, jobs: readonly BoardJob[]): string {
 	const now = Date.now();
 	const lines = board.split("\n");
-	// `renderBoard` writes a NOW section into every board it renders.
-	const { start, end } = sectionNamed(lines, "NOW") ?? { start: lines.length, end: lines.length };
+	// The generator writes a Now section into every board.
+	const { start, end } = sectionNamed(lines, "Now") ?? { start: lines.length, end: lines.length };
 	const codes = lines.slice(start, end).flatMap((line) => NOW_TICKET.exec(line)?.[1] ?? []);
 	const shown = new Map(codes.map((code) => [code, ticketJobs(jobs.filter((job) => job.features.has(code)))]));
 	const landed = landedJobs([...shown.values()].flatMap((show) => (show.last?.state === "done" ? [show.last] : [])));

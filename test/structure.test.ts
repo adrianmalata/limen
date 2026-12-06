@@ -200,10 +200,10 @@ test("T-01: the untyped throw new Error( sites in src/ and hook/ stay at most th
  * T-38's ratchet: the change commands without `movedBy` whose handler does not go through the runner of
  * src/operation.ts yet. The list may only shrink; R-082 brings it to zero, and a ticket that rewrites one of these
  * commands moves it onto the runner (D-070 (2)). `status` and `show` left it with R-032, which made them read commands
- * (D-045 (6.2)), and `seat sweep` goes through the runner; `land` left it with R-103.
+ * (D-045 (6.2)), and `seat sweep` goes through the runner; `land` left it with R-103, and `board` with R-066, which made
+ * it a read command (T-04).
  */
 const OUTSIDE_RUNNER = [
-	"board",
 	"github connect",
 	"github deliver",
 	"github disconnect",
@@ -1829,10 +1829,6 @@ const ERRNO_TYPED: readonly ListedLine[] = [
 		text: "const entries = await readdir(join(dir, name), { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {",
 	},
 	{ path: "src/picture/picture-serve.ts", text: 'server.once("error", (error: NodeJS.ErrnoException) =>' },
-	{
-		path: "src/spec/board-jobs.ts",
-		text: 'const text = await readFile(join(root, "spec/build.md"), "utf8").catch((error: NodeJS.ErrnoException) => {',
-	},
 	{ path: "src/spec/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
 	{ path: "src/spec/series.ts", text: 'if ((error as NodeJS.ErrnoException).code === "ENOENT") {' },
 	{ path: "src/spec/ticket-folders.ts", text: "(error: NodeJS.ErrnoException) => {" },

@@ -28,7 +28,9 @@
    a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142); od R-160 (D-222 (3))
    komentarze cytują nowe numery linii, które R-160 przesunął w `seat/deploy.ts`, `seat/owner-channel.ts`,
    `seat/egress-proxy.ts`, `hook/handoff.ts` i `hook/steering.ts`; od R-156 (D-222 (3)) także dwa numery linii
-   `seat/alerts.ts` (plik zgłoszonych zdarzeń i wyjście 4 przy nieczytelnym folderze stanu), które R-156 przesunął. */
+   `seat/alerts.ts` (plik zgłoszonych zdarzeń i wyjście 4 przy nieczytelnym folderze stanu), które R-156 przesunął,
+   a od R-066 (D-226) numery `src/config.ts` (klucz XDG_RUNTIME_DIR, który cytat wcześniej mijał) i
+   `hook/communication.ts` (typy wpisów sesji), które R-066 przesunął. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -190,7 +192,7 @@ const PROJECT_HOOK_MARKER = "/tmp/limen-seat-check-project-hook";
 const USAGE_WAIT_MS = 150_000;
 /** The alerts' file of reported events (seat/units.ts:76, `StateDirectory=limen-alerts`; seat/alerts.ts:91). */
 const REPORTED = "/var/lib/limen-alerts/reported";
-/** Limen's custom entries in a Pi session (hook/communication.ts:55-61; hook/wake.ts:97; hook/handoff.ts:31-32). */
+/** Limen's custom entries in a Pi session (hook/communication.ts:54-60; hook/wake.ts:97; hook/handoff.ts:31-32). */
 const CONTEXT = "limen-context";
 const WAKE = "limen-wake";
 const HANDOFF = "limen-handoff";
@@ -634,7 +636,7 @@ function run(seat, argv, cwd) {
 
 /**
  * Runs `argv` as `account` through `runuser`, with the environment of its login: its home, its runtime folder and user
- * bus, where `systemctl --user` finds its user manager (XDG_RUNTIME_DIR, src/config.ts:382; pam_systemd's
+ * bus, where `systemctl --user` finds its user manager (XDG_RUNTIME_DIR, src/config.ts:429; pam_systemd's
  * `/run/user/<uid>`), the declared PATH (SWEEP_PATH, R-128), and the profile's proxy names once the egress rule is in
  * place (docs/seat/README.md:117-123), since the agents' account then reaches the network only through the proxy.
  */

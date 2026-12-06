@@ -61,6 +61,11 @@ export function archiveRows(root: string): ArchiveRow[] {
 		}
 		throw error;
 	}
+	return archiveRowsOf(text);
+}
+
+/** The rows of the archive register's text `text`, as a commit's tree holds it for the board (src/spec/board.ts). */
+export function archiveRowsOf(text: string): ArchiveRow[] {
 	const lines = text.split(/\r?\n/);
 	const head = lines[0]?.split("\t").map((name) => name.trim()) ?? [];
 	const names = head.includes("number") ? head : COLUMNS;

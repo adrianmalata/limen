@@ -8,12 +8,13 @@ import { commitTicket, dropTicket, startTicket } from "../spec/ticket-moves.ts";
 
 /**
  * `limen ticket new`: writes a ticket in planned/ with the next free number, a survey ticket's criteria with
- * `--survey`; its success names it in `ids.ticket`.
+ * `--survey` and its milestone with `--milestone`; its success names it in `ids.ticket`.
  */
 export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {
 	const request = {
 		title: values.get("title") ?? "",
 		touches: values.get("touches")?.split(",") ?? [],
+		milestone: values.get("milestone"),
 		survey: values.has("survey"),
 	};
 	return newTicket(request, cwd);

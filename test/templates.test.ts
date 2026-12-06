@@ -453,8 +453,6 @@ type ListedLine = { readonly file: string; readonly fragment: string; readonly m
 const LISTED_LINES: readonly ListedLine[] = [
 	{ file: "templates/styleguide.md", fragment: "The injected copy is capped at 1000 lines.", mark: "context-lines" },
 	{ file: "templates/spec/vision.md", fragment: "cut at 1000 lines", mark: "context-lines" },
-	{ file: "templates/spec/build.md", fragment: "TRACK at most three bullets.", mark: "judgment" },
-	{ file: "templates/spec/build.md", fragment: "PROVEN names the last ten landed features", mark: "proven-tickets" },
 ];
 
 /**

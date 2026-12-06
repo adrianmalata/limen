@@ -571,5 +571,8 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 		["", [tipA, tipB], status],
 	);
 	const board = git(p.root, "show", "main:spec/build.md");
-	assert.match(board, /Current[^#]*## NOW\n\n<!--.*-->\n\n## [\s\S]*`F001-demo` \(🟢 PROVEN\).*landed \d/);
+	assert.match(
+		board,
+		/\n## Now\n\n- none\n[\s\S]*\n## Proven\n\n[^\n]*\n\n- The demo plant has one ticket \(F001\) · \d{4}-\d\d-\d\d\n/,
+	);
 });

@@ -60,7 +60,7 @@ before(async () => {
 		".agents/limen/styleguide.md": `# Styleguide\n\n${STYLE}\n`,
 		".agents/limen/communication.md": `# Communication\n\n${REGISTER}\n`,
 		"spec/vision.md": `# Vision\n\n${VISION}\n`,
-		"spec/build.md": `# Build\n\n## NOW\n\n- ${BOARD}\n`,
+		"spec/build.md": `# Build\n\n## Now\n\n- ${BOARD}\n`,
 		// A copy an old `limen init` planted; a Pi started without --no-extensions loads every .ts in this folder.
 		".pi/extensions/limen-communication.ts": `export { default } from ${JSON.stringify(join(PACKAGE, "hook/communication.ts"))};\n`,
 	};
@@ -119,8 +119,8 @@ test("a second init removes old hook copies, so a coordinator's model gets each 
 	assert.deepEqual(readdirSync(join(p.root, ".pi/extensions")), []);
 });
 
-/** The board digest of the board the first test commits: its NOW under one heading, in its tag pair (A-037). */
-const DIGEST = `<limen-board>\n## Board digest (spec/build.md)\n## NOW\n\n- ${BOARD}\n</limen-board>`;
+/** The board digest of the board the first test commits: its Now under one heading, in its tag pair (A-037). */
+const DIGEST = `<limen-board>\n## Board digest (spec/build.md)\n## Now\n\n- ${BOARD}\n</limen-board>`;
 
 // D-120: the digest rides the run as the cue does, so it ends the run's prompt and the frozen prefix stays.
 test("A-037: a coordinator's first model call ends with the board digest, right after the turn cue", () => {

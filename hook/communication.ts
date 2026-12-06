@@ -4,7 +4,6 @@ import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/record.ts";
 import { callWords, runsLimen, simpleCommands } from "../src/job/session-commands.ts";
-import { limitValue } from "../src/limit-registry.ts";
 import { environmentError } from "../src/outcome.ts";
 import { tryParse } from "../src/parser.ts";
 import { readOptional } from "../src/project/inherit.ts";
@@ -71,13 +70,12 @@ const NOTICE_END = "; the next session gets the new text";
 const OLD_NOTICE_END = ", new text from the next session";
 /** The notice's line of one path starts with this word. */
 const NOTICE_START = "changed ";
-/** The board, whose NOW and NEXT the digest holds. */
+/** The board, whose Now and Next the digest holds. */
 const BOARD_FILE = "spec/build.md";
 /** The audience line of the coordinator's cue: it answers the owner in the owner's language (T-13). */
 const OWNER_AUDIENCE = "Audience: owner. Answer in the language of the owner's last message.";
 /** The audience line of a job's cue: every job writes for agents and records, in English (T-13). */
 const AGENT_AUDIENCE = "Audience: agent. Plain technical English.";
-const BOARD_ADVISORY_LINES = limitValue("board-lines");
 // A styleguide heading that names one of these words applies only to files with the listed extensions.
 const LANGUAGES: Readonly<Record<string, readonly string[]>> = {
 	rust: ["rs"],
@@ -431,7 +429,7 @@ function sessionRecord(root: string): JobRecord | undefined {
 }
 
 /**
- * The coordinator's board digest (A-037, T-23): the NOW and NEXT of the board in their tag pair, returned with the run
+ * The coordinator's board digest (A-037, T-23): the Now and Next of the board in their tag pair, returned with the run
  * when the context holds no digest or its last one has another text (T-15's text comparison), so a session's first run
  * gets it, an unchanged board sends nothing, and after a compaction that summarised it, it comes again. None in a job,
  * and none for a project whose board holds neither section. Its text is today's, until R-073 gives it `limen status`'s
@@ -451,15 +449,16 @@ function boardDigest(context: Pick<PiContext, "cwd" | "sessionManager">): PiStar
 }
 
 /**
- * The `## NOW` and `## NEXT` sections of the published board of the project at `root` (`projectText`, A-011 (a)) under
- * one heading, within the line bound; "" with neither. An edit of the checkout's board reaches it once published.
+ * The `## Now` and `## Next` sections of the published board of the project at `root` (`projectText`, A-011 (a)), as
+ * the generator heads them (src/spec/board.ts, T-23), under one heading, within the line bound, which says what it cut;
+ * "" with neither. A board's change reaches it once published.
  */
 function digestText(root: string): string {
 	const board = projectText(root, BOARD_FILE);
 	if (board === undefined) {
 		return "";
 	}
-	const body = ["NOW", "NEXT"]
+	const body = ["Now", "Next"]
 		.map((heading) => markdownSection(board, heading))
 		.filter(Boolean)
 		.join("\n\n");
@@ -481,7 +480,8 @@ function startingContext(context: Pick<PiContext, "cwd">): string {
 /**
  * The run's cue (A-077): the context message holds the standing text, so the cue holds the audience line, which names
  * the reply's language (T-13), then each line that applies (the last turn's failure, a job's ticket, the file the last
- * turn touched, an over-long board in the coordinator), then the capability frame's anchor (A-043), one line each.
+ * turn touched), then the capability frame's anchor (A-043), one line each. No line counts the board's length, since
+ * the generator bounds it (T-23, R-066 Change 7).
  */
 function turnCue(root: string, job: boolean, lastTouch: string | undefined, failed: string | undefined): string {
 	const lines = [
@@ -489,7 +489,6 @@ function turnCue(root: string, job: boolean, lastTouch: string | undefined, fail
 		failed ? `Last turn failed (${failed}).` : "",
 		job ? ticketLine(root) : "",
 		lastTouch ?? "",
-		job ? "" : boardAdvisory(root),
 		capabilitySection("Cue"),
 	].filter(Boolean);
 	return tagPair(CUE_TYPE, lines);
@@ -499,22 +498,6 @@ function turnCue(root: string, job: boolean, lastTouch: string | undefined, fail
 function ticketLine(root: string): string {
 	const ticket = jobTicket(root);
 	return ticket ? `Ticket: ${ticket}` : "";
-}
-
-/**
- * The cue's line on a published board of the project at `root` over `BOARD_ADVISORY_LINES` lines (`projectText`,
- * A-011 (a)); "" for a shorter board or none, so a trim stops the line once it is published.
- */
-function boardAdvisory(root: string): string {
-	const board = projectText(root, BOARD_FILE);
-	if (board === undefined) {
-		return "";
-	}
-	const count = trimmedLines(board).length;
-	if (count <= BOARD_ADVISORY_LINES) {
-		return "";
-	}
-	return `spec/build.md is ${count} lines; trim TRACK and NEXT, and close landed tickets (limen board lists them).`;
 }
 
 function jobTicket(cwd: string): string {

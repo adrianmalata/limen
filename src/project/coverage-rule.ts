@@ -38,7 +38,7 @@ const REPLAY_DEPTH = 8;
  * and the owner's `hold` name the commit (R-134).
  */
 export const HELD_DIGITS = 12;
-/** The board, which `limen land` and `limen ticket done` regenerate in their closing commits. */
+/** The board, which every Limen commit that changes ticket folders, and `limen spec fix`, regenerates (T-23). */
 const BOARD = "spec/build.md";
 /** A path inside a ticket folder, `spec/features/<lane>/[<month>/]FNNN-slug/…` (src/spec/tickets.ts). */
 const TICKET_FOLDER = new RegExp(
@@ -73,28 +73,35 @@ function inTicketFolder(path: string, code: string, lanes: readonly string[]): b
 /**
  * The commands that cover their own commits, each with the paths it may change for its argument (D-182 (2)): `limen
  * land` and `limen ticket done` close tickets, so their closing commits change ticket folders and the board alone; the
- * tickets step of `limen migrate` converts ticket files, so its commit changes those alone (R-140 Change 3); `limen
- * ticket start` and `limen ticket drop` move their ticket's folder out of `planned/` or `active/` and write the board,
- * a drop into its month of `dropped/`; `limen ticket commit` commits its ticket's folders in `planned/` and `active/`
- * alone (T-22 (1), R-065 Change 5). R-066 and R-070 add their commands here; `limen replay` and the owner step's merge
- * of a land-owner record's commit have rules of their own (`replayCovered`, `ownerCovered`), since what each may
- * change is another commit's change, not a set of paths.
+ * tickets step of `limen migrate` converts ticket files and carries the board they generate, so its commit changes
+ * those alone (R-140 Change 3, R-066 Decision (7) (c)); `limen ticket start` and `limen ticket drop` move their
+ * ticket's folder out of `planned/` or `active/` and write the board, a drop into its month of `dropped/`; `limen
+ * ticket commit` commits its ticket's folders in `planned/` and `active/` and the board (T-22 (1), R-065 Change 5, R-066
+ * Change 2); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045). R-070 adds its command
+ * here; `limen replay` and the owner step's merge of a land-owner record's commit have rules of their own
+ * (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of paths.
  */
 const COMMANDS = {
 	land: isClosePath,
 	"ticket done": isClosePath,
-	migrate: isTicketFile,
+	migrate: (path) => path === BOARD || isTicketFile(path),
 	"ticket start": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active"]),
 	"ticket drop": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active", "dropped"]),
-	"ticket commit": (path, code) => inTicketFolder(path, code, ["planned", "active"]),
+	"ticket commit": (path, code) => path === BOARD || inTicketFolder(path, code, ["planned", "active"]),
+	"spec fix": (path) => path === BOARD,
 } as const satisfies Readonly<Record<string, (path: string, argument: string) => boolean>>;
 
 /** A command that covers its own commit by its trailer. */
 export type CoveringCommand = keyof typeof COMMANDS;
+/** The commands whose trailer names no argument: `Limen-Command: spec fix`. */
+const BARE: ReadonlySet<string> = new Set<CoveringCommand>(["spec fix"]);
 
-/** The trailer that ends the message of a commit `command` makes for `argument`, such as `Limen-Command: land <id>`. */
-export function commandTrailer(command: CoveringCommand, argument: string): string {
-	return `${TRAILER_KEY}: ${command} ${argument}`;
+/**
+ * The trailer that ends the message of a commit `command` makes for `argument`, such as `Limen-Command: land <id>`; a
+ * command of `BARE` takes none.
+ */
+export function commandTrailer(command: CoveringCommand, argument?: string): string {
+	return `${TRAILER_KEY}: ${command}${argument === undefined ? "" : ` ${argument}`}`;
 }
 
 /** The trailer of a commit `limen replay` recreates from the commit `original`, its full id. */
@@ -401,16 +408,16 @@ function commandValues(git: GitReader, commit: string): readonly string[] {
 
 /**
  * Rule (2): a commit whose message holds exactly one `Limen-Command:` trailer, of the values `values`, that names a
- * command of `COMMANDS` with an argument is covered when every path it changes, `paths`, is one that command may
- * change for that argument (D-182 (2)).
+ * command of `COMMANDS` with an argument, or a command of `BARE` alone, is covered when every path it changes, `paths`,
+ * is one that command may change for that argument (D-182 (2)).
  */
 function coveredByTrailer(values: readonly string[], paths: readonly string[]): boolean {
 	if (values.length !== 1) {
 		return false;
 	}
 	const [value = ""] = values;
-	const command = Object.entries(COMMANDS).find(
-		([name]) => value.startsWith(`${name} `) && value.length > name.length + 1,
+	const command = Object.entries(COMMANDS).find(([name]) =>
+		BARE.has(name) ? value === name : value.startsWith(`${name} `) && value.length > name.length + 1,
 	);
 	if (command === undefined) {
 		return false;

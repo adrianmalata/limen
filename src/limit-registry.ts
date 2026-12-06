@@ -219,9 +219,10 @@ const ENTRIES = {
 			{ path: "src/runtime/foreign-work.ts", at: "foreignWorkLines" },
 			{ path: "seat/alerts.ts", at: "alertLine" },
 			{ path: "src/platform/systemd-units.ts", at: "renderUnit" },
+			{ path: "src/spec/board.ts", at: "BOARD_WIDTH" },
 		],
 		reason:
-			"a line of a view Limen generates (the help, limen status, outcome.md, an alert, a unit) is at most this wide",
+			"a line of a view Limen generates (the help, limen status, outcome.md, an alert, a unit, the board) is at most this wide",
 		source: "T-10",
 		test: {
 			file: "test/help.test.ts",
@@ -255,15 +256,27 @@ const ENTRIES = {
 			title: "a group start with no --timeout gives its group a deadline 90 minutes",
 		},
 	},
-	"board-lines": {
-		value: 120,
-		unit: "lines",
-		enforcedAt: [{ path: "hook/communication.ts", at: "boardAdvisory" }],
-		reason: "the coordinator's turn cue warns about a published board longer than this",
+	"title-characters": {
+		value: 78,
+		unit: "characters",
+		enforcedAt: [{ path: "src/spec/ticket-rules.ts", at: "TITLE_MOST" }],
+		reason:
+			"ticket new and the rules of a ticket a command commits refuse a longer title, the room a board's line of Proven leaves it",
 		source: "T-10",
 		test: {
-			file: "test/hook/communication.test.ts",
-			title: "T-10: a coordinator's cue holds the board advisory for a board of 121 lines, and none for one of 120",
+			file: "test/cli/ticket.test.ts",
+			title: "ticket new with a title over 78 characters exits 1",
+		},
+	},
+	"title-quote-characters": {
+		value: 40,
+		unit: "characters",
+		enforcedAt: [{ path: "src/spec/ticket-rules.ts", at: "TITLE_QUOTED" }],
+		reason: "the refusal of a title too long quotes this much of it, then an ellipsis",
+		source: "T-22",
+		test: {
+			file: "test/cli/ticket.test.ts",
+			title: "quotes its first 40 characters",
 		},
 	},
 	"label-characters": {
@@ -467,10 +480,18 @@ const ENTRIES = {
 	"proven-tickets": {
 		value: 10,
 		unit: "tickets",
-		enforcedAt: [{ path: "src/spec/lanes.ts", at: "provenLines" }],
-		reason: "the board's PROVEN names this many last landed tickets, then one count line per month",
+		enforcedAt: [{ path: "src/spec/board.ts", at: "PROVEN_SHOWN" }],
+		reason: "the board's Proven names this many newest landed tickets, then one line counts the earlier ones",
 		source: "T-23",
-		test: { file: "test/project/lanes.test.ts", title: "PROVEN names the last 10 landed tickets" },
+		test: { file: "test/spec/board-view.test.ts", title: "Proven names the 10 newest landed tickets" },
+	},
+	"dropped-tickets": {
+		value: 3,
+		unit: "tickets",
+		enforcedAt: [{ path: "src/spec/board.ts", at: "DROPPED_SHOWN" }],
+		reason: "the board's Dropped names this many newest dropped tickets",
+		source: "T-23",
+		test: { file: "test/spec/board-view.test.ts", title: "Dropped names the 3 newest dropped tickets" },
 	},
 	"record-bytes": {
 		value: 1024 * 1024,

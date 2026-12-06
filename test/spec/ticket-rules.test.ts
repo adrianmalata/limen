@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkTicketText } from "../../src/spec/ticket-check.ts";
+import { headingAnchors } from "../../src/spec/ticket-rules.ts";
 
 const PATH = "spec/features/active/F001-demo/ticket.md";
 const TITLE = "# F001 · A ticket keeps to its rules";
@@ -362,4 +363,34 @@ test("T-22: a ticket in done/ or dropped/ whose body breaks the rules gets no re
 		],
 		[[], []],
 	);
+});
+
+// R-066 Change 4: a milestone's anchor is GitHub's, so the link from the board opens the heading.
+test("a heading's anchor is GitHub's: lower case, a blank as -, every mark but - and _ left out, and -1 for a repeat", () => {
+	const text =
+		"# Plan\n\n## M2: Incremental sync\n\n### `limen` 2.0 & the_tool's end\n\n```md\n## In code\n```\n\n## Plan\n";
+	assert.deepEqual(headingAnchors(text), ["plan", "m2-incremental-sync", "limen-20--the_tools-end", "plan-1"]);
+});
+
+// T-23's Check: "a test that the anchor of milestone: must exist".
+test("a changed ticket whose milestone is outside docs/, names a missing file or no heading of its file is refused at its line", () => {
+	const docs = (path: string) => (path === "docs/plan.md" ? "# Plan\n\n## M2: Incremental sync\n" : undefined);
+	const withMilestone = (value: string) =>
+		`---\nmilestone: ${value}\nopened: 2026-12-04\n---\n\n${TITLE}\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n`;
+	const problems = [
+		"docs/plan.md#m2-incremental-sync",
+		"docs/../plan.md#m2",
+		"docs/gone.md#m2",
+		"docs/plan.md#m3",
+		"plan",
+	]
+		.map((value) => checkTicketText(PATH, withMilestone(value), "changed", docs).errors)
+		.map((errors) => errors.map((line) => line.split("; fix:")[0]));
+	assert.deepEqual(problems, [
+		[],
+		[refusal(2, 'ticket.milestone: "docs/../plan.md#m2"; docs/../plan.md is outside docs/')],
+		[refusal(2, 'ticket.milestone: "docs/gone.md#m2"; docs/gone.md does not exist at the commit')],
+		[refusal(2, 'ticket.milestone: "docs/plan.md#m3"; #m3 is no heading of docs/plan.md')],
+		[refusal(2, 'ticket.milestone: "plan"; a milestone is docs/<path>.md#<anchor>')],
+	]);
 });

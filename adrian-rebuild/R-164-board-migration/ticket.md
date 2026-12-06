@@ -90,3 +90,9 @@ history at the commit the printout names.
 - 2026-12-05 (3) Settled by `limen-rebuild-82` under D-183 (engineering, Adrian's to overturn): NOW and PROVEN are not
   printed, since the generator writes them from the tickets; the commit's trailer `Limen-Command: migrate board`.
 - 2026-12-05 (4) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-06 (5) The night run, from R-066's review round 2, note 1 (`R-066-board-generated/review.md` → Round 2):
+  `limen migrate`'s tickets step writes the generated board but calls no `boardRefusal` (`src/spec/lanes.ts`); its
+  only check, `uncommittedTickets`, reads ticket files (`src/spec/ticket-migration.ts:115`, `:383`), so an uncommitted
+  edit of a generated board ends the step in `CHECKOUT_BEHIND` after its commit, not in a refusal before it. This
+  ticket's board step of `limen migrate` refuses that edit before any write, as every other writer of the board does,
+  and the tickets step with it.

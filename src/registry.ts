@@ -44,6 +44,7 @@ import { replayCommand } from "./commands/replay.ts";
 import { seatQueueCommand } from "./commands/seat-queue.ts";
 import { showCommand } from "./commands/show.ts";
 import { spawnCommand } from "./commands/spawn.ts";
+import { specFixCommand } from "./commands/spec.ts";
 import { statsCommand } from "./commands/stats.ts";
 import { statusCommand } from "./commands/status.ts";
 import { steerCommand } from "./commands/steer.ts";
@@ -68,6 +69,7 @@ export type CommandObject =
 	| "owner"
 	| "project"
 	| "ticket"
+	| "spec"
 	| "handoff"
 	| "seat"
 	| "github"
@@ -117,6 +119,7 @@ export const GROUPS: readonly Group[] = [
 	{ object: "owner", header: "Owner conversation: questions, answers and decisions that involve the owner" },
 	{ object: "project", header: "This project" },
 	{ object: "ticket", header: "Tickets: files under spec/features/" },
+	{ object: "spec", header: "Spec: the board, spec/build.md, generated from spec/features/" },
 	{ object: "handoff", header: "Handoff: the notes a coordinator session leaves for the next one" },
 	{ object: "seat", header: "Seat: all projects on this machine" },
 	{ object: "github", module: true, summary: "answer @limen mentions on GitHub pull requests" },
@@ -503,10 +506,12 @@ const JOBS: readonly Entry[] = [
 		// after them. A step that fails after the merge keeps its class and names the land itself, which goes on from the
 		// first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
 		// A job that names a ticket outside active/ (A-070), a hand-written outcome.md in its folder and a note that the
-		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7).
+		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7), and so does an older board written by
+		// hand, which the closing commit's board would write over (R-066 Change 2).
 		refuses: refusals(JOB_WORD, [
 			"BAD_NOTE",
 			"BAD_REPO",
+			"BOARD_NOT_GENERATED",
 			"HELD_COMMIT",
 			"JOB_NOT_DONE",
 			"JOB_NO_BASE",
@@ -736,10 +741,12 @@ const PROJECT: readonly Entry[] = [
 	{
 		name: "board",
 		object: "project",
-		kind: "change",
+		// A read since `limen spec fix` writes the board (R-066 Change 6, T-04).
+		kind: "read",
 		visibility: "public",
-		summary: "the board with NOW and PROVEN; --write rewrites them in spec/build.md",
-		schema: [{ flag: "write", about: "rewrite NOW and PROVEN in spec/build.md from the ticket folders" }],
+		summary: "the board generated from the ticket folders, with each active ticket's jobs",
+		// R-066 Change 6: `--write` goes, and its line names `limen spec fix`.
+		schema: [{ removed: "write" }],
 		ids: [],
 		refuses: refusals(IN_PROJECT, ["BAD_REPO"]),
 		example: "limen board",
@@ -796,6 +803,11 @@ const ONE_TICKET: Positional = { positional: "ticket", type: "ticket", about: "t
  * dropped/, which changes only by Limen's own commits.
  */
 const TICKET_FOUND = ["NO_TICKET", "TICKET_CLOSED"];
+/**
+ * `boardRefusal` of src/spec/lanes.ts: a command that writes the board refuses an uncommitted edit of it and an older
+ * board written by hand (R-066 Change 2).
+ */
+const BOARD_WRITE = ["BOARD_NOT_GENERATED", "TICKETS_UNCOMMITTED"];
 
 const TICKETS: readonly Entry[] = [
 	{
@@ -819,10 +831,17 @@ const TICKETS: readonly Entry[] = [
 				flag: "survey",
 				about: "a survey ticket: its criteria ask for notes.md answering the questions in its Outcome",
 			},
+			// T-23, R-066 Change 4: the board's Milestone section names it.
+			{
+				flag: "milestone",
+				value: "path#anchor",
+				about: "the heading of the plan it belongs to, as docs/<file>.md#<anchor>",
+			},
 		],
 		ids: ["ticket"],
-		// --touches reads the map its places come from, only while the picture module is on (A-048).
-		refuses: refusals(MAP_FOLDER, ["NOT_A_PROJECT"]),
+		// --touches reads the map its places come from, only while the picture module is on (A-048); a title too long
+		// and a milestone that is no heading of docs/ refuse before it writes (D-224 (4), R-066 Change 4).
+		refuses: refusals(MAP_FOLDER, ["NOT_A_PROJECT", "TICKET_CHECK_FAILED"]),
 		example: 'limen ticket new "Spawn names every missing route flag"',
 		handler: ticketNewCommand,
 	},
@@ -836,8 +855,8 @@ const TICKETS: readonly Entry[] = [
 		ids: ["ticket"],
 		// Its folder or the board with uncommitted changes, and a front matter that does not parse, refuse before it
 		// moves (R-065 Change 2); a folder moved to active/ by hand is checked as a ticket commit checks it (Decisions
-		// (10) 1).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, ["TICKETS_UNCOMMITTED", "TICKET_CHECK_FAILED"]),
+		// (10) 1); an older board written by hand refuses (R-066 Change 2).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, ["TICKET_CHECK_FAILED"]),
 		example: "limen ticket start F012",
 		// The folder moves in a commit whose files are those it held; a run again on a started ticket changes nothing.
 		irreversible: true,
@@ -855,7 +874,7 @@ const TICKETS: readonly Entry[] = [
 		],
 		ids: ["ticket"],
 		// An outcome.md its folder holds already refuses, since the drop writes its own (R-065 Change 6).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, ["OUTCOME_EXISTS", "TICKETS_UNCOMMITTED", "TICKET_CHECK_FAILED"]),
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, ["OUTCOME_EXISTS", "TICKET_CHECK_FAILED"]),
 		example: 'limen ticket drop F012 "the owner chose another way"',
 		// The folder moves in a commit whose files are those it held; a run again on a dropped ticket changes nothing.
 		irreversible: true,
@@ -870,8 +889,13 @@ const TICKETS: readonly Entry[] = [
 		schema: [ONE_TICKET],
 		ids: ["ticket"],
 		// A workspace with no Git has no commit to make (R-065 Change 4), and a folder moved to another lane by hand is
-		// no ticket commit, since `ticket start` is the one move to active/ (R-065 Decisions (9) 4).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, ["NOT_A_REPOSITORY", "TICKET_CHECK_FAILED", "TICKET_MOVED"]),
+		// no ticket commit, since `ticket start` is the one move to active/ (R-065 Decisions (9) 4); its commit carries
+		// the board, so the board's refusals are its own too (R-066 Change 2).
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, [
+			"NOT_A_REPOSITORY",
+			"TICKET_CHECK_FAILED",
+			"TICKET_MOVED",
+		]),
 		example: "limen ticket commit F012",
 		// It commits the folder's files as the checkout holds them; a run again with nothing changed commits nothing.
 		irreversible: true,
@@ -910,11 +934,10 @@ const TICKETS: readonly Entry[] = [
 		ids: [],
 		// A ticket whose front matter does not parse is no ticket it rewrites (R-061 Decision 14), and an outcome.md its
 		// folder holds already refuses, since the close writes its own (R-065 Change 6).
-		refuses: refusals(IN_PROJECT, [
+		refuses: refusals(IN_PROJECT, BOARD_WRITE, [
 			"BAD_DATE",
 			"NO_ACTIVE_TICKET",
 			"OUTCOME_EXISTS",
-			"TICKETS_UNCOMMITTED",
 			"TICKET_CHECK_FAILED",
 		]),
 		example: "limen ticket done F012",
@@ -948,6 +971,25 @@ const TICKETS: readonly Entry[] = [
 		example: "limen keeper spec/features/active/F012-demo/ticket.md --job a1b2c3d4",
 		movedBy: "R-066",
 		handler: keeperCommand,
+	},
+];
+
+const SPEC: readonly Entry[] = [
+	{
+		name: "spec fix",
+		object: "spec",
+		kind: "change",
+		visibility: "public",
+		summary: "commit spec/build.md generated from the ticket folders; nothing when it matches",
+		schema: [],
+		ids: [],
+		// It writes the board, so it refuses an uncommitted edit of it and an older board written by hand (R-066 Change 3).
+		refuses: refusals(IN_PROJECT, BOARD_WRITE),
+		example: "limen spec fix",
+		// Its commit changes the board alone, whose earlier text the commit's parent keeps; a run again on a matching
+		// board commits nothing (A-045).
+		irreversible: true,
+		handler: specFixCommand,
 	},
 ];
 
@@ -1386,6 +1428,7 @@ export const REGISTRY: readonly Entry[] = [
 	...OWNER,
 	...PROJECT,
 	...TICKETS,
+	...SPEC,
 	...HANDOFF,
 	...SEAT,
 	...GITHUB,
