@@ -7395,3 +7395,34 @@ Next (for the day of 2026-12-06, Adrian away until the evening):
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
    at a safe point (D-167, kept by D-220 (1)); `limen-rebuild-82` hands over once the night's lock is gone, the next
    session being `limen-rebuild-83`.
+
+`limen-rebuild-82` (2026-12-06, about 09:40, after the night; Adrian away until the evening): the night of
+2026-12-05/06 (its entry now in `state-log.md`) ended `end-time` at 09:37 with 8 of 9 tickets `done` (R-160, R-161,
+R-162, R-157, R-156, R-066, R-164, R-165), no question, `HEAD` = `origin/adrian-rebuild` = `54817b8f`. D-227 records
+Adrian's three answers of the evening (work on without him until he is needed; a night restarted after an early end;
+a blocking finding after two rounds settled by the session), with the protocol's bullet "After a night" in
+`## Agents`; the night had taken D-225 and D-226. The night's decisions to confirm (Next 1 of the night) went to
+Adrian in one plain message: R-160 Decisions 5, 6, 8, 10 (2), 11; D-225; R-161 Decision 4; R-162 Decisions 8 (2),
+8 (3), 9; R-157 Decision (6); D-226; R-066 Decisions (6)–(8); R-164 Decision (6), with its "commit it" for Adrian to
+weigh; R-165 Decision (5).
+
+Next (for `limen-rebuild-83`, the day of 2026-12-06, Adrian away until the evening, D-227):
+1. By day: R-168's `ticket.md` (A-100: the `limen status` test fails in every `fails-before.mjs` run that holds
+   `test/cli/status.test.ts`, 8 of 8 this night, and passes alone and in each gate), early, since every ticket whose
+   change touches that file meets it; R-156's `Tools:` change of the seat check (D-215 (3)) with a detach case
+   (R-156 Open point 6) and block 5.1's reading of printed prose (R-164 review note 2); a `Tools:` change of the stale
+   citations of `seat-check.mjs` (R-160 Open point 7, R-066 review round 2 note 2).
+2. By day as well (the memory rule "Day: tickets"): R-166 (`ready`), then R-168 once its `ticket.md` is written;
+   protocol step 1 on what follows. A ticket that may move a line `seat-check.mjs` cites, or break a tool's test, names
+   the file in `## Change` before its implementer starts (D-226). R-071's notes take R-165's Open points 2–4 (land's
+   conditions after the generated board). With stage 6's tickets `done`, the summary of gate 5.6 for the evening
+   (tickets, closed findings, `unmeasured` changes, fixed context before and after, the texts' list of D-104 and
+   D-145, the seat steps); the tag is set at the gate with Adrian.
+3. Adrian's answers to the night's decisions, when he writes in the evening; a question only he can answer goes in a
+   plain message with a push and waits (D-227 (1)).
+4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`); D-220 (5)'s trial on the next L ticket kept
+   whole (R-073 or R-077), its design shown first.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
+   at a safe point (D-167, kept by D-220 (1)). `limen-rebuild-83`'s first acts: a push to Adrian (one line in Polish)
+   that it takes over, then `node adrian-rebuild/tools/handover.mjs close-previous` and `node
+   adrian-rebuild/tools/handover.mjs log-previous`; Polish to Adrian only. The handover after it is `limen-rebuild-84`.
