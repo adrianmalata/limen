@@ -1,0 +1,96 @@
+#!/bin/sh
+# limen main guard
+# A mistake guard, not a boundary: it refuses a move of main that a process of a Limen session (LIMEN_SESSION)
+# makes outside a Limen command (LIMEN_MAIN_BY), and a move of main back but the seat sweep's hold step; a person's
+# shell passes. The owner channel's coverage rule holds whatever it lets through. limen init and limen migrate
+# write this file, and replace it when its text differs from theirs.
+input=$(cat)
+[ "$1" = prepared ] || exit 0
+[ -n "$LIMEN_SESSION" ] || exit 0
+say() { printf '%s\n' "$1" >&2; }
+zero() { case $1 in *[!0]*) return 1 ;; esac; }
+ticket_of() {
+	code=
+	while IFS= read -r path; do
+		case $path in spec/features/planned/*/?* | spec/features/active/*/?*) ;; *) return 0 ;; esac
+		rest=${path#spec/features/*/}
+		folder=${rest%%/*}
+		this=${folder%%-*}
+		digits=${this#F}
+		case $folder in "$this"-?*) ;; *) return 0 ;; esac
+		case $this in F*) ;; *) return 0 ;; esac
+		case $digits in '' | *[!0-9]*) return 0 ;; esac
+		[ "${#digits}" -ge 3 ] || return 0
+		[ -z "$code" ] || [ "$code" = "$this" ] || return 0
+		code=$this
+	done <<EOF
+$1
+EOF
+	printf '%s' "$code"
+}
+job_of() {
+	second=$(git rev-parse --verify --quiet "$1^2") || return 0
+	refs=$(git for-each-ref --points-at="$second" --format='%(refname)' refs/heads/limen)
+	while IFS= read -r name; do
+		id=${name#refs/heads/limen/}
+		case $id in '' | */*) continue ;; esac
+		printf '%s' "$id"
+		return 0
+	done <<EOF
+$refs
+EOF
+}
+owner_in() {
+	while IFS= read -r path; do
+		case $path in 'CLAUDE.md' | */'CLAUDE.md' | 'CLAUDE.local.md' | */'CLAUDE.local.md' | '.agents' | '.agents/limen' | '.claude' | 'AGENTS.md' | 'spec' | 'spec/vision.md' | '.agents/limen/'* | '.claude/'*) return 0 ;; esac
+	done <<EOF
+$1
+EOF
+	return 1
+}
+next_of() {
+	if zero "$2"; then printf '%s' 'limen status'; return 0; fi
+	from=$1
+	zero "$from" && from=$(git hash-object -t tree /dev/null)
+	paths=$(git -c core.quotePath=false diff-tree -r --no-renames --name-only "$from" "$2")
+	code=$(ticket_of "$paths")
+	if [ -n "$code" ]; then printf 'limen ticket commit %s' "$code"; return 0; fi
+	job=$(job_of "$2")
+	if [ -n "$job" ]; then printf 'limen land %s' "$job"; return 0; fi
+	if owner_in "$paths"; then printf '%s' 'commit the owner files alone on a branch limen/owner/<name> from main, for the owner'\''s land-owner'; return 0; fi
+	printf '%s' 'limen ticket new "<what becomes true>"'
+}
+named=
+while read -r old new ref; do
+	case $old$new in '' | *[!0-9a-f]*) continue ;; esac
+	if [ "$ref" = HEAD ]; then
+		[ -n "$named" ] || named=$(git symbolic-ref --quiet HEAD || echo none)
+		[ "$named" = refs/heads/main ] || continue
+	elif [ "$ref" != refs/heads/main ]; then
+		continue
+	fi
+	if zero "$old"; then
+		now=$(git rev-parse --verify --quiet "$ref")
+		[ -z "$now" ] || old=$now
+	fi
+	[ "$old" != "$new" ] || continue
+	back=
+	if zero "$new"; then
+		back=yes
+	elif ! zero "$old" && ! git merge-base --is-ancestor "$old" "$new" 2>/dev/null; then
+		back=yes
+	fi
+	if [ -n "$LIMEN_MAIN_BY" ] && { [ -z "$back" ] || [ "$LIMEN_MAIN_BY" = hold ]; }; then
+		continue
+	fi
+	if [ -n "$back" ]; then
+		say 'refused: this would take '"$(printf '%.12s' "$old")"' off main, which moves only forward outside the seat sweep'\''s hold step; your files and the index are kept'
+	else
+		say 'refused: main moves only through a Limen command, and this '"$LIMEN_SESSION"' session ran none, so the owner channel would never publish it; your files and the index are kept'
+	fi
+	say "next: $(next_of "$old" "$new")"
+	exit 1
+done <<EOF
+$input
+EOF
+exit 0

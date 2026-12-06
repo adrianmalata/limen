@@ -145,11 +145,15 @@ function nextOf(): readonly string[] {
 /**
  * The text of the hook on `main`: the shebang, the marker, the comment that it is a mistake guard, then its body. It
  * reads its standard input to the end on every path, so git never writes to a closed pipe; it acts only in the state
- * `prepared`, the one in which its exit 1 cancels the transaction, and only in a process of a session. Of each line
- * that moves `refs/heads/main`, or `HEAD` while it names `refs/heads/main`, from one object to another (a symbolic ref's
- * `ref:` values are no move of `main`, and an old value git gives as the zero id is the ref's value before the
- * transaction), it refuses one that no Limen command makes, and one that is not forward but the hold step's; its two
- * lines on stderr are what it refused and the step that takes the change to `main`.
+ * `prepared`, the one in which its exit 1 cancels the transaction, and only in a process of a session. It judges only
+ * the lines of `refs/heads/main`: git gives that line to every move of `main` through `HEAD` too (a commit, an amend, a
+ * reset, a merge; test/project/main-guard.test.ts), so a line of `HEAD` alone writes a `HEAD` and moves no `main`. Such
+ * a line comes from another worktree's `HEAD`, which `git worktree add --detach` writes from the process in the main
+ * checkout, where `HEAD` names `main`, and from a `HEAD` detached in the main checkout (A-101, R-170). Of each line
+ * that moves `refs/heads/main` from one object to another (a symbolic ref's `ref:` values are no move of `main`, and an
+ * old value git gives as the zero id is the ref's value before the transaction), it refuses one that no Limen command
+ * makes, and one that is not forward but the hold step's; its two lines on stderr are what it refused and the step
+ * that takes the change to `main`.
  */
 export function mainGuardText(): string {
 	return `${[
@@ -159,6 +163,8 @@ export function mainGuardText(): string {
 		"# makes outside a Limen command (LIMEN_MAIN_BY), and a move of main back but the seat sweep's hold step; a person's",
 		"# shell passes. The owner channel's coverage rule holds whatever it lets through. limen init and limen migrate",
 		"# write this file, and replace it when its text differs from theirs.",
+		"# It judges only the lines of refs/heads/main: git gives one to every move of main through HEAD, so a line",
+		"# of HEAD alone moves no main; it writes another worktree's HEAD (git worktree add --detach) or a detached HEAD.",
 		"input=$(cat)",
 		'[ "$1" = prepared ] || exit 0',
 		'[ -n "$LIMEN_SESSION" ] || exit 0',
@@ -167,15 +173,11 @@ export function mainGuardText(): string {
 		...TICKET_OF,
 		...JOB_OF,
 		...nextOf(),
-		"named=",
 		"while read -r old new ref; do",
+		// A line of HEAD is skipped, as a move of main has its own line of refs/heads/main: from the hook, `git
+		// symbolic-ref HEAD` reads the HEAD of the process's checkout, not the HEAD the line writes (A-101).
+		'\t[ "$ref" = refs/heads/main ] || continue',
 		"\tcase $old$new in '' | *[!0-9a-f]*) continue ;; esac",
-		'\tif [ "$ref" = HEAD ]; then',
-		'\t\t[ -n "$named" ] || named=$(git symbolic-ref --quiet HEAD || echo none)',
-		'\t\t[ "$named" = refs/heads/main ] || continue',
-		'\telif [ "$ref" != refs/heads/main ]; then',
-		"\t\tcontinue",
-		"\tfi",
 		// Git gives the zero id as the old value of an update whose caller named none (githooks(5)), as `git update-ref -d`
 		// does, so the ref's value before the transaction stands in for it; a ref that does not exist yet keeps it.
 		'\tif zero "$old"; then',

@@ -1,6 +1,7 @@
 // src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), two
 // spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
-// between (R-064), in a plant in the OS temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
+// between (R-064), a review spawned from a coordinator session past the hook on main (A-101), in a plant in the OS
+// temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -13,6 +14,7 @@ import { readRecord } from "../../src/job/record.ts";
 import { capturedVersions, checkedSpawn, startChecked, waitForHandshake } from "../../src/job/spawning.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import type { ProcessEnd, ScopedProcess } from "../../src/platform/platform.ts";
+import { mainGuardState } from "../../src/project/main-guard.ts";
 import { withEnvironment } from "../environment.ts";
 import {
 	CLAUDE_CODE_VERSION,
@@ -20,6 +22,7 @@ import {
 	fakeSystemd,
 	git,
 	jobDir,
+	jobRecord,
 	plant,
 	release,
 	republish,
@@ -138,6 +141,35 @@ test("a review whose branch gains a newer job between its checks and its writes 
 		"2026-12-04-worker-1a2b3c4d",
 		"2026-12-04-worker-5e6f7a8b",
 	]);
+});
+
+// A-101: a review's worktree is a detached one at the candidate's tip, which the spawn's process in the main checkout
+// writes; in a coordinator session's process the hook on main that `limen init` installed refused that write before
+// R-170, so the spawn failed with GIT_FAILED and no review started.
+test("A-101: a review spawned from a coordinator session with the hook on main installed makes its detached worktree at the candidate and starts", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const candidate = git(p.root, "commit-tree", "-p", "main", "-m", "the candidate's work", "main^{tree}");
+	git(p.root, "branch", "feature", candidate);
+	withEnvironment(t, {
+		...p.env,
+		PI_SESSION_ID: "",
+		HERDR_ENV: "",
+		HERDR_PANE_ID: "",
+		LIMEN_JOB: "",
+		LIMEN_JOB_ID: "",
+		LIMEN_SESSION: "coordinator",
+		LIMEN_MAIN_BY: "",
+	});
+	const quiet = { line: () => undefined, diagnostic: () => undefined };
+	const request = { task: ["say reviewed"], review: true, branch: "feature" };
+	const checked = await checkedSpawn(request, p.root, quiet, { again: "limen spawn --review --branch feature" });
+	const id = (await startChecked(checked)).ids?.job ?? "";
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	assert.deepEqual(
+		[mainGuardState(p.root).state, git(worktree, "rev-parse", "HEAD"), waitJob(p, id)],
+		["installed", candidate, "done"],
+	);
 });
 
 /**

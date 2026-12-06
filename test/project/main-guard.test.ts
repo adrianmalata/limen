@@ -1,6 +1,7 @@
 // src/project/main-guard.ts: the hook on main refuses a Limen session's move of main that no Limen command makes and a
 // move of main back but the hold step's, names the step that takes the change to main, lets a person's shell, Limen's
-// own commands and every other ref pass, and is installed where git reads it (T-22 (3), D-224, R-156).
+// own commands, every other ref and a write of HEAD alone (a detached worktree, a detached HEAD) pass, and is installed
+// where git reads it (T-22 (3), D-224, R-156, R-170).
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -236,9 +237,9 @@ test("T-22: a session's reset --hard of main to its parent is refused as a move 
 	);
 });
 
-// Inventory §5 risk 10: git reports a commit on main as a line of refs/heads/main, of HEAD, or both, by its version;
-// the hook reads both, so each form is refused.
-test("T-22: a session's update-ref HEAD and git commit on main are both refused, whichever line git reports", async (t) => {
+// Inventory §5 risk 10: git reports a move of main through HEAD as a line of refs/heads/main, with a line of HEAD too
+// in some versions; the hook judges the line of refs/heads/main alone (R-170), so each form is refused.
+test("T-22: a session's update-ref HEAD and git commit on main are both refused by their line of refs/heads/main", async (t) => {
 	const root = await guarded(t);
 	const main = git(root, "rev-parse", "main");
 	const next = git(root, "commit-tree", "-p", "HEAD", "-m", "next", "HEAD^{tree}");
@@ -254,6 +255,71 @@ test("T-22: a session's update-ref HEAD and git commit on main are both refused,
 			git(root, "rev-parse", "main"),
 		],
 		[true, true, true, true, main],
+	);
+});
+
+/** A reference-transaction hook that appends each line git gives it in `prepared` to the file `TRANSACTION_LOG`. */
+const LOGGING_HOOK = [
+	"#!/bin/sh",
+	'[ "$1" = prepared ] || { cat >/dev/null; exit 0; }',
+	'while read -r old new ref; do printf \'%s %s %s\\n\' "$old" "$new" "$ref" >>"$TRANSACTION_LOG"; done',
+	"exit 0",
+	"",
+].join("\n");
+
+// R-170 Change 1: the rule the hook keeps comes from git's own transactions. When every move of main through HEAD
+// carries a line of refs/heads/main, a line of HEAD alone writes HEAD itself and moves no main.
+test("T-22: git gives a line of refs/heads/main to each move of main through HEAD in the main checkout: a commit, an amend, a reset --hard back and a fast-forward merge", async (t) => {
+	const root = await project(t);
+	const hook = gitHookPath(root, "reference-transaction");
+	await mkdir(dirname(hook), { recursive: true });
+	await writeFile(hook, LOGGING_HOOK, { mode: 0o755 });
+	const log = join(dirname(root), "transactions");
+	git(root, "branch", "ahead", git(root, "commit-tree", "-p", "HEAD", "-m", "ahead", "HEAD^{tree}"));
+	const moves: Readonly<Record<string, readonly string[]>> = {
+		commit: ["commit", "-q", "--allow-empty", "-m", "a commit"],
+		amend: ["commit", "-q", "--amend", "--allow-empty", "-m", "an amend"],
+		"reset --hard back": ["reset", "-q", "--hard", "HEAD~1"],
+		"fast-forward merge": ["merge", "-q", "--ff-only", "ahead"],
+	};
+	const seen: Record<string, readonly unknown[]> = {};
+	for (const [name, args] of Object.entries(moves)) {
+		await writeFile(log, "");
+		const before = git(root, "rev-parse", "main");
+		const run = sessionGit(root, args, "coordinator", { TRANSACTION_LOG: log });
+		const tip = git(root, "rev-parse", "main");
+		const lines = (await readFile(log, "utf8")).split("\n");
+		seen[name] = [run.status, tip !== before, lines.some((line) => line.endsWith(` ${tip} refs/heads/main`))];
+	}
+	assert.deepEqual(seen, Object.fromEntries(Object.keys(moves).map((name) => [name, [0, true, true]])));
+});
+
+// A-101: a review's and a criteria run's worktree is a detached one, whose HEAD the process in the main checkout
+// writes; before R-170 the hook read that line as a move of the main checkout's HEAD, so of main, and refused it.
+test("A-101: a session's git worktree add --detach of a commit ahead of main passes the hook on main and makes the worktree", async (t) => {
+	const root = await guarded(t);
+	const main = git(root, "rev-parse", "main");
+	const candidate = git(root, "commit-tree", "-p", "main", "-m", "a candidate", "main^{tree}");
+	const worktree = join(dirname(root), "review");
+	const run = sessionGit(root, ["worktree", "add", "-q", "--detach", worktree, candidate]);
+	assert.deepEqual(
+		[run.status, existsSync(worktree) && git(worktree, "rev-parse", "HEAD"), git(root, "rev-parse", "main")],
+		[0, candidate, main],
+		run.stderr,
+	);
+});
+
+// R-156 Open point 6: a detached HEAD in the main checkout leaves refs/heads/main where it is.
+test("A-101: a session's git checkout --detach HEAD~1 in the main checkout passes the hook on main, and main stays", async (t) => {
+	const root = await guarded(t);
+	await stage(root, { "src/app.ts": "app\n" });
+	git(root, "commit", "-q", "-m", "a second commit");
+	const [main, parent] = [git(root, "rev-parse", "main"), git(root, "rev-parse", "main~1")];
+	const run = sessionGit(root, ["checkout", "-q", "--detach", "HEAD~1"]);
+	assert.deepEqual(
+		[run.status, git(root, "rev-parse", "HEAD"), git(root, "rev-parse", "main")],
+		[0, parent, main],
+		run.stderr,
 	);
 });
 

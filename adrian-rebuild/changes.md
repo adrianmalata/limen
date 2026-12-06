@@ -1188,3 +1188,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator's use of the duplicate refusal's fix)
 - Commit: R-166
 - Rollback: git revert $(git log --format=%H --grep='^R-166:' adrian-rebuild --) (a renumbered ticket keeps its new number)
+
+## 2026-12-06 R-170 A review's detached worktree passes the hook on `main`
+- What: the hook on `main` judges only lines of `refs/heads/main`, so another worktree's `HEAD` (a review's or a criteria run's detached worktree) and a detached `HEAD` pass a session's process (`src/project/main-guard.ts` → `mainGuardText`); tests in `test/project/main-guard.test.ts`, `test/job/spawning.test.ts`, `test/cli/migrate.test.ts` with a0.6.0's hook text as a fixture (`test/cli/migrate/reference-transaction-a0.6.0`)
+- Why: A-101, D-233
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-170.gate` → exit 0 (3135/3135, tools 773/773); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-170.fails …` → exit 0 (4 of 112 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, no review fails at launch with `GIT_FAILED` after `## Deployment` 6.8)
+- Commit: R-170
+- Rollback: git revert $(git log --format=%H --grep='^R-170:' adrian-rebuild --) (+ `limen migrate` in each project after the previous tag's deployment)

@@ -13,17 +13,19 @@
 // refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file. Its
 // board step (R-164) prints each section of an older board written by hand that the generator does not write, whole
 // and with the commit that holds it, then writes the generated board in one commit with its own trailer. It installs
-// the hook on main where git reads it, replacing Limen's older hooks and refusing the project's own (R-156).
+// the hook on main where git reads it, replacing Limen's older hooks, a0.6.0's among them (R-170), and refusing the
+// project's own (R-156).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
-import { GUARD_MARKER, mainGuardState } from "../../src/project/main-guard.ts";
+import { GUARD_MARKER, mainGuardState, mainGuardText } from "../../src/project/main-guard.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { generateBoard, treeBoard } from "../../src/spec/board.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -1684,6 +1686,22 @@ test("limen migrate replaces the map watch's hook and an older text of the hook 
 	}
 	const replaced = [0, `hook on main: replaced ${GUARD}`, "installed"];
 	assert.deepEqual(seen, [...replaced, ...replaced]);
+});
+
+/** The hook on main as a0.6.0 wrote it, byte for byte, which refused a review's detached worktree (A-101). */
+const A060_GUARD = fileURLToPath(new URL("./migrate/reference-transaction-a0.6.0", import.meta.url));
+
+// R-170 Migration: a project of the seat holds a0.6.0's hook until one limen migrate writes this release's text.
+test("limen migrate reads a0.6.0's hook on main as out of date and replaces it with this release's text", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, GUARD), readFileSync(A060_GUARD, "utf8"), { mode: 0o755 });
+	const found = mainGuardState(p.root).state;
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[found, run.status, guardLine(outputText(run)), readFileSync(join(p.root, GUARD), "utf8") === mainGuardText()],
+		["stale", 0, `hook on main: replaced ${GUARD}`, true],
+		run.stderr,
+	);
 });
 
 test("--dry-run names the hook on main it would write or replace, writes nothing, and names limen migrate", async (t) => {

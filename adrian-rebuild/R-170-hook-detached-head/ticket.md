@@ -59,8 +59,10 @@ T-01, T-22.
 - AC-2: `node --test test/job/spawning.test.ts` → exit 0 (or the file of the spawn-level test, named in `outcome.md`).
 - AC-3: `node --test test/cli/migrate.test.ts` → exit 0.
 - AC-4: `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-170.fails
-  test/project/main-guard.test.ts test/job/spawning.test.ts test/cli/migrate.test.ts` → exit 0 (the new tests fail
-  at `HEAD` before the change); its run in `outcome.md` → `## Fails before`.
+  test/project/main-guard.test.ts test/job/spawning.test.ts test/cli/migrate.test.ts
+  test/cli/migrate/reference-transaction-a0.6.0` → exit 0 (the new tests fail at `HEAD` before the change, the
+  migrate test on its reason, since the tool copies only the paths it is given); its run in `outcome.md` →
+  `## Fails before`.
 - AC-5: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-170.gate` → exit 0.
 - AC-6: `npx biome check --error-on-warnings src/project/main-guard.ts test/project/main-guard.test.ts` → exit 0;
   `node adrian-rebuild/tools/check.mjs` → exit 0.
