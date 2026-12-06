@@ -56,11 +56,12 @@ test("the compare-and-swap of HEAD leaves a branch that moved where it is and mo
 	const next = nextCommit(root, "next\n");
 	const moved = nextCommit(root, "another session\n");
 	git(root, "update-ref", "HEAD", moved);
-	const refused = moveHead(root, head, next, "commit: next");
+	const refused = moveHead(root, head, next, "commit: next", "ticket commit");
 	const kept = headCommit(root);
 	git(root, "update-ref", "HEAD", head);
+	const moves = moveHead(root, head, next, "commit: next", "ticket commit");
 	assert.deepEqual(
-		[refused, kept, moveHead(root, head, next, "commit: next"), headCommit(root), git(root, "symbolic-ref", "HEAD")],
+		[refused, kept, moves, headCommit(root), git(root, "symbolic-ref", "HEAD")],
 		[false, moved, true, next, "refs/heads/main"],
 	);
 });

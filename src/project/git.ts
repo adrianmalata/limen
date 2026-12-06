@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { transport } from "../config.ts";
+import { type MainMover, mainMoveEnvironment, transport } from "../config.ts";
 import { environmentError, refused, usageError } from "../outcome.ts";
 import { gitStartFailure } from "../platform/requirements.ts";
 import { hasCode } from "../system-error.ts";
@@ -93,6 +93,14 @@ export function limenRoot(cwd: string): string {
 }
 export function isGitRepository(cwd: string): boolean {
 	return git(cwd, ["rev-parse", "--show-toplevel"]).status === 0;
+}
+/**
+ * The absolute path of the hook `name` where git in the checkout at `cwd` reads it (`git rev-parse --git-path
+ * hooks/<name>`): below `core.hooksPath` when the configuration sets it, else in the hooks folder of the Git folder
+ * every worktree of the repository shares.
+ */
+export function gitHookPath(cwd: string, name: string): string {
+	return requireGit(cwd, ["rev-parse", "--path-format=absolute", "--git-path", `hooks/${name}`]).stdout.trim();
 }
 /** The Git folder a primary checkout shares with its worktrees; undefined outside a Git repository. */
 export function gitCommonDir(cwd: string): string | undefined {
@@ -331,12 +339,13 @@ export function currentBranch(cwd: string): string {
  * names by then, so a commit added to the branch after the checks stays out (R-055, Decision 9). A merge commit keeps
  * the message git writes for the branch, `Merge branch '<branch>'` (`git fmt-merge-msg --no-log`, Decision 12 (1)).
  * A merge git stops, as on a conflict, is git's failure (MERGE_FAILED, exit 4), with git's own words: it is land's
- * first write, which no check before it can decide, so it is no refusal (T-38 (1), (3); R-103).
+ * first write, which no check before it can decide, so it is no refusal (T-38 (1), (3); R-103). The merge names `by`,
+ * the Limen command that makes it, to the hook on `main` (`mainMoveEnvironment`, src/project/main-guard.ts).
  */
-export function mergeCommit(cwd: string, commit: string, branch: string): string {
+export function mergeCommit(cwd: string, commit: string, branch: string, by: MainMover): string {
 	requireGit(cwd, ["check-ref-format", "--branch", branch]);
 	const message = requireGit(cwd, ["fmt-merge-msg", "--no-log"], `${commit}\t\tbranch '${branch}' of .\n`).stdout;
-	const result = git(cwd, ["merge", "--no-edit", "-m", message.trimEnd(), commit]);
+	const result = git(cwd, ["merge", "--no-edit", "-m", message.trimEnd(), commit], undefined, mainMoveEnvironment(by));
 	if (result.status !== 0) {
 		throw environmentError("MERGE_FAILED", result.stderr.trim() || result.stdout.trim() || "git merge failed");
 	}
@@ -758,10 +767,11 @@ export function cleanMessage(cwd: string, text: string): string {
 /**
  * Moves HEAD, and the branch it names, from the commit `from` to `to` in one compare-and-swap, with `message` in the
  * reflogs as `git commit` writes it. False when HEAD no longer is `from`, and then nothing moved; any other failure is
- * the environment's.
+ * the environment's. The move names `by`, the Limen command that makes it, to the hook on `main`
+ * (`mainMoveEnvironment`, src/project/main-guard.ts).
  */
-export function moveHead(cwd: string, from: string, to: string, message: string): boolean {
-	const result = git(cwd, ["update-ref", "-m", message, "HEAD", to, from]);
+export function moveHead(cwd: string, from: string, to: string, message: string, by: MainMover): boolean {
+	const result = git(cwd, ["update-ref", "-m", message, "HEAD", to, from], undefined, mainMoveEnvironment(by));
 	if (result.status === 0) {
 		return true;
 	}

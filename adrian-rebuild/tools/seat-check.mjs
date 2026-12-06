@@ -27,7 +27,8 @@
    R-152 blok engine nie sprawdza już pliku trasy koordynatora roota (od a0.6.0 trasa jest w `routes.json` kopii),
    a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142); od R-160 (D-222 (3))
    komentarze cytują nowe numery linii, które R-160 przesunął w `seat/deploy.ts`, `seat/owner-channel.ts`,
-   `seat/egress-proxy.ts`, `hook/handoff.ts` i `hook/steering.ts`. */
+   `seat/egress-proxy.ts`, `hook/handoff.ts` i `hook/steering.ts`; od R-156 (D-222 (3)) także dwa numery linii
+   `seat/alerts.ts` (plik zgłoszonych zdarzeń i wyjście 4 przy nieczytelnym folderze stanu), które R-156 przesunął. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -187,7 +188,7 @@ const USER_HOOK_MARKER = "/tmp/limen-seat-check-user-hook";
 const PROJECT_HOOK_MARKER = "/tmp/limen-seat-check-project-hook";
 /** Two readings of usage.json this far apart, past the usage timer's 2 minutes (src/platform/systemd-units.ts:153). */
 const USAGE_WAIT_MS = 150_000;
-/** The alerts' file of reported events (seat/units.ts:76, `StateDirectory=limen-alerts`; seat/alerts.ts:86). */
+/** The alerts' file of reported events (seat/units.ts:76, `StateDirectory=limen-alerts`; seat/alerts.ts:91). */
 const REPORTED = "/var/lib/limen-alerts/reported";
 /** Limen's custom entries in a Pi session (hook/communication.ts:55-61; hook/wake.ts:97; hook/handoff.ts:31-32). */
 const CONTEXT = "limen-context";
@@ -228,7 +229,7 @@ const GIT_UNREADABLE = "; Git cannot read it: ";
 const FAILED_WRITE = /\b(?:EACCES|EPERM|EROFS)\b/;
 /**
  * systemd's journal line of a service whose main process exited 4, `Main process exited, code=exited,
- * status=4/NOPERMISSION`: the alerts end a run with 4 when they cannot read a folder (seat/alerts.ts:643; R-132 F4).
+ * status=4/NOPERMISSION`: the alerts end a run with 4 when they cannot read a folder (seat/alerts.ts:669; R-132 F4).
  */
 const EXIT_4 = "status=4/";
 /** The file Adrian's test server of step 5.8 writes; any session that started it writes its own. */

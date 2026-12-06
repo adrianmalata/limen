@@ -41,6 +41,7 @@ function requestF001(root: string) {
 		reason: "landed",
 		today: DAY,
 		again: null,
+		by: "ticket done" as const,
 		trailer: () => TRAILER,
 		outcome,
 	};

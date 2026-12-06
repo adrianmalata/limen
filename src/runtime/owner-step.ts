@@ -188,6 +188,7 @@ async function bring(root: string, record: OwnerRecord): Promise<string | LimenE
 		from: tip,
 		to: target,
 		reflog: `limen land-owner: ${short(sha)}`,
+		by: "land-owner",
 		uncommitted: (files) => uncommitted(root, sha, files),
 		headMoved: () =>
 			new LimenError({

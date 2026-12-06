@@ -392,6 +392,7 @@ export async function migrateTickets(plan: TicketPlan): Promise<string | undefin
 		what: "the commit of the tickets migration",
 		whole: "the migration",
 		again: AGAIN,
+		by: "migrate",
 		// What finishes it is git's, as for `limen ticket done`: a run again would find the ticket files behind HEAD.
 		behind: (step, error) => commitBehind(root, words(step.short), step, error, null),
 	});

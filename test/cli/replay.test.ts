@@ -1,7 +1,8 @@
 // `limen replay` (src/project/replaying.ts) in a plant whose hand commit the owner held: T-22's recovery end to end
 // with the owner channel's run, its forced command `hold`, a local bare repository in GitHub's place and the seat
 // sweep's hold step; the commits it recreates and leaves, its run again, and each of its refusals, which leave main,
-// the checkout and the project's state as they were (T-22, T-38, R-134).
+// the checkout and the project's state as they were (T-22, T-38, R-134); and the repair of a diverged main that the
+// seat's manual gives a person, which ends in a replay (R-156).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdir, readlink, rename, symlink, writeFile } from "node:fs/promises";
@@ -9,6 +10,9 @@ import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { runOwnerChannel } from "../../seat/owner-channel.ts";
 import { runProgram } from "../../seat/program.ts";
+import { landedMarkers } from "../../src/job/record.ts";
+import { judgeTips } from "../../src/project/coverage-rule.ts";
+import { repositoryReader } from "../../src/project/git.ts";
 import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { git, limen, type Plant, plant, registerThisProcess, writeRecord } from "../plant.ts";
@@ -121,6 +125,48 @@ test("limen replay: each covered commit of the held branch is recreated on main 
 				`main of ${p.root} moved from ${a.slice(0, 12)} to ${main.slice(0, 12)}; ${branch} stays until a person deletes it`,
 			],
 		],
+	);
+});
+
+// R-156 Change 7: the repair of docs/seat/README.md → The owner channel → Repair of a diverged main, step by step, as
+// the agents' account in a person's shell, on a main that rewrote the published land and then landed another job.
+test("the repair of a diverged main takes it from diverged to covered: a held branch, main back with the checkout, and a session's replay", async (t) => {
+	const p = await fresh(t);
+	const published = await landJob(p, { "src/a.ts": "a\n" });
+	await copyAt(p, published);
+	git(p.root, "commit", "-q", "--amend", "-m", "the published land, rewritten");
+	const later = await landJob(p, { "src/b.ts": "b\n" });
+	await registerThisProcess(p.root);
+	const judged = async (held: readonly string[]) => {
+		const { markers } = await landedMarkers(p.root);
+		const candidate = git(p.root, "rev-parse", "main");
+		return judgeTips({ git: repositoryReader(p.root), base: published, candidate, markers, held, ownerChanges: [] });
+	};
+	const before = (await judged([])).blocked;
+	// Step 1: the held branch at the agents' tip, named for the first commit of main past the published one.
+	const tip = git(p.root, "rev-parse", "main");
+	const first = git(p.root, "rev-list", "--first-parent", "--reverse", tip, `^${published}`).split("\n")[0] ?? "";
+	const branch = `limen/held/${first.slice(0, 12)}`;
+	git(p.root, "branch", branch, tip);
+	// Step 2: main back to the published commit while it still is the tip, and the checkout with it.
+	git(p.root, "update-ref", "refs/heads/main", published, tip);
+	git(p.root, "update-index", "-q", "--refresh");
+	git(p.root, "read-tree", "-m", "-u", tip, published);
+	// Step 3: the coordinator's replay, whose move of main the hook on main lets pass.
+	const run = limen(p, ["replay", branch], { env: { LIMEN_SESSION: "coordinator" } });
+	const main = git(p.root, "rev-parse", "main");
+	const after = await judged([first.slice(0, 12)]);
+	assert.deepEqual(
+		[
+			before,
+			run.status,
+			git(p.root, "rev-parse", "main^"),
+			git(p.root, "log", "-1", "--format=%(trailers:key=Limen-Command,valueonly)", main),
+			after.blocked,
+			after.target,
+		],
+		[{ sha: published, reason: "diverged" }, 0, published, `replay ${later}`, undefined, main],
+		run.stderr,
 	);
 });
 

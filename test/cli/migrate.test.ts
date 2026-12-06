@@ -9,13 +9,16 @@
 // the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152), and then
 // each open ticket whose `## Acceptance` is missing or untyped, which a spawn of it refuses (R-063). Its
 // tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
-// refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file.
+// refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file. It
+// installs the hook on main where git reads it, replacing Limen's older hooks and refusing the project's own (R-156).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
+import { GUARD_MARKER, mainGuardState } from "../../src/project/main-guard.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
@@ -1245,4 +1248,109 @@ test("NOT_MIGRATED: a spawn in a project not yet migrated refuses with exit 4 an
 	assert.deepEqual(readOutcome(run), { class: "environment", code: "NOT_MIGRATED", next: "limen migrate --dry-run" });
 	assert.deepEqual(below(), before, "nothing written below the project's .limen");
 	assert.deepEqual(readdirSync(p.parent).sort(), beside, "no worktree root beside the repository");
+});
+
+/** The place of the hook on main in a plant, whose configuration names no hooks folder. */
+const GUARD = ".git/hooks/reference-transaction";
+/** The map watch's hook (R-007) as `picture watch on` wrote it, and a guard of an older release. */
+const OLDER_HOOKS = {
+	watch: '#!/bin/sh\n# limen picture watch {"branch":"main"}\nexit 0\n',
+	guard: `#!/bin/sh\n${GUARD_MARKER}\nexit 0\n`,
+} as const;
+/** A reference-transaction hook of the project's own. */
+const OWN_HOOK = "#!/bin/sh\n# the project's own hook\nexit 0\n";
+
+/** The report's line of the hook on main. */
+const guardLine = (text: string): string | undefined =>
+	text.split("\n").find((line) => line.startsWith("hook on main:"));
+
+// R-156 Migration: limen migrate installs the hook on main in an existing Git project; T-28 (3): a second run has
+// nothing to do for it.
+test("limen migrate: writes the hook on main where none is and names it, and a second run finds it current", async (t) => {
+	const p = await project(t);
+	await rm(join(p.root, GUARD));
+	const run = limen(p, ["migrate"]);
+	const again = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[
+			run.status,
+			guardLine(outputText(run)),
+			mainGuardState(p.root).state,
+			guardLine(outputText(again)),
+			readOutcome(again).next,
+		],
+		[0, `hook on main: wrote ${GUARD}`, "installed", `hook on main: ${GUARD} is current`, null],
+		run.stderr,
+	);
+});
+
+test("limen migrate replaces the map watch's hook and an older text of the hook on main, and names each", async (t) => {
+	const p = await project(t);
+	const seen: unknown[] = [];
+	for (const text of Object.values(OLDER_HOOKS)) {
+		await writeFile(join(p.root, GUARD), text, { mode: 0o755 });
+		const run = limen(p, ["migrate"]);
+		seen.push(run.status, guardLine(outputText(run)), mainGuardState(p.root).state);
+	}
+	const replaced = [0, `hook on main: replaced ${GUARD}`, "installed"];
+	assert.deepEqual(seen, [...replaced, ...replaced]);
+});
+
+test("--dry-run names the hook on main it would write or replace, writes nothing, and names limen migrate", async (t) => {
+	const p = await project(t);
+	const seen: unknown[] = [];
+	for (const text of [undefined, OLDER_HOOKS.watch, OLDER_HOOKS.guard]) {
+		await rm(join(p.root, GUARD), { force: true });
+		if (text !== undefined) {
+			await writeFile(join(p.root, GUARD), text, { mode: 0o755 });
+		}
+		const before = snapshot(p.root, [".git/hooks"]);
+		const run = limen(p, ["migrate", "--dry-run"]);
+		const unchanged = isDeepStrictEqual(snapshot(p.root, [".git/hooks"]), before);
+		seen.push([guardLine(outputText(run)), readOutcome(run).next, unchanged]);
+	}
+	const would = (what: string) => [`hook on main: would ${what} ${GUARD}`, "limen migrate", true];
+	assert.deepEqual(seen, [would("write"), would("replace"), would("replace")]);
+});
+
+// T-38, z. 29: the hook's place is read before the migration's first write, and a hook of the project's own stays.
+test("MAIN_HOOK_FOREIGN: limen migrate refuses a reference-transaction hook of the project's own before it writes anything, and leaves the snapshot identical", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, GUARD), OWN_HOOK, { mode: 0o755 });
+	await oldFolder(p, "2026-11-20-old-1a2b3c4d", { state: "done\n", "task.md": "x\n", log: "" });
+	const before = snapshot(p.root, [".git/hooks"]);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root, [".git/hooks"])],
+		[1, { class: "refused", code: "MAIN_HOOK_FOREIGN", next: "limen migrate" }, before],
+		run.stderr,
+	);
+});
+
+test("--dry-run names a reference-transaction hook of the project's own as refused, with the step, and writes nothing", async (t) => {
+	const p = await project(t);
+	await writeFile(join(p.root, GUARD), OWN_HOOK, { mode: 0o755 });
+	const before = snapshot(p.root, [".git/hooks"]);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).next, snapshot(p.root, [".git/hooks"])],
+		[0, null, before],
+		run.stderr,
+	);
+	assert.match(
+		guardLine(outputText(run)) ?? "",
+		/^hook on main: refused: .* is a reference-transaction hook that is not Limen's, .*, then run limen migrate$/,
+	);
+});
+
+test("MAIN_HOOK_IN_TREE: limen migrate refuses a core.hooksPath inside the working tree, writes nothing there, and leaves the snapshot identical", async (t) => {
+	const p = await project(t);
+	git(p.root, "config", "core.hooksPath", ".githooks");
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root), existsSync(join(p.root, ".githooks"))],
+		[1, { class: "refused", code: "MAIN_HOOK_IN_TREE", next: "limen migrate" }, before, false],
+		run.stderr,
+	);
 });

@@ -117,6 +117,8 @@ async function move(
 		from: tip,
 		to: copy,
 		reflog: `limen hold: ${short(held)} and every commit after it to ${heldBranch(held)}`,
+		// The one move of main back that the hook on main lets pass (T-22 (1), R-156).
+		by: "hold",
 		uncommitted: (files) => uncommitted(root, held, files),
 		headMoved: () =>
 			new LimenError({

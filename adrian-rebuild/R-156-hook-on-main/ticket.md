@@ -156,6 +156,8 @@ only changes since are `seat/egress.ts`, one line of `docs/seat/README.md` and `
    `test/cli/status.test.ts`, `test/config.test.ts`, `test/project/coverage-rule.test.ts`,
    `test/seat/owner-channel.test.ts`, `test/seat/alerts.test.ts`, and any test whose fake session commits on `main` in
    a planted project, which the gate names.
+10. `adrian-rebuild/tools/seat-check.mjs`: a citation of a line of `seat/alerts.ts` that the change moves follows it,
+    and its Polish summary says so (D-222 (3); Decision (5)).
 
 ## Out of scope
 
@@ -235,3 +237,9 @@ From Adrian's answers to the variants sheet (D-224, 2026-12-05, about 18:05, "zg
   and a release's new words reach a project with `limen migrate`, which `limen status` asks for when the text differs;
   a tracked `core.hooksPath` is refused rather than written (writing there would change the project's tree).
 - 2026-12-05 (4) D-054 (3): the ticket stays `pair`; with these answers its `Run` is `night`.
+- 2026-12-06 (5) The night run, D-226 (settled under D-183 and D-186 as D-188 was; Adrian's to overturn): `compare
+  --git` voided the implementer's run only for `adrian-rebuild/tools/seat-check.mjs`, a reserved path that `## Change`
+  did not name, which the run changed under D-222 (3), as the main session's prompt allowed: the citations
+  `seat/alerts.ts:86` → `:91` (`REPORTED`) and `:643` → `:669` (the exit 4 of an unreadable folder), both now on their
+  subject, and the file's Polish summary; HEAD, the refs, git's config, hooks and the other reserved paths unchanged,
+  the index empty. The run is accepted: Change 10 names the file, and `compare --git` must exit 0.

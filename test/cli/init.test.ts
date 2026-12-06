@@ -1,5 +1,6 @@
-// `limen init` checks the system requirements first, a systemd user scope among them, writes no hook file and prints
-// no drift, writes the owner settings it proposes and keeps those there, and `limen init --drop-leftovers` removes the
+// `limen init` checks the system requirements first, a systemd user scope among them, writes no file that loads Limen's
+// Pi hooks and prints no drift, writes the owner settings it proposes and keeps those there, writes the hook on main
+// where git reads it or refuses a hook of the project's own there (R-156), and `limen init --drop-leftovers` removes the
 // leftover files of cut features.
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,12 +10,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BRIDGE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import { maxJobs, plantLimits } from "../../src/project/limits.ts";
+import { mainGuardState } from "../../src/project/main-guard.ts";
 import { coordinatorRoute, ignoredRoutes, jobRoute } from "../../src/project/routes.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	engineInstallRoot,
 	folderWithPi,
+	git,
 	installedAs,
 	limen,
 	type Plant,
@@ -25,6 +28,7 @@ import {
 	repository,
 	republish,
 } from "../plant.ts";
+import { snapshot } from "../snapshot.ts";
 
 const template = (name: string) => fileURLToPath(new URL(`../../templates/${name}`, import.meta.url));
 
@@ -329,6 +333,89 @@ test("limen init ends its text with a next line that says to check both settings
 	assert.equal(
 		outputText(run).trimEnd().split("\n").at(-1),
 		"next: check .agents/limen/limits.json and .agents/limen/routes.json, write spec/vision.md and .agents/limen/styleguide.md, and commit them; Limen reads all four only from the published copy the owner channel writes after it publishes main; then start a coordinator for this folder (docs/setup.md)",
+		run.stderr,
+	);
+});
+
+/** The place of the hook on main in a repository whose configuration names no hooks folder. */
+const GUARD = ".git/hooks/reference-transaction";
+
+// R-156 Change 4: init writes one git hook, the hook on main, where git reads it, and names it.
+test("limen init: in a new repository it writes the hook on main where git reads it and prints a created line for it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[
+			run.status,
+			mainGuardState(fresh).state,
+			outputText(run).split("\n").includes(`created ${GUARD} (the hook on main)`),
+		],
+		[0, "installed", true],
+		run.stderr,
+	);
+});
+
+test("a second limen init keeps the hook on main byte for byte, with a kept line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = readFileSync(join(p.root, GUARD), "utf8");
+	const run = limen(p, ["init"]);
+	assert.deepEqual(
+		[run.status, readFileSync(join(p.root, GUARD), "utf8"), outputText(run).split("\n").includes(`kept ${GUARD}`)],
+		[0, before, true],
+		run.stderr,
+	);
+});
+
+// R-156 Change 5: the map watch's hook (R-007) is Limen's own file, which the hook on main takes the place of.
+test("limen init replaces the map watch's hook with the hook on main and names the replacement", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	writeFileSync(join(p.root, GUARD), '#!/bin/sh\n# limen picture watch {"branch":"main"}\nexit 0\n', { mode: 0o755 });
+	const run = limen(p, ["init"]);
+	assert.deepEqual(
+		[
+			run.status,
+			mainGuardState(p.root).state,
+			outputText(run).split("\n").includes(`replaced ${GUARD} (the hook on main)`),
+		],
+		[0, "installed", true],
+		run.stderr,
+	);
+});
+
+// T-38, z. 29: the hook's place is checked before init writes anything, and a hook of the project's own stays.
+test("MAIN_HOOK_FOREIGN: limen init refuses a reference-transaction hook of the project's own, keeps it, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	mkdirSync(join(fresh, ".git/hooks"), { recursive: true });
+	writeFileSync(join(fresh, GUARD), "#!/bin/sh\n# the project's own hook\nexit 0\n", { mode: 0o755 });
+	const before = snapshot(fresh, [".git/hooks", "../.limen"]);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(fresh, [".git/hooks", "../.limen"])],
+		[1, { class: "refused", code: "MAIN_HOOK_FOREIGN", next: "limen init" }, before],
+		run.stderr,
+	);
+	assert.match(outputText(run), /chain or move your own reference-transaction hook, then run limen init$/m);
+});
+
+test("MAIN_HOOK_IN_TREE: limen init refuses a core.hooksPath inside the working tree, writes nothing there, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const fresh = join(p.parent, "fresh");
+	await repository(fresh);
+	git(fresh, "config", "core.hooksPath", ".githooks");
+	const before = snapshot(fresh, ["../.limen"]);
+	const run = limen(p, ["init"], { cwd: fresh });
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(fresh, ["../.limen"]), existsSync(join(fresh, ".githooks"))],
+		[1, { class: "refused", code: "MAIN_HOOK_IN_TREE", next: "limen init" }, before, false],
 		run.stderr,
 	);
 });

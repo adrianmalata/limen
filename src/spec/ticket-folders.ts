@@ -263,6 +263,7 @@ export function ticketDoneOperation(
 		reason: on ? `landed ${on}` : "landed",
 		today: on,
 		again,
+		by: "ticket done",
 		// D-182 (2): the closing commit names its command with the codes it closes, joined by commas.
 		trailer: (closing) => commandTrailer("ticket done", closing.join(",")),
 		outcome: (ticket, day) => landedOutcome(ticket, day),

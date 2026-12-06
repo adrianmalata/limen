@@ -2,16 +2,17 @@
 // changes, so that no job raises its own limits, rewrites the rules every later role reads, or plants a hook for later
 // engines (z. 16). It is the one policy of them (T-25 (1)): land refuses a job branch that touches one, the leftovers'
 // overlap rule keeps the named ones, and the owner channel's coverage rule reads the same predicate (R-055). The set is
-// three plain shapes, so it needs no glob package (T-12).
+// three plain shapes, so it needs no glob package (T-12); the hook on `main` writes the same three into its shell text
+// (src/project/main-guard.ts, R-156), so its refusal names an owner file as this predicate does.
 
 /** The folders every path of which is an owner file: Limen's settings and texts, and Claude Code's project settings. */
-const OWNER_FOLDERS: readonly string[] = [".agents/limen", ".claude"];
+export const OWNER_FOLDERS: readonly string[] = [".agents/limen", ".claude"];
 
 /** The owner files at the repository's root alone; the same name deeper down is the project's own file. */
-const ROOT_FILES: readonly string[] = ["AGENTS.md", "spec/vision.md"];
+export const ROOT_FILES: readonly string[] = ["AGENTS.md", "spec/vision.md"];
 
 /** The names that are owner files at any depth, since Claude Code loads each one it finds (D-181 (6)). */
-const ANY_DEPTH: ReadonlySet<string> = new Set(["CLAUDE.md", "CLAUDE.local.md"]);
+export const ANY_DEPTH: ReadonlySet<string> = new Set(["CLAUDE.md", "CLAUDE.local.md"]);
 
 /**
  * The owner paths by name: the files gate 2 §2 names, `CLAUDE.md`, and the folder `.claude`. No leftover may equal,

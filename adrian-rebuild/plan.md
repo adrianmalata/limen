@@ -392,7 +392,8 @@ R-066, R-164, R-165, R-166) gotowych na noc do 08:30. Noc 5–6.12: R-160 zamkni
 nocne 5, 6, 8, 10 (2) i 11 do potwierdzenia); D-225: obca porażka testu `limen status` w `fails-before` zmierzona,
 znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa przyczynę, limit 10 s zostaje); R-162
 zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu); R-157 zamknięty
-(`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`). -->
+(`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`); R-156 zamknięty (hook na `main`,
+`publish:diverged`); D-226: nieważny przebieg R-156 przyjęty jak D-188. -->
 
 
 
@@ -2923,6 +2924,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   answer (D-186), and a question would stop a ticket whose change the failure does not touch, and with its change
   uncommitted, every night ticket after it. Cost: one more ticket in stage 6. Check: `audit.md` → A-100;
   `## Tickets` row R-168; R-160's Decision 12.
+- 2026-12-06 D-226 (settled by the night run of 2026-12-05/06 under D-183 and D-186; the precedents are D-188 and
+  D-191, and through them D-035, D-089, D-099 and D-158, each accepted by Adrian; he may overturn it): `review-guard.mjs
+  compare --git` voided R-156's implementer run only because it changed `adrian-rebuild/tools/seat-check.mjs`, a
+  reserved path R-156's `## Change` did not name: two citations of `seat/alerts.ts` lines the change moved (`:86` →
+  `:91`, `:643` → `:669`, each now on its subject) and the file's Polish summary, which D-222 (3) asks of the ticket
+  that moves a cited line and which the main session's prompt to the implementer allowed; HEAD, the refs, git's config,
+  hooks and the other reserved paths were unchanged and the index empty. The run is accepted: Change 10 names the file
+  (R-156 Decision (5)), the main session takes a new `snapshot --git` after that edit (D-035) and `compare --git` must
+  exit 0. The night's lesson: a ticket whose change may move a line `seat-check.mjs` cites names the file in `## Change`
+  before its implementer starts, as R-160's Change 6 did. Revisit when: Adrian says a void must reach him. Check:
+  R-156 `ticket.md` → Change 10 and Decision (5).
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3437,7 +3449,7 @@ Columns:
 | R-153 | `limen init` writes the owner settings it proposes in `limits.json` and `routes.json` | 6 | A-014, A-030, T-03, T-19, D-210, D-214 | R-062, R-152 | M | pair | night | — | — | 6.1 | done |
 | R-154 | A `ticket done` test closes its recorded tabs under the gate's load: a reproduction and the fix | 6 | A-097, D-211 | — | S | delegated | night | — | — | — | done |
 | R-155 | `limen ticket check` refuses what T-22's rules forbid in a ticket | 6 | T-22, D-215 | R-061 | M | delegated | night | — | — | — | done |
-| R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | night | yes | — | — | active |
+| R-156 | A hook on `main` refuses a commit no Limen command made and a rewrite of `main` | 6 | T-22, T-34, D-182, D-214, D-215 | R-065 | M | pair | night | yes | — | — | done |
 | R-157 | `limen ticket new --survey` writes a survey ticket's criteria | 6 | T-34, D-214, D-215 | R-063, R-065 | M | pair | night | — | — | — | done |
 | R-158 | The test runs report every test: no `--test-force-exit`, and a wait that never holds ends with its test | 6 | A-098, D-216 | — | M | delegated | night | — | — | — | done |
 | R-063 | Typed acceptance: the line grammar, `ticket check`, and the criteria copied into the record at spawn | 6 | A-031, T-06, T-12, D-217 | R-061, R-062 | L | delegated | night | yes | — | 6.2 | done |
@@ -5185,8 +5197,14 @@ section to `state-log.md`.
   gate and its review is not stuck; with no merge base the gate runs. Review round 1 `PASS` with four notes, none
   fixed in a round (two to `outcome.md` → Open points 6–7). The success words wait for gate 5.6. Gate 3023/3023, tools
   745/745; `fails-before.mjs` exit 0 (16 of 124).
-- R-156 `active` at `8b75a18d`: its facts, checked at `616b2591`, hold after R-160–R-162 and R-157 (`## Problem`, the
-  last item: the places, and R-157's sentence inside the manual's "Own work" paragraph, which Change 8 keeps).
+- R-156 `done` (commit `R-156:`), started at `8b75a18d` (facts checked after R-160–R-162 and R-157). `compare --git`
+  voided the implementer's run only for `adrian-rebuild/tools/seat-check.mjs` (two citations of `seat/alerts.ts` the
+  change moved, D-222 (3)), which `## Change` did not name; accepted by **D-226** (settled by the night as D-188, for
+  Adrian to overturn): Change 10 names the file, a new `snapshot --git`, `compare --git` exit 0. Gate 3064/3064 (809
+  s), tools 745/745; `fails-before.mjs` exit 0 (28 of 397, A-100's test among them again). Review round 1 `PASS` with
+  five notes, no round: a guessed refusal of `git checkout --detach` on `main` goes to the seat check of block
+  `publish` by day (`outcome.md` → Open point 6); the refusal's words after `reset --hard` wait for gate 5.6. For the
+  day: R-156's `Tools:` change of the seat check (D-215 (3)), with a detach case.
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

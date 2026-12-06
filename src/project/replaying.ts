@@ -319,6 +319,7 @@ async function applyReplay(plan: ReplayPlan, again: string | null): Promise<Repl
 		from: tip,
 		to: made,
 		reflog: `limen replay: ${plan.branch}`,
+		by: "replay",
 		uncommitted: () => stateChanged(`the uncommitted files of ${root} on the paths replay changes`, again),
 		headMoved: () => stateChanged(`HEAD of ${root}`, again),
 		next: null,

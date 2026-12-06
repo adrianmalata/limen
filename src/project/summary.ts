@@ -8,7 +8,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { shownField } from "../boundary.ts";
 import { ignoredSettings } from "../config.ts";
 import { coordinatorRefusals } from "../integrations/coordinator-refusals.ts";
@@ -27,6 +27,7 @@ import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platf
 import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository, workspaceRoot } from "./git.ts";
 import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
+import { FOREIGN_STEP, mainGuardState } from "./main-guard.ts";
 import { copyLayout, type MissingCopy, missingCopy } from "./published-copy.ts";
 import { heldBranches } from "./replaying.ts";
 
@@ -134,6 +135,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...(await unlandedLines(root)),
 		...abandonLines(root, workspace),
 		...heldLines(root),
+		...mainGuardLines(root),
 		...(scan.uncertain.length ? ["Unconfirmed jobs:", ...scan.uncertain] : []),
 		...(scan.stuck.length ? [`Jobs the sweep cannot end (${scan.stuck.length}):`, ...scan.stuck] : []),
 		...copyLines(root),
@@ -200,6 +202,36 @@ function heldLines(root: string): string[] {
 	return lines.length === 0
 		? []
 		: ["Held commits (limen replay <branch> puts back the covered ones; a person deletes the branch):", ...lines];
+}
+
+/**
+ * The hook on `main` of a Git project when it is not this release's (src/project/main-guard.ts, R-156): a line that
+ * names its place and what is there, then the step, `limen migrate`, which writes it, or for a hook of the project's
+ * own the step of the install's refusal. Empty while it is installed, and for a workspace without Git, which gets none.
+ */
+function mainGuardLines(root: string): string[] {
+	if (!existsSync(`${root}/.git`)) {
+		return [];
+	}
+	const guard = mainGuardState(root);
+	const below = relative(root, guard.path);
+	const path = below.startsWith("..") ? guard.path : below;
+	const migrate = "limen migrate";
+	switch (guard.state) {
+		case "installed":
+			return [];
+		case "missing":
+			return [`Hook on main missing: ${path}`, `  next: ${migrate}`];
+		case "stale":
+			return [`Hook on main out of date: ${path} holds an older text`, `  next: ${migrate}`];
+		case "foreign":
+			return [
+				guard.foreign === "tree"
+					? `Hook on main refused: ${dirname(path)} is a hooks folder inside the working tree`
+					: `Hook on main refused: ${path} is a hook of the project's own`,
+				`  next: ${FOREIGN_STEP} ${migrate}`,
+			];
+	}
 }
 
 /** One row for each job, running jobs first and then the newest, as the job list has always shown them. */

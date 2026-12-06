@@ -5,6 +5,9 @@
  * a kind here: `transport` (set by Limen between its own processes, a location hint and never a permission) or `test`
  * (a knob of the tests and of manual checks, read only in test mode, `LIMEN_TEST_MODE=1`). A `removed` name is no
  * longer read; `limen status` names it with what replaces it, so an environment that still sets it is found (R-015).
+ * Two transport names serve the hook on `main`, a mistake guard and no boundary (A-029, D-224): `LIMEN_SESSION`, which
+ * the coordinator's and every job's environment carry, and `LIMEN_MAIN_BY`, which only the git call that moves `main`
+ * gets (`mainMoveEnvironment`).
  * The last setting the environment gave until a ticket replaced it, `LIMEN_WORKER_MODEL`, ended with the routes file
  * (D-052 (1), R-152), and the kind of such names with it. The module also builds a job's environment from its
  * allow-list, T1 of A-004 (R-087), and the coordinator's from its own (D-179 (4)), and names the proxy names of the
@@ -15,8 +18,12 @@ import { join } from "node:path";
 
 type Transport = {
 	readonly kind: "transport";
-	/** `wrapper`: removed before the engine starts. `engine`: kept for the hooks and the commands a job runs. */
-	readonly reader: "wrapper" | "engine";
+	/**
+	 * `wrapper`: removed before the engine starts. `engine`: kept for the hooks and the commands a job runs. `git`: given
+	 * only in the environment of the one git call that moves `main` (`mainMoveEnvironment`), never in a process's own,
+	 * so neither list names it and no job, engine or coordinator holds it.
+	 */
+	readonly reader: "wrapper" | "engine" | "git";
 	readonly carries: string;
 };
 type TestEntry = { readonly kind: "test"; readonly carries: string };
@@ -65,6 +72,21 @@ export const ENVIRONMENT = {
 	LIMEN_CONTEXT_ROOT: { kind: "transport", reader: "engine", carries: "the project root of the job's worktree" },
 	LIMEN_GROUP_ID: { kind: "transport", reader: "engine", carries: "the group of a group member" },
 	LIMEN_TEAM_ID: { kind: "transport", reader: "engine", carries: "the team of a group member" },
+	// The two names of the hook on `main` (src/project/main-guard.ts, T-22 (3), D-224): the variables of a mistake guard,
+	// not of a boundary (A-029), since a session's own shell can unset the one and set the other; the owner channel's
+	// coverage rule holds whatever the hook lets through.
+	LIMEN_SESSION: {
+		kind: "transport",
+		reader: "engine",
+		carries:
+			"coordinator or job in every process of a Limen session, the model's Bash included, whose commits the hook on main refuses unless a Limen command makes them",
+	},
+	LIMEN_MAIN_BY: {
+		kind: "transport",
+		reader: "git",
+		carries:
+			"the Limen command that moves main, in the environment of the git call that moves it, which the hook on main lets pass",
+	},
 	LIMEN_HOME: { kind: "test", carries: "the folder whose .limen/ is the seat folder, in place of the home folder" },
 	LIMEN_HERDR: { kind: "test", carries: "the Herdr binary, or 0 for none, in place of herdr on PATH" },
 	LIMEN_HUNK: { kind: "test", carries: "the hunk binary, or 0 for none, in place of hunk on PATH" },
@@ -316,6 +338,34 @@ function transportValues(values: Readonly<Record<string, string>>): Readonly<Rec
 	return values;
 }
 
+/**
+ * The Limen commands that move `main`, each the value of `LIMEN_MAIN_BY` in the git call that moves it (T-22 (3),
+ * D-224): `land` its merge and its closing commit, the ticket commands and the tickets step of `migrate` their commits,
+ * `replay` and the seat sweep's owner step (`land-owner`) their moves, and the seat sweep's hold step (`hold`) the one
+ * move of `main` back, which the hook on `main` lets pass for no other command.
+ */
+export const MAIN_MOVERS = [
+	"land",
+	"ticket start",
+	"ticket drop",
+	"ticket commit",
+	"ticket done",
+	"migrate",
+	"replay",
+	"hold",
+	"land-owner",
+] as const;
+export type MainMover = (typeof MAIN_MOVERS)[number];
+
+/**
+ * The environment of the git call by which the Limen command `by` moves `main`: this process's own with
+ * `LIMEN_MAIN_BY`, which the hook on `main` reads (src/project/main-guard.ts), so it lets that one call pass. The name
+ * is given here alone, in no process's own environment and by neither list (A-029: the variable of a mistake guard).
+ */
+export function mainMoveEnvironment(by: MainMover): NodeJS.ProcessEnv {
+	return { ...process.env, LIMEN_MAIN_BY: by };
+}
+
 /** A name a job's environment takes from its spawner, unchanged. */
 type Passed = {
 	/** `job`: every process of the job. `wrapper`: the job's wrapper alone, never its engine (`engineEnvironment`). */
@@ -465,6 +515,10 @@ export const JOB_SETS = {
 		carries:
 			"1 when the job's route runs the bridge isolated, so the bridge forwards no AGENTS* file and reads no project .pi/ settings (E-15, D-005)",
 	},
+	LIMEN_SESSION: {
+		value: () => "job",
+		carries: "job, the marker of a Limen session's processes, whose hand commits the hook on main refuses (D-224 (1))",
+	},
 } as const satisfies Readonly<Record<string, LimenValue>>;
 
 /**
@@ -549,6 +603,11 @@ export const COORDINATOR_SETS = {
 		carries:
 			"1, so the compile cache Pi turns on keeps no code in the temporary folder every process of the account shares (E-4)",
 	},
+	LIMEN_SESSION: {
+		value: () => "coordinator",
+		carries:
+			"coordinator, the marker of a Limen session's processes, whose hand commits the hook on main refuses (D-224 (1))",
+	},
 } as const satisfies Readonly<Record<string, CoordinatorValue>>;
 
 const PASSES: ReadonlyMap<string, Passed> = new Map(Object.entries(JOB_PASSES));
@@ -601,8 +660,11 @@ function passes(name: string, test: boolean): boolean {
 	return passed !== undefined && (passed.only === undefined || test);
 }
 
+/** The transport names a process's own environment may hold: each but the one that only a git call gets. */
+type ProcessName = { [N in TransportName]: Registry[N]["reader"] extends "git" ? never : N }[TransportName];
+
 /** What a spawner passes to its job's wrapper: transport values, the job's folder among them. */
-export type WrapperValues = Partial<Record<TransportName, string>> & { readonly LIMEN_JOB_DIR: string };
+export type WrapperValues = Partial<Record<ProcessName, string>> & { readonly LIMEN_JOB_DIR: string };
 
 /** A job's environment, and the names of its spawner's environment that it does not hold, sorted (R-087 (d)). */
 export type JobEnvironment = { readonly environment: NodeJS.ProcessEnv; readonly dropped: readonly string[] };
@@ -645,14 +707,15 @@ export function wrapperEnvironment(
 
 /**
  * The environment of a job's engine and of the project's code that runs before it, its `--prepare` command (R-087
- * (c)): the wrapper's `base` without the transport names only the wrapper reads and the names the allow-list gives the
- * wrapper alone, every Herdr name (a detached job must not inherit the coordinator's pane), plus `values`.
+ * (c)): the wrapper's `base` without the transport names only the wrapper reads or only a git call gets and the names
+ * the allow-list gives the wrapper alone, every Herdr name (a detached job must not inherit the coordinator's pane), plus
+ * `values`.
  */
 export function engineEnvironment(
 	base: NodeJS.ProcessEnv,
 	values: Readonly<Partial<Record<EngineName, string>>>,
 ): NodeJS.ProcessEnv {
-	const kept = without(base, (entry) => entry.kind === "transport" && entry.reader === "wrapper");
+	const kept = without(base, (entry) => entry.kind === "transport" && entry.reader !== "engine");
 	for (const name of Object.keys(kept)) {
 		if (passedEntry(name)?.reaches === "wrapper") {
 			delete kept[name];

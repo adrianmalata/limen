@@ -15,10 +15,12 @@
 // writes that file (R-065 Change 11), neither of which the report rewrites or changes an exit code for. Before the job
 // steps comes the tickets step for step 6.2, a module of its own (src/spec/ticket-migration.ts, R-140): planned and
 // committed before their first write, so a ticket it cannot convert, or a failure of its commit, stops the migration
-// before it writes anything.
+// before it writes anything. Right after that commit it installs the hook on `main` in a Git project
+// (src/project/main-guard.ts, R-156), whose place it reads before the first write too, so a hook of the project's own
+// stops the run with nothing written; the report gives the hook one line, which a dry run words as what it would do.
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
 import { arrayOf, isIsoTime, nullOr, numberIn, object, parseJson, string } from "../boundary.ts";
 import { limitValue } from "../limit-registry.ts";
@@ -26,6 +28,7 @@ import { LimenError, type Success } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
 import { branchTip, committerTime, isGitRepository, limenRoot } from "../project/git.ts";
 import { PLANT_LIMITS } from "../project/limits.ts";
+import { guardRefusal, installMainGuard, type MainGuard, mainGuardState } from "../project/main-guard.ts";
 import { MODULES, type Module } from "../project/modules.ts";
 import { driftLines, type OwnerDrift, ownerDrift, settingLines } from "../project/owner-drift.ts";
 import { startingJob } from "../runtime/liveness.ts";
@@ -183,6 +186,11 @@ export type MigrationReport = {
 	/** The tickets step's plan, and its commit, short, when the run made one (R-140). */
 	readonly tickets: TicketPlan;
 	readonly ticketCommit: string | undefined;
+	/**
+	 * The place of the hook on `main` as the run found it, which a run then installs when it is missing or stale (R-156);
+	 * undefined in a folder that is no Git repository, which gets no hook.
+	 */
+	readonly guard: MainGuard | undefined;
 	readonly olderIds: readonly string[];
 	readonly collisions: ReadonlyArray<{ readonly token: string; readonly ids: readonly string[] }>;
 	readonly unmigratedShares: ReadonlyArray<{
@@ -213,8 +221,10 @@ export async function migrateProjectAt(cwd: string, dryRun: boolean): Promise<Su
 	const changes =
 		report.steps.some((step) => step.kind !== "current") ||
 		marksAny(report.markers) ||
-		report.tickets.changed.length > 0;
-	const runs = changes && ticketsRefusal(report.tickets) === undefined;
+		report.tickets.changed.length > 0 ||
+		report.guard?.state === "missing" ||
+		report.guard?.state === "stale";
+	const runs = changes && ticketsRefusal(report.tickets) === undefined && report.guard?.state !== "foreign";
 	return { next: dryRun && runs ? "limen migrate" : null, text: reportLines(report).join("\n") };
 }
 
@@ -265,10 +275,19 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	if (refusal !== undefined) {
 		throw refusal;
 	}
+	// The place of the hook on `main` is read before the first write too, so a hook of the project's own stops the run
+	// with nothing written (R-156, T-38); a dry run names it instead.
+	const guard = isGitRepository(root) ? mainGuardState(root) : undefined;
+	if (!dryRun && guard?.state === "foreign") {
+		throw guardRefusal(guard, MIGRATE);
+	}
 	// Its one commit of the ticket files alone (R-140 Change 2) comes before the job steps' first write too, so a hook
 	// that rejects it, or a HEAD or ticket file that changed since the plan, leaves the run with nothing written, as its
-	// failure says (R-140 Decision 3).
+	// failure says (R-140 Decision 3). The hook on `main` is written right after it, before the job steps.
 	const ticketCommit = dryRun ? undefined : await migrateTickets(tickets);
+	if (!dryRun && guard !== undefined) {
+		await installMainGuard(root, MIGRATE);
+	}
 	const steps: FolderStep[] = [];
 	const records: JobRecord[] = [];
 	for (const id of ids) {
@@ -297,8 +316,33 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 		outcomes,
 		tickets,
 		ticketCommit,
+		guard,
 		...tokens,
 	};
+}
+
+/** The command that runs the migration again, the next of its refusal of the hook's place. */
+const MIGRATE = "limen migrate";
+
+/**
+ * The report's line of the hook on `main` of the project at `root` (R-156), from `guard`, its place as the run found
+ * it: that it is current, written, replaced, or with `dryRun` would be, or refused, with the refusal's words; or that
+ * a folder that is no Git repository gets none. The path is given from the root when it lies below it.
+ */
+function guardReportLine(root: string, guard: MainGuard | undefined, dryRun: boolean): string {
+	if (guard === undefined) {
+		return `hook on main: none, since ${root} is no Git repository`;
+	}
+	const below = relative(root, guard.path);
+	const path = below.startsWith("..") ? guard.path : below;
+	if (guard.state === "foreign") {
+		return `hook on main: refused: ${guardRefusal(guard, MIGRATE).message}`;
+	}
+	if (guard.state === "installed") {
+		return `hook on main: ${path} is current`;
+	}
+	const [would, did] = guard.state === "missing" ? ["would write", "wrote"] : ["would replace", "replaced"];
+	return `hook on main: ${dryRun ? would : did} ${path}`;
 }
 
 /**
@@ -861,6 +905,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...report.acceptance,
 		...report.outcomes,
 		...ticketLines(report.tickets, report.dryRun, report.ticketCommit),
+		guardReportLine(dirname(dirname(report.jobsRoot)), report.guard, report.dryRun),
 	];
 	const would = report.dryRun ? "would " : "";
 	for (const step of report.steps) {

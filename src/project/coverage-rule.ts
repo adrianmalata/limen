@@ -127,7 +127,7 @@ export type CoverageReason = (typeof COVERAGE_REASONS)[number];
 export type CoveringRule = "land" | "replay" | "command" | "land-owner";
 /** What the rule says of one commit: the rule that covers it, or why none does. */
 export type CommitJudgment = CoveringRule | Exclude<CoverageReason, "diverged">;
-/** The first commit that publication stops before, and why. */
+/** The first commit that publication stops before, and why; for `diverged`, the published commit `main` left. */
 export type Blocked = { readonly sha: string; readonly reason: CoverageReason };
 /**
  * The commit publication may move `main` to; when it stops short of the candidate, the commit that holds it; and the
@@ -166,7 +166,9 @@ function coversOf(tips: Omit<Tips, "candidate">): Covers {
 
 /**
  * The target of a publication from `base` towards `candidate` (R-055, Change 3). When `base` is no ancestor of
- * `candidate`, the target is `base` and the candidate is `diverged`. Otherwise each commit `F` of the candidate's
+ * `candidate`, the target is `base` and the block is `diverged` at `base`, the published commit the agents' `main` no
+ * longer holds and the one its repair returns to, so the block stays the same while the agents' `main` moves on and
+ * rings once per divergence (R-156, `publish:diverged`). Otherwise each commit `F` of the candidate's
  * first-parent chain after `base`, oldest first, brings the commits reachable from it and from neither `base` nor the
  * `F` before it; the target is the newest `F` up to which every such commit is covered and that `base` is an ancestor
  * of, so the push is a fast-forward. The first commit no rule covers, oldest first in topological order, holds the
@@ -179,7 +181,7 @@ export function judgeTips(tips: Tips): Judgment {
 		return { target: base, blocked: undefined, covered };
 	}
 	if (lines(git(["rev-list", "--max-count=1", base, `^${candidate}`])).length > 0) {
-		return { target: base, blocked: { sha: candidate, reason: "diverged" }, covered };
+		return { target: base, blocked: { sha: base, reason: "diverged" }, covered };
 	}
 	const descendants = new Set(lines(git(["rev-list", "--ancestry-path", candidate, `^${base}`])));
 	const covers = coversOf(tips);

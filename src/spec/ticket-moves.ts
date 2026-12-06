@@ -241,6 +241,7 @@ function moveWords(plan: MovePlan, move: LaneMove, again: string): MoveWords {
 		what: words.commit,
 		whole: words.whole,
 		again,
+		by: command,
 		behind: (step, error) => commitBehind(root, words, step, error, null),
 	};
 }
@@ -419,6 +420,7 @@ export function ticketCommitOperation(request: TicketRequest): Operation<CommitP
 				what: `the commit of ticket ${plan.code}`,
 				whole: "the ticket commit",
 				again,
+				by: "ticket commit",
 				behind: (step, error) =>
 					environmentError(
 						"CHECKOUT_BEHIND",

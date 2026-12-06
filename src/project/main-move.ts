@@ -6,6 +6,7 @@
 // changes against the tip, so a change staged alone is refused before the move too, as `git reset --keep` refuses it
 // (R-134 Open point 6, R-135 Decision 9). Then `main` moves by compare-and-swap, so a commit made on it meanwhile is
 // never dropped, and the checkout follows by the two-way read-tree that keeps every other uncommitted file.
+import type { MainMover } from "../config.ts";
 import { environmentError, failureOf, type LimenError } from "../outcome.ts";
 import {
 	changedInCheckout,
@@ -79,13 +80,16 @@ export function checkoutNotFollowed(
  * failure of work on a path the move changes (`uncommitted`, given the files, or undefined when git cannot list them),
  * that of a HEAD that left `from` before the compare-and-swap (`headMoved`), and the `next` of CHECKOUT_BEHIND.
  * `beforeMove` runs after the check and before the move, as the hold step's held branch; `afterMove` right after the
- * move, also when the checkout could not follow, as the hold step's wake. `reflog` is what the reflogs say of it.
+ * move, also when the checkout could not follow, as the hold step's wake. `reflog` is what the reflogs say of it, and
+ * `by` the Limen command that moves `main`, which the move names to the hook on `main` (src/project/main-guard.ts):
+ * only `hold` may move it back.
  */
 export type MainMove = {
 	readonly root: string;
 	readonly from: string;
 	readonly to: string;
 	readonly reflog: string;
+	readonly by: MainMover;
 	readonly uncommitted: (files: readonly string[] | undefined) => LimenError;
 	readonly headMoved: () => LimenError;
 	readonly next: string | null;
@@ -106,7 +110,7 @@ export async function moveMain(move: MainMove): Promise<readonly string[]> {
 		throw move.uncommitted(files);
 	}
 	await move.beforeMove?.();
-	if (!moveHead(root, from, to, move.reflog)) {
+	if (!moveHead(root, from, to, move.reflog, move.by)) {
 		throw move.headMoved();
 	}
 	let followed: unknown;

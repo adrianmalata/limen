@@ -270,8 +270,8 @@ const ASKED_SHA = /^[0-9a-f]{12,40}$/;
  * file (src/project/published-copy.ts); the owner channel never moves the agents' `main` itself, and the seat sweep's
  * hold step moves it when no job of the project runs. Under ssh the action reads no entry of root's, so it finds the
  * project by the name its state file holds. It takes only the commit the state names as blocked, `uncovered` or
- * `owner-files` (R-134 Decision 1), so a mistyped commit moves nothing aside; a `diverged` block is GitHub's `main` moved
- * outside the channel, a person's to check. The same commit again changes nothing, and another replaces the record.
+ * `owner-files` (R-134 Decision 1), so a mistyped commit moves nothing aside; a `diverged` block, the agents' `main` that
+ * left the published one, a person repairs (R-156). The same commit again changes nothing, another replaces the record.
  */
 async function holdCommit(input: OwnerChannelInput, args: readonly string[], said: string[]): Promise<void> {
 	const [project, asked, ...more] = args;
@@ -363,7 +363,7 @@ function heldCommitOf(project: string, asked: string, state: CopyState): CopyBlo
 		throw new SeatFailure(
 			1,
 			`refused: ${short(blocked.sha)} holds ${project} because GitHub's main left the agents' main (diverged), which a hold does not mend`,
-			`check GitHub's main of ${project} by hand: who moved it, and whether the agents' main or GitHub's is right`,
+			"repair the agents' main as docs/seat/README.md → The owner channel → Repair of a diverged main says",
 		);
 	}
 	return blocked;

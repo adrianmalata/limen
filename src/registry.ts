@@ -697,8 +697,9 @@ const PROJECT: readonly Entry[] = [
 			},
 		],
 		ids: [],
-		// Its refusals are untyped until R-082; it reads the project's root only after it checked that git knows one.
-		refuses: [],
+		// Its other refusals are untyped until R-082; it reads the project's root only after it checked that git knows one.
+		// Before it writes, it refuses a place of the hook on main that holds another hook or lies in the tree (R-156).
+		refuses: ["MAIN_HOOK_FOREIGN", "MAIN_HOOK_IN_TREE"],
 		example: "limen init",
 		handler: initCommand,
 	},
@@ -752,7 +753,7 @@ const PROJECT: readonly Entry[] = [
 		summary: "move older job records and tickets to the current formats; --dry-run writes nothing",
 		schema: [{ flag: "dry-run", about: "print the report of what the migration would do, and write nothing" }],
 		ids: [],
-		refuses: refusals(IN_PROJECT, ["MIGRATE_TICKETS_BLOCKED"]),
+		refuses: refusals(IN_PROJECT, ["MAIN_HOOK_FOREIGN", "MAIN_HOOK_IN_TREE", "MIGRATE_TICKETS_BLOCKED"]),
 		example: "limen migrate --dry-run",
 		irreversible: true,
 		handler: migrateCommand,

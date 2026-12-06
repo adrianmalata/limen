@@ -60,7 +60,7 @@ const R007_REFUSALS = {
 	"picture tick":
 		"limen picture tick was removed with the map jobs (R-007); no job refreshes the map; limen picture build checks it",
 	"picture watch":
-		"limen picture watch was removed with the map watch (R-007); limen status lists a leftover watch hook and limen init --drop-leftovers removes it",
+		"limen picture watch was removed with the map watch (R-007); limen status names a leftover watch hook and limen migrate replaces it with the hook on main",
 	"picture build --out":
 		"limen picture build --out was removed with the Picture viewer (R-007); picture build writes no page; --json F writes the model",
 	"picture serve --dir":

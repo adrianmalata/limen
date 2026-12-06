@@ -11,11 +11,12 @@
  * watches `main` of each repository root's entries name, and sends its forced update, its deletion, or a run of
  * `UNWATCHED_AFTER` runs that could not reach it (seat/main-watch.ts, D-117); then it reads the owner channel's state
  * files beside the copies, which need no grant, and sends each commit that `BLOCKED_AFTER` runs found holding
- * publication and each run of `UNWATCHED_AFTER` failed runs (R-055); then it reads the seat sweep's report of foreign
- * work in the agents' Limen home and sends each engine it names once, as `seat unattributed-engine <pid>` (R-060). An
- * alert holds only the project folder's base name, or `seat`, the event and the job id, the tip, the held or checked
- * commit or the pid: it leaves the seat through a public relay, so it carries no path, label, job text or command, and
- * the topic comes only from the systemd credential.
+ * publication, each divergence of the agents' `main` from the published one that as many runs found, once, with the
+ * published commit (R-156), and each run of `UNWATCHED_AFTER` failed runs (R-055); then it reads the seat sweep's
+ * report of foreign work in the agents' Limen home and sends each engine it names once, as `seat unattributed-engine
+ * <pid>` (R-060). An alert holds only the project folder's base name, or `seat`, the event and the job id, the tip,
+ * the held, published or checked commit or the pid: it leaves the seat through a public relay, so it carries no path,
+ * label, job text or command, and the topic comes only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -150,7 +151,7 @@ type WatchEvent = {
  */
 type CopyEvent = {
 	readonly from: "copy";
-	readonly kind: "blocked" | "failed";
+	readonly kind: "blocked" | "diverged" | "failed";
 	readonly event: string;
 	readonly of: (state: CopyState) => { readonly subject: string | undefined; readonly at: string } | undefined;
 };
@@ -213,18 +214,28 @@ const EVENTS: ReadonlyArray<
 	// A commit the owner channel's coverage rule holds rings once per block, with its first 12 characters and its reason
 	// (T-22 (3), R-055); a block is keyed by its commit and its first time, so the same commit held again later rings.
 	// It rings once BLOCKED_AFTER runs held it: a land the first run met between its merge and its marker write is
-	// published by the next one and raises no alarm (Decision 14, F3).
+	// published by the next one and raises no alarm (Decision 14, F3). A diverged block is no held commit: it rings as
+	// publish:diverged, with the published commit the agents' main left, keyed alike, so once per divergence (R-156).
 	{
 		from: "copy",
 		kind: "blocked",
 		event: "uncovered-commit",
 		of: ({ blocked }) =>
-			blocked === null || blocked.runs < BLOCKED_AFTER
+			blocked === null || blocked.reason === "diverged" || blocked.runs < BLOCKED_AFTER
 				? undefined
 				: {
 						subject: `${blocked.sha.slice(0, TIP_CHARACTERS)} ${blocked.reason}`,
 						at: `${blocked.sha}/${blocked.since}`,
 					},
+	},
+	{
+		from: "copy",
+		kind: "diverged",
+		event: "publish:diverged",
+		of: ({ blocked }) =>
+			blocked === null || blocked.reason !== "diverged" || blocked.runs < BLOCKED_AFTER
+				? undefined
+				: { subject: blocked.sha.slice(0, TIP_CHARACTERS), at: `${blocked.sha}/${blocked.since}` },
 	},
 	// The owner channel's failed runs of a project ring once per run of UNWATCHED_AFTER in a row, the main watcher's
 	// count, keyed by the first of them (Decision 12 (7)).

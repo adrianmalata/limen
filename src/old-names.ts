@@ -122,7 +122,7 @@ export const OLD_NAMES: readonly OldName[] = [
 		name: "picture watch",
 		feature: "the map watch",
 		ticket: "R-007",
-		instead: "limen status lists a leftover watch hook and limen init --drop-leftovers removes it",
+		instead: "limen status names a leftover watch hook and limen migrate replaces it with the hook on main",
 		next: "limen status",
 	},
 	// D-038: one job's record moved to `show`, and the list of every job to `status --all`. D-045 (2): a flag asks for

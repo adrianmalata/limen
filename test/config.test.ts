@@ -113,6 +113,8 @@ test("the configuration scan finds each read form and an unregistered name, but 
  * and LIMEN_PACKAGE_ROOT is the package whose texts the tests read in place of the running one (R-130).
  * LIMEN_WORKER_MODEL, the last exception, ended with the routes file, and the kind of exceptions with it (R-152).
  * LIMEN_CRITERIA_MINUTE_MS is the length of a minute of a Check's time limit in the tests of Limen's runs (R-159).
+ * LIMEN_SESSION, the marker of a session's processes, and LIMEN_MAIN_BY, which only the git call that moves main gets,
+ * are the two names of the hook on main (R-156).
  */
 const INVENTORY = {
 	"transport wrapper": [
@@ -129,7 +131,15 @@ const INVENTORY = {
 		"LIMEN_SETUP_PREPARE",
 		"LIMEN_CONTINUE",
 	],
-	"transport engine": ["LIMEN_JOB", "LIMEN_JOB_ID", "LIMEN_CONTEXT_ROOT", "LIMEN_GROUP_ID", "LIMEN_TEAM_ID"],
+	"transport engine": [
+		"LIMEN_JOB",
+		"LIMEN_JOB_ID",
+		"LIMEN_CONTEXT_ROOT",
+		"LIMEN_GROUP_ID",
+		"LIMEN_TEAM_ID",
+		"LIMEN_SESSION",
+	],
+	"transport git": ["LIMEN_MAIN_BY"],
 	test: [
 		"LIMEN_HOME",
 		"LIMEN_HERDR",
@@ -410,6 +420,7 @@ const limenSets = (jobDir: string) => ({
 	GH_CONFIG_DIR: `${jobDir}/gh-config`,
 	TMPDIR: `${jobDir}/tmp`,
 	PI_CODING_AGENT_DIR: AGENT_FOLDER,
+	LIMEN_SESSION: "job",
 });
 /** The spawner's values of `names`. */
 const spawners = (names: readonly string[]): Record<string, string> =>
@@ -594,6 +605,7 @@ const COORDINATOR_VALUES = {
 	CLAUDE_BRIDGE_ISOLATED: "1",
 	JITI_FS_CACHE: "0",
 	NODE_DISABLE_COMPILE_CACHE: "1",
+	LIMEN_SESSION: "coordinator",
 } as const;
 
 // D-179 (4): the coordinator's Pi gets an allow-list of the shell's environment, as T1 gives a job (A-004), since the
@@ -611,14 +623,43 @@ test("D-179: the coordinator's environment holds the list's names of the shell, 
 	});
 });
 
-// T-03: the start tool passes no test knob and no setting, even from a shell in test mode; since R-131 it sets no
-// marker of its own, since the coordinator's commands ask its registration.
-test("T-03: the coordinator's environment holds no LIMEN_ name, of the shell or of Limen, test mode, knobs, removed names and the old marker included", () => {
-	const shell = { ...SPAWNER, LIMEN_TEST_MODE: "1", LIMEN_HOME: "/elsewhere", LIMEN_COORDINATOR: "0" };
+// T-03: the start tool passes no test knob and no setting, even from a shell in test mode; since R-131 its commands ask
+// the coordinator's registration, and since R-156 its one LIMEN_ name is the session marker of the hook on main, a
+// mistake guard's variable (A-029), never a permission.
+test("T-03: the coordinator's only LIMEN_ name is its session marker, whatever test mode, knobs, removed names and old marker its shell holds", () => {
+	const shell = {
+		...SPAWNER,
+		LIMEN_TEST_MODE: "1",
+		LIMEN_HOME: "/elsewhere",
+		LIMEN_COORDINATOR: "0",
+		LIMEN_SESSION: "job",
+	};
 	const limen = Object.entries(coordinatorEnvironment(shell, COORDINATOR_FACTS)).filter(([name]) =>
 		name.startsWith("LIMEN_"),
 	);
-	assert.deepEqual(limen, []);
+	assert.deepEqual(limen, [["LIMEN_SESSION", "coordinator"]]);
+});
+
+// A-029, R-156: the pass of the hook on main is given only in the environment of the git call that moves main, so no
+// process of a session holds it, whatever the shell or the spawner holds.
+test("A-029: LIMEN_MAIN_BY reaches no job's wrapper or engine and no coordinator, and only the git call that moves main gets it", async () => {
+	const { mainMoveEnvironment } = await import("../src/config.ts");
+	const held = { ...SPAWNER, LIMEN_MAIN_BY: "land" };
+	const wrapper = wrapperEnvironment(PASSED, UNISOLATED, held).environment;
+	const engine = engineEnvironment({ ...wrapper, LIMEN_MAIN_BY: "land" }, { LIMEN_JOB: "1" });
+	const coordinator = coordinatorEnvironment(held, COORDINATOR_FACTS);
+	assert.deepEqual(
+		[wrapper.LIMEN_MAIN_BY, engine.LIMEN_MAIN_BY, coordinator.LIMEN_MAIN_BY, mainMoveEnvironment("hold").LIMEN_MAIN_BY],
+		[undefined, undefined, undefined, "hold"],
+	);
+});
+
+// R-156: a session's processes carry the marker that the hook on main reads, and a job's own spawn sets it again.
+test("D-224: a job's wrapper and engine hold LIMEN_SESSION=job whatever their spawner holds, the coordinator's marker included", () => {
+	const spawner = { ...SPAWNER, LIMEN_SESSION: "coordinator" };
+	const wrapper = wrapperEnvironment(PASSED, UNISOLATED, spawner).environment;
+	const engine = engineEnvironment(wrapper, { LIMEN_JOB: "1" });
+	assert.deepEqual([wrapper.LIMEN_SESSION, engine.LIMEN_SESSION], ["job", "job"]);
 });
 
 // D-208: the coordinator's bridge loads no settings source (A-096), so the settings key of auto memory never reaches
@@ -644,8 +685,8 @@ test("the coordinator's PATH, agent folder and bridge isolation are Limen's valu
 	);
 });
 
-test("engineEnvironment drops every wrapper transport name and every Herdr name of its base, and keeps the rest", () => {
-	const wrapperNames = namesOf("transport").filter((name) => ENVIRONMENT[name].reader === "wrapper");
+test("engineEnvironment drops every wrapper or git transport name and every Herdr name of its base, and keeps the rest", () => {
+	const wrapperNames = namesOf("transport").filter((name) => ENVIRONMENT[name].reader !== "engine");
 	const base = {
 		...Object.fromEntries(wrapperNames.map((name) => [name, "1"])),
 		LIMEN_JOB_ID: "job",
@@ -656,7 +697,7 @@ test("engineEnvironment drops every wrapper transport name and every Herdr name 
 		HERDR_ENV: "1",
 		PATH: "/bin",
 	};
-	assert.ok(wrapperNames.includes("LIMEN_CONTINUE"));
+	assert.ok(wrapperNames.includes("LIMEN_CONTINUE") && wrapperNames.includes("LIMEN_MAIN_BY"));
 	assert.deepEqual(engineEnvironment(base, { LIMEN_JOB: "1" }), {
 		LIMEN_JOB: "1",
 		LIMEN_JOB_ID: "job",

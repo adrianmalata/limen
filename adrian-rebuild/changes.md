@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156. -->
 
 # Changes
 
@@ -1140,3 +1140,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06, a survey's run no longer waits for the gate; M-05, the coordinator's use of survey tickets)
 - Commit: R-157
 - Rollback: git revert $(git log --format=%H --grep='^R-157:' adrian-rebuild --)
+
+## 2026-12-06 R-156 A hook on `main` refuses a commit no Limen command made and a rewrite of `main`
+- What: `src/project/main-guard.ts` (new: the `reference-transaction` hook's text, its install and its state); `src/config.ts` (`LIMEN_SESSION` in `COORDINATOR_SETS` and `JOB_SETS`, `LIMEN_MAIN_BY` only in the env of the git calls that move `main`); `src/project/git.ts` (`mergeCommit`, `moveHead`) and every command that moves `main` (`src/job/landing.ts`, `src/spec/lanes.ts`, `src/spec/ticket-moves.ts`, `src/spec/ticket-migration.ts`, `src/spec/ticket-folders.ts`, `src/project/main-move.ts`, `src/project/replaying.ts`, `src/runtime/hold-step.ts`, `src/runtime/owner-step.ts`); `src/project/setup.ts`, `src/job/migration.ts` (install at `limen init` and `limen migrate`), `src/project/summary.ts` (`limen status`), `src/project/leftovers.ts`; `src/project/coverage-rule.ts`, `src/project/published-copy.ts`, `seat/alerts.ts`, `seat/owner-channel.ts` (`publish:diverged`); `src/registry.ts`, `src/limit-registry.ts`, `src/old-names.ts`, `src/project/owner-files.ts`; `templates/manual.md`; `docs/setup.md`, `docs/commands.md`, `docs/seat/README.md` (Repair of a diverged main); `adrian-rebuild/tools/seat-check.mjs` (two citations, D-226); tests in `test/project/main-guard.test.ts` (new) and 16 other files
+- Why: T-22 (3), T-34 (4), D-182, D-214, D-215, D-224 (1), (6), A-029
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-156.gate` → exit 0 (3064/3064, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-156.fails` → exit 0 (28 of 397 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-05, the coordinator no longer commits by hand; M-10, the hook's cost in the gate's time; the seat check of D-215 (3))
+- Commit: R-156
+- Rollback: git revert $(git log --format=%H --grep='^R-156:' adrian-rebuild --) (the hook files `limen init` and `limen migrate` wrote stay in the projects until removed by hand)

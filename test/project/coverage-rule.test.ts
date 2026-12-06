@@ -364,15 +364,17 @@ test("an uncovered commit that a merge's second parent brings holds the merge an
 	assert.deepEqual(verdict(judged(root, base, [])), { target: before, blocked: { sha: hand, reason: "uncovered" } });
 });
 
-test("a candidate the published tip is no ancestor of is diverged: the target stays and the candidate is reported", async (t) => {
+// R-156: a diverged block names the published commit, the one its repair returns to, so a new commit on the diverged
+// candidate leaves the block as it was and the alert rings once per divergence.
+test("a candidate the published tip is no ancestor of is diverged: the target stays and the block names the published tip", async (t) => {
 	const { root, base } = await fixture(t);
 	const published = await commit(root, { "spec/build.md": "# Board\n\npublished\n" }, "published");
 	git(root, "reset", "-q", "--hard", base);
-	const candidate = await commit(root, { "spec/build.md": "# Board\n\nrewritten\n" }, "rewritten");
-	assert.deepEqual(verdict(judged(root, published, [])), {
-		target: published,
-		blocked: { sha: candidate, reason: "diverged" },
-	});
+	await commit(root, { "spec/build.md": "# Board\n\nrewritten\n" }, "rewritten");
+	const first = verdict(judged(root, published, []));
+	await commit(root, { "spec/build.md": "# Board\n\nlater\n" }, "a later commit on the rewritten main");
+	const diverged = { target: published, blocked: { sha: published, reason: "diverged" } };
+	assert.deepEqual([first, verdict(judged(root, published, []))], [diverged, diverged]);
 });
 
 test("a candidate equal to the published tip has nothing to judge", async (t) => {

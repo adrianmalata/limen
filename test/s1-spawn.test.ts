@@ -230,8 +230,8 @@ const PLANT_NAMES = [
 	"LIMEN_COPY_ROOT",
 ];
 /**
- * What Limen sets in the environment of a job whose route does not run the bridge isolated, and the transport names a
- * job's engine gets (R-087 (a), R-048, D-208).
+ * What Limen sets in the environment of a job whose route does not run the bridge isolated, the session marker of the
+ * hook on main among them, and the transport names a job's engine gets (R-087 (a), R-048, D-208, R-156).
  */
 const LIMEN_NAMES = [
 	"DISABLE_UPDATES",
@@ -244,6 +244,7 @@ const LIMEN_NAMES = [
 	"GH_CONFIG_DIR",
 	"TMPDIR",
 	"PI_CODING_AGENT_DIR",
+	"LIMEN_SESSION",
 	"LIMEN_JOB",
 	"LIMEN_JOB_ID",
 	"LIMEN_CONTEXT_ROOT",

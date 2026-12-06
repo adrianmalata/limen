@@ -980,6 +980,25 @@ test("R-055: a commit one run of the owner channel held sends no uncovered-commi
 	);
 });
 
+// R-156: a diverged main is no held commit; it rings as publish:diverged with the published commit, once per divergence,
+// after the same runs as a held commit, and the uncovered-commit line stays silent for it.
+test("R-156: a diverged block sends one publish:diverged line with the published commit once a second run found it, and no uncovered-commit line", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const block = { sha: HELD, reason: "diverged", since: HELD_SINCE } as const;
+	await copyState(f, { blocked: { ...block, runs: 1 } });
+	const first = await run(f);
+	const sentAfterFirst = bodies(server);
+	for (const runs of [2, 3]) {
+		await copyState(f, { blocked: { ...block, runs } });
+		assert.equal((await run(f)).code, 0);
+	}
+	assert.deepEqual(
+		[first.code, sentAfterFirst, bodies(server)],
+		[0, [], [`synchronizer publish:diverged ${HELD.slice(0, 12)}`]],
+	);
+});
+
 // Decision 12 (7): a run of failures rings once, at its 15th run, as the main watcher's `unwatched`.
 test("R-055: 15 failed runs in a row of the owner channel send one publish:failed line, and 14 send none", async (t) => {
 	const [f, server] = [await fixture(t), await ntfy(t)];

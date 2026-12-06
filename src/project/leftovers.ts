@@ -80,12 +80,8 @@ export const LEFTOVERS: readonly Leftover[] = [
 	{ path: ".limen/picture/job", feature: "the map jobs (R-007)" },
 	{ path: ".limen/picture/tick.lock", feature: "the map jobs (R-007)" },
 	{ path: ".limen/picture-watch.log", feature: "the map jobs (R-007)" },
-	// The watch hook, written only into the primary checkout's own hooks with this line in it.
-	{
-		path: ".git/hooks/reference-transaction",
-		feature: "the map watch (R-007)",
-		marker: "# limen picture watch ",
-	},
+	// The map watch's hook (R-007) is no entry: the hook on main takes its place, and limen init and limen migrate
+	// replace it (src/project/main-guard.ts, R-156).
 	// The coordinators' registrations, which only `limen rule` read, and the refusal each one held (D-097 (6) (b)).
 	{ path: ".limen/coordinators", feature: "seat rules (R-102)" },
 	// The project's register and role prompts, which replaced the package's; every Limen text now comes from the

@@ -353,20 +353,7 @@ test("LEFTOVERS entries overlap neither each other nor a named owner path", () =
 });
 
 test("the registry path rule rejects absolute, parent, unnormalised, root and .git/ paths", () => {
-	const rejected = [
-		"",
-		".",
-		"/etc/passwd",
-		"..",
-		"../outside",
-		"a/../b",
-		"./a",
-		"a//b",
-		"a/b/",
-		".git",
-		".git/config",
-		".git/hooks/reference-transaction",
-	];
+	const rejected = ["", ".", "/etc/passwd", "..", "../outside", "a/../b", "./a", "a//b", "a/b/", ".git", ".git/config"];
 	assert.deepEqual(
 		rejected.filter((path) => insideProject(path)),
 		[],
@@ -375,27 +362,6 @@ test("the registry path rule rejects absolute, parent, unnormalised, root and .g
 	assert.deepEqual(
 		accepted.filter((path) => !insideProject(path)),
 		[],
-	);
-});
-
-test("the registry path rule accepts a path under .git/ only as .git/hooks/<name> on an entry with a marker", () => {
-	const marker = "# written by the cut feature ";
-	const rejected = [
-		".git",
-		".git/config",
-		".git/hooks",
-		".git/hooks/",
-		".git/hooks/a/b",
-		".git/hooksx/a",
-		".git/info/a",
-	];
-	assert.deepEqual(
-		rejected.filter((path) => insideProject(path, marker)),
-		[],
-	);
-	assert.deepEqual(
-		[insideProject(".git/hooks/reference-transaction", marker), insideProject(".git/hooks/reference-transaction")],
-		[true, false],
 	);
 });
 

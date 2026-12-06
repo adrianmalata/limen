@@ -185,7 +185,8 @@ const ENTRIES = {
 		value: 2,
 		unit: "runs",
 		enforcedAt: [{ path: "seat/alerts.ts", at: "BLOCKED_AFTER" }],
-		reason: "the alerts ring uncovered-commit once this many runs of the owner channel found the same commit held",
+		reason:
+			"the alerts ring uncovered-commit, or publish:diverged, once this many runs of the owner channel found the same commit held",
 		source: "T-22",
 		test: {
 			file: "test/seat/alerts.test.ts",

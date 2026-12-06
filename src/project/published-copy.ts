@@ -226,7 +226,8 @@ export async function copyTrees(layout: CopyLayout): Promise<readonly string[]> 
 /**
  * The commit a project's publication stops before, why, since when the same commit holds it for the same reason, and
  * how many runs found it so; the alerts ring only from a later run, so a land one run met between its merge and its
- * marker write raises no alarm (R-055, Decision 14, F3).
+ * marker write raises no alarm (R-055, Decision 14, F3). For `diverged` the commit is the published one, which the
+ * agents' `main` left and its repair returns to, so the block keeps its first time while that `main` moves (R-156).
  */
 export type CopyBlock = {
 	readonly sha: string;
@@ -239,8 +240,8 @@ export type CopyFailures = { readonly runs: number; readonly since: string; read
 /**
  * The state of a project's publication (R-055, Change 4): the project's name, the commit published on GitHub's `main`
  * (null before a run read it), the commit that holds the next one, and the failed runs in a row. The alerts ring
- * `uncovered-commit` once per block that `held-commit-runs` runs found, and `publish:failed` once per run of
- * `failed-runs` failures, two limits of the registry (seat/alerts.ts).
+ * `uncovered-commit`, or `publish:diverged` for a diverged block, once per block that `held-commit-runs` runs found,
+ * and `publish:failed` once per run of `failed-runs` failures, two limits of the registry (seat/alerts.ts).
  */
 export type CopyState = {
 	readonly version: typeof STATE_VERSION;

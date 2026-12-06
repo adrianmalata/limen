@@ -538,18 +538,36 @@ test("a registered project with no entry is named in the run's output and never 
 	);
 });
 
-test("a diverged agents' main holds publication with the reason diverged and is no failure", async (t) => {
+// R-156: the block names the published commit, which the agents' main left and its repair returns to.
+test("a diverged agents' main holds publication with the reason diverged at the published commit and is no failure", async (t) => {
 	const f = await fixture(t);
 	const project = only(f);
 	const base = githubMain(project);
 	git(project.checkout, "commit", "-q", "--amend", "-m", "the first commit, rewritten");
-	const rewritten = git(project.checkout, "rev-parse", "HEAD");
 	const ran = await run(f);
 	assert.equal(ran.code, 0, ran.stderr);
 	assert.deepEqual(
 		[githubMain(project), (await readCopyState(layoutOf(f, project).state))?.blocked],
-		[base, { sha: rewritten, reason: "diverged", since: NOW.toISOString(), runs: 1 }],
+		[base, { sha: base, reason: "diverged", since: NOW.toISOString(), runs: 1 }],
 	);
+});
+
+// R-156: before, the block named the agents' tip, so each commit on a diverged main started a block that rang again.
+test("a new commit on a diverged agents' main keeps the block and its first time, and counts one more run", async (t) => {
+	const f = await fixture(t);
+	const project = only(f);
+	const base = githubMain(project);
+	git(project.checkout, "commit", "-q", "--amend", "-m", "the first commit, rewritten");
+	assert.equal((await run(f)).code, 0);
+	await commitFiles(project.checkout, { "src/later.ts": "later\n" }, "a later commit on the diverged main");
+	const ran = await run(f, { now: () => new Date(NOW.getTime() + 60_000) });
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.deepEqual((await readCopyState(layoutOf(f, project).state))?.blocked, {
+		sha: base,
+		reason: "diverged",
+		since: NOW.toISOString(),
+		runs: 2,
+	});
 });
 
 test("a run without its credentials folder exits 4 naming CREDENTIALS_DIRECTORY and starts no program", async (t) => {
@@ -670,18 +688,24 @@ test("hold refuses with exit 1 and writes nothing for a prefix of the blocked co
 	assert.match(short.stderr, new RegExp(`^refused: ${hand.slice(0, 11)} is no commit of 12 to 40 hex digits$`, "m"));
 });
 
-// R-134 Decision 6: GitHub's main moved outside the channel is a person's matter, which a hold would not mend.
-test("hold refuses with exit 1 and writes nothing for a diverged block", async (t) => {
+// R-134 Decision 1: a diverged main is a person's matter, which a hold would not mend; R-156: the next names the
+// repair of the seat's manual, and the block names the published commit.
+test("hold refuses with exit 1 and writes nothing for a diverged block, and names the repair of a diverged main", async (t) => {
 	const f = await fixture(t);
 	const project = only(f);
 	await land(project, { "src/a.ts": "a\n" });
 	assert.equal((await run(f)).code, 0);
+	const published = githubMain(project);
 	git(project.checkout, "reset", "-q", "--hard", "HEAD~1");
-	const rewritten = await commitFiles(project.checkout, { "src/r.ts": "rewritten\n" }, "a rewritten main");
+	await commitFiles(project.checkout, { "src/r.ts": "rewritten\n" }, "a rewritten main");
 	assert.equal((await run(f)).code, 0);
-	const refused = await forced(f, `hold synchronizer ${rewritten}`);
+	const refused = await forced(f, `hold synchronizer ${published}`);
 	assert.deepEqual([refused.code, existsSync(layoutOf(f, project).state.replace(/\.state$/, ".hold"))], [1, false]);
 	assert.match(refused.stderr, /\(diverged\), which a hold does not mend$/m);
+	assert.match(
+		refused.stderr,
+		/^next: repair the agents' main as docs\/seat\/README\.md → The owner channel → Repair of a diverged main says$/m,
+	);
 });
 
 // R-134 Decision 6: under ssh the action reads no entry of root's, so it finds the project by its state file's name.

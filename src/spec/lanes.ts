@@ -12,6 +12,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { atomicRename, atomicWrite } from "../atomic-write.ts";
+import type { MainMover } from "../config.ts";
 import { limitValue } from "../limit-registry.ts";
 import { type Operation, type StateView, stateChanged } from "../operation.ts";
 import { environmentError, failureOf, isRefusal, type LimenError, type Refusal, refused } from "../outcome.ts";
@@ -426,9 +427,10 @@ export function stayedLine(folder: string): string {
  * `added` holds the reads the caller's validate makes beside the plan, such as the jobs `limen ticket done` marks; a
  * refusal from it ends validate, and what it reads comes back with what the close did. `trailer` is the line that ends
  * the closing commit's message for the codes of the tickets it closes, the command that made it (`Limen-Command: land
- * <id>` or `Limen-Command: ticket done <codes>`), by which the owner channel covers the commit (R-055, D-182 (2)).
- * `outcome` is the text of the `outcome.md` the close writes into each ticket's folder for its `landed` day, from what
- * the command knows (src/spec/ticket-outcome.ts, R-065 Change 6).
+ * <id>` or `Limen-Command: ticket done <codes>`), by which the owner channel covers the commit (R-055, D-182 (2)), and
+ * `by` that command, which the commit names to the hook on `main` (src/project/main-guard.ts, R-156). `outcome` is the
+ * text of the `outcome.md` the close writes into each ticket's folder for its `landed` day, from what the command
+ * knows (src/spec/ticket-outcome.ts, R-065 Change 6).
  */
 export type CloseRequest<Added> = {
 	readonly root: () => string;
@@ -437,6 +439,7 @@ export type CloseRequest<Added> = {
 	readonly today: string | undefined;
 	readonly again: string | null;
 	readonly retry?: string;
+	readonly by: "land" | "ticket done";
 	readonly trailer: (codes: readonly string[]) => string;
 	readonly outcome: (ticket: TicketRecord, day: string) => string;
 	readonly added?: (view: StateView, close: TicketClose) => Promise<Added | Refusal>;
@@ -467,7 +470,7 @@ export function closeOperation<Added = undefined>(
 		lock: (close) => ({ file: join(close.root, ".limen", "ticket-lanes") }),
 		apply: async (close) => {
 			const trailer = request.trailer(close.tickets.map((ticket) => ticket.code));
-			const options = { again, trailer, outcome: request.outcome };
+			const options = { again, by: request.by, trailer, outcome: request.outcome };
 			return { ...(await applyTicketClose(close, options)), added: close.added };
 		},
 		again,
@@ -479,12 +482,14 @@ export function closeOperation<Added = undefined>(
  * `options.outcome` gives it, and the board. In a Git repository they are one commit, `Close FNNN: <reason>` with
  * `options.trailer` after a blank line, made by `commitMoves` before anything visible changes; in a root that is no Git
  * repository, a workspace's, the folders move and the board is written in place (`moveInPlace`). `options.again` is
- * the `next` of a failure that running the close again mends.
+ * the `next` of a failure that running the close again mends; `options.by` the command that closes, which the commit
+ * names to the hook on `main`.
  */
 export async function applyTicketClose(
 	close: TicketClose,
 	options: {
 		readonly again: string | null;
+		readonly by: "land" | "ticket done";
 		readonly trailer: string;
 		readonly outcome: (ticket: TicketRecord, day: string) => string;
 	},
@@ -508,6 +513,7 @@ export async function applyTicketClose(
 		what: `the closing commit of ${codes}`,
 		whole: "the close",
 		again: options.again,
+		by: options.by,
 		behind: (step, error) => checkoutBehind(root, codes, step, error),
 	});
 	return { moved: moves.map(({ to }) => to), commit: made.short, sha: made.commit, day: today, stayed: made.stayed };
@@ -551,8 +557,8 @@ export async function moveInPlace(root: string, moves: readonly LaneMove[]): Pro
 	await writeBoard(root);
 }
 
-/** What a commit of lane moves is named by and does on a failure, as `HeadCommit` holds it. */
-export type MoveWords = Pick<HeadCommit, "message" | "what" | "whole" | "again" | "behind">;
+/** What a commit of lane moves is named by, the command that makes it, and what it does on a failure, as `HeadCommit`. */
+export type MoveWords = Pick<HeadCommit, "message" | "what" | "whole" | "again" | "by" | "behind">;
 
 /**
  * The commit of `moves` in a Git repository (A-021, A-057's pattern), made by `commitOnHead` from `head`: the folders
@@ -659,7 +665,8 @@ export type CommitStep = {
  * `the close`); `again` is the `next` of a failure that running the command again mends, and `behind` the failure of a
  * commit on the branch whose checkout could not follow. `follow` brings the checkout to the commit, `followCommit`
  * when it is not given; `limen ticket commit`, whose commit is made of the checkout's own files, brings only the index
- * of the paths it changed (`indexFollows`).
+ * of the paths it changed (`indexFollows`). `by` is the Limen command that makes the commit, which its move of the
+ * branch names to the hook on `main` (src/project/main-guard.ts, R-156).
  */
 export type HeadCommit = {
 	readonly root: string;
@@ -669,6 +676,7 @@ export type HeadCommit = {
 	readonly what: string;
 	readonly whole: string;
 	readonly again: string | null;
+	readonly by: MainMover;
 	readonly behind: (step: CommitStep, error: unknown) => LimenError;
 	readonly follow?: (step: CommitStep) => void;
 };
@@ -691,7 +699,7 @@ export async function commitOnHead(made: HeadCommit): Promise<CommitStep> {
 	}
 	const { commit, subject } = built;
 	const step = { head, commit, short: shortCommit(root, commit), paths: changedPaths(root, head, commit) };
-	if (!moveHead(root, head, commit, `commit: ${subject}`)) {
+	if (!moveHead(root, head, commit, `commit: ${subject}`, made.by)) {
 		throw stateChanged(`HEAD of ${root}`, made.again);
 	}
 	try {

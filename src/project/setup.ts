@@ -1,11 +1,12 @@
 // The setup of a project (`limen init`), of a workspace outside Git (`limen workspace init`), and the drop of the files
 // Limen no longer reads (`limen init --drop-leftovers`). The system requirements come first (T-12 (2)), so a missing
 // tool refuses before anything is written. Each file it writes, keeps or removes is a line in `out`. It writes no file
-// that loads Limen's hooks: the coordinator's start tool passes them from its own install (R-130). In a Git repository
-// it also writes the owner settings it proposes, asking nothing, and prints each value, which the owner checks before
-// the commit (D-214 1 (b)); a workspace has no published copy, so no reader would take them there.
+// that loads Limen's Pi hooks: the coordinator's start tool passes them from its own install (R-130). In a Git
+// repository it writes one git hook, the hook on `main` (src/project/main-guard.ts, R-156), whose place it checks before
+// it writes anything, and the owner settings it proposes, asking nothing, and prints each value, which the owner checks
+// before the commit (D-214 1 (b)); a workspace has no published copy, so no reader would take them there, and no hook.
 import { access, appendFile, mkdir, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
 import type { CommandText } from "../outcome.ts";
@@ -14,6 +15,7 @@ import { hasCommit, isGitRepository, NO_COMMIT, repoRoot, workspaceRoot } from "
 import { removeHookCopies } from "./inherit.ts";
 import { dropLeftovers, LEFTOVERS } from "./leftovers.ts";
 import { PLANT_LIMITS } from "./limits.ts";
+import { guardRefusal, installMainGuard, type MainGuard, mainGuardState } from "./main-guard.ts";
 import { MODULES } from "./modules.ts";
 import { PLANT_ROUTES, type ROUTE_ROLES } from "./routes.ts";
 import { registerProject } from "./seat.ts";
@@ -106,6 +108,11 @@ export async function initProject(cwd: string, drop: boolean, out: CommandText):
 			throw new Error(`legacy ${legacy} exists; leftover Control path — rename or remove it by hand`);
 		}
 	}
+	// The hook's place is checked before anything is written, so a hook of the project's own refuses the whole init (T-38).
+	const guard = mainGuardState(root);
+	if (guard.state === "foreign") {
+		throw guardRefusal(guard, INIT);
+	}
 	await initialize(root, true, out);
 	if (!hasCommit(root)) {
 		out.line(NO_COMMIT);
@@ -147,6 +154,9 @@ async function initialize(root: string, repository: boolean, out: CommandText): 
 		const shown = exists || !("shown" in file) ? "" : ` (${file.shown})`;
 		out.line(`${exists ? "kept" : "created"} ${file.path}${shown}`);
 	}
+	if (repository) {
+		out.line(guardLine(root, await installMainGuard(root, INIT)));
+	}
 	for (const path of removeHookCopies(root)) {
 		out.line(`removed ${path}`);
 	}
@@ -157,6 +167,21 @@ async function initialize(root: string, repository: boolean, out: CommandText): 
 	}
 	out.line("ready .limen/jobs");
 }
+/** The command that runs `limen init` again, the next of its refusal of the hook's place. */
+const INIT = "limen init";
+
+/**
+ * The line of the hook on `main` that `limen init` found at `guard.path` and installed: `created` for no file,
+ * `replaced` for an older text of Limen's, `kept` for this release's; the path from the project's root when it lies
+ * below it, as each project file's line gives it, else whole.
+ */
+function guardLine(root: string, guard: MainGuard): string {
+	const below = relative(root, guard.path);
+	const path = below.startsWith("..") ? guard.path : below;
+	const verb = guard.state === "installed" ? "kept" : guard.state === "stale" ? "replaced" : "created";
+	return `${verb} ${path}${guard.state === "installed" ? "" : " (the hook on main)"}`;
+}
+
 async function ensureIgnored(path: string): Promise<void> {
 	const exists = await pathExists(path);
 	const content = exists ? await readFile(path, "utf8") : "";

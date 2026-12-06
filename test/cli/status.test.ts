@@ -4,8 +4,8 @@
 // finished jobs whose unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002),
 // names a missing published copy (R-133), warns when the alerts do not run (A-066), names a hook's refusal in a
 // coordinator's process (T-32 (4)), shows a dead job without
-// ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032) and a usage poll
-// that does not run (R-059).
+// ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032), a usage poll
+// that does not run (R-059) and a hook on main that is missing, out of date or not Limen's (R-156).
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -135,7 +135,8 @@ test("limen status lists a .limen/planning-source left by the cut private planni
 	assert.deepEqual(lines.slice(at, at + 2), [HEADER, "  .limen/planning-source (private planning (R-006))"]);
 });
 
-test("limen status lists the files the cut Picture viewer, map jobs and map watch left, the marked watch hook included", async (t) => {
+// R-156: the map watch's hook is no leftover since the hook on main takes its place; limen migrate replaces it.
+test("limen status lists the files the cut Picture viewer and map jobs left, and names the map watch's hook as an out-of-date hook on main", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	// What `picture build`, `picture tick` and `picture watch on` wrote before the cut; the hook carries the watch's marker.
@@ -151,24 +152,30 @@ test("limen status lists the files the cut Picture viewer, map jobs and map watc
 	);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
-	const header = "Leftover files (5); check them, then run limen init --drop-leftovers:";
+	const header = "Leftover files (4); check them, then run limen init --drop-leftovers:";
 	const lines = run.stdout.split("\n");
 	assert.ok(lines.includes(header), run.stdout);
 	const at = lines.indexOf(header);
-	assert.deepEqual(lines.slice(at, at + 6), [
-		header,
-		"  .git/hooks/reference-transaction (the map watch (R-007))",
-		"  .limen/picture-watch.log (the map jobs (R-007))",
-		"  .limen/picture/job (the map jobs (R-007))",
-		"  .limen/picture/map.html (the Picture viewer (R-007))",
-		"  .limen/picture/tick.lock (the map jobs (R-007))",
-	]);
+	const hook = lines.indexOf("Hook on main out of date: .git/hooks/reference-transaction holds an older text");
+	assert.deepEqual(
+		[lines.slice(at, at + 5), lines.slice(hook, hook + 2)],
+		[
+			[
+				header,
+				"  .limen/picture-watch.log (the map jobs (R-007))",
+				"  .limen/picture/job (the map jobs (R-007))",
+				"  .limen/picture/map.html (the Picture viewer (R-007))",
+				"  .limen/picture/tick.lock (the map jobs (R-007))",
+			],
+			["Hook on main out of date: .git/hooks/reference-transaction holds an older text", "  next: limen migrate"],
+		],
+	);
 });
 
-test("limen status does not list a reference-transaction hook without the map watch's marker", async (t) => {
+test("limen status lists no reference-transaction hook of the project's own as a leftover, and names it where the hook on main goes", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	// The project's own hook: Limen did not write it, so it is never listed or dropped.
+	// The project's own hook: Limen did not write it, so it is never listed, dropped or replaced.
 	mkdirSync(join(p.root, ".git/hooks"), { recursive: true });
 	writeFileSync(join(p.root, ".git/hooks/reference-transaction"), "#!/bin/sh\n# the project's own hook\nexit 0\n", {
 		mode: 0o755,
@@ -176,8 +183,28 @@ test("limen status does not list a reference-transaction hook without the map wa
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
-		run.stdout.split("\n").filter((line) => line.startsWith("Leftover files")),
-		[],
+		run.stdout.split("\n").filter((line) => line.startsWith("Leftover files") || line.startsWith("Hook on main")),
+		["Hook on main refused: .git/hooks/reference-transaction is a hook of the project's own"],
+	);
+	assert.ok(
+		run.stdout.includes("\n  next: chain or move your own reference-transaction hook, then run limen migrate\n"),
+		run.stdout,
+	);
+});
+
+// R-156 Change 6: a Git project without the hook on main names it once, with the command that writes it.
+test("limen status names a missing hook on main with limen migrate, and says nothing of one that is installed", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const installed = limen(p, ["status"]).stdout;
+	rmSync(join(p.root, ".git/hooks/reference-transaction"));
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("Hook on main missing: .git/hooks/reference-transaction");
+	assert.deepEqual(
+		[installed.includes("Hook on main"), lines.slice(at, at + 2)],
+		[false, ["Hook on main missing: .git/hooks/reference-transaction", "  next: limen migrate"]],
 	);
 });
 

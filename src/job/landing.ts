@@ -330,7 +330,7 @@ async function mergeStep(plan: LandPlan, out: CommandText): Promise<Landed> {
 	const before = headCommit(repository);
 	let merged: string;
 	try {
-		merged = mergeCommit(repository, tip, branch);
+		merged = mergeCommit(repository, tip, branch, "land");
 	} catch (error) {
 		if (plan.dirty.length) {
 			abortMerge(repository);
@@ -401,6 +401,7 @@ async function closeStep(plan: LandPlan, merged: Landed, land: LandRequest, out:
 		today: undefined,
 		again,
 		retry: again,
+		by: "land" as const,
 		trailer: () => commandTrailer("land", id),
 		outcome: (ticket: { readonly code: string; readonly title: string }, day: string) =>
 			landedOutcome(ticket, day, facts),
