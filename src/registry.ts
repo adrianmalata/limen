@@ -760,7 +760,14 @@ const PROJECT: readonly Entry[] = [
 		summary: "move older job records and tickets to the current formats; --dry-run writes nothing",
 		schema: [{ flag: "dry-run", about: "print the report of what the migration would do, and write nothing" }],
 		ids: [],
-		refuses: refusals(IN_PROJECT, ["MAIN_HOOK_FOREIGN", "MAIN_HOOK_IN_TREE", "MIGRATE_TICKETS_BLOCKED"]),
+		// R-164 Decision (5): its tickets step and its board step write the board, so an uncommitted board refuses before
+		// either writes (`boardEditRefusal` of src/spec/lanes.ts); an older board is its board step's input, no refusal.
+		refuses: refusals(IN_PROJECT, [
+			"MAIN_HOOK_FOREIGN",
+			"MAIN_HOOK_IN_TREE",
+			"MIGRATE_TICKETS_BLOCKED",
+			"TICKETS_UNCOMMITTED",
+		]),
 		example: "limen migrate --dry-run",
 		irreversible: true,
 		handler: migrateCommand,

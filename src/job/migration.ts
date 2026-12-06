@@ -15,9 +15,12 @@
 // writes that file (R-065 Change 11), neither of which the report rewrites or changes an exit code for. Before the job
 // steps comes the tickets step for step 6.2, a module of its own (src/spec/ticket-migration.ts, R-140): planned and
 // committed before their first write, so a ticket it cannot convert, or a failure of its commit, stops the migration
-// before it writes anything. Right after that commit it installs the hook on `main` in a Git project
-// (src/project/main-guard.ts, R-156), whose place it reads before the first write too, so a hook of the project's own
-// stops the run with nothing written; the report gives the hook one line, which a dry run words as what it would do.
+// before it writes anything. The board step for step 6.4 follows it (src/spec/board-migration.ts, R-164): planned
+// before the first write too, so an uncommitted board stops the run with nothing written (R-164 Decision (5)), it
+// prints the prose of an older board and commits the generated one before the job steps. Right after it the run
+// installs the hook on `main` in a Git project (src/project/main-guard.ts, R-156), whose place it reads before the
+// first write too, so a hook of the project's own stops the run with nothing written; the report gives the hook one
+// line, which a dry run words as what it would do.
 import { existsSync, lstatSync, type Stats } from "node:fs";
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
@@ -35,6 +38,7 @@ import { startingJob } from "../runtime/liveness.ts";
 import { holdsProcesses, STARTUP_GRACE_MS } from "../runtime/reap.ts";
 import { JOB_ROLES } from "../runtime/roles.ts";
 import { acceptanceMessage } from "../spec/acceptance.ts";
+import { type BoardPlan, boardStepLines, migrateBoard, planBoardMigration } from "../spec/board-migration.ts";
 import { landClosingCommits } from "../spec/lanes.ts";
 import {
 	migrateTickets,
@@ -186,6 +190,9 @@ export type MigrationReport = {
 	/** The tickets step's plan, and its commit, short, when the run made one (R-140). */
 	readonly tickets: TicketPlan;
 	readonly ticketCommit: string | undefined;
+	/** The board step's plan, and the board the run left when it wrote one (R-164). */
+	readonly board: BoardPlan;
+	readonly boardWritten: string | undefined;
 	/**
 	 * The place of the hook on `main` as the run found it, which a run then installs when it is missing or stale (R-156);
 	 * undefined in a folder that is no Git repository, which gets no hook.
@@ -211,10 +218,10 @@ function jobsRunning(ids: readonly string[]): LimenError {
 }
 
 /**
- * `limen migrate`: migrates the job folders and the tickets of the project at `cwd` (D-057 (1), R-140), from the
- * project's root on the agents' account, with its report as the text; with `dryRun` the same report, nothing written,
- * and the run that would write as `next` while there is something to do and no ticket stops the run. A second run has
- * nothing to do.
+ * `limen migrate`: migrates the job folders, the tickets and the board of the project at `cwd` (D-057 (1), R-140,
+ * R-164), from the project's root on the agents' account, with its report as the text; with `dryRun` the same report,
+ * nothing written, and the run that would write as `next` while there is something to do and no ticket and no board
+ * stops the run. A second run has nothing to do.
  */
 export async function migrateProjectAt(cwd: string, dryRun: boolean): Promise<Success> {
 	const report = await migrateProject(limenRoot(cwd), dryRun);
@@ -222,9 +229,11 @@ export async function migrateProjectAt(cwd: string, dryRun: boolean): Promise<Su
 		report.steps.some((step) => step.kind !== "current") ||
 		marksAny(report.markers) ||
 		report.tickets.changed.length > 0 ||
+		report.board.board !== undefined ||
 		report.guard?.state === "missing" ||
 		report.guard?.state === "stale";
-	const runs = changes && ticketsRefusal(report.tickets) === undefined && report.guard?.state !== "foreign";
+	const stopped = ticketsRefusal(report.tickets) !== undefined || report.board.refusal !== undefined;
+	const runs = changes && !stopped && report.guard?.state !== "foreign";
 	return { next: dryRun && runs ? "limen migrate" : null, text: reportLines(report).join("\n") };
 }
 
@@ -245,8 +254,8 @@ function marksAny(markers: readonly MarkerStep[]): boolean {
 }
 
 /**
- * Migrates the tickets and then the job folders of the project at `root` (R-140), or with `dryRun` only plans it;
- * returns the report.
+ * Migrates the tickets, the board and then the job folders of the project at `root` (R-140, R-164), or with `dryRun`
+ * only plans it; returns the report.
  */
 export async function migrateProject(root: string, dryRun: boolean): Promise<MigrationReport> {
 	const jobsRoot = join(root, ".limen", "jobs");
@@ -268,10 +277,12 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 		({ path, code }) =>
 			`outcome: ${path}: Limen writes a ticket's outcome.md when it lands or is dropped, so its close refuses while this file is there; delete it, then run limen ticket commit ${code}`,
 	);
-	// The tickets step is planned before the first write too: a ticket it cannot convert, or a ticket file the checkout
-	// changes, stops the whole run here, so no project is half migrated (R-140 Decision 1).
+	// The tickets step and the board step are planned before the first write too: a ticket it cannot convert, a ticket
+	// file the checkout changes, or an uncommitted board while the run writes the board, stops the whole run here, so no
+	// project is half migrated (R-140 Decision 1, R-164 Decision (5)).
 	const tickets = planTicketMigration(root);
-	const refusal = dryRun ? undefined : ticketsRefusal(tickets);
+	const board = await planBoardMigration(tickets);
+	const refusal = dryRun ? undefined : (ticketsRefusal(tickets) ?? board.refusal);
 	if (refusal !== undefined) {
 		throw refusal;
 	}
@@ -283,8 +294,10 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 	}
 	// Its one commit of the ticket files alone (R-140 Change 2) comes before the job steps' first write too, so a hook
 	// that rejects it, or a HEAD or ticket file that changed since the plan, leaves the run with nothing written, as its
-	// failure says (R-140 Decision 3). The hook on `main` is written right after it, before the job steps.
+	// failure says (R-140 Decision 3). The board step's commit follows it, so a failure of that leaves the job folders as
+	// they were too; the hook on `main` is written right after them, before the job steps.
 	const ticketCommit = dryRun ? undefined : await migrateTickets(tickets);
+	const boardWritten = dryRun ? undefined : await migrateBoard(board);
 	if (!dryRun && guard !== undefined) {
 		await installMainGuard(root, MIGRATE);
 	}
@@ -316,6 +329,8 @@ export async function migrateProject(root: string, dryRun: boolean): Promise<Mig
 		outcomes,
 		tickets,
 		ticketCommit,
+		board,
+		boardWritten,
 		guard,
 		...tokens,
 	};
@@ -893,8 +908,8 @@ function tokenReport(
 
 /**
  * The report as lines for the owner: the modules, each owner file and switch in which the checkout differs from what
- * the readers take, each owner setting they lack or no longer read, the tickets step's lines (R-140), each folder,
- * each removed file, each older id and each shared token.
+ * the readers take, each owner setting they lack or no longer read, the tickets step's lines (R-140), the board step's
+ * (R-164), each folder, each removed file, each older id and each shared token.
  */
 export function reportLines(report: MigrationReport): string[] {
 	const lines = [
@@ -905,6 +920,7 @@ export function reportLines(report: MigrationReport): string[] {
 		...report.acceptance,
 		...report.outcomes,
 		...ticketLines(report.tickets, report.dryRun, report.ticketCommit),
+		...boardStepLines(report.board, report.dryRun, report.boardWritten),
 		guardReportLine(dirname(dirname(report.jobsRoot)), report.guard, report.dryRun),
 	];
 	const would = report.dryRun ? "would " : "";

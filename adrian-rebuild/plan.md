@@ -394,7 +394,7 @@ znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa 
 zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu); R-157 zamknięty
 (`ticket new --survey`, bramka pominięta dla gałęzi zmieniającej tylko `spec/`); R-156 zamknięty (hook na `main`,
 `publish:diverged`); D-226: nieważny przebieg R-156 przyjęty jak D-188; R-066 zamknięty (cała tablica generowana,
-`limen spec fix`). -->
+`limen spec fix`); R-164 zamknięty (krok tablicy w `limen migrate`). -->
 
 
 
@@ -3459,7 +3459,7 @@ Columns:
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | done |
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | done |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
-| R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | active |
+| R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | done |
 | R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | ready |
 | R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | ready |
 | R-168 | A `limen status` test names the alerts' timer active under the gate's load: a reproduction and the fix | 6 | A-100, D-225 | R-160 | S | delegated | night | — | — | — | planned |
@@ -4884,7 +4884,10 @@ The window, in order; each block is one run as root and one output that Adrian p
   one answer per criterion (item 12; A-086, A-051; R-064).
 - **6.4** The board migration of R-164 (D-224): `limen migrate` in each project prints each old prose section of
   `spec/build.md` whole, with the commit that holds it, then commits the generated board; that printout is the text
-  Adrian reads, and what should stay goes into the milestone plan in `docs/` through a normal ticket.
+  Adrian reads, and what should stay goes into the milestone plan in `docs/` through a normal ticket. A run that fails
+  after the board's commit prints no section, and a rerun says `spec/build.md: already generated`; the old board is
+  then the parent of that commit: `git show "$(git log -1 --format=%H --grep='^Board: generated, old prose printed by
+  limen migrate')^:spec/build.md"` in the project (R-164 review round 1, note 1).
 - **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
   the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
   the job's tip (R-159, D-217; its `ticket.md` fills in the commands and their expected lines).
@@ -5217,20 +5220,29 @@ section to `state-log.md`.
   message; a `limen board` test), one rejected. Round 2 `PASS`; its note on `migrate`'s tickets step without
   `boardRefusal` went to R-164's `## Decisions` (5). Gate 3098/3098, tools 745/745; `fails-before.mjs` exit 0 (48 of
   551).
-- R-164 `active` at `70f8b7ec` (started at about 07:00, before 08:30): its facts checked after R-066; `## Deployment`
-  6.4 names the step's printout as the text Adrian reads (its Change 4).
+- R-164 `done` (commit `R-164:`), started at `70f8b7ec` at about 07:00, before 08:30 (facts checked after R-066;
+  `## Deployment` 6.4 names its printout). The implementer's open point settled as a **night default** (Decision
+  (6)): an uncommitted edit of an old prose board is refused with "commit it, so that limen migrate prints it …, or
+  restore it", not R-066's plain restore, which would drop prose no commit holds (the "commit it" is a person's hand
+  commit, which the hook refuses for a session and no coverage rule covers: for Adrian to weigh). Review round 1
+  `PASS` with four notes, no round: 6.4 now says how to read the old board when a run fails after the board's commit.
+  Gate 3112/3112, tools 745/745; `fails-before.mjs` exit 0 (15 of 90).
 
-Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
-1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by
-   `limen-rebuild-82` in the background with `nohup` and the launcher log (D-102 (2)): protocol order R-160, R-161,
-   R-162, R-157, R-156, R-066, R-164, R-165, R-166; a stop of one leaves the others that do not depend on it; fix
-   rounds by a fresh implementer, the review never beside the gate (D-220 (4), (6)). While the runner's lock is held
-   the session only reads (D-102 (1)).
-2. On 2026-12-06 by day, Adrian away until the evening: the night's questions and night defaults (D-054 (2)) listed for
-   him; protocol step 1 by day on what the night leaves; R-156's `Tools:` change of the seat check once R-156 is
-   `done`; a question goes in a plain message with a push and waits for the evening; nothing on the seat.
-3. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`), first runs and fix rounds apart, `## State`'s
-   effect on day sessions; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
-4. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
+Next (for the day of 2026-12-06, Adrian away until the evening):
+1. For Adrian, in one plain message with a push, as decisions to confirm (D-054 (2)), none blocking: R-160 Decisions
+   5, 6, 8, 10 (2), 11 (what the registry of limits counts); D-225 (A-100, R-168); R-161 Decision 4; R-162 Decisions
+   8 (2) (no reason in a wake's `not run` line), 8 (3) (a reviewer without `--review` refused too), 9; R-157 Decision
+   (6) (the gate skip from the merge base with `main`); D-226 (R-156's void run accepted as D-188); R-066 Decisions
+   (6)–(8); R-164 Decision (6). The texts of R-156, R-157, R-066 and R-164 wait for gate 5.6.
+2. By day: R-168's `ticket.md` (A-100: the `limen status` test fails in every `fails-before.mjs` run that holds
+   `test/cli/status.test.ts`, 8 of 8 this night, and passes alone and in each gate), early, since every ticket whose
+   change touches that file meets it; R-156's `Tools:` change of the seat check (D-215 (3)) with a detach case
+   (R-156 Open point 6) and block 5.1's reading of printed prose (R-164 review note 2); a `Tools:` change of the stale
+   citations of `seat-check.mjs` (R-160 Open point 7, R-066 review round 2 note 2).
+3. The night of 2026-12-06/07, if Adrian asks: R-165, R-166 (`ready`); protocol step 1 on what follows. A ticket that
+   may move a line `seat-check.mjs` cites names the file in `## Change` before its implementer starts (D-226).
+4. D-220's measurement again at stage 6's close (`rebuild-cost.mjs`); D-220 (5)'s trial on the next L ticket kept
+   whole (R-073 or R-077), its design shown first.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it (D-224); a handover at 40–50 % of context
    at a safe point (D-167, kept by D-220 (1)); `limen-rebuild-82` hands over once the night's lock is gone, the next
    session being `limen-rebuild-83`.

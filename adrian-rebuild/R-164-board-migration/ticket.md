@@ -105,3 +105,16 @@ history at the commit the printout names.
   edit of a generated board ends the step in `CHECKOUT_BEHIND` after its commit, not in a refusal before it. This
   ticket's board step of `limen migrate` refuses that edit before any write, as every other writer of the board does,
   and the tickets step with it.
+- 2026-12-06 (6) The night run; night default, for Adrian to confirm in the morning, D-054 (2) (b); the words are
+  listed at gate 5.6: the implementer's open point 1. R-066's refusal of an uncommitted board names `git restore`,
+  which for an edit of an old prose board (no generated header) throws away hand-written prose that no commit holds,
+  so `limen migrate` could not print it. For that state alone the refusal says: `spec/build.md has an uncommitted edit
+  of the old board; commit it, so that limen migrate prints it with the commit that holds it, or restore it to drop
+  the edit: git restore --source=HEAD --staged --worktree spec/build.md`, its `next` as before (R-066 Decision (6)); an
+  edit of a generated board keeps R-066's words. It holds for every command that writes the board, since each refuses
+  an old board with `next: limen migrate`; a test of that state. Rejected: R-066's words for both (they lead to the
+  loss of prose the step exists to print). For Adrian's confirmation (the second run's open point 1, read from the
+  code): the "commit it" is a commit by hand, which R-156's hook refuses from a Limen session and lets pass from a
+  person's shell, and which no coverage rule covers, so the owner channel publishes `main` only up to the commit
+  before it until a `hold` moves it to a held branch, the prose kept there; the refusal keeps `, then run <command>`
+  at its end, as its other two states do.

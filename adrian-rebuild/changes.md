@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066, R-164. -->
 
 # Changes
 
@@ -1156,3 +1156,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01, the coordinator's context on the seat, its reference 806 bytes smaller; M-04, the digest's effect on cache writes after a land)
 - Commit: R-066
 - Rollback: git revert $(git log --format=%H --grep='^R-066:' adrian-rebuild --)
+
+## 2026-12-06 R-164 `limen migrate` writes the generated board and prints the old prose sections
+- What: `src/spec/board-migration.ts` (new: the board step of `limen migrate`, which prints each old prose section whole with the commit that holds it and commits the generated board, trailer `Limen-Command: migrate board`; `--dry-run` writes nothing), `src/job/migration.ts`, `src/spec/lanes.ts` (`boardEditRefusal`; the words for an edit of an old board), `src/spec/board.ts`, `src/registry.ts`; `docs/commands.md`, `docs/jobs.md`, `docs/seat/README.md`; `adrian-rebuild/plan.md` → `## Deployment` 6.4; tests in `test/cli/migrate.test.ts`, `test/spec/board-view.test.ts`
+- Why: T-23, A-045, T-38, D-224 (5), (6)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-164.gate` → exit 0 (3112/3112, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-164.fails` → exit 0 (15 of 90 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-164
+- Rollback: git revert $(git log --format=%H --grep='^R-164:' adrian-rebuild --) (a project's board commit is reverted with `git revert` of that commit)

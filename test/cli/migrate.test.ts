@@ -9,8 +9,10 @@
 // the routes file when it is missing or lacks the coordinator's, the worker's or the reviewer's route (R-152), and then
 // each open ticket whose `## Acceptance` is missing or untyped, which a spawn of it refuses (R-063). Its
 // tickets step (R-140) brings the tracked tickets to the narrow front matter in one commit with its own trailer, or
-// refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file. It
-// installs the hook on main where git reads it, replacing Limen's older hooks and refusing the project's own (R-156).
+// refuses before it writes anything while a ticket cannot be converted or the checkout changes a ticket file. Its
+// board step (R-164) prints each section of an older board written by hand that the generator does not write, whole
+// and with the commit that holds it, then writes the generated board in one commit with its own trailer. It installs
+// the hook on main where git reads it, replacing Limen's older hooks and refusing the project's own (R-156).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync, utimesSync } from "node:fs";
 import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -18,8 +20,11 @@ import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { readProgressSync, readRecordSync } from "../../src/job/record.ts";
+import { judgeCommits } from "../../src/project/coverage-rule.ts";
+import { repositoryReader } from "../../src/project/git.ts";
 import { GUARD_MARKER, mainGuardState } from "../../src/project/main-guard.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
+import { generateBoard, treeBoard } from "../../src/spec/board.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	git,
@@ -1102,8 +1107,8 @@ test("limen migrate: commits the changed ticket files and the board they generat
 });
 
 // R-066 Decision (7) (c): `limen migrate` is the next of the refusal of an older board, so its tickets step leaves such a
-// board as it is, which R-164's step converts.
-test("the tickets step of limen migrate commits the tickets and leaves an older board written by hand as it is", async (t) => {
+// board as it is, and the board step after it replaces the board alone in a commit of its own (R-164 Change 1).
+test("the tickets step of limen migrate commits the tickets and leaves an older board written by hand to the board step", async (t) => {
 	const p = await project(t);
 	const old = "# Build\n\n## TRACK\n\n- the owner's direction\n";
 	await writeFile(join(p.root, "spec/build.md"), old);
@@ -1113,10 +1118,11 @@ test("the tickets step of limen migrate commits the tickets and leaves an older 
 	assert.deepEqual(
 		[
 			run.status,
-			git(p.root, "show", "HEAD:spec/build.md"),
+			git(p.root, "show", "HEAD~1:spec/build.md"),
+			git(p.root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD~1"),
 			git(p.root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD"),
 		],
-		[0, old.trimEnd(), `${QUOTED}\n${NEXT}`],
+		[0, old.trimEnd(), `${QUOTED}\n${NEXT}`, "spec/build.md"],
 		run.stderr,
 	);
 });
@@ -1228,6 +1234,325 @@ test("limen ticket check passes every ticket the migration converted on a branch
 		[check.status, outputText(check).trimEnd().split("\n").at(-1)],
 		[0, "ticket check: 3 changed tickets on older pass against main"],
 		check.stderr,
+	);
+});
+
+/** The board's path from the project's root. */
+const BOARD = "spec/build.md";
+/** The subject and the trailer of the board step's commit (R-164 Change 1). */
+const BOARD_MESSAGE = "Board: generated, old prose printed by limen migrate\n\nLimen-Command: migrate board";
+/**
+ * An older board written by hand, before R-066: a section of each kind T-23's Check names, and Now and Proven, whose
+ * lines the generator writes from the ticket folders.
+ */
+const OLD_BOARD = [
+	"# Build",
+	"",
+	"## TRACK",
+	"",
+	"- **Direction (2026-10-01):** keep the plant small.",
+	"- One ticket at a time.",
+	"",
+	"## NOW",
+	"",
+	"<!-- Written from spec/features/active/ by an older Limen. -->",
+	"",
+	"- `F001-demo` (ACTIVE): The demo plant has one ticket",
+	"",
+	"## NEXT",
+	"",
+	"- `F002-next` (PLANNED): the next ticket; it waits for the demo.",
+	"",
+	"## PARKED",
+	"",
+	"- `F009-later` (PLANNED): waits for a route probe.",
+	"",
+	"## DROPPED",
+	"",
+	"- `F008-gone` (DROPPED): F001 replaced it.",
+	"",
+	"## PROVEN",
+	"",
+	"- `F000-start` (DONE): the plant starts.",
+	"",
+].join("\n");
+
+/**
+ * The lines the board step prints of `OLD_BOARD` as `holder` holds it: each section but NOW and PROVEN, whole, under
+ * the line that names it and its holder.
+ */
+function printedProse(holder: string): string[] {
+	const held = (name: string) => `old section ${name}, as held by ${holder}:`;
+	return [
+		held("TRACK"),
+		"## TRACK",
+		"",
+		"- **Direction (2026-10-01):** keep the plant small.",
+		"- One ticket at a time.",
+		held("NEXT"),
+		"## NEXT",
+		"",
+		"- `F002-next` (PLANNED): the next ticket; it waits for the demo.",
+		held("PARKED"),
+		"## PARKED",
+		"",
+		"- `F009-later` (PLANNED): waits for a route probe.",
+		held("DROPPED"),
+		"## DROPPED",
+		"",
+		"- `F008-gone` (DROPPED): F001 replaced it.",
+	];
+}
+
+/** Commits `OLD_BOARD` in place of the plant's board, as a person wrote it; the commit that holds it. */
+async function commitOldBoard(p: Plant): Promise<string> {
+	await writeFile(join(p.root, BOARD), OLD_BOARD);
+	git(p.root, "commit", "-qam", "an older board written by hand");
+	return git(p.root, "rev-parse", "HEAD");
+}
+
+/** The board step's lines of a report (R-164): each old section it prints, then its line of the board. */
+function boardReport(report: string): string[] {
+	const lines = report.split("\n");
+	const start = lines.findIndex((line) => line.startsWith("old section ") || line.startsWith(`${BOARD}: `));
+	const end = lines.findIndex((line) => line.startsWith(`${BOARD}: `));
+	return start < 0 || end < 0 ? [] : lines.slice(start, end + 1);
+}
+
+/** The number of lines of the board HEAD of the checkout at `root` holds. */
+function headBoardLines(root: string): number {
+	return git(root, "show", `HEAD:${BOARD}`).split("\n").length;
+}
+
+// R-164 Change 1, T-23: the board step writes the generated board of HEAD's tree in one commit of the board alone, with
+// the trailer by which the coverage rule covers it, and the checkout follows.
+test("limen migrate: writes the generated board over an older board in one commit with the trailer Limen-Command: migrate board", async (t) => {
+	const p = await project(t);
+	const old = await commitOldBoard(p);
+	const run = limen(p, ["migrate"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			git(p.root, "rev-parse", "HEAD~1"),
+			git(p.root, "log", "-1", "--format=%B"),
+			git(p.root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD"),
+			git(p.root, "show", `HEAD:${BOARD}`),
+			git(p.root, "status", "--porcelain"),
+		],
+		[old, BOARD_MESSAGE, BOARD, treeBoard(p.root, "HEAD").trimEnd(), ""],
+	);
+});
+
+// R-164 Change 1, T-23, AC-5: each old section the generator does not write is printed whole with the commit that
+// holds it, which gives the file back, before the line of the board that replaces it; NOW and PROVEN, which the
+// generator writes from the ticket folders, are not.
+test("limen migrate prints each old section but NOW and PROVEN whole, with the commit that holds it, before the line of the generated board", async (t) => {
+	const p = await project(t);
+	const old = (await commitOldBoard(p)).slice(0, 12);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[boardReport(outputText(run)), git(p.root, "show", `${old}:${BOARD}`)],
+		[
+			[
+				...printedProse(old),
+				`${BOARD}: generated (${headBoardLines(p.root)} lines); the old prose above stays in ${old}`,
+			],
+			OLD_BOARD.trimEnd(),
+		],
+		run.stderr,
+	);
+});
+
+// R-164 Change 1, D-182 (2): the owner channel publishes the board step's commit by its trailer, since it changes the
+// board alone.
+test("the commit of the board step of limen migrate is covered by its trailer under the coverage rule", async (t) => {
+	const p = await project(t);
+	await commitOldBoard(p);
+	assert.equal(limen(p, ["migrate"]).status, 0);
+	const head = git(p.root, "rev-parse", "HEAD");
+	const tips = { git: repositoryReader(p.root), base: "", markers: [], held: [], ownerChanges: [] };
+	assert.equal(judgeCommits(tips, [head]).get(head), "command");
+});
+
+// T-28 (3), D-057 (1): a second run finds the board generated and has nothing to do for it.
+test("a second run after the board step makes no commit, prints no old section, and says the board is already generated", async (t) => {
+	const p = await project(t);
+	await commitOldBoard(p);
+	assert.equal(limen(p, ["migrate"]).status, 0);
+	const before = snapshot(p.root);
+	const again = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[again.status, boardReport(outputText(again)), readOutcome(again).next, snapshot(p.root)],
+		[0, [`${BOARD}: already generated`], null, before],
+		again.stderr,
+	);
+});
+
+// R-164 Change 2: the dry run prints the same sections and the size of the board the run would write, and writes nothing.
+test("--dry-run prints each old section the run would print and the lines of the board it would write, writes nothing, and names limen migrate", async (t) => {
+	const p = await project(t);
+	const old = (await commitOldBoard(p)).slice(0, 12);
+	const lines = treeBoard(p.root, "HEAD").trimEnd().split("\n").length;
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, boardReport(outputText(run)), readOutcome(run).next, snapshot(p.root)],
+		[0, [...printedProse(old), `${BOARD}: would be generated (${lines} lines)`], "limen migrate", before],
+		run.stderr,
+	);
+});
+
+// R-164 Change 2: the run writes the board after its tickets step, whose conversions can change the board, so the dry
+// run counts the board of the tickets as that step would leave them.
+test("--dry-run counts the lines of the board as the run writes it after the tickets step converts the tickets", async (t) => {
+	const p = await project(t);
+	await commitOldBoard(p);
+	await commitTickets(p, {
+		"spec/features/planned/F002-one/ticket.md":
+			'---\nopened: 2026-10-07\nmilestone: "docs/plan.md#one"\n---\n# F002 · One\n',
+		"spec/features/planned/F003-two/ticket.md":
+			'---\nopened: 2026-10-07\nmilestone: "docs/plan.md#two"\n---\n# F003 · Two\n',
+	});
+	const dry = boardReport(outputText(limen(p, ["migrate", "--dry-run"]))).at(-1);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, dry],
+		[0, `${BOARD}: would be generated (${headBoardLines(p.root)} lines)`],
+		run.stderr,
+	);
+});
+
+// R-164 Change 1: a project with no board gets the generated board in the board step's commit, with no old section.
+test("limen migrate commits the generated board in a project with no board, and prints no old section", async (t) => {
+	const p = await project(t);
+	git(p.root, "rm", "-q", BOARD);
+	git(p.root, "commit", "-qm", "no board");
+	const run = limen(p, ["migrate"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[git(p.root, "log", "-1", "--format=%B"), boardReport(outputText(run)), git(p.root, "status", "--porcelain")],
+		[BOARD_MESSAGE, [`${BOARD}: generated (${headBoardLines(p.root)} lines)`], ""],
+	);
+});
+
+// T-38, R-164 Decision (5): the board step prints and replaces the board HEAD holds, so an uncommitted edit of it refuses
+// before the migration writes anything, the job folders included.
+test("TICKETS_UNCOMMITTED: limen migrate refuses an uncommitted edit of an older board before it writes anything, names limen migrate, and leaves the snapshot identical", async (t) => {
+	const p = await project(t);
+	await commitOldBoard(p);
+	await appendFile(join(p.root, BOARD), "- an edit in progress\n");
+	await oldFolder(p, "2026-11-20-old-1a2b3c4d", { state: "done\n", "task.md": "x\n", log: "" });
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKETS_UNCOMMITTED", next: "limen migrate" }, before],
+		run.stderr,
+	);
+});
+
+/**
+ * The words of the refusal of an uncommitted edit of an older board, before `, then run`: commit the edit, so that the
+ * board step prints it with the commit that holds it, or drop it (R-164 Decision (6)).
+ */
+const OLD_BOARD_EDIT = `${BOARD} has an uncommitted edit of the old board; commit it, so that limen migrate prints it with the commit that holds it, or restore it to drop the edit: git restore --source=HEAD --staged --worktree ${BOARD}`;
+
+// R-164 Decision (6): a restore drops prose a person wrote that no commit holds, which the board step exists to print,
+// so the refusal names the commit that keeps it, after which the board step prints the edit with that commit.
+test("TICKETS_UNCOMMITTED: limen migrate on an uncommitted edit of an older board says to commit it or restore it, leaves the snapshot identical, and once it is committed prints the edit with that commit", async (t) => {
+	const p = await project(t);
+	await commitOldBoard(p);
+	const edit = "- an edit in progress";
+	const edited = OLD_BOARD.replace("- One ticket at a time.\n", `- One ticket at a time.\n${edit}\n`);
+	await writeFile(join(p.root, BOARD), edited);
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	const identical = isDeepStrictEqual(snapshot(p.root), before);
+	git(p.root, "commit", "-qam", "the edit, committed by hand");
+	const held = git(p.root, "rev-parse", "HEAD").slice(0, 12);
+	const again = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, outputText(run).includes(`${OLD_BOARD_EDIT}, then run limen migrate`), identical, again.status],
+		[1, true, true, 0],
+		`${outputText(run)}\n${again.stderr}`,
+	);
+	assert.deepEqual(boardReport(outputText(again)).slice(0, 6), [...printedProse(held).slice(0, 5), edit]);
+});
+
+// R-164 Decision (5), R-066 review round 2 note 1: the tickets step's commit carries the generated board, so an
+// uncommitted edit of it refuses before that commit, as every other writer of the board refuses, not in
+// CHECKOUT_BEHIND after it.
+test("TICKETS_UNCOMMITTED: limen migrate refuses an uncommitted edit of a generated board before its tickets step commits, and leaves the snapshot identical", async (t) => {
+	const p = await project(t);
+	await commitTickets(p, OLD_TICKETS);
+	await appendFile(join(p.root, BOARD), "an edit in progress\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "TICKETS_UNCOMMITTED", next: "limen migrate" }, before],
+		run.stderr,
+	);
+	const restore = `git restore --source=HEAD --staged --worktree ${BOARD}`;
+	const message = `${BOARD} has an uncommitted edit; restore it, since the board is generated: ${restore}, then run limen migrate`;
+	assert.ok(outputText(run).includes(message), outputText(run));
+});
+
+test("--dry-run names an uncommitted edit of the board as refused, writes nothing, and names no next", async (t) => {
+	const p = await project(t);
+	await commitOldBoard(p);
+	await appendFile(join(p.root, BOARD), "- an edit in progress\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["migrate", "--dry-run"]);
+	assert.deepEqual(
+		[run.status, boardReport(outputText(run)), readOutcome(run).next, snapshot(p.root)],
+		[0, [`${BOARD}: refused: ${OLD_BOARD_EDIT}, then run limen migrate`], null, before],
+		run.stderr,
+	);
+});
+
+/** A workspace with no Git beside the plant's project, holding `OLD_BOARD`; its root. */
+async function oldBoardWorkspace(p: Plant): Promise<string> {
+	const workspace = join(p.parent, "workspace");
+	await mkdir(join(workspace, ".agents/limen"), { recursive: true });
+	await mkdir(join(workspace, "spec"), { recursive: true });
+	await writeFile(join(workspace, BOARD), OLD_BOARD);
+	return workspace;
+}
+
+// R-164 Change 1: a workspace with no Git has no commit to hold the old prose, so the step writes the board in place
+// and says that its printout is the one copy.
+test("in a workspace without Git limen migrate prints each old section and writes the generated board in place", async (t) => {
+	const p = await project(t);
+	const workspace = await oldBoardWorkspace(p);
+	const run = limen(p, ["migrate"], { cwd: workspace });
+	const board = await readFile(join(workspace, BOARD), "utf8");
+	const lines = board.trimEnd().split("\n").length;
+	assert.deepEqual(
+		[run.status, boardReport(outputText(run)), board === (await generateBoard(workspace))],
+		[
+			0,
+			[
+				...printedProse(`${BOARD} in place`),
+				`${BOARD}: generated in place (${lines} lines); no commit holds the old prose above, so this output is its only copy`,
+			],
+			true,
+		],
+		run.stderr,
+	);
+});
+
+// T-28 (3): in place too, a second run finds the board generated and has nothing to do for it.
+test("in a workspace without Git a second run after the board step leaves the board and says it is already generated", async (t) => {
+	const p = await project(t);
+	const workspace = await oldBoardWorkspace(p);
+	assert.equal(limen(p, ["migrate"], { cwd: workspace }).status, 0);
+	const board = await readFile(join(workspace, BOARD), "utf8");
+	const again = limen(p, ["migrate"], { cwd: workspace });
+	assert.deepEqual(
+		[again.status, boardReport(outputText(again)), await readFile(join(workspace, BOARD), "utf8")],
+		[0, [`${BOARD}: already generated`], board],
+		again.stderr,
 	);
 });
 

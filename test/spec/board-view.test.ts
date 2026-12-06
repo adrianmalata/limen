@@ -373,6 +373,24 @@ test("TICKETS_UNCOMMITTED: spec fix with an uncommitted edit of the board exits 
 	);
 });
 
+// R-164 Decision (6): every writer of the board refuses an older one with `limen migrate` in next, so for an edit of an
+// older board the refusal names the commit by which limen migrate prints it, before the restore that drops it.
+test("TICKETS_UNCOMMITTED: spec fix with an uncommitted edit of an older board says to commit it for limen migrate or restore it to drop it, names spec fix in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await writeFile(join(p.root, BOARD), "# Build\n\n## TRACK\n\n- the owner's direction\n");
+	git(p.root, "commit", "-qam", "an old board");
+	await appendFile(join(p.root, BOARD), "- an edit by hand\n");
+	const before = snapshot(p.root);
+	const run = limen(p, ["spec", "fix"]);
+	const words = `spec/build.md has an uncommitted edit of the old board; commit it, so that limen migrate prints it with the commit that holds it, or restore it to drop the edit: ${RESTORE}, then run limen spec fix`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(words), snapshot(p.root)],
+		[1, UNCOMMITTED, true, before],
+		run.stderr,
+	);
+});
+
 /**
  * Spec fix on the board's state that `prepare` leaves in the plant `p`, then again after `fix`, the command its refusal
  * names for that state: the refusal's exit code, final line, whether its message names `words` before `then run limen

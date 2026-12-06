@@ -58,9 +58,11 @@ export async function generateBoard(root: string): Promise<string> {
 
 /**
  * The board of the tree `tree`, a commit or a tree id of the repository at `root`, as the commit that holds it will:
- * its ticket files of the four lanes and its archive register, read in one batch.
+ * its ticket files of the four lanes and its archive register, read in one batch. `changed` gives the new text of
+ * files of the tree by path, as a commit still to come will hold them, so `limen migrate --dry-run` counts the board
+ * its run writes after the tickets step (src/spec/board-migration.ts, R-164).
  */
-export function treeBoard(root: string, tree: string): string {
+export function treeBoard(root: string, tree: string, changed: ReadonlyMap<string, string> = new Map()): string {
 	const files = treeFiles(root, tree, "spec/features").filter(
 		({ path }) => path === ARCHIVE || ticketFileLane(path) !== undefined,
 	);
@@ -68,7 +70,7 @@ export function treeBoard(root: string, tree: string): string {
 		root,
 		files.map(({ oid }) => oid),
 	);
-	const read = files.map(({ path }, index) => ({ path, text: texts[index] ?? "" }));
+	const read = files.map(({ path }, index) => ({ path, text: changed.get(path) ?? texts[index] ?? "" }));
 	const archive = read.find(({ path }) => path === ARCHIVE)?.text;
 	return boardText(ticketRecords(read).tickets, archive === undefined ? [] : archiveRowsOf(archive));
 }

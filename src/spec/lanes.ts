@@ -4,10 +4,11 @@
 // ticket drop` (src/spec/ticket-moves.ts) are commits of the same kind (`LaneMove`). A close reads its tickets through
 // the narrow front matter and refuses one that does not parse before it rewrites anything (R-061 Decision 14); its date
 // goes through the one writer (src/spec/front-matter.ts). Its way of committing, `commitOnHead`, is the one way a
-// Limen command commits ticket files on the checkout's branch, which `limen ticket commit`, the tickets step of `limen
-// migrate` (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1)) and `limen spec fix` take too; each such commit
-// carries the board generated from its own tree (src/spec/board.ts, T-23), and each such command refuses before it
-// writes while the board has an uncommitted edit or is an older one a person wrote (`boardRefusal`, T-01, T-38).
+// Limen command commits ticket files on the checkout's branch, which `limen ticket commit`, the tickets step and the
+// board step of `limen migrate` (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1); src/spec/board-migration.ts,
+// R-164) and `limen spec fix` take too; each such commit carries the board generated from its own tree
+// (src/spec/board.ts, T-23), and each such command refuses before it writes while the board has an uncommitted edit or
+// is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`, which converts an older one.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -81,19 +82,17 @@ export async function writeBoardInPlace(root: string): Promise<boolean> {
 }
 
 /**
- * The refusal of a command that writes the board of the project at `root` (T-01, T-38): in a Git repository, a board
- * the checkout holds uncommitted refuses with the fix for its state in its words (`uncommittedBoard`) and `again`, the
- * command run once more, in `next` (TICKETS_UNCOMMITTED, as `busyRefusal` names the folders; R-066 Decision (6)); and a
- * board with no generated header, at HEAD or in a root with no Git, is an older one a person wrote, whose prose no
- * command overwrites: `limen migrate` converts it and prints that prose (BOARD_NOT_GENERATED, R-164). A project with no
- * board has none to refuse; the command writes it. Undefined when nothing refuses.
+ * The refusal of a command that writes the board of the project at `root` (T-01, T-38): an uncommitted board
+ * (`boardEditRefusal`); and a board with no generated header, at HEAD or in a root with no Git, is an older one a person
+ * wrote, whose prose no command overwrites: `limen migrate` converts it and prints that prose (BOARD_NOT_GENERATED,
+ * R-164). A project with no board has none to refuse; the command writes it. Undefined when nothing refuses.
  */
 export function boardRefusal(root: string, again: string): Refusal | undefined {
-	const repository = isGitRepository(root);
-	const dirty = repository ? dirtyPaths(root) : undefined;
-	if (dirty?.paths.includes(BOARD)) {
-		return refused("TICKETS_UNCOMMITTED", `${BOARD} ${uncommittedBoard(root, dirty.staged)}, then run ${again}`, again);
+	const edit = boardEditRefusal(root, again);
+	if (edit !== undefined) {
+		return edit;
 	}
+	const repository = isGitRepository(root);
 	const path = join(root, BOARD);
 	const board = repository ? fileAtHead(root, BOARD) : existsSync(path) ? readFileSync(path, "utf8") : undefined;
 	if (board === undefined || isGeneratedBoard(board)) {
@@ -107,15 +106,37 @@ export function boardRefusal(root: string, again: string): Refusal | undefined {
 }
 
 /**
+ * The first refusal of `boardRefusal`: in a Git repository, a board the checkout holds uncommitted refuses with the fix
+ * for its state in its words (`uncommittedBoard`) and `again`, the command run once more, in `next`
+ * (TICKETS_UNCOMMITTED, as `busyRefusal` names the folders; R-066 Decision (6)). `limen migrate` takes it alone, since
+ * an older board is what its board step converts, so its tickets step and its board step refuse such an edit before
+ * either writes (R-164 Decision (5)). Undefined when nothing refuses, and always in a root that is no Git repository.
+ */
+export function boardEditRefusal(root: string, again: string): Refusal | undefined {
+	const dirty = isGitRepository(root) ? dirtyPaths(root) : undefined;
+	if (!dirty?.paths.includes(BOARD)) {
+		return undefined;
+	}
+	return refused("TICKETS_UNCOMMITTED", `${BOARD} ${uncommittedBoard(root, dirty.staged)}, then run ${again}`, again);
+}
+
+/**
  * What the board the checkout at `root` holds uncommitted is, and the fix that clears that state, by the paths
  * `staged` whose change is in the index (R-066 Decision (8) (1)): an edit, staged or not, of the board HEAD holds is
- * undone in the index and the file alike, since a plain `git restore` keeps a staged one; a board HEAD lacks, as `limen
- * init` leaves it until its files are committed, is committed with them or removed, from the index too when it is
- * staged there, since `git restore` refuses a file git does not track.
+ * undone in the index and the file alike, since a plain `git restore` keeps a staged one; but an edit of an older board
+ * a person wrote, with no generated header at HEAD, is prose no commit holds, which that restore would drop before
+ * `limen migrate` could print it, so its commit comes first (R-164 Decision (6)); a board HEAD lacks, as `limen init`
+ * leaves it until its files are committed, is committed with them or removed, from the index too when it is staged
+ * there, since `git restore` refuses a file git does not track.
  */
 function uncommittedBoard(root: string, staged: readonly string[]): string {
-	if (fileAtHead(root, BOARD) !== undefined) {
-		return `has an uncommitted edit; restore it, since the board is generated: git restore --source=HEAD --staged --worktree ${BOARD}`;
+	const held = fileAtHead(root, BOARD);
+	const restore = `git restore --source=HEAD --staged --worktree ${BOARD}`;
+	if (held !== undefined && !isGeneratedBoard(held)) {
+		return `has an uncommitted edit of the old board; commit it, so that limen migrate prints it with the commit that holds it, or restore it to drop the edit: ${restore}`;
+	}
+	if (held !== undefined) {
+		return `has an uncommitted edit; restore it, since the board is generated: ${restore}`;
 	}
 	const remove = staged.includes(BOARD) ? `git rm -f ${BOARD}` : `rm ${BOARD}`;
 	return `is uncommitted and HEAD holds no board, as after limen init until its files are committed; commit it with them as limen init's next line says, or remove it: ${remove}`;
