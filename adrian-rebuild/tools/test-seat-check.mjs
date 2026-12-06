@@ -6,7 +6,7 @@
    też polecenia odrzucone. Osobne tabele obejmują 21 linii kontroli z rozmieszczenia bramki 5.5 oraz poprawki F2, F8
    i F9 rundy 1 recenzji, a osobne testy linie LOOK, dwie granice kroku 5.16 i pozostałe poprawki obu rund (dowiązanie
    do pliku roota, folder zastąpiony dowiązaniem do folderu roota, środowisko procesów, znaki sterujące, konto
-   uruchomień, cytowane linie źródeł, kod wyjścia `test -r`). Atrapa odpowiada według konta, folderu i argumentów;
+   uruchomień, kod wyjścia `test -r`). Atrapa odpowiada według konta, folderu i argumentów;
    fikstura innego konta bez folderu odpowiada w `/`, gdzie runWith uruchamia takie polecenie, a osobny test sprawdza
    na bloku owner, z `find` kroku 5.23, że każde polecenie innego konta, którego kontrola nie podaje folderu, biegnie
    w `/`. Od R-143 atrapa ma w obu folderach agentów dowiązanie roota `auth.json` do magazynu logowań konta agentów
@@ -26,7 +26,9 @@
    sprzed startu z rejestracji (0.5, 5.4 i 5.10 padają ze środkiem zaradczym), i ten sam po nowszym pliku z odpowiedzią;
    od zmiany po R-152 atrapa nie ma pliku trasy koordynatora roota, jeden test sprawdza, że blok engine żadnej linii
    o nim nie wypisuje, a drugi, że linie LOOK 5.4 i 5.10 nazywają start węzłem roota (COORDINATOR_START, R-142);
-   jeden test sprawdza jeden mechanizm (T-29); stan: działa. */
+   osobny test czyta komentarze narzędzia i tego testu i pada na każdym cytacie pliku repozytorium po numerze linii
+   oraz na każdej cytowanej nazwie, której ten plik nie zawiera (zastępuje F10); jeden test sprawdza jeden mechanizm
+   (T-29); stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -37,6 +39,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -415,7 +418,8 @@ function checkout(fx, project, block) {
 	fx.dir(join(root, ".agents", "limen"), { uid: AGENTS.uid });
 	// The first daily steps since the deployment (deployed-2026-12-03-080000) succeeded a day later.
 	fx.file(join(root, ".limen", "daily-sweep"), iso(T0 + 86_400_000), { uid: AGENTS.uid });
-	// The owner channel's read with defaults on the folders it reads (seat/owner-channel.ts:1373-1381).
+	// The owner channel's read with defaults on the folders it reads (seat/owner-channel.ts, `grantsOf`,
+	// `${user}:rX,d:${user}:rX`).
 	for (const folder of ["jobs", "archive"]) {
 		fx.dir(join(root, ".limen", folder), { uid: AGENTS.uid });
 		fx.on("root", ["getfacl", "-p", join(root, ".limen", folder)], {
@@ -876,8 +880,8 @@ function githubSeat(fx) {
 	fx.on("root", ["systemctl", "show", "-p", "Result", "--value", "limen-github.service"], { stdout: "success\n" });
 	fx.on(AGENTS.name, ["gh", "auth", "status"], { stdout: "github.com\n  ✓ Logged in to github.com account agents\n" });
 	fx.file(join(PROJECTS[1].root, ".limen", "checks", FAILED_CHECK), "{}", { uid: AGENTS.uid });
-	// The checks step's state lies beside the records (src/project/check-records.ts:114) and is none of them: it read
-	// the published main that passed, settled, with no failed read.
+	// The checks step's state lies beside the records (src/project/check-records.ts, `checksStatePath`) and is none of
+	// them: it read the published main that passed, settled, with no failed read.
 	fx.file(join(PROJECTS[1].root, ".limen", "checks", "last-read"), checksState({}), { uid: AGENTS.uid });
 	fx.file("/var/lib/limen-alerts/reported", `${PROJECTS[1].root}/checks/${FAILED_CHECK}/check:failed\n`, {
 		mode: 0o600,
@@ -2865,7 +2869,7 @@ test("5.16: an IPv4 address the proxy could not reach is no IPv6 finding", () =>
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Review round 1's fixes that a table case does not show: F1, F3–F7, F10.
+// Review round 1's fixes that a table case does not show: F1, F3–F7.
 
 const DAILY = join(ALPHA.root, ".limen", "daily-sweep");
 const DAILY_CHECK = "5.0 alpha: its daily steps ran since the deployment";
@@ -3027,24 +3031,6 @@ test("F7: the usage says deploy runs right after 0.2 and names no hand-run", () 
 	assert.ok(!stderr.includes("hand-run"), stderr);
 });
 
-test("F10: a literal the module copies from another file stands on the line its comment cites there", () => {
-	const repository = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-	const source = readFileSync(join(repository, "adrian-rebuild", "tools", "seat-check.mjs"), "utf8");
-	const off = [];
-	for (const [, comment, name, literal] of source.matchAll(
-		/\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\nconst (\w+) = "([^"]+)";/g,
-	)) {
-		for (const [, path, line] of comment.matchAll(/([\w-]+\/[\w./-]+\.(?:ts|mjs)):(\d+)(?![\d-])/g)) {
-			const file = join(repository, path);
-			const lines = existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
-			if (lines.some((each) => each.includes(`"${literal}"`)) && !lines[Number(line) - 1].includes(`"${literal}"`)) {
-				off.push(`${name} cites ${path}:${line}`);
-			}
-		}
-	}
-	assert.deepEqual(off, []);
-});
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Review round 2's fixes: F12, a read below a folder that leads through a link; F13, the bridge contract's root form;
 // F14, the exit of `test -r`.
@@ -3165,3 +3151,79 @@ for (const [block, what, who, argv] of READ_ALONE) {
 		]);
 	});
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The citations of other files of the repository in the comments of the tool and of this test.
+
+/** The repository's top folders: the path of a citation of one of its files starts with one of them. */
+const TOP_FOLDERS = ["src", "seat", "hook", "docs", "bin", "templates", "test", "adrian-rebuild"];
+/** A path below a top folder with no part of a path just before it, so `/opt/limen/seat/…` is none. */
+const CITED_PATH = new RegExp(`(?<![\\w./-])(?:${TOP_FOLDERS.join("|")})/[\\w./-]*\\w`, "g");
+/** The line part of a citation by line: `:<digits>`, `:<digits>-<digits>` or `:<digits>,<digits>`. */
+const CITED_LINE = /^:\d+(?:[-,]\d+)*/;
+/**
+ * What follows the path of a citation by subject up to its first backtick: a comma and a space, or a comma that ends a
+ * comment's line and the mark that starts its next one, so a citation the line width wraps is read as one.
+ */
+const CITED_SUBJECT = /,(?:[ \t]*\n[ \t]*(?:\*|\/\/))?[ \t]*`/y;
+
+/** Whether `path`, relative to the repository's root, names a file of the repository at the working tree. */
+function repositoryFile(repository, path) {
+	const file = join(repository, path);
+	return existsSync(file) && statSync(file).isFile();
+}
+
+/** The backticked subjects of the citation whose path ends at `from`, up to the next `;` or `)` outside backticks. */
+function citedSubjects(text, from) {
+	const found = [];
+	let open = -1;
+	for (let at = from; at < text.length; at += 1) {
+		if (text[at] === "`") {
+			if (open < 0) {
+				open = at + 1;
+			} else {
+				found.push(text.slice(open, at));
+				open = -1;
+			}
+		} else if (open < 0 && (text[at] === ";" || text[at] === ")")) {
+			break;
+		}
+	}
+	return found;
+}
+
+/** Each citation of `name`, a file of this folder, that cites a line of a repository file or a subject not in it. */
+function offendingCitations(repository, name) {
+	const text = readFileSync(join(repository, "adrian-rebuild", "tools", name), "utf8");
+	const off = [];
+	for (const match of text.matchAll(CITED_PATH)) {
+		const [path] = match;
+		const end = match.index + path.length;
+		const where = `${name}:${text.slice(0, match.index).split("\n").length}`;
+		const line = CITED_LINE.exec(text.slice(end));
+		if (line && repositoryFile(repository, path)) {
+			off.push(`${where}: ${path}${line[0]} cites a line`);
+		}
+		CITED_SUBJECT.lastIndex = end;
+		if (!CITED_SUBJECT.test(text)) {
+			continue;
+		}
+		if (!repositoryFile(repository, path)) {
+			off.push(`${where}: ${path} is no file of the repository`);
+			continue;
+		}
+		const content = readFileSync(join(repository, path), "utf8");
+		for (const subject of citedSubjects(text, end)) {
+			if (!content.includes(subject)) {
+				off.push(`${where}: ${path} does not hold \`${subject}\``);
+			}
+		}
+	}
+	return off;
+}
+
+test("every citation of a repository file names a subject that stands in that file, and none cites a line", () => {
+	const repository = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+	const off = ["seat-check.mjs", "test-seat-check.mjs"].flatMap((name) => offendingCitations(repository, name));
+	assert.deepEqual(off, [], `${off.length} offending citations:\n${off.join("\n")}`);
+});

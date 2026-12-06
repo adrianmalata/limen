@@ -2977,6 +2977,17 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   protocol says "Adrian decides". No push for routine progress. A night run has no push (it has no Remote Control);
   its questions reach Adrian through the day session by (2). Check: `## State` → `Next`, the first acts of the next
   session.
+- 2026-12-06 D-229 (settled by `limen-rebuild-84` under D-183, in the `Tools:` change of Next 2; Adrian may overturn
+  it; amends D-222 (3)): the comments of `adrian-rebuild/tools/seat-check.mjs` and `test-seat-check.mjs` cite another
+  file of the repository by the name of what they cite, `<path>, \`<subject>\``, never by line, and a test of
+  `test-seat-check.mjs` fails on a line citation of a repository file and on a subject its file does not hold (F10
+  goes). So a ticket that moves a cited line changes nothing in the tool, and one that renames or removes a cited
+  subject fails the tools' tests in its own gate (D-213) and fixes the citation in its commit, naming the file in
+  `## Change` (D-226's lesson); D-222 (3)'s prose rule becomes that test. Why: 45 line citations, eight or more of them
+  off their subject at `d25e82bd` despite D-222 (3) (R-160 Open point 7, R-066 review round 2 note 2, R-156 Open
+  point 3). Rejected: corrected numbers alone (stale again at the next change); numbers pinned by a test (a product
+  ticket would fail its gate on a comment of a reserved tool path). Vendored citations keep their lines (fixed
+  versions). Check: `evidence/seat-check-citations/` (review `PASS` in round 1).
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -5214,8 +5225,9 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 
 `limen-rebuild-84` (2026-12-06, from about 11:15; Adrian away until the evening, D-227): took over from
 `limen-rebuild-83` (`close-previous` closed its tmux session and process, exit 0) at `d25e82bd`. Next 2's citation
-change first: `evidence/seat-check-citations/ticket.md` (citations by name, a test that checks them; settled under
-D-183 in its `## Decisions`), `delegated`.
+change done (`Tools:`, `evidence/seat-check-citations/`; D-229: citations by name, a test that checks them; gate
+3130/3130, tools 745/745; review `PASS` in round 1). Gate 5.6's inventory drafted by a read-only agent (scratchpad,
+not yet in `evidence/`). Next: the seat check of the hook on `main` (Next 2's first part).
 
 Next (for `limen-rebuild-84`, the day of 2026-12-06, Adrian away until the evening, D-227):
 1. The summary of gate 5.6 for the evening, every ticket of stage 6 being `done`: tickets, closed findings,

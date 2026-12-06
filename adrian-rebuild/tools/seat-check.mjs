@@ -25,13 +25,9 @@
    i engine, a fałszywy FAIL kroku 5.23 w bloku owner (`find` konta agentów dziedziczył katalog roota `/root`) usuwa
    poprawka, po której runWith uruchamia polecenie innego konta w `/`, gdy kontrola nie podaje folderu; od zmiany po
    R-152 blok engine nie sprawdza już pliku trasy koordynatora roota (od a0.6.0 trasa jest w `routes.json` kopii),
-   a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142); od R-160 (D-222 (3))
-   komentarze cytują nowe numery linii, które R-160 przesunął w `seat/deploy.ts`, `seat/owner-channel.ts`,
-   `seat/egress-proxy.ts`, `hook/handoff.ts` i `hook/steering.ts`; od R-156 (D-222 (3)) także dwa numery linii
-   `seat/alerts.ts` (plik zgłoszonych zdarzeń i wyjście 4 przy nieczytelnym folderze stanu), które R-156 przesunął,
-   a od R-066 (D-226) numery `src/config.ts` (klucz XDG_RUNTIME_DIR, który cytat wcześniej mijał) i
-   `hook/communication.ts` (typy wpisów sesji), które R-066 przesunął; od R-166 ten sam klucz XDG_RUNTIME_DIR
-   w `src/config.ts` o linię niżej, za nowym wpisem `ticket renumber` listy MAIN_MOVERS. */
+   a linie LOOK 5.4 i 5.10 nazywają start stałą COORDINATOR_START, czyli węzłem roota (R-142); komentarze
+   cytują inne pliki repozytorium po nazwie tego, co cytują (stałej, funkcji, frazy), a nie po numerze linii, a test
+   w test-seat-check.mjs sprawdza, że każda taka nazwa stoi w swoim pliku. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -130,28 +126,34 @@ const ENGINE = engineInstall();
 /** Root's link of each agent folder to its store of logins, the one link that leads outside the tree (D-202). */
 const STORE_LINKS = storeLinks(ENGINE);
 const TOOL = `node ${RELEASE}/adrian-rebuild/tools/seat-check.mjs`;
-/** Where root's installs put the seat services' units (seat/deploy.ts:98, `SYSTEM_UNITS`). */
+/** Where root's installs put the seat services' units (seat/deploy.ts, `SYSTEM_UNITS`). */
 const SYSTEM_UNITS = "/etc/systemd/system";
 const ROOT_UID = 0;
-/** The mode bits that let a group or others write, and so replace what a folder holds (src/platform/root-owned.ts:27). */
+/**
+ * The mode bits that let a group or others write, and so replace what a folder holds (src/platform/root-owned.ts,
+ * `SHARED_WRITE`).
+ */
 const SHARED_WRITE = 0o022;
-/** The record states of a job that runs or starts (src/job/record.ts:55, `JOB_STATES`). */
+/** The record states of a job that runs or starts (src/job/record.ts, `JOB_STATES`). */
 const LIVE_STATES = ["starting", "running"];
-/** The account's Limen home below its home folder (src/project/seat.ts:12, `seatDir`). */
+/** The account's Limen home below its home folder (src/project/seat.ts, `seatDir`). */
 const LIMEN_HOME = ".limen";
-/** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts:33). */
+/** The folder of the coordinators' Pi sessions in the Limen home (src/runtime/coordinator-session.ts, `SESSIONS`). */
 const COORDINATOR_SESSIONS = "coordinator-sessions";
-/** The kernel's boot id (src/platform/linux.ts:737). */
+/** The kernel's boot id (src/platform/linux.ts, `bootId`). */
 const BOOT_ID_FILE = "/proc/sys/kernel/random/boot_id";
 /**
  * The names Limen sets to 1 for Claude Code in every job's and coordinator's environment (src/config.ts, `JOB_SETS` and
  * `COORDINATOR_SETS`): its updates off (D-017) and its auto memory off (D-208).
  */
 const CLAUDE_CODE_SWITCHES = ["DISABLE_UPDATES", "CLAUDE_CODE_DISABLE_AUTO_MEMORY"];
-/** Root's Node, which every seat unit runs (seat/units.ts:31; src/integrations/github-doctor.ts:52-66). */
+/**
+ * Root's Node, which every seat unit runs (seat/units.ts, `/usr/bin/node`; src/integrations/github-doctor.ts,
+ * `seatDefaults`).
+ */
 const ROOT_NODE = "/usr/bin/node";
 const PROXY = `http://127.0.0.1:${EGRESS_PORT}`;
-/** The seven proxy names the agents' profile exports (docs/seat/README.md:117-123). */
+/** The seven proxy names the agents' profile exports (docs/seat/README.md, `find the proxy by seven names`). */
 const PROFILE_PROXY = {
 	HTTPS_PROXY: PROXY,
 	https_proxy: PROXY,
@@ -161,9 +163,13 @@ const PROFILE_PROXY = {
 	no_proxy: "127.0.0.1,localhost,::1",
 	NODE_USE_ENV_PROXY: "1",
 };
-/** The start of every key line of the owner channel's account (docs/seat/README.md:86; seat/owner-channel.ts:16). */
+/**
+ * The start of every key line of the owner channel's account (docs/seat/README.md,
+ * `Give the account's key the forced command with its options`; seat/owner-channel.ts,
+ * `the forced command of the account's key`).
+ */
 const FORCED_COMMAND = 'restrict,command="/usr/bin/node /opt/limen/seat/owner-channel.ts command"';
-/** The login shells that refuse every command, so no forced command runs (seat/owner-channel.ts:1274). */
+/** The login shells that refuse every command, so no forced command runs (seat/owner-channel.ts, `REFUSING_SHELLS`). */
 const REFUSING_SHELLS = ["nologin", "false"];
 /** The old seat extensions and the old status line's cache below the agents' home (plan.md step 5.5; R-125). */
 const OLD_EXTENSIONS = [
@@ -173,14 +179,20 @@ const OLD_EXTENSIONS = [
 	".pi/agent/statusline-limits.json",
 	".pi/agent/statusline-limits.json.lock",
 ];
-/** The projects' toolchains: synchronizer's npm, ledger's java and mvn (plan.md step 5.6; docs/seat/README.md:94). */
+/**
+ * The projects' toolchains: synchronizer's npm, ledger's java and mvn (plan.md step 5.6; docs/seat/README.md,
+ * `each project's toolchain must resolve to a root-owned path`).
+ */
 const TOOLCHAIN = ["npm", "java", "mvn"];
 /** The groups that read the whole journal (plan.md step 5.7, item 8). */
 const JOURNAL_GROUPS = ["adm", "systemd-journal"];
-/** A host on the proxy's list (seat/egress.ts:49) and one off it. */
+/** A host on the proxy's list (seat/egress.ts, `EGRESS_HOSTS`) and one off it. */
 const LISTED_HOST = "api.github.com";
 const OFF_LIST_HOST = "example.com";
-/** The proxy's journal lines (seat/egress-proxy.ts:120,194,221). */
+/**
+ * The proxy's journal lines (seat/egress-proxy.ts, `allowed ${target.host}`, `refuseConnection`,
+ * `the host is not on the list`).
+ */
 const REFUSED_OFF_LIST = `refused ${OFF_LIST_HOST}:443: the host is not on the list`;
 /** curl's own exit codes for a host it could not resolve and one it could not connect to (curl(1), EXIT CODES). */
 const CONNECT_FAILED = [6, 7];
@@ -189,11 +201,20 @@ const RESOLVE_REFUSED = ": resolve call failed: ";
 /** The files Adrian's test hooks create; any hook that ran creates its own (plan.md steps 5.3 and 5.4). */
 const USER_HOOK_MARKER = "/tmp/limen-seat-check-user-hook";
 const PROJECT_HOOK_MARKER = "/tmp/limen-seat-check-project-hook";
-/** Two readings of usage.json this far apart, past the usage timer's 2 minutes (src/platform/systemd-units.ts:153). */
+/**
+ * Two readings of usage.json this far apart, past the usage timer's 2 minutes (src/platform/systemd-units.ts,
+ * `["OnUnitActiveSec", "2min"]`).
+ */
 const USAGE_WAIT_MS = 150_000;
-/** The alerts' file of reported events (seat/units.ts:76, `StateDirectory=limen-alerts`; seat/alerts.ts:91). */
+/**
+ * The alerts' file of reported events (seat/units.ts, `["StateDirectory", "limen-alerts"]`; seat/alerts.ts,
+ * `REPORTED`).
+ */
 const REPORTED = "/var/lib/limen-alerts/reported";
-/** Limen's custom entries in a Pi session (hook/communication.ts:54-60; hook/wake.ts:97; hook/handoff.ts:31-32). */
+/**
+ * Limen's custom entries in a Pi session (hook/communication.ts, `CONTEXT_TYPE`, `NOTICE_TYPE`, `BOARD_TYPE`;
+ * hook/wake.ts, `WAKE_TYPE`; hook/handoff.ts, `POINTER_TYPE`, `REMINDER_TYPE`).
+ */
 const CONTEXT = "limen-context";
 const WAKE = "limen-wake";
 const HANDOFF = "limen-handoff";
@@ -204,8 +225,8 @@ const BRIDGE_MARKER = "claude-bridge-session";
 /** The text Pi 1.5.1's bash tool ends a call with at its timeout (pi-coding-agent dist/core/tools/bash.js:297-299). */
 const TIMED_OUT = `Command timed out after ${callTimeout("for i in 1 2 3; do sleep 20; done", undefined)} seconds`;
 /**
- * A steer's prefix in the job's session, at the end of a tool result or in a steer (hook/steering.ts:30-31), and its
- * line in the job's log (:223-274).
+ * A steer's prefix in the job's session, at the end of a tool result or in a steer (hook/steering.ts, `ORIGIN_PREFIX`),
+ * and its line in the job's log (hook/steering.ts, `steered: ${preview(text)}`).
  */
 const CORRECTION = "Coordinator correction: ";
 const STEERED = "steered: ";
@@ -218,13 +239,16 @@ const CRONTAB_EDIT = "crontab -e";
 const [REFUSAL_HEAD, REFUSAL_TAIL] = timerRefusal(CRONTAB_EDIT).split(CRONTAB_EDIT);
 /** What makes a coordinator with no session file since its start write one (D-207 (3)). */
 const NO_SESSION_REMEDY = "send it one message, since Pi writes a session file only once it holds a conversation";
-/** The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts:76). */
+/**
+ * The file of a project's `.limen/` with the time its daily steps last all succeeded (src/runtime/sweeping.ts,
+ * `DAILY_STAMP`).
+ */
 const DAILY_STAMP = "daily-sweep";
-/** The deployment's tag, `deployed-<UTC date>-<hhmmss>` (seat/deploy.ts:436-439). */
+/** The deployment's tag, `deployed-<UTC date>-<hhmmss>` (seat/deploy.ts, `tagName`). */
 const DEPLOYED_TAG = /^deployed-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2})$/;
 /**
  * A prune's line of a move into the archive, and the part its reason gains when Git cannot read the folder
- * (src/runtime/pruning.ts:81-84, :579-582).
+ * (src/runtime/pruning.ts, `pruneLine`, `unregisteredReason`).
  */
 const ARCHIVED_LINE = /^archived (\S+) to (\S+) \(job ([^)]+)\): (.*)$/;
 const GIT_UNREADABLE = "; Git cannot read it: ";
@@ -232,7 +256,8 @@ const GIT_UNREADABLE = "; Git cannot read it: ";
 const FAILED_WRITE = /\b(?:EACCES|EPERM|EROFS)\b/;
 /**
  * systemd's journal line of a service whose main process exited 4, `Main process exited, code=exited,
- * status=4/NOPERMISSION`: the alerts end a run with 4 when they cannot read a folder (seat/alerts.ts:669; R-132 F4).
+ * status=4/NOPERMISSION`: the alerts end a run with 4 when they cannot read a folder (seat/alerts.ts, `endRun`; R-132
+ * F4).
  */
 const EXIT_4 = "status=4/";
 /** The file Adrian's test server of step 5.8 writes; any session that started it writes its own. */
@@ -240,24 +265,25 @@ const MCP_MARKER = "/tmp/limen-seat-check-mcp-server";
 /**
  * The file Adrian's pack hook of step 5.15 writes. It lies in the owner channel's state folder, the one place besides
  * the copies where its service may write: the service has `PrivateTmp=yes` and `ProtectSystem=strict`
- * (seat/units.ts:162-172), so a hook that ran there and wrote into `/tmp` would leave no file anyone else sees.
+ * (seat/units.ts, `ownerChannelUnits`), so a hook that ran there and wrote into `/tmp` would leave no file anyone else
+ * sees.
  */
 const PACK_HOOK_MARKER = join(OWNER_STATE_FOLDER, "limen-seat-check-pack-hook");
-/** Root's nft, which the egress rules' unit runs (seat/egress.ts:131). */
+/** Root's nft, which the egress rules' unit runs (seat/egress.ts, `/usr/sbin/nft`). */
 const ROOT_NFT = "/usr/sbin/nft";
 /**
  * The name a DNS64 resolver answers with the IPv6 prefix it uses (RFC 7050), and the one NAT64 prefix the proxy judges
- * by its embedded IPv4 address (seat/egress-proxy.ts:344).
+ * by its embedded IPv4 address (seat/egress-proxy.ts, `NAT64`).
  */
 const DNS64_NAME = "ipv4only.arpa";
 const NAT64_PREFIX = "64:ff9b::";
 const NAT64 = new BlockList();
 NAT64.addSubnet(NAT64_PREFIX, 96, "ipv6");
-/** The proxy's journal line of an address it could not reach (seat/egress-proxy.ts:246-248). */
+/** The proxy's journal line of an address it could not reach (seat/egress-proxy.ts, `upstreamOpened`). */
 const NO_CONNECTION = /no connection to (.+?)(?:: | within )/;
-/** The usage poll's code of an answer it cannot read (seat/usage-poll.ts:180). */
+/** The usage poll's code of an answer it cannot read (seat/usage-poll.ts, `ANSWER_INVALID`). */
 const ANSWER_INVALID = "ANSWER_INVALID";
-/** The user manager's listing of its timers, one line each, its unit first (src/platform/linux.ts:86). */
+/** The user manager's listing of its timers, one line each, its unit first (src/platform/linux.ts, `TIMER_LISTING`). */
 const TIMER_LISTING = [
 	"systemctl",
 	"--user",
@@ -330,7 +356,8 @@ export const READ_ONLY = [
 	["git", "-C", RELEASE, "tag", "--points-at", "HEAD"],
 	["git", "-C", RELEASE, "merge-base", "--is-ancestor", "HEAD", "origin/adrian-rebuild"],
 	["git", "-C", RELEASE, "status", "--porcelain"],
-	// The deployment's own verifications: they render into a temporary folder and load nothing (seat/deploy.ts:87-96).
+	// The deployment's own verifications: they render into a temporary folder and load nothing (seat/deploy.ts,
+	// `VERIFICATIONS`).
 	...VERIFICATIONS.map(({ argv }) => [...argv]),
 	["getent", "passwd"],
 	["id", "-nG", NAME],
@@ -420,7 +447,7 @@ function wrapped(argv) {
 // ---------------------------------------------------------------------------------------------------------------------
 // The seat as the checks read it: the system (the real one below, or a test's fake), memoised facts, and commands.
 
-/** An open that follows no link at the last name and does not wait on a pipe (src/job/record.ts:605). */
+/** An open that follows no link at the last name and does not wait on a pipe (src/job/record.ts, `GUARDED_FLAGS`). */
 const GUARDED_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 /** Why `refused`: `folder`, as written, is not its real path `real`, so a symbolic link stands on the way to it. */
 const refusal = (refused, folder, real) => `${refused}: ${folder} leads through a symbolic link to ${real}`;
@@ -637,9 +664,10 @@ function run(seat, argv, cwd) {
 
 /**
  * Runs `argv` as `account` through `runuser`, with the environment of its login: its home, its runtime folder and user
- * bus, where `systemctl --user` finds its user manager (XDG_RUNTIME_DIR, src/config.ts:430; pam_systemd's
+ * bus, where `systemctl --user` finds its user manager (XDG_RUNTIME_DIR of src/config.ts, `JOB_PASSES`; pam_systemd's
  * `/run/user/<uid>`), the declared PATH (SWEEP_PATH, R-128), and the profile's proxy names once the egress rule is in
- * place (docs/seat/README.md:117-123), since the agents' account then reaches the network only through the proxy.
+ * place (docs/seat/README.md, `find the proxy by seven names`), since the agents' account then reaches the network
+ * only through the proxy.
  */
 function runAs(seat, account, argv, cwd) {
 	const runtime = `/run/user/${account.uid}`;
@@ -748,7 +776,10 @@ function enteredProjects(seat) {
 	});
 }
 
-/** The entry names `<project>.checkout` and `<project>.remote`, as root's install reads them (seat/owner-channel.ts:779). */
+/**
+ * The entry names `<project>.checkout` and `<project>.remote`, as root's install reads them (seat/owner-channel.ts,
+ * `entryNames`).
+ */
 function entryNames(names) {
 	const projects = [];
 	const unknown = [];
@@ -783,7 +814,7 @@ function registeredProjects(seat) {
 	return [...roots].map((root) => ({ name: basename(root), root, remote: undefined }));
 }
 
-/** The agents' account: the one owner of every project checkout (seat/owner-channel.ts:1312-1326). */
+/** The agents' account: the one owner of every project checkout (seat/owner-channel.ts, `requireOwnAccount`). */
 function agents(seat) {
 	return once(seat, "agents", () => {
 		const owners = new Set(projects(seat).map((project) => followed(seat, project.root)?.uid));
@@ -796,7 +827,7 @@ function agents(seat) {
 	});
 }
 
-/** The account an installed system service runs as: `User=` of its unit file (seat/units.ts:266, `unitUser`). */
+/** The account an installed system service runs as: `User=` of its unit file (seat/units.ts, `unitUser`). */
 function serviceAccount(seat, service, step) {
 	const path = join(SYSTEM_UNITS, service);
 	const unit = optionalText(seat, path);
@@ -942,7 +973,10 @@ function shape(seat, path, kind, uid, mode) {
 		: `it is ${shapeOf(found)}`;
 }
 
-/** Why `path` is not root's alone up to `/` after its links (src/platform/root-owned.ts:104); undefined when it is. */
+/**
+ * Why `path` is not root's alone up to `/` after its links (src/platform/root-owned.ts, `rootOwnedProblem`); undefined
+ * when it is.
+ */
 function notRootAlone(seat, path) {
 	let part = seat.system.realpath(path);
 	for (;;) {
@@ -967,8 +1001,9 @@ function storeLink(seat, path, found) {
 }
 
 /**
- * Why the tree at `folder` holds an entry that is not root's alone (src/platform/root-owned.ts:133), but for root's link
- * of each agent folder to its store of logins, which the agents' account owns (D-202).
+ * Why the tree at `folder` holds an entry that is not root's alone (src/platform/root-owned.ts,
+ * `rootOwnedTreeProblem`), but for root's link of each agent folder to its store of logins, which the agents' account
+ * owns (D-202).
  */
 function treeNotRootAlone(seat, folder) {
 	const pending = [folder];
@@ -1199,7 +1234,7 @@ function registeredStart(seat, project) {
 	return { startedAt: record.startedAt, start };
 }
 
-/** Whether the registered owner `record` still runs, by the lock module's rule (src/lock.ts:195, `ownerGone`). */
+/** Whether the registered owner `record` still runs, by the lock module's rule (src/lock.ts, `ownerGone`). */
 function ownerRuns(seat, record) {
 	const stat = optionalText(seat, `/proc/${record.pid}/stat`);
 	const process = stat === undefined ? { kind: "absent" } : parseStat(record.pid, stat);
@@ -1451,7 +1486,7 @@ function ownerUnitChecks(seat, report) {
 /**
  * 5.1, R-055's systemd side: the service's first run made its clones and wrote under `ProtectSystem=strict` with no
  * refused write, and the folders it reads keep the default entry the install's `setfacl -R` set
- * (seat/owner-channel.ts:1379-1387), so what a job adds later stays readable to it.
+ * (seat/owner-channel.ts, `${user}:rX,d:${user}:rX`), so what a job adds later stays readable to it.
  */
 function ownerRunChecks(seat, report) {
 	perProject(seat, report, "5.1", "the owner channel's run made its clone", (project) => {
