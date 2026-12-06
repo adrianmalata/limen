@@ -3460,7 +3460,7 @@ Columns:
 | R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | done |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | done |
-| R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | ready |
+| R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | active |
 | R-166 | `limen ticket renumber` moves a ticket to a free number | 6 | A-045, D-224 | R-065 | S | pair | night | — | — | — | ready |
 | R-168 | A `limen status` test names the alerts' timer active under the gate's load: a reproduction and the fix | 6 | A-100, D-225 | R-160 | S | delegated | night | — | — | — | planned |
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
@@ -4870,8 +4870,8 @@ The window, in order; each block is one run as root and one output that Adrian p
   `coordinator`, `worker` or `reviewer` entry, and an old cap sentence of `spec/vision.md` (R-062, R-152); then
   `limen init` (R-153, D-214) asks nothing: in each project, which has both files from 6.0, it prints `kept
   .agents/limen/limits.json` and `kept .agents/limen/routes.json` and changes neither; in a new scratch checkout it
-  prints `created` with each proposed value (`maxJobs` 1, every module off, the routes of `coordinator`, `worker`,
-  `reviewer` and `keeper`), and `getfacl` of the agents' `~/.limen/projects` after it still shows the alerts', the
+  prints `created` with each proposed value (`maxJobs` 1, every module off, the routes of `coordinator`, `worker` and
+  `reviewer`; no `keeper` since R-165), and `getfacl` of the agents' `~/.limen/projects` after it still shows the alerts', the
   poller's and the owner channel's `r--`. The gate command (R-159, D-217), the test-line cap (R-062, optional) and the
   round limit (R-069, stage 7) are no part of init (item 9; D-004; D-210; D-214); `limen migrate --dry-run` names a
   missing gate command, which Adrian sets through the owner channel. Each coordinator
@@ -4887,7 +4887,9 @@ The window, in order; each block is one run as root and one output that Adrian p
   Adrian reads, and what should stay goes into the milestone plan in `docs/` through a normal ticket. A run that fails
   after the board's commit prints no section, and a rerun says `spec/build.md: already generated`; the old board is
   then the parent of that commit: `git show "$(git log -1 --format=%H --grep='^Board: generated, old prose printed by
-  limen migrate')^:spec/build.md"` in the project (R-164 review round 1, note 1).
+  limen migrate')^:spec/build.md"` in the project (R-164 review round 1, note 1). The same report names a `keeper` key
+  in the published `.agents/limen/routes.json`, which no code reads since R-165; Adrian removes it through the owner
+  channel.
 - **6.5** In the scratch project, a worker job on a ticket with a `Check` reaches `done`; Limen runs that `Check` and
   the gate command in a scope of their own on the agents' account, and `limen show <id>` lists each ID's exit code for
   the job's tip (R-159, D-217; its `ticket.md` fills in the commands and their expected lines).
@@ -5227,6 +5229,8 @@ section to `state-log.md`.
   commit, which the hook refuses for a session and no coverage rule covers: for Adrian to weigh). Review round 1
   `PASS` with four notes, no round: 6.4 now says how to read the old board when a run fails after the board's commit.
   Gate 3112/3112, tools 745/745; `fails-before.mjs` exit 0 (15 of 90).
+- R-165 `active` at `f7796c19`, started at about 08:15, before 08:30, the night's last start: its facts checked after
+  R-066 and R-164; `## Deployment` 6.1 (no keeper route) and 6.4 (the `keeper` key's removal) worded (its Change 4).
 
 Next (for the day of 2026-12-06, Adrian away until the evening):
 1. For Adrian, in one plain message with a push, as decisions to confirm (D-054 (2)), none blocking: R-160 Decisions

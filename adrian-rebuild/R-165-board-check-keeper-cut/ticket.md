@@ -2,7 +2,8 @@
 różnej od wygenerowanej (z `next: limen spec fix`), land odmawia gałęzi joba, która zmienia `spec/build.md`, a keeper
 znika w całości (komenda, rola, trasa, prompty, dokumentacja, testy; `limen keeper` kończy się kodem 2). `limen migrate
 --dry-run` wymienia klucz `keeper` w `routes.json` projektu do usunięcia kanałem właściciela. Stan: napisany 5.12 przez
-`limen-rebuild-82` z inwentarza `evidence/inventories/R-066.md` (§1.3, §7 część 3) i D-224; czeka na R-066. -->
+`limen-rebuild-82` z inwentarza `evidence/inventories/R-066.md` (§1.3, §7 część 3) i D-224; noc 6.12 sprawdziła
+fakty po R-066 i R-164 przy `f7796c19` i ticket jest `active`. -->
 
 # R-165 `ticket check` and land refuse a board that differs from the generated one; the keeper is cut
 
@@ -27,6 +28,16 @@ Sources (`evidence/inventories/R-066.md` §1.3–§1.5 and §7 part 3, read-only
   with no board check, and its last line is `fix: limen keeper ${bad} --job ${job}` (`:167-173`); land refuses owner
   files only (`src/job/landing.ts:772-791`); the keeper lives in `src/commands/keeper.ts` and the places of inventory
   §1.3.
+- Checked by the night run of 2026-12-06 at `f7796c19`, after R-066 and R-164 (both done) and R-160–R-162, R-157,
+  R-156: the facts hold, at moved places. `landTicketCheck` is `src/spec/ticket-check.ts:129`, its keeper line `:175`;
+  the keeper's registry entry `src/registry.ts:956`; `SPECS_ROLES` `src/runtime/context-message.ts:67`; `ROUTE_ROLES`
+  `src/project/routes.ts:32`; init's proposal `src/project/setup.ts:50`; the role `src/runtime/roles.ts:51`. The eight
+  files Change 3 deletes are tracked; AC-5's grep exits 0 at this commit. R-066 gave the board its generator
+  (`src/spec/board.ts`) and `boardRefusal` (`src/spec/lanes.ts`), which refuses an uncommitted or prose board before
+  any write, and left the keeper's `movedBy: "R-066"` and the markers `removed by R-066 (A-045)` and `removed by R-066
+  (A-072)` for this ticket (R-066 Decision (7) (i)); R-162 holds the reviewer's and the writing roles' deadline texts
+  in `src/runtime/wrapper.ts`. `adrian-rebuild/tools/seat-check.mjs` cites none of the files this ticket changes.
+  Change 4's `## Deployment` 6.1 and 6.4 are worded in this ticket's `active` commit.
 
 ## Change
 
