@@ -1,17 +1,22 @@
 // The text of a job's wake: a header Limen computes from the job's record and its own counts (A-008, A-078), never
 // text the job wrote, since a wake reaches the coordinator's model as a message it reads as its owner's (E-1, z. 15).
 // A part the record does not hold is left out, and so is a part no record holds at this commit (D-121). A review's
-// verdict is Limen's parse of the reply (src/job/verdict.ts), never the reply, and `limen show` prints its line too.
+// verdict is Limen's parse of the reply (src/job/verdict.ts), never the reply, and the outcome of Limen's criteria run
+// at the job's tip is said by IDs and counts, never an output or a reason (R-162); `limen show` prints both lines too.
 // The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { TEMPORARY_NAME } from "../atomic-write.ts";
+import { oneLine } from "../owner/questions.ts";
+import { resultFailed } from "./criteria-output.ts";
 import { formatDuration, producedNothing } from "./job.ts";
 import { QUOTA_RESUMES, quotaResume } from "./quota.ts";
 import {
 	advisorySource,
+	type CriteriaRun,
 	type JobRecord,
 	jobFoldersSync,
+	newestRun,
 	type Progress,
 	readProgressSync,
 	readRecordSync,
@@ -94,9 +99,35 @@ export function verdictLine(review: Review): string {
 	return `Verdict: FAIL ${sha} (${blocking} blocking)`;
 }
 /**
+ * The line of Limen's criteria run `run`, in the wake's header and per tip in `limen show` (R-162 Decision 5): its tip's
+ * first 12 characters and its outcome, with the count of its IDs that passed or the IDs that failed; never an ID's
+ * tail, which is the output of the project's code, nor the run's reason, which can hold thrown text such as git's
+ * stderr with a path the job committed (A-008, R-162 Decision 8 (2)).
+ */
+export function criteriaLine(run: CriteriaRun): string {
+	const head = `Criteria at ${run.tip.slice(0, 12)}: ${run.outcome}`;
+	const ran = run.results.length;
+	if (run.outcome === "passed") {
+		return `${head} (${ran} of ${ran})`;
+	}
+	if (run.outcome === "failed") {
+		const failed = run.results.filter(resultFailed).map(({ id }) => id);
+		return `${head} (${ran - failed.length} of ${ran} passed; failed ${failed.join(", ")})`;
+	}
+	return head;
+}
+/**
+ * `criteriaLine` of `run` with the reason Limen recorded for an ID with no result, on one line, as `limen show` and a
+ * review's refusal print it: their text reaches the coordinator as the output of its own command, and a wake names
+ * `limen show` instead (R-159 Decision 10, R-162 Decision 8 (2)).
+ */
+export function criteriaLineWithReason(run: CriteriaRun): string {
+	return run.reason === null ? criteriaLine(run) : `${criteriaLine(run)}: ${oneLine(run.reason)}`;
+}
+/**
  * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
- * it: its role, a review's verdict, the number and kind of the question it asked the owner (R-068), its failure's
- * kind, how the subscription limit stopped it, whether it produced
+ * it: its role, a review's verdict, the outcome of its newest criteria run, the number and kind of the question it asked
+ * the owner (R-068), its failure's kind, how the subscription limit stopped it, whether it produced
  * nothing (`empty`) or how many commits it made, the steers that never reached it, counted and not quoted, and where
  * its result is.
  */
@@ -107,6 +138,12 @@ function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean
 	}
 	if (record.review) {
 		lines.push(verdictLine(record.review));
+	}
+	const run = newestRun(record);
+	if (run) {
+		// Why a run is not run is its reason, which the wake leaves to `limen show`, as an advisory wake its note (A-008).
+		const why = run.outcome === "not run" ? `; limen show ${basename(job)} prints why.` : "";
+		lines.push(`${criteriaLine(run)}${why}`);
 	}
 	// The question's number and kind, never its text, which the job wrote; `limen show` prints it (T-05 (1), A-008).
 	if (record.question) {

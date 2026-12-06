@@ -120,6 +120,16 @@ test("D-022: an entry declares the ids keys of R-014 and no others", () => {
 	assert.deepEqual(declared, { ...IDS, ...TICKET_IDS });
 });
 
+// R-162 Change 1, A-031 (7): a review of a ticket's job starts only once Limen's run at its candidate passed, so spawn
+// declares each way that run can fall short (T-28 (1)).
+test("spawn declares the refusals of a review whose candidate's criteria run failed, is pending or is not run", () => {
+	const codes = ["CRITERIA_FAILED", "CRITERIA_NOT_RUN", "CRITERIA_PENDING"];
+	assert.deepEqual(
+		codes.filter((code) => !byName("spawn")?.refuses.includes(code)),
+		[],
+	);
+});
+
 test("T-18: a top-level entry acts on a job, the owner or the project, and a subcommand on its group, unless it is moved", () => {
 	const misplaced = REGISTRY.filter((entry) => entry.movedBy === undefined)
 		.filter((entry) => {

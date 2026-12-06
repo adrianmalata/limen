@@ -1,7 +1,8 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
-// published copy's commit (R-063), the runs of its criteria at its tip (R-159), a review's verdict, answers and
-// findings (R-064), the question it asked the owner (R-068), and the cost of its turns (R-129);
+// published copy's commit (R-063), the runs of its criteria at its tip with a reason the wake leaves out (R-159,
+// R-162), a review's verdict, answers and findings (R-064), the question it asked the owner (R-068), and the cost of
+// its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -143,7 +144,8 @@ test("the detail of a job whose record names a ticket shows each recorded criter
 });
 
 // R-159 Decision 10, step 6.5, T-10: the coordinator reads each ID's exit code at the job's tip from the command it ran,
-// never from a wake (A-008), and a cut tail says what it left out and where the whole output is.
+// never from a wake (A-008), and a cut tail says what it left out and where the whole output is; the run's line is the
+// one its wake carries (R-162 Decision 5).
 test("the detail of a job whose record holds a criteria run shows its outcome at its tip, each ID's end, time and tail, and where a cut tail's whole is", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -190,7 +192,7 @@ test("the detail of a job whose record holds a criteria run shows its outcome at
 		[
 			0,
 			[
-				"    criteria at 0123456789ab: failed",
+				"    Criteria at 0123456789ab: failed (1 of 3 passed; failed AC-2, AC-gate)",
 				"    AC-1 exit 0 1.5s",
 				"      ok",
 				"    AC-2 exit 2 2.4s",
@@ -199,6 +201,31 @@ test("the detail of a job whose record holds a criteria run shows its outcome at
 				"      1 problem",
 				"    AC-gate timed out after 30 min, ended by SIGTERM 1800.3s",
 			],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-162 Decision 8 (2): the wake names this command for a run's reason and never the reason (A-008), so the coordinator
+// reads why a run is not run here, on the run's line.
+test("the detail of a job whose criteria run is not run shows the reason Limen recorded on the run's line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const tip = "0123456789abcdef0123456789abcdef01234567";
+	const reason = "AC-gate not run: the limits file sets no gateCommand\nthe owner sets it";
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-11-22T10:00:00.000Z" };
+	const at = { startedAt: "2026-11-22T10:00:01.000Z", endedAt: "2026-11-22T10:01:00.000Z" };
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		ticket: "spec/features/active/F001-demo/ticket.md",
+		criteriaRuns: [{ tip, ...at, outcome: "not run", reason, results: [], runner }],
+	});
+	const run = limen(p, ["show", READ]);
+	const lines = run.stdout.split("\n");
+	assert.deepEqual(
+		[run.status, lines[lines.indexOf("  criteria-runs:") + 1]],
+		[
+			0,
+			"    Criteria at 0123456789ab: not run: AC-gate not run: the limits file sets no gateCommand the owner sets it",
 		],
 		`${run.stdout}${run.stderr}`,
 	);

@@ -160,3 +160,25 @@ and the sources quoted in `## Problem`; each is Adrian's to overturn.
   R-064 records the fixed judgments for every Limen review, so a review spawned by Limen always holds them).
 - Decision 7 [D-219]: of `templates/reviewer.md:9`, only the sentence on the full checks leaves: code now runs them at
   the candidate before a ticket's review (T-09); the focused checks remain the reviewer's judgment.
+- Decision 8 (2026-12-05/06, the night run; review round 1, `review.md` → Round 1; (2) and (3) night defaults, for
+  Adrian to confirm, D-054 (2) (b)): the findings to fix. (1) The test "a held completion wake is delivered once the
+  job's criteria run ends…" checks the release alone (that the held wake goes once the run ends), so it fails at HEAD
+  for that one reason; the `Criteria at` line stays pinned by `test/job/wake-text.test.ts` (T-29 (3)). (2) The wake's
+  line of a `not run` run names no reason: `Criteria at <sha12>: not run; limen show <id> prints why.`, since a reason
+  can hold thrown text such as git's stderr with a path the job committed (`src/job/criteria-runs.ts:233`), and A-008
+  keeps every text the job can influence out of a wake, as the advisory wake names its note and never its text
+  (`docs/jobs.md:52`); `limen show` keeps the reason on its line; Change 2's `not run (<reason>)` reads so, and its
+  golden follows. (3) The refusal keeps its scope, every `--role reviewer` spawn whose branch a ticket's job record
+  names, a spawn without `--review` too, since A-031 (7) lets no review of a ticket's job start before its run passed;
+  a test pins that a reviewer without `--review` on such a branch refuses as one with it does, and `docs/jobs.md` and
+  `outcome.md` say so. Finding 3 needs no change (Deviation 1).
+- Decision 9 (2026-12-06, the night run; settled under D-183 and D-186 by D-133's method, as D-211, D-218 and D-225;
+  night default, for Adrian to confirm): in fix round 1 the implementer's first AC-1 run failed once, 1 of 151, on
+  this ticket's new test "CRITERIA_FAILED: a reviewer spawned without --review on the branch of a ticket's job whose
+  criteria run failed …" (`test/cli/spawn.test.ts:1506`), its assertion output not kept (`outcome.md` → Deviation 7).
+  Its cause, read from the code and not reproduced: the criteria runner writes the run's outcome under the job's lock
+  and removes the lock after it, so a test's snapshot taken as soon as `waitJob` sees the outcome may still hold
+  `.limen/jobs/<id>/.lock`; the fix is in the test's own helper (`ticketWorker` waits until the lock is gone). Measured,
+  not rerun for a green result: 10 runs of `node --test --test-name-pattern="CRITERIA_" test/cli/spawn.test.ts` on the
+  final tree, 10 of 10 pass (5 of 5 tests each, 12–13 s). The same gap in `waitJob` (`test/plant.ts`) for other tests
+  is the code's reading only, with no failure seen, so it is `outcome.md` → Open point 3 for the day, not a finding.

@@ -1,12 +1,13 @@
 // src/job/wake-text.ts: the text of a job's wake, a header computed from the job's record and Limen's own counts (A-008),
 // here its goldens for a worker done or waiting for its question (R-068), a review with each of its three verdict lines
-// (R-064), a failure and the subscription limit, none with text the job wrote, on job folders in the OS temporary folder.
+// (R-064), a worker's criteria run with each of its three outcomes (R-162), a failure and the subscription limit, none
+// with text the job or its run wrote, nor a run's reason, on job folders in the OS temporary folder.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { emptyRecord, type JobRecord, serialized } from "../../src/job/record.ts";
+import { type CriteriaRun, emptyRecord, type JobRecord, serialized } from "../../src/job/record.ts";
 import type { Review } from "../../src/job/verdict.ts";
 import { advisoryWake, completionWake } from "../../src/job/wake-text.ts";
 import { LimenError } from "../../src/outcome.ts";
@@ -184,6 +185,95 @@ test("the wake of a done review whose record holds no verdict says none, with th
 	const review = { verdict: null, sha: null, reason: "PASS with AC-1 unknown", answers: [], findings: [] } as const;
 	const lines = reviewWake(jobs, id, review);
 	assert.equal(completionWake(join(jobs, id)), lines.with(2, "Verdict: none (PASS with AC-1 unknown)").join("\n"));
+});
+
+/** The tip of the criteria runs of these goldens, which a header names by its first 12 characters. */
+const TIP = "0123456789abcdef0123456789abcdef01234567";
+/** The result of an ID that exited 0 with no output, which a test gives its ID and what else differs. */
+const RAN = {
+	command: "true",
+	exit: 0,
+	signal: null,
+	timedOut: false,
+	ms: 1500,
+	tail: "",
+	cut: { lines: 0, bytes: 0 },
+};
+
+/** The folder of a done worker of the ticket F012 in `jobs`, whose record holds the criteria run at `TIP` of `run`. */
+function ranWorker(t: TestContext, run: Pick<CriteriaRun, "outcome" | "reason" | "results">): string {
+	return jobOf(jobsFolder(t), "2026-12-06-ran-1a2b3c4d", {
+		state: "done",
+		role: "worker",
+		label: "fix login · F012",
+		branch: "limen/fix",
+		commits: ["abc1234 first"],
+		ticket: "spec/features/active/F012-login/ticket.md",
+		criteriaRuns: [
+			{
+				tip: TIP,
+				startedAt: "2026-12-06T10:00:01.000Z",
+				endedAt: "2026-12-06T10:03:00.000Z",
+				runner: { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-12-06T10:00:00.000Z" },
+				...run,
+			},
+		],
+	});
+}
+
+/** The wake of the worker of `ranWorker` whose header names its run with `line`. */
+const ranWake = (job: string, line: string) =>
+	[
+		`Limen job "fix login · F012" (2026-12-06-ran-1a2b3c4d) is done on branch limen/fix.`,
+		"Role: worker",
+		line,
+		"Commits: 1",
+		resultLine(job),
+	].join("\n");
+
+// A-031 (7), R-162 Decision 5 (D-092's note): the wake says the outcome of Limen's run at the tip, so the coordinator
+// knows a review may start, by counts and IDs alone.
+test("the wake of a done worker whose criteria run passed names the run's tip and how many IDs passed, after the role", (t) => {
+	const job = ranWorker(t, {
+		outcome: "passed",
+		reason: null,
+		results: [
+			{ ...RAN, id: "AC-1" },
+			{ ...RAN, id: "AC-gate" },
+		],
+	});
+	assert.equal(completionWake(job), ranWake(job, "Criteria at 0123456789ab: passed (2 of 2)"));
+});
+
+// A-008, R-162 Decision 5: an ID's tail is the output of the project's code, which the job can write, so the wake names
+// the failed IDs and counts them, and `limen show` prints the tail.
+test("A-008: the wake of a done worker whose criteria run failed counts the IDs that passed and names the failed ones, with no output of a run", (t) => {
+	const job = ranWorker(t, {
+		outcome: "failed",
+		reason: null,
+		results: [
+			{ ...RAN, id: "AC-1" },
+			{ ...RAN, id: "AC-2", command: "npm run lint", exit: 2, tail: JOB_TEXT },
+			{ ...RAN, id: "AC-gate", exit: null, signal: "SIGTERM", timedOut: true, tail: JOB_TEXT },
+		],
+	});
+	const wake = completionWake(job);
+	assert.deepEqual(
+		[wake, wake.includes(JOB_TEXT)],
+		[ranWake(job, "Criteria at 0123456789ab: failed (1 of 3 passed; failed AC-2, AC-gate)"), false],
+	);
+});
+
+// R-162 Decision 8 (2): a run's reason can hold thrown text, such as git's stderr naming a path the job committed, so
+// the wake names the command that prints it, as an advisory wake names its note and never its text.
+test("A-008: the wake of a done worker whose criteria run is not run names the command that prints why, never the reason", (t) => {
+	const reason = `the worktree at 0123456789ab could not be made: fatal: invalid path '${JOB_TEXT}'`;
+	const job = ranWorker(t, { outcome: "not run", reason, results: [{ ...RAN, id: "AC-1" }] });
+	const wake = completionWake(job);
+	assert.deepEqual(
+		[wake, wake.includes(JOB_TEXT)],
+		[ranWake(job, "Criteria at 0123456789ab: not run; limen show 2026-12-06-ran-1a2b3c4d prints why."), false],
+	);
 });
 
 // A-008: the failure's kind is Limen's own, set by the code that detected it (A-016 (1)); its detail stays in the record.

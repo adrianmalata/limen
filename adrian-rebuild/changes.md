@@ -8,7 +8,7 @@ R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-1
 R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
 R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
 R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161. -->
+R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162. -->
 
 # Changes
 
@@ -1124,3 +1124,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, the seat's `launch` failures, whose detail now names the bound or the wrapper's end)
 - Commit: R-161
 - Rollback: git revert $(git log --format=%H --grep='^R-161:' adrian-rebuild --)
+
+## 2026-12-06 R-162 The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run
+- What: `src/job/criteria.ts` (`requirePassedRun`: `CRITERIA_FAILED`, `CRITERIA_PENDING`, `CRITERIA_NOT_RUN` in a review spawn's validate), `src/job/spawning.ts`, `src/job/unlanded.ts`, `src/registry.ts` (the three codes under spawn); `src/job/wake-delivery.ts` (`completionOwed` holds a wake while the run is `pending`) and `hook/wake.ts`; `src/job/wake-text.ts` (`criteriaLine` for the wake, IDs and counts only, `criteriaLineWithReason` for `limen show` and the refusals), `src/job/listing.ts`, `src/job/criteria-runs.ts`, `src/job/criteria-output.ts`, `src/job/record.ts`; `src/runtime/wrapper.ts` (a reviewer of a candidate with judgments hears "write your verdict and the judgments now."); `templates/reviewer.md` (the full-checks sentence out) and the reviewer's reference files; `docs/jobs.md`, `docs/commands.md`; tests in `test/cli/spawn.test.ts`, `test/cli/show.test.ts`, `test/hook/wake.test.ts`, `test/job/wake-text.test.ts`, `test/registry.test.ts`, `test/runtime/wrapper.test.ts`
+- Why: A-031 (7), (8), A-059, A-008, D-121, D-219
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-162.gate` → exit 0 (3011/3011, tools 745/745); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-162.fails` → exit 0 (14 of 243 fail at HEAD); review PASS in rounds 1 and 2
+- Measurement: unmeasured (plan.md → Measurement: M-06, the time a review waits for the run and a wake is held; M-13, the reviewer's message one sentence shorter)
+- Commit: R-162
+- Rollback: git revert $(git log --format=%H --grep='^R-162:' adrian-rebuild --)

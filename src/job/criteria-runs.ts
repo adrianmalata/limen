@@ -28,7 +28,7 @@ import { KILL_WAIT_MS, stopGraceMs } from "../runtime/reap.ts";
 import { jobRole } from "../runtime/roles.ts";
 import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
 import { worktreeLock } from "./creation.ts";
-import { freshOutputFolder, openOutput, outputTail, ranMark } from "./criteria-output.ts";
+import { freshOutputFolder, openOutput, outputTail, ranMark, resultFailed } from "./criteria-output.ts";
 import { isTerminal } from "./job.ts";
 import {
 	appendLimenLog,
@@ -399,7 +399,7 @@ function outcomeOf(
 	reasons: readonly string[],
 ): { readonly outcome: RunOutcome; readonly reason: string | null } {
 	const reason = reasons.length > 0 ? reasons.join("; ") : null;
-	if (results.some((result) => result.exit !== 0 || result.signal !== null || result.timedOut)) {
+	if (results.some(resultFailed)) {
 		return { outcome: "failed", reason };
 	}
 	return { outcome: reason === null ? "passed" : "not run", reason };

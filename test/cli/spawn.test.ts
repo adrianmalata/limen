@@ -6,7 +6,9 @@
 // job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131); the
 // criteria of the one ticket its task names, read from the published copy into the record, and its refusals of an
 // untyped, unpublished or second ticket (R-063); a review's criteria from the job it reviews with Limen's fixed
-// judgments, listed in its task, and the verdict its end records (R-064).
+// judgments, listed in its task, and the verdict its end records (R-064); a review of a ticket's job, with --review or
+// without, refused until Limen's run of its criteria at the candidate passed, and started for a branch with no such job
+// (R-162).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -15,7 +17,8 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
-import { withLock } from "../../src/lock.ts";
+import { writeCriteriaRun } from "../../src/job/record.ts";
+import { lockPath, withLock } from "../../src/lock.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
@@ -1312,14 +1315,25 @@ const TESTS_TEXT = "No existing test was removed or weakened unless the ticket r
 const ANSWER_LINE = "Answer each criterion on a line of its own: <ID>: met | not met | unknown: <evidence>.";
 
 /**
- * A done worker of the ticket `TYPED`, published with a Check and a Judgment, whose task's script is `script`; its id
- * and its branch, which a review then names.
+ * A done worker of the ticket `TYPED`, published with the Check `check` and a Judgment, whose task's script is
+ * `script`, waited for with Limen's run of its criteria at its tip (R-159), which passes with the default `check`, and
+ * with its runner's release of the job's lock, bounded by the test's `signal`; its id and its branch, which a review
+ * then names.
  */
-async function ticketWorker(p: Plant, script: string): Promise<{ readonly id: string; readonly branch: string }> {
-	await commitTicket(p, TYPED, ["- AC-1 Check: `npm test`", "- AC-2 Judgment: It holds."]);
+async function ticketWorker(
+	p: Plant,
+	signal: AbortSignal,
+	script: string,
+	check = "true",
+): Promise<{ readonly id: string; readonly branch: string }> {
+	await commitTicket(p, TYPED, [`- AC-1 Check: \`${check}\``, "- AC-2 Judgment: It holds."]);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, `${script}\nTicket: ${TYPED}`);
 	assert.equal(waitJob(p, id), "done");
+	// The runner writes the run's outcome under the job's lock and releases the lock after (src/lock.ts), so a snapshot
+	// taken once `waitJob` sees the outcome can hold a lock the next one no longer does (T-38 (4), test/snapshot.ts).
+	const lock = lockPath({ folder: jobDir(p, id) });
+	await until(jobDir(p, id), () => !existsSync(lock), signal);
 	return { id, branch: jobRecord(p, id)?.branch ?? "" };
 }
 
@@ -1327,7 +1341,7 @@ async function ticketWorker(p: Plant, script: string): Promise<{ readonly id: st
 test("a review spawn records the reviewed job's ticket, criteria and their commit, then the fixed judgment AC-tests", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { branch } = await ticketWorker(p, "commit");
+	const { branch } = await ticketWorker(p, t.signal, "commit");
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
 	const record = jobRecord(p, review);
@@ -1336,7 +1350,7 @@ test("a review spawn records the reviewed job's ticket, criteria and their commi
 		[
 			TYPED,
 			[
-				{ id: "AC-1", kind: "check", text: "npm test" },
+				{ id: "AC-1", kind: "check", text: "true" },
 				{ id: "AC-2", kind: "judgment", text: "It holds." },
 				{ id: "AC-tests", kind: "judgment", text: TESTS_TEXT },
 			],
@@ -1380,7 +1394,7 @@ test("a review of a branch no job's record names records AC-tests alone, and no 
 test("a review's task lists each asked judgment and no Check, under the answer line, after its candidate line", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { branch } = await ticketWorker(p, "commit");
+	const { branch } = await ticketWorker(p, t.signal, "commit");
 	const candidate = git(p.root, "rev-parse", branch);
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
 	assert.equal(waitJob(p, review), "done");
@@ -1449,4 +1463,145 @@ test("a review job that finishes PASS at its candidate with every asked judgment
 		answers: [{ id: "AC-tests", answer: "met", evidence: "no test file changed" }],
 		findings: [],
 	});
+});
+
+/**
+ * A review spawn of `branch` in `p` with the flags `how`, `--review` by default, with both snapshots: the command its
+ * CRITERIA_PENDING names again.
+ */
+function reviewSpawn(p: Plant, branch: string, how: readonly string[] = ["--review"]) {
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", ...how, "--branch", branch, "say reviewed"]);
+	return { run, before, after: snapshot(p.root) };
+}
+
+// A-031 (7), (8), R-162 Decisions 1 and 2: a review of a candidate whose Checks or gate fail would review work that
+// Limen already knows is broken; the refusal names what A-031 (8) asks, and its next continues the job to fix it.
+test("CRITERIA_FAILED: a review of a ticket's job whose criteria run at the candidate failed exits 1, names each failed ID with its command, end and tail, continues the job in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit", "echo broken; exit 3");
+	const sha = git(p.root, "rev-parse", branch).slice(0, 12);
+	const { run, before, after } = reviewSpawn(p, branch);
+	const lines = outputText(run).split("\n");
+	const at = lines.indexOf(`Criteria at ${sha}: failed (1 of 2 passed; failed AC-1)`);
+	assert.deepEqual(
+		[run.status, readOutcome(run), at > 0 && lines.slice(at + 1, at + 3), after],
+		[
+			1,
+			{
+				class: "refused",
+				code: "CRITERIA_FAILED",
+				next: `limen continue ${id} 'The criteria run at ${sha} failed: AC-1 exit 3. Make each pass, then commit.'`,
+			},
+			["AC-1 `echo broken; exit 3`: exit 3", "  broken"],
+			before,
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-162 Decision 8 (3), A-031 (7): no review of a ticket's job starts before its run passed, so a reviewer spawned
+// without --review, whose candidate is the branch's tip, refuses as a review of that branch does.
+test("CRITERIA_FAILED: a reviewer spawned without --review on the branch of a ticket's job whose criteria run failed exits 1 as a review does, continues the job in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit", "echo broken; exit 3");
+	const sha = git(p.root, "rev-parse", branch).slice(0, 12);
+	const { run, before, after } = reviewSpawn(p, branch, ["--role", "reviewer"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after],
+		[
+			1,
+			{
+				class: "refused",
+				code: "CRITERIA_FAILED",
+				next: `limen continue ${id} 'The criteria run at ${sha} failed: AC-1 exit 3. Make each pass, then commit.'`,
+			},
+			before,
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-162 Decisions 1 and 4: the run at the candidate has not ended, so the same review starts once it passes, which the
+// job's wake, held until then, tells the coordinator.
+test("CRITERIA_PENDING: a review of a ticket's job whose criteria run at the candidate is pending exits 1, names the same spawn in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const tip = git(p.root, "rev-parse", branch);
+	await writeCriteriaRun(jobDir(p, id), tip, (one) => ({ ...one, endedAt: null, outcome: "pending" }));
+	const { run, before, after } = reviewSpawn(p, branch);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(tip.slice(0, 12)), after],
+		[
+			1,
+			{ class: "refused", code: "CRITERIA_PENDING", next: `limen spawn 'say reviewed' --branch ${branch} --review` },
+			true,
+			before,
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-162 Decisions 1 and 3, A-031 (7): a run is for exactly one tip, so a commit after the job's done end leaves the
+// candidate with none, and the job's continuation ends it done there, which Limen then runs (Risk 1).
+test("CRITERIA_NOT_RUN: a review of a ticket's job whose branch moved past its criteria run exits 1, names both commits and a continuation, shows the job in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const ran = git(p.root, "rev-parse", branch).slice(0, 12);
+	git(jobRecord(p, id)?.worktree ?? "", "commit", "-q", "--allow-empty", "-m", "a commit after done");
+	const candidate = git(p.root, "rev-parse", branch).slice(0, 12);
+	const { run, before, after } = reviewSpawn(p, branch);
+	const text = outputText(run);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			[ran, candidate, `limen continue ${id}`].every((part) => text.includes(part)),
+			after,
+		],
+		[1, { class: "refused", code: "CRITERIA_NOT_RUN", next: `limen show ${id}` }, true, before],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-159 Decision 8, R-162 Decision 2: a run with an ID that has no result, as with no gateCommand, proves nothing of the
+// candidate; the refusal gives the reason Limen recorded.
+test("CRITERIA_NOT_RUN: a review of a ticket's job whose criteria run at the candidate is not run exits 1, names the run's reason, shows the job in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const reason = "AC-gate not run: the limits file sets no valid gateCommand";
+	const tip = git(p.root, "rev-parse", branch);
+	await writeCriteriaRun(jobDir(p, id), tip, (one) => ({ ...one, outcome: "not run", reason }));
+	const { run, before, after } = reviewSpawn(p, branch);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(reason), after],
+		[1, { class: "refused", code: "CRITERIA_NOT_RUN", next: `limen show ${id}` }, true, before],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-162 Decision 3 (R-063 Decision 5, R-159 Decision 2): a job whose task named no ticket records no criteria, and no
+// run of them is due, so nothing holds its review.
+test("a review of a branch whose job's record holds no ticket starts, with no criteria run of that job", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = spawnJob(p, "commit");
+	assert.equal(waitJob(p, worker), "done");
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", jobRecord(p, worker)?.branch ?? ""]);
+	assert.deepEqual([waitJob(p, review), jobRecord(p, worker)?.criteriaRuns], ["done", undefined]);
+});
+
+// R-162 Decision 3: no Limen job made a branch no record names, as a GitHub pull request's, so no run of Limen's is
+// there to wait for.
+test("a review of a branch no job's record names starts, as a GitHub pull request's review does", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	featureBranch(p);
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", "feature"]);
+	assert.equal(waitJob(p, review), "done");
 });

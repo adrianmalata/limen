@@ -2,7 +2,8 @@
 // `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
 // its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
 // criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
-// of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), and writes nothing, its
+// of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), once Limen's run of a
+// ticket's criteria at the candidate passed (R-162), and writes nothing, its
 // apply names and creates the job, its context message and criteria with it, under the jobs lock after reading again
 // what the checks relied on, and only then are the GitHub review's branch and the worktree made and the wrapper
 // started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)). The text a
@@ -657,15 +658,16 @@ type CriteriaInput = {
  * ticket it names come from the published copy, which must hold the ticket's last commit on main, after the one check
  * of a ticket on the copy's text, so the job's branch cannot change them (A-031 (2), R-063, R-065); none for a
  * task that names no ticket (Decision 5). A review's come from the job it reviews instead, its task's own pointers
- * left unread (R-064 Decisions 1 and 12 (2)); validate holds them with that job, so a newer job on the branch before
- * apply, such as a continuation, ends the spawn in STATE_CHANGED.
+ * left unread (R-064 Decisions 1 and 12 (2)), and the review of a ticket's job refuses until Limen's run of its
+ * criteria at the candidate, `baseCommit`, passed (R-162 Decision 1); validate holds them with that job, so a newer job
+ * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED.
  */
 async function taskCriteria(view: StateView, input: CriteriaInput): Promise<RecordedCriteria | undefined> {
 	const { place, baseCommit, task } = input;
 	assertTicketsAtBase(place.repository, baseCommit, task);
 	if (input.role === "reviewer") {
 		const { branch } = input;
-		const read = () => reviewCriteria(view, place, branch, baseCommit);
+		const read = () => reviewCriteria(view, place, branch, baseCommit, input.again);
 		return (await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read)).criteria;
 	}
 	const ticket = taskTicket(task);

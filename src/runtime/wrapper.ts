@@ -25,6 +25,7 @@ import { enqueueSteer } from "../job/steer-inbox.ts";
 import { limitMilliseconds, limitValue } from "../limit-registry.ts";
 import { platform, type SignalResult } from "../platform/platform.ts";
 import { limitCount } from "../project/limits.ts";
+import { askedJudgments } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { CONTEXT_FILE } from "./context-message.ts";
 import { argvFor, jobProfile } from "./engine.ts";
@@ -69,9 +70,16 @@ const COMMIT_ASK = "commit your work now.";
  */
 const CHECKS_ASK = "commit your work now; Limen runs the checks.";
 /**
+ * What the deadline steer asks of a reviewer whose task lists judgments to answer (A-059, R-162 Decision 6): R-064
+ * records Limen's fixed judgments for every review it spawns and lists them after its candidate, so a reviewer of an
+ * older record, or one spawned with no candidate, whose task lists none, hears the verdict alone (D-121).
+ */
+const JUDGMENTS_ASK = "write your verdict and the judgments now.";
+/**
  * What the deadline steer asks of each role, only what is true at this commit (D-121): a verdict of the roles that judge,
  * the final report of a researcher, a commit of every role that writes, a group's team (`coordinator`) and its workers
- * included; a writing role on a ticket hears `CHECKS_ASK` instead, since only its end starts a run.
+ * included; a writing role on a ticket hears `CHECKS_ASK` instead, since only its end starts a run, and a reviewer
+ * asked judgments `JUDGMENTS_ASK`.
  */
 const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 	["reviewer", "write your verdict now."],
@@ -85,11 +93,20 @@ const DEADLINE_ASKS: ReadonlyMap<string, string> = new Map([
 
 /**
  * The deadline steer's text for the job whose record is `record`, by its role, a worker's for a record that names none,
- * with `minutes` left before its timeout.
+ * with `minutes` left before its timeout; a reviewer's by the judgments its task lists, those its record holds
+ * (`askedJudgments`) when it reviews a candidate (src/job/spawning.ts, `reviewTail`).
  */
-export function deadlineSteerText(record: Pick<JobRecord, "role" | "ticket"> | undefined, minutes: number): string {
+export function deadlineSteerText(
+	record: Partial<Pick<JobRecord, "role" | "ticket" | "criteria" | "candidate">> | undefined,
+	minutes: number,
+): string {
 	const role = record?.role ?? "worker";
-	const ask = record?.ticket !== undefined && jobRole(role)?.readOnly === false ? CHECKS_ASK : DEADLINE_ASKS.get(role);
+	let ask = DEADLINE_ASKS.get(role);
+	if (record?.ticket !== undefined && jobRole(role)?.readOnly === false) {
+		ask = CHECKS_ASK;
+	} else if (role === "reviewer" && record?.candidate && askedJudgments(record.criteria).length > 0) {
+		ask = JUDGMENTS_ASK;
+	}
 	return `${minutes} min left before the timeout: ${ask ?? COMMIT_ASK}`;
 }
 

@@ -8,9 +8,11 @@
 // whose last commit on main the copy does not hold yet, and runs the one check of a ticket on the copy's text (T-22
 // (2), R-065 Change 8 and Decision 8), without T-22's rules of the body, since a spawn changes no ticket (R-155
 // Decision 5 (1)). A review's criteria come from the record of the job it reviews instead, with Limen's fixed
-// judgments after them (R-064 Decisions 1–3).
+// judgments after them (R-064 Decisions 1–3), and a review of a ticket's job refuses until Limen's run of its criteria
+// at the candidate passed (A-031 (7), (8), R-162).
 import { basename, dirname } from "node:path";
 import { refused } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { changedPaths, headRef, holdsCommit, isAncestor, lastCommitOf } from "../project/git.ts";
 import { ticketPointers } from "../project/planning.ts";
 import { type CopiedTree, copiedText, copiedTree } from "../project/published-copy.ts";
@@ -25,8 +27,11 @@ import {
 import { checkTicketText } from "../spec/ticket-check.ts";
 import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
 import { laneFolders } from "../spec/tickets.ts";
-import type { JobRecord } from "./record.ts";
+import { resultEnd, resultFailed, tailLines } from "./criteria-output.ts";
+import { isTerminal } from "./job.ts";
+import { type JobRecord, newestRun } from "./record.ts";
 import { type JobReader, newestOnBranch } from "./unlanded.ts";
+import { criteriaLineWithReason } from "./wake-text.ts";
 
 /** A job's ticket, its criteria and the commit of the copy they came from, as its record keeps them (Decision 13). */
 export type TicketCriteria = {
@@ -114,14 +119,21 @@ export function copiedCriteria(
  * one on `docs/` when the paths changed between that job's base and the candidate in `repository` hold one there. So a
  * review answers what the worker was held to when the review started; a branch no record names, as a GitHub review's,
  * or a job that recorded none gets the fixed judgments alone, and with no base to compare, the one on tests alone.
+ * First the review of a ticket's job refuses unless Limen's run at the candidate passed (`requirePassedRun`), whose
+ * CRITERIA_PENDING names `again`, the same spawn, in its `next`; so does a reviewer spawned without `--review`, whose
+ * candidate is the branch's tip, since A-031 (7) lets no review of a ticket's job start sooner (R-162 Decision 8 (3)).
  */
 export async function reviewCriteria(
 	reader: JobReader,
 	place: { readonly root: string; readonly repo: string | undefined; readonly repository: string },
 	branch: string | undefined,
 	candidate: string,
+	again: string | null,
 ): Promise<ReviewCriteria> {
 	const reviewed = branch === undefined ? undefined : await newestOnBranch(place.root, place.repo, branch, reader);
+	if (reviewed !== undefined) {
+		requirePassedRun(reviewed, candidate, again);
+	}
 	const record = reviewed?.record;
 	const base = record?.base;
 	const docs = base ? changedPaths(place.repository, base, candidate).some((path) => path.startsWith(DOCS)) : false;
@@ -131,6 +143,81 @@ export async function reviewCriteria(
 		reviewed: reviewed?.id ?? null,
 		criteria: { ...copied, criteria: [...(record?.criteria ?? []), ...fixed] },
 	};
+}
+
+/** The job a review of its branch reviews, as `newestOnBranch` finds it: its id, its folder and its record. */
+type Reviewed = { readonly id: string; readonly jobDir: string; readonly record: JobRecord };
+/** Why a review waits for Limen's run, which each refusal of `requirePassedRun` says after its own part. */
+const ONLY_PASSED = "a review starts only once the run at its candidate passed";
+
+/**
+ * Refuses a review of the job `reviewed` at the commit `candidate` unless its record holds no ticket, so no run of its
+ * criteria is due (R-063 Decision 5, R-159 Decision 2), or its run at exactly the candidate passed, as A-031 (7) ties a
+ * run to its tip (R-162 Decisions 1–3): CRITERIA_FAILED for a run that failed, which gives the run's line as `limen
+ * show` prints it, names each failed ID with its command, its end and the tail the record holds, a cut one marked
+ * (A-031 (8)), and continues the job in its `next`, with an instruction code builds from those IDs (T-37);
+ * CRITERIA_PENDING for a run that has not ended, whose `next` is `again`; CRITERIA_NOT_RUN for a run that is not run,
+ * with its reason, and for none at the candidate (`noRunText`), whose `next` shows the job. Whether a failed run counts
+ * as a round is R-069's.
+ */
+function requirePassedRun(reviewed: Reviewed, candidate: string, again: string | null): void {
+	const { id, jobDir, record } = reviewed;
+	const run = record.criteriaRuns?.find((one) => one.tip === candidate);
+	if (record.ticket === undefined || run?.outcome === "passed") {
+		return;
+	}
+	const at = `Limen's run of the criteria of job ${id} at the candidate ${candidate.slice(0, 12)}`;
+	if (run?.outcome === "failed") {
+		const failed = run.results.filter(resultFailed);
+		const ends = failed.map((result) => `${result.id} ${resultEnd(result, record.criteria)}`).join(", ");
+		const instruction = `The criteria run at ${candidate.slice(0, 12)} failed: ${ends}. Make each pass, then commit.`;
+		const fix = "continue the job to make each failed ID pass, and its done end runs them again";
+		const lines = failed.flatMap((result) => [
+			`${result.id} \`${result.command}\`: ${resultEnd(result, record.criteria)}`,
+			...tailLines(jobDir, run.tip, result).map((line) => `  ${line}`),
+		]);
+		throw refused(
+			"CRITERIA_FAILED",
+			[`${at} failed, and ${ONLY_PASSED}; ${fix}:`, criteriaLineWithReason(run), ...lines].join("\n"),
+			limenCommand("continue", { positionals: [id, instruction] }),
+		);
+	}
+	if (run?.outcome === "pending") {
+		const wait = "the job's wake comes once it ends, so run this command again then";
+		throw refused("CRITERIA_PENDING", `${at} has not ended, and ${ONLY_PASSED}; ${wait}`, again);
+	}
+	const show = limenCommand("show", { positionals: [id] });
+	const rerun = isTerminal(record.state)
+		? `; limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs`
+		: "";
+	if (run === undefined) {
+		throw refused("CRITERIA_NOT_RUN", `${noRunText(reviewed, candidate)}${rerun}`, show);
+	}
+	throw refused(
+		"CRITERIA_NOT_RUN",
+		[`${at} is not run, and ${ONLY_PASSED}${rerun}:`, criteriaLineWithReason(run)].join("\n"),
+		show,
+	);
+}
+
+/**
+ * Why the job of `reviewed`, whose record holds a ticket, holds no criteria run at the commit `candidate`: Limen runs a
+ * ticket's criteria only at the tip of a job whose writing role ended `done` (R-159 Decision 2), so a job that has not
+ * ended, one that ended otherwise, one whose branch moved past its run, and one that ended before R-159 hold none there
+ * (R-162 Decision 3, Risk 1).
+ */
+function noRunText(reviewed: Reviewed, candidate: string): string {
+	const { id, record } = reviewed;
+	const newest = newestRun(record);
+	let why = "it ended done with no run, as a job did that ended before Limen ran a ticket's criteria";
+	if (!isTerminal(record.state)) {
+		why = `it is ${record.state}, and Limen runs a ticket's criteria once its job ends done`;
+	} else if (record.state !== "done") {
+		why = `it ended ${record.state}, and Limen runs a ticket's criteria only when its job ends done`;
+	} else if (newest !== undefined) {
+		why = `its run is at ${newest.tip.slice(0, 12)}, and its branch moved after it ended`;
+	}
+	return `job ${id} holds no run of its criteria at the candidate ${candidate.slice(0, 12)}, since ${why}, and ${ONLY_PASSED}`;
 }
 
 /** The ticket and commit of the criteria `record` holds, each when it holds one. */

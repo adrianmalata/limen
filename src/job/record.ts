@@ -1112,6 +1112,13 @@ export async function writeOwedWake(
 	});
 }
 /**
+ * The newest criteria run of `record`, undefined for none: the last, as the terminal transition of its `done` end writes
+ * the run at its tip (R-159 Decision 2), which the wake waits for and names (R-162 Decisions 4 and 5).
+ */
+export function newestRun(record: Pick<JobRecord, "criteriaRuns">): CriteriaRun | undefined {
+	return record.criteriaRuns?.at(-1);
+}
+/**
  * The one write of a criteria run after the job's end (R-159 Decision 3), as `writeStuck` writes `stuck`: under the
  * job's lock it sets the run of the tip `tip` of a finished record of `jobDir` to what `update` makes of it as the lock
  * finds it, and changes no other run and no other field. Its runner and the seat sweep call it; the terminal transition

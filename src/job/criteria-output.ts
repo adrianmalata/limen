@@ -3,13 +3,15 @@
 // and the tail the record holds of it, its last `TAIL_LINES` lines or `TAIL_BYTES` bytes, whichever is less, with the
 // lines and bytes it leaves out, so a reader of the record knows what is cut and where the whole is (T-10, A-008). The
 // folder is not named `checks`, which R-122's check runs of GitHub use (T-18). It reads the file through the
-// descriptor its runner holds, never by its path.
+// descriptor its runner holds, never by its path. How an ID ended, and its tail as lines, are said here once for
+// `limen show` and for the refusal of a review whose candidate's run failed (R-162, T-25).
 import { fstatSync, readSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { openOutputSync } from "../atomic-write.ts";
 import { limitValue } from "../limit-registry.ts";
-import type { OutputCut } from "./record.ts";
+import { CHECK_TIMEOUT_MINUTES, type Criterion } from "../spec/acceptance.ts";
+import type { CriterionResult, OutputCut } from "./record.ts";
 
 /** The folder of a job folder that holds the output of each run, one folder per tip. */
 const OUTPUT_FOLDER = "criteria-runs";
@@ -103,4 +105,38 @@ function readAt(descriptor: number, position: number, length: number): Buffer {
 	const buffer = Buffer.alloc(length);
 	const read = length === 0 ? 0 : readSync(descriptor, buffer, 0, length, position);
 	return buffer.subarray(0, read);
+}
+
+/** Whether the ID of `result` failed (R-159 Decision 7): an exit code other than 0, a signal, or its time limit. */
+export function resultFailed(result: CriterionResult): boolean {
+	return result.exit !== 0 || result.signal !== null || result.timedOut;
+}
+
+/**
+ * How the ID of `result` ended, as a reader of the record says it (R-159 Decision 10): `timed out after <m> min` at its
+ * time limit, a Check's own in `criteria` or the default, then `exit <code>`, or the signal that ended it.
+ */
+export function resultEnd(result: CriterionResult, criteria: readonly Criterion[] | undefined): string {
+	const check = criteria?.find((criterion) => criterion.id === result.id);
+	const minutes = check?.kind === "check" ? check.timeoutMinutes : undefined;
+	return [
+		...(result.timedOut ? [`timed out after ${minutes ?? CHECK_TIMEOUT_MINUTES} min`] : []),
+		result.exit === null ? `ended by ${result.signal ?? "an unknown cause"}` : `exit ${result.exit}`,
+	].join(", ");
+}
+
+/**
+ * The tail the record holds of the output of the ID of `result` of the run at `tip` of the job folder `jobDir`, as
+ * lines, after a line that says what it leaves out and where the whole output is when it is cut (T-10).
+ */
+export function tailLines(jobDir: string, tip: string, result: CriterionResult): string[] {
+	const whole = criteriaOutputPath(jobDir, tip, result.id);
+	const cut = result.cut.bytes === 0 ? [] : [`[cut here: ${cutText(result.cut)}; the whole output is ${whole}]`];
+	return [...cut, ...(result.tail === "" ? [] : result.tail.split("\n"))];
+}
+
+/** What a tail leaves out, as its cut line says it: its lines and bytes, with commas between thousands. */
+function cutText(cut: OutputCut): string {
+	const lines = `${cut.lines.toLocaleString("en-US")} ${cut.lines === 1 ? "line" : "lines"}`;
+	return `${lines}, ${cut.bytes.toLocaleString("en-US")} bytes left out above`;
 }

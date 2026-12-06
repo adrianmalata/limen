@@ -324,12 +324,21 @@ test("a job's engine argv names the hooks of its set, in its order, and no other
 
 // D-121: one text for every role asked a reviewer to commit and every role to mark checks for the cut task note (A-044);
 // the steer now says per role only what is true, so only a writing role on a ticket hears that Limen runs the checks,
-// since only its done end starts a run (A-059, R-159 Decision 11).
-test("the 80 % steer asks a reviewer and a judge for the verdict, a researcher for the report and a writing role for a commit, and on a ticket says Limen runs the checks", () => {
+// since only its done end starts a run (A-059, R-159 Decision 11), and only a reviewer whose task lists judgments,
+// a review of a candidate whose record holds some, hears to answer them (R-162 Decision 6); a reviewer spawned with no
+// candidate gets no list in its task, and a judge answers no judgment a review asks.
+test("the 80 % steer asks a reviewer of a candidate for the verdict and the judgments its record holds, a judge for the verdict, a researcher for the report and a writing role for a commit, and on a ticket says Limen runs the checks", () => {
 	const ticket = "spec/features/active/F001-demo/ticket.md";
+	const candidate = "0123456789abcdef0123456789abcdef01234567";
+	const criteria = [
+		{ id: "AC-1", kind: "check", text: "npm test" },
+		{ id: "AC-tests", kind: "judgment", text: "No existing test was removed or weakened." },
+	] as const;
 	const records = [
-		{ role: "reviewer", ticket },
-		{ role: "judge" },
+		{ role: "reviewer", ticket, candidate, criteria },
+		{ role: "reviewer", ticket, candidate },
+		{ role: "reviewer", candidate: null, criteria },
+		{ role: "judge", candidate, criteria },
 		{ role: "researcher" },
 		{ role: "worker" },
 		{ role: "worker", ticket },
@@ -341,6 +350,8 @@ test("the 80 % steer asks a reviewer and a judge for the verdict, a researcher f
 		{ texts, note: texts.filter((text) => /note|unverified/i.test(text)) },
 		{
 			texts: [
+				"18 min left before the timeout: write your verdict and the judgments now.",
+				"18 min left before the timeout: write your verdict now.",
 				"18 min left before the timeout: write your verdict now.",
 				"18 min left before the timeout: write your verdict now.",
 				"18 min left before the timeout: give your report in your final message now.",

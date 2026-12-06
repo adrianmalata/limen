@@ -8,8 +8,8 @@ import { questionBlock } from "../owner/questions.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
-import { CHECK_TIMEOUT_MINUTES, criterionLine } from "../spec/acceptance.ts";
-import { criteriaOutputPath } from "./criteria-output.ts";
+import { criterionLine } from "../spec/acceptance.ts";
+import { resultEnd, tailLines } from "./criteria-output.ts";
 import {
 	derivePulse,
 	formatDuration,
@@ -20,18 +20,10 @@ import {
 	producedNothing,
 	renderJob,
 } from "./job.ts";
-import {
-	isRateLimit,
-	type JobRecord,
-	type OutputCut,
-	type Progress,
-	type Queued,
-	readProgress,
-	readRecord,
-} from "./record.ts";
+import { isRateLimit, type JobRecord, type Progress, type Queued, readProgress, readRecord } from "./record.ts";
 import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
-import { verdictLine } from "./wake-text.ts";
+import { criteriaLineWithReason, verdictLine } from "./wake-text.ts";
 
 /** The jobs as id, shown state and start time: running jobs first, then the newest. */
 type Ordered = ReadonlyArray<readonly [string, string, string]>;
@@ -242,38 +234,24 @@ function criteriaText(record: JobRecord): string {
 	return [from, ...record.criteria.map(criterionLine)].join("\n");
 }
 /**
- * Limen's runs of the job's criteria (R-159 Decision 10, step 6.5): per tip `criteria at <sha12>: <outcome>`, with the
- * reason of an ID that has no result and the job a copied run is of, then per ID its end, `exit <code>`, the signal
- * that ended it or `timed out after <m> min` (Decision 7), its time, and its tail indented, after a line that says what
- * the tail leaves out and where the whole output is when it is cut (T-10); "" for a job with no run. The tail is the
- * output of the project's code, so it reaches the coordinator only as the output of this command (A-008).
+ * Limen's runs of the job's criteria (R-159 Decision 10, step 6.5): per tip the line the wake carries with the reason
+ * Limen recorded for an ID that has no result, which the wake leaves to this command (`criteriaLineWithReason`, R-162
+ * Decisions 5 and 8 (2)), and the job a copied run is of, then per ID its end (`resultEnd`), its time, and its tail
+ * indented, after a line that says what the tail leaves out and where the whole output is when it is cut (`tailLines`,
+ * T-10); "" for a job with no run. The tail is the output of the project's code, so it reaches the coordinator only as
+ * the output of this command (A-008).
  */
 function runsText(record: JobRecord, jobDir: string): string {
-	const limits = new Map((record.criteria ?? []).map((criterion) => [criterion.id, criterion]));
 	return (record.criteriaRuns ?? [])
 		.flatMap((run) => {
 			const from = run.copiedFrom === undefined ? "" : ` (the run of job ${run.copiedFrom})`;
-			const head = `criteria at ${run.tip.slice(0, 12)}: ${run.outcome}${run.reason === null ? "" : `: ${run.reason}`}`;
-			const results = run.results.flatMap((result) => {
-				const check = limits.get(result.id);
-				const minutes = check?.kind === "check" ? check.timeoutMinutes : undefined;
-				const end = [
-					...(result.timedOut ? [`timed out after ${minutes ?? CHECK_TIMEOUT_MINUTES} min`] : []),
-					result.exit === null ? `ended by ${result.signal ?? "an unknown cause"}` : `exit ${result.exit}`,
-				].join(", ");
-				const whole = criteriaOutputPath(jobDir, run.tip, result.id);
-				const cut = result.cut.bytes === 0 ? [] : [`[cut here: ${cutText(result.cut)}; the whole output is ${whole}]`];
-				const tail = [...cut, ...(result.tail === "" ? [] : result.tail.split("\n"))];
-				return [`${result.id} ${end} ${(result.ms / 1000).toFixed(1)}s`, ...tail.map((line) => `  ${line}`)];
-			});
-			return [`${head}${from}`, ...results];
+			const results = run.results.flatMap((result) => [
+				`${result.id} ${resultEnd(result, record.criteria)} ${(result.ms / 1000).toFixed(1)}s`,
+				...tailLines(jobDir, run.tip, result).map((line) => `  ${line}`),
+			]);
+			return [`${criteriaLineWithReason(run)}${from}`, ...results];
 		})
 		.join("\n");
-}
-/** What a tail leaves out, as `limen show` says it: its lines and bytes, with commas between thousands. */
-function cutText(cut: OutputCut): string {
-	const lines = `${cut.lines.toLocaleString("en-US")} ${cut.lines === 1 ? "line" : "lines"}`;
-	return `${lines}, ${cut.bytes.toLocaleString("en-US")} bytes left out above`;
 }
 /**
  * The question the job asked the owner (T-05 (1), R-068): its rendered block, when it was asked, and its answer once

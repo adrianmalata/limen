@@ -6,7 +6,7 @@ import { limitMilliseconds } from "../limit-registry.ts";
 import { limitMs } from "../project/limits.ts";
 import { hasCode } from "../system-error.ts";
 import { isTerminal } from "./job.ts";
-import { ADVISORY_SOURCES, type AdvisorySource, type JobRecord, readRecordSync } from "./record.ts";
+import { ADVISORY_SOURCES, type AdvisorySource, type JobRecord, newestRun, readRecordSync } from "./record.ts";
 
 // The notify/ record of who heard a job: claims, delivered slots, unconfirmed attempts, and the ready marker. Every job
 // of a project belongs to its registered coordinator, whichever session or shell spawned it (A-033), so a slot names
@@ -48,17 +48,18 @@ export function appendWakeLog(folder: string, line: string): void {
 /**
  * Whether the completion wake of the finished job `job`, whose record is `record`, is owed, which the coordinator's
  * next start delivers (A-033, R-132 Decision 6): routable, of no group and no migration, neither landed nor abandoned,
- * not held for the subscription limit (`owedWake`, A-016 (2)), with no completion delivered in any session, and not
- * stopped after its attempts. A group member reports through its group, never by wake, and a record the migration
- * wrote is history only (D-057 (4)): the Limen that ran it owed its wakes. Land and abandon are the coordinator's own
- * acts on the job, so their markers say it heard enough (R-132 Decision 10, F3). A receipt folder that does not read
- * throws BAD_DATA (`slotsIn`).
+ * not held for the subscription limit (`owedWake`, A-016 (2)) nor while its newest criteria run is pending (R-162
+ * Decision 4), with no completion delivered in any session, and not stopped after its attempts. A group member reports
+ * through its group, never by wake, and a record the migration wrote is history only (D-057 (4)): the Limen that ran it
+ * owed its wakes. Land and abandon are the coordinator's own acts on the job, so their markers say it heard enough
+ * (R-132 Decision 10, F3). A receipt folder that does not read throws BAD_DATA (`slotsIn`).
  */
 export function completionOwed(job: string, record: JobRecord | undefined = readRecordSync(job)): boolean {
 	if (!(record && isTerminal(record.state)) || record.group || record.migrated || record.owedWake || !routable(job)) {
 		return false;
 	}
-	if (record.landed !== undefined || record.abandoned !== undefined) {
+	// One wake, once the run ended, not two: R-159's runner, or the seat sweep after a lost one, ends every pending run.
+	if (record.landed !== undefined || record.abandoned !== undefined || newestRun(record)?.outcome === "pending") {
 		return false;
 	}
 	return completionSlots(deliveredSlots(job)).length === 0 && !completionStopped(job);
@@ -66,7 +67,8 @@ export function completionOwed(job: string, record: JobRecord | undefined = read
 /**
  * What a job still asks of the project's coordinator: `running` while it has not ended, `owed` while its completion
  * wake is owed (`completionOwed`), `nothing` once it is heard, stopped or held. A wake owed after the subscription
- * limit waits for the seat sweep to release it (A-016 (2)); the record's change then reopens it.
+ * limit waits for the seat sweep to release it (A-016 (2)), and one whose criteria run is pending for the run's end
+ * (R-162 Decision 4); the record's change then reopens it.
  */
 export function deliveryLeft(job: string): "nothing" | "running" | "owed" {
 	const record = readRecordSync(job);

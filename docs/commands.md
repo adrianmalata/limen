@@ -229,7 +229,7 @@ The `tokens` line of `limen show` ends with the job's cost, `cost $N.NN`, and `l
 
 For a job that asked the owner, `limen show <id>` shows `question`: the question's block, as `limen ask` renders it, and `Asked at <time>; open.`, or once answered the source and the quote ([Questions for the owner](#questions-for-the-owner)); the wake names only its number.
 
-For a done job on a ticket, `limen show <id>` shows `criteria-runs`: per tip of its branch Limen's run of the ticket's `Check` criteria and the project's gate, `criteria at <sha12>: <outcome>`, then per ID its exit code, its time and the tail of its output, with where the whole output is when the tail is cut ([Criteria runs](jobs.md#criteria-runs)); the wake carries none of it.
+For a done job on a ticket, `limen show <id>` shows `criteria-runs`: per tip of its branch Limen's run of the ticket's `Check` criteria and the project's gate, `Criteria at <sha12>: <outcome>` with its counts, the line the wake carries, and the reason Limen recorded for an ID with no result, then per ID its exit code, its time and the tail of its output, with where the whole output is when the tail is cut ([Criteria runs](jobs.md#criteria-runs)); the wake carries no reason, no ID's end and no tail.
 
 For a failed job, `limen show <id>` shows `failure <kind>`, the kind the code that detected the failure set ([Job states](jobs.md#job-states)), and for `quota` its reset time after it, `· resets <time>`, or `· resets unknown` when none was read.
 

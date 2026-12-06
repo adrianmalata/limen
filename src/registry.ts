@@ -317,6 +317,10 @@ const SPAWN: Entry = {
 		"BRANCH_IN_PRIMARY",
 		"BRANCH_LIVE_JOB",
 		"BRANCH_MISSING",
+		// A review of a ticket's job whose criteria run at the candidate did not pass (A-031 (7), R-162).
+		"CRITERIA_FAILED",
+		"CRITERIA_NOT_RUN",
+		"CRITERIA_PENDING",
 		"GROUP_CONTEXT",
 		"GROUP_EXTENSIONS",
 		"GROUP_LAUNCH_FLAGS",

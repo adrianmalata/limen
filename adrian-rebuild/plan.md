@@ -390,7 +390,8 @@ wdrożenia a0.6.0 (krok 6.6); narzędzie rebuild-cost.mjs i pierwszy pomiar D-22
 na arkusze R-156, R-157 i R-066 (podział R-066 na R-066, R-164–R-167); 5.12 wieczorem sześć ticket.md (R-156, R-157,
 R-066, R-164, R-165, R-166) gotowych na noc do 08:30. Noc 5–6.12: R-160 zamknięty (rejestr 92 limitów, decyzje
 nocne 5, 6, 8, 10 (2) i 11 do potwierdzenia); D-225: obca porażka testu `limen status` w `fails-before` zmierzona,
-znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa przyczynę, limit 10 s zostaje). -->
+znalezisko A-100 i ticket R-168; R-161 zamknięty (komunikat handshake'u nazywa przyczynę, limit 10 s zostaje); R-162
+zamknięty (spawn recenzji czeka na zaliczony przebieg kryteriów, wake czeka na koniec przebiegu). -->
 
 
 
@@ -3442,7 +3443,7 @@ Columns:
 | R-159 | Limen runs every `Check` and the project gate command at a job's end, once per tip, outside its scope | 6 | A-031, A-059, A-015, T-03, D-121, D-217 | R-063 | L | delegated | night | yes | systemd | 6.1, 6.5 | done |
 | R-160 | One registry of limits in code, generated into the docs, with T-10's check over `templates/` | 6 | T-10, D-217 | — | M | delegated | night | — | — | — | done |
 | R-161 | A spawn's wait for the wrapper's handshake names its cause, and holds under load | 6 | A-099, D-218 | — | S | delegated | night | — | — | — | done |
-| R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | active |
+| R-162 | The review and the wake wait for Limen's runs: the review spawn refused until they pass, the wake held while they run | 6 | A-031, A-059, D-121, D-219 | R-159, R-064 | M | delegated | night | — | — | — | done |
 | R-163 | The egress list holds Claude Code's sign-in hosts | 6 | D-175, D-223 | — | S | delegated | night | — | bridge | 6.6 | done |
 | R-164 | `limen migrate` writes the generated board and prints the old prose sections | 6 | T-23, A-045, T-38, D-224 | R-066 | S | pair | night | yes | — | 6.4 | ready |
 | R-165 | `ticket check` and land refuse a board that differs from the generated one; the keeper is cut | 6 | T-23, A-072, A-045, T-18, D-224 | R-066 | M | pair | night | yes | — | — | ready |
@@ -5168,8 +5169,14 @@ section to `state-log.md`.
   `fails-before.mjs`'s copy, which points at that runner's copy rather than load: R-168's data (**night default**,
   Decision 4, by D-221 (1)); A-100's evidence says so. Gate 2997/2997, tools 745/745; `fails-before.mjs` exit 0 (2 of
   8); review round 1 `PASS` with four notes, none to fix.
-- R-162 `active` at `660866b2`: its facts, gathered at `18d53216` before R-159, checked against R-159's code (facts
-  11–14); they hold.
+- R-162 `done` (commit `R-162:`), started at `660866b2` (facts 11–14: the facts checked against R-159's code). Review
+  round 1 `PASS` with four notes, three fixed in fix round 1 (Decision 8): the wake's `not run` line names no reason,
+  only `limen show <id>` (**night default**: a reason can carry git's stderr with a path the job committed, A-008);
+  a `--role reviewer` spawn without `--review` refuses too (**night default**, A-031 (7)), with a test; the release
+  test split (T-29). In fix round 1 its new reviewer test failed once (output not kept); cause read as the job's lock
+  outliving the outcome write, fixed in the test's helper, measured 10 of 10 alone (Decision 9, **night default**, by
+  D-133's method); the same gap in `test/plant.ts`'s `waitJob` is `outcome.md` Open point 3 for the day (no failure
+  seen, so no finding). Round 2 `PASS`. Gate 3011/3011, tools 745/745; `fails-before.mjs` exit 0 (14 of 243).
 
 Next (for the night of 2026-12-05/06 until 08:30, then the day of 2026-12-06 without Adrian until the evening):
 1. The night preflight (D-024, as at `89df4739` in `state-log.md`) and the night until 08:30 (D-224 (8)), started by

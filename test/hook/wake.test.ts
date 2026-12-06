@@ -1,7 +1,8 @@
 // hook/wake.ts: the guard on the `limen` command's arguments, nothing done before `limen migrate`, damaged records
 // and progress files, which stop no wake and no status line, are named once, and are forgotten at a session start,
 // a tick that ends no dead job (T-04), a wake the subscription limit kept from a coordinator's turn, owed until the
-// sweep releases it (A-016 (2)), one advisory wake per source and session (the D-092 note), a wake settled only by
+// sweep releases it (A-016 (2)), a completion wake held while the job's criteria run is pending and sent with its
+// outcome once it ends (R-162), one advisory wake per source and session (the D-092 note), a wake settled only by
 // the run it entered (A-089), one wake that starts a run per idle sweep, the others its follow-ups (A-090), the
 // count of a wake that entered no run, a stop that ends once the hook's registration of its project is
 // written (A-092), each session of the registered coordinator added to its registration (A-033), the wakes that belong
@@ -21,7 +22,15 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenWake, { notMigratedNotice } from "../../hook/wake.ts";
 import { coordinatorRefusals } from "../../src/integrations/coordinator-refusals.ts";
-import { emptyRecord, type JobRecord, readRecordSync, recordPath, serialized } from "../../src/job/record.ts";
+import {
+	type CriteriaRun,
+	emptyRecord,
+	type JobRecord,
+	readRecordSync,
+	recordPath,
+	serialized,
+	writeCriteriaRun,
+} from "../../src/job/record.ts";
 import { CLAIM_STALE_MS } from "../../src/job/wake-delivery.ts";
 import { LimenError } from "../../src/outcome.ts";
 import { platform } from "../../src/platform/platform.ts";
@@ -879,6 +888,49 @@ test("a held wake is delivered once its job's record no longer owes it, as the s
 	await sweeps(coordinator, 2);
 	const held = coordinator.wakes.length;
 	await writeRecord(job, { state: "done", label: "finished", finishedAt: "2026-11-24T14:00:00.000Z" });
+	await until(() => coordinator.wakes.length === 1);
+	assert.deepEqual([held, coordinator.wakes[0]?.includes(id), damageNotes(coordinator)], [0, true, []]);
+});
+
+/** The tip of a job's criteria run in the wakes below. */
+const RUN_TIP = "89abcdef0123456789abcdef0123456789abcdef";
+/** The run a writing job's done end writes at its tip (R-159 Decision 2), pending until its runner ends it. */
+const PENDING_RUN: CriteriaRun = {
+	tip: RUN_TIP,
+	startedAt: null,
+	endedAt: null,
+	outcome: "pending",
+	reason: null,
+	results: [],
+	runner: { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-12-06T10:00:00.000Z" },
+};
+
+// R-162 Decision 4, A-031 (7): a review may start only once the run passed, so the wake waits for the run's end, one
+// wake and not two; R-159's sweep ends every pending run, so the hold ends.
+test("the completion wake of a job whose criteria run at its tip is pending is held", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-pending-run-");
+	await jobFor(jobs, "2026-12-06-pending-0040", { criteriaRuns: [PENDING_RUN] });
+	const coordinator = startCoordinator("wake-pending-run-session");
+	await sweeps(coordinator, 4);
+	assert.deepEqual([coordinator.wakes, damageNotes(coordinator)], [[], []]);
+});
+
+// R-162 Decision 4: the runner's last write ends the hold, as the sweep's release of an owed wake does above, and the
+// hook then sends the one wake; its `Criteria at` line is pinned by test/job/wake-text.test.ts (T-29 (3)).
+test("a held completion wake is delivered once the job's criteria run ends", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-ended-run-");
+	const id = "2026-12-06-ended-0041";
+	const job = await jobFor(jobs, id, { criteriaRuns: [PENDING_RUN] });
+	const coordinator = startCoordinator("wake-ended-run-session");
+	await sweeps(coordinator, 2);
+	const held = coordinator.wakes.length;
+	const passed = { id: "AC-1", command: "true", exit: 0, signal: null, timedOut: false, ms: 900, tail: "" };
+	await writeCriteriaRun(job, RUN_TIP, (run) => ({
+		...run,
+		endedAt: new Date().toISOString(),
+		outcome: "passed",
+		results: [{ ...passed, cut: { lines: 0, bytes: 0 } }],
+	}));
 	await until(() => coordinator.wakes.length === 1);
 	assert.deepEqual([held, coordinator.wakes[0]?.includes(id), damageNotes(coordinator)], [0, true, []]);
 });

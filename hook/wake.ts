@@ -572,13 +572,14 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		}
 	};
 	/**
-	 * Whether the finished job's completion may go out as this session's: it is still routable and not held for the
-	 * subscription limit, no session of the coordinator heard it, and no claim but this session's is in flight (A-033).
+	 * Whether the finished job's completion may go out as this session's: the job still owes it (`completionOwed`, by
+	 * `leftFor`), so it is routable, not held for the subscription limit nor while its criteria run is pending (R-162
+	 * Decision 4), and no session of the coordinator heard it; and no claim but this session's is in flight (A-033).
 	 * Claims are read before delivered records: rename moves atomically between them, so one side is always visible.
 	 */
 	const completionEligible = (jobs: string, id: string) => {
 		const job = join(jobs, id);
-		return isTerminal(stateOf(jobs, id)) && routable(job) && !recordOf(job)?.owedWake && onlyClaimOf(job, sessionId);
+		return leftFor(job) === "owed" && onlyClaimOf(job, sessionId);
 	};
 	const sendCompletion = (jobs: string, id: string, state: string): boolean => {
 		if (!session || !coordinator) {
@@ -754,8 +755,9 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			observeRunning(jobs, id, record);
 			return;
 		}
-		// A wake of the job owed after the subscription limit waits until the seat sweep releases it (A-016 (2)).
-		if (muted || record.owedWake) {
+		// A wake of the job owed after the subscription limit waits until the seat sweep releases it (A-016 (2)), and one
+		// whose criteria run is pending until the run ends (R-162 Decision 4), its Herdr notification too.
+		if (muted || leftFor(job) !== "owed") {
 			return;
 		}
 		if (!familyDelivered(job, sessionId)) {
