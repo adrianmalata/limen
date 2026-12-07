@@ -5554,7 +5554,7 @@ aside); gate 3200/3200, tools 800/800; review `PASS` in rounds 1 and 2; the main
 its own edit of `ticket.md`, which reported the run void on that hash alone, `review.md` → Round 2). R-070's
 read-only inventory (`evidence/inventories/R-070.md`) and D-236 (R-070 keeps the review's filing; the prior-findings
 path goes to R-067, which now depends on R-070; research filing to R-078). The handover at this safe point, about
-10:30 (D-167), to `limen-rebuild-89`, before R-070's `ticket.md`. The one commit of R-174 carries the previous
+10:05 (D-167), to `limen-rebuild-89`, before R-070's `ticket.md`. The one commit of R-174 carries the previous
 session's `Claude-Session` line, copied by mistake from R-171's message; published history stays.
 
 Next (for `limen-rebuild-89`, which goes on with stage 7 under the rebuild prompt's stage 5):
