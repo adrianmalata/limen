@@ -3188,6 +3188,13 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   marks into `removed by R-182 (T-07)`, since T-07 is R-182's rule. The inventory's "Not settled" points are the
   tickets' own, weighed in each `ticket.md` under D-183 and D-186. Check: `## Tickets` rows R-067, R-181, R-182 and
   R-183; `evidence/inventories/R-067.md`.
+- 2026-12-07 D-239 (settled by `limen-rebuild-90` under D-183, ticket order, Adrian's to overturn): R-074 depends on
+  R-180. T-05 (4) opens the ticket "record decision Q-NNN in `docs/`" "After Adrian's answer", and the owner's answer
+  to a question is `limen decide --answers Q-NNN` (T-05 (3)), which D-237 (3) made R-180's; `limen answer` is the
+  coordinator's answer from sources, whose quote already stands in a file on `main` (T-05 (2)), so a ticket that
+  records it again would spend a job on what the sources hold. R-074 reads the answer's record that R-180 writes (R-072's
+  inventory: "the ticket opened after an answer reads the answer's record"), and
+  the protocol takes R-075 first. Check: `## Tickets` row R-074.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3742,7 +3749,7 @@ Columns:
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070, R-159, R-162, R-177 | M | delegated | night | — | — | 7.5 | planned |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
-| R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05 | R-065, R-068 | S | delegated | night | — | — | — | planned |
+| R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | planned |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | — | planned |
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05 | R-024, R-068 | S | delegated | night | — | — | — | planned |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
