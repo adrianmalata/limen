@@ -12,7 +12,7 @@
  * (D-052 (1), R-152), and the kind of such names with it. The module also builds a job's environment from its
  * allow-list, T1 of A-004 (R-087), and the coordinator's from its own (D-179 (4)), and names the proxy names of the
  * agents' profile, which pass into a job, into the coordinator and into the seat sweep's and usage poll's user units
- * (R-056).
+ * (R-056), and which the coordinator's start requires while the egress rule is installed (A-106).
  */
 import { join } from "node:path";
 
@@ -392,8 +392,13 @@ const PROXY_PASSES = {
 	NODE_USE_ENV_PROXY: { reaches: "job", carries: "1, so the fetch of a job's Node processes follows the proxy names" },
 } as const satisfies Readonly<Record<string, Passed>>;
 export type ProxyName = keyof typeof PROXY_PASSES;
-/** The proxy names in the order of the list, which the units write them in. */
-const PROXY_NAMES = Object.keys(PROXY_PASSES).filter((name): name is ProxyName => Object.hasOwn(PROXY_PASSES, name));
+/**
+ * The proxy names in the order of the list, which the units write them in, and every one of which the coordinator's
+ * start requires while the egress rule is installed (seat/coordinator.ts, A-106).
+ */
+export const PROXY_NAMES: readonly ProxyName[] = Object.keys(PROXY_PASSES).filter((name): name is ProxyName =>
+	Object.hasOwn(PROXY_PASSES, name),
+);
 /** The proxy names an environment holds, each with its value, in the list's order. */
 export type ProxyValues = readonly (readonly [ProxyName, string])[];
 

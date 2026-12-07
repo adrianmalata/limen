@@ -1,6 +1,6 @@
 // seat/coordinator.ts on fixtures: the start of a project's coordinator through the injected runner, which stands for
-// systemd-run and Herdr: Pi's argv and environment, each refusal class, the published copy it needs, Pi's end, the
-// registration and its takeover, the tab.
+// systemd-run and Herdr: Pi's argv and environment, each refusal class, the proxy names the egress rule needs, the
+// published copy it needs, Pi's end, the registration and its takeover, the tab.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
@@ -43,6 +43,8 @@ type Fixture = {
 	readonly project: string;
 	/** The folder of the copies, in place of /var/lib/limen/published, which holds the project's published copy. */
 	readonly copies: string;
+	/** The egress rules file, in place of /etc/limen-egress/rules.nft, which only `installRule` writes. */
+	readonly rules: string;
 };
 
 /**
@@ -81,7 +83,21 @@ async function fixture(t: TestContext, route: Readonly<Record<string, string>> =
 	await mkdir(join(project, ".agents", "limen"), { recursive: true });
 	await writeFile(join(project, ROUTES_FILE), `${JSON.stringify({ coordinator: route })}\n`);
 	const link = await republish(project, copies);
-	return { dir, engine, home, route: join(link, ROUTES_FILE), project, copies };
+	return {
+		dir,
+		engine,
+		home,
+		route: join(link, ROUTES_FILE),
+		project,
+		copies,
+		rules: join(dir, "limen-egress", "rules.nft"),
+	};
+}
+
+/** Writes the fixture's egress rules file, as root's `seat/egress.ts install` writes it with the rule. */
+async function installRule(f: Fixture): Promise<void> {
+	await mkdir(dirname(f.rules), { recursive: true });
+	await writeFile(f.rules, "table inet limen_egress {}\n");
 }
 
 /** A call of the runner: the program's words and the options the tool gave. */
@@ -131,17 +147,39 @@ const SHELL_ENVIRONMENT: Readonly<Record<string, string>> = {
 };
 /** The Herdr pane's names of the shell in a pane. */
 const PANE = { HERDR_ENV: "1", HERDR_PANE_ID: "pane-7", HERDR_TAB_ID: "tab-3" } as const;
+/** The seven proxy names that the agents' profile exports (docs/seat/README.md → Egress). Every value is a dummy. */
+const PROFILE_PROXY: Readonly<Record<string, string>> = {
+	HTTPS_PROXY: "http://127.0.0.1:3128",
+	https_proxy: "http://127.0.0.1:3128",
+	HTTP_PROXY: "http://127.0.0.1:3128",
+	http_proxy: "http://127.0.0.1:3128",
+	NO_PROXY: "127.0.0.1,localhost,::1",
+	no_proxy: "127.0.0.1,localhost,::1",
+	NODE_USE_ENV_PROXY: "1",
+};
+
+/** The environment `environment` without the names `names`. */
+function without(environment: Readonly<Record<string, string>>, names: readonly string[]): Record<string, string> {
+	return Object.fromEntries(Object.entries(environment).filter(([name]) => !names.includes(name)));
+}
 
 /**
  * The tool's input for the fixture `f`: `start` of the project by the account that owns it, outside a Herdr pane, every
- * requirement met.
+ * requirement met, with no egress rule installed.
  */
 function input(
 	f: Fixture,
 	run: CoordinatorInput["run"],
 	args: readonly string[] = ["start", f.project],
 ): CoordinatorInput {
-	return { args, environment: SHELL_ENVIRONMENT, requirements: () => {}, run, uid: UID };
+	return {
+		args,
+		environment: SHELL_ENVIRONMENT,
+		egressRulesFile: f.rules,
+		requirements: () => {},
+		run,
+		uid: UID,
+	};
 }
 
 /** The run of systemd-run among `calls`. */
@@ -371,6 +409,72 @@ test("MISSING_TOOL: a requirement that fails refuses with exit 4 naming the tool
 		[4, true, [], false],
 		run.stderr,
 	);
+});
+
+// A-106: the egress rule leaves the agents' account only the proxy, and only a login shell reads the profile that
+// exports the proxy names, so a coordinator started from a plain shell, as Herdr restores a tab after a reboot, would
+// start and then fail every turn; the start refuses it instead and names the login shell.
+test("PROXY_NAMES_MISSING: while the egress rules file exists, a shell that lacks proxy names exits 4 naming each and the file, with exec bash -l and the start next, and writes and runs nothing", async (t) => {
+	const f = await fixture(t);
+	await installRule(f);
+	const runner = recording();
+	const run = await runCoordinator(input(f, runner.run));
+	const [first, next, end] = run.stderr.split("\n");
+	assert.deepEqual(
+		[
+			run.code,
+			first?.startsWith(
+				`PROXY_NAMES_MISSING: the egress rule is installed (${f.rules} exists), and this shell lacks 5 proxy names: https_proxy, HTTP_PROXY, http_proxy, no_proxy, NODE_USE_ENV_PROXY; `,
+			),
+			next,
+			end,
+			runner.calls,
+			existsSync(join(f.project, ".limen")),
+			existsSync(join(f.home, ".limen")),
+		],
+		[4, true, `next: exec bash -l, then ${COORDINATOR_START} ${f.project}`, "", [], false, false],
+		run.stderr,
+	);
+});
+
+// R-175 Decision: each of the seven names serves one of the account's network users, so each one is required.
+test("PROXY_NAMES_MISSING: while the egress rules file exists, a shell that lacks any one of the seven proxy names exits 4 naming that one, and runs nothing", async (t) => {
+	const f = await fixture(t);
+	await installRule(f);
+	const runner = recording();
+	const names = Object.keys(PROFILE_PROXY);
+	const runs: (readonly [string, number, boolean])[] = [];
+	for (const name of names) {
+		const environment = without({ ...SHELL_ENVIRONMENT, ...PROFILE_PROXY }, [name]);
+		const run = await runCoordinator({ ...input(f, runner.run), environment });
+		runs.push([name, run.code, run.stderr.includes(`, and this shell lacks 1 proxy name: ${name}; `)]);
+	}
+	assert.deepEqual([runs, runner.calls], [names.map((name) => [name, 4, true]), []]);
+});
+
+test("PROXY_NAMES_MISSING: the start checks the proxy names before it reads the project folder", async (t) => {
+	const f = await fixture(t);
+	await installRule(f);
+	const run = await runCoordinator(input(f, recording().run, ["start", join(f.dir, "gone")]));
+	assert.deepEqual([run.code, run.stderr.startsWith("PROXY_NAMES_MISSING: ")], [4, true], run.stderr);
+});
+
+test("while the egress rules file exists, a shell with all seven proxy names starts the coordinator", async (t) => {
+	const f = await fixture(t);
+	await installRule(f);
+	const runner = recording();
+	const environment = { ...SHELL_ENVIRONMENT, ...PROFILE_PROXY };
+	const run = await runCoordinator({ ...input(f, runner.run), environment });
+	assert.deepEqual([run.code, runner.calls.map(({ argv }) => argv[0])], [0, ["systemd-run"]], run.stderr);
+});
+
+// Without the rule the account's network is open, so the proxy names are not needed.
+test("with no egress rules file, a shell with no proxy name starts the coordinator", async (t) => {
+	const f = await fixture(t);
+	const runner = recording();
+	const environment = without(SHELL_ENVIRONMENT, Object.keys(PROFILE_PROXY));
+	const run = await runCoordinator({ ...input(f, runner.run), environment });
+	assert.deepEqual([run.code, runner.calls.map(({ argv }) => argv[0])], [0, ["systemd-run"]], run.stderr);
 });
 
 test("any other words than start and one folder exit 2 with the usage, and run nothing", async (t) => {

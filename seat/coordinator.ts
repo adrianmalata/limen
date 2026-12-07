@@ -2,20 +2,22 @@
  * The start of a project's coordinator (A-033, A-029, A-025, A-094, D-179): a seat tool of the root-owned release,
  * which the agents' account runs by absolute path (D-010) in the Herdr pane where the owner talks to the coordinator,
  * so no `limen` or `pi` on the account's PATH decides what starts. In order: the system requirements (T-12 (2),
- * T-32 (3)); the project root, the real path of the folder the owner names, which holds `.agents/limen`, whose owner
- * must be the account that runs the tool, checked before any git call on it, and which is its own workspace root or
- * Git top-level, so the coordinator's hooks, its context message and its commands read one root (D-179 (1)); the
- * project's published copy, from which its hooks read every project file of its prompts, so a start with none refuses
- * before it registers anything (A-011 (a), D-181 (3)); the Node that runs the tool, on which Pi runs, then Pi's CLI file
- * and the bridge of root's install, checked as spawn checks them (A-025, D-201); the coordinator agent folder, root's
- * alone with what it holds and every folder above it but for root's link to the coordinator's store of logins (A-094,
- * R-128, D-202); the coordinator's route, from the routes file of the project's published copy (T-03, A-030, R-152);
- * the registration, which refuses a second live coordinator of the project and replaces a gone one (A-033); in a Herdr
- * pane, the tab's name, the project folder's name (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope
- * (A-029) on this terminal, in the project root, with the coordinator's argv (src/runtime/coordinator-session.ts) and
- * an allow-list environment, which passes no test knob (src/config.ts, D-179 (4), T-03). The tool's own process is
- * the registered one and the parent of the scope; it ends with Pi's exit code, or with a seat failure of T-02's
- * classes when a signal ended Pi, and leaves the registration, which the next start finds gone. A refusal runs nothing.
+ * T-32 (3)); while the egress rule is installed, every proxy name of the agents' profile in the shell's environment,
+ * since the coordinator reaches the network only through them (A-106); the project root, the real path of the folder
+ * the owner names, which holds `.agents/limen`, whose owner must be the account that runs the tool, checked before any
+ * git call on it, and which is its own workspace root or Git top-level, so the coordinator's hooks, its context message
+ * and its commands read one root (D-179 (1)); the project's published copy, from which its hooks read every project
+ * file of its prompts, so a start with none refuses before it registers anything (A-011 (a), D-181 (3)); the Node that
+ * runs the tool, on which Pi runs, then Pi's CLI file and the bridge of root's install, checked as spawn checks them
+ * (A-025, D-201); the coordinator agent folder, root's alone with what it holds and every folder above it but for
+ * root's link to the coordinator's store of logins (A-094, R-128, D-202); the coordinator's route, from the routes file
+ * of the project's published copy (T-03, A-030, R-152); the registration, which refuses a second live coordinator of
+ * the project and replaces a gone one (A-033); in a Herdr pane, the tab's name, the project folder's name
+ * (T-24, D-179 (6)); then Pi, in the coordinator's systemd user scope (A-029) on this terminal, in the project root,
+ * with the coordinator's argv (src/runtime/coordinator-session.ts) and an allow-list environment, which passes no test
+ * knob (src/config.ts, D-179 (4), T-03). The tool's own process is the registered one and the parent of the scope; it
+ * ends with Pi's exit code, or with a seat failure of T-02's classes when a signal ended Pi, and leaves the
+ * registration, which the next start finds gone. A refusal runs nothing.
  *
  *   /usr/bin/node /opt/limen/seat/coordinator.ts start <project folder>   the agents' account, in the coordinator's pane
  */
@@ -24,7 +26,7 @@ import { mkdir } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
-import { coordinatorEnvironment } from "../src/config.ts";
+import { coordinatorEnvironment, PROXY_NAMES } from "../src/config.ts";
 import { EXIT_CODES, LimenError } from "../src/outcome.ts";
 import { ENGINE_SETUP, type EngineInstall, engineInstall } from "../src/platform/engine-install.ts";
 import { storeLinks } from "../src/platform/job-agent-folder.ts";
@@ -44,8 +46,9 @@ import {
 } from "../src/runtime/coordinator-session.ts";
 import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
 import { missingPath } from "../src/system-error.ts";
+import { EGRESS_RULES_FILE } from "./egress.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
-import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
+import { counted, printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
 
 const USAGE = `${COORDINATOR_START} <project folder>`;
 /**
@@ -65,6 +68,11 @@ export type CoordinatorInput = {
 	readonly args: readonly string[];
 	/** The environment of the shell that runs the tool, whose allow-listed names the coordinator gets (src/config.ts). */
 	readonly environment: NodeJS.ProcessEnv;
+	/**
+	 * The egress rules file, `EGRESS_RULES_FILE` on the seat, whose presence says the egress rule is installed, as its
+	 * install writes it first and its removal removes it; a test gives its own.
+	 */
+	readonly egressRulesFile: string;
 	/** The system requirements' check (src/platform/requirements.ts), which a test replaces. */
 	readonly requirements: () => void;
 	/** Runs Herdr's rename of the tab and the coordinator's scope, which a test replaces. */
@@ -101,6 +109,7 @@ async function start(input: CoordinatorInput, said: string[]): Promise<number> {
 	}
 	const retry = `${COORDINATOR_START} ${folder}`;
 	await asSeatFailure(input.requirements, () => `install or fix what it names, then run ${retry}`);
+	checkProxyNames(input, retry);
 	const root = namedRoot(folder, retry);
 	checkAccount(root, input.uid, retry);
 	await asSeatFailure(
@@ -180,6 +189,29 @@ async function asSeatFailure<T>(step: () => T | Promise<T>, next: (error: LimenE
 		}
 		throw new SeatFailure(EXIT_CODES[error.class], `${error.code}: ${error.message}`, next(error));
 	}
+}
+
+/**
+ * Refuses with PROXY_NAMES_MISSING (exit code 4: the pane's environment is the cause), naming each missing name and the
+ * rules file, while the egress rules file of `input` exists and the shell's environment lacks a proxy name of the list
+ * (src/config.ts), every one of which serves one of the account's network users (R-175 Decision). The rule leaves the
+ * agents' account only the proxy, and only a login shell reads the profile that exports the names, so a coordinator
+ * started from a plain shell, as Herdr restores a tab after a reboot, would start and then fail every turn (A-106).
+ * Without the file the account's network is open, and the names are not needed.
+ */
+function checkProxyNames(input: CoordinatorInput, retry: string): void {
+	if (!existsSync(input.egressRulesFile)) {
+		return;
+	}
+	const missing = PROXY_NAMES.filter((name) => input.environment[name] === undefined);
+	if (missing.length === 0) {
+		return;
+	}
+	throw new SeatFailure(
+		4,
+		`PROXY_NAMES_MISSING: the egress rule is installed (${input.egressRulesFile} exists), and this shell lacks ${counted(missing.length, "proxy name")}: ${missing.join(", ")}; the rule leaves the agents' account only the proxy that the names point at, and only a login shell reads the profile that exports them, so a coordinator started here would fail every turn`,
+		`exec bash -l, then ${retry}`,
+	);
 }
 
 /** A refusal of the folder the owner named as the project root (exit code 2: a wrong argument). */
@@ -320,6 +352,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 	const outcome = await runCoordinator({
 		args: process.argv.slice(2),
 		environment: process.env,
+		egressRulesFile: EGRESS_RULES_FILE,
 		requirements: checkRequirements,
 		run: runProgram,
 		uid: process.getuid?.() ?? -1,

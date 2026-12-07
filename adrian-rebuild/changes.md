@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175. -->
 
 # Changes
 
@@ -1213,3 +1213,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the egress itself: `## Deployment` 7.6 runs `install` again and block `egress`)
 - Commit: R-172
 - Rollback: git revert $(git log --format=%H --grep='^R-172:' adrian-rebuild --) (+ on the seat `node /opt/limen/seat/egress.ts uninstall`, then `install` of the earlier tag)
+
+## 2026-12-07 R-175 The coordinator's start refuses a pane without the proxy names while the egress rule is installed
+- What: `seat/coordinator.ts` checks, right after the system requirements and before any folder is read, that while root's egress rules file exists the shell holds every name of `PROXY_NAMES` (exported from `src/config.ts`), else `PROXY_NAMES_MISSING` (exit 4) naming the missing names and the file, next `exec bash -l` and the start again; `docs/seat/README.md` and `docs/setup.md`; tests in `test/seat/coordinator.test.ts`
+- Why: A-106, D-234
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-175.gate` → exit 0 (3159/3159, tools 797/797); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-175.fails test/seat/coordinator.test.ts` → exit 0 (3 of 43 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the start's refusal: `## Deployment` 7.8)
+- Commit: R-175
+- Rollback: git revert $(git log --format=%H --grep='^R-175:' adrian-rebuild --)

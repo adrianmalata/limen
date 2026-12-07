@@ -405,7 +405,7 @@ poprawione z kodu) i D-233 (A-101, R-170, PATCH `a0.6.1`); w nocy 6/7.12 D-234: 
 i krokami seata 7.6–7.9. 7.12 w nocy `limen-rebuild-87` zaczyna etap 7: zmiana `Tools:` kontroli seata 5.14 i linii
 wake bloku `reboot` (D-234 (1), (3)); notatka do R-071 o Node bramki synchronizera, który job może podmienić; R-169
 gotowy (`copiedText` nie idzie za dowiązaniem symbolicznym); R-172 gotowy (konto agentów bez lokalnych interfejsów
-systemd-resolved). -->
+systemd-resolved); R-175 gotowy (start koordynatora wymaga nazw proxy). -->
 
 
 
@@ -3612,7 +3612,7 @@ Columns:
 | R-144 | A contract test runs Pi's own store of logins on the agent folders the install makes, with no model call | 6 | D-203, D-202, D-205, D-055 | R-143 | S | delegated | night | — | — | — | done |
 | R-169 | `copiedText` refuses a path that a symbolic link leads through | 7 | A-011, D-092, D-230 | — | S | delegated | night | — | — | — | done |
 | R-172 | The agents' account resolves no name but through the proxy | 7 | A-103, D-234 | — | M | delegated | night | — | systemd | 7.6 | done |
-| R-175 | The coordinator's start refuses a pane without the proxy names while the egress rule is installed | 7 | A-106, D-234 | — | S | delegated | night | — | — | 7.8 | planned |
+| R-175 | The coordinator's start refuses a pane without the proxy names while the egress rule is installed | 7 | A-106, D-234 | — | S | delegated | night | — | — | 7.8 | done |
 | R-173 | A coordinator reads a failed check's log through the proxy | 7 | A-104, D-234 | — | S | delegated | night | — | — | 7.7 | planned |
 | R-171 | The end of a job whose worktree was never made records that, not a missing git | 7 | A-102, D-234 | — | S | delegated | night | — | — | — | planned |
 | R-174 | The guard judges a call that is one limen command as that command, its quoted arguments as data | 7 | A-105, D-234 | — | S | delegated | night | — | — | — | planned |
@@ -5512,8 +5512,9 @@ an absolute path and a last part that is no regular file; gate 3143/3143, tools 
 R-172 done (a bus policy denies the agents' account `org.freedesktop.resolve1`; `limen-egress-resolver.service`, bound to
 resolved and ordered before `systemd-user-sessions.service`, takes the account's uid's rights on resolved's varlink
 socket; block `egress` checks both; two `BLOCKED` and one fix round settled under D-183; gate 3154/3154, tools
-797/797; review `PASS` in rounds 1 and 2). Next by day: R-175, R-173, R-171, R-174 (their `ticket.md` drafts in the
-session's scratchpad), then R-176. Adrian, about 01:50–02:10, before about 6 hours away: (1) he wrote "tak" to
+797/797; review `PASS` in rounds 1 and 2). R-175 done (the start refuses a shell without the seven proxy names while root's egress rules file is there,
+`PROXY_NAMES_MISSING`, exit 4, next `exec bash -l`; gate 3159/3159, tools 797/797; review `PASS` in round 1). Next:
+R-173, R-171, R-174 (their `ticket.md` drafts in the session's scratchpad), then R-176. Adrian, about 01:50–02:10, before about 6 hours away: (1) he wrote "tak" to
 synchronizer's Q-001 in its coordinator's tab; the coordinator then prepared the F026 text (`docs/development.md`,
 `docs/decision-log.md`) as an owner commit on `limen/owner/f026-docs` for `land-owner`, which refuses it, since
 `docs/` holds no owner file (`docs/setup.md` → Owner files); the session gave Adrian the words for the coordinator: a
