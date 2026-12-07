@@ -105,8 +105,8 @@ A decision the owner gives in the conversation with the coordinator, such as "ex
 These commands are the harness. The coordinator types them. This list helps you recognize a job ID, a wake, or a recovery step. It is not a daily script.
 
 ```bash
-# Start a worker, on the worker's route of .agents/limen/routes.json
-limen spawn --label "session handler · F001" \
+# Start a worker, on the worker's route of .agents/limen/routes.json; Limen names it from its ticket
+limen spawn \
   'Implement F001: sign-in survives a restart. Start with the failing session test. One commit. Ticket: spec/features/active/F001-auth/ticket.md'
 
 # Ticket pointers accept whitespace after Ticket: and strip closing sentence punctuation.
@@ -114,17 +114,18 @@ limen spawn --label "session handler · F001" \
 # Inspect
 limen status
 limen status --all
+limen status --ticket F001
 limen show <id|token>
 git diff HEAD...<branch>
 
 # Review, on the reviewer's route
-limen spawn --review --detached --branch limen/<job-id> --label "session handler review 1 · F001" \
+limen spawn --review --detached --branch limen/<job-id> \
   'Review the F001 candidate against spec/features/active/F001-auth/ticket.md. Name the commit reviewed.'
 
 # Correct, stop, repair, or continue
 limen steer <id> "stay on the session test; do not widen"
 limen stop <id> "reason"
-limen spawn --branch limen/<job-id> --label "session handler repair 1 · F001" 'Focused resume instruction'
+limen spawn --branch limen/<job-id> 'Focused resume instruction'
 limen continue <id> 'Follow-up instruction'
 
 # Land
@@ -134,8 +135,8 @@ limen land <id>
 ### Job IDs and labels
 
 - **Job ID:** The final line of `spawn` carries the durable job ID in `ids.job` ([the final line](commands.md#exit-codes-and-the-final-line)). Spawn prints its text when it ends, the ID after its start line; a spawn killed during setup prints no ID, and `limen status` lists the job its record names.
-- **Labels:** A label names the change first and the feature number last. A repair label or a review label names its round.
-- **Labels that name a lead:** Ordinary text such as `Fix the lead-in paragraph · F900` is allowed. Lead ownership comes from the coordinator pane, not the label; `--role coordinator` and `--role lead` remain refused.
+- **Labels:** Limen builds a job's label from its record, with no flag: `<ticket title> · <role> r<round> · FNNN`, such as `Sessions survive · worker r1 · F001`, then `Sessions survive · review r1 · F001` and `Sessions survive · repair r2 · F001`, the title cut at a word with `…` so that the whole is at most 40 characters; a job of no ticket is its task's first line and its role ([Start and continue jobs](commands.md#start-and-continue-jobs)). `limen status --ticket FNNN` lists a ticket's jobs by the ticket their record names, never by a label's text.
+- **Labels that name a lead:** A title such as `Fix the lead-in paragraph` gives a label like any other. Lead ownership comes from the coordinator pane, not the label; `--role coordinator` and `--role lead` remain refused.
 - **Group labels:** Team jobs read `team-2 coordinator · F773`, so jobs on the same feature remain distinct.
 
 ### Steer, stop, and resume

@@ -281,14 +281,14 @@ const ENTRIES = {
 		},
 	},
 	"label-characters": {
-		value: 80,
+		value: 40,
 		unit: "characters",
-		enforcedAt: [{ path: "src/job/spawning.ts", at: "taskLabel" }],
-		reason: "a spawn with no --label takes this much of its task's first line as the job's label",
+		enforcedAt: [{ path: "src/job/label.ts", at: "jobLabel" }],
+		reason: "a job's whole label, its ticket's title or its task's first line cut at a word with … to fit",
 		source: "T-24",
 		test: {
-			file: "test/cli/spawn.test.ts",
-			title: "a spawn with no --label takes the first 80 characters of its task's first line as its label",
+			file: "test/job/label.test.ts",
+			title: "a label built from a long title or task line is at most 40 characters",
 		},
 	},
 	"github-answer-characters": {

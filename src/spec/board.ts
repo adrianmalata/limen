@@ -3,8 +3,8 @@
 // questions `limen status` shows. Its sections are Milestone, the `milestone:` lines of the open tickets; Now and Next,
 // the active and the planned tickets by number; Proven, the newest landed tickets and a count of the earlier ones; and
 // Dropped, the newest dropped tickets; with no emoji and no status mark (T-14). Every line is at most the registry's
-// line width: a title, or a milestone, too long for its line is cut at a word with `…`, and the number on the line names
-// the whole (T-10). It never fails on a ticket's content. Every Limen commit that changes ticket folders carries its
+// line width: a title, or a milestone, too long for its line is cut at a word with `…`, by the cut a job's label shares
+// (src/word-cut.ts), and the number on the line names the whole (T-10). It never fails on a ticket's content. Every Limen commit that changes ticket folders carries its
 // output (`commitOnHead`, src/spec/lanes.ts), and so does `limen spec fix` (src/spec/spec-fix.ts); `limen ticket check`
 // and land refuse a board that differs from it (`checkBoard`, src/spec/ticket-check.ts, A-072). A board with no
 // generated header is an older one a person wrote, which no command overwrites (T-01). `readBoard` is the Picture
@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { blobTexts, fileAtHead, hasCommit, isGitRepository, treeFiles } from "../project/git.ts";
 import { hasCode } from "../system-error.ts";
+import { fitted, width } from "../word-cut.ts";
 import { sections } from "./sections.ts";
 import { ARCHIVE, type ArchiveRow, archiveRows, archiveRowsOf } from "./series.ts";
 import { TICKET_FORM } from "./ticket-number.ts";
@@ -173,25 +174,6 @@ function monthOf(ticket: TicketRecord): string {
 function ticketLine(ticket: TicketRecord, date: string | undefined): string {
 	const after = ` (${ticket.code})${date === undefined ? "" : ` · ${date}`}`;
 	return `- ${fitted(ticket.title, BOARD_WIDTH - width(`- ${after}`))}${after}`;
-}
-
-/**
- * `text` when it is at most `room` characters; else cut at the last blank within `room` less one, or there when it
- * holds none, with `…` added, so the whole is at most `room` characters.
- */
-function fitted(text: string, room: number): string {
-	const points = [...text];
-	if (points.length <= room) {
-		return text;
-	}
-	const head = points.slice(0, Math.max(room - 1, 0));
-	const blank = points[head.length] === " " ? head.length : head.lastIndexOf(" ");
-	return `${(blank > 0 ? head.slice(0, blank) : head).join("").trimEnd()}…`;
-}
-
-/** The characters of `text`, each code point one, as the width counts them. */
-function width(text: string): number {
-	return [...text].length;
 }
 
 function number(ticket: TicketRecord): number {

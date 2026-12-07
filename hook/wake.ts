@@ -1,4 +1,4 @@
-import { execFile, spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { appendFileSync, type FSWatcher, mkdirSync, watch } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { atomicWriteSync, TEMPORARY_NAME } from "../src/atomic-write.ts";
@@ -56,6 +56,7 @@ import { unlandedBranches } from "../src/project/git.ts";
 import { type ProjectWake, projectWakeGone, projectWakeHeader, projectWakes } from "../src/project/project-wake.ts";
 import { registerProject } from "../src/project/seat.ts";
 import { addCoordinatorSession, registeredCoordinator } from "../src/runtime/coordinator-registration.ts";
+import { coordinatorTabName } from "../src/runtime/coordinator-session.ts";
 import { ownerState } from "../src/runtime/liveness.ts";
 import { callTimeout, sleepRefusal } from "../src/runtime/mistake-guard.ts";
 import {
@@ -72,6 +73,7 @@ import {
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
 import { closedFeatures } from "../src/spec/lanes.ts";
+import { TICKET_FORM, ticketNumbersIn } from "../src/spec/ticket-number.ts";
 
 const CACHE_REFRESH_MS = 30_000;
 const SWEEP_MS = 500;
@@ -84,9 +86,6 @@ const METADATA_TTL_MS = 180_000;
 const METADATA_REFRESH_MS = 60_000;
 // The reason in the job's log of a wake counted because it entered no run (`countLostWakes`).
 const LOST_WAKE = `wake entered no run while the session stayed idle for ${CLAIM_STALE_MS / 1_000} s`;
-// The tail Limen keeps on the coordinator tab. The optional `◆` is the mark Limen put in front of the counts before
-// R-006; a tab labelled then may still be open, and its old tail must still be read as one.
-const TAB_TAIL = /(?:\s*·\s*(?:◆\s+)?\d+\s+(?:running|finished))+$/;
 // More owed wakes than this at a coordinator's start go as one summary, so one start's context stays bounded and up to
 // a few wakes still read as separate messages (A-033, R-132 Decision 1); a mechanic, not a setting (T-03).
 const SUMMARY_ABOVE = limitValue("start-wakes");
@@ -439,11 +438,13 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		}
 		return listing.ids;
 	};
-	// Limen owns the tab tail; the coordinator owns the stem. Rewriting only on a tail change keeps this to a spawn, a completion, a land, or an owner turn.
-	// The tail counts the project's jobs, which are the coordinator's, so only its session writes one (A-033).
+	// Limen owns the whole tab name: the project folder's name, which the start tool gave the tab, and the tail of the
+	// project's jobs, so the stem is written again with each tail, whatever name the tab held (T-24, D-179 (6), R-067).
+	// Rewriting only on a tail change keeps this to a spawn, a completion, a land, or an owner turn. The tail counts the
+	// project's jobs, which are the coordinator's, so only its session writes one (A-033).
 	const updateTabTail = (running: readonly string[], finished: readonly FinishedJob[]) => {
 		const tab = process.env.HERDR_TAB_ID?.trim();
-		if (!herdr || !tab || !coordinator) {
+		if (!herdr || !tab || !coordinator || projectRoot === undefined) {
 			return;
 		}
 		const count = running.length;
@@ -455,19 +456,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			return;
 		}
 		tabTail = tail;
-		const current = tabLabel(herdr.binary, tab);
-		if (current === undefined) {
-			return;
-		}
-		const stem = current.replace(TAB_TAIL, "").trim();
-		// A tab still carrying Herdr's own number was never named by a coordinator; decorating it would invent a stem.
-		if (!stem || /^\d+$/.test(stem)) {
-			return;
-		}
-		const next = `${stem}${tail}`;
-		if (next !== current) {
-			herdrCall(["tab", "rename", tab, next]);
-		}
+		herdrCall(["tab", "rename", tab, `${coordinatorTabName(projectRoot)}${tail}`]);
 	};
 	// Lands and closes happen in Git and spec/, outside the jobs directory: refresh when a job leaves the running set, after each coordinator turn, and on the cache timer.
 	const finishedNow = (jobs: string, running: readonly string[]): readonly FinishedJob[] => {
@@ -1620,23 +1609,6 @@ function eventMessage(event: PiMessageEvent): {
 		...(errorMessage ? { errorMessage } : {}),
 	};
 }
-/** The tab's current name, so a rewritten tail preserves whatever stem the coordinator set. */
-function tabLabel(binary: string, tab: string): string | undefined {
-	const result = spawnSync(binary, ["tab", "get", tab], { encoding: "utf8", timeout: 2_000 });
-	if (result.status !== 0 || !result.stdout) {
-		return undefined;
-	}
-	try {
-		const row: unknown = JSON.parse(result.stdout);
-		const label = record(record(record(row).result).tab).label;
-		return typeof label === "string" ? label : undefined;
-	} catch {
-		return undefined;
-	}
-}
-function record(value: unknown): Record<string, unknown> {
-	return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-}
 function herdrTarget(): HerdrPane | undefined {
 	const binary = herdrBinary();
 	const pane = process.env.HERDR_PANE_ID;
@@ -1657,17 +1629,23 @@ function herdrDisplayAgent(pulses: readonly Pulse[], leadIdle: boolean): string 
 	const jobs = `${pulses.length} ${pulses.length === 1 ? "job" : "jobs"}`;
 	return leadIdle ? `Limen · waiting on ${jobs}` : `Limen · ${jobs}`;
 }
+/**
+ * The words of a job's label before its ticket number, then the number: a label Limen builds ends with its number
+ * already, so it passes unchanged (T-24, R-067), and an older record's `F123-slug words` label reads in the same order.
+ * The number is the one form of src/spec/ticket-number.ts.
+ */
 function shortLabel(label: string): string {
 	const name = label.trim();
-	const feature = /\bF\d{3,}\b/i.exec(name)?.[0];
+	const [feature] = ticketNumbersIn(name);
 	if (!feature) {
 		return name;
 	}
-	const legacy = /^(F\d{3,})(?:-([^\s]+))?(?:\s+(.+))?$/i.exec(name);
-	const words = (legacy ? legacy[3] || legacy[2]?.replaceAll("-", " ") || "" : name.replace(feature, ""))
+	const legacy = new RegExp(`^(${TICKET_FORM})(?:-([^\\s]+))?(?:\\s+(.+))?$`, "i").exec(name);
+	const first = new RegExp(`\\b${TICKET_FORM}\\b`, "i");
+	const words = (legacy ? legacy[3] || legacy[2]?.replaceAll("-", " ") || "" : name.replace(first, ""))
 		.replace(/^[\s·-]+|[\s·-]+$/g, "")
 		.replace(/\s+/g, " ");
-	return words ? `${words} · ${feature.toUpperCase()}` : feature.toUpperCase();
+	return words ? `${words} · ${feature}` : feature;
 }
 function stateOf(jobs: string, id: string): string {
 	return recordOf(join(jobs, id))?.state ?? "";

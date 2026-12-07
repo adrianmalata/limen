@@ -5,7 +5,7 @@ import type { Parsed } from "../parser.ts";
 
 /**
  * `limen spawn`: starts one job from the command line, through the runner of T-38; its route comes from the routes file
- * (src/project/routes.ts), never a flag.
+ * (src/project/routes.ts), and its label from its record (src/job/label.ts, T-24), never a flag.
  */
 export const spawnCommand = operationHandler(function spawnCommand(
 	values: Parsed,
@@ -15,7 +15,6 @@ export const spawnCommand = operationHandler(function spawnCommand(
 	return startSpawn(
 		{
 			task: values.list("task"),
-			label: values.get("label"),
 			branch: values.get("branch"),
 			repo: values.get("repo"),
 			role: values.get("role"),

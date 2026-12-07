@@ -9,7 +9,8 @@
 // (2), R-065 Change 8 and Decision 8), without T-22's rules of the body, since a spawn changes no ticket (R-155
 // Decision 5 (1)). A review's criteria come from the record of the job it reviews instead, with Limen's fixed
 // judgments after them (R-064 Decisions 1–3), and a review of a ticket's job refuses until Limen's run of its criteria
-// at the candidate passed (A-031 (7), (8), R-162).
+// at the candidate passed (A-031 (7), (8), R-162). The ticket's title, which the job's label shows, comes from the same
+// text of the copy as the criteria, read once at the job's creation (T-24, R-067).
 import { basename, dirname } from "node:path";
 import { refused } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
@@ -26,7 +27,7 @@ import {
 } from "../spec/acceptance.ts";
 import { checkTicketText } from "../spec/ticket-check.ts";
 import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
-import { laneFolders } from "../spec/tickets.ts";
+import { laneFolders, ticketTitle } from "../spec/tickets.ts";
 import { resultEnd, resultFailed, tailLines } from "./criteria-output.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, newestRun } from "./record.ts";
@@ -39,6 +40,11 @@ export type TicketCriteria = {
 	readonly criteria: readonly Criterion[];
 	readonly criteriaCommit: string;
 };
+/**
+ * A ticket's criteria as a job's record keeps them, and the ticket's title, which the job's label shows (T-24, R-067),
+ * both from one text of the published copy; the title is no field of the record but of its label.
+ */
+export type CopiedTicket = { readonly criteria: TicketCriteria; readonly title: string };
 /**
  * The criteria a job's creation records: a ticket's (`TicketCriteria`), or a review's, whose ticket and commit are the
  * reviewed job's and stand only when that job recorded criteria (R-064 Decision 1).
@@ -57,7 +63,7 @@ const REVIEW_FILES = "review-*.md";
  * The ticket that `task` names: its one `Ticket:` path under `spec/`, the pointers whose files the spawn finds at its
  * base commit, a path named twice counted once (Decision 4); undefined when it names none, so its job records no
  * criteria (Decision 5). A task that names more than one refuses with SEVERAL_TICKETS, naming them, since a record
- * holds the criteria of one ticket. A-073's "exactly one" for worker and repair spawns is R-067's.
+ * holds the criteria of one ticket. A-073's "exactly one" for worker and repair spawns is R-181's.
  */
 export function taskTicket(task: string): string | undefined {
 	const paths = ticketPointers(task).map(({ path }) => path);
@@ -85,13 +91,14 @@ export function taskTicket(task: string): string | undefined {
  * runs on the copy's text (R-065 Decision 7 (b)), T-22's rules of the body aside (R-155 Decision 5 (1)): a fault of
  * its fields refuses with TICKET_CHECK_FAILED, and an `## Acceptance` that is missing or untyped alone with
  * ACCEPTANCE_INVALID, naming each refused line with its rule (A-031 (1)); either fix is an edit, so neither names a
- * command. With no copy it ends NO_PUBLISHED_COPY (exit code 4), as the job's prompts do.
+ * command. With no copy it ends NO_PUBLISHED_COPY (exit code 4), as the job's prompts do. The ticket's title comes from
+ * the same text (`copiedTicket`).
  */
 export function copiedCriteria(
 	place: { readonly root: string; readonly repository: string; readonly workspace: string | undefined },
 	ticket: string,
 	again: string | null,
-): TicketCriteria {
+): CopiedTicket {
 	const tree = copiedTree(place.root);
 	const checkout = place.workspace === undefined ? place.root : place.repository;
 	const last = lastCommitOf(checkout, "HEAD", dirname(ticket), REVIEW_FILES);
@@ -113,7 +120,7 @@ export function copiedCriteria(
 		const head = `ticket ${ticket} in the published copy of main at ${tree.commit} fails the ticket check, so no job of it starts; fix the lines below with ${commit}, then run this command again once the owner channel has published the fix:`;
 		throw refused("TICKET_CHECK_FAILED", [head, ...findings.errors, ...findings.acceptance].join("\n"));
 	}
-	return treeCriteria(tree, ticket, text, again);
+	return copiedTicket(tree, ticket, text, again);
 }
 
 /**
@@ -236,15 +243,40 @@ function copiedFields(record: JobRecord): Pick<JobRecord, "ticket" | "criteriaCo
  * The criteria of the ticket that a continued parent's record names (Decision 7): the parent's ticket, not its path, so
  * when the copy no longer holds `ticket`, the ticket folder of the same `FNNN-slug` name in the copy's `planned/` or
  * `active/` lane, where a commit on main moved it since the spawn, and the path found there is the one the continuation
- * records (review round 1, F2). A ticket found in neither place refuses as at a spawn (`copiedCriteria`).
+ * records (review round 1, F2). A ticket found in neither place refuses as at a spawn (`copiedCriteria`). The title
+ * comes from the same text, which the continuation's label shows (T-24, R-067).
  */
-export function continuedCriteria(root: string, ticket: string, again: string | null): TicketCriteria {
+export function continuedCriteria(root: string, ticket: string, again: string | null): CopiedTicket {
 	const tree = copiedTree(root);
 	const text = copiedText(tree, ticket);
 	const moved = text === undefined ? movedTicket(tree, ticket) : undefined;
 	return moved === undefined
-		? treeCriteria(tree, ticket, text, again)
-		: treeCriteria(tree, moved, copiedText(tree, moved), again);
+		? copiedTicket(tree, ticket, text, again)
+		: copiedTicket(tree, moved, copiedText(tree, moved), again);
+}
+
+/**
+ * The title of `ticket` as the published copy of the project at `root` holds it now, which a review's label shows
+ * (T-24, R-067): a review's criteria come from the record of the job it reviews, so its title is read here, from the
+ * ticket's path or, once a commit on main moved it, from its folder in the copy's open lanes, as a continuation finds
+ * it; the words of its folder's slug when the copy holds it in neither place, as for a ticket that landed since.
+ */
+export function copiedTitle(root: string, ticket: string): string {
+	const tree = copiedTree(root);
+	const text = copiedText(tree, ticket);
+	const moved = text === undefined ? movedTicket(tree, ticket) : undefined;
+	return titleOf(ticket, text ?? (moved === undefined ? undefined : copiedText(tree, moved)));
+}
+
+/** The criteria of `ticket`, whose text in the copy's tree `tree` is `text`, and its title from the same text. */
+function copiedTicket(tree: CopiedTree, ticket: string, text: string | undefined, again: string | null): CopiedTicket {
+	return { criteria: treeCriteria(tree, ticket, text, again), title: titleOf(ticket, text) };
+}
+
+/** The title of the ticket at `path` whose text is `text` (`ticketTitle`): the words of its folder's slug for none. */
+function titleOf(path: string, text: string | undefined): string {
+	const folder = basename(dirname(path));
+	return ticketTitle(text ?? "", TICKET_FOLDER_NAME.exec(folder)?.[2] ?? folder);
 }
 
 /** The path of the ticket folder named as `ticket`'s in the `planned/` or `active/` lane of the copy's tree `tree`. */

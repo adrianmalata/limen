@@ -286,6 +286,19 @@ const ROUTE_FLAG = {
 		"a job takes its role's provider, model, reasoning level and time limit from .agents/limen/routes.json of the published copy, a continuation its parent's and a group's job its team's; Pi is the only engine, and the owner changes the file through the owner channel's land-owner",
 	next: null,
 } as const;
+/**
+ * The one removal of `--label` (T-24, R-067): Limen builds a job's label from its record, so no flag names one and no
+ * fixed command replaces the call; the same command without the flag runs.
+ */
+const LABEL = {
+	name: "--label",
+	value: true,
+	feature: "labels built from the record",
+	ticket: "R-067",
+	instead:
+		"Limen builds a job's label from its record, <title> · <role> r<round> · FNNN; run the command again without --label",
+	next: null,
+} as const;
 /** The route flags of a job: every command that took them took these four. */
 const ROUTE_FLAGS = ["--engine", "--provider", "--model", "--thinking"] as const;
 /** Each command that took the route flags, with `--timeout` where it took that too. */
@@ -297,13 +310,15 @@ const ROUTE_COMMANDS: ReadonlyArray<readonly [string, readonly string[]]> = [
 ];
 /**
  * Every cut ticket that removes a flag adds its entry here, and the command's registry entry keeps the flag as a
- * removed part of its schema (`src/parser.ts`), so a flag value that looks like it, as in `--label --tab`, still reads
- * as a value.
+ * removed part of its schema (`src/parser.ts`), so a flag value that looks like it, as in `--task-file --tab`, still
+ * reads as a value.
  */
 export const OLD_FLAGS: readonly OldFlag[] = [
 	{ ...TAB, command: "spawn" },
 	{ ...TAB, command: "continue" },
 	{ ...TAB, command: "group start" },
+	{ ...LABEL, command: "spawn" },
+	{ ...LABEL, command: "continue" },
 	{
 		command: "continue",
 		name: "--review",

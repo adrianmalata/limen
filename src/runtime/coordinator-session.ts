@@ -8,9 +8,10 @@
 // by absolute path from this package, each of which asks for itself whether its session holds it, so a module switch
 // takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and the coordinator's
 // route of the project's published routes file (T-03, A-030, src/project/routes.ts). The id is one function, which
-// the published copy's folder takes too (D-181 (2)).
+// the published copy's folder takes too (D-181 (2)); so is the name of its Herdr tab, which the start tool gives the tab
+// and the wake hook writes again with each change of the tab's tail (T-24, D-179 (6), R-067).
 import { createHash } from "node:crypto";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineInstall } from "../platform/engine-install.ts";
 import type { RoleRoute } from "../project/routes.ts";
@@ -35,6 +36,15 @@ const SESSIONS = "coordinator-sessions";
 /** The id of the coordinator of the project at the real path `root`: the first 12 hex digits of its SHA-256. */
 export function coordinatorId(root: string): string {
 	return createHash("sha256").update(root).digest("hex").slice(0, ID_DIGITS);
+}
+
+/**
+ * The name of the Herdr tab of the coordinator of the project at `root`: the project folder's name, with no role word,
+ * so the owner finds each project's conversation by it (D-179 (6)); a coordinator's rename of its tab lasts only until
+ * the wake hook writes the tab's tail again (T-24, R-067).
+ */
+export function coordinatorTabName(root: string): string {
+	return basename(root);
 }
 
 /** The unit of the systemd user scope of the coordinator `id`, which a reader of the seat's units can tell apart. */

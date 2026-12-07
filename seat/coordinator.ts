@@ -23,7 +23,7 @@
  */
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { coordinatorEnvironment, PROXY_NAMES } from "../src/config.ts";
@@ -43,6 +43,7 @@ import {
 	coordinatorId,
 	coordinatorScope,
 	coordinatorSessions,
+	coordinatorTabName,
 } from "../src/runtime/coordinator-session.ts";
 import { engineWriter, nodeWriter } from "../src/runtime/engine.ts";
 import { missingPath } from "../src/system-error.ts";
@@ -326,16 +327,16 @@ function checkAgentFolder(install: EngineInstall, retry: string): void {
 }
 
 /**
- * In a Herdr pane, names the pane's tab with the project folder's name (T-24, D-179 (6)), by Herdr as the coordinator's
- * environment finds it; a rename that fails leaves the tab's name, which the tool says, and starts the coordinator
- * still, since the name only shows the owner which tab it is.
+ * In a Herdr pane, names the pane's tab with the project folder's name (`coordinatorTabName`, T-24, D-179 (6)), by
+ * Herdr as the coordinator's environment finds it; a rename that fails leaves the tab's name, which the tool says, and
+ * starts the coordinator still, since the name only shows the owner which tab it is.
  */
 function nameTab(input: CoordinatorInput, root: string, environment: NodeJS.ProcessEnv, said: string[]): void {
 	const tab = input.environment.HERDR_TAB_ID;
 	if (input.environment.HERDR_ENV !== "1" || !tab) {
 		return;
 	}
-	const ran = input.run(["herdr", "tab", "rename", tab, basename(root)], { env: environment });
+	const ran = input.run(["herdr", "tab", "rename", tab, coordinatorTabName(root)], { env: environment });
 	if (failed(ran)) {
 		said.push(`the tab ${tab} keeps its name: herdr tab rename failed: ${why(ran)}`);
 	}

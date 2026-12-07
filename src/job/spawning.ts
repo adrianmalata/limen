@@ -4,8 +4,10 @@
 // criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
 // of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), once Limen's run of a
 // ticket's criteria at the candidate passed (R-162), refuses a review or a worker of a ticket that used its review
-// rounds and finds the round of one that did not (src/job/rounds.ts, R-069), and writes nothing, its
-// apply names and creates the job, its context message and criteria with it, under the jobs lock after reading again
+// rounds and finds the round of one that did not (src/job/rounds.ts, R-069), builds the job's label from those facts
+// and its ticket's title, or its task's first line for a job of no ticket (src/job/label.ts, T-24, R-067), and writes
+// nothing, its apply names and creates the job, its context message and criteria with it, under the jobs lock after
+// reading again
 // what the checks relied on, and only then are the GitHub review's branch and the worktree made and the wrapper
 // started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)). The text a
 // spawn reports goes to `out`, and the shared wrapper prints it when the command ends (D-061 (3)).
@@ -16,7 +18,6 @@ import { basename, dirname, resolve } from "node:path";
 import type { WrapperValues } from "../config.ts";
 import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
-import { limitValue } from "../limit-registry.ts";
 import { type Checked, cleanedUp, type Operation, type StateView, stepFailure, validated } from "../operation.ts";
 import { type CommandText, environmentError, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
 import { holdOpenDecisions } from "../owner/questions.ts";
@@ -53,7 +54,7 @@ import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { askedJudgments } from "../spec/acceptance.ts";
 import { codeOf, hasCode } from "../system-error.ts";
 import { createJob, spawnerLine } from "./creation.ts";
-import { copiedCriteria, type RecordedCriteria, reviewCriteria, taskTicket } from "./criteria.ts";
+import { copiedCriteria, copiedTitle, type RecordedCriteria, reviewCriteria, taskTicket } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
 import {
@@ -68,6 +69,7 @@ import {
 import { syncLifecycle } from "./group-events.ts";
 import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
+import { jobLabel } from "./label.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
@@ -79,7 +81,8 @@ import { ANSWER_FORM } from "./verdict.ts";
  * GitHub jobs build it themselves (T-26). No caller gives a route: the spawn takes its job's route and time
  * limit from the published routes file, a group's job its team's (`spawnRoute`, A-030). `branchAt`, which no flag
  * gives, is the GitHub review's: `branch` does not exist yet, and the spawn makes it at that commit once the job's
- * record names it, before the worktree (`launchChecked`).
+ * record names it, before the worktree (`launchChecked`). `label`, which no flag gives either, is the one that the
+ * GitHub module and a group's start build from their own data; every other spawn's label is built here (`spawnLabel`).
  */
 export type SpawnRequest = {
 	readonly task: readonly string[];
@@ -99,7 +102,6 @@ export type SpawnRequest = {
 type SpawnOptions = {
 	task: string;
 	taskFile?: string;
-	label?: string;
 	branch?: string;
 	base?: string;
 	head?: string;
@@ -211,8 +213,10 @@ type SpawnPlace = {
 export type SpawnPlan = {
 	readonly cwd: string;
 	readonly out: CommandText;
-	readonly options: SpawnOptions & { readonly task: string; readonly label: string };
+	readonly options: SpawnOptions & { readonly task: string };
 	readonly loaded: SpawnTask;
+	/** The job's label (`spawnLabel`), which its record keeps, its id's slug and its watch tab show (T-24). */
+	readonly label: string;
 	readonly group: SpawnGroup | undefined;
 	readonly profile: EngineProfile;
 	readonly route: SpawnRoute;
@@ -284,10 +288,6 @@ function spawnOperation(
 		again,
 	};
 }
-/** The label of a spawn given none: its task's first line, cut to the registry's label-characters (T-10). */
-function taskLabel(task: string): string {
-	return task.trim().split(/\r?\n/, 1)[0]?.trim().slice(0, limitValue("label-characters")) || "job";
-}
 /**
  * Every check of a spawn, in the order the author's spawn made them; it writes nothing (T-38 (1)). `again` is the
  * command line that runs the spawn again, which a ticket the published copy lacks names in its `next`.
@@ -304,7 +304,7 @@ async function validateSpawn(
 	const parsed = spawnOptions(request);
 	await checkLaunchAuthority(parsed, group);
 	const loaded = await readSpawnTask(parsed.task, parsed.taskFile, cwd, out);
-	const options = { ...parsed, task: loaded.text, label: parsed.label ?? taskLabel(loaded.text) };
+	const options = { ...parsed, task: loaded.text };
 	const extensions = await launchExtensions(group, options.extensions, cwd);
 	const place = resolveSpawnPlace(cwd, group, options.repo);
 	const { root, repository } = place;
@@ -348,7 +348,8 @@ async function validateSpawn(
 		throw refused("REVIEW_HEAD_MOVED", `pinned review head moved before spawn: ${branch} is not at ${pinnedHead}`);
 	}
 	const task = spawnTaskText(loaded, options.repo, place);
-	const criteria = await taskCriteria(view, { place, role, branch: options.branch, baseCommit, task, again });
+	const ticketInput = { place, role, branch: options.branch, baseCommit, task, again };
+	const { criteria, title } = await taskCriteria(view, ticketInput);
 	const ticketRound = await spawnRound(view, root, role, criteria);
 	if (role === "worker") {
 		await checkWorkerSpawn(view, { root, repository, branch: options.branch, worktree, criteria });
@@ -357,12 +358,13 @@ async function validateSpawn(
 	// A job of any role takes a slot of the project's job limit: a review, a team's job and its members, and a GitHub
 	// job too (A-014).
 	await holdJobSlots(view, root);
-	await warnLabel(view, jobsRoot, options.label, out);
+	const facts = { role, round: ticketRound, ticket: criteria?.ticket, title, task: loaded.text };
 	return {
 		cwd,
 		out,
 		options,
 		loaded,
+		label: request.label ?? spawnLabel(facts),
 		group,
 		profile,
 		route,
@@ -398,6 +400,26 @@ async function spawnRound(
 		return undefined;
 	}
 	return view.hold(`the review rounds of ${ticket} in ${root}`, () => requireRoundLeft(root, ticket, view));
+}
+/** What a spawn's label is built from: the job's role and round, the ticket its criteria name with its title, its task. */
+type SpawnFacts = {
+	readonly role: string;
+	readonly round: number | undefined;
+	readonly ticket: string | undefined;
+	readonly title: string | undefined;
+	readonly task: string;
+};
+/**
+ * The label of a spawn's job whose caller built none (T-24, R-067): for a job whose criteria name a ticket, the
+ * ticket's number and title, the job's role and the round it takes; for any other job, its task's first line and its
+ * role (`jobLabel`).
+ */
+function spawnLabel({ role, round, ticket, title, task }: SpawnFacts): string {
+	const number = ticket === undefined ? undefined : ticketNumberOf(ticket);
+	if (number !== undefined && title !== undefined) {
+		return jobLabel({ role, round, ticket: number, title });
+	}
+	return jobLabel({ role, subject: task.trim().split(/\r?\n/, 1)[0] ?? "" });
 }
 /**
  * The route of a spawn's job of `role` in the project at `root` (A-030): a group's job runs on its team's route, which
@@ -452,7 +474,7 @@ async function checkWorkerSpawn(
  * the newest on both, so only the other jobs make it refuse. A job in `needs-decision` waits for the owner's answer,
  * so it refuses only a spawn for its own ticket, which a continuation with the answer takes on: a spawn whose task
  * names another ticket passes it (T-05 (5), R-068); the job's ticket is its task's `Ticket:` path, as its record
- * holds it (R-063), until R-067. Validate holds the fact, so work that a job leaves before apply ends the spawn in
+ * holds it (R-063), until R-181. Validate holds the fact, so work that a job leaves before apply ends the spawn in
  * STATE_CHANGED. A reviewer or team coordinator works on a candidate, so its spawn does not refuse.
  */
 async function checkNoUnlandedWork(
@@ -517,7 +539,7 @@ async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 	const { root, repository } = place;
 	await mkdir(jobsRoot, { recursive: true });
 	// The new token stays unique while the jobs lock is held, until the job's creation has made its folder (T-20 (1)).
-	const id = await newJobId(root, options.label);
+	const id = await newJobId(root, plan.label);
 	const member = group
 		? await claimMember(group.run, group.team, group.role, id, undefined, 0, group.replaces)
 		: undefined;
@@ -679,44 +701,29 @@ type CriteriaInput = {
  * task that names no ticket (Decision 5). A review's come from the job it reviews instead, its task's own pointers
  * left unread (R-064 Decisions 1 and 12 (2)), and the review of a ticket's job refuses until Limen's run of its
  * criteria at the candidate, `baseCommit`, passed (R-162 Decision 1); validate holds them with that job, so a newer job
- * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED.
+ * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED. With them comes the title of
+ * their ticket, which the job's label shows (T-24, R-067): from the same text of the copy as a worker's criteria, and
+ * for a review from the copy now (`copiedTitle`), since its criteria come from a record.
  */
-async function taskCriteria(view: StateView, input: CriteriaInput): Promise<RecordedCriteria | undefined> {
+async function taskCriteria(view: StateView, input: CriteriaInput): Promise<TaskCriteria> {
 	const { place, baseCommit, task } = input;
 	assertTicketsAtBase(place.repository, baseCommit, task);
 	if (input.role === "reviewer") {
 		const { branch } = input;
 		const read = () => reviewCriteria(view, place, branch, baseCommit, input.again);
-		return (await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read)).criteria;
+		const { criteria } = await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read);
+		return { criteria, title: criteria.ticket === undefined ? undefined : copiedTitle(place.root, criteria.ticket) };
 	}
 	const ticket = taskTicket(task);
-	return ticket === undefined ? undefined : copiedCriteria(place, ticket, input.again);
+	return ticket === undefined ? { criteria: undefined, title: undefined } : copiedCriteria(place, ticket, input.again);
 }
+/** The criteria a spawn records, none for a job of no ticket, and their ticket's title, none with no ticket. */
+type TaskCriteria = { readonly criteria: RecordedCriteria | undefined; readonly title: string | undefined };
 function assertTicketsAtBase(repository: string, baseCommit: string, task: string): void {
 	for (const { path } of ticketPointers(task)) {
 		if (path.startsWith("spec/") && !commitHasFile(repository, baseCommit, path)) {
 			throw refused("TICKET_NOT_AT_BASE", `ticket ${path} is missing from the base commit`);
 		}
-	}
-}
-/**
- * Warns about a bare feature-number label, and about a label that a live job holds, a running one whose wrapper died
- * while its scope holds a process included (R-032 (c)). How many jobs run is no note: the job limit refuses a start
- * past it (`holdJobSlots`, A-014).
- */
-async function warnLabel(view: StateView, jobsRoot: string, label: string, out: CommandText): Promise<void> {
-	let held = false;
-	for (const id of await view.jobs(jobsRoot)) {
-		const record = await view.record(`${jobsRoot}/${id}`);
-		if (record?.label === label && (await holdsProcesses(record))) {
-			held = true;
-		}
-	}
-	if (/^F\d{3,}$/i.test(label)) {
-		out.line("warning: label is only a feature number");
-	}
-	if (held) {
-		out.line("warning: a live job already holds this label");
 	}
 }
 async function jobTaskBody(
@@ -767,7 +774,7 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 		task: record.taskBody,
 		spawner: plan.spawner,
 		context: plan.context,
-		label: plan.options.label,
+		label: plan.label,
 		branch: record.branch,
 		worktree: record.worktree,
 		base: record.base,
@@ -799,15 +806,15 @@ export async function recordVersions(jobDir: string): Promise<void> {
 	await transition(jobDir, { from: ["starting", "running"], set: { versions } });
 }
 async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Promise<void>): Promise<void> {
-	const { options, route, group, out } = plan;
+	const { label, route, group, out } = plan;
 	const { jobDir, id, root } = job;
-	await openWatchTab({ jobDir, label: options.label, cwd: root, logPath: `${jobDir}/log`, role: job.role });
+	await openWatchTab({ jobDir, label, cwd: root, logPath: `${jobDir}/log`, role: job.role });
 	const environment: WrapperValues = {
 		LIMEN_JOB_DIR: jobDir,
 		LIMEN_WORKTREE: job.worktree,
 		LIMEN_TASK_FILE: `${jobDir}/task.md`,
 		LIMEN_JOB_ID: id,
-		LIMEN_LABEL: options.label,
+		LIMEN_LABEL: label,
 		LIMEN_CONTEXT_ROOT: root,
 		...job.setup,
 	};
@@ -839,17 +846,17 @@ async function startDetachedJob(plan: SpawnPlan, job: SpawnedJob, versions: Prom
 	if (group) {
 		await syncLifecycle(group.run, "skip");
 	}
-	const queued = await queuedLine(jobDir, options.label);
+	const queued = await queuedLine(jobDir, label);
 	const state = (await readRecord(jobDir))?.state;
 	if (state !== "running") {
 		const detail = lastLimenDetail(jobDir);
 		await versions.catch(() => {});
-		out.line(detail ? `${state} ${options.label}\n${detail}` : `${state} ${options.label}`);
+		out.line(detail ? `${state} ${label}\n${detail}` : `${state} ${label}`);
 		out.line(id);
 		return;
 	}
 	await versions.catch(() => {});
-	out.line(queued ?? `started ${options.label}`);
+	out.line(queued ?? `started ${label}`);
 	out.line(id);
 }
 /**
@@ -948,13 +955,12 @@ function spawnOptions(request: SpawnRequest): SpawnOptions {
 	// The drop of empty words and lone `--` words happens in the shared parser, on the command line only (`dropsDashes`
 	// of the task in src/registry.ts); an in-process caller of `startSpawn` passes a task without them.
 	const task = request.task;
-	const label = spawnLabel(request, task);
+	checkTask(request, task);
 	const checked: SpawnOptions = {
 		task: request.taskFile ? "" : task.join(" "),
 		extensions: [...(request.extensions ?? [])],
 		review: request.review ?? false,
 		...(role ? { role } : {}),
-		...(label ? { label } : {}),
 		...(request.taskFile ? { taskFile: request.taskFile } : {}),
 		...(priority ? { priority } : {}),
 	};
@@ -966,23 +972,23 @@ function spawnOptions(request: SpawnRequest): SpawnOptions {
 	}
 	return checked;
 }
-/** Check the task against its flags; the label, which positional words give with --task-file. */
-function spawnLabel(values: SpawnRequest, task: readonly string[]): string | undefined {
+/**
+ * Checks the task words `task` against the flags of `values`: a task is the words or the file of `--task-file`, never
+ * both, since words beside the file named only the job's label, which Limen builds now (T-24, R-067).
+ */
+function checkTask(values: SpawnRequest, task: readonly string[]): void {
 	if ((values.base || values.head) && !values.review) {
 		throw usageError("PIN_WITHOUT_REVIEW", "--base and --head require --review");
 	}
-	const label = values.label === undefined ? undefined : normalizeLabel(values.label);
-	// With --task-file the file is the task, so positional words can only be its title.
 	if (values.taskFile && task.length) {
-		if (label) {
-			throw usageError("TITLE_TWICE", "with --task-file, give the title positionally or as --label, not both");
-		}
-		return normalizeLabel(task.join(" "));
+		throw usageError(
+			"TASK_TWICE",
+			"--task-file gives the job's task, so spawn takes no task words beside it; Limen builds the job's label from its record, so give the file alone",
+		);
 	}
 	if (!values.taskFile && !task.join(" ").trim()) {
 		throw usageError("NO_TASK", "spawn requires task text");
 	}
-	return label;
 }
 async function readSpawnTask(
 	task: string,
@@ -1085,13 +1091,6 @@ function workspaceTask(task: string, root: string, repo: string): string {
 		}
 	}
 	return `Repository: ${repo}. Work only in this repository.\n\n${rewritten}`;
-}
-export function normalizeLabel(value: string): string {
-	const label = value.trim();
-	if (!label || /[\r\n]/.test(label)) {
-		throw usageError("BAD_LABEL", "--label must be one non-empty line");
-	}
-	return label;
 }
 async function liveJobUsesBranch(view: StateView, jobsRoot: string, branch: string, repo?: string): Promise<boolean> {
 	for (const id of await view.jobs(jobsRoot)) {

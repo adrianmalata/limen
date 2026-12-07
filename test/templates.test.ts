@@ -1,5 +1,5 @@
 // templates/: the package texts that the context message, the turn cue, the reminders and a group's packet read, by
-// their words (T-14, T-08, T-18, T-21), their source comments (T-09, T-30 (2)) and their sentences (A-085), the
+// their words (T-14, T-08, T-18, T-21, T-24), their source comments (T-09, T-30 (2)) and their sentences (A-085), the
 // coordinator manual's sentence on waiting (T-34 (1)), the reviewer's lines that the verdict parser reads (R-064), and
 // the marks of every number of a bound in templates/ (T-10).
 import assert from "node:assert/strict";
@@ -236,6 +236,12 @@ test("A-085: no sentence stands twice in the package texts", () => {
 // a section whose source comment names the tickets that remove the rest, so a test keeps it, not a comment (z. 14).
 test("T-34: the coordinator manual holds the mistake guard's sentence on waiting word for word", () => {
 	assert.ok(packageFile("templates/manual.md").includes(WAKE_SENTENCE), `templates/manual.md lacks: ${WAKE_SENTENCE}`);
+});
+
+// T-24, D-179 (6): code builds a job's label and names the coordinator's tab after its project, so no package text
+// passes --label, gives a label rule, or tells the coordinator to rename its tab or its agent (R-067).
+test("T-24: no package text passes --label, marks the label's limit, or renames a Herdr tab or agent", () => {
+	assert.deepEqual(matches(/--label\b|limit: label-characters|herdr (?:tab|agent) rename/), []);
 });
 
 // A-013, A-031 (4), T-08: Limen parses the reviewer's reply, so the prompt shows each line in the form the parser reads,

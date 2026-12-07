@@ -110,7 +110,7 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `group-minutes` | 90 minutes | `src/job/group-control.ts` `groupStartOptions` | a group started with no --timeout has this long, its one deadline for every round (A-075) | none |
 | `title-characters` | 78 characters | `src/spec/ticket-rules.ts` `TITLE_MOST` | ticket new and the rules of a ticket a command commits refuse a longer title, the room a board's line of Proven leaves it (T-10) | none |
 | `title-quote-characters` | 40 characters | `src/spec/ticket-rules.ts` `TITLE_QUOTED` | the refusal of a title too long quotes this much of it, then an ellipsis (T-22) | none |
-| `label-characters` | 80 characters | `src/job/spawning.ts` `taskLabel` | a spawn with no --label takes this much of its task's first line as the job's label (T-24) | none |
+| `label-characters` | 40 characters | `src/job/label.ts` `jobLabel` | a job's whole label, its ticket's title or its task's first line cut at a word with … to fit (T-24) | none |
 | `github-answer-characters` | 1,600 characters | `src/integrations/github-claims.ts` `recordNoJobAnswer`; `src/integrations/github-poller.ts` `takeAnswer` | github resolve refuses a longer no-job answer, and the poller posts none (T-10) | none |
 | `github-request-characters` | 24,000 characters | `src/integrations/github-copy.ts` `requestBlocks` | github show cuts a request's text there, says how much it left out and names the thread (T-10) | none |
 | `github-title-characters` | 500 characters | `src/integrations/github-poller.ts` `newClaim` | a GitHub claim keeps this much of its thread's title, which github show prints, and a line naming the thread (T-10) | none |
@@ -280,7 +280,7 @@ A job's provider, model and reasoning level are its role's in the routes file ([
 For a Pi worker, pass each selected path explicitly; the job runs on the worker's route of the routes file:
 
 ```text
-limen spawn --extension /path/to/trusted-entry.ts --label "what this changes" "instruction"
+limen spawn --extension /path/to/trusted-entry.ts "instruction"
 ```
 
 `--extension` accepts local files and package directories. Limen does not install or import them; Pi loads them. A directory can expose several extensions and other package resources, so prefer the exact entry file when that is the intended selection. Ambient extensions stay disabled. See [command details](commands.md#start-and-continue-jobs) for path rules and continuation replacement.
@@ -314,8 +314,10 @@ The engine runs as a job's does: Pi's CLI file of root's install on the Node tha
 For an ordinary worker:
 
 ```bash
-limen spawn --label "what this changes · FNNN" 'Implement FNNN: <outcome>. Ticket: spec/features/active/FNNN-slug/ticket.md'
+limen spawn 'Implement FNNN: <outcome>. Ticket: spec/features/active/FNNN-slug/ticket.md'
 ```
+
+Limen names the job from its ticket's title, its role and its round, such as `Sessions survive · worker r1 · FNNN` ([Start and continue jobs](commands.md#start-and-continue-jobs)).
 
 This job is detached, also in Herdr: a log-tail tab, the worker's route and time limit of the routes file ([Routes file](#routes-file)), a tool-call cap, and its own systemd user scope, whose every process ends with the job. To correct a running job, use `limen steer`; to give a finished one more work, use `limen continue`, which runs on the job's recorded route.
 

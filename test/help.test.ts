@@ -91,7 +91,8 @@ const COMMAND_LINES = [
 	"This project",
 	"  limen init [--drop-leftovers]",
 	"      set up Limen here; --drop-leftovers deletes files Limen no longer reads",
-	"  limen status [--all]",
+	// R-067, T-20 (2): the list filter by the record's ticket.
+	"  limen status [--all] [--ticket <FNNN>]",
 	"      what runs, what landed, what waits for the owner; --all lists every job",
 	"  limen stats [--sessions <dir>]",
 	"      jobs by route and role, tokens and lead time per land; --sessions adds coordinator turns",

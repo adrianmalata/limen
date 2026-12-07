@@ -8,7 +8,7 @@ import { after, test } from "node:test";
 import { LimenError } from "../src/outcome.ts";
 import { type Command, limenCommand, parse, usage } from "../src/parser.ts";
 import { outputText, readOutcome } from "./final-line.ts";
-import { limen as inPlant, jobDir, LIMEN, plant, writeRecord } from "./plant.ts";
+import { limen as inPlant, LIMEN, plant } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
 // A parse error happens before any command reads a project, so a folder outside every repository serves.
@@ -115,9 +115,26 @@ test("the flag that stands in for a positional takes its place, so the words go 
 	assert.deepEqual([parsed.has("job"), parsed.get("text")], [false, "fix the test"]);
 });
 
-test("a final text whose flag stands in for it still takes the words, which name the job", () => {
+test("a final text whose flag stands in for it still takes the words, which its command then judges", () => {
 	assert.equal(parse(SPAWN_LIKE, ["--task-file", "task.md", "Short", "title"]).get("task"), "Short title");
 	assert.equal(parse(SPAWN_LIKE, ["--task-file", "task.md"]).has("task"), false);
+});
+
+/** A command whose flag takes a ticket number, as `status --ticket` does (R-067). */
+const STATUS_LIKE: Command = {
+	name: "status",
+	schema: [{ flag: "ticket", value: "FNNN", type: "ticket", about: "the ticket" }],
+};
+
+test("a flag of type ticket takes a ticket number in any case and refuses any other word with the form", () => {
+	assert.deepEqual(
+		[
+			parse(STATUS_LIKE, ["--ticket", "f012"]).get("ticket"),
+			refusal(STATUS_LIKE, ["--ticket", "F12"]).message.split("\n")[0],
+			usage(STATUS_LIKE),
+		],
+		["f012", 'limen status: --ticket takes a ticket number such as F012, not "F12"', "status [--ticket <FNNN>]"],
+	);
 });
 
 test("an abbreviated usage line ends with … only when it hides a flag", () => {
@@ -131,20 +148,18 @@ test("an abbreviated usage line ends with … only when it hides a flag", () => 
 });
 
 // `--help` asks for help only where it stands as a flag of its own: not as a flag's value, and not after `--`. D-044:
-// continue's own refusal of a running job, exit 1, shows that the parser gave it the label; a parser refusal exits 2.
-test("a --help that is the value of a flag asks for no help, so continue runs with it as its label and refuses the running job itself", async (t) => {
+// spawn's own refusal of a missing candidate branch, exit 1, shows that the parser gave it the command of --prepare; a
+// parser refusal exits 2. Since R-067 removed --label, --prepare is a flag that takes a value starting with `--`.
+test("a --help that is the value of a flag asks for no help, so spawn runs with it as its --prepare and refuses the missing branch itself", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = "2026-11-21-help-1a2b3c4d";
-	// The running job is a written record that no process owns, so nothing writes beside the refused continue.
-	await writeRecord(jobDir(p, id), { state: "running", label: "demo" });
 	const before = snapshot(p.root);
-	const run = inPlant(p, ["continue", id, "x", "--label", "--help"]);
+	const run = inPlant(p, ["spawn", "--review", "--branch", "gone", "--prepare", "--help", "x"]);
 	assert.deepEqual(
-		[run.status, readOutcome(run).code, run.stdout.includes("limen continue <job>"), snapshot(p.root)],
-		[1, "JOB_NOT_FINISHED", false, before],
+		[run.status, readOutcome(run).code, run.stdout.includes('limen spawn "task"'), snapshot(p.root)],
+		[1, "BRANCH_MISSING", false, before],
 	);
-	assert.match(outputText(run), new RegExp(`job ${id} is running; continue needs a finished job`));
+	assert.match(outputText(run), /candidate branch gone does not exist/);
 });
 
 test("a --help after a lone -- asks for no help, so it reads as a positional", () => {

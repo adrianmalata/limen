@@ -276,7 +276,8 @@ test("a due quota job is resumed once as attempt 1 with a request that names no 
 		},
 		{
 			resumed: [
-				{ parent: id, fields: ["instruction", "label", "onlyNewest", "query", "quotaAttempt"], quotaAttempt: 1 },
+				// R-067: a resume gives no label; its continuation's is built from its record, as any continuation's.
+				{ parent: id, fields: ["instruction", "onlyNewest", "query", "quotaAttempt"], quotaAttempt: 1 },
 			],
 			lines: [`resumed ${id} after the subscription limit as 2026-11-24-resume-00000001, resume 1 of 3`],
 		},

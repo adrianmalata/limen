@@ -652,7 +652,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"BAD_DURATION",
 	"BAD_FEATURE",
 	"BAD_GROUP_ID",
-	"BAD_LABEL",
 	"BAD_PRIORITY",
 	"BAD_REPO",
 	"BAD_ROLE",
@@ -703,7 +702,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"REPO_REQUIRED",
 	"REVIEW_WITH_ROLE",
 	"TICKET_NOT_AT_BASE",
-	"TITLE_TWICE",
 ];
 
 test("T-28 (1): every declared code has a test named CODE: …, except the listed ones, and no listed one has", async () => {
@@ -719,7 +717,6 @@ test("T-28 (1): every declared code has a test named CODE: …, except the liste
  * and R-082 brings it to zero.
  */
 const WITHOUT_SNAPSHOT: readonly string[] = [
-	"test/cli/continue.test.ts: BAD_ARGUMENT: continue with --label given twice exits 2, as every value flag given twice does",
 	"test/cli/group.test.ts: BAD_ARGUMENT: group start without --team exits 2, names the missing flag and shows the usage line",
 	"test/cli/group.test.ts: GROUP_WAIT_MEMBERS_ONLY: a group wait outside a team that gives no group id names group status without one",
 	"test/cli/group.test.ts: GROUP_WAIT_MEMBERS_ONLY: the lead's group wait exits 1, says the lead gets the result once and names group status",

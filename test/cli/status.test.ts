@@ -6,12 +6,14 @@
 // names a missing published copy (R-133), warns when the alerts do not run (A-066), names a hook's refusal in a
 // coordinator's process (T-32 (4)), shows a dead job without
 // ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032), a usage poll
-// that does not run (R-059) and a hook on main that is missing, out of date or not Limen's (R-156).
+// that does not run (R-059) and a hook on main that is missing, out of date or not Limen's (R-156); with --ticket it
+// lists only the jobs whose record names that ticket (R-067).
 import assert from "node:assert/strict";
 import { copyFileSync, existsSync, mkdirSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { COPY_FOLDER, copyLayout } from "../../src/project/published-copy.ts";
 import { localDay } from "../../src/spec/lanes.ts";
@@ -29,6 +31,7 @@ import {
 	republish,
 	spawnJob,
 	switchModules,
+	TICKET,
 	until,
 	waitJob,
 	writeRecord,
@@ -294,7 +297,7 @@ test("limen status prints no environment section when its environment holds no s
 test("limen status names a running job's note by its file, advisory", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "block", ["--label", "noted"]);
+	const id = spawnJob(p, "noted\nblock");
 	const dir = jobDir(p, id);
 	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
 	// The note the detached wrapper writes when it cannot observe a tool stall (src/runtime/wrapper.ts).
@@ -303,7 +306,7 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 	const run = limen(p, ["status"]);
 	await release(dir, t.signal);
 	assert.equal(run.status, 0, run.stderr);
-	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  noted (${id})`)) ?? run.stdout;
+	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  noted · worker (${id})`)) ?? run.stdout;
 	assert.ok(line.endsWith(" · advisory: tool stall observation uncertain: CPU or process identity unavailable"), line);
 });
 
@@ -311,7 +314,7 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 test("limen status shows a running job whose log has had no line for 90 seconds as silent, in whole minutes", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "block", ["--label", "still"]);
+	const id = spawnJob(p, "still\nblock");
 	const dir = jobDir(p, id);
 	await until(dir, () => existsSync(join(dir, "fake-blocked-1")), t.signal);
 	/** The job's row of `limen status` once its log's last line is `seconds` old. */
@@ -319,7 +322,7 @@ test("limen status shows a running job whose log has had no line for 90 seconds 
 		const at = new Date(Date.now() - seconds * 1_000);
 		utimesSync(join(dir, "log"), at, at);
 		const run = limen(p, ["status"]);
-		return run.stdout.split("\n").find((line) => line.startsWith(`  still (${id})`)) ?? run.stdout;
+		return run.stdout.split("\n").find((line) => line.startsWith(`  still · worker (${id})`)) ?? run.stdout;
 	};
 	const [recent, still] = [row(60), row(150)];
 	await release(dir, t.signal);
@@ -333,8 +336,8 @@ test("limen status shows a running job whose log has had no line for 90 seconds 
 test("limen status: --all prints the summary without the 7-day window and under it one row for each job", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const old = spawnJob(p, "say old", ["--label", "old"]);
-	const recent = spawnJob(p, "say recent", ["--label", "recent"]);
+	const old = spawnJob(p, "say old");
+	const recent = spawnJob(p, "say recent");
 	assert.deepEqual([waitJob(p, old), waitJob(p, recent)], ["done", "done"]);
 	// A job that ended eight days ago is outside the window of the plain summary.
 	await editRecord(jobDir(p, old), () => ({ finishedAt: new Date(Date.now() - 8 * 86_400_000).toISOString() }));
@@ -355,11 +358,11 @@ test("limen status lists every finished job with unlanded work, whatever its age
 	const p = await plant();
 	t.after(() => p.cleanup());
 	// A worker spawn refuses while a finished job holds unlanded work, so the job with a commit commits after the last spawn.
-	const clean = spawnJob(p, "say clean", ["--label", "clean"]);
+	const clean = spawnJob(p, "say clean");
 	assert.equal(waitJob(p, clean), "done");
-	const old = spawnJob(p, "block\ncommit", ["--label", "old"]);
+	const old = spawnJob(p, "block\ncommit");
 	await until(jobDir(p, old), () => existsSync(join(jobDir(p, old), "fake-blocked-1")), t.signal);
-	const failed = spawnJob(p, "fail 3", ["--label", "failed"]);
+	const failed = spawnJob(p, "fail 3");
 	assert.equal(waitJob(p, failed), "failed");
 	await release(jobDir(p, old), t.signal);
 	assert.equal(waitJob(p, old), "done");
@@ -391,7 +394,7 @@ test("limen status lists every finished job with unlanded work, whatever its age
 test("limen status lists a done job whose older record holds open checks as a candidate, as any done job", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "commit", ["--label", "checked"]);
+	const id = spawnJob(p, "checked\ncommit");
 	assert.equal(waitJob(p, id), "done");
 	await editRecord(jobDir(p, id), () => ({ openChecks: ["Tests: not proven. No run."] }));
 	const run = limen(p, ["status"]);
@@ -400,7 +403,7 @@ test("limen status lists a done job whose older record holds open checks as a ca
 	const at = lines.indexOf("Candidates to inspect (1):");
 	assert.deepEqual(
 		[lines[at + 1], lines[at + 2], /open checks/i.test(run.stdout)],
-		[`  checked (${id}) · ${jobRecord(p, id)?.branch}`, "Failed or stopped with unlanded commits (0):", false],
+		[`  checked · worker (${id}) · ${jobRecord(p, id)?.branch}`, "Failed or stopped with unlanded commits (0):", false],
 		run.stdout,
 	);
 });
@@ -1109,4 +1112,76 @@ test("limen status prints no usage warning when the usage timer is active and it
 	const run = limen(p, ["status"], { env: { PATH: pathWithUsage(p, "active", "inactive") } });
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(block(run.stdout, "Usage not read"), []);
+});
+
+/** The path of a ticket F002, which a record names as a spawn wrote it; no file of the plant holds it. */
+const OTHER_TICKET = "spec/features/active/F002-other/ticket.md";
+
+/**
+ * Writes the record of the job `id` of `p`, `fields` over those of a job that started now on its own branch, with the
+ * task and the log that a job's folder holds, so that status lists it as a spawned job.
+ */
+async function plantedJob(p: Plant, id: string, fields: Partial<JobRecord>): Promise<void> {
+	const startedAt = new Date().toISOString();
+	await writeRecord(jobDir(p, id), { branch: `limen/${id}`, startedAt, ...fields });
+	writeFileSync(join(jobDir(p, id), "task.md"), "block\n");
+	writeFileSync(join(jobDir(p, id), "log"), "");
+}
+
+/** The ids that the lines of `lines` name in parentheses, as status names a job after its label. */
+const namedIds = (lines: readonly string[]) => lines.flatMap((line) => / \((\S+)\)/.exec(line)?.[1] ?? []);
+
+// T-24, T-20 (2): the list filter reads the record's ticket, never a label's text, so a label that names F001 puts no
+// job of no ticket on F001's list (R-067).
+test("T-24: limen status --ticket F001 lists the running jobs whose record names F001, and none whose label alone names it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const running = { state: "running", identity: DEAD } as const;
+	await plantedJob(p, "2026-12-07-mine-1a2b3c4d", { ...running, label: "mine · worker r1 · F001", ticket: TICKET });
+	await plantedJob(p, "2026-12-07-other-5e6f7a8b", {
+		...running,
+		label: "other · worker r1 · F002",
+		ticket: OTHER_TICKET,
+	});
+	await plantedJob(p, "2026-12-07-named-9c0d1e2f", { ...running, label: "fix F001 by hand · worker" });
+	const run = limen(p, ["status", "--ticket", "F001"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
+	assert.equal(run.status, 0, run.stderr);
+	const lines = block(run.stdout, "Running");
+	assert.deepEqual([lines[0], namedIds(lines.slice(1))], ["Running (1):", ["2026-12-07-mine-1a2b3c4d"]], run.stdout);
+});
+
+// T-20 (2): --all adds the records older than the window, of the one ticket too, each in a row of its own.
+test("limen status --ticket F001 counts only F001's older records, and with --all lists a row for each of them alone", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const finishedAt = new Date(Date.now() - 8 * 86_400_000).toISOString();
+	const mine = "2026-11-29-mine-1a2b3c4d";
+	const other = "2026-11-29-other-5e6f7a8b";
+	await plantedJob(p, mine, { state: "done", finishedAt, label: "mine · worker r1 · F001", ticket: TICKET });
+	await plantedJob(p, other, { state: "done", finishedAt, label: "other · worker r1 · F002", ticket: OTHER_TICKET });
+	const recent = limen(p, ["status", "--ticket", "F001"]);
+	const all = limen(p, ["status", "--ticket", "F001", "--all"]);
+	const lines = outputText(all).split("\n");
+	const rows = lines.slice(lines.indexOf("Jobs (1):") + 1);
+	assert.deepEqual(
+		[
+			recent.stdout.split("\n").includes("Older: 1 record (limen status --all --ticket F001)"),
+			lines.includes("Jobs (1):"),
+			[mine, other].map((id) => rows.filter((row) => row.includes(` · id ${id} · `)).length),
+		],
+		[true, true, [1, 0]],
+		`${recent.stdout}\n${all.stdout}`,
+	);
+});
+
+// T-20 (2): the flag takes the parser's ticket number, so any other word is a usage error before anything is read.
+test("BAD_ARGUMENT: limen status --ticket with a word that is no ticket number exits 2, names the form, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["status", "--ticket", "12"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).split("\n")[0], snapshot(p.root)],
+		[2, "BAD_ARGUMENT", 'limen status: --ticket takes a ticket number such as F012, not "12"', before],
+	);
 });

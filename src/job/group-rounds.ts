@@ -9,6 +9,7 @@ import { herdrBinary } from "../integrations/herdr.ts";
 import { limitValue } from "../limit-registry.ts";
 import type { CommandText } from "../outcome.ts";
 import { ownerState } from "../runtime/liveness.ts";
+import { TICKET_FORM } from "../spec/ticket-number.ts";
 import { startContinue } from "./continuation.ts";
 import {
 	type GroupMember,
@@ -28,10 +29,13 @@ import { type JobRecord, readRecord, textFile } from "./record.ts";
 
 const PROMPT_MS = 15_000;
 
-/** `F1048 team-1 gpt-6.1-sol · draft`: the feature, the team, its model and the round. */
+/**
+ * `F1048 team-1 gpt-6.1-sol · draft`: the feature, by the one ticket number of src/spec/ticket-number.ts, the team, its
+ * model and the round; the group module's own label form, which a group start and a round give their spawn (R-077).
+ */
 export function teamJobLabel(run: GroupRun, team: string, round: number): string {
 	const featureName = run.feature.split("/").at(-1) ?? run.feature;
-	const feature = /^F\d+/i.exec(featureName)?.[0]?.toUpperCase() ?? featureName;
+	const feature = new RegExp(`^${TICKET_FORM}`, "i").exec(featureName)?.[0]?.toUpperCase() ?? featureName;
 	return `${feature} ${team} ${teamRoute(run, team).model} · ${run.rounds[round]}`;
 }
 const roundFolder = (run: GroupRun, round: number): string =>

@@ -215,6 +215,8 @@ const ROUTE_REMOVED: readonly Removed[] = [
 ];
 /** The time limit flag a cut removed with the route flags: the routes file gives each role's time limit (A-059). */
 const TIMEOUT_REMOVED: Removed = { removed: "timeout" };
+/** The label flag a cut removed: Limen builds a job's label from its record (T-24, R-067). */
+const LABEL_REMOVED: Removed = { removed: "label" };
 const DETACHED: Flag = { flag: "detached", about: "accepted, and changes nothing: every job runs detached" };
 const EXTENSION: Flag = {
 	flag: "extension",
@@ -259,12 +261,6 @@ const SPAWN: Entry = {
 			about: "what the job does: a short instruction that names its ticket",
 		},
 		{
-			flag: "label",
-			value: "label",
-			dashValue: true,
-			about: "the job's name in lists and tabs; default the task's first line",
-		},
-		{
 			flag: "branch",
 			value: "branch",
 			dashValue: true,
@@ -289,7 +285,7 @@ const SPAWN: Entry = {
 			flag: "task-file",
 			value: "file",
 			dashValue: true,
-			about: "the task from this file, or stdin with -; the task words become the label",
+			about: "the task from this file, or stdin with -, in place of the task words",
 		},
 		{
 			flag: "prepare",
@@ -306,6 +302,7 @@ const SPAWN: Entry = {
 		EXTENSION,
 		DETACHED,
 		{ removed: "tab" },
+		LABEL_REMOVED,
 		...ROUTE_REMOVED,
 		TIMEOUT_REMOVED,
 	],
@@ -314,7 +311,6 @@ const SPAWN: Entry = {
 	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, TICKET_CRITERIA, [
 		"BAD_BRANCH",
 		"BAD_COMMIT",
-		"BAD_LABEL",
 		"BAD_PRIORITY",
 		"BAD_REPO",
 		"BAD_ROLE",
@@ -349,10 +345,11 @@ const SPAWN: Entry = {
 		"ROUNDS_SPENT",
 		"SEVERAL_TICKETS",
 		"SPAWN_LEAD_ROLE",
+		// Task words beside --task-file, which named only the label that Limen builds now (T-24, R-067).
+		"TASK_TWICE",
 		// The one check of a ticket, on the published text its criteria come from (R-065 Decision 7 (b)).
 		"TICKET_CHECK_FAILED",
 		"TICKET_NOT_AT_BASE",
-		"TITLE_TWICE",
 		"UNLANDED_WORK",
 	]),
 	example: 'limen spawn "Implement F012. Ticket: spec/features/active/F012-demo/ticket.md"',
@@ -370,12 +367,6 @@ const CONTINUE: Entry = {
 		JOB,
 		{ positional: "instruction", type: "text", about: "what the job does next, in the same session and worktree" },
 		{
-			flag: "label",
-			value: "label",
-			dashValue: true,
-			about: "the new job's name; default the parent's label and · continue",
-		},
-		{
 			flag: "priority",
 			choices: ["1", "2", "3"],
 			dashValue: true,
@@ -385,6 +376,7 @@ const CONTINUE: Entry = {
 		DETACHED,
 		{ removed: "tab" },
 		{ removed: "review" },
+		LABEL_REMOVED,
 		...ROUTE_REMOVED,
 		TIMEOUT_REMOVED,
 	],
@@ -400,7 +392,6 @@ const CONTINUE: Entry = {
 		JOB_LIMIT,
 		TICKET_CRITERIA,
 		[
-			"BAD_LABEL",
 			"BAD_PRIORITY",
 			"BAD_REPO",
 			"ENGINE_UNKNOWN",
@@ -792,6 +783,13 @@ const PROJECT: readonly Entry[] = [
 			{
 				flag: "all",
 				about: `also the records older than ${limitValue("status-days")} days, then one row for every job`,
+			},
+			// T-20 (2), T-24: the list filter reads the record's ticket, never a label's text (R-067).
+			{
+				flag: "ticket",
+				value: "FNNN",
+				type: "ticket",
+				about: "only the jobs whose record names this ticket, in every part that lists jobs",
 			},
 		],
 		ids: [],

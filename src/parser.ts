@@ -27,11 +27,13 @@ export type Positional = {
 };
 /**
  * A flag, without its dashes: a switch, or one that takes a value named `value` or one of `choices`. Only a word that
- * starts with `--` is a flag; its separate value may start with `--` only when `dashValue` allows it (a label).
+ * starts with `--` is a flag; its separate value may start with `--` only when `dashValue` allows it (a command). A
+ * flag of `type` ticket takes a ticket number, in any case, as a positional of that type does (`status --ticket`).
  */
 export type Flag = {
 	readonly flag: string;
 	readonly value?: string;
+	readonly type?: "ticket";
 	readonly choices?: readonly string[];
 	readonly repeatable?: true;
 	readonly required?: true;
@@ -290,6 +292,9 @@ function readFlag(command: Command, args: readonly string[], index: number, flag
 	if (flag.choices && !flag.choices.includes(value)) {
 		throw bad(command, `--${name} takes ${flag.choices.join(", ")}, not ${JSON.stringify(value)}`);
 	}
+	if (flag.type === "ticket" && !TICKET.test(value)) {
+		throw bad(command, `--${name} takes a ticket number such as F012, not ${JSON.stringify(value)}`);
+	}
 	const earlier = flags.get(name);
 	if (earlier !== undefined && !flag.repeatable) {
 		throw bad(command, `--${name} given twice`);
@@ -301,8 +306,8 @@ function readFlag(command: Command, args: readonly string[], index: number, flag
 /**
  * Gives each positional its words in order: a required one takes one word, an optional one takes one only when words
  * remain beyond those the required ones after it need, and a repeated one, or a final text, takes the rest. A
- * positional whose flag stands in its place takes no word, except a final text, which then takes the rest if any:
- * `spawn "title" --task-file F` names the job by its words.
+ * positional whose flag stands in its place takes no word, except a final text, which then takes the rest if any, so
+ * its command judges them: `spawn` refuses words beside `--task-file` (TASK_TWICE).
  */
 function placeWords(command: Command, words: readonly string[], flags: ReadonlyMap<string, Value>) {
 	const positionals = command.schema.filter(isPositional);
@@ -388,7 +393,7 @@ export function oldNext(old: OldName, words: readonly string[]): string | null {
  * The refusal of a removed flag of a command, the word `args[index]`, or `undefined`; the command's other words, from
  * which a `next` such as the group id of `group status` is built, leave out the flag and, for one that took a value
  * apart from it, the word after it. The parser refuses with it when the flag stands as a flag, so a value that looks
- * like it, as in `--label --tab`, still reads as a value.
+ * like it, as in `--task-file --tab`, still reads as a value.
  */
 function removedFlagRefusal(
 	command: string,

@@ -77,10 +77,12 @@ job remains, the overlay clears. That is not a merge verdict.
 Every job of the project is its registered coordinator's, whichever session or tab
 spawned it ([Wakes](jobs.md#wakes)), so the job line names no job as watched or
 unwatched. Only the registered coordinator's session gets the project's wakes and
-writes the tab's suffix, which counts the project's jobs: `· 2 running` counts
+writes its tab's name: the project folder's name, which the start tool gave the
+tab, then a suffix that counts the project's jobs: `· 2 running` counts
 live jobs, and `· 1 finished` counts finished jobs that have not landed or closed
 and that finished after the owner's last message. A Limen wake message does not
-reset it.
+reset it. Each change of the suffix writes the folder's name again, so a rename of
+the tab lasts only until then.
 
 A job tab's label ends in `· running` while the job runs. The tab follows the
 job's log; the job runs detached, so nobody types into it.

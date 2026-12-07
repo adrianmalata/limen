@@ -54,9 +54,12 @@ function coordinator(name: string, session: string, script: string): string {
 	sessions.push(spawn(p.pi, args, options));
 	return dir;
 }
-/** A detached job running the fake-engine `script`, spawned from a shell whose environment holds `env`. */
-function job(script: string, label: string, flags: readonly string[] = [], env: Record<string, string> = {}): string {
-	return spawnJob(p, script, [...ROUTE, "--label", label, ...flags], { env });
+/**
+ * A detached job running the fake-engine `script`, spawned from a shell whose environment holds `env`, its task's first
+ * line `name`, which the fake engine skips and Limen builds its label from, `<name> · worker` (R-067).
+ */
+function job(script: string, name: string, flags: readonly string[] = [], env: Record<string, string> = {}): string {
+	return spawnJob(p, `${name}\n${script}`, [...ROUTE, ...flags], { env });
 }
 /** The wakes a session received for job `id`, with their position in its event record. */
 function wakes(dir: string, id: string) {
@@ -260,10 +263,10 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 	writeFileSync(startReading(), HELD);
 	const [dead = "", stopped = ""] = ["q dead", "q stopped"].map((label) => job("say no", label, ["--priority", "1"]));
 	const early = job("say early", "q early");
-	const run = limen(p, ["spawn", ...ROUTE, "--label", "late", "say late"], { env: { PI_SESSION_ID: "coord" } });
+	const run = limen(p, ["spawn", ...ROUTE, "late\nsay late"], { env: { PI_SESSION_ID: "coord" } });
 	assert.match(
 		outputText(run),
-		/^queued late: CPU 10% idle \(gate 25%\), memory 80% free \(gate 20%\), 3 ahead\n\S+\nEnd your turn; Limen wakes you when the job ends\.\n$/,
+		/^queued late · worker: CPU 10% idle \(gate 25%\), memory 80% free \(gate 20%\), 3 ahead\n\S+\nEnd your turn; Limen wakes you when the job ends\.\n$/,
 	);
 	const later = startedJob(run);
 	const urgent = job("say urgent", "q urgent", ["--priority", "1"]);

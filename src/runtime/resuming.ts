@@ -7,7 +7,8 @@
 // job's, so it stops no other job, as in the sweep's other steps. A job or an owed wake whose
 // provider's text named no reset takes the reset of the seat's usage reading at most 10 minutes old and taken after it
 // stopped (A-016 (4), R-059), read once in a run that has such a job or wake; a missing, unreadable, older or earlier
-// reading leaves today's rule, and an unreadable one is a line.
+// reading leaves today's rule, and an unreadable one is a line. A resume is a continuation like any other, so its label
+// is built as a continuation's (T-24, R-067), and its attempt is the record's `quotaAttempt`, no part of the label.
 import { basename, join } from "node:path";
 import { type ContinueRequest, startContinue } from "../job/continuation.ts";
 import { jobFeatures } from "../job/job.ts";
@@ -21,8 +22,6 @@ import { eachRecord, type JobFailure } from "./reap.ts";
 
 /** The command that checks a resume again, the `next` of its STATE_CHANGED. */
 const AGAIN = "limen seat sweep";
-/** The suffix of a resume's label, which the next resume replaces rather than adds to. */
-const RESUME_LABEL = / · resume \d+$/;
 
 /** The start of one resume: `startContinue` (src/job/continuation.ts); a test of this step gives its own. */
 export type ResumeStart = (request: ContinueRequest, cwd: string, out: CommandText) => Promise<Success>;
@@ -161,13 +160,13 @@ function heldBack(error: unknown): boolean {
 /**
  * The continuation of a resume (D-097 (5) (e)): no route and no time limit of its own, since every continuation runs on
  * its parent's recorded route and time limit, or its role's in the routes file for a part the record lacks (A-030,
- * src/job/continuation.ts); the parent's start-queue priority, the attempt's number, and the task of `resumeTask`.
+ * src/job/continuation.ts); no label of its own, since a continuation's is built from its record (T-24, R-067); the
+ * parent's start-queue priority, the attempt's number, and the task of `resumeTask`.
  */
 function resumeRequest(record: JobRecord, resume: QuotaResume): ContinueRequest {
 	return {
 		query: record.id,
 		instruction: [resumeTask(record, resume)],
-		label: `${(record.label || record.id).replace(RESUME_LABEL, "")} · resume ${resume.attempt}`,
 		quotaAttempt: resume.attempt,
 		// The step chose the parent as the newest on its worktree before the jobs lock (D-097 (5) (d)).
 		onlyNewest: true,

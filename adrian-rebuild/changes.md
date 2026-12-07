@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067. -->
 
 # Changes
 
@@ -1277,3 +1277,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-08)
 - Commit: R-072
 - Rollback: git revert $(git log --format=%H --grep='^R-072:' adrian-rebuild --)
+
+## 2026-12-07 R-067 The job label is built by code
+- What: `src/job/label.ts` (new: the one builder `jobLabel`, `<title> · <role word> r<round> · FNNN` within `label-characters`, 40, or `<first line> · <role word>` for a job of no ticket), `src/word-cut.ts` (new: `fitted` and `width`, moved from `src/spec/board.ts`); `src/job/spawning.ts` and `src/job/continuation.ts` (labels built after the criteria and the round; `--label` and its defaults, `warnLabel` and `TITLE_TWICE` gone, `TASK_TWICE`), `src/job/criteria.ts` (the title from the published copy), `src/runtime/resuming.ts` (no ` · resume N`), `src/job/job.ts` and `src/job/group-rounds.ts` (ticket-number patterns through `src/spec/ticket-number.ts`); `src/registry.ts`, `src/old-names.ts`, `src/parser.ts` (`--label` removed on `spawn` and `continue`, exit 2; `status --ticket FNNN`), `src/limit-registry.ts`, `src/project/summary.ts`, `src/commands/spawn.ts`, `src/commands/continue.ts`, `src/commands/status.ts`; `src/runtime/coordinator-session.ts` (`coordinatorTabName`), `seat/coordinator.ts`, `hook/wake.ts` (the coordinator's tab stem is the project folder's name); `templates/manual.md` ("## Tabs" out, `--label` out of the loop, marks to R-182), `templates/modules/research/manual.md`; `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`, `docs/herdr-status.md`, `docs/seat/agent-setup.md`; tests in `test/job/label.test.ts` (new) and 21 test files that passed `--label` or read labels, the coordinator's context-message golden and T-09's budget (11,832 → 8,516)
+- Why: T-24, T-25, T-10, D-179, D-238
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-067.gate` → exit 0 (3263/3263, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-067.fails test/job/label.test.ts test/cli/spawn.test.ts test/cli/continue.test.ts test/cli/status.test.ts test/hook/wake.test.ts` → exit 0 (14 of 249 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-01; Herdr's tabs on the seat, step 7.4)
+- Commit: R-067
+- Rollback: git revert $(git log --format=%H --grep='^R-067:' adrian-rebuild --)

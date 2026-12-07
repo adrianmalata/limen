@@ -607,7 +607,7 @@ test("T-22: limen file-review of a coordinator session passes the hook on main w
 test("T-22: limen land of a coordinator session passes the hook on main with its merge and its closing commit", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "commit", ["--label", "F001 demo work"]);
+	const id = spawnJob(p, "F001 demo work\ncommit");
 	assert.equal(waitJob(p, id), "done");
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "a person's commit on the target");
 	const run = limen(p, ["land", id], { env: { LIMEN_SESSION: "coordinator" } });

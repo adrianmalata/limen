@@ -4,7 +4,7 @@
 // (R-133), a read-only parent's start state and tools it keeps (A-081), a damaged coordinator registration that fails
 // it in its checks (R-131), the criteria of its parent's ticket, read from the published copy again (R-063), and the
 // review rounds of that ticket: the refusal once they are spent, the quota resume that goes on, the round it records
-// (R-069).
+// (R-069), and the label it records, built from its own record or its parent's, and the refused --label (R-067).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -507,13 +507,37 @@ test("limen continue of a finished job recorded with the removed engine omp refu
 	assert.deepEqual([readOutcome(run), snapshot(p.root)], [{ class: "refused", code: "REMOVED", next: null }, before]);
 });
 
-test("BAD_ARGUMENT: continue with --label given twice exits 2, as every value flag given twice does", async (t) => {
+test("BAD_ARGUMENT: continue with --priority given twice exits 2, as every value flag given twice does, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["continue", NO_JOB, "x", "--label", "a", "--label", "b"]);
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", NO_JOB, "x", "--priority", "1", "--priority", "2"]);
 	assert.equal(run.status, 2, run.stderr);
 	assert.deepEqual(readOutcome(run), { class: "usage", code: "BAD_ARGUMENT", next: "limen continue --help" });
-	assert.equal(outputText(run).split("\n")[0], "limen continue: --label given twice");
+	assert.deepEqual(
+		[outputText(run).split("\n")[0], snapshot(p.root)],
+		["limen continue: --priority given twice", before],
+	);
+});
+
+// T-24: Limen builds a job's label from its record, so no flag names a continuation's either (R-067).
+test("REMOVED: continue --label exits 2, names the removal, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "--label", "my label", "say next"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).startsWith("limen continue --label was removed with "),
+			snapshot(p.root),
+		],
+		[2, "REMOVED", true, before],
+		run.stderr,
+	);
 });
 
 const WORKER = "2026-11-21-f001-team-1-worker-1a2b3c4d";
@@ -1080,4 +1104,25 @@ test("a continuation of a ticket's job records the round after the ticket's coun
 	await spentRounds(p, TICKET, 1);
 	const child = startedJob(limen(p, ["continue", parent, "say next"]));
 	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.round], ["done", 2]);
+});
+
+// T-24, R-069 Decision (2): a continuation's label is built from its own record as a spawn's, so a worker continued
+// after one counted round is the ticket's repair of round 2, and no ` · continue` is added (R-067).
+test("a continuation of a ticket's job records the label built from its own record: the ticket's title, its role word and round", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA);
+	await spentRounds(p, TICKET, 1);
+	const child = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.label], ["done", "The demo plant has… · repair r2 · F001"]);
+});
+
+// T-24: a job of no ticket has no record to build a label from, so its continuation keeps its parent's (R-067).
+test("a continuation of a job whose record names no ticket records its parent's label", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	const child = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.label], ["done", jobRecord(p, parent)?.label]);
 });

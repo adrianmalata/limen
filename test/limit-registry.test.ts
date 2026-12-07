@@ -167,6 +167,15 @@ test("the registry holds review-rounds, 3 rounds, enforced by requireRoundLeft o
 	);
 });
 
+// T-24, T-10: the label is cut where it is built, the one builder of src/job/label.ts, to 40 characters (R-067).
+test("the registry holds label-characters, 40 characters, enforced by jobLabel of src/job/label.ts", () => {
+	const entry = LIMITS.find(({ id }) => id === "label-characters");
+	assert.deepEqual(
+		[entry?.value, entry?.unit, entry?.enforcedAt, entry?.source],
+		[40, "characters", [{ path: "src/job/label.ts", at: "jobLabel" }], "T-24"],
+	);
+});
+
 test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
 	const faults = LIMITS.filter(
 		({ ownerKey, enforcedAt }) =>

@@ -218,8 +218,8 @@ The watch of `main`, on every seat whose project's `main` no ruleset protects ([
 
 ## 10 · Lid-closed proof and lock-down
 
-- **HUMAN:** pane$ ask the coordinator to run `limen spawn --detached --label seat-smoke "Print seat-smoke and finish. Change no files."`, which runs on the worker's route of the routes file. Then close the laptop lid for five minutes.
-- **Check:** worker$ `cd $PROJECT_DIR && limen show seat-smoke` starts with `DONE` (`produced nothing` is fine here). mac$ `herdr --remote $WORKER@$SEAT_HOST` shows the same coordinator tab. **STOP** if not.
+- **HUMAN:** pane$ ask the coordinator to run `limen spawn --detached "Print seat-smoke and finish. Change no files."`, which runs on the worker's route of the routes file, and to say the token the spawn printed, the last 8 characters of the job's id; Limen labels the job `Print seat-smoke and finish.… · worker`. Then close the laptop lid for five minutes.
+- **Check:** worker$ `cd $PROJECT_DIR && limen show <token>` starts with `DONE` (`produced nothing` is fine here). mac$ `herdr --remote $WORKER@$SEAT_HOST` shows the same coordinator tab. **STOP** if not.
 - Prove later, not a gate: the Moshi phone ring. Ask the human if the phone rang, and write the answer in your report. A silent phone does not stop setup. Jobs start with `--no-extensions` (`src/runtime/engine.ts`), so only the coordinator's turn after the completion wake can ring Moshi.
 - **Check (lock-down end state):** mac$ `ssh $ADMIN_SSH 'echo ${SSH_CONNECTION%% *}'` prints a `100.` or `fd7a:115c:a1e0:` address; `ssh -o HostName=$PUBLIC_IP $ADMIN_SSH true` and `ssh -o IdentitiesOnly=yes -i $WORKER_KEY $WORKER@$PUBLIC_IP true` both exit 255 with `Permission denied (publickey)`; `ssh $BREAK_GLASS_SSH true` exits 0, so break-glass still works. **STOP** if any differs.
 

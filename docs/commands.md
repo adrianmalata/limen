@@ -60,7 +60,7 @@ Owner conversation: questions, answers and decisions that involve the owner
 This project
   limen init [--drop-leftovers]
       set up Limen here; --drop-leftovers deletes files Limen no longer reads
-  limen status [--all]
+  limen status [--all] [--ticket <FNNN>]
       what runs, what landed, what waits for the owner; --all lists every job
   limen stats [--sessions <dir>]
       jobs by route and role, tokens and lead time per land; --sessions adds coordinator turns
@@ -157,13 +157,15 @@ The coordinator runs these from its Herdr pane during ordinary work.
 Start a worker, a reviewer, or a job in one child repository, or continue a finished job.
 
 ```text
-limen spawn "instruction" [--label L] [--branch B] [--role NAME] [--task-file F|-] [--prepare CMD] [--priority 1|2|3] [--detached] [--extension PATH ...]
-limen spawn --repo R "instruction" [--label L]
-limen spawn --review --detached --branch B --label L [--base REF] [--head REF] "instruction"
-limen continue <id|token> "follow-up instruction" [--label L] [--detached] [--priority 1|2|3] [--extension PATH ...]
+limen spawn "instruction"|--task-file F|- [--branch B] [--role NAME] [--prepare CMD] [--priority 1|2|3] [--detached] [--extension PATH ...]
+limen spawn --repo R "instruction"
+limen spawn --review --detached --branch B [--base REF] [--head REF] "instruction"
+limen continue <id|token> "follow-up instruction" [--detached] [--priority 1|2|3] [--extension PATH ...]
 ```
 
 **Detached.** Every job runs detached, under a wrapper with the limits of [Limits](jobs.md#limits), in its own systemd user scope, whose every process ends with the job ([The job's scope](jobs.md#the-job-record)); inside Herdr it also gets a tab that follows its log. `--detached` is accepted and changes nothing.
+
+**Label.** Limen builds each job's label from its record; no flag gives one. A job whose task names a ticket is `<title> · <role> r<round> · FNNN`: the ticket's title as the published copy holds it, cut at a word with a visible `…` so that the whole label is at most 40 characters ([Limit registry](setup.md#limit-registry)); the role word, `worker` in the ticket's first round, `repair` in a later one, `review` for a reviewer, and any other role's own name; and `r<round>`, the review round its record holds, which a worker and a reviewer of a ticket have ([Reviews](jobs.md#reviews)). A job of no ticket is `<the task's first line> · <role>`, cut the same way. A continuation builds its label from its own record in the same way, or keeps its parent's when the parent names no ticket; a job of the GitHub module or a group's team job keeps its module's own form. The label is the job's Herdr tab, to which Limen adds ` · running`, and the slug of its id. The label flag that a cut removed exits 2 with `REMOVED`, and task words beside `--task-file` exit 2 with `TASK_TWICE`; run the command again without them.
 
 **Start queue.** A detached job waits in the seat's start queue until the machine has room for it, and ends `failed`, kind `queue`, when it waits longer than the seat's `failAfter`; see [Start queue](jobs.md#start-queue). Spawn and continue then print `queued <label>: <reading>, N ahead` before the ID. `--priority` sets the queue order: 1 is the most urgent, 2 is the default, and `continue` keeps the parent's priority unless it gets its own flag. The job's record holds it in `priority`. Spawn when the work is ready; Limen starts the job and tells its coordinator.
 
@@ -197,7 +199,7 @@ Run job commands from the project repository or Limen workspace. Outside either 
 Read the plant inbox and the job records, show the diff of a job, or open a job in Herdr. `diff` and `open` are change commands: in Herdr each opens a tab, or focuses the one it opened before, and records its place in the job's folder, so that `land`, `ticket done`, `abandon` and the seat sweep can close it. Without Herdr or a terminal, `diff` prints the `git diff` command that shows the change and writes nothing; `open` refuses with `HERDR_UNAVAILABLE`, and a tab Herdr does not open exits 4 with `HERDR_FAILED`.
 
 ```text
-limen status [--all]
+limen status [--all] [--ticket FNNN]
 limen show <id|token> [--result]
 limen diff <id|token>
 limen open <id|token>
@@ -227,6 +229,8 @@ In a Git project whose hook on `main` ([What `limen init` does](setup.md#what-li
 When a Limen hook in a coordinator's session refused a Pi event of the wrong shape, the process that refused writes the refusal into `.limen/refusals/<pid>-<start time>.json` of the project, the newest one of that process, and `limen status` shows one line `Coordinator process <pid>, <time>: a Limen hook refused Pi event <name>: <field> …` for each such file, with the message escaped as in a JSON string, so a newline shows as `\n` and no line is added. A file there that does not read, such as a directory, a link, an unreadable or damaged file or one with another name, is its own line `Coordinator process <pid>, time unknown: <the BAD_DATA message>` (`unknown` for a name that names no process), and the rest of the status prints; a `.limen/refusals` that is no folder, a link included, or that cannot be read is one such line, with `unknown` as its process. Pi showed the refusal only in that session's chat; the line goes when the seat sweep removes the file of a process that is gone, which it does for a regular file only, so a directory or a link there stays until it is removed by hand. A process whose start time cannot be read writes no file. `limen status` only reads the files. The older folder `.limen/coordinators/` of the cut seat rules is a leftover file.
 
 `status --all` reports every record, also those older than 7 days, and under the summary prints `Jobs (N):` with one row for each job of the project, running jobs first, then the newest. The row is the compact format that tools read.
+
+`status --ticket FNNN` keeps, in every part that lists jobs (`Running`, the candidates, the failed or stopped jobs, `Unlanded work`, the unconfirmed jobs, the jobs the sweep cannot end, `Older:` and, with `--all`, `Jobs (N):`), only the jobs whose record names that ticket, the `ticket` its spawn wrote; a job's label is never read for it, so a record from before that field, which names none, is left out. The other parts stay as they are. A word that is no ticket number, F and three or more digits, exits 2 with `BAD_ARGUMENT`.
 
 When the project has leftover files, a section `Leftover files (N); check them, then run limen init --drop-leftovers:` comes before the `Older:` line, or before `Coordinator tabs:` with `--all`, with one line `<path> (<feature>)` for each file. It lists each path that a cut feature left in the project (a file, a directory or a symlink), among them the project's own speech register `.agents/limen/communication.md` and the role prompts `.agents/limen/<role>.md` of the package's roles (`coordinator`, `group-member`, `judge`, `quality`, `researcher`, `reviewer`, `worker`) and of the cut roles `keeper`, `picture` and `scout`, changed or not, since every Limen text comes from the package, the `.pi/extensions/limen.ts` that an older `limen init` wrote, changed or not, since the coordinator's start tool passes every hook from its own install, and an `AGENTS.md` that is byte-identical to the package's coordinator manual, as `identical copy of the package's templates/manual.md`. When the project has no leftover files, the section is not shown. The list only reads files; it removes nothing.
 

@@ -124,13 +124,13 @@ export function jobToken(): string {
 		.slice(0, characters);
 }
 /**
- * A job id: the date, a slug of the label with its feature number first, and `token`; test/job/id.test.ts checks it
- * against `JOB_ID` (src/job/id.ts). Only `withNewJobId` (src/job/reference.ts) names a new job, since it draws a token
- * no other job holds.
+ * A job id: the date, a slug of the label with its feature number first, read by the one ticket number of
+ * src/spec/ticket-number.ts, and `token`; test/job/id.test.ts checks it against `JOB_ID` (src/job/id.ts). Only
+ * `withNewJobId` (src/job/reference.ts) names a new job, since it draws a token no other job holds.
  */
 export function makeJobId(label: string, token = jobToken()): string {
-	const feature = /\bf\d{3,}\b/i.exec(label)?.[0] ?? "";
-	const words = `${feature} ${label.replace(/\bf\d{3,}\b/gi, " ")}`.toLowerCase();
+	const [feature = ""] = ticketNumbersIn(label);
+	const words = `${feature} ${label.replace(new RegExp(`\\b${TICKET_FORM}\\b`, "gi"), " ")}`.toLowerCase();
 	const slug =
 		words
 			.replace(/[^a-z0-9]+/g, "-")

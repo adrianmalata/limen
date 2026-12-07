@@ -166,7 +166,7 @@ test("questions are numbered per project from Q-001, after the highest that a jo
 // T-05 (1): before R-068 a worker wrote its question to a plain file in its worktree and named its path.
 test("T-05: a worker's decision goes into its running record, and the job's done end makes it needs-decision", async (t) => {
 	const p = await fresh(t);
-	const id = spawnJob(p, `limen ${JSON.stringify(JOB_DECISION)}\nsay asked`, ["--label", "asks"]);
+	const id = spawnJob(p, `asks\nlimen ${JSON.stringify(JOB_DECISION)}\nsay asked`);
 	assert.equal(waitJob(p, id), "needs-decision");
 	const asked = JSON.parse(jobFile(p, id, "fake-limen.json"));
 	const record = jobRecord(p, id);
@@ -222,7 +222,7 @@ const ENDED_AFTER_ASK = [
 // seconds on a real engine and here never comes, so only the wrapper's end of the engine ends the job.
 test("T-05: once a worker's limen ask has returned, the job ends needs-decision while its next call is pending", async (t) => {
 	const p = await fresh(t);
-	const id = spawnJob(p, `limen ${JSON.stringify(JOB_DECISION)}\nblock`, ["--label", "asks"]);
+	const id = spawnJob(p, `asks\nlimen ${JSON.stringify(JOB_DECISION)}\nblock`);
 	assert.deepEqual(endAfterAsk(p, id), ENDED_AFTER_ASK, jobFile(p, id, "log"));
 });
 
@@ -231,7 +231,7 @@ test("T-05: once a worker's limen ask has returned, the job ends needs-decision 
 // write; `idle`'s call never returns, and the wrapper's log names it, so it was pending when the job ended.
 test("T-05: a worker's job ends needs-decision when its limen ask's end reaches the wrapper in one write with the start of a call that never returns", async (t) => {
 	const p = await fresh(t);
-	const id = spawnJob(p, `join\nlimen ${JSON.stringify(JOB_DECISION)}\nidle`, ["--label", "asks"]);
+	const id = spawnJob(p, `asks\njoin\nlimen ${JSON.stringify(JOB_DECISION)}\nidle`);
 	assert.deepEqual(
 		[...endAfterAsk(p, id), jobFile(p, id, "log").split("\n").includes("bash sleep 600")],
 		[...ENDED_AFTER_ASK, true],

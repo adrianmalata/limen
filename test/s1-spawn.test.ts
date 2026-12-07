@@ -155,7 +155,7 @@ test("limen spawn: a detached job runs in its own worktree from the base with th
 		HERDR_PANE_ID: "p1",
 		LIMEN_JOB_ID: "2026-10-08-f001-coordinator-1a2b3c4d",
 	};
-	const id = spawnJob(p, task, ["--detached", "--label", "F001 demo"], { env: caller });
+	const id = spawnJob(p, task, ["--detached"], { env: caller });
 	const dir = jobDir(p, id);
 	const tree = jobRecord(p, id)?.worktree ?? "";
 	assert.deepEqual([git(tree, "branch", "--show-current"), git(tree, "rev-parse", "HEAD")], [`limen/${id}`, base]);
@@ -637,7 +637,7 @@ test("a spawn prints no early id line: its id is one line of text, after the sta
 	const lines = run.stdout.trimEnd().split("\n");
 	assert.deepEqual(
 		[lines.filter((line) => line === id).length, lines.at(-4), lines.at(-3)],
-		[1, "started say once", id],
+		[1, "started say once · worker", id],
 	);
 	assert.equal(waitJob(p, id), "done");
 });

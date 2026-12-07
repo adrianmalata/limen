@@ -573,11 +573,12 @@ test("T-10: each kind of package part over 1,000 lines comes whole, with no noti
 /**
  * Each role's token budget (T-09, D-142 V-5 (a)): ≈tokens as M-01 counts them, the UTF-8 bytes of its context message
  * divided by 4 and rounded, with every module on in a project as limen init leaves it. Each equals that role's size at
- * R-114's commit, with no headroom: a text that adds tokens removes as many, or records a raise in
- * adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13).
+ * R-114's commit, the coordinator's at R-067's, which took the manual's section on tabs and labels out, with no
+ * headroom: a text that adds tokens removes as many, or records a raise in adrian-rebuild/plan.md → ## Decisions.
+ * R-086 sets the final values (M-13).
  */
 const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
-	coordinator: 11_832,
+	coordinator: 8_516,
 	worker: 2_804,
 	reviewer: 2_202,
 	judge: 1_451,

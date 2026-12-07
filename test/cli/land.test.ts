@@ -376,9 +376,12 @@ test("land keeps a landed job's clean worktree whose nested repository holds a c
 	assert.equal(git(nested, "cat-file", "-t", head), "commit");
 });
 
-/** A done job of the plant whose label names its ticket F001, with one commit on its branch. */
+/**
+ * A done job of the plant whose label names its ticket F001, with one commit on its branch: its task's first line, which
+ * the fake engine skips, names the ticket, and Limen builds the label from it (R-067).
+ */
 function ticketJob(p: Plant): string {
-	const id = spawnJob(p, "commit", ["--label", "F001 demo work"]);
+	const id = spawnJob(p, "F001 demo work\ncommit");
 	assert.equal(waitJob(p, id), "done");
 	return id;
 }
@@ -788,8 +791,10 @@ test("land closes the job's recorded log and diff tabs in its cleaned step and n
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	// The tabs carry the label Limen built, `F001 demo work · worker`, and the tail Limen adds (R-067).
+	const label = jobRecord(p, id)?.label ?? "";
 	const herdr = await herdrFake(join(p.parent, "herdr"), {
-		tabs: { "w1:t1": { label: "F001 demo work · done" }, "w1:t2": { label: "F001 demo work · diff" } },
+		tabs: { "w1:t1": { label: `${label} · done` }, "w1:t2": { label: `${label} · diff` } },
 	});
 	await recordTab(jobDir(p, id), "log", "w1:t1");
 	await recordTab(jobDir(p, id), "diff", "w1:t2");

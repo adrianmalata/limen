@@ -7,27 +7,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isTerminal } from "../../src/job/job.ts";
 import { commandOf } from "../../src/main.ts";
 import { OLD_ENGINES, OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../../src/old-names.ts";
 import { LimenError } from "../../src/outcome.ts";
 import type { Module } from "../../src/project/modules.ts";
 import { checkNext, outputText, readOutcome } from "../final-line.ts";
-import {
-	editRecord,
-	engineEvents,
-	jobDir,
-	jobRecord,
-	jobState,
-	limen,
-	type Plant,
-	plant,
-	spawnJob,
-	startedJob,
-	TICKET,
-	until,
-	waitJob,
-} from "../plant.ts";
+import { editRecord, engineEvents, jobDir, limen, type Plant, plant, spawnJob, TICKET, waitJob } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const WAKE = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));
@@ -42,6 +27,9 @@ const ENGINE_REFUSALS = {
 /** The refusal of `--tab` on one command, written out so that a change of wording fails here. */
 const tabRefusal = (command: string) =>
 	`limen ${command} --tab was removed with hosted jobs (R-005); jobs run detached with a Herdr log tab; correct one with limen steer`;
+/** The refusal of `--label` on one command (T-24, R-067), written out so that a change of wording fails here. */
+const labelRefusal = (command: string) =>
+	`limen ${command} --label was removed with labels built from the record (R-067); Limen builds a job's label from its record, <title> · <role> r<round> · FNNN; run the command again without --label`;
 // Each name R-006 removed with its refusal, written out so that a change of wording fails here.
 const R006_REFUSALS = {
 	planning: "limen planning was removed with private planning (R-006); planning files are committed to Git",
@@ -83,11 +71,6 @@ const SCOUT_REFUSAL =
 const ROUTE = ["--engine", "pi", "--provider", "p", "--model", "m", "--thinking", "t"];
 /** A job id that names no job: a refusal reads no job record, so the id need not exist. */
 const NO_JOB = "2026-11-18-none-1a2b3c4d";
-
-/** Resolves once the job's record is terminal, the commit point of its end; the wait ends with the test of `signal`. */
-function ended(p: Plant, id: string, signal: AbortSignal): Promise<void> {
-	return until(jobDir(p, id), () => isTerminal(jobState(p, id)), signal);
-}
 
 /**
  * Resolves once the job's record is terminal and its wrapper has exited, after the last change the wrapper makes to
@@ -166,12 +149,33 @@ test("spawn, continue and group start refuse --tab with one removal line and lea
 	assert.deepEqual(snapshot(p.root), before);
 });
 
-test("spawn --label --tab reads --tab as the label and starts the job", async (t) => {
+// T-24: code builds a job's label, so the flag that named it refuses with its line, as --tab does (R-067).
+test("spawn and continue refuse --label with one removal line, exit 2 and leave no job, worktree or branch", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "work", ["--label", "--tab"]);
-	await ended(p, id, t.signal);
-	assert.deepEqual([jobRecord(p, id)?.label, jobState(p, id)], ["--tab", "done"]);
+	const parent = spawnJob(p, "commit");
+	await settled(p, parent);
+	const before = snapshot(p.root);
+	const commands = {
+		spawn: ["spawn", "--label", "my label", "work"],
+		continue: ["continue", parent, "--label", "my label", "work"],
+	};
+	const refused = Object.entries(commands).map(([command, args]) => {
+		const run = limen(p, args);
+		return [command, run.status, outputText(run)];
+	});
+	assert.deepEqual(
+		refused,
+		Object.keys(commands).map((command) => [command, 2, `${labelRefusal(command)}\n`]),
+	);
+	assert.deepEqual(snapshot(p.root), before);
+});
+
+test("spawn --task-file --tab reads --tab as the file's name, which names no file, not as the removed flag", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["spawn", "--task-file", "--tab"]);
+	assert.deepEqual([run.status, readOutcome(run).code], [2, "BAD_TASK_FILE"], run.stderr);
 });
 
 test("limen planning, highlight, ticket-author and wait refuse with one removal line each and leave .limen/ unchanged", async (t) => {
@@ -244,16 +248,15 @@ test("limen continue --review refuses a finished job with one removal line and l
 	assert.deepEqual(snapshot(p.root), before);
 });
 
-test("continue --label --review reads --review as the label and continues the job in its own role", async (t) => {
+test("continue --priority --review reads --review as the priority's value, which the parser refuses, not as the removed flag", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const parent = spawnJob(p, "commit");
-	await ended(p, parent, t.signal);
-	const run = limen(p, ["continue", parent, "--label", "--review", "x"]);
-	assert.equal(run.status, 0, run.stderr);
-	const id = startedJob(run);
-	await ended(p, id, t.signal);
-	assert.deepEqual([jobRecord(p, id)?.label, jobRecord(p, id)?.role, jobState(p, id)], ["--review", "worker", "done"]);
+	const run = limen(p, ["continue", NO_JOB, "--priority", "--review", "x"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).split("\n")[0]],
+		[2, "BAD_ARGUMENT", 'limen continue: --priority takes 1, 2, 3, not "--review"'],
+		run.stderr,
+	);
 });
 
 test("limen group status --json refuses with one removal line before a group id is read and leaves .limen/ unchanged", async (t) => {

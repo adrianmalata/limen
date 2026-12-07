@@ -5,7 +5,9 @@
 // follow. A continuation runs on its parent's recorded route (A-030), so no flag gives it one, and records the criteria
 // of its parent's ticket read from the published copy again (R-063), with the ticket's review round, refused once the
 // ticket used its rounds unless it is the resume after the subscription limit, which keeps its parent's round
-// (src/job/rounds.ts, R-069). Its text goes to `out`, which the shared wrapper prints at the end.
+// (src/job/rounds.ts, R-069). Its label is built from its own record as a spawn's, its ticket's title, its role and
+// its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24, R-067); the resume is such a
+// continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -33,7 +35,7 @@ import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/role
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { createJob, spawnerLine } from "./creation.ts";
-import { continuedCriteria, criteriaChange, type TicketCriteria } from "./criteria.ts";
+import { type CopiedTicket, continuedCriteria, criteriaChange, type TicketCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import {
 	claimMember,
@@ -51,17 +53,20 @@ import {
 import { syncLifecycle } from "./group-events.ts";
 import { isTerminal } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
+import { jobLabel } from "./label.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
 import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
-import { normalizeLabel, recordVersions, waitForHandshake } from "./spawning.ts";
+import { recordVersions, waitForHandshake } from "./spawning.ts";
 import { worktreeJobs } from "./unlanded.ts";
 
 /**
  * A continuation as its flags give it, before any check: the handler reads it from the command line, and the group
  * round driver and the seat sweep's resume build it themselves (T-26). No caller gives a route: a continuation runs on
- * its parent's recorded route and time limit (`continuationRoute`, A-030).
+ * its parent's recorded route and time limit (`continuationRoute`, A-030). `label`, which no flag gives, is the one
+ * the group round driver builds for a team's job from its run; every other continuation's is built here
+ * (`continuationLabel`).
  */
 export type ContinueRequest = {
 	readonly query: JobReference;
@@ -141,13 +146,12 @@ type ContinueOptions = {
 };
 /** The checked options of a continuation; a value that does not hold refuses before any job record exists. */
 function continueOptions(request: ContinueRequest): ContinueOptions {
-	const label = request.label === undefined ? undefined : normalizeLabel(request.label);
 	const instruction = request.instruction.join(" ").trim();
 	if (!referenceWord(request.query) || !instruction) {
 		throw usageError("NO_INSTRUCTION", 'continue requires <id|token> "follow-up instruction"');
 	}
 	return {
-		label,
+		label: request.label,
 		priority: parsePriority(request.priority),
 		selected: request.extensions ?? [],
 		query: request.query,
@@ -267,7 +271,6 @@ async function validateContinue(
 	const parent = await readParentJob(view, root, parentId, parentDir, options);
 	const profile = engineProfile(parent.engine);
 	const extensions = await continuationExtensions(parent, membership, options.selected, cwd);
-	const finalLabel = options.label ?? `${parent.record.label || parentId} · continue`;
 	const role = parent.record.role || "worker";
 	// A module's role, and a job in a workspace repository, continue only while the module is on, as they spawn (G1.10,
 	// R-044 Decisions 6 and 20 G1).
@@ -280,8 +283,10 @@ async function validateContinue(
 	// change of its criteria on main since the parent's spawn reaches the continuation, which names it, and a section
 	// left untyped refuses as at a spawn (R-063 Decision 7).
 	const { ticket } = parent.record;
-	const criteria = ticket === undefined ? undefined : continuedCriteria(root, ticket, again);
+	const copied = ticket === undefined ? undefined : continuedCriteria(root, ticket, again);
+	const criteria = copied?.criteria;
 	const ticketRound = await continuationRound(view, root, criteria?.ticket, options.quotaAttempt, parent.record);
+	const label = options.label ?? continuationLabel(parent, role, copied, ticketRound);
 	// A role a cut removed refuses here with its line, also for a parent whose context message the continuation carries,
 	// before the routes file is read for it.
 	resolvePreamble(root, role, "record");
@@ -323,7 +328,7 @@ async function validateContinue(
 		profile,
 		route,
 		extensions,
-		label: finalLabel,
+		label,
 		role,
 		context,
 		spawner: await spawnerLine(root),
@@ -357,6 +362,24 @@ async function continuationRound(
 		return undefined;
 	}
 	return view.hold(`the review rounds of ${number} in ${root}`, () => requireRoundLeft(root, number, view));
+}
+/**
+ * The label of a continuation of `parent` whose caller built none (T-24, R-067), from its own record as a spawn's
+ * (`jobLabel`): the number and title of its ticket as `copied` read them, the role `role` and the round `round` it
+ * records. A parent that names no ticket has no title to build from, so the continuation keeps its label, and a label
+ * an older Limen wrote keeps the number its readers parse (R-067 Decision (6)); a parent with none gives its id.
+ */
+function continuationLabel(
+	parent: ParentJob,
+	role: string,
+	copied: CopiedTicket | undefined,
+	round: number | undefined,
+): string {
+	const number = copied === undefined ? undefined : ticketNumberOf(copied.criteria.ticket);
+	if (copied === undefined || number === undefined) {
+		return parent.record.label || parent.id;
+	}
+	return jobLabel({ role, round, ticket: number, title: copied.title });
 }
 /**
  * The context message a continuation carries: its parent's `context.md` byte for byte, beside the transcript it copies,

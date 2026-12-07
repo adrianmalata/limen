@@ -11,13 +11,14 @@
 // gives every other bash call but one limen command (D-153), every wake a Pi custom message of type `limen-wake`,
 // which alone confirms that a wake entered a run, never a user message (T-16, R-051), and a project's hold wake, sent
 // once with a header from git, never once its branch is gone, released at a limit end with no record, and logged in its
-// folder never through a link (R-134).
+// folder never through a link (R-134), and the coordinator's Herdr tab, which the hook names after the project's folder
+// with the tail of its jobs, whatever name the tab held (T-24, R-067).
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenWake, { notMigratedNotice } from "../../hook/wake.ts";
@@ -44,6 +45,7 @@ import {
 	engineViews,
 	fakeSystemd,
 	git,
+	herdrFake,
 	type Plant,
 	plant,
 	registerThisProcess,
@@ -621,6 +623,23 @@ test("the status line names three of five running jobs and counts the other two"
 	await until(() => coordinator.statuses.some((status) => status?.startsWith("limen 5 · ")));
 	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
 	assert.match(status, /^limen 5 · (?:[a-z]+ think ){3}\+2$/);
+});
+
+// T-24, D-179 (6): the scratch coordinator renamed its tab to its subject, as the manual told it; the hook's tail update
+// writes the project folder's name as the stem, so a rename lasts only to the next change of the tail (R-067).
+test("T-24: in Herdr a coordinator's tab renamed to another name is named the project's folder with its running tail, which counts as before", async (t) => {
+	const { root, jobs, startCoordinator } = await hookProject(t, "limen-wake-tab-");
+	const herdr = await herdrFake(join(root, "herdr"), { tabs: { "tab-1": { label: "quotes" } } });
+	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
+	const renames = () =>
+		herdr.calls().flatMap(([noun, verb, tab, name]) => (noun === "tab" && verb === "rename" ? [`${tab} ${name}`] : []));
+	await runningJob(jobs, "2026-12-07-alpha-0001", "alpha", '{"activity":"think","toolCalls":0}\n');
+	startCoordinator("wake-tab-session");
+	await until(() => renames().length > 0);
+	await runningJob(jobs, "2026-12-07-beta-0002", "beta", '{"activity":"think","toolCalls":0}\n');
+	await until(() => renames().length > 1);
+	const project = basename(root);
+	assert.deepEqual(renames(), [`tab-1 ${project} · 1 running`, `tab-1 ${project} · 2 running`]);
 });
 
 // T-01: a job's progress tells the completion wake only whether the job produced nothing; a damaged one holds no wake.

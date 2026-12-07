@@ -4,8 +4,10 @@
 // blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
 // (A-002), each job the seat sweep cannot end (R-032), a missing published copy (R-133), whether the seat's alerts, its
 // sweep and its usage poll run (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and
-// with `--all` every record and one row for each job (D-038). It is a read (T-04): a dead job is shown as dead and left
-// to the sweep, which finalizes it.
+// with `--all` every record and one row for each job (D-038). With `--ticket FNNN` the parts that list jobs hold only
+// the jobs whose record's `ticket` is that ticket's, never by a label's text, so a record from before R-063, which names
+// none, is left out; every other part stays as it is (T-20 (2), T-24, R-067). It is a read (T-04): a dead job is shown
+// as dead and left to the sweep, which finalizes it.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
@@ -18,6 +20,7 @@ import { type GroupIdentity, jobMembership } from "../job/group-cabinet.ts";
 import { DEAD_WRAPPER, isTerminal } from "../job/job.ts";
 import { orderedJobs, renderJobDirectory, shownState } from "../job/listing.ts";
 import { escalatedStuck, type JobRecord, jobFolders, readRecord } from "../job/record.ts";
+import { ticketNumberOf } from "../job/rounds.ts";
 import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
 import type { ShownJob } from "../job/view.ts";
 import { limitMilliseconds } from "../limit-registry.ts";
@@ -72,13 +75,24 @@ type JobFiles = {
 	readonly ended: string;
 	/** The line of a job the seat sweep cannot end once `escalatedStuck` escalates it (R-032); "" for any other job. */
 	readonly stuck: string;
+	/** The path of the ticket the record names (R-063); none for a job of no ticket. */
+	readonly ticket: string | undefined;
 };
+/**
+ * What `limen status` shows: with `all` every record, and the rows of the jobs; with `ticket`, a number such as F001,
+ * only the jobs whose record names that ticket, in every part that lists jobs.
+ */
+export type StatusFilter = { readonly all: boolean; readonly ticket: string | undefined };
 
 /** What one pass over the job directories found, before Git says which branches are unlanded. */
 type Scan = {
 	readonly root: string;
 	readonly jobsRoot: string;
 	readonly all: boolean;
+	/** The ticket number whose jobs alone are listed, or none for every job (`StatusFilter`). */
+	readonly ticket: string | undefined;
+	/** The ids of the jobs the summary lists, in the order of the job folders, which `--all` gives a row each. */
+	readonly shown: string[];
 	readonly now: number;
 	readonly running: string[];
 	readonly runningBranches: Set<string>;
@@ -93,9 +107,10 @@ type Scan = {
 
 /**
  * The summary of the project at `cwd`, as text for people: what runs, what landed, what waits for a decision, in the
- * last 7 days. With `all` it reports every record, and under the summary one row for each job of the project (D-038).
+ * last 7 days. With `all` it reports every record, and under the summary one row for each job of the project (D-038);
+ * with `ticket` its parts that list jobs hold only that ticket's (`StatusFilter`).
  */
-export async function projectStatus(cwd: string, all: boolean): Promise<string> {
+export async function projectStatus(cwd: string, { all, ticket }: StatusFilter): Promise<string> {
 	const root = existsSync(`${resolve(cwd)}/.limen/jobs`) ? resolve(cwd) : limenRoot(cwd);
 	const jobsRoot = `${root}/.limen/jobs`;
 	const ids = await jobFolders(jobsRoot);
@@ -103,6 +118,8 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		root,
 		jobsRoot,
 		all,
+		ticket,
+		shown: [],
 		now: Date.now(),
 		running: [],
 		runningBranches: new Set(),
@@ -135,7 +152,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...(decide.length ? decide : ["  none"]),
 		...(await questionLines(root)),
 		...(await decisionLines(root)),
-		...(await unlandedLines(root)),
+		...(await unlandedLines(root, ticket)),
 		...abandonLines(root, workspace),
 		...heldLines(root),
 		...mainGuardLines(root),
@@ -148,19 +165,30 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		...(await refusalLines(root)),
 		...leftoverLines(root),
 		...environmentLines(),
-		...(all ? [] : [`Older: ${scan.older} record${scan.older === 1 ? "" : "s"} (limen status --all)`]),
+		...(all ? [] : [`Older: ${scan.older} record${scan.older === 1 ? "" : "s"} (${allCommand(ticket)})`]),
 		"Coordinator tabs:",
 		...coordinators,
-		...(all ? await jobRows(root, jobsRoot, ids) : []),
+		...(all ? await jobRows(root, jobsRoot, scan.shown) : []),
 	].join("\n");
+}
+
+/** The command that shows the older records too: `limen status --all`, with the ticket's filter when one is given. */
+function allCommand(ticket: string | undefined): string {
+	return ticket === undefined ? "limen status --all" : `limen status --all --ticket ${ticket}`;
+}
+
+/** Whether a job whose record names the ticket at `path`, none for no ticket, is listed for the number `ticket`. */
+function listed(ticket: string | undefined, path: string | undefined): boolean {
+	return ticket === undefined || (path !== undefined && ticketNumberOf(path) === ticket);
 }
 
 /**
  * Every finished job whose unlanded work nothing resolved, whatever its age and migrated ones too (A-001): what it
- * holds and the two commands that resolve it, since each makes a worker spawn refuse. Empty when there is none.
+ * holds and the two commands that resolve it, since each makes a worker spawn refuse; with `ticket`, only the jobs
+ * whose record names that ticket (`StatusFilter`). Empty when there is none.
  */
-async function unlandedLines(root: string): Promise<string[]> {
-	const held = await unlandedWork(root);
+async function unlandedLines(root: string, ticket: string | undefined): Promise<string[]> {
+	const held = (await unlandedWork(root)).filter((work) => listed(ticket, work.ticket));
 	if (held.length === 0) {
 		return [];
 	}
@@ -410,21 +438,29 @@ async function readJobFiles(dir: string): Promise<JobFiles> {
 		started: record?.startedAt ?? "",
 		ended: record?.finishedAt ?? "",
 		stuck: stuckLine(record),
+		ticket: record?.ticket,
 	};
 }
 
-/** Sorts one job into running, older, unconfirmed, a group's branches, or a finished branch. */
+/**
+ * Sorts one job into running, older, unconfirmed, a group's branches, or a finished branch; a job of another ticket
+ * than the filter's goes into none of them, though its tab, its worktree and the branch it runs on still count.
+ */
 async function scanJob(scan: Scan, id: string): Promise<void> {
 	const dir = `${scan.jobsRoot}/${id}`;
 	const job = await readJobFiles(dir);
 	noteJobTabs(scan, job);
+	if (job.state === "running" && job.branch) {
+		scan.runningBranches.add(`${job.repo}:${job.branch}`);
+	}
+	if (!listed(scan.ticket, job.ticket)) {
+		return;
+	}
+	scan.shown.push(id);
 	if (job.stuck) {
 		scan.stuck.push(job.stuck);
 	}
 	if (job.state === "running") {
-		if (job.branch) {
-			scan.runningBranches.add(`${job.repo}:${job.branch}`);
-		}
 		scan.running.push(await runningJobLine(scan, id, job));
 		return;
 	}

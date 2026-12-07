@@ -10,7 +10,8 @@
 // criteria from the job it reviews with Limen's fixed judgments, listed in its task, and the verdict its end records
 // (R-064); a review of a ticket's job, with --review or without, refused until Limen's run of its criteria at the
 // candidate passed, and started for a branch with no such job (R-162); a review or a worker of a ticket that used its
-// review rounds refused, and the round each other one records (R-069).
+// review rounds refused, and the round each other one records (R-069); the label Limen builds from the record, which
+// names the job's tab and its id, and the refused --label and task words beside --task-file (R-067).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -68,7 +69,7 @@ const PAST_LEAK_MS = 2_500;
 test("a spawn from an environment that holds LIMEN_TIMEOUT_MS=1000 starts a job on its route's time limit, which outlives 1 s", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "block", ["--label", "leak"], { env: { LIMEN_TIMEOUT_MS: "1000" } });
+	const id = spawnJob(p, "block", [], { env: { LIMEN_TIMEOUT_MS: "1000" } });
 	const dir = jobDir(p, id);
 	// The wrapper logs "worker started" just before it sets its timeout; a job that times out ends the wait as well.
 	const started = () => Date.parse(/\[limen (\S+)\] worker started/.exec(jobFile(p, id, "log"))?.[1] ?? "");
@@ -193,23 +194,11 @@ test("ROUTE_MISSING: a spawn whose published copy holds no routes file exits 4, 
 test("a spawn drops each lone -- from its task words, so the job's task holds the other words alone", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", "--label", "dashes", "--", "say", "--", "kept", "--"]);
+	const run = limen(p, ["spawn", "--", "say", "--", "kept", "--"]);
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
 	assert.equal(waitJob(p, id), "done");
 	assert.equal(jobFile(p, id, "task.md"), "say kept");
-});
-
-// T-10: the label's cut of the registry, until T-24 builds the label from the record (R-067).
-test("a spawn with no --label takes the first 80 characters of its task's first line as its label", async (t) => {
-	const p = await plant();
-	t.after(() => p.cleanup());
-	const first = `say ${"a".repeat(100)}`;
-	const run = limen(p, ["spawn", `${first}\nsecond line`]);
-	assert.equal(run.status, 0, run.stderr);
-	const id = startedJob(run);
-	assert.equal(waitJob(p, id), "done");
-	assert.equal(jobRecord(p, id)?.label, first.slice(0, 80));
 });
 
 /** A branch `feature` one commit past main, and back on main. */
@@ -219,10 +208,10 @@ function featureBranch(p: Plant): void {
 	git(p.root, "checkout", "-q", "main");
 }
 
-/** Spawns with `flags` in a plant where no job runs, and returns the run and both snapshots. */
-function refusedSpawn(p: Plant, flags: readonly string[]) {
+/** Spawns with `flags` and the task words `task` in a plant where no job runs, and returns the run and both snapshots. */
+function refusedSpawn(p: Plant, flags: readonly string[], task: readonly string[] = ["work"]) {
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", ...flags, "work"]);
+	const run = limen(p, ["spawn", ...flags, ...task]);
 	return { run, before, after: snapshot(p.root) };
 }
 
@@ -362,7 +351,7 @@ test("A-014: two spawns started together while one job slot is free start one jo
 	t.after(() => p.cleanup());
 	await writeLimits(p.root, { maxJobs: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const runs = await Promise.all([1, 2].map((index) => start(p, ["spawn", "--label", `race ${index}`, "block"]).done));
+	const runs = await Promise.all([1, 2].map((index) => start(p, ["spawn", `race ${index}\nblock`]).done));
 	const started = runs.filter((run) => run.status === 0);
 	const other = runs.find((run) => run.status !== 0);
 	const id = started.length === 1 && started[0] ? startedJob(started[0]) : "";
@@ -603,8 +592,22 @@ test("BAD_BRANCH: a spawn on a --branch that is no branch name exits 2 and leave
 test("BAD_TASK_FILE: a spawn whose --task-file names a folder exits 2 and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const { run, before, after } = refusedSpawn(p, ["--task-file", p.parent]);
+	const { run, before, after } = refusedSpawn(p, ["--task-file", p.parent], []);
 	assert.deepEqual([run.status, readOutcome(run).code, after], [2, "BAD_TASK_FILE", before], run.stderr);
+});
+
+// T-24: the words beside --task-file named only the job's label, which Limen builds now, so they are refused (R-067).
+test("TASK_TWICE: a spawn with task words beside --task-file exits 2, says the file is the task, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const file = join(p.parent, "task.md");
+	await writeFile(file, "say done\n");
+	const { run, before, after } = refusedSpawn(p, ["--task-file", file], ["a", "title"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("--task-file"), after],
+		[2, "TASK_TWICE", true, before],
+		run.stderr,
+	);
 });
 
 test("TASK_FILE_UNREADABLE: a spawn whose --task-file cannot be read exits 4 and leaves the snapshot identical", async (t) => {
@@ -612,7 +615,7 @@ test("TASK_FILE_UNREADABLE: a spawn whose --task-file cannot be read exits 4 and
 	t.after(() => p.cleanup());
 	const file = join(p.parent, "task.md");
 	await writeFile(file, "say hidden\n", { mode: 0o000 });
-	const { run, before, after } = refusedSpawn(p, ["--task-file", file]);
+	const { run, before, after } = refusedSpawn(p, ["--task-file", file], []);
 	assert.deepEqual([run.status, readOutcome(run).code, after], [4, "TASK_FILE_UNREADABLE", before], run.stderr);
 });
 
@@ -636,7 +639,7 @@ test("a spawn from a shell whose Pi session and Herdr pane are not safe to route
 test("SCOPE_FAILED: a spawn whose systemd user scope cannot start exits 4, and its job ends failed with no engine run", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", "--label", "unscoped", "say never"], {
+	const run = limen(p, ["spawn", "say never"], {
 		env: { PATH: await pathWithFailingScope(p) },
 	});
 	const [id = ""] = readdirSync(join(p.root, ".limen", "jobs"));
@@ -1259,6 +1262,71 @@ test("a spawn whose task names no ticket starts its job and records no ticket an
 	);
 });
 
+// T-24: Limen builds a job's label from its record, so no flag names one, and the refusal names the form (R-067).
+test("REMOVED: spawn --label exits 2, names the removal and the label Limen builds, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", "--label", "my label", "say done"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).startsWith("limen spawn --label was removed with "),
+			outputText(run).includes("<title> · <role> r<round> · FNNN"),
+			snapshot(p.root),
+		],
+		[2, "REMOVED", true, true, before],
+		run.stderr,
+	);
+});
+
+/** A fake Herdr that opens each tab it is asked for in a new role space and writes each call's words to calls.jsonl. */
+const TAB_HERDR = `#!/usr/bin/env node
+const fs = require("node:fs"), path = require("node:path");
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(__dirname, "calls.jsonl"), JSON.stringify(args) + "\\n");
+const ok = (result) => { console.log(JSON.stringify({ result })); process.exit(0); };
+const verb = args.slice(0, 2).join(" ");
+if (verb === "workspace list") ok({ workspaces: [] });
+if (verb === "workspace create") ok({ workspace: { workspace_id: "w1" } });
+if (verb === "tab create") ok({ tab: { tab_id: "t1" }, root_pane: { pane_id: "p1" } });
+ok({});
+`;
+
+// T-24, R-069 Decision (2): the label is data, the ticket's title, the role and the round, and Herdr's tab and the id's
+// slug take it, so no coordinator writes it (R-067).
+test("a worker of a ticket records the label built from the ticket's title, its role and round, which names its watch tab and its id", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const herdr = join(p.parent, "herdr");
+	await mkdir(herdr);
+	await writeFile(join(herdr, "herdr"), TAB_HERDR, { mode: 0o755 });
+	const env = { HERDR_ENV: "1", LIMEN_HERDR: join(herdr, "herdr") };
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`, [], { env });
+	assert.equal(waitJob(p, id), "done");
+	const calls = readFileSync(join(herdr, "calls.jsonl"), "utf8")
+		.trim()
+		.split("\n")
+		.map((line): string[] => JSON.parse(line));
+	const created = calls.find(([noun, verb]) => noun === "tab" && verb === "create") ?? [];
+	const label = "A ticket of the test · worker r1 · F002";
+	assert.deepEqual(
+		[jobRecord(p, id)?.label, created[created.indexOf("--label") + 1], id.slice(11, -9)],
+		[label, `${label} · running`, "f002-a-ticket-of-the-test-worker"],
+	);
+});
+
+// T-24: a job of no ticket has no title, so its label is its task's first line and its role word (R-067).
+test("a spawn whose task names no ticket records its task's first line and its role word as its label", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "say done\nsay more");
+	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.label], ["done", "say done · worker"]);
+});
+
 // D-230 (2): the copy keeps a link that a job's branch landed in a ticket folder, and the ticket it leads to is no text
 // a review saw, so its criteria are refused before the job's folder is made.
 test("BAD_DATA: a spawn of a ticket whose ticket.md in the published copy is a symbolic link to a valid ticket exits 4, names the link, and leaves the snapshot identical and no job folder", async (t) => {
@@ -1482,7 +1550,8 @@ test("a review spawned with --task-file gets its candidate line and the asked ju
 	featureBranch(p);
 	const file = join(p.parent, "review-task.md");
 	await writeFile(file, "say reviewed\n");
-	const review = spawnJob(p, "review", ["--review", "--branch", "feature", "--task-file", file]);
+	// The file is the whole task, so no task words stand beside it (R-067).
+	const review = startedJob(limen(p, ["spawn", "--review", "--branch", "feature", "--task-file", file]));
 	assert.equal(waitJob(p, review), "done");
 	assert.equal(
 		jobFile(p, review, "task.md"),

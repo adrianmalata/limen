@@ -219,7 +219,7 @@ test("TICKET_NOT_ACTIVE: land of a job whose ticket is in planned/ exits 1 befor
 	await mkdir(join(p.root, dirname(planned)), { recursive: true });
 	await writeFile(join(p.root, planned), "---\nopened: 2026-12-01\n---\n\n# F002 · Next\n");
 	await commitWithBoard(p.root, "F002: a planned ticket");
-	const id = done(p, "commit", ["--label", "F002 next work"]);
+	const id = done(p, "F002 next work\ncommit");
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes(`F002 is in ${dirname(planned)}`), after],
@@ -235,7 +235,7 @@ test("OUTCOME_EXISTS: land of a job whose active ticket's folder holds an outcom
 	await writeFile(join(p.root, outcome), "# Outcome\n\nWritten by hand.\n");
 	git(p.root, "add", outcome);
 	git(p.root, "commit", "-qm", "F001: an outcome by hand");
-	const id = done(p, "commit", ["--label", "F001 demo work"]);
+	const id = done(p, "F001 demo work\ncommit");
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes(outcome), after],
@@ -247,7 +247,7 @@ test("OUTCOME_EXISTS: land of a job whose active ticket's folder holds an outcom
 // T-07's limit of a coordinator's note, which the outcome.md of the closing commit holds (D-214 (2)).
 test("BAD_NOTE: land --note of more than 120 words exits 1 before its merge, counts them, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = done(p, "commit", ["--label", "F001 demo work"]);
+	const id = done(p, "F001 demo work\ncommit");
 	const { run, before, after } = refusedLand(p, [id, "--note", Array.from({ length: 121 }, () => "word").join(" ")]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes("121 words"), after],
@@ -259,7 +259,7 @@ test("BAD_NOTE: land --note of more than 120 words exits 1 before its merge, cou
 // The note goes into the outcome.md of the tickets the land closes, so a land that closes none would lose it (T-01).
 test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge, names the land without the note in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
-	const id = done(p, "commit", ["--label", "F001 demo work"]);
+	const id = done(p, "F001 demo work\ncommit");
 	const { run, before, after } = refusedLand(p, [id, "--keep-open", "--note", "More slices remain."]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after],
@@ -622,7 +622,7 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 	const p = await fresh(t);
 	// A worker spawn refuses while a finished job holds unlanded work (A-001), so both start before either commits.
 	const a = spawnJob(p, "block\ncommit");
-	const b = spawnJob(p, "block\ncommit", ["--label", "demo · F001"]);
+	const b = spawnJob(p, "demo · F001\nblock\ncommit");
 	for (const id of [a, b]) {
 		await release(jobDir(p, id), t.signal);
 	}
