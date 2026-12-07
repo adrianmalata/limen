@@ -1,9 +1,9 @@
 // `limen answer` (src/owner/question-changes.ts): the registered coordinator closes a question with a quote that stands
 // verbatim at `path:line` of the published copy; it starts nothing, and a refused answer writes nothing (T-05 (2),
-// R-068).
+// R-068), a source that a symbolic link of the copy leads to among them (R-169).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Question } from "../../src/job/record.ts";
@@ -164,6 +164,32 @@ test("SOURCE_NOT_FOUND: an answer whose source names no file of the published co
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes("holds no file docs/missing.md"), snapshot(p.root)],
 		[1, "SOURCE_NOT_FOUND", true, before],
+		run.stderr,
+	);
+});
+
+// D-230 (2): the copy keeps a link that a job's branch landed, so a quote read through a linked folder stands in a text
+// no review saw.
+test("BAD_DATA: an answer whose source is reached through a linked folder of the published copy exits 4, names the link, writes nothing, and the question stays open", async (t) => {
+	const p = await coordinated(t);
+	await askingJob(p, "needs-decision");
+	await mkdir(join(p.root, "notes"));
+	await writeFile(join(p.root, "notes", "decisions.md"), DECISIONS);
+	await symlink("../notes", join(p.root, "docs", "linked"));
+	git(p.root, "add", "notes", "docs/linked");
+	git(p.root, "commit", "-q", "-m", "the decisions in a folder that docs/linked names");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const before = snapshot(p.root);
+	const run = answer(p, "Q-007", "docs/linked/decisions.md:2");
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes("/docs/linked: expected a path of the published copy that no symbolic link leads"),
+			snapshot(p.root),
+			jobRecord(p, JOB)?.question?.answer,
+		],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before, undefined],
 		run.stderr,
 	);
 });

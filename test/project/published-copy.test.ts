@@ -1,14 +1,19 @@
 // src/project/published-copy.ts: the layout of a project's copy and its knob, the reader of the copy's link, the state
 // file's writer, its listing and its parse at the boundary (R-055, Change 4), the prompt readers' path to a project's
-// copy, which refuses while there is none (R-133), and the repository file, its address and its parse (R-122 Change 1).
+// copy, which refuses while there is none (R-133), the repository file, its address and its parse (R-122 Change 1), and
+// the read of a file of a copy's tree, which refuses a path that leaves the tree or that a symbolic link leads through
+// (R-169).
 import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
 import {
+	type CopiedTree,
 	type CopyState,
+	copiedText,
 	copyFolder,
 	copyLayout,
 	copyStateFiles,
@@ -337,4 +342,94 @@ test("the listing of state files names each <id>.state of the folder, and none w
 	await writeFile(join(dir, "notes.state"), "");
 	await writeFile(join(dir, `${layout.id}.state.123.abc.tmp`), "");
 	assert.deepEqual([missing, await copyStateFiles(dir)], [[], [layout.state]]);
+});
+
+/** The text of the file the reads of a copy's tree take. */
+const DECISIONS = "# Decisions\nDates are exported in UTC.\n";
+/** What `copiedText` expects of a path that a symbolic link leads through. */
+const UNLINKED = "a path of the published copy that no symbolic link leads through";
+
+/**
+ * A tree of a published copy in a folder of the test, as `copiedTree` gives it, which holds `docs/decisions.md`, and the
+ * folder `outside` beside it, which holds a file of the same name and text; removed after the test.
+ */
+async function copiedFixture(t: TestContext): Promise<{ readonly tree: CopiedTree; readonly outside: string }> {
+	const dir = await folder(t);
+	const [tree, outside] = [join(dir, "tree"), join(dir, "outside")];
+	await mkdir(join(tree, "docs"), { recursive: true });
+	await mkdir(outside);
+	await writeFile(join(tree, "docs", "decisions.md"), DECISIONS);
+	await writeFile(join(outside, "decisions.md"), DECISIONS);
+	return { tree: { commit: SHA, folder: tree }, outside };
+}
+
+/** The code and the message of the refusal of each of `paths` in `tree`, as `copiedText` throws it. */
+function refusals(tree: CopiedTree, paths: readonly string[]): string[] {
+	return paths.map((path) => {
+		const error = thrown(() => copiedText(tree, path));
+		return `${error.code} ${error.message}`;
+	});
+}
+
+test("copiedText gives the text of a regular file of the copy's tree", async (t) => {
+	const { tree } = await copiedFixture(t);
+	assert.equal(copiedText(tree, "docs/decisions.md"), DECISIONS);
+});
+
+// T-01: a path the tree does not hold is an expected absence; a file where a folder of the path should be is one too.
+test("copiedText gives undefined for a path the copy's tree does not hold: a missing file, a missing folder or a path under a file", async (t) => {
+	const { tree } = await copiedFixture(t);
+	assert.deepEqual(
+		["docs/missing.md", "missing/decisions.md", "docs/decisions.md/more.md"].map((path) => copiedText(tree, path)),
+		[undefined, undefined, undefined],
+	);
+});
+
+// D-230 (2): the copy keeps a link that a job's branch landed, and the text it leads to is no text a review saw, wherever
+// the link points.
+test("BAD_DATA: copiedText refuses a file that is a symbolic link, to a file inside the tree or outside it, naming the path and the link", async (t) => {
+	const { tree, outside } = await copiedFixture(t);
+	await symlink("decisions.md", join(tree.folder, "docs", "inside.md"));
+	await symlink(join(outside, "decisions.md"), join(tree.folder, "docs", "outside.md"));
+	assert.deepEqual(refusals(tree, ["docs/inside.md", "docs/outside.md"]), [
+		`BAD_DATA ${tree.folder}/docs/inside.md: expected ${UNLINKED}, got "a symbolic link at docs/inside.md"`,
+		`BAD_DATA ${tree.folder}/docs/outside.md: expected ${UNLINKED}, got "a symbolic link at docs/outside.md"`,
+	]);
+});
+
+// D-230 (2): a linked folder leads every path under it to text no review saw, as a linked file does.
+test("BAD_DATA: copiedText refuses a file under a folder that is a symbolic link, inside the tree or outside it, naming the folder's part of the path", async (t) => {
+	const { tree, outside } = await copiedFixture(t);
+	await symlink("docs", join(tree.folder, "inside"));
+	await symlink(outside, join(tree.folder, "docs", "outside"));
+	assert.deepEqual(refusals(tree, ["inside/decisions.md", "docs/outside/decisions.md"]), [
+		`BAD_DATA ${tree.folder}/inside: expected ${UNLINKED}, got "a symbolic link at inside"`,
+		`BAD_DATA ${tree.folder}/docs/outside: expected ${UNLINKED}, got "a symbolic link at docs/outside"`,
+	]);
+});
+
+// R-169 Decisions: a continuation's ticket path comes from its parent's record, which no check of an argument guards,
+// so the read itself keeps every path inside the tree.
+test("BAD_DATA: copiedText refuses a path with a .. part and an absolute path, naming it", async (t) => {
+	const { tree, outside } = await copiedFixture(t);
+	const absolute = join(outside, "decisions.md");
+	const expected = "expected a path of the published copy, relative and with no .. part";
+	assert.deepEqual(refusals(tree, ["../outside/decisions.md", "docs/../../outside/decisions.md", absolute]), [
+		`BAD_DATA ../outside/decisions.md: ${expected}, got "a .. part"`,
+		`BAD_DATA docs/../../outside/decisions.md: ${expected}, got "a .. part"`,
+		`BAD_DATA ${absolute}: ${expected}, got "an absolute path"`,
+	]);
+});
+
+test("BAD_DATA: copiedText refuses a folder or a FIFO at the path, which is no regular file", async (t) => {
+	const { tree } = await copiedFixture(t);
+	const fifo = join(tree.folder, "docs", "pipe");
+	execFileSync("mkfifo", [fifo]);
+	// A read that opens the FIFO waits for a writer; this one lets such a read end, so the test fails instead of hanging.
+	const writer = spawn("sh", ["-c", 'printf x > "$0"', fifo], { stdio: "ignore" });
+	t.after(() => writer.kill("SIGKILL"));
+	assert.deepEqual(refusals(tree, ["docs", "docs/pipe"]), [
+		`BAD_DATA ${tree.folder}/docs: expected a regular file, got "a folder"`,
+		`BAD_DATA ${tree.folder}/docs/pipe: expected a regular file, got "another kind of file"`,
+	]);
 });

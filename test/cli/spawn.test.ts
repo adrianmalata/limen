@@ -5,14 +5,14 @@
 // only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
 // job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131); the
 // criteria of the one ticket its task names, read from the published copy into the record, and its refusals of an
-// untyped, unpublished or second ticket (R-063); a review's criteria from the job it reviews with Limen's fixed
-// judgments, listed in its task, and the verdict its end records (R-064); a review of a ticket's job, with --review or
-// without, refused until Limen's run of its criteria at the candidate passed, and started for a branch with no such job
-// (R-162).
+// untyped, unpublished or second ticket (R-063) and of one the copy holds as a symbolic link (R-169); a review's
+// criteria from the job it reviews with Limen's fixed judgments, listed in its task, and the verdict its end records
+// (R-064); a review of a ticket's job, with --review or without, refused until Limen's run of its criteria at the
+// candidate passed, and started for a branch with no such job (R-162).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -1212,6 +1212,25 @@ test("a spawn whose task names no ticket starts its job and records no ticket an
 	assert.deepEqual(
 		["ticket", "criteria", "criteriaCommit"].filter((field) => field in record),
 		[],
+	);
+});
+
+// D-230 (2): the copy keeps a link that a job's branch landed in a ticket folder, and the ticket it leads to is no text
+// a review saw, so its criteria are refused before the job's folder is made.
+test("BAD_DATA: a spawn of a ticket whose ticket.md in the published copy is a symbolic link to a valid ticket exits 4, names the link, and leaves the snapshot identical and no job folder", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, join(dirname(TYPED), "text.md"), ["- AC-1 Judgment: It holds."]);
+	await symlink("text.md", join(p.root, TYPED));
+	git(p.root, "add", TYPED);
+	git(p.root, "commit", "-qm", "the ticket as a link to its text");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	const refusal = `/${TYPED}: expected a path of the published copy that no symbolic link leads through`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(refusal), after, jobs],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before, []],
+		run.stderr,
 	);
 });
 

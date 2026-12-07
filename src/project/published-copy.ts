@@ -14,9 +14,9 @@
 // finds the copy of its project root through `promptRoot`, which refuses with exit code 4 while there is none or its
 // link names no folder, since no reader falls back to the checkout that every job can write (D-181 (3)); a spawn and a
 // continuation read their ticket's criteria with the commit beside them through `copiedTree` (R-063).
-import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import {
 	at,
@@ -375,16 +375,57 @@ export function copiedTree(projectRoot: string): CopiedTree {
 
 /**
  * The text of the file at `path`, from the root of the copy's tree `tree` (`copiedTree`); undefined when the tree holds
- * no such file, and any other failed read is the file system's.
+ * no such file, and any other failed read is the file system's. The copy keeps a link that a job's branch landed as a
+ * link, and a text read through it is no text a review saw (D-230 (2)), so BAD_DATA refuses a link at any part of the
+ * path (`unlinkedEntry`) and a last part that is no regular file; it also refuses an absolute path and a `..` part,
+ * since a continuation's path comes from a record, which no caller's check of its argument guards (R-169 Decisions).
  */
 export function copiedText(tree: CopiedTree, path: string): string | undefined {
+	if (isAbsolute(path) || path.split("/").includes("..")) {
+		const got = isAbsolute(path) ? "an absolute path" : "a .. part";
+		throw refusedValue(path, {
+			field: "",
+			expected: "a path of the published copy, relative and with no .. part",
+			got,
+		});
+	}
+	const file = join(tree.folder, path);
 	try {
-		return readFileSync(join(tree.folder, path), "utf8");
+		const entry = unlinkedEntry(tree, path);
+		if (!entry.isFile()) {
+			const got = entry.isDirectory() ? "a folder" : "another kind of file";
+			throw refusedValue(file, { field: "", expected: "a regular file", got });
+		}
+		return readFileSync(file, "utf8");
 	} catch (error) {
 		if (missingPath(error)) {
 			return undefined;
 		}
 		throw error;
+	}
+}
+
+/**
+ * The entry at `path` in the copy's tree `tree`, found with no link followed: `lstat` follows a link at every part of a
+ * path but its last, so the parts are looked at in turn from the tree down, and the first link refuses with BAD_DATA,
+ * naming the link in full, since a refusal cuts the value it got. The tree's folder is the one `copiedTree` resolved
+ * from the copy's link, so only the parts of `path` are looked at. A missing part throws as `lstat` does.
+ */
+function unlinkedEntry(tree: CopiedTree, path: string): Stats {
+	const parts = path.split("/");
+	for (let end = 1; ; end += 1) {
+		const part = parts.slice(0, end).join("/");
+		const entry = lstatSync(join(tree.folder, part));
+		if (entry.isSymbolicLink()) {
+			throw refusedValue(join(tree.folder, part), {
+				field: "",
+				expected: "a path of the published copy that no symbolic link leads through",
+				got: `a symbolic link at ${part}`,
+			});
+		}
+		if (end >= parts.length) {
+			return entry;
+		}
 	}
 }
 

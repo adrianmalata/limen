@@ -1,14 +1,15 @@
 <!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole.
 Każdy wpis wskazuje pliki, źródła (A-NNN, T-NN), dowód, status pomiaru, commit (po temacie „R-NNN:”, D-009) i sposób
-wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 6 w toku; wpisy: R-008, R-010, R-011, R-001, R-088, R-002,
-R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-015, R-016, R-018, R-017, R-020,
+wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 7 w toku; wpisy: R-008, R-010, R-011, R-001, R-088,
+R-002, R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-015, R-016, R-018, R-017, R-020,
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
-R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038,
-R-111, R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110,
-R-113, R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126,
-R-127, R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058,
-R-133, R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142,
-R-152, R-154, R-158, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066, R-164, R-165. -->
+R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038, R-111,
+R-039, R-040, R-042, R-043, R-044, R-041, R-112, R-045, R-047, R-104, R-105, R-106, R-107, R-108, R-109, R-110, R-113,
+R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-048, R-057, R-059, R-056, R-126, R-127,
+R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
+R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
+R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
+R-164, R-165, R-168, R-166, R-170, R-169. -->
 
 # Changes
 
@@ -1196,3 +1197,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, no review fails at launch with `GIT_FAILED` after `## Deployment` 6.8)
 - Commit: R-170
 - Rollback: git revert $(git log --format=%H --grep='^R-170:' adrian-rebuild --) (+ `limen migrate` in each project after the previous tag's deployment)
+
+## 2026-12-07 R-169 `copiedText` refuses a path that a symbolic link leads through
+- What: `copiedText` (`src/project/published-copy.ts`) looks at each part of the path with `lstat` from the copy's tree down and refuses with BAD_DATA a link at any part, a last part that is no regular file, an absolute path and a `..` part, so a ticket's criteria, `limen ask --rule` and `limen answer`'s quote read only text the published tree holds; tests in `test/project/published-copy.test.ts`, `test/cli/spawn.test.ts`, `test/cli/answer.test.ts`
+- Why: A-011, D-092, D-230
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-169.gate` → exit 0 (3143/3143, tools 781/781); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-169.fails …` → exit 0 (6 of 115 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-169
+- Rollback: git revert $(git log --format=%H --grep='^R-169:' adrian-rebuild --)
