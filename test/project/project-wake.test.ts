@@ -1,13 +1,15 @@
-// src/project/project-wake.ts on fixture projects: the writer of a project's wake, once per kind and commit, its
+// src/project/project-wake.ts on fixture projects: the writer of a project's wake, once per kind and key, its
 // folders taken only as folders and its file only as a regular file (R-052 Decision 8), the reader the coordinator's
-// hook lists them with, the header of the hold wake, computed from git alone (R-134 Change 4), and the header of the
-// check wake, from the check's record and the repository file beside the copy (R-122 Change 3).
+// hook lists them with, the header of the hold wake, computed from git alone (R-134 Change 4), the header of the
+// check wake, from the check's record and the repository file beside the copy (R-122 Change 3), and the header of the
+// escalation wake, from the question file and the records (R-178 Change 8).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { QuestionResolved } from "../../src/job/record.ts";
 import { LimenError } from "../../src/outcome.ts";
 import {
 	leaveProjectWake,
@@ -17,7 +19,7 @@ import {
 } from "../../src/project/project-wake.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, repository } from "../plant.ts";
+import { git, repository, republish, writeRecord } from "../plant.ts";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 
@@ -66,10 +68,10 @@ test("the reader gives each wake by its folder, kind and commit, and names an en
 	assert.deepEqual(
 		[found.wakes, found.damaged.map((line) => line.slice(folder.length + 1))],
 		[
-			[{ folder: join(folder, `hold-${SHA.slice(0, 12)}`), kind: "hold", sha: SHA }],
+			[{ folder: join(folder, `hold-${SHA.slice(0, 12)}`), kind: "hold", key: SHA }],
 			[
 				"hold-aaaaaaaaaaaa: a symbolic link, not a folder",
-				`hold-${other.slice(0, 12)}: its wake names no kind and commit of the folder's name`,
+				`hold-${other.slice(0, 12)}: its wake names no kind and key of the folder's name`,
 			],
 		],
 	);
@@ -93,7 +95,7 @@ test("the hold wake's header names the held commit, its branch, its commits not 
 	git(root, "reset", "-q", "--hard", copy);
 	const folder = join(projectWakesFolder(root), `hold-${held.slice(0, 12)}`);
 	assert.equal(
-		projectWakeHeader(root, { folder, kind: "hold", sha: held }),
+		projectWakeHeader(root, { folder, kind: "hold", key: held }),
 		[
 			`Limen held commit ${held.slice(0, 12)}, which held the publication of main: main went back to the published commit, and ${branch} holds 2 commits that main does not.`,
 			`Run limen replay ${branch} to put its covered commits back on main; the uncovered change becomes a ticket or is dropped.`,
@@ -106,7 +108,7 @@ test("the hold wake has no header once a person deleted its held branch", async 
 	await repository(root);
 	const held = git(root, "rev-parse", "HEAD");
 	const folder = join(projectWakesFolder(root), `hold-${held.slice(0, 12)}`);
-	assert.equal(projectWakeHeader(root, { folder, kind: "hold", sha: held }), undefined);
+	assert.equal(projectWakeHeader(root, { folder, kind: "hold", key: held }), undefined);
 });
 
 /** The record of `SHA` in the project at `root`, where the seat sweep's checks step writes it (R-122 Change 2). */
@@ -134,7 +136,7 @@ test("the check wake's header names the commit, its failed runs, its checks page
 	const root = await project(t);
 	const { folder } = await failedCheck(t, root);
 	assert.equal(
-		projectWakeHeader(root, { folder, kind: "check", sha: SHA }),
+		projectWakeHeader(root, { folder, kind: "check", key: SHA }),
 		`check runs failed on the published main ${SHA.slice(0, 12)}: 2 failed; https://github.com/example/repo/commit/${SHA}/checks; open a fix ticket`,
 	);
 });
@@ -143,14 +145,14 @@ test("the check wake has no header while its record is damaged", async (t) => {
 	const root = await project(t);
 	const { folder } = await failedCheck(t, root);
 	await writeFile(recordPath(root), '{"version":1}\n');
-	assert.equal(projectWakeHeader(root, { folder, kind: "check", sha: SHA }), undefined);
+	assert.equal(projectWakeHeader(root, { folder, kind: "check", key: SHA }), undefined);
 });
 
 test("the check wake has no header while the repository file beside the copy is damaged", async (t) => {
 	const root = await project(t);
 	const { file, folder } = await failedCheck(t, root);
 	await writeFile(file, "not json\n");
-	assert.equal(projectWakeHeader(root, { folder, kind: "check", sha: SHA }), undefined);
+	assert.equal(projectWakeHeader(root, { folder, kind: "check", key: SHA }), undefined);
 });
 
 // R-052 Decision 8: a job can write `.limen/`, so a link in place of the record is no record.
@@ -161,5 +163,103 @@ test("the check wake has no header while its record is a symbolic link to a reco
 	await writeFile(elsewhere, await readFile(recordPath(root), "utf8"));
 	await rm(recordPath(root));
 	await symlink(elsewhere, recordPath(root));
-	assert.equal(projectWakeHeader(root, { folder, kind: "check", sha: SHA }), undefined);
+	assert.equal(projectWakeHeader(root, { folder, kind: "check", key: SHA }), undefined);
+});
+
+/** The ticket F012 as a record's path names it. */
+const F012 = "spec/features/active/F012-login/ticket.md";
+/** The worker of F012 and its later repair, the ticket's newest writing job. */
+const WORKER = "2026-12-05-worker-1a2b3c4d";
+const REPAIR = "2026-12-06-repair-5e6f7a8b";
+
+/**
+ * A project with a published copy whose limits set no `maxReviewRounds`, so 3, whose ticket F012 used its 3 rounds, by
+ * three reviews with the verdict FAIL in the job archive, with a worker and its later repair live, a reviewer of it
+ * started after both, and the escalation Q-004 of F012 that the owner resolved as `resolved` says; the wake's folder.
+ */
+async function escalated(t: TestContext, root: string, resolved?: QuestionResolved): Promise<string> {
+	const copies = join(root, "..", "copies");
+	withEnvironment(t, { LIMEN_COPY_ROOT: copies });
+	await repository(root);
+	await republish(root, copies);
+	const review = { verdict: "FAIL", sha: "0123456", reason: null, answers: [], findings: [] } as const;
+	for (const index of [1, 2, 3]) {
+		const dir = join(root, ".limen", "archive", "2026-12", `2026-12-0${index}-review-${index}a2b3c4d`);
+		await writeRecord(dir, { state: "done", role: "reviewer", ticket: F012, review });
+	}
+	const jobs = join(root, ".limen", "jobs");
+	const live = (id: string, role: string, startedAt: string) =>
+		writeRecord(join(jobs, id), { state: "done", role, ticket: F012, startedAt });
+	await live(WORKER, "worker", "2026-12-05T09:00:00.000Z");
+	await live(REPAIR, "worker", "2026-12-06T09:00:00.000Z");
+	await live("2026-12-07-review-9c8d7e6f", "reviewer", "2026-12-07T09:00:00.000Z");
+	await mkdir(join(root, ".limen", "questions"), { recursive: true });
+	const question = {
+		id: "Q-004",
+		kind: "escalation",
+		asked: "2026-12-07T10:00:00.000Z",
+		question: "F012 used its 3 review rounds: one more round, or abandon?",
+		ticket: "F012",
+		problem: "the export fails on DST days",
+		tried: "two repairs of the date code",
+		why: "the fixture holds no DST day",
+		alternatives: "split the ticket",
+		...(resolved === undefined ? {} : { resolved }),
+	};
+	await writeFile(join(root, ".limen", "questions", "Q-004.json"), `${JSON.stringify(question)}\n`);
+	return join(projectWakesFolder(root), "escalation-Q-004");
+}
+
+// R-178 Change 8, T-05 3a: after one more round the coordinator continues the job with the reviewer's findings.
+test("the escalation wake's header after the owner's one more round names the next round, the raised limit and the ticket's newest writing job", async (t) => {
+	const root = await project(t);
+	const folder = await escalated(t, root, { by: "round", at: "2026-12-07T11:00:00.000Z" });
+	assert.equal(
+		projectWakeHeader(root, { folder, kind: "escalation", key: "Q-004" }),
+		`Escalation Q-004 of F012: the owner gave one more round, 4 of 4; continue job ${REPAIR} with the filed review's findings`,
+	);
+});
+
+// R-178 Change 8: the coordinator learns of an abandon the same way, and where the work of each abandoned job is.
+test("the escalation wake's header after the owner's abandon names the branches that keep the ticket's abandoned work", async (t) => {
+	const root = await project(t);
+	const folder = await escalated(t, root, { by: "abandon", at: "2026-12-07T11:00:00.000Z" });
+	const abandoned = { branch: `limen/abandon/${REPAIR}`, commit: SHA, at: "2026-12-07T11:00:01.000Z" };
+	await writeRecord(join(root, ".limen", "jobs", REPAIR), {
+		state: "done",
+		role: "worker",
+		ticket: F012,
+		startedAt: "2026-12-06T09:00:00.000Z",
+		abandoned,
+	});
+	assert.equal(
+		projectWakeHeader(root, { folder, kind: "escalation", key: "Q-004" }),
+		`Escalation Q-004 of F012: the owner abandoned F012; its work is kept on limen/abandon/${REPAIR}`,
+	);
+});
+
+test("the escalation wake has no header while its question holds no resolution, is damaged or is gone", async (t) => {
+	const root = await project(t);
+	const folder = await escalated(t, root);
+	const file = join(root, ".limen", "questions", "Q-004.json");
+	const open = projectWakeHeader(root, { folder, kind: "escalation", key: "Q-004" });
+	await writeFile(file, '{"id":"Q-004"}\n');
+	const damaged = projectWakeHeader(root, { folder, kind: "escalation", key: "Q-004" });
+	await rm(file);
+	const gone = projectWakeHeader(root, { folder, kind: "escalation", key: "Q-004" });
+	assert.deepEqual([open, damaged, gone], [undefined, undefined, undefined]);
+});
+
+// R-178 Decision (11): a wake of an escalation is keyed by the question's whole number.
+test("a project's wake of an escalation is left once in a folder named after the question, which the reader gives back", async (t) => {
+	const root = await project(t);
+	const left = [
+		await leaveProjectWake(root, "escalation", "Q-004"),
+		await leaveProjectWake(root, "escalation", "Q-004"),
+	];
+	const folder = join(projectWakesFolder(root), "escalation-Q-004");
+	assert.deepEqual(
+		[left, projectWakes(root).wakes, await readFile(join(folder, "wake"), "utf8")],
+		[[true, false], [{ folder, kind: "escalation", key: "Q-004" }], "escalation Q-004\n"],
+	);
 });

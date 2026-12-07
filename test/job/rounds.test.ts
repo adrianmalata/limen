@@ -1,5 +1,6 @@
 // src/job/rounds.ts: the review rounds of a ticket, counted from its live and archived records by its number (A-015),
-// and the round limit of the published limits file, on projects in the OS temporary folder.
+// and its round limit, of the published limits file and raised by the owner's one more round (R-178), on projects in
+// the OS temporary folder.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,7 @@ import test, { type TestContext } from "node:test";
 import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
 import { requireRoundLeft, roundLimit, ticketRounds } from "../../src/job/rounds.ts";
 import type { Review } from "../../src/job/verdict.ts";
+import { LimenError } from "../../src/outcome.ts";
 import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import { republish, testCopyRoot, writeRecord } from "../plant.ts";
 
@@ -127,7 +129,74 @@ test("the round limit is maxReviewRounds of the published limits file, and 3 whe
 		published(t, { maxJobs: 1 }),
 		published(t),
 	]);
-	assert.deepEqual([roundLimit(set), roundLimit(unset), roundLimit(none)], [5, 3, 3]);
+	assert.deepEqual([roundLimit(set, "F012"), roundLimit(unset, "F012"), roundLimit(none, "F012")], [5, 3, 3]);
+});
+
+/**
+ * The coordinator's escalation `id` of the ticket `ticket` in `root`, a file of its own as `limen escalate` writes it,
+ * with the owner's resolution `by` when given, as the seat sweep's escalation step writes it (R-178).
+ */
+async function escalation(root: string, id: string, ticket: string, by?: "round" | "abandon"): Promise<void> {
+	const folder = join(root, ".limen", "questions");
+	await mkdir(folder, { recursive: true });
+	const question = {
+		id,
+		kind: "escalation",
+		asked: "2026-12-07T10:00:00.000Z",
+		question: `${ticket} used its 3 review rounds: one more round, or abandon?`,
+		ticket,
+		problem: "the export fails on DST days",
+		tried: "two repairs of the date code",
+		why: "the fixture holds no DST day",
+		alternatives: "split the ticket",
+		...(by === undefined ? {} : { resolved: { by, at: "2026-12-07T11:00:00.000Z" } }),
+	};
+	await writeFile(join(folder, `${id}.json`), `${JSON.stringify(question)}\n`);
+}
+
+// T-05's Check, R-178 Decision (3): one more round from the owner channel raises the ticket's round limit by 1, and
+// the limit is computed from the question files, with no counter of its own.
+test("a ticket's round limit adds one for each of its escalations the owner resolved with round, and none for an open or abandoned one or another ticket's", async (t) => {
+	const root = await published(t, { maxJobs: 1 });
+	await escalation(root, "Q-001", "F012", "round");
+	await escalation(root, "Q-002", "F012", "round");
+	await escalation(root, "Q-003", "F012");
+	await escalation(root, "Q-004", "F012", "abandon");
+	await escalation(root, "Q-005", "F013", "round");
+	assert.deepEqual([roundLimit(root, "F012"), roundLimit(root, "F013"), roundLimit(root, "F014")], [5, 4, 3]);
+});
+
+/** A project whose published limits set no `maxReviewRounds`, so 3, and whose ticket F012 used them by three FAILs. */
+async function spent(t: TestContext): Promise<string> {
+	const root = await published(t, { maxJobs: 1 });
+	for (const index of [1, 2, 3]) {
+		const review = verdict("FAIL");
+		await job(root, `2026-12-0${index}-review-${index}a2b3c4d`, { role: "reviewer", ticket: ACTIVE, review });
+	}
+	return root;
+}
+
+// T-05's Check: a ticket at 3 of 3 with one more round from the owner takes round 4.
+test("requireRoundLeft gives a ticket at 3 of 3 with one escalation the owner resolved with round its round 4", async (t) => {
+	const root = await spent(t);
+	await escalation(root, "Q-001", "F012", "round");
+	assert.equal(await requireRoundLeft(root, "F012"), 4);
+});
+
+// R-178 Decision (9), T-37: the four texts are the coordinator's to write, so the refusal names limen escalate in its
+// text, with the ticket's real number, and its next is null.
+test("requireRoundLeft refuses a ticket at its limit with next null, naming its count, its limit and limen escalate with its number", async (t) => {
+	const root = await spent(t);
+	const escalate = "limen escalate F012 --problem <text> --tried <text> --why <text> --alternatives <text>";
+	await assert.rejects(
+		requireRoundLeft(root, "F012"),
+		(error) =>
+			error instanceof LimenError &&
+			error.code === "ROUNDS_SPENT" &&
+			error.next === null &&
+			error.message.includes("ticket F012 has used 3 of its 3 review rounds") &&
+			error.message.includes(escalate),
+	);
 });
 
 // Decision (2): a job's round is the ticket's count at its start plus one, so a first worker is round 1.

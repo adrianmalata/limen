@@ -1,11 +1,11 @@
 // src/project/published-copy.ts: the layout of a project's copy and its knob, the reader of the copy's link, the state
 // file's writer, its listing and its parse at the boundary (R-055, Change 4), the prompt readers' path to a project's
-// copy, which refuses while there is none (R-133), the repository file, its address and its parse (R-122 Change 1), and
-// the read of a file of a copy's tree, which refuses a path that leaves the tree or that a symbolic link leads through
-// (R-169).
+// copy, which refuses while there is none (R-133), the repository file, its address and its parse (R-122 Change 1), the
+// escalation record's exclusive write (R-178), and the read of a file of a copy's tree, which refuses a path that
+// leaves the tree or that a symbolic link leads through (R-169).
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
@@ -18,6 +18,8 @@ import {
 	copyLayout,
 	copyStateFiles,
 	copyTrees,
+	escalationRecord,
+	escalationRecordFolder,
 	firstCopyState,
 	githubRepository,
 	promptRoot,
@@ -28,9 +30,11 @@ import {
 	repositoryFilePath,
 	treeName,
 	writeCopyState,
+	writeEscalationRecord,
 	writeRepositoryFile,
 } from "../../src/project/published-copy.ts";
 import { coordinatorId } from "../../src/runtime/coordinator-session.ts";
+import { hasCode } from "../../src/system-error.ts";
 import { withEnvironment } from "../environment.ts";
 import { repository } from "../plant.ts";
 
@@ -293,6 +297,25 @@ test("the repository file is <folder>/<id>.repository, reads back as written wit
 			0o644,
 			[],
 		],
+	);
+});
+
+// R-178 review round 1 (3): one owner action per escalation holds in code, not by timing: of two writes of one
+// question's record, only the first takes its name, and the second changes nothing.
+test("writeEscalationRecord onto a question's existing record fails with EEXIST and leaves the record byte for byte", async (t) => {
+	const layout = copyLayout(ROOT, await folder(t));
+	const at = "2026-12-07T10:00:00.000Z";
+	await writeEscalationRecord(layout.state, escalationRecord("synchronizer", "Q-003", "round", at));
+	const path = join(escalationRecordFolder(layout.state), "Q-003");
+	const before = await readFile(path);
+	const other = escalationRecord("synchronizer", "Q-003", "abandon", at);
+	const second = await writeEscalationRecord(layout.state, other).then(
+		() => undefined,
+		(error: unknown) => error,
+	);
+	assert.deepEqual(
+		[hasCode(second, "EEXIST"), await readFile(path), await readdir(escalationRecordFolder(layout.state))],
+		[true, before, ["Q-003"]],
 	);
 });
 

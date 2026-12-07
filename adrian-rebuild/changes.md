@@ -10,7 +10,7 @@ R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-1
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184. -->
+R-145, R-177, R-184, R-071, R-178. -->
 
 # Changes
 
@@ -1326,3 +1326,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-08, M-05; seat step 7.5)
 - Commit: R-071
 - Rollback: git revert $(git log --format=%H --grep='^R-071:' adrian-rebuild --)
+
+## 2026-12-08 R-178 `limen escalate` and the owner's resolution
+- What: `src/owner/escalation.ts` and `src/commands/escalate.ts` (new: `limen escalate FNNN` with four checked parts, a coordinator's question of kind `escalation`; `ESCALATION_PARTS`, `ROUNDS_LEFT`, `TICKET_CLOSED`, `ESCALATED`, `NOT_COORDINATOR`), `src/runtime/escalation-step.ts` (new: the sweep's step that applies the owner's `round` or `abandon`, finishing a cut `abandon`), `src/job/record.ts` (kind `escalation`, the four texts, `resolved`), `src/owner/questions.ts` and `src/owner/question-changes.ts` (one reader of the question files; `QUESTION_ESCALATION`; `resolveEscalation`), `src/job/rounds.ts` (a ticket's limit adds its escalations resolved by `round`; `ROUNDS_SPENT`'s `next` null), `src/job/continuation.ts` (`REVIEW_GIVEN`), `src/project/project-wake.ts` (kind `escalation`, the wake's `key`), `src/project/published-copy.ts` (the escalation record, written exclusively), `seat/owner-channel.ts` (actions `round` and `abandon`), `seat/alerts.ts`, `src/runtime/sweeping.ts`, `src/job/wake-text.ts`, `hook/wake.ts`, `src/registry.ts`, `src/limit-registry.ts`, `templates/manual.md`, `docs/commands.md`, `docs/jobs.md`, `docs/seat/README.md`, `docs/setup.md`; tests in `test/cli/escalate.test.ts` and `test/runtime/escalation-step.test.ts` (new), `test/cli/answer.test.ts`, `test/cli/continue.test.ts`, `test/cli/status.test.ts`, `test/cli/spawn.test.ts`, `test/job/rounds.test.ts`, `test/seat/owner-channel.test.ts`, `test/seat/alerts.test.ts`, `test/project/project-wake.test.ts`, `test/project/published-copy.test.ts`, `test/runtime/checks-step.test.ts`, `test/help.test.ts`, `test/registry.test.ts`, `test/plant.ts`
+- Why: A-015 (L3), T-05 (3a), (5), T-37, D-235 (3), D-046 (1), R-177 Open point 3, T-25, T-38
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-178.gate` → exit 0 (3410/3410, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-178.fails` over AC-11's seven files and `test/project/published-copy.test.ts` → exit 0 (31 of 95 fail at HEAD); review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-08, M-11, M-05)
+- Commit: R-178
+- Rollback: git revert $(git log --format=%H --grep='^R-178:' adrian-rebuild --)

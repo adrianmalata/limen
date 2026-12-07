@@ -536,15 +536,12 @@ export function moduleRequest(module: Module): string {
 }
 
 /**
- * The `next` of ROUNDS_SPENT for the ticket `ticket` whose rounds reached the limit `limit`: the ready request for the
- * owner's step (T-21 (1), R-069), its words written out here, so a test of the refusal checks them.
+ * The escalation ROUNDS_SPENT names in its text for the ticket `ticket` whose rounds reached its limit (R-178 Decision
+ * (9)): `limen escalate` with the ticket's number and the four parts the coordinator writes, its words written out
+ * here, so a test of the refusal checks them; the refusal's `next` is null (T-37).
  */
-export function roundsRequest(ticket: string, limit: number): string {
-	return ownerRequest({
-		need: `maxReviewRounds above ${limit} in .agents/limen/limits.json, so that ${ticket} gets another review round`,
-		without: `no review, repair or continue of ${ticket} starts`,
-		question: `${ticket} used its ${limit} review rounds; do you raise maxReviewRounds, or drop the ticket?`,
-	});
+export function roundsEscalation(ticket: string): string {
+	return `limen escalate ${ticket} --problem <text> --tried <text> --why <text> --alternatives <text>`;
 }
 
 /**

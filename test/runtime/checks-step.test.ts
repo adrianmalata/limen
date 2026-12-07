@@ -140,7 +140,7 @@ test("R-122: a failed commit leaves its coordinator one project's wake check for
 	const { lines, out } = output();
 	await checksStep(f.root, out);
 	assert.deepEqual(
-		[projectWakes(f.root).wakes.map(({ kind, sha }) => `${kind} ${sha}`), lines],
+		[projectWakes(f.root).wakes.map(({ kind, key }) => `${kind} ${key}`), lines],
 		[
 			[`check ${SHA}`],
 			[

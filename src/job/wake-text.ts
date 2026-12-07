@@ -142,11 +142,12 @@ export function criteriaLineWithReason(run: CriteriaRun): string {
 	return run.reason === null ? criteriaLine(run) : `${criteriaLine(run)}: ${oneLine(run.reason)}`;
 }
 /**
- * The header's line of the review round of the job in `job` with the record `record` (A-015, R-069): its round of the
- * round limit of its project, `<root>/.limen/jobs/<id>`, and, once its ticket's count has reached that limit, that
- * Limen starts no further review, repair or continue of the ticket, which is how the wake of the job that spent the
- * last round tells the coordinator (L3, Decision (3)); its project's records are read through `reads`. Undefined for a
- * record with no ticket or no round, as one written before R-069.
+ * The header's line of the review round of the job in `job` with the record `record` (A-015, R-069): its round of its
+ * ticket's round limit in its project, `<root>/.limen/jobs/<id>`, which the owner's one more round raises (R-178),
+ * and, once the ticket's count has reached that limit, that Limen starts no further review, repair or continue of the
+ * ticket, which is how the wake of the job that spent the last round tells the coordinator (L3, Decision (3)); its
+ * project's records are read through `reads`. Undefined for a record with no ticket or no round, as one written before
+ * R-069.
  */
 function roundLine(job: string, record: JobRecord, reads: WakeReads): string | undefined {
 	const ticket = record.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
@@ -154,7 +155,7 @@ function roundLine(job: string, record: JobRecord, reads: WakeReads): string | u
 		return undefined;
 	}
 	const root = dirname(dirname(dirname(job)));
-	const limit = roundLimit(root);
+	const limit = roundLimit(root, ticket);
 	const line = `Round: ${record.round} of ${limit}`;
 	return ticketRoundsSync(root, ticket, reads.record) < limit
 		? line

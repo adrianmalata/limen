@@ -175,8 +175,8 @@ type CheckEvent = {
 };
 
 /**
- * The events an alert reports, in one list (T-25). A plain `done` is no event. R-069's escalation of the review rounds
- * is a question of its own kind, which rings as `escalation` too.
+ * The events an alert reports, in one list (T-25). A plain `done` is no event. The escalation of a ticket's review
+ * rounds (R-178) is a question of its own kind, which rings as `escalation` too.
  */
 const EVENTS: ReadonlyArray<
 	RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent | CheckEvent | QuestionEvent
@@ -795,10 +795,12 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
  * grace (`wakeGraceMs`) after it was asked rings once, keyed by the job that asked it, or the coordinator's question
  * by its number, which is also the alert's subject. The job records come from `reader`, the records this run read, and
  * the coordinator's questions from `.limen/questions/`, by their own modes, as the jobs' records are read; the grace is
- * read only for a project with an open question. A question file or a limits file that does not read throws.
+ * read only for a project with an open question. An escalation rings until the owner resolved it: the account lists no
+ * lane of `spec/`, so one whose ticket left `planned/` and `active/` rings at most once, by its key (R-178 Decision
+ * (10)). A question file or a limits file that does not read throws.
  */
 async function escalationAlerts(root: string, reader: JobReader, now: Date): Promise<Alert[]> {
-	const open = await openQuestions(root, reader);
+	const open = await openQuestions(root, reader, "skip");
 	if (open.length === 0) {
 		return [];
 	}

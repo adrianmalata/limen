@@ -122,7 +122,7 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `job-token-characters` | 8 characters | `src/job/id.ts` `TOKEN_FORM`; `src/job/reference.ts` `problemOf`; `src/job/job.ts` `jobToken` | a job command takes a job's full id or the token of this many hex characters that ends it (T-20) | none |
 | `note-words` | 120 words | `src/job/landing.ts` `checkNote` | land --note refuses a longer note for the closed ticket's outcome.md (T-07) | none |
 | `open-decisions` | 2 questions | `src/owner/questions.ts` `holdOpenDecisions` | a worker spawn refuses while this many questions of kind decision are open (T-05) | `maxOpenDecisions` |
-| `review-rounds` | 3 rounds | `src/job/rounds.ts` `requireRoundLeft` | a review, a repair or a continue of a ticket refuses once its reviews with a verdict and failed runs of its checks count this many (A-015) | `maxReviewRounds` |
+| `review-rounds` | 3 rounds | `src/job/rounds.ts` `requireRoundLeft` | a review, a repair or a continue of a ticket refuses once its reviews with a verdict and failed runs of its checks count this many, plus each one more round the owner gave (A-015) | `maxReviewRounds` |
 | `ticket-words` | 500 words | `src/spec/ticket-rules.ts` `lengthProblems` | a ticket check refuses a longer body, without its front matter, fenced code and ## Acceptance (T-22) | none |
 | `scope-fewest-bullets` | 3 bullets | `src/spec/ticket-rules.ts` `countProblems` | a ticket check refuses a ## Scope with fewer list items (T-22) | none |
 | `scope-most-bullets` | 6 bullets | `src/spec/ticket-rules.ts` `countProblems` | a ticket check refuses a ## Scope with more list items (T-22) | none |

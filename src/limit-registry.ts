@@ -413,7 +413,7 @@ const ENTRIES = {
 		unit: "rounds",
 		enforcedAt: [{ path: "src/job/rounds.ts", at: "requireRoundLeft" }],
 		reason:
-			"a review, a repair or a continue of a ticket refuses once its reviews with a verdict and failed runs of its checks count this many",
+			"a review, a repair or a continue of a ticket refuses once its reviews with a verdict and failed runs of its checks count this many, plus each one more round the owner gave",
 		source: "A-015",
 		ownerKey: "maxReviewRounds",
 		test: {

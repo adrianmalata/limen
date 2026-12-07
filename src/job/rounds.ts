@@ -6,13 +6,15 @@
 // the subscription limit, a timeout, a stall or an engine error, uses none, and so does a question to the owner (T-05
 // (5)), and a run that a continuation copied from its parent at the same tip is the parent's round, never a second one
 // (R-159). The count reads only records, never a model's text, so no prompt keeps the loop's exit (z. 1, z. 14). A
-// ticket is its number, since its path changes lane when it moves (R-063 Decision 7). Until R-178 adds `limen
-// escalate`, the refusal's `next` is the ready request for the owner's step (T-21 (1)).
+// ticket is its number, since its path changes lane when it moves (R-063 Decision 7). Its limit is `maxReviewRounds`
+// plus one for each of its escalations the owner resolved with one more round through the owner channel, read from the
+// question files, so no counter of its own exists and no command of the coordinator or of a job raises it (R-178
+// Decision (3)). At the limit the refusal names `limen escalate` (R-069 Decision (3)).
 import { join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError, refused } from "../outcome.ts";
-import { ownerRequest } from "../owner/request.ts";
-import { limitCount, limitsFile, PLANT_LIMITS } from "../project/limits.ts";
+import { coordinatorQuestions } from "../owner/questions.ts";
+import { limitCount, limitsFile } from "../project/limits.ts";
 import { jobRole } from "../runtime/roles.ts";
 import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
 import {
@@ -54,11 +56,6 @@ export function recordRounds(record: JobRecord): number {
 /** Whether `record` is a record of the ticket numbered `ticket`, its path in any lane. */
 function ofTicket(record: JobRecord, ticket: string): boolean {
 	return record.ticket !== undefined && ticketNumberOf(record.ticket) === ticket;
-}
-
-/** The rounds `record` counts for the ticket `ticket`: none for no record, or one of another ticket or of none. */
-function roundsFor(record: JobRecord | undefined, ticket: string): number {
-	return record !== undefined && ofTicket(record, ticket) ? recordRounds(record) : 0;
 }
 
 /** The folders of `jobs`, the entries of a job archive, but those that hold a record of an older Limen. */
@@ -132,38 +129,75 @@ export function ticketRoundsSync(
 	ticket: string,
 	read: (jobDir: string) => JobRecord | undefined,
 ): number {
-	const jobsRoot = join(root, ".limen", "jobs");
-	const folders = [...jobFoldersSync(jobsRoot).map((id) => join(jobsRoot, id)), ...archived(archivedJobsSync(root))];
-	return folders.reduce((count, jobDir) => count + roundsFor(read(jobDir), ticket), 0);
+	const { live, archive } = ticketRecordsSync(root, ticket, read);
+	return [...live, ...archive].reduce((count, record) => count + recordRounds(record), 0);
 }
 
-/** The round limit of a ticket of the project at `root`: `maxReviewRounds` of its published limits file, else 3. */
-export function roundLimit(root: string): number {
-	return limitCount("maxReviewRounds", REVIEW_ROUNDS, root);
+/**
+ * The records of the ticket `ticket` of the project at `root` that `ticketRoundsSync` counts, each read through `read`:
+ * the live ones of `.limen/jobs/`, and the job archive's, which a project's wake of an escalation names its jobs from
+ * (src/project/project-wake.ts, R-178).
+ */
+export function ticketRecordsSync(
+	root: string,
+	ticket: string,
+	read: (jobDir: string) => JobRecord | undefined,
+): { readonly live: readonly JobRecord[]; readonly archive: readonly JobRecord[] } {
+	const jobsRoot = join(root, ".limen", "jobs");
+	const records = (folders: readonly string[]) =>
+		folders.flatMap((jobDir) => {
+			const record = read(jobDir);
+			return record !== undefined && ofTicket(record, ticket) ? [record] : [];
+		});
+	return {
+		live: records(jobFoldersSync(jobsRoot).map((id) => join(jobsRoot, id))),
+		archive: records(archived(archivedJobsSync(root))),
+	};
+}
+
+/**
+ * The round limit of the ticket `ticket`, a number such as F012, in the project at `root`: `maxReviewRounds` of its
+ * published limits file, else 3, plus one for each escalation of the ticket that the owner resolved with one more round
+ * (T-05's Check, R-178 Decision (3)). Synchronous, as the wake's header reads it.
+ */
+export function roundLimit(root: string, ticket: string): number {
+	const raised = coordinatorQuestions(root).filter(
+		({ question }) => question.kind === "escalation" && question.ticket === ticket && question.resolved?.by === "round",
+	);
+	return limitCount("maxReviewRounds", REVIEW_ROUNDS, root) + raised.length;
+}
+
+/** A ticket's count of rounds and its round limit, as `ticketRoundState` reads them. */
+export type RoundState = { readonly count: number; readonly limit: number };
+
+/** The count of the rounds of the ticket `ticket` of the project at `root`, read through `reader`, and its limit. */
+export async function ticketRoundState(root: string, ticket: string, reader: JobReader = RECORDS): Promise<RoundState> {
+	return { count: await ticketRounds(root, ticket, reader), limit: roundLimit(root, ticket) };
+}
+
+/**
+ * The command that escalates the ticket `ticket` once it used its rounds, its four texts the coordinator's to write
+ * (R-178 Decision (9)): a refusal names it in its text, never in `next`, which takes no placeholder (T-37).
+ */
+export function escalateUsage(ticket: string): string {
+	return `limen escalate ${ticket} --problem <text> --tried <text> --why <text> --alternatives <text>`;
 }
 
 /**
  * The round a new review, repair or continue of the ticket `ticket` in the project at `root` takes, its count read
  * through `reader` plus one (R-069 Decision (2)), while a round is left: once the count reaches the limit it refuses
- * with ROUNDS_SPENT (A-015 L3), naming the ticket, its count and the limit, and its `next` is the ready request for
- * the owner's step, a higher `maxReviewRounds` through the owner channel or a dropped ticket (T-21 (1)), which R-178
- * replaces with `limen escalate`. Spawn and continue call it in their validate and hold its answer, so a round that
- * another job counts before their write ends them in STATE_CHANGED (T-38). The seat sweep's resume after the
- * subscription limit never calls it: it keeps its parent's round (src/job/continuation.ts).
+ * with ROUNDS_SPENT (A-015 L3), naming the ticket, its count, the limit and the escalation the coordinator writes next
+ * (`escalateUsage`), with `next` null (R-178 Decision (9)). Spawn and continue call it in their validate and hold its
+ * answer, so a round that another job counts before their write ends them in STATE_CHANGED (T-38). The seat sweep's
+ * resume after the subscription limit never calls it: it keeps its parent's round (src/job/continuation.ts).
  */
 export async function requireRoundLeft(root: string, ticket: string, reader: JobReader = RECORDS): Promise<number> {
-	const count = await ticketRounds(root, ticket, reader);
-	const limit = roundLimit(root);
+	const { count, limit } = await ticketRoundState(root, ticket, reader);
 	if (count < limit) {
 		return count + 1;
 	}
 	throw refused(
 		"ROUNDS_SPENT",
-		`ticket ${ticket} has used ${count} of its ${limit} review rounds, maxReviewRounds of ${limitsFile(root)}: each review with a verdict and each failed run of its checks is one, so Limen starts no further review, repair or continue of it; tell the owner what remains and what it cost, and ask with the request in next whether the owner raises maxReviewRounds through the owner channel's land-owner or drops the ticket`,
-		ownerRequest({
-			need: `maxReviewRounds above ${limit} in ${PLANT_LIMITS}, so that ${ticket} gets another review round`,
-			without: `no review, repair or continue of ${ticket} starts`,
-			question: `${ticket} used its ${limit} review rounds; do you raise maxReviewRounds, or drop the ticket?`,
-		}),
+		`ticket ${ticket} has used ${count} of its ${limit} review rounds, maxReviewRounds of ${limitsFile(root)} and each one more round the owner gave: each review with a verdict and each failed run of its checks is one, so Limen starts no further review, repair or continue of it; write what remains and what it cost as the owner's escalation: ${escalateUsage(ticket)}`,
 	);
 }

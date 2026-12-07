@@ -65,9 +65,18 @@ export const JOB_STATES = ["starting", "running", "done", "failed", "stopped", "
  * worker that asked the owner a question (T-05 (1), R-068).
  */
 export type JobState = (typeof JOB_STATES)[number];
-/** The kinds of a question to the owner (T-15): a decision with its options, or a request with none. */
-export const QUESTION_KINDS = ["decision", "request"] as const;
+/**
+ * The kinds of a question to the owner (T-15): a decision with its options, a request with none, or the coordinator's
+ * escalation of a ticket that used its review rounds, which only an action of the owner channel closes (T-05 3a,
+ * R-178).
+ */
+export const QUESTION_KINDS = ["decision", "request", "escalation"] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
+/** The owner channel's two resolutions of an escalation (A-015 L3, R-178 Decision (2)): one more round, or abandon. */
+export const RESOLUTIONS = ["round", "abandon"] as const;
+export type Resolution = (typeof RESOLUTIONS)[number];
+/** How the owner resolved an escalation, which the seat sweep's escalation step writes, and when (R-178 Change 2). */
+export type QuestionResolved = { readonly by: Resolution; readonly at: string };
 /** A question's number in its project, from Q-001 (R-068 Change 3); the outcome's `ids.question` takes the same form. */
 export const QUESTION_ID = /^Q-\d{3,}$/;
 /**
@@ -84,9 +93,11 @@ export type QuestionAnswer = {
  * A question to the owner (T-05, T-15, R-068): its number, its kind, when it was asked, and each part its asker gave,
  * by the name of its flag of `limen ask`. A decision holds what is known, 2–3 options, a recommendation and its reason;
  * a job's also what it committed and what blocks it, a coordinator's the rule or the reason why the owner decides. A
- * request holds what is needed and what goes on without it. A coordinator's question may name the open ticket it is
- * about by its number, `ticket`, so its wait for the owner belongs to that ticket (D-204 (1), R-145 Decision (4)); a
- * job's belongs to the job's ticket. `answer` closes it.
+ * request holds what is needed and what goes on without it. An escalation holds its ticket and its four parts: the
+ * problem, what was tried, why it failed and the alternatives (A-015 L3, R-178). A coordinator's question may name the
+ * open ticket it is about by its number, `ticket`, so its wait for the owner belongs to that ticket (D-204 (1), R-145
+ * Decision (4)); a job's belongs to the job's ticket. `answer` closes a decision or a request, and `resolved` an
+ * escalation. A question written before R-178 holds none of the escalation's fields (D-079).
  */
 export type Question = {
 	readonly id: string;
@@ -103,19 +114,19 @@ export type Question = {
 	readonly rule?: string;
 	readonly need?: string;
 	readonly without?: string;
+	readonly problem?: string;
+	readonly tried?: string;
+	readonly why?: string;
+	readonly alternatives?: string;
 	readonly answer?: QuestionAnswer;
+	readonly resolved?: QuestionResolved;
 };
-/** The parts of a question that are text, each optional in the record: which a question needs is its asker's. */
-export const QUESTION_TEXTS = [
-	"know",
-	"recommend",
-	"because",
-	"committed",
-	"blocked",
-	"rule",
-	"need",
-	"without",
-] as const;
+/** The parts of `limen ask` that are text: which a question needs is its asker's (T-05 (1), T-15). */
+export const ASK_TEXTS = ["know", "recommend", "because", "committed", "blocked", "rule", "need", "without"] as const;
+/** The four parts of `limen escalate`, in A-015 L3's order (R-178 Decision (6)). */
+export const ESCALATION_TEXTS = ["problem", "tried", "why", "alternatives"] as const;
+/** The parts of a question that are text, each optional in the record and in a question file. */
+export const QUESTION_TEXTS = [...ASK_TEXTS, ...ESCALATION_TEXTS] as const;
 /**
  * The failure kinds of A-016 (1), then the two of D-095: `launch`, an end where the job's engine did not start, and
  * `internal`, an error the job's wrapper itself threw.
@@ -2026,9 +2037,27 @@ function filingOf(value: unknown, field: string): Filing {
 	return { outcome, path, commit: read("commit", commitOf), runner, endedAt };
 }
 
-/** The fields of a question as the record holds it, and its answer's. */
-const QUESTION_FIELDS = ["id", "kind", "asked", "question", "ticket", "options", ...QUESTION_TEXTS, "answer"] as const;
+/** The fields of a question as the record holds it, its answer's and its resolution's. */
+const QUESTION_FIELDS = [
+	"id",
+	"kind",
+	"asked",
+	"question",
+	"ticket",
+	"options",
+	...QUESTION_TEXTS,
+	"answer",
+	"resolved",
+] as const;
 const ANSWER_FIELDS = ["source", "quote", "commit", "at"] as const;
+/** The validator of an escalation's resolution (R-178 Change 2): the owner's action and when the sweep applied it. */
+function questionResolvedOf(value: unknown, field: string): QuestionResolved {
+	const fields = object(["by", "at"])(value, field);
+	return {
+		by: oneOf(RESOLUTIONS)(fields.get("by"), at(field, "by")),
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
+}
 /** The validator of a question's answer. */
 function questionAnswerOf(value: unknown, field: string): QuestionAnswer {
 	const fields = object(ANSWER_FIELDS)(value, field);
@@ -2042,8 +2071,8 @@ function questionAnswerOf(value: unknown, field: string): QuestionAnswer {
 /**
  * The validator of a question to the owner (R-068), which a worker's record and a coordinator's question file hold
  * (src/owner/questions.ts): its number, kind, time and question, the number of the ticket it is about, which a question
- * written before R-145 lacks (D-079), and each other part only when it is there. Which parts a question needs is
- * checked where it is made, by `limen ask` (T-10).
+ * written before R-145 lacks (D-079), and each other part, an escalation's resolution included (R-178), only when it is
+ * there. Which parts a question needs is checked where it is made, by `limen ask` and `limen escalate` (T-10).
  */
 export function questionOf(value: unknown, field: string): Question {
 	const fields = object(QUESTION_FIELDS)(value, field);
@@ -2063,6 +2092,7 @@ export function questionOf(value: unknown, field: string): Question {
 		...(fields.has("options") ? { options: arrayOf(string)(fields.get("options"), at(field, "options")) } : {}),
 		...texts,
 		...(fields.has("answer") ? { answer: questionAnswerOf(fields.get("answer"), at(field, "answer")) } : {}),
+		...(fields.has("resolved") ? { resolved: questionResolvedOf(fields.get("resolved"), at(field, "resolved")) } : {}),
 	};
 }
 

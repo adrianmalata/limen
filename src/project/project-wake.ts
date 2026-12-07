@@ -1,22 +1,29 @@
 // A project's wake (R-134 Change 4, D-184 (4)): a wake that belongs to a project, not to a job, such as the seat
 // sweep's hold step leaves once it moved a held commit and every commit after it off `main`. Each wake is one folder,
-// `.limen/project-wakes/<kind>-<sha12>/`, made whole by one rename, holding the regular file `wake` with its kind and
-// the commit's full id, and the `notify/claims|delivered` layout of a job folder, so the claims and receipts of
-// src/job/wake-delivery.ts serve it under R-132's rules with no lock and no record field (R-134 Decision 9). A job can
-// write `.limen/`, so the writer and the reader take the folders only as folders, by the one folder rule of
-// src/job/record.ts (`folderThere`), and the file only as a regular file with one name, never through a link (R-052
-// Decision 8), as src/job/wake-delivery.ts appends the folder's log; the file holds no text a model reads: the
-// coordinator's hook computes the header at delivery, by the table of kinds, from what Limen itself validated, so a
-// forged file names at most a hold whose branch exists or a check whose record is there. The kind `check` (R-122 Change
-// 3) is the seat sweep's checks step's (src/runtime/checks-step.ts): its header holds only the record's commit and count
-// and the URL Limen builds from the repository file beside the copy, never a name, URL or text read from GitHub or from
-// `.limen/` (Decision 5, R-134 Decision 9). No step removes a delivered wake's folder.
+// `.limen/project-wakes/<kind>-<key>/`, made whole by one rename, holding the regular file `wake` with its kind and
+// its key, the commit's full id (its first 12 digits in the folder's name) or a question's number, and the
+// `notify/claims|delivered` layout of a job folder, so the claims and receipts of src/job/wake-delivery.ts serve it
+// under R-132's rules with no lock and no record field (R-134 Decision 9). A job can write `.limen/`, so the writer and
+// the reader take the folders only as folders, by the one folder rule of src/job/record.ts (`folderThere`), and the
+// file only as a regular file with one name, never through a link (R-052 Decision 8), as src/job/wake-delivery.ts
+// appends the folder's log; the file holds no text a model reads: the coordinator's hook computes the header at
+// delivery, by the table of kinds, from what Limen itself validated, so a forged file names at most a hold whose branch
+// exists, a check whose record is there or an escalation the owner resolved. The kind `check` (R-122 Change 3) is the
+// seat sweep's checks step's (src/runtime/checks-step.ts): its header holds only the record's commit and count and the
+// URL Limen builds from the repository file beside the copy, never a name, URL or text read from GitHub or from
+// `.limen/` (Decision 5, R-134 Decision 9). The kind `escalation` (R-178 Change 8) is the seat sweep's escalation
+// step's (src/runtime/escalation-step.ts), keyed by the question's number: its header holds the question's number, its
+// ticket, the owner's resolution, the round and limit Limen counts, and job ids and branch names from the records,
+// never a text the coordinator wrote in the question. No step removes a delivered wake's folder.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicRename, atomicWrite, TEMPORARY_NAME, temporaryPath } from "../atomic-write.ts";
-import { COMMIT, folderThere } from "../job/record.ts";
+import { COMMIT, folderThere, type JobRecord, QUESTION_ID, readRecordSync, startOrder } from "../job/record.ts";
+import { roundLimit, ticketRecordsSync, ticketRoundsSync } from "../job/rounds.ts";
 import { LimenError } from "../outcome.ts";
+import { coordinatorQuestion } from "../owner/questions.ts";
+import { jobRole } from "../runtime/roles.ts";
 import { hasCode } from "../system-error.ts";
 import { readCheckRecord } from "./check-records.ts";
 import { branchTip, commitsNotIn, holdsCommit, isAncestor } from "./git.ts";
@@ -26,59 +33,75 @@ import { heldBranch } from "./replaying.ts";
 /** The folder of a project's wakes below its `.limen/`, and the file of each wake. */
 const FOLDER = "project-wakes";
 const FILE = "wake";
-/** The digits of the commit a wake's folder name keeps. */
+/** The digits of a commit that a wake's folder name keeps; a question's number stays whole. */
 const KEY_DIGITS = 12;
-/** The largest wake file a read takes: a kind and a commit id on one line. */
+/** The largest wake file a read takes: a kind and a commit id or a question's number on one line. */
 const WAKE_BYTES = 256;
 /** A read that follows no link and does not wait on a pipe, as the job record's guarded read opens a file. */
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /**
- * The kinds of a project's wake, each with its header, which the hook computes when it delivers the wake, or undefined
- * when what the wake names is gone, and then the wake is not delivered and its folder's log says why (`gone`).
+ * The kinds of a project's wake, each with the form of its key, its header, which the hook computes when it delivers
+ * the wake, or undefined when what the wake names is gone, and then the wake is not delivered and its folder's log
+ * says why (`gone`).
  */
 const KINDS = {
-	hold: { header: holdHeader, gone: "git no longer holds its branch" },
-	check: { header: checkHeader, gone: "its check record or the project's repository file does not read" },
+	hold: { key: COMMIT, header: holdHeader, gone: "git no longer holds its branch" },
+	check: { key: COMMIT, header: checkHeader, gone: "its check record or the project's repository file does not read" },
+	escalation: {
+		key: QUESTION_ID,
+		header: escalationHeader,
+		gone: "its question file does not read or holds no resolution of the owner",
+	},
 } as const satisfies Readonly<
-	Record<string, { readonly header: (root: string, sha: string) => string | undefined; readonly gone: string }>
+	Record<
+		string,
+		{
+			readonly key: RegExp;
+			readonly header: (root: string, key: string) => string | undefined;
+			readonly gone: string;
+		}
+	>
 >;
 
 /** A kind of a project's wake. */
 export type ProjectWakeKind = keyof typeof KINDS;
-/** A project's wake as its folder holds it: the folder, its kind and the full id of its commit. */
-export type ProjectWake = { readonly folder: string; readonly kind: ProjectWakeKind; readonly sha: string };
+/**
+ * A project's wake as its folder holds it: the folder, its kind and its key, the full id of its commit for `hold` and
+ * `check`, the question's number for `escalation` (R-178 Decision (11)).
+ */
+export type ProjectWake = { readonly folder: string; readonly kind: ProjectWakeKind; readonly key: string };
 
 /** The folder of the wakes of the project at `root`. */
 export function projectWakesFolder(root: string): string {
 	return join(root, ".limen", FOLDER);
 }
 
-/** The name of the folder of the wake of `kind` for the commit `sha`: `<kind>-<sha12>`. */
-function wakeName(kind: ProjectWakeKind, sha: string): string {
-	return `${kind}-${sha.slice(0, KEY_DIGITS)}`;
+/** The name of the folder of the wake of `kind` for the key `key`: `<kind>-<sha12>`, or `<kind>-<Q-NNN>`. */
+function wakeName(kind: ProjectWakeKind, key: string): string {
+	return `${kind}-${KINDS[kind].key === COMMIT ? key.slice(0, KEY_DIGITS) : key}`;
 }
 
 /**
- * Leaves the wake of `kind` for the commit `sha` (40 hex) in the project at `root`, unless one is there already, as a
- * folder delivered or not: the folder is made beside its place with its file, then renamed into place in one rename,
- * so a reader finds it whole or not at all. True when it left one. A link or another kind of file at the folder of the
- * wakes or at the wake's place is BAD_DATA, and nothing is written.
+ * Leaves the wake of `kind` for the key `key` (a commit's 40 hex, or a question's number) in the project at `root`,
+ * unless one is there already, as a folder delivered or not: the folder is made beside its place with its file, then
+ * renamed into place in one rename, so a reader finds it whole or not at all. True when it left one. A link or another
+ * kind of file at the folder of the wakes or at the wake's place is BAD_DATA, and nothing is written.
  */
-export async function leaveProjectWake(root: string, kind: ProjectWakeKind, sha: string): Promise<boolean> {
+export async function leaveProjectWake(root: string, kind: ProjectWakeKind, key: string): Promise<boolean> {
 	const folder = projectWakesFolder(root);
 	if (!folderThere(folder)) {
 		await mkdir(folder, { recursive: true });
 		folderThere(folder);
 	}
-	const place = join(folder, wakeName(kind, sha));
+	const place = join(folder, wakeName(kind, key));
 	if (folderThere(place)) {
 		return false;
 	}
 	const made = temporaryPath(place);
 	try {
 		await mkdir(made);
-		await atomicWrite(join(made, FILE), `${kind} ${sha}\n`, { exclusive: true });
+		await atomicWrite(join(made, FILE), `${kind} ${key}\n`, { exclusive: true });
 		await atomicRename(made, place);
 	} catch (error) {
 		await rm(made, { recursive: true, force: true });
@@ -93,7 +116,7 @@ export async function leaveProjectWake(root: string, kind: ProjectWakeKind, sha:
 
 /**
  * The wakes of the project at `root`, oldest name first, and each entry of their folder that is no wake, by its path
- * and why: an entry that is no folder, a wake file that is a link, of another kind or with another kind and commit than
+ * and why: an entry that is no folder, a wake file that is a link, of another kind or with another kind and key than
  * its folder's name says. None when the folder of the wakes is not there; a link there is BAD_DATA.
  */
 export function projectWakes(root: string): {
@@ -131,11 +154,11 @@ function wakeAt(path: string, name: string): ProjectWake | string {
 	if (text === undefined) {
 		return `its ${FILE} is no regular file with one name`;
 	}
-	const [kind = "", sha = "", ...rest] = text.trim().split(" ");
-	if (!isKind(kind) || !COMMIT.test(sha) || rest.length > 0 || wakeName(kind, sha) !== name) {
-		return `its ${FILE} names no kind and commit of the folder's name`;
+	const [kind = "", key = "", ...rest] = text.trim().split(" ");
+	if (!isKind(kind) || !KINDS[kind].key.test(key) || rest.length > 0 || wakeName(kind, key) !== name) {
+		return `its ${FILE} names no kind and key of the folder's name`;
 	}
-	return { folder: path, kind, sha };
+	return { folder: path, kind, key };
 }
 
 /** Whether `kind` is a kind of the table. */
@@ -171,7 +194,7 @@ function wakeText(path: string): string | undefined {
  * gone, as when a person deleted its branch.
  */
 export function projectWakeHeader(root: string, wake: ProjectWake): string | undefined {
-	return KINDS[wake.kind].header(root, wake.sha);
+	return KINDS[wake.kind].header(root, wake.key);
 }
 
 /** Why a wake of `kind` whose header is undefined is not delivered, for its folder's log. */
@@ -215,6 +238,46 @@ function checkHeader(root: string, sha: string): string | undefined {
 	}
 	const page = `https://github.com/${file.repository}/commit/${sha}/checks`;
 	return `check runs failed on the published main ${sha.slice(0, KEY_DIGITS)}: ${record.failed} failed; ${page}; open a fix ticket`;
+}
+
+/**
+ * The header of the escalation `id` (T-05 3a, R-178 Change 8), from its question file, which the seat sweep's
+ * escalation step resolved: after the owner's one more round, the ticket's next round and its raised limit, which
+ * Limen counts from the records and the question files, and the ticket's newest writing job among the live records,
+ * which the coordinator continues with the filed review's findings; after the owner's abandon, the branches that keep
+ * the work of the ticket's abandoned jobs. Undefined while the question file is missing, does not read, is no
+ * escalation or holds no resolution. It holds no text the coordinator wrote in the question.
+ */
+function escalationHeader(root: string, id: string): string | undefined {
+	const question = unlessDamaged(() => coordinatorQuestion(root, id));
+	const { ticket, resolved } = question ?? {};
+	if (question?.kind !== "escalation" || ticket === undefined || resolved === undefined) {
+		return undefined;
+	}
+	const head = `Escalation ${id} of ${ticket}`;
+	const { live, archive } = ticketRecordsSync(root, ticket, readRecordSync);
+	if (resolved.by === "abandon") {
+		const branches = [...live, ...archive].flatMap(({ abandoned }) => (abandoned ? [abandoned.branch] : []));
+		const kept =
+			branches.length === 0 ? "no job of it held unlanded work" : `its work is kept on ${branches.join(", ")}`;
+		return `${head}: the owner abandoned ${ticket}; ${kept}`;
+	}
+	const round = `${ticketRoundsSync(root, ticket, readRecordSync) + 1} of ${roundLimit(root, ticket)}`;
+	const job = newestWritingJob(live);
+	const next =
+		job === undefined
+			? `spawn the repair of ${ticket} with the filed review's findings`
+			: `continue job ${job.id} with the filed review's findings`;
+	return `${head}: the owner gave one more round, ${round}; ${next}`;
+}
+
+/** The newest of `records` whose role writes (the later start, then the later id), the job a repair continues. */
+function newestWritingJob(records: readonly JobRecord[]): JobRecord | undefined {
+	const writing = records.filter((record) => jobRole(record.role ?? "worker")?.readOnly === false);
+	return writing.reduce<JobRecord | undefined>(
+		(newest, record) => (newest === undefined || startOrder(record) > startOrder(newest) ? record : newest),
+		undefined,
+	);
 }
 
 /** What `read` gives, or undefined when what it reads is damaged data (BAD_DATA); any other failure goes on. */

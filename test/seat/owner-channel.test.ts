@@ -1,8 +1,8 @@
 // seat/owner-channel.ts on fixtures: its run against a local bare repository in GitHub's place and the agents' checkout
 // beside it, with a runner that runs git for real and fails a call where a test asks; its credential helper, its forced
-// command, and its install and units step with a fake runner.
+// command with its actions hold, round and abandon (R-178), and its install and units step with a fake runner.
 import assert from "node:assert/strict";
-import { existsSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -590,8 +590,10 @@ test("command exits 2 on an empty and an unknown action, naming the known ones, 
 		);
 	const [empty, unknown] = [await asked(undefined), await asked("rm -rf /")];
 	assert.deepEqual([empty.code, unknown.code, calls], [2, 2, []]);
-	assert.match(empty.stderr, /^the owner channel was asked no action; its actions: hold, land-owner$/m);
-	assert.match(unknown.stderr, /^the owner channel was asked the unknown action "rm"; its actions: hold, land-owner$/m);
+	const known = "hold, land-owner, round, abandon";
+	assert.match(empty.stderr, new RegExp(`^the owner channel was asked no action; its actions: ${known}$`, "m"));
+	const named = `^the owner channel was asked the unknown action "rm"; its actions: ${known}$`;
+	assert.match(unknown.stderr, new RegExp(named, "m"));
 });
 
 /** The forced command asked `words` over ssh, as the account's key runs it: no service folder in its environment. */
@@ -715,6 +717,95 @@ test("hold refuses with exit 1 a project no state file names, and names the proj
 	const refused = await forced(f, "hold ledger 0123456789ab");
 	assert.equal(refused.code, 1, refused.stderr);
 	assert.match(refused.stderr, /names the project ledger; the projects there: synchronizer$/m);
+});
+
+/** A project with its state file after one run, and the path of its escalation record of `id` (R-178 Change 6). */
+async function escalatable(f: Fixture, id = "Q-003"): Promise<string> {
+	assert.equal((await run(f)).code, 0);
+	return join(layoutOf(f, only(f)).state.replace(/\.state$/, ".escalation"), id);
+}
+
+// A-015 L3, R-178 Decision (2): the owner channel only records the owner's resolution where the agents' account reads
+// it, with mode 0644 whatever umask the session has.
+test("round writes the escalation record beside the state file with the project, the question, the action and the time, mode 0644", async (t) => {
+	const f = await fixture(t);
+	const record = await escalatable(f);
+	const mask = process.umask(0o002);
+	let ran: Awaited<ReturnType<typeof forced>>;
+	try {
+		ran = await forced(f, "round synchronizer Q-003");
+	} finally {
+		process.umask(mask);
+	}
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.deepEqual(
+		[JSON.parse(await readFile(record, "utf8")), (await lstat(record)).mode & 0o777, ran.stdout.includes("Q-003")],
+		[{ version: 1, project: "synchronizer", question: "Q-003", action: "round", at: NOW.toISOString() }, 0o644, true],
+	);
+});
+
+test("abandon writes the escalation record beside the state file with the action abandon", async (t) => {
+	const f = await fixture(t);
+	const record = await escalatable(f);
+	const ran = await forced(f, "abandon synchronizer Q-003");
+	assert.equal(ran.code, 0, ran.stderr);
+	assert.deepEqual(JSON.parse(await readFile(record, "utf8")), {
+		version: 1,
+		project: "synchronizer",
+		question: "Q-003",
+		action: "abandon",
+		at: NOW.toISOString(),
+	});
+});
+
+// T-28 (3): run again, the action changes nothing.
+test("round of a question recorded with round already exits 0 and leaves the escalation record byte for byte", async (t) => {
+	const f = await fixture(t);
+	const record = await escalatable(f);
+	assert.equal((await forced(f, "round synchronizer Q-003")).code, 0);
+	const before = [await readFile(record, "utf8"), (await lstat(record)).mtimeMs];
+	const again = await forced(f, "round synchronizer Q-003", { now: () => new Date(NOW.getTime() + 60_000) });
+	assert.equal(again.code, 0, again.stderr);
+	assert.deepEqual([await readFile(record, "utf8"), (await lstat(record)).mtimeMs], before);
+});
+
+// R-178 Change 6: one file per question, so one owner action resolves one escalation.
+test("abandon of a question recorded with round refuses with exit 1 and leaves the escalation record byte for byte", async (t) => {
+	const f = await fixture(t);
+	const record = await escalatable(f);
+	assert.equal((await forced(f, "round synchronizer Q-003")).code, 0);
+	const before = await readFile(record, "utf8");
+	const other = await forced(f, "abandon synchronizer Q-003");
+	assert.deepEqual([other.code, await readFile(record, "utf8")], [1, before]);
+	assert.match(other.stderr, /^refused: Q-003 of synchronizer is recorded with round already/m);
+});
+
+// R-178 review round 1 (3): two actions on one question at the same moment both find no record, and only the first
+// writes; the other answers from the record that won. The action asks the time after its check and before its write,
+// so the round of this test lands between the two.
+test("abandon whose question a round recorded after its check refuses with exit 1 and leaves the round's record byte for byte", async (t) => {
+	const f = await fixture(t);
+	const record = await escalatable(f);
+	const won = `${JSON.stringify({ version: 1, project: "synchronizer", question: "Q-003", action: "round", at: NOW.toISOString() })}\n`;
+	const now = () => {
+		if (!existsSync(record)) {
+			mkdirSync(dirname(record), { recursive: true });
+			writeFileSync(record, won, { mode: 0o644 });
+		}
+		return NOW;
+	};
+	const other = await forced(f, "abandon synchronizer Q-003", { now });
+	assert.deepEqual([other.code, await readFile(record, "utf8"), await readdir(dirname(record))], [1, won, ["Q-003"]]);
+	assert.match(other.stderr, /^refused: Q-003 of synchronizer is recorded with round already/m);
+});
+
+// R-178 Decision (8): under ssh the action checks only the form of the question's number.
+test("round refuses with exit 1 and writes nothing for a question number of another form", async (t) => {
+	const f = await fixture(t);
+	const record = await escalatable(f);
+	const refused = await Promise.all(["Q-3", "q-003", "../Q-003"].map((id) => forced(f, `round synchronizer ${id}`)));
+	assert.deepEqual([refused.map(({ code }) => code), existsSync(dirname(record))], [[1, 1, 1], false]);
+	assert.match(refused[0]?.stderr ?? "", /^refused: Q-3 is no question number such as Q-007$/m);
 });
 
 // R-134 Change 2: the originals of a replay's commits must be in the clone when the rule judges their copies.

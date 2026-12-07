@@ -51,7 +51,7 @@ import {
 	release,
 	repository,
 	republish,
-	roundsRequest,
+	roundsEscalation,
 	setAsideMessage,
 	spawnJob,
 	spentRounds,
@@ -1770,22 +1770,29 @@ test("a review of a branch no job's record names starts, as a GitHub pull reques
 });
 
 // A-015 L3, z. 1: the loop of review and repair ends in code once a ticket used its rounds, so a review of its candidate
-// refuses before a job exists, and its next is the owner's step until R-178 adds the escalation.
-test("ROUNDS_SPENT: a review of a candidate whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count and the limit, asks the owner in next, and leaves the snapshot identical", async (t) => {
+// refuses before a job exists, and its text names the escalation the coordinator writes next (R-178 Decision (9)).
+test("ROUNDS_SPENT: a review of a candidate whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count, the limit and limen escalate, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const { branch } = await ticketWorker(p, t.signal, "commit");
 	await spentRounds(p, TYPED, 3);
 	const { run, before, after } = reviewSpawn(p, branch);
+	const text = outputText(run);
 	assert.deepEqual(
-		[run.status, readOutcome(run), outputText(run).includes("ticket F002 has used 3 of its 3 review rounds"), after],
-		[1, { class: "refused", code: "ROUNDS_SPENT", next: roundsRequest("F002", 3) }, true, before],
+		[
+			run.status,
+			readOutcome(run),
+			text.includes("ticket F002 has used 3 of its 3 review rounds"),
+			text.includes(roundsEscalation("F002")),
+			after,
+		],
+		[1, { class: "refused", code: "ROUNDS_SPENT", next: null }, true, true, before],
 		`${run.stdout}${run.stderr}`,
 	);
 });
 
 // A-015 L3: a repair is a worker of the ticket, so a worker spawn that names a ticket with no round left refuses too.
-test("ROUNDS_SPENT: a worker spawn naming a ticket that used maxReviewRounds rounds exits 1, asks the owner in next, and leaves the snapshot identical", async (t) => {
+test("ROUNDS_SPENT: a worker spawn naming a ticket that used maxReviewRounds rounds exits 1, names limen escalate, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
@@ -1794,8 +1801,8 @@ test("ROUNDS_SPENT: a worker spawn naming a ticket that used maxReviewRounds rou
 	const before = snapshot(p.root);
 	const run = limen(p, ["spawn", `say done\nTicket: ${TYPED}`]);
 	assert.deepEqual(
-		[run.status, readOutcome(run), snapshot(p.root)],
-		[1, { class: "refused", code: "ROUNDS_SPENT", next: roundsRequest("F002", 3) }, before],
+		[run.status, readOutcome(run), outputText(run).includes(roundsEscalation("F002")), snapshot(p.root)],
+		[1, { class: "refused", code: "ROUNDS_SPENT", next: null }, true, before],
 		`${run.stdout}${run.stderr}`,
 	);
 });

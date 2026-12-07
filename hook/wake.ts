@@ -922,9 +922,9 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 	/**
 	 * Sends the project's wake `wake` of the project at `root` as this session's (R-134 Change 4), as a job's completion
 	 * goes: once in all the coordinator's sessions, by the receipts of its folder (R-132), with its header computed from
-	 * git now, or from the check's record (R-122), and none while the session is muted or holds the project's wakes after
-	 * a limit end. A wake whose branch git no longer holds, or whose check record does not read, is not sent and is named
-	 * once in its folder's log with its kind's reason.
+	 * git now, from the check's record (R-122) or from the escalation's question file (R-178), and none while the session
+	 * is muted or holds the project's wakes after a limit end. A wake whose branch git no longer holds, or whose check
+	 * record or question file does not read, is not sent and is named once in its folder's log with its kind's reason.
 	 */
 	const sendProjectWake = (root: string, wake: ProjectWake): boolean => {
 		const { folder } = wake;
@@ -940,7 +940,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			return false;
 		}
 		const message = projectWakeHeader(root, wake);
-		const short = wake.sha.slice(0, 12);
+		const short = wake.key.slice(0, 12);
 		if (message === undefined) {
 			settledProjectWakes.add(folder);
 			const line = `the ${wake.kind} wake of ${short} is not delivered: ${projectWakeGone(wake.kind)}`;

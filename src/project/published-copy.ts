@@ -9,14 +9,17 @@
 // checks step reads the check runs of (R-122 Decision 4); once the owner holds a blocked commit, `<id>.hold`, the hold
 // record that the owner channel's forced command writes and the seat sweep's hold step reads (R-134); and, once the
 // owner lands an owner change, the folder `<id>.owner/` of its land-owner records, one file `<sha>` per commit, which
-// the forced command's `land-owner` writes, the seat sweep's owner step reads and the coverage rule covers by (R-135).
+// the forced command's `land-owner` writes, the seat sweep's owner step reads and the coverage rule covers by (R-135);
+// and, once the owner resolves an escalation, the folder `<id>.escalation/` of its escalation records, one file
+// `<Q-NNN>` per question, which the forced command's `round` and `abandon` write and the seat sweep's escalation step
+// reads (R-178).
 // The readers of the state files take only `<id>.state`, so an older Limen ignores the other files. A prompt reader
 // finds the copy of its project root through `promptRoot`, which refuses with exit code 4 while there is none or its
 // link names no folder, since no reader falls back to the checkout that every job can write (D-181 (3)); a spawn and a
 // continuation read their ticket's criteria with the commit beside them through `copiedTree` (R-063).
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, type Stats, statSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
 import {
 	at,
@@ -32,7 +35,7 @@ import {
 	type Validator,
 } from "../boundary.ts";
 import { testKnob } from "../config.ts";
-import { COMMIT, folderThere, jobFolderFileStart } from "../job/record.ts";
+import { COMMIT, folderThere, jobFolderFileStart, QUESTION_ID, RESOLUTIONS, type Resolution } from "../job/record.ts";
 import { environmentError, LimenError } from "../outcome.ts";
 import { coordinatorId } from "../runtime/coordinator-session.ts";
 import { hasCode, missingPath } from "../system-error.ts";
@@ -56,6 +59,14 @@ const ID = /^[0-9a-f]{12}$/;
  * state, which the owner channel takes from here (T-25 (2); R-055, Decision 14, F6).
  */
 export const PROJECT_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+
+/**
+ * The name of the project at `root` as the owner channel's state file holds it, and as the owner gives it to an action
+ * of the forced command: its folder's base name.
+ */
+export function projectName(root: string): string {
+	return basename(root);
+}
 /** The largest state file a read takes; a larger one is damaged data. */
 const STATE_BYTES = 64 * 1024;
 
@@ -617,6 +628,106 @@ export async function writeOwnerRecord(state: string, record: OwnerRecord): Prom
 			await makeDurableFolder(folder);
 		}
 		await atomicWrite(join(folder, record.sha), `${JSON.stringify(record, null, "\t")}\n`, { mode: 0o644 });
+	});
+}
+
+/** The version of an escalation record's schema (R-178 Change 6). */
+const ESCALATION_VERSION = 1;
+/** The folder of a project's escalation records beside its state file: `<id>.escalation/`. */
+const ESCALATION_SUFFIX = ".escalation";
+/** The largest escalation record a read takes; a larger one is damaged data. */
+const ESCALATION_BYTES = 4 * 1024;
+
+/**
+ * The owner's resolution of one escalation (A-015 L3, R-178 Change 6): the project's name, the question's number, the
+ * action, `round` or `abandon`, and when the owner channel's forced command recorded it. Only the owner channel's
+ * account writes it, one file per question, `<id>.escalation/<Q-NNN>` beside the state file, so one owner action
+ * resolves one escalation; the seat sweep's escalation step applies it (src/runtime/escalation-step.ts), which checks
+ * the question's kind and state, so a forged record resolves at most an open escalation (the ticket's Risk).
+ */
+export type EscalationRecord = {
+	readonly version: typeof ESCALATION_VERSION;
+	readonly project: string;
+	readonly question: string;
+	readonly action: Resolution;
+	readonly at: string;
+};
+
+/** The validator of an escalation record (T-27 (2)): each field of this version, and none other. */
+const escalationRecordOf: Validator<EscalationRecord> = (value, field) => {
+	const fields = object(["version", "project", "question", "action", "at"])(value, field);
+	return {
+		version: oneOf([ESCALATION_VERSION])(fields.get("version"), at(field, "version")),
+		project: matching(PROJECT_NAME, "a project's name")(fields.get("project"), at(field, "project")),
+		question: matching(QUESTION_ID, "a question number, Q- and three or more digits")(
+			fields.get("question"),
+			at(field, "question"),
+		),
+		action: oneOf(RESOLUTIONS)(fields.get("action"), at(field, "action")),
+		at: isoTime(fields.get("at"), at(field, "at")),
+	};
+};
+
+/** The folder of the escalation records beside the state file `state`: `<folder>/<id>.escalation`. */
+export function escalationRecordFolder(state: string): string {
+	return `${state.slice(0, -STATE_SUFFIX.length)}${ESCALATION_SUFFIX}`;
+}
+
+/** The escalation record of `project` for its question `question` and the owner's `action`, recorded at `at`. */
+export function escalationRecord(project: string, question: string, action: Resolution, at: string): EscalationRecord {
+	return { version: ESCALATION_VERSION, project, question, action, at };
+}
+
+/**
+ * The escalation records beside the state file `state`, by question number; none while there is no folder of them.
+ * The folder is taken only as a folder and each record only as a regular file with one name, never through a link, as
+ * the land-owner records are (`readOwnerRecords`), and a name that is no question number, as a write's temp, is no
+ * record. BAD_DATA names a record that is too large or damaged, or that names another question than its file's name;
+ * any other failed read is the file system's.
+ */
+export function readEscalationRecords(state: string): readonly EscalationRecord[] {
+	const folder = escalationRecordFolder(state);
+	if (!folderThere(folder)) {
+		return [];
+	}
+	const records: EscalationRecord[] = [];
+	for (const name of readdirSync(folder).filter((each) => QUESTION_ID.test(each))) {
+		const path = join(folder, name);
+		const read = jobFolderFileStart(path, ESCALATION_BYTES + 1);
+		if (read === undefined) {
+			continue;
+		}
+		if (read.size > ESCALATION_BYTES) {
+			throw refusedValue(path, { field: "", expected: `a file of at most ${ESCALATION_BYTES} bytes`, got: read.size });
+		}
+		const record = parseJson(path, read.start.toString("utf8"), escalationRecordOf);
+		if (record instanceof LimenError) {
+			throw record;
+		}
+		if (record.question !== name) {
+			const expected = `${name}, the question of the file's name`;
+			throw refusedValue(path, { field: "question", expected, got: record.question });
+		}
+		records.push(record);
+	}
+	return records.sort((a, b) => Number(a.question.slice(2)) - Number(b.question.slice(2)));
+}
+
+/**
+ * Writes `record` as the escalation record `<id>.escalation/<Q-NNN>` beside the state file `state`, as a land-owner
+ * record is written (`writeOwnerRecord`): the folder made when there is none, mode 0755, and the record atomically,
+ * mode 0644, both under the umask 0022 of the copy's writer. The record is written only where none has its name, so of
+ * two owner actions on one question only the first writes, and the other fails with EEXIST and changes nothing (R-178
+ * review round 1 (3)). A folder there that is no folder is BAD_DATA, and nothing is written.
+ */
+export async function writeEscalationRecord(state: string, record: EscalationRecord): Promise<void> {
+	const folder = escalationRecordFolder(state);
+	const text = `${JSON.stringify(record, null, "\t")}\n`;
+	await underWriterUmask(async () => {
+		if (!folderThere(folder)) {
+			await makeDurableFolder(folder);
+		}
+		await atomicWrite(join(folder, record.question), text, { mode: 0o644, exclusive: true });
 	});
 }
 

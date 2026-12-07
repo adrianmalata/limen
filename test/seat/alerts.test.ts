@@ -805,6 +805,35 @@ test("escalation: a question still open past the grace rings once, naming the jo
 	]);
 });
 
+/** The coordinator's escalation `id` of F001, asked at `asked`, with `fields`, as `limen escalate` writes it (R-178). */
+function escalation(id: string, asked: string, fields: Record<string, unknown> = {}) {
+	return {
+		id,
+		kind: "escalation",
+		asked,
+		question: "F001 used its 3 review rounds: one more round, or abandon?",
+		ticket: "F001",
+		problem: "the export fails on DST days",
+		tried: "two repairs of the date code",
+		why: "the fixture holds no DST day",
+		alternatives: "split the ticket",
+		...fields,
+	};
+}
+
+// T-05 3a, A-066, R-178 Decision (10): the bell sends escalation for an escalation until the owner resolved it.
+test("escalation: an open escalation past the grace rings once by its number, and one the owner resolved rings nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await published(t, f.synchronizer);
+	await firstRun(f);
+	const folder = join(f.synchronizer, ".limen", "questions");
+	await mkdir(folder, { recursive: true });
+	const resolved = { resolved: { by: "round", at: fromNow(-10) } };
+	await writeFile(join(folder, "Q-005.json"), `${JSON.stringify(escalation("Q-005", fromNow(-30)))}\n`);
+	await writeFile(join(folder, "Q-006.json"), `${JSON.stringify(escalation("Q-006", fromNow(-30), resolved))}\n`);
+	assert.deepEqual(await twoRuns(f, server), ["synchronizer escalation Q-005"]);
+});
+
 /** A bare remote whose `main` holds one commit, and the watch entry of `synchronizer` that names it; both. */
 async function watchedSynchronizer(f: Fixture): Promise<{ readonly remote: string; readonly tip: string }> {
 	const remote = bareRemote(join(f.dir, "remote.git"));

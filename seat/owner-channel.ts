@@ -10,7 +10,7 @@
  * root's entries (D-117 (3)): `/etc/limen/owner`, loaded as the credential `owner`; the agents' registries only name a
  * registered project with no entry. The token reaches git only through this tool's credential helper, which reads the
  * service's credential, never through an address, an argument or an environment. The account's key gets the forced
- * command, whose actions are `hold` (R-134) and `land-owner` (R-135), and the one R-069 adds.
+ * command, whose actions are `hold` (R-134), `land-owner` (R-135), and `round` and `abandon` of an escalation (R-178).
  *
  *   node /opt/limen/seat/owner-channel.ts run                       the service, every minute, on the account
  *   node /opt/limen/seat/owner-channel.ts command                   the forced command of the account's key
@@ -24,7 +24,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { atomicRename, temporaryPath } from "../src/atomic-write.ts";
-import { COMMIT, landedMarkers } from "../src/job/record.ts";
+import { COMMIT, landedMarkers, QUESTION_ID, type Resolution } from "../src/job/record.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import type { ManagerCall } from "../src/platform/platform.ts";
@@ -39,6 +39,8 @@ import {
 	copyLayout,
 	copyStateFiles,
 	copyTrees,
+	type EscalationRecord,
+	escalationRecord,
 	firstCopyState,
 	GITHUB_ADDRESS,
 	githubRepository,
@@ -51,6 +53,7 @@ import {
 	type RepositoryFile,
 	readCopy,
 	readCopyState,
+	readEscalationRecords,
 	readHoldRecord,
 	readOwnerRecords,
 	readRepositoryFile,
@@ -58,12 +61,13 @@ import {
 	repositoryFilePath,
 	treeName,
 	writeCopyState,
+	writeEscalationRecord,
 	writeHoldRecord,
 	writeOwnerRecord,
 	writeRepositoryFile,
 } from "../src/project/published-copy.ts";
 import { heldBranch } from "../src/project/replaying.ts";
-import { missingPath } from "../src/system-error.ts";
+import { hasCode, missingPath } from "../src/system-error.ts";
 import { type AccountEntry, accountEntry } from "./accounts.ts";
 import { failed, type Ran, type Runner, runProgram, why } from "./program.ts";
 import { readRegistry, registryPaths } from "./registries.ts";
@@ -252,10 +256,12 @@ function accountArgument(rest: readonly string[]): string {
 
 /** An action of the forced command: its arguments, the words after its name, and the lines of its output. */
 type Action = (input: OwnerChannelInput, args: readonly string[], said: string[]) => Promise<void>;
-/** The forced command's actions, by name, in one table (R-055, Decision 6); R-069 adds one. */
+/** The forced command's actions, by name, in one table (R-055, Decision 6). */
 const ACTIONS: ReadonlyMap<string, Action> = new Map([
 	["hold", holdCommit],
 	["land-owner", landOwner],
+	["round", escalationAction("round")],
+	["abandon", escalationAction("abandon")],
 ]);
 /** The words of the action `hold` (R-134 Change 1). */
 const HOLD_USAGE = "hold <project> <commit>";
@@ -591,6 +597,87 @@ function longFiles(clone: Clone, texts: readonly Change[]): readonly string[] {
 function named(items: readonly string[]): string {
 	const more = items.length - NAMED_FILES;
 	return `${items.slice(0, NAMED_FILES).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/**
+ * The action `round <project> <Q-NNN>` or `abandon <project> <Q-NNN>`, by `action` (A-015 L3, R-178 Change 6): the
+ * owner's resolution of the escalation Q-NNN, one more round of its ticket or its abandon, recorded where the agents'
+ * account reads it, as the escalation record `<id>.escalation/<Q-NNN>` beside the state file
+ * (src/project/published-copy.ts); the owner channel changes nothing of the agents', and the seat sweep's escalation
+ * step applies the record when no job of the project runs. Under ssh the action reads no entry of root's and no
+ * `.limen/` of the agents', so it finds the project by the name its state file holds and checks only the form of the
+ * question's number, while the step checks the question (Decision (8)). One file per question makes one owner action
+ * per escalation: the same action again changes nothing, and the other one refuses with exit 1 and writes nothing. The
+ * record is written only where none is (`writeEscalationRecord`), so of two actions at the same moment, which both
+ * found no record, only the first writes, and the other answers from the record that won (R-178 review round 1 (3)).
+ */
+function escalationAction(action: Resolution): Action {
+	return async (input, args, said) => {
+		const usage = `${action} <project> <Q-NNN>`;
+		const [project, asked, ...more] = args;
+		if (project === undefined || asked === undefined || more.length > 0) {
+			const given = args.join(" ") || "nothing";
+			throw new SeatFailure(2, `${action} takes a project and a question number (given: ${given})`, usage);
+		}
+		const { path } = await projectState(input.copyFolder, project, usage);
+		if (!QUESTION_ID.test(asked)) {
+			throw new SeatFailure(1, `refused: ${asked} is no question number such as Q-007`, usage);
+		}
+		const recorded = () => escalationRecordsBeside(path, usage).find(({ question }) => question === asked);
+		const earlier = recorded();
+		if (earlier !== undefined) {
+			recordedAlready(earlier, action, project, said);
+			return;
+		}
+		const record = escalationRecord(project, asked, action, input.now().toISOString());
+		try {
+			await writeEscalationRecord(path, record);
+		} catch (error) {
+			const won = hasCode(error, "EEXIST") ? recorded() : undefined;
+			if (won === undefined) {
+				const what = `the escalation record of ${asked} beside ${path}`;
+				const again = `fix it, then ${action} ${project} ${asked} again`;
+				throw new SeatFailure(4, `cannot write ${what}: ${reason(error)}`, again);
+			}
+			recordedAlready(won, action, project, said);
+			return;
+		}
+		const then =
+			action === "round"
+				? "gives its ticket one more round and wakes the coordinator"
+				: "abandons its ticket's finished jobs, keeping their work on limen/abandon/<id>, drops the ticket and wakes the coordinator";
+		said.push(`${project}: recorded ${action} of ${asked}; the next sweep with no job running ${then}`);
+	};
+}
+
+/**
+ * The answer of the owner's `action` on the escalation of `project` that `earlier` records already: the same action
+ * changes nothing and says so in `said`; the other one refuses with exit 1, since one owner action resolves one
+ * escalation.
+ */
+function recordedAlready(earlier: EscalationRecord, action: Resolution, project: string, said: string[]): void {
+	const asked = earlier.question;
+	if (earlier.action !== action) {
+		throw new SeatFailure(
+			1,
+			`refused: ${asked} of ${project} is recorded with ${earlier.action} already, and one owner action resolves one escalation`,
+			`limen status in ${project} names the escalations that still wait for the owner`,
+		);
+	}
+	said.push(`${project}: ${action} of ${asked} is recorded already; the next sweep with no job running applies it`);
+}
+
+/** The escalation records beside the state file `state`; exit 4 naming a damaged one, with `usage` to run again. */
+function escalationRecordsBeside(state: string, usage: string): readonly EscalationRecord[] {
+	try {
+		return readEscalationRecords(state);
+	} catch (error) {
+		throw new SeatFailure(
+			4,
+			`cannot read the escalation records beside ${state}: ${reason(error)}`,
+			`as root, move the damaged record aside, to a name that is no question number, then ${usage} again`,
+		);
+	}
 }
 
 /** The land-owner records beside the state file `state`; exit 4 naming a damaged one. */

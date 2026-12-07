@@ -66,6 +66,8 @@ const IDS = {
 	// R-068: a question's number, Q-NNN (T-37, D-022).
 	ask: ["question"],
 	answer: ["question"],
+	// R-178: the escalation is a question of its own kind, Q-NNN too.
+	escalate: ["question"],
 };
 const TICKET_IDS = {
 	"ticket new": ["ticket"],

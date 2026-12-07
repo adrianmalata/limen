@@ -10,6 +10,7 @@ import { continueCommand } from "./commands/continue.ts";
 import { criteriaCommand } from "./commands/criteria-run.ts";
 import { decideCommand } from "./commands/decide.ts";
 import { diffCommand } from "./commands/diff.ts";
+import { escalateCommand } from "./commands/escalate.ts";
 import { fileReviewCommand } from "./commands/file-review.ts";
 import {
 	githubConnectCommand,
@@ -409,6 +410,8 @@ const CONTINUE: Entry = {
 			"LIVE_CONTINUATION",
 			"NO_INSTRUCTION",
 			"ROLE_UNKNOWN",
+			// A continue of a reviewer that gave its verdict (R-178 Decision (5)).
+			"REVIEW_GIVEN",
 			// A continue of a job of a ticket that used its review rounds (A-015 L3, R-069).
 			"ROUNDS_SPENT",
 		],
@@ -625,7 +628,7 @@ const JOBS: readonly Entry[] = [
 	},
 ];
 
-/** A text part of `limen ask`, a flag of plain words (T-18, R-068 Change 2). */
+/** A text part of `limen ask` or `limen escalate`, a flag of plain words (T-18, R-068 Change 2, R-178). */
 function askPart(flag: string, about: string): Flag {
 	return { flag, value: "text", about };
 }
@@ -715,6 +718,8 @@ const OWNER: readonly Entry[] = [
 			"BAD_SOURCE",
 			"JOB_NOT_FINISHED",
 			"QUESTION_CLOSED",
+			// T-05 3a, R-178: an escalation no quote closes, only the owner channel's action.
+			"QUESTION_ESCALATION",
 			"QUESTION_NOT_FOUND",
 			"QUOTE_NOT_FOUND",
 			"SOURCE_NOT_FOUND",
@@ -770,6 +775,36 @@ const OWNER: readonly Entry[] = [
 		]),
 		example: 'limen decide --quote "zawsze w UTC" "Export dates in UTC." --scope project --until 2026-12-31',
 		handler: decideCommand,
+	},
+	{
+		name: "escalate",
+		object: "owner",
+		kind: "change",
+		visibility: "public",
+		summary: "report a ticket that used all its review rounds, in four checked parts",
+		abbreviated: true,
+		schema: [
+			{ positional: "ticket", type: "ticket", about: "the open ticket that used its review rounds" },
+			// A-015 L3, R-178 Decision (6): the four parts, in A-015's order; code refuses one missing or blank.
+			askPart("problem", "what the problem is"),
+			askPart("tried", "what was tried"),
+			askPart("why", "why it failed"),
+			askPart("alternatives", "the alternatives you propose to the owner"),
+		],
+		ids: ["question"],
+		// Only the registered coordinator escalates, asked first (gate 2 §2); then the ticket in planned/ or active/
+		// (`openTicketRefusal`), its rounds at its limit, no open escalation of it, and the four parts; a refusal writes
+		// nothing (src/owner/escalation.ts).
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
+			"ESCALATED",
+			"ESCALATION_PARTS",
+			"NO_TICKET",
+			"ROUNDS_LEFT",
+			"TICKET_CLOSED",
+		]),
+		example:
+			'limen escalate F012 --problem "DST dates fail" --tried "two repairs" --why "no DST fixture" --alternatives "split it"',
+		handler: escalateCommand,
 	},
 ];
 

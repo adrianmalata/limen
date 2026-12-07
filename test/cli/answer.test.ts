@@ -1,10 +1,11 @@
 // `limen answer` (src/owner/question-changes.ts): the registered coordinator closes a question with a quote that stands
 // verbatim at `path:line` of the published copy; it starts nothing, and a refused answer writes nothing (T-05 (2),
-// R-068), a source that a symbolic link of the copy leads to among them (R-169).
+// R-068), a source that a symbolic link of the copy leads to among them (R-169), and an escalation, which only the
+// owner channel closes (R-178).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { Question } from "../../src/job/record.ts";
 import { limenCommand } from "../../src/parser.ts";
@@ -219,6 +220,47 @@ test("QUESTION_CLOSED: an answer of an answered question exits 1, names the firs
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes("docs/decisions.md:1 answered it"), snapshot(p.root)],
 		[1, "QUESTION_CLOSED", true, before],
+		run.stderr,
+	);
+});
+
+/** The coordinator's open escalation Q-003 of the plant's ticket F001, as `limen escalate` writes its file (R-178). */
+async function escalation(p: Plant): Promise<string> {
+	const file = join(p.root, ".limen", "questions", "Q-003.json");
+	await mkdir(join(p.root, ".limen", "questions"), { recursive: true });
+	const question = {
+		id: "Q-003",
+		kind: "escalation",
+		asked: "2026-12-07T10:00:00.000Z",
+		question: "F001 used its 3 review rounds: one more round, or abandon?",
+		ticket: "F001",
+		problem: "the export fails on DST days",
+		tried: "two repairs of the date code",
+		why: "the fixture holds no DST day",
+		alternatives: "split the ticket",
+	};
+	await writeFile(file, `${JSON.stringify(question, null, 2)}\n`);
+	return file;
+}
+
+// T-05 3a, R-178 Decision (9): only an action of the owner channel closes an escalation, so no quote does; the exact
+// owner-channel actions go to the text, since only the owner runs them, and next is null (T-37).
+test("QUESTION_ESCALATION: an answer of an open escalation exits 1 with next null, names the owner channel's round and abandon of it, and leaves its file byte for byte", async (t) => {
+	const p = await coordinated(t);
+	const file = await escalation(p);
+	const [text, before] = [readFileSync(file), snapshot(p.root)];
+	const run = answer(p, "Q-003");
+	const project = basename(p.root);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`round ${project} Q-003`),
+			outputText(run).includes(`abandon ${project} Q-003`),
+			readFileSync(file).equals(text),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "QUESTION_ESCALATION", next: null }, true, true, true, before],
 		run.stderr,
 	);
 });

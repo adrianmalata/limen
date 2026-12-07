@@ -3,9 +3,10 @@
 // work of its parent that it takes (A-001), the module check of its role (G1.10), the published copy it needs
 // (R-133), a read-only parent's start state and tools it keeps (A-081), a damaged coordinator registration that fails
 // it in its checks (R-131), the criteria of its parent's ticket, read from the published copy again (R-063), but a
-// reviewer's, which keeps its parent's candidate, criteria and carried judgments and gives a verdict (R-177), and the
-// review rounds of that ticket: the refusal once they are spent, the quota resume that goes on, the round it records
-// (R-069), and the label it records, built from its own record or its parent's, and the refused --label (R-067).
+// reviewer's, which keeps its parent's candidate, criteria and carried judgments and gives a verdict (R-177), unless it
+// gave one already (R-178), and the review rounds of that ticket: the refusal once they are spent, the quota resume that
+// goes on, the round it records (R-069), and the label it records, built from its own record or its parent's, and the
+// refused --label (R-067).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -14,6 +15,7 @@ import { type TestContext, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { withLock } from "../../src/lock.ts";
+import { limenCommand } from "../../src/parser.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import type { Module } from "../../src/project/modules.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
@@ -41,7 +43,7 @@ import {
 	release,
 	repository,
 	republish,
-	roundsRequest,
+	roundsEscalation,
 	setAsideMessage,
 	spawnJob,
 	spentRounds,
@@ -1042,6 +1044,70 @@ test("a continued reviewer whose done reply is in the form gives the verdict on 
 	});
 });
 
+// R-178 Decision (5), R-177 Open point 3: a second review of the same candidate would re-roll a verdict (A-013, z. 17),
+// so a reviewer that gave one is not continued; the work goes on in the job it reviewed, with its filed findings.
+test("REVIEW_GIVEN: continue of a reviewer whose record holds a FAIL exits 1, continues the job it reviewed with its filed findings in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
+	assert.equal(waitJob(p, worker), "done");
+	const review = spawnJob(p, "say looked", ["--review", "--branch", jobRecord(p, worker)?.branch ?? ""]);
+	assert.equal(waitJob(p, review), "done");
+	const path = "spec/features/active/F001-demo/review-1.md";
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-12-07T10:00:00.000Z" };
+	await editRecord(jobDir(p, review), () => ({
+		review: { verdict: "FAIL", sha: "0123456", reason: null, answers: [], findings: [] },
+		filing: { outcome: "filed", path, commit: "0".repeat(40), runner, endedAt: "2026-12-07T10:01:00.000Z" },
+	}));
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", review, "say looked again"]);
+	const instruction = `Address the blocking findings of review ${review} in main:${path}.`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[
+			1,
+			{
+				class: "refused",
+				code: "REVIEW_GIVEN",
+				next: limenCommand("continue", { positionals: [worker, instruction] }),
+			},
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-178 review round 1 (2): after a PASS nothing blocks, so the refusal's next is the PASS's successor, the land of the
+// job the reviewer reviewed, built from identifiers (D-046 (1)).
+test("REVIEW_GIVEN: continue of a reviewer whose record holds a PASS exits 1, says the review passed with no blocking findings, names the land of the job it reviewed in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
+	assert.equal(waitJob(p, worker), "done");
+	const review = spawnJob(p, "say looked", ["--review", "--branch", jobRecord(p, worker)?.branch ?? ""]);
+	assert.equal(waitJob(p, review), "done");
+	await editRecord(jobDir(p, review), () => ({
+		review: { verdict: "PASS", sha: "0123456", reason: null, answers: [], findings: [] },
+	}));
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", review, "say looked again"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`the review passed and names no blocking findings, so land job ${worker}`),
+			snapshot(p.root),
+		],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_GIVEN", next: limenCommand("land", { positionals: [worker] }) },
+			true,
+			before,
+		],
+		run.stderr,
+	);
+});
+
 // R-063 Decision 7: the continuation reads the ticket as a spawn does, so a section a later edit left untyped refuses.
 test("ACCEPTANCE_INVALID: continue of a job whose ticket the published copy now holds untyped exits 1, names the line and its rule, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
@@ -1077,21 +1143,23 @@ test("TICKET_NOT_PUBLISHED: continue of a job whose ticket the published copy no
 
 // A-015 L2, L3: rounds are counted across jobs and continuations, so a continue of a ticket's job, a repair, refuses
 // once the ticket used its rounds, before a job exists.
-test("ROUNDS_SPENT: continue of a job whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count and the limit, asks the owner in next, and leaves the snapshot identical", async (t) => {
+test("ROUNDS_SPENT: continue of a job whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count, the limit and limen escalate, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = await ticketParent(p, PLANT_CRITERIA);
 	await spentRounds(p, TICKET, 3);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "say next"]);
+	const text = outputText(run);
 	assert.deepEqual(
 		[
 			run.status,
 			readOutcome(run),
-			outputText(run).includes("ticket F001 has used 3 of its 3 review rounds"),
+			text.includes("ticket F001 has used 3 of its 3 review rounds"),
+			text.includes(roundsEscalation("F001")),
 			snapshot(p.root),
 		],
-		[1, { class: "refused", code: "ROUNDS_SPENT", next: roundsRequest("F001", 3) }, true, before],
+		[1, { class: "refused", code: "ROUNDS_SPENT", next: null }, true, true, before],
 		run.stderr,
 	);
 });

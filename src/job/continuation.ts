@@ -6,7 +6,8 @@
 // of its parent's ticket read from the published copy again (R-063), or a reviewer's its parent's own with its
 // candidate, since it resumes the same review (R-177), with the ticket's review round, refused once the ticket used
 // its rounds unless it is the resume after the subscription limit, which keeps its parent's round (src/job/rounds.ts,
-// R-069). Its label is built from its own record as a spawn's, its ticket's title, its role and
+// R-069); a reviewer that gave its verdict is not continued (R-178). Its label is built from its own record as a
+// spawn's, its ticket's title, its role and
 // its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24, R-067); the resume is such a
 // continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
@@ -15,7 +16,8 @@ import { join } from "node:path";
 import type { WrapperValues } from "../config.ts";
 import { openWatchTab } from "../integrations/herdr.ts";
 import { type Checked, cleanedUp, type StateView, stepFailure, validated } from "../operation.ts";
-import { type CommandText, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
+import { type CommandText, JOB_STARTED, type Refusal, refused, type Success, usageError } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import type { ScopedProcess } from "../platform/platform.ts";
 import {
 	addBranchWorktree,
@@ -60,7 +62,7 @@ import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
 import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
 import { recordVersions, waitForHandshake } from "./spawning.ts";
-import { worktreeJobs } from "./unlanded.ts";
+import { newestOnBranch, worktreeJobs } from "./unlanded.ts";
 
 /**
  * A continuation as its flags give it, before any check: the handler reads it from the command line, and the group
@@ -565,6 +567,9 @@ async function readParentJob(
 			`job ${parentId} is ${record?.state ?? "stateless"}; continue needs a finished job`,
 		);
 	}
+	if (record.role === "reviewer" && record.review?.verdict) {
+		throw await reviewGiven(view, root, parentId, record);
+	}
 	const worktree = record.worktree;
 	if (!worktree) {
 		throw refused("JOB_NO_WORKTREE", `parent record ${parentId} has no worktree path`);
@@ -585,6 +590,40 @@ async function readParentJob(
 	}
 	const session = sessions.sort().at(-1);
 	return { id: parentId, dir: parentDir, record, worktree, branch, repo, session, engine: parentEngine };
+}
+/**
+ * REVIEW_GIVEN (R-178 Decision (5)): a continue of the reviewer `id`, whose record `record` holds a verdict, would
+ * review the same candidate again and count one more round, a re-roll of a verdict that A-013 and z. 17 rule out; a
+ * reviewer that ended with no verdict continues. Its `next` is built from identifiers (D-046 (1)) for the job it
+ * reviewed, the newest record on its branch (`newestOnBranch`): after a FAIL, the continue of that job with an
+ * instruction that names the reviewer's id and its filed review's path, or, before the filing, the command that prints
+ * its result; after a PASS, which holds no blocking finding (src/job/verdict.ts), the land of that job, the PASS's
+ * successor (review round 1 (2)); null when no record names that branch.
+ */
+async function reviewGiven(view: StateView, root: string, id: string, record: JobRecord): Promise<Refusal> {
+	const { branch, filing, review } = record;
+	const reviewed = branch ? await newestOnBranch(root, record.repo ?? undefined, branch, view) : undefined;
+	const given = `job ${id} is a reviewer that gave its verdict ${review?.verdict ?? ""} on ${review?.sha ?? ""}, and a continue would review the same candidate again and re-roll that verdict`;
+	const unnamed = `no record names its branch ${branch ?? "(none)"}`;
+	if (review?.verdict === "PASS") {
+		const passed = `${given}; the review passed and names no blocking findings`;
+		return reviewed === undefined
+			? refused("REVIEW_GIVEN", `${passed}, and ${unnamed}, so no job of it is left to land`, null)
+			: refused(
+					"REVIEW_GIVEN",
+					`${passed}, so land job ${reviewed.id}, which it reviewed`,
+					limenCommand("land", { positionals: [reviewed.id] }),
+				);
+	}
+	const findings = filing?.outcome === "filed" ? `in main:${filing.path}` : `that limen show ${id} --result prints`;
+	const instruction = `Address the blocking findings of review ${id} ${findings}.`;
+	return reviewed === undefined
+		? refused("REVIEW_GIVEN", `${given}; ${unnamed}, so spawn the repair of its findings`, null)
+		: refused(
+				"REVIEW_GIVEN",
+				`${given}; continue job ${reviewed.id}, which it reviewed, with its findings`,
+				limenCommand("continue", { positionals: [reviewed.id, instruction] }),
+			);
 }
 /**
  * LIVE_CONTINUATION (D-097 (5) (d), z. 14): one worktree runs one job at a time, so a continuation of any job, a group

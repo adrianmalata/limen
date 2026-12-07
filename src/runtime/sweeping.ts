@@ -5,8 +5,9 @@
 // (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, one more start of
 // each criteria run whose runner is lost (src/job/criteria-runs.ts, R-159) and of each review's filing whose runner is
 // lost (src/job/filing.ts, R-070), the owner's hold of a
-// commit that holds publication and then each owner change the owner landed, when no job of the project runs
-// (src/runtime/hold-step.ts, src/runtime/owner-step.ts), the resume of each job the subscription limit stopped and the
+// commit that holds publication, then each owner change the owner landed, then each escalation the owner resolved
+// through the owner channel, when no job of the project runs (src/runtime/hold-step.ts, src/runtime/owner-step.ts,
+// src/runtime/escalation-step.ts), the resume of each job the subscription limit stopped and the
 // release of the wakes the limit kept from a coordinator
 // (src/runtime/resuming.ts), the removal of the refusal files of coordinator processes that are gone, one Herdr ring
 // for an end nobody heard of, and the read of the check runs of the published commit on GitHub, at most every 5
@@ -48,6 +49,7 @@ import { updateRegisteredProjects } from "../project/seat.ts";
 import { sweepLines, usagePollLines } from "../project/summary.ts";
 import { hasCode } from "../system-error.ts";
 import { checksStep } from "./checks-step.ts";
+import { escalationStep } from "./escalation-step.ts";
 import {
 	foreignWorkFile,
 	foreignWorkLines,
@@ -313,7 +315,7 @@ const counted = (steps: number) => (steps === 1 ? "one step" : `${steps} steps`)
 /**
  * The steps of one project: its dead running jobs reaped, the scopes its finished jobs left in `live` ended (none when
  * the units could not be listed), its lost runners of criteria runs and of reviews' filings started again or their work
- * recorded as ended, the owner's hold and owner changes done, its jobs due after the subscription limit
+ * recorded as ended, the owner's hold, owner changes and escalations done, its jobs due after the subscription limit
  * resumed and its owed wakes released, the refusal files of its coordinator processes that are gone removed, its
  * unheard ends rung for, the check runs of its published commit read, and then its daily steps when they are due
  * (`dailySteps`). A job that fails to read, to end or to resume, and a step that fails, are returned with where they
@@ -352,6 +354,12 @@ async function sweepProject(
 	// quota resume for the hold's reason (R-135 Decision 8).
 	await step(async () => {
 		await ownerStep(root, out);
+		return undefined;
+	});
+	// After the owner step, as the owner's other decision on the project, and before the quota resume, so that no resumed
+	// job of a ticket the owner abandoned starts first (R-178 Change 7).
+	await step(async () => {
+		await escalationStep(root, out);
 		return undefined;
 	});
 	// After the reap, so that a dead job is finalized before it can be a candidate (R-034 Decision 1).

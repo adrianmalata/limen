@@ -2,7 +2,8 @@
 ale eskalacja do właściciela nie istnieje w kodzie, a `next` odmowy to tylko prośba w prozie. Zmiana: `limen
 escalate FNNN` z czterema sprawdzanymi częściami tworzy pytanie Q-NNN rodzaju `escalation`, które zamyka tylko akcja
 kanału właściciela (`round` albo `abandon`), stosowana przez krok sweepa; `limen answer` jej odmawia, a `limen continue`
-recenzenta z werdyktem też odmawia. Stan: ready na noc 7/8.12, tryb delegated. -->
+recenzenta z werdyktem też odmawia. Stan: zrobiony w nocy 7/8.12 (delegated); w Decisions noc rozstrzygnęła BLOCKED
+(`next` null według T-37) i poprawki rundy recenzji 1, jako ustawienia nocne do potwierdzenia rano. -->
 
 # R-178 `limen escalate` and the owner's resolution
 
@@ -216,3 +217,57 @@ every format change (`## Stages` → conventions).
   asks for the wake after one more round, and the coordinator learns of an `abandon` the same way. The owner channel's
   action checks only the question id's form, since under ssh it reads no entry of the agents' `.limen/`; the sweep's
   step checks the question.
+- 2026-12-07 (settled by the night run of 2026-12-07/08 under D-183 and D-186, on the first implementer's `BLOCKED`;
+  night defaults, for Adrian to confirm in the morning; they replace what Change 1 and Change 5 say of these `next`
+  values):
+  (9) T-37 and D-046 (1) settle the two `next` values: "`next` is a Limen command with concrete values (the branch,
+  the group id; never a placeholder or prose), or `null`" (T-37), and "a refusal's `next` is a Limen command only when
+  its successor is a fixed command or is built from identifiers of the call … otherwise it is `null`, and the sentence
+  stays on stderr" (D-046 (1)); `test/final-line.ts` → `checkNext` enforces it in every test. So `ROUNDS_SPENT`'s
+  `next` is `null`, and its stderr names `limen escalate <FNNN> --problem <text> --tried <text> --why <text>
+  --alternatives <text>` with the ticket's real number, since the four texts are the coordinator's to write and a
+  runnable "…" would file an escalation of four "…"; `QUESTION_ESCALATION`'s `next` is `null`, and its stderr names the
+  owner channel's `round <project> <Q-NNN>` and `abandon <project> <Q-NNN>` with the project's name and the real
+  question id, saying only the owner runs them; `limen status` lists them too (Change 4). The tests check the stderr
+  line and `next: null`; `checkNext` does not change. R-180's refusal of `decide --answers` on an escalation takes the
+  same form (T-05 3a's "the exact owner-channel commands in `next`" read under T-37).
+  (10) Decision (4) holds for `limen status`, `limen escalate`'s `ESCALATED` check and the sweep's step, which run on
+  the agents' account and read the checkout's lanes; the bell reads no lane of `spec/`, since the alerts' account
+  reads a project only through the passage its install grants to `.limen` and the published copy, and a lane it could
+  not list would fail the project's question alerts exactly while an escalation is open. The bell rings an escalation
+  that has no `resolved`; one whose ticket left `planned/` and `active/` before its grace rings at most once, its key
+  keeping it from ringing again. One rule of an open question stays in `src/owner/questions.ts`, with the lane check a
+  part that the alerts do not take; the alerts test covers a resolved escalation (no ring).
+  (11) The first implementer's other plans are accepted as technical choices (D-183): `ProjectWake`'s `sha` becomes a
+  key (the commit for `hold` and `check`, the question id for `escalation`), with `hook/wake.ts`,
+  `test/project/project-wake.test.ts` and `test/runtime/checks-step.test.ts` following; `roundLimit(root, ticket)`
+  stays synchronous, with one synchronous reader of the coordinator's question files in `src/owner/questions.ts`, and
+  `test/plant.ts` → `roundsRequest` follows `ROUNDS_SPENT`; the step prints nothing for a record whose own action
+  already resolved its question, and prints why for one resolved by the other action, of another kind, missing, or
+  whose ticket left `planned/` and `active/`; on `abandon` the step abandons through `abandonJob` each finished job of
+  the ticket that holds unlanded work, is not abandoned, and whose worktree no newer job holds, then drops the ticket
+  through `dropOperation` with a reason naming the Q-NNN, then resolves the question and leaves the wake, and a drop
+  that refuses fails the step, so the next sweep resumes at the drop; `REVIEW_GIVEN`'s `next` is `limen continue
+  <reviewed job> "<instruction>"` built from the reviewer's id and its filed review's path (identifiers, D-046 (1));
+  the escalation record carries a `version` field, as the hold and land-owner records do; in the `round` wake's header
+  `<n>` is the ticket's count plus 1 and `<limit>` the raised limit, and the job named is the ticket's newest writing
+  job among the live records.
+- 2026-12-08, review round 1 (`review.md`; PASS with six notes, three to fix; settled by the night run under D-183,
+  how a decided fix is built):
+  (1) Note 1, a cut `abandon`: an `abandon` record whose question has no `resolved` and whose ticket is in `dropped/`
+  finishes without the drop: the step abandons the ticket's finished jobs that still hold unlanded work (as Decision
+  (11) says), resolves the question `abandon` and leaves the wake, since the owner asked for exactly that end and the
+  ticket already has it; a `round` record whose ticket left the open lanes, and an `abandon` whose ticket is in
+  `done/`, still change nothing and say why (Decision (4)). A test in `test/runtime/escalation-step.test.ts`: a
+  question unresolved with its ticket already in `dropped/` and an `abandon` record → resolved `abandon`, one wake, no
+  second drop commit, and run again changes nothing; `outcome.md` → Open point 1 goes.
+  (2) Note 3, `REVIEW_GIVEN`'s `next`: after a FAIL it stays the continue of the reviewed job with the findings
+  (Decision (11)); after a PASS it is `limen land <reviewed job>`, the PASS's successor, built from identifiers
+  (D-046 (1)), and the stderr line says the review passed and names no blocking findings; null when no record names
+  the branch, as before. A test in `test/cli/continue.test.ts` for the PASS case.
+  (3) Note 4, two owner actions at once: `writeEscalationRecord` writes with `exclusive` (`src/atomic-write.ts`), so
+  of two actions on one question only the first writes; the other, on `EEXIST`, reads the record that won and answers
+  as the "recorded already" check does (the same action exits 0 and writes nothing, the other exits 1). A test in
+  `test/seat/owner-channel.test.ts` or `test/project/published-copy.test.ts`: `writeEscalationRecord` onto an existing
+  record fails with `EEXIST` and leaves it byte for byte.
+  Notes 2, 5 and 6 are accepted (`review.md`, round 1); notes 2 and 5 go to `outcome.md` → Open points.

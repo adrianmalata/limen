@@ -7911,3 +7911,51 @@ first start, D-024):
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-93` is `limen-rebuild-94`.
+
+`limen-rebuild-93` (2026-12-07, from about 20:00): took over from `limen-rebuild-92` (`close-previous` closed its tmux
+session and `claude` 3788599, exit 0; `log-previous` moved 1 paragraph) at `53c789ad`. R-071 done (delegated):
+`src/job/land-conditions.ts`, land's one module of record conditions, read by land's validate after `HELD_COMMIT`
+(`RUN_NOT_PASSED`, `NO_REVIEW`, `REVIEW_FAILED`, `NO_VERDICT`, `REVIEW_NOT_AT_TIP`, `JUDGMENT_NOT_MET`); the spec-only
+rule in `src/job/spec-only.ts` with `countsAsPassed`, shared by land and a review's spawn; tickets closed from the
+record's `ticket` only. Gate 3376/3376, tools 800/800; `fails-before.mjs` 11 of 78 and 1 of 99 at HEAD. Review FAIL in
+round 1 (blocking: a path the job chose unescaped in two refusals; four notes fixed under D-183 and D-186, `ticket.md` →
+Decisions, round 1: among them, the newest review governs a change only in `spec/` too, and a review's spawn accepts the
+run land accepts, so the review a refusal names can start), PASS in round 2 (the module's header and the wake's sync
+reader to R-185's notes, D-092; D-152's tree comparison accepted); the last stale sentence of `docs/jobs.md` fixed by
+the main session (D-053 (2)). With R-071 done, R-185 gets its `ticket.md` (D-243 (3), (9), (16) and the notes it
+takes; three readings under D-183 in its `## Decisions`: the wake names the code, not the refusal's text, A-008) and is
+`ready`.
+- Night preflight at `efa3760d` (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → exit 0 (44/44); `node
+  --test adrian-rebuild/tools/test-handover.mjs` → exit 0 (28/28); `night.mjs` last changed at `18253438`; `node
+  adrian-rebuild/tools/check.mjs` → exit 0 (8 `ready` tickets); `HEAD` equal to `origin/adrian-rebuild` after a fetch,
+  clean tree; a new `claude -p` session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no
+  `night.mjs` running. At about 22:05, with R-071 committed, the night starts at once instead of R-178 by day: the
+  same protocol takes the same ticket, and the night gets about ten hours for eight tickets instead of eight
+  (Adrian's "działaj sam, a potem możesz puścić przebieg nocny do 8:00"). While the runner's `.night/lock` is held,
+  `limen-rebuild-93` only reads (D-102 (1)).
+
+Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
+morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
+23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
+start, D-024):
+1. The night (started by `limen-rebuild-93` at about 22:05, `--until 08:00`), its first act `node
+   adrian-rebuild/tools/handover.mjs log-previous`: the `ready` tickets in protocol order (`## Agents`, step 1): R-178
+   → R-180 → R-074 and R-076; R-181 → R-182 → R-183; R-185. A ticket `ready (D-242)` gets its `ticket.md` from D-242
+   once its dependencies are `done`. R-179 (API `pi`), R-073 (pair), R-138 and R-186–R-188 stay for the day.
+2. If the night ends before 08:00 with a ticket that can be made `ready`, the day session follows the protocol's
+   "After a night" (D-227): it makes it `ready`, commits, pushes, repeats D-024's preflight and starts `night.mjs`
+   again with `--until 08:00`.
+3. The morning of 2026-12-08 (D-227): the night's questions under D-183 and D-186; then R-186, R-187, R-188 and, once
+   R-076 is done, R-138 made `ready` for the next night; R-179 by day; R-073's variants sheet once R-180 is done (D-054
+   (3)).
+4. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
+   commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
+   paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
+5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
+6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-93` is `limen-rebuild-94`.

@@ -1,7 +1,8 @@
 // `limen status` lists the leftover files of cut features in the project it reports on, the Limen variables of its
 // environment that it no longer reads or reads only until a ticket, names a running job's note and its silence (T-10),
 // lists a done job as a candidate whatever its older record's open checks, the open questions to the owner (R-068),
-// those `limen migrate` opens for the questions of older tickets among them (R-075), the active owner decisions (R-072), the
+// those `limen migrate` opens for the questions of older tickets and the open escalations among them (R-075, R-178),
+// the active owner decisions (R-072), the
 // finished jobs whose unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002),
 // names a missing published copy (R-133), warns when the alerts do not run (A-066), names a hook's refusal in a
 // coordinator's process (T-32 (4)), shows a dead job without
@@ -472,6 +473,58 @@ test("T-21: limen status lists each open question as waiting for owner since its
 				"    request · the coordinator",
 				"    I need: a GitHub token with read access",
 				"    Without it I do now: the poller stays off",
+			],
+		],
+		run.stdout,
+	);
+});
+
+/** The coordinator's escalation `id` of `ticket` in `root`, as `limen escalate` writes it, with `fields` (R-178). */
+function plantEscalation(root: string, id: string, ticket: string, fields: Record<string, unknown> = {}): void {
+	mkdirSync(join(root, ".limen", "questions"), { recursive: true });
+	const question = {
+		id,
+		kind: "escalation",
+		asked: "2026-12-07T10:00:00.000Z",
+		question: `${ticket} used its 3 review rounds: one more round, or abandon?`,
+		ticket,
+		problem: "the export fails on DST days",
+		tried: "two repairs of the date code",
+		why: "the fixture holds no DST day",
+		alternatives: "split the ticket",
+		...fields,
+	};
+	writeFileSync(join(root, ".limen", "questions", `${id}.json`), `${JSON.stringify(question)}\n`);
+}
+
+// T-05 3a, T-15, R-178 Decision (4): an open escalation waits for the owner with its four parts and the owner channel's
+// two actions; one the owner resolved, and one whose ticket left planned/ and active/, waits no more.
+test("T-05: limen status lists an open escalation with its four parts and the owner channel's two actions, and no resolved one or one of a dropped ticket", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dropped = join(p.root, "spec/features/dropped/2026-12/F009-gone");
+	mkdirSync(dropped, { recursive: true });
+	writeFileSync(join(dropped, "ticket.md"), "---\nopened: 2026-12-01\n---\n\n# F009 · Gone\n");
+	plantEscalation(p.root, "Q-001", "F001");
+	plantEscalation(p.root, "Q-002", "F001", { resolved: { by: "round", at: "2026-12-07T11:00:00.000Z" } });
+	plantEscalation(p.root, "Q-003", "F009");
+	const run = limen(p, ["status"]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("Open questions (1):");
+	assert.deepEqual(
+		[run.status, lines.slice(at, at + 9)],
+		[
+			0,
+			[
+				"Open questions (1):",
+				"  waiting for owner since 2026-12-07: F001 used its 3 review rounds: one more round, or abandon?",
+				"      (Q-001)",
+				"    escalation · the coordinator",
+				"    Problem: the export fails on DST days",
+				"    Tried: two repairs of the date code",
+				"    Why it failed: the fixture holds no DST day",
+				"    Alternatives: split the ticket",
+				"    Owner channel: round repo Q-001 gives one more round; abandon repo Q-001 drops the ticket",
 			],
 		],
 		run.stdout,

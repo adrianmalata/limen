@@ -431,7 +431,9 @@ z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-1
 plancie), R-071 ma `ticket.md` i jest gotowy na noc; przekazanie do `limen-rebuild-93`, który robi R-071 i uruchamia
 noc. `limen-rebuild-93`: R-071 zrobiony (moduł warunków land z rekordów, sześć kodów odmowy, wspólna reguła zmiany
 tylko w `spec/` dla land i spawnu recenzji; recenzja FAIL w rundzie 1, PASS w rundzie 2); dalej R-178 w dzień, jeśli
-zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. -->
+zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. Noc 7/8.12: R-178 zrobiony (`limen
+escalate` jako pytanie rodzaju `escalation`, zamykane tylko akcją kanału właściciela `round` albo `abandon` przez krok
+sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2). -->
 
 
 
@@ -3817,9 +3819,9 @@ Columns:
 | R-174 | The guard judges a call that is one limen command as that command, its quoted arguments as data | 7 | A-105, D-234 | — | S | delegated | night | — | — | — | done |
 | R-176 | Each step of a coordinator's and a job's start is timed on the seat | 7 | A-107, D-234 | — | M | delegated | night | — | pi | 7.9 | done |
 | R-177 | A re-review keeps its candidate and criteria, and a `met` outside a scope carries over | 7 | A-015, T-06, D-235 | R-069 | M | delegated | night | — | — | — | done |
-| R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | ready |
+| R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | done |
 | R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
-| R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | ready (D-242) |
+| R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | ready |
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | ready |
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready (D-242) |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready (D-242) |
@@ -5759,27 +5761,20 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-93` (2026-12-07, from about 20:00): took over from `limen-rebuild-92` (`close-previous` closed its tmux
-session and `claude` 3788599, exit 0; `log-previous` moved 1 paragraph) at `53c789ad`. R-071 done (delegated):
-`src/job/land-conditions.ts`, land's one module of record conditions, read by land's validate after `HELD_COMMIT`
-(`RUN_NOT_PASSED`, `NO_REVIEW`, `REVIEW_FAILED`, `NO_VERDICT`, `REVIEW_NOT_AT_TIP`, `JUDGMENT_NOT_MET`); the spec-only
-rule in `src/job/spec-only.ts` with `countsAsPassed`, shared by land and a review's spawn; tickets closed from the
-record's `ticket` only. Gate 3376/3376, tools 800/800; `fails-before.mjs` 11 of 78 and 1 of 99 at HEAD. Review FAIL in
-round 1 (blocking: a path the job chose unescaped in two refusals; four notes fixed under D-183 and D-186, `ticket.md` →
-Decisions, round 1: among them, the newest review governs a change only in `spec/` too, and a review's spawn accepts the
-run land accepts, so the review a refusal names can start), PASS in round 2 (the module's header and the wake's sync
-reader to R-185's notes, D-092; D-152's tree comparison accepted); the last stale sentence of `docs/jobs.md` fixed by
-the main session (D-053 (2)). With R-071 done, R-185 gets its `ticket.md` (D-243 (3), (9), (16) and the notes it
-takes; three readings under D-183 in its `## Decisions`: the wake names the code, not the refusal's text, A-008) and is
-`ready`.
-- Night preflight at `efa3760d` (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → exit 0 (44/44); `node
-  --test adrian-rebuild/tools/test-handover.mjs` → exit 0 (28/28); `night.mjs` last changed at `18253438`; `node
-  adrian-rebuild/tools/check.mjs` → exit 0 (8 `ready` tickets); `HEAD` equal to `origin/adrian-rebuild` after a fetch,
-  clean tree; a new `claude -p` session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no
-  `night.mjs` running. At about 22:05, with R-071 committed, the night starts at once instead of R-178 by day: the
-  same protocol takes the same ticket, and the night gets about ten hours for eight tickets instead of eight
-  (Adrian's "działaj sam, a potem możesz puścić przebieg nocny do 8:00"). While the runner's `.night/lock` is held,
-  `limen-rebuild-93` only reads (D-102 (1)).
+Night run (2026-12-07/08, until 08:00, started 22:05 by `night.mjs`): `log-previous` moved 1 paragraph of the section
+to `state-log.md`.
+- R-178 `done` (commit `R-178:`), started at `e59444dc` (its facts of `d982cc3a` hold: since then only
+  `countedRecord`'s export and comment in `src/job/rounds.ts` and land's refusals in `src/registry.ts` changed). The
+  first implementer stopped at `BLOCKED` before any edit: two `next` values of the ticket broke T-37 (`ROUNDS_SPENT`'s
+  with "…" placeholders, `QUESTION_ESCALATION`'s naming owner-channel actions). Settled by the night under D-183 and
+  D-186 from T-37 and D-046 (1), **night defaults for Adrian to confirm**: `ticket.md` → Decisions (9) both `next`
+  null, the commands on stderr; (10) the bell reads no lane of `spec/` (the alerts' account reads only through its
+  grant to `.limen` and the copy), so an escalation whose ticket left the open lanes rings at most once; (11) the first
+  implementer's technical plans. Review round 1 `PASS` with six notes, three fixed in fix round 1 (a cut `abandon`
+  finishes, `REVIEW_GIVEN` after a PASS names `limen land <job>`, the owner's escalation record written exclusively);
+  round 2 `PASS` with one note to `outcome.md` → Open points 5. Gate 3410/3410, tools 800/800; `fails-before.mjs` 31 of
+  95 at HEAD. R-180 now gets its `ticket.md` from D-242 at this commit; its refusal of `decide --answers` on an
+  escalation takes R-178 Decision (9)'s form (`next` null, the owner-channel commands on stderr).
 
 Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
 morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około

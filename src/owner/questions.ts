@@ -1,9 +1,13 @@
 // The questions to the owner as Limen reads them (T-05, T-15, R-068): a worker's question lives in its job's record, a
 // coordinator's in a file of its own in `.limen/questions/`, and src/owner/question-changes.ts writes both. A question
-// is open until its answer, or until `limen abandon` gave up on the job that asked it: `limen status`, `limen show`, the
-// alerts and the spawn limit `maxOpenDecisions` read the open ones here. This module only reads, so a read command
-// reaches no write through it (T-04), and it renders a question with T-15's labels in literal English.
-import { readdir, readFile } from "node:fs/promises";
+// is open until its answer, or until `limen abandon` gave up on the job that asked it; an escalation, the coordinator's
+// question of a ticket that used its review rounds, is open until the owner channel's action resolved it, or until its
+// ticket left `planned/` and `active/` (R-178 Decision (4)). `limen status`, `limen show`, the alerts and the spawn limit
+// `maxOpenDecisions` read the open ones here, and a ticket's round limit the escalations the owner resolved with one more
+// round (src/job/rounds.ts). The alerts' account lists no lane of `spec/`, so the alerts take the rule without its lane
+// check (Decision (10)). This module only reads, so a read command reaches no write through it (T-04), and it renders a
+// question with T-15's labels in literal English.
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson, refusedValue } from "../boundary.ts";
 import { type JobRecord, jobFolders, type Question, questionOf, readRecord } from "../job/record.ts";
@@ -13,6 +17,8 @@ import type { StateView } from "../operation.ts";
 import { LimenError, refused } from "../outcome.ts";
 import { WIDTH } from "../parser.ts";
 import { limitCount, limitsFile } from "../project/limits.ts";
+import { projectName } from "../project/published-copy.ts";
+import { laneFolders } from "../spec/tickets.ts";
 import { hasCode } from "../system-error.ts";
 
 /**
@@ -39,9 +45,23 @@ export function questionsFolder(root: string): string {
 	return join(root, ".limen", "questions");
 }
 
-/** Whether `entry` is open: it has no answer, and the job that asked it, if any, was not abandoned. */
-export function isOpen(entry: QuestionEntry): boolean {
-	return entry.question.answer === undefined && entry.job?.record.abandoned === undefined;
+/**
+ * Whether `entry` is open: it has no answer and no resolution of the owner, the job that asked it, if any, was not
+ * abandoned, and, when `tickets` gives the numbers of the tickets in `planned/` and `active/`, an escalation's ticket is
+ * among them (R-178 Decision (4)); a caller that gives none, the alerts, takes the rest of the rule (Decision (10)).
+ */
+export function isOpen(entry: QuestionEntry, tickets?: ReadonlySet<string>): boolean {
+	const { question } = entry;
+	if (question.answer !== undefined || question.resolved !== undefined || entry.job?.record.abandoned !== undefined) {
+		return false;
+	}
+	return question.kind !== "escalation" || tickets === undefined || tickets.has(question.ticket ?? "");
+}
+
+/** The numbers of the tickets the checkout at `root` holds in `planned/` or `active/`, upper-cased. */
+export function openTicketNumbers(root: string): ReadonlySet<string> {
+	const open = laneFolders(root).filter(({ lane }) => lane === "planned" || lane === "active");
+	return new Set(open.map(({ code }) => code.toUpperCase()));
 }
 
 /** The number of a question id, Q-007 → 7. */
@@ -63,41 +83,75 @@ export async function projectQuestions(root: string, reader: JobReader = RECORDS
 			entries.push({ question: record.question, job: { id, jobDir, record } });
 		}
 	}
-	entries.push(...(await coordinatorQuestions(root)));
+	entries.push(...coordinatorQuestions(root));
 	return entries.sort((left, right) => questionNumber(left.question.id) - questionNumber(right.question.id));
 }
 
-/** The open questions of the project at `root` (`isOpen`), by number. */
-export async function openQuestions(root: string, reader: JobReader = RECORDS): Promise<QuestionEntry[]> {
-	return (await projectQuestions(root, reader)).filter(isOpen);
+/**
+ * The open questions of the project at `root` (`isOpen`), by number. `lanes` "read" checks an escalation's ticket in
+ * the checkout's `planned/` and `active/`, which are read only when an escalation is there; the alerts give "skip".
+ */
+export async function openQuestions(
+	root: string,
+	reader: JobReader = RECORDS,
+	lanes: "read" | "skip" = "read",
+): Promise<QuestionEntry[]> {
+	const entries = await projectQuestions(root, reader);
+	const escalated = lanes === "read" && entries.some(({ question }) => question.kind === "escalation");
+	const tickets = escalated ? openTicketNumbers(root) : undefined;
+	return entries.filter((entry) => isOpen(entry, tickets));
 }
 
-/** The coordinator's questions of the project at `root`, each from its file; none while the folder is missing. */
-async function coordinatorQuestions(root: string): Promise<QuestionEntry[]> {
+/**
+ * The coordinator's questions of the project at `root`, each from its file (`coordinatorQuestion`); none while the
+ * folder is missing. Synchronous, as a ticket's round limit, which a wake's header reads, counts from them.
+ */
+export function coordinatorQuestions(root: string): QuestionEntry[] {
 	const folder = questionsFolder(root);
-	const names = await readdir(folder).catch((error: unknown) => {
+	let names: string[];
+	try {
+		names = readdirSync(folder);
+	} catch (error) {
 		if (hasCode(error, "ENOENT")) {
 			return [];
 		}
 		throw error;
-	});
+	}
 	const entries: QuestionEntry[] = [];
 	for (const name of names.sort()) {
 		const id = QUESTION_FILE.exec(name)?.[1];
-		if (id === undefined) {
-			continue;
+		const question = id === undefined ? undefined : coordinatorQuestion(root, id);
+		if (question !== undefined) {
+			entries.push({ question, file: join(folder, name) });
 		}
-		const file = join(folder, name);
-		const question = parseJson(file, await readFile(file, "utf8"), questionOf);
-		if (question instanceof LimenError) {
-			throw question;
-		}
-		if (question.id !== id) {
-			throw refusedValue(file, { field: "id", expected: `the number of its file's name, ${id}`, got: question.id });
-		}
-		entries.push({ question, file });
 	}
 	return entries;
+}
+
+/**
+ * The coordinator's question `id` of the project at `root`, from its file `.limen/questions/<id>.json`: the one reader
+ * of a question file. Undefined when there is none; BAD_DATA for a file that is no question, or whose number is not its
+ * name's; any other failed read is the file system's.
+ */
+export function coordinatorQuestion(root: string, id: string): Question | undefined {
+	const file = join(questionsFolder(root), `${id}.json`);
+	let text: string;
+	try {
+		text = readFileSync(file, "utf8");
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw error;
+	}
+	const question = parseJson(file, text, questionOf);
+	if (question instanceof LimenError) {
+		throw question;
+	}
+	if (question.id !== id) {
+		throw refusedValue(file, { field: "id", expected: `the number of its file's name, ${id}`, got: question.id });
+	}
+	return question;
 }
 
 /** `value` on one line: each run of control characters, a line break among them, a space (z. 15, T-10). */
@@ -106,14 +160,31 @@ export function oneLine(value: string): string {
 }
 
 /**
+ * The owner channel's two actions on the escalation `id` of the project at `root` (R-178 Decision (2)), each with the
+ * project's name, as the owner gives them to the forced command: one more round, then abandon.
+ */
+export function escalationActions(root: string, id: string): readonly [string, string] {
+	const project = projectName(root);
+	return [`round ${project} ${id}`, `abandon ${project} ${id}`];
+}
+
+/**
  * The lines of a question's parts below its first line, with T-15's labels in literal English: a decision's rule or
  * reason, what is known, its options, the recommendation, and a job's commits and block; a request's need and what goes
- * on without it.
+ * on without it; an escalation's four parts (R-178 Decision (6)).
  */
 function partLines(question: Question): string[] {
 	const line = (label: string, value: string | undefined) => (value === undefined ? [] : [`${label}${oneLine(value)}`]);
 	if (question.kind === "request") {
 		return [...line("I need: ", question.need), ...line("Without it I do now: ", question.without)];
+	}
+	if (question.kind === "escalation") {
+		return [
+			...line("Problem: ", question.problem),
+			...line("Tried: ", question.tried),
+			...line("Why it failed: ", question.why),
+			...line("Alternatives: ", question.alternatives),
+		];
 	}
 	const { rule, options = [], recommend = "", because = "" } = question;
 	const why = rule === undefined ? [] : [RULE_REFERENCE.test(rule) ? `Per ${rule} you decide.` : oneLine(rule)];
@@ -129,15 +200,21 @@ function partLines(question: Question): string[] {
 }
 
 /**
- * The rendered block of a question (T-15 (3), (4)), as `limen ask` prints it for the coordinator and `limen show` with
- * a job's record: `Q-007 (decision): <question>` and its parts, or `Q-008 (request)`, its need, what goes on without it
- * and `Question: <question>`.
+ * The rendered block of a question (T-15 (3), (4)), as `limen ask` and `limen escalate` print it for the coordinator
+ * and `limen show` with a job's record: `Q-007 (decision): <question>` and its parts, `Q-009 (escalation): <question>`
+ * and its four parts, or `Q-008 (request)`, its need, what goes on without it and `Question: <question>`.
  */
 export function questionBlock(question: Question): string[] {
 	if (question.kind === "request") {
 		return [`${question.id} (request)`, ...partLines(question), `Question: ${oneLine(question.question)}`];
 	}
-	return [`${question.id} (decision): ${oneLine(question.question)}`, ...partLines(question)];
+	return [`${question.id} (${question.kind}): ${oneLine(question.question)}`, ...partLines(question)];
+}
+
+/** The line of an escalation that names the owner channel's two actions on it, for the project at `root`. */
+export function ownerChannelLine(root: string, id: string): string {
+	const [round, abandon] = escalationActions(root, id);
+	return `Owner channel: ${round} gives one more round; ${abandon} drops the ticket`;
 }
 
 /**
@@ -170,8 +247,8 @@ function wrapped(text: string, indent: string): string[] {
 
 /**
  * The lines of `limen status` of the open questions of the project at `root` (T-21 (2), T-05 (3)): for each, "waiting
- * for owner since <date>: <question> (Q-NNN)", then its kind and who asked it, and its parts, each line within
- * `WIDTH` (T-10). Empty while none is open.
+ * for owner since <date>: <question> (Q-NNN)", then its kind and who asked it, and its parts, an escalation's with the
+ * owner channel's two actions (T-05 3a), each line within `WIDTH` (T-10). Empty while none is open.
  */
 export async function questionLines(root: string): Promise<string[]> {
 	const open = await openQuestions(root);
@@ -184,7 +261,10 @@ export async function questionLines(root: string): Promise<string[]> {
 			"  ",
 		),
 		`    ${question.kind} · ${job === undefined ? "the coordinator" : `job ${job.id} · ${job.record.state}`}`,
-		...partLines(question).flatMap((part) => wrapped(part, "    ")),
+		...[
+			...partLines(question),
+			...(question.kind === "escalation" ? [ownerChannelLine(root, question.id)] : []),
+		].flatMap((part) => wrapped(part, "    ")),
 	]);
 	return [`Open questions (${open.length}):`, ...lines];
 }
@@ -192,8 +272,8 @@ export async function questionLines(root: string): Promise<string[]> {
 /**
  * Holds the limit of open decisions of the project at `root` for a worker spawn (T-05 (5), R-068 Change 6): while
  * `maxOpenDecisions` of the published limits file, 2 when it sets none, or more questions of kind decision are open, it
- * refuses with MAX_OPEN_DECISIONS, naming each and `limen status` as `next`; requests do not count. It is a fact the
- * runner reads again under the jobs lock, beside the job slots (src/job/job-slots.ts).
+ * refuses with MAX_OPEN_DECISIONS, naming each and `limen status` as `next`; requests and escalations do not count. It
+ * is a fact the runner reads again under the jobs lock, beside the job slots (src/job/job-slots.ts).
  */
 export async function holdOpenDecisions(view: StateView, root: string): Promise<void> {
 	await view.hold(`the open decisions of ${root}`, async () => {

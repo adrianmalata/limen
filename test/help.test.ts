@@ -87,6 +87,9 @@ const COMMAND_LINES = [
 	// R-072, A-034: the owner's decisions in the conversation, the third command of the owner's group (T-18).
 	'  limen decide --quote <text> ["decision"] …',
 	"                                             record the owner's decision, quoted from this session",
+	// R-178, T-19 (2): the fourth command of the owner's group (T-18), with the summary the taste gives it.
+	"  limen escalate <FNNN> …",
+	"      report a ticket that used all its review rounds, in four checked parts",
 	"",
 	"This project",
 	"  limen init [--drop-leftovers]",

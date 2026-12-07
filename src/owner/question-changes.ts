@@ -9,18 +9,21 @@
 // with QUESTION_PARTS, naming each. Questions are numbered per project from Q-001 under one lock, which both
 // operations take after their checks, so a refusal writes nothing. The same writer of a question file serves `limen
 // migrate`, which opens a request for the question each open ticket's older front matter held, with that ticket's
-// number, no asker to check and no question twice (R-075). The reads and the rendering are src/owner/questions.ts's.
+// number, no asker to check and no question twice (R-075), and `limen escalate` (src/owner/escalation.ts, R-178). An
+// escalation no answer closes: `limen answer` refuses it, and only the seat sweep's escalation step resolves it, on the
+// owner channel's record (T-05 3a). The reads and the rendering are src/owner/questions.ts's.
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { transport } from "../config.ts";
 import { isTerminal } from "../job/job.ts";
 import {
+	ASK_TEXTS,
 	archivedJobs,
 	jobFolderNames,
-	QUESTION_TEXTS,
 	type Question,
 	type QuestionAnswer,
 	type QuestionKind,
+	type Resolution,
 	readRecord,
 	transition,
 	unmigratedFolder,
@@ -39,6 +42,8 @@ import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { jobOfScope, ownJobScope } from "../runtime/launcher.ts";
 import { openTicketRefusal } from "../spec/lanes.ts";
 import {
+	coordinatorQuestion,
+	escalationActions,
 	oneLine,
 	projectQuestions,
 	type QuestionEntry,
@@ -57,9 +62,9 @@ const FEWEST_OPTIONS = limitValue("ask-fewest-options");
 const MOST_OPTIONS = limitValue("ask-most-options");
 
 /** A part of `limen ask` by its flag's name: the question, the options, and the text parts. */
-type Part = "question" | "option" | (typeof QUESTION_TEXTS)[number];
+type Part = "question" | "option" | (typeof ASK_TEXTS)[number];
 /** Every part, in the order a refusal names them. */
-const PARTS: readonly Part[] = ["question", "option", ...QUESTION_TEXTS];
+const PARTS: readonly Part[] = ["question", "option", ...ASK_TEXTS];
 /**
  * The parts each kind of question needs, by who asks it (T-05 (1), T-15 (2)–(4), R-068 Change 2): a job's decision
  * has what it committed and what blocks it, the coordinator's the rule that makes it the owner's, and a request no
@@ -77,7 +82,7 @@ type Shape = keyof typeof SHAPES;
  * of the open ticket the coordinator's question is about, if it names one.
  */
 export type AskParts = {
-	readonly kind: QuestionKind;
+	readonly kind: Exclude<QuestionKind, "escalation">;
 	readonly options: readonly string[];
 	readonly ticket: string | undefined;
 } & {
@@ -137,13 +142,33 @@ async function nextQuestionId(root: string, reader?: JobReader): Promise<string>
 
 /**
  * Writes `asked` as the coordinator's question of the project at `root`, a file of its own in `.limen/questions/` with
- * the next free number, and returns it: the one write of a question file, which `limen ask` and `limen migrate` make
- * under the questions lock. `reader` reads the job records for the number.
+ * the next free number, and returns it: the one write of a new question file, which `limen ask`, `limen escalate`
+ * (src/owner/escalation.ts) and `limen migrate` make under the questions lock. `reader` reads the job records for the
+ * number.
  */
-async function writeQuestion(root: string, asked: Omit<Question, "id">, reader?: JobReader): Promise<Question> {
+export async function writeQuestion(root: string, asked: Omit<Question, "id">, reader?: JobReader): Promise<Question> {
 	const question: Question = { id: await nextQuestionId(root, reader), ...asked };
 	await atomicWrite(join(questionsFolder(root), `${question.id}.json`), questionText(question), { exclusive: true });
 	return question;
+}
+
+/**
+ * Resolves the coordinator's escalation `id` of the project at `root` with the owner's action `by` (R-178 Change 7):
+ * under the questions lock, its file gets `resolved` with the time, unless it holds a resolution already, which stays,
+ * so a step run again writes nothing. Only the seat sweep's escalation step calls it, on an owner channel record
+ * (src/runtime/escalation-step.ts); no command of the coordinator or of a job does. Returns the question as its file
+ * holds it then; undefined when no file holds it.
+ */
+export async function resolveEscalation(root: string, id: string, by: Resolution): Promise<Question | undefined> {
+	return withLock({ folder: questionsFolder(root) }, async () => {
+		const question = coordinatorQuestion(root, id);
+		if (question === undefined || question.kind !== "escalation" || question.resolved !== undefined) {
+			return question;
+		}
+		const resolved: Question = { ...question, resolved: { by, at: new Date().toISOString() } };
+		await atomicWrite(join(questionsFolder(root), `${id}.json`), questionText(resolved));
+		return resolved;
+	});
 }
 
 /**
@@ -319,7 +344,7 @@ function checkedParts(parts: AskParts, asker: Asker): Omit<Question, "id" | "ask
 		);
 	}
 	const texts = Object.fromEntries(
-		QUESTION_TEXTS.flatMap((part) => {
+		ASK_TEXTS.flatMap((part) => {
 			const value = given(parts, part);
 			return value === undefined ? [] : [[part, value]];
 		}),
@@ -440,8 +465,9 @@ function sourceOf(source: string): { readonly path: string; readonly line: numbe
 
 /**
  * The open question `id` of the project at `root`, as `view` reads the records: QUESTION_NOT_FOUND when no record or
- * file holds it, QUESTION_CLOSED once it has an answer or its job was abandoned, and JOB_NOT_FINISHED while the job
- * that asked it still runs, since only its end puts it in `needs-decision`.
+ * file holds it, QUESTION_CLOSED once it has an answer, the owner resolved it or its job was abandoned,
+ * QUESTION_ESCALATION for an escalation, which only the owner channel's action closes (T-05 3a, R-178 Decision (9)),
+ * and JOB_NOT_FINISHED while the job that asked it still runs, since only its end puts it in `needs-decision`.
  */
 async function openEntry(root: string, view: StateView, id: string): Promise<QuestionEntry> {
 	const entry = (await projectQuestions(root, view)).find(({ question }) => question.id === id);
@@ -458,6 +484,17 @@ async function openEntry(root: string, view: StateView, id: string): Promise<Que
 	}
 	if (entry.job?.record.abandoned !== undefined) {
 		throw refused("QUESTION_CLOSED", `${id} is closed: limen abandon gave up on job ${entry.job.id}, which asked it`);
+	}
+	const { resolved, kind, ticket } = entry.question;
+	if (resolved !== undefined) {
+		throw refused("QUESTION_CLOSED", `${id} is closed: the owner's ${resolved.by} resolved it at ${resolved.at}`);
+	}
+	if (kind === "escalation") {
+		const [round, abandon] = escalationActions(root, id);
+		throw refused(
+			"QUESTION_ESCALATION",
+			`${id} is the escalation of ${ticket ?? "a ticket"}, which no quote closes: only the owner closes it, through the owner channel's ${round} for one more round or ${abandon}; tell the owner, and Limen wakes you once the owner chose`,
+		);
 	}
 	if (entry.job !== undefined && !isTerminal(entry.job.record.state)) {
 		throw refused(
