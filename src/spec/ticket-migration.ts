@@ -5,13 +5,20 @@
 // commit that changed the file at its path, so it keeps the age it has (R-140 Decision 1); a done or dropped one stays
 // without, as history (R-061 Decision 4, z. 10). In every lane a byte-order mark at the start goes, every CRLF or CR
 // becomes LF, a value or item in matching quotes that the parser reads the same with none loses them, and an inline
-// list of such items becomes a block list; any other shape the parser refuses cannot be converted. The plan only reads.
+// list of such items becomes a block list; any other shape the parser refuses cannot be converted. The older pair of a
+// ticket's open question to the owner leaves the front matter in every lane; a planned or active ticket's question
+// becomes an open request record, since the state "waiting for the owner" has one source, the open questions, and a
+// done or dropped ticket's closed with it, which git keeps (T-21 (2), R-075). The plan only reads.
 // A run with a ticket it cannot convert, or with a ticket file the checkout changes, refuses before the migration
-// writes anything, so no project is half migrated (T-01, R-140 Decision 1); the commit goes the close's way
-// (`commitOnHead`, src/spec/lanes.ts, T-25 (1)), with the trailer by which the coverage rule covers it (D-182 (2)),
-// before the job steps' first write (R-140 Decision 3).
-import { stateChanged } from "../operation.ts";
-import { type Refusal, refused } from "../outcome.ts";
+// writes anything, so no project is half migrated (T-01, R-140 Decision 1); the requests go through the one writer of
+// questions (src/owner/question-changes.ts) right before the commit, which goes the close's way (`commitOnHead`,
+// src/spec/lanes.ts, T-25 (1)), with the trailer by which the coverage rule covers it (D-182 (2)), before the job
+// steps' first write (R-140 Decision 3). A run cut between the two finds its requests when it runs again and opens
+// none twice (R-075 Decision (4)).
+import { isIsoTime } from "../boundary.ts";
+import { stateChanged, stepFailure } from "../operation.ts";
+import { failureOf, LimenError, type Refusal, refused } from "../outcome.ts";
+import { type DatedRequest, type HeldRequest, openRequests } from "../owner/question-changes.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import {
 	blobText,
@@ -24,25 +31,43 @@ import {
 	treeFiles,
 } from "../project/git.ts";
 import { type FrontMatter, frontMatterLine, frontMatterText, isTicketKey, parseFrontMatter } from "./front-matter.ts";
-import { commitBehind, commitOnHead } from "./lanes.ts";
-import { type Lane, ticketFileLane } from "./tickets.ts";
+import { type CommitStep, commitBehind, commitOnHead } from "./lanes.ts";
+import { type Lane, ticketFileLane, ticketFolderOf } from "./tickets.ts";
 
 /** A line the step cannot convert: its number from 1 in the text with LF line endings, what is wrong, and the fix. */
 export type TicketFault = { readonly line: number; readonly problem: string; readonly fix: string };
 
-/** What the step makes of one ticket's text: nothing, a new text with each change, or the lines it cannot convert. */
+/** The question an older ticket's front matter held for the owner: its text, and the day it was asked (R-075). */
+export type OldQuestion = { readonly ask: string; readonly on: string };
+
+/**
+ * What the step makes of one ticket's text: nothing, a new text with each change, or the lines it cannot convert. The
+ * new text of a planned or active ticket whose older pair held a question carries it, as `waiting` (R-075).
+ */
 export type TicketConversion =
 	| { readonly kind: "same" }
-	| { readonly kind: "changed"; readonly text: string; readonly changes: readonly string[] }
+	| {
+			readonly kind: "changed";
+			readonly text: string;
+			readonly changes: readonly string[];
+			readonly waiting?: OldQuestion;
+	  }
 	| { readonly kind: "unconvertible"; readonly faults: readonly TicketFault[] };
 
-/** A ticket file the step changes: its path from the root, its mode in HEAD, its new text, and each change. */
+/**
+ * A ticket file the step changes: its path from the root, its mode in HEAD, its new text, and each change; for an open
+ * ticket whose older pair held a question, the request the run opens for it (R-075 Change 2).
+ */
 export type ChangedTicket = {
 	readonly path: string;
 	readonly mode: string;
 	readonly text: string;
 	readonly changes: readonly string[];
+	readonly request?: DatedRequest;
 };
+
+/** What a run of the step made: its commit, short, and the request of each open ticket's question by its path. */
+export type TicketRun = { readonly commit: string; readonly requests: ReadonlyMap<string, HeldRequest> };
 
 /**
  * The step's plan for the project at `root`. `tracked` is whether `root` is a Git repository, whose HEAD tracks the
@@ -76,6 +101,16 @@ const QUOTED_VALUE = /^(["'])(.*)\1[ \t]*$/;
 const INLINE_LIST = /^\[(.*)\][ \t]*$/;
 /** The first character of a value the step reads as quoted. */
 const QUOTE = /^["']/;
+/**
+ * The keys of the older pair that held a ticket's open question to the owner and the day it was asked. The step's
+ * reading of them is the only code that knows them, as the migration of an older format: the parser refuses both as
+ * unknown keys, and an open question lives in a request record (T-21 (2), R-075 Change 3).
+ */
+const ASK_KEY = "needs-adam";
+const ASKED_KEY = "needs-adam-on";
+const OLD_KEYS: readonly string[] = [ASK_KEY, ASKED_KEY];
+/** The lanes of the tickets whose question still waits for the owner; a done or dropped ticket's closed with it. */
+const OPEN_LANES: readonly Lane[] = ["planned", "active"];
 
 /**
  * The step's plan for the project at `root`: each ticket file of the four lanes in HEAD's tree, in its order, with
@@ -94,15 +129,17 @@ export function planTicketMigration(root: string): TicketPlan {
 	const changed: ChangedTicket[] = [];
 	const unconvertible: Array<TicketFault & { readonly path: string }> = [];
 	for (const { path, mode, oid } of treeFiles(root, head, FEATURES)) {
-		const lane = ticketFileLane(path);
-		if (lane === undefined) {
+		const folder = ticketFolderOf(path);
+		if (folder === undefined) {
 			continue;
 		}
 		const conversion = REGULAR.includes(mode)
-			? narrowTicket(blobText(root, oid), lane, () => firstCommitDay(root, path))
+			? narrowTicket(blobText(root, oid), folder.lane, () => firstCommitDay(root, path))
 			: faultAt(1, "the ticket file is a symbolic link", "replace the link with the ticket's own text");
 		if (conversion.kind === "changed") {
-			changed.push({ path, mode, text: conversion.text, changes: conversion.changes });
+			const { text, changes, waiting } = conversion;
+			const request = waiting === undefined ? {} : { request: ticketRequest(folder.code, waiting) };
+			changed.push({ path, mode, text, changes, ...request });
 		} else if (conversion.kind === "unconvertible") {
 			unconvertible.push(...conversion.faults.map((fault) => ({ path, ...fault })));
 		}
@@ -115,6 +152,19 @@ function uncommittedTickets(root: string): string[] {
 	return [...new Set(dirtyPaths(root).paths.filter((path) => ticketFileLane(path) !== undefined))].sort();
 }
 
+/**
+ * The request that holds the question `waiting` of the open ticket `code` (R-075 Change 2): Limen's fixed plain words
+ * around the ticket's own question (T-13), asked on the day its older pair gave, at midnight UTC.
+ */
+function ticketRequest(code: string, waiting: OldQuestion): DatedRequest {
+	return {
+		question: `${code}: ${waiting.ask}`,
+		asked: `${waiting.on}T00:00:00.000Z`,
+		need: `the owner's answer to the question that ticket ${code} waits for`,
+		without: `ticket ${code} waits`,
+	};
+}
+
 /** A conversion that fails at one line. */
 function faultAt(line: number, problem: string, fix: string): TicketConversion {
 	return { kind: "unconvertible", faults: [{ line, problem, fix }] };
@@ -122,10 +172,12 @@ function faultAt(line: number, problem: string, fix: string): TicketConversion {
 
 /**
  * What the step makes of the ticket `text` of `lane`. `opened` gives the day of a planned ticket's new front matter,
- * read only for such a ticket. The text it gives the parser reads with no refusal, and gives back unchanged.
+ * read only for such a ticket. The text it gives the parser reads with no refusal, and gives back unchanged. The older
+ * pair of an open question leaves the front matter in every lane; a planned or active ticket's question is `waiting`.
  */
 export function narrowTicket(text: string, lane: Lane, opened: () => string | undefined): TicketConversion {
 	const changes: string[] = [];
+	let waiting: { readonly waiting?: OldQuestion } = {};
 	let narrow = text;
 	if (narrow.startsWith(BOM)) {
 		narrow = narrow.slice(BOM.length);
@@ -151,6 +203,13 @@ export function narrowTicket(text: string, lane: Lane, opened: () => string | un
 		}
 		narrow = converted.text;
 		changes.push(...converted.changes);
+		if (converted.pair !== undefined) {
+			const { ask, on, lines } = converted.pair;
+			const removed = `remove ${ASK_KEY} and ${ASKED_KEY} at lines ${lines.join(" and ")}`;
+			const open = OPEN_LANES.includes(lane);
+			changes.push(open ? removed : `${removed}, the question of a closed ticket, which git keeps`);
+			waiting = open ? { waiting: { ask, on } } : {};
+		}
 	}
 	if (changes.length === 0) {
 		return { kind: "same" };
@@ -161,34 +220,50 @@ export function narrowTicket(text: string, lane: Lane, opened: () => string | un
 		const fix = "save the file as UTF-8, and remove U+FFFD where the text means none";
 		return faultAt(line, "the file holds U+FFFD, which a byte that is not UTF-8 reads as", fix);
 	}
-	return { kind: "changed", text: narrow, changes };
+	return { kind: "changed", text: narrow, changes, ...waiting };
 }
 
 /** A line of a converted front matter, and the line of the text it comes from. */
 type Converted = { readonly line: string; readonly from: number };
-/** What the step makes of a front matter's lines: the lines, the changes, and the lines it cannot convert. */
-type Conversion = { readonly lines: Converted[]; readonly changes: string[]; readonly faults: TicketFault[] };
+/** A line of the older pair the step takes out of a front matter: its key, its value as written, and its number. */
+type OldLine = { readonly key: string; readonly value: string; readonly number: number };
+/**
+ * What the step makes of a front matter's lines: the lines, the changes, the lines it cannot convert, and the lines of
+ * the older pair it takes out.
+ */
+type Conversion = {
+	readonly lines: Converted[];
+	readonly changes: string[];
+	readonly faults: TicketFault[];
+	readonly old: OldLine[];
+};
+/** The older pair as the step read it: the question, its day, and the numbers of the two lines that held them. */
+type OldPair = OldQuestion & { readonly lines: readonly number[] };
 
 /**
- * The text `text`, whose front matter `front` read, with its lines converted: written again by the one writer after
- * any line changed, its body as it was; or each line the step cannot convert. A line the parser still refuses once
- * the lines are converted counts as one it cannot convert, at the line it comes from, so only the shapes the step
- * knows are converted.
+ * The text `text`, whose front matter `front` read, with its lines converted and the older pair taken out (`pair`):
+ * written again by the one writer after any line changed, its body as it was; or each line the step cannot convert. A
+ * line the parser still refuses once the lines are converted counts as one it cannot convert, at the line it comes
+ * from, so only the shapes the step knows are converted.
  */
 function narrowFrontMatter(
 	text: string,
 	front: FrontMatter,
-): { readonly text: string; readonly changes: readonly string[] } | { readonly faults: readonly TicketFault[] } {
+):
+	| { readonly text: string; readonly changes: readonly string[]; readonly pair?: OldPair }
+	| { readonly faults: readonly TicketFault[] } {
 	if (!front.closed) {
 		return { faults: front.errors };
 	}
 	// The lines between the fences: the text before the body, less its opening fence and its closing one.
 	const head = text.slice(0, text.length - front.body.length).split("\n");
 	const converted = convertedLines(head.slice(1, head.at(-1) === "" ? -2 : -1));
+	const old = oldPair(converted.old);
 	const again = parseFrontMatter(["---", ...converted.lines.map(({ line }) => line), "---", ""].join("\n"));
 	const failed = new Set(converted.faults.map(({ line }) => line));
 	const faults = [
 		...converted.faults,
+		...old.faults,
 		...again.errors
 			.map((error) => ({ ...error, line: converted.lines[error.line - 2]?.from ?? error.line }))
 			.filter(({ line }) => !failed.has(line)),
@@ -196,20 +271,23 @@ function narrowFrontMatter(
 	if (faults.length > 0) {
 		return { faults };
 	}
-	if (converted.changes.length === 0) {
+	if (converted.changes.length === 0 && old.pair === undefined) {
 		return { text, changes: [] };
 	}
-	return { text: `${frontMatterText(again.fields)}${front.body}`, changes: converted.changes };
+	const pair = old.pair === undefined ? {} : { pair: old.pair };
+	return { text: `${frontMatterText(again.fields)}${front.body}`, changes: converted.changes, ...pair };
 }
 
 /** The `middle` lines of a front matter, the first of them its second line, with each quoted value or list converted. */
 function convertedLines(middle: readonly string[]): Conversion {
-	const out: Conversion = { lines: [], changes: [], faults: [] };
+	const out: Conversion = { lines: [], changes: [], faults: [], old: [] };
 	let list: string | undefined;
 	for (const [index, line] of middle.entries()) {
 		const number = index + 2;
 		const read = frontMatterLine(line);
-		if (read.kind === "pair" && isTicketKey(read.key) && /^["'[]/.test(read.value)) {
+		if (read.kind === "pair" && OLD_KEYS.includes(read.key)) {
+			out.old.push({ key: read.key, value: read.value, number });
+		} else if (read.kind === "pair" && isTicketKey(read.key) && /^["'[]/.test(read.value)) {
 			convertPair(out, { key: read.key, value: read.value, line, number }, middle[index + 1]);
 		} else if (read.kind === "item" && list !== undefined && QUOTE.test(read.value)) {
 			convertItem(out, list, read.value, { line, number });
@@ -279,6 +357,81 @@ function convertItem(out: Conversion, key: string, value: string, at: Line): voi
 	}
 	out.lines.push({ line: `  - ${plain.text}`, from: at.number });
 	out.changes.push(`unquote an item of ${key} at line ${at.number}`);
+}
+
+/** A line of the older pair with its text as the step reads it; undefined when the value is a fault of its own. */
+type ReadOld = OldLine & { readonly text: string | undefined };
+
+/**
+ * The older pair that the lines `old` of a front matter hold (R-075 Change 2), none when they hold no line of it, or
+ * each fault of them, at its line: each key once, the question one nonempty line, its day a real YYYY-MM-DD one.
+ */
+function oldPair(old: readonly OldLine[]): { readonly pair?: OldPair; readonly faults: readonly TicketFault[] } {
+	const faults: TicketFault[] = [];
+	const read = new Map<string, ReadOld>();
+	for (const line of old) {
+		const { key, number } = line;
+		if (read.has(key)) {
+			faults.push({
+				line: number,
+				problem: `duplicate key "${key}"`,
+				fix: `keep one "${key}" line and remove this one`,
+			});
+			continue;
+		}
+		const value = oldValue(line);
+		if ("problem" in value) {
+			faults.push(value);
+		}
+		read.set(key, { ...line, text: "text" in value ? value.text.trim() : undefined });
+	}
+	const ask = read.get(ASK_KEY);
+	const on = read.get(ASKED_KEY);
+	faults.push(...pairFaults(ask, on));
+	if (faults.length > 0 || ask?.text === undefined || on?.text === undefined) {
+		return { faults };
+	}
+	return { pair: { ask: ask.text, on: on.text, lines: [ask.number, on.number].sort((a, b) => a - b) }, faults };
+}
+
+/**
+ * The text of a value of the older pair: as written, or without matching quotes the step takes off as it takes them
+ * off any value (`unquoting`); a fault for a quoted value it cannot take them off, a list or a map.
+ */
+function oldValue(line: OldLine): { readonly text: string } | TicketFault {
+	const { key, value, number } = line;
+	if (!/^["'[{]/.test(value)) {
+		return { text: value };
+	}
+	if (!QUOTE.test(value)) {
+		const fix = `write "${key}" as one line of plain text`;
+		return { line: number, problem: `the value of "${key}" is a list or a map, not one line of text`, fix };
+	}
+	const plain = unquoting(value);
+	const fix = `write "${key}" as plain text, or remove the line`;
+	return "problem" in plain ? { line: number, problem: `the quoted value of "${key}" ${plain.problem}`, fix } : plain;
+}
+
+/** The faults of the older pair's two lines `ask` and `on`, either missing: a key without the other, or a bad value. */
+function pairFaults(ask: ReadOld | undefined, on: ReadOld | undefined): TicketFault[] {
+	if (ask === undefined) {
+		const fix = `add "${ASK_KEY}" with the question, or remove "${ASKED_KEY}"`;
+		return on === undefined ? [] : [{ line: on.number, problem: `"${ASKED_KEY}" has no "${ASK_KEY}" beside it`, fix }];
+	}
+	if (on === undefined) {
+		const fix = `add "${ASKED_KEY}: YYYY-MM-DD", the day the question was asked, or remove "${ASK_KEY}"`;
+		return [{ line: ask.number, problem: `"${ASK_KEY}" has no "${ASKED_KEY}" beside it`, fix }];
+	}
+	const faults: TicketFault[] = [];
+	if (ask.text === "") {
+		const fix = `write the question after "${ASK_KEY}: ", or remove the pair`;
+		faults.push({ line: ask.number, problem: `"${ASK_KEY}" holds no question`, fix });
+	}
+	if (on.text !== undefined && !isIsoTime(`${on.text}T00:00:00.000Z`)) {
+		const fix = `set "${ASKED_KEY}" to the day the question was asked, as YYYY-MM-DD`;
+		faults.push({ line: on.number, problem: `"${ASKED_KEY}" is no real YYYY-MM-DD day`, fix });
+	}
+	return faults;
 }
 
 /**
@@ -369,14 +522,16 @@ export function ticketsRefusal(plan: TicketPlan): Refusal | undefined {
 }
 
 /**
- * The run of `plan`, which nothing stops: one commit of its changed ticket files and the board, with the subject and
- * the one trailer `Limen-Command: migrate tickets`, made the close's way (`commitOnHead`); none with nothing to change.
- * HEAD and the ticket files are checked again right before the commit, so a change since the plan ends the run in
- * STATE_CHANGED before it commits (T-38 (2)). It returns the commit, short, or undefined when it made none. Its
- * failures say that the migration wrote nothing, which holds since `migrateProject` runs it before the job steps' first
- * write (src/job/migration.ts, R-140 Decision 3).
+ * The run of `plan`, which nothing stops: the request of each open ticket's question, through the one writer of
+ * questions, then one commit of its changed ticket files and the board, with the subject and the one trailer
+ * `Limen-Command: migrate tickets`, made the close's way (`commitOnHead`); none with nothing to change. HEAD and the
+ * ticket files are checked again right before the first request, so a change since the plan ends the run in
+ * STATE_CHANGED before it writes (T-38 (2)). It returns the commit, short, with each request, or undefined when it made
+ * none. Its failures say that the migration wrote nothing, which holds since `migrateProject` runs it before the job
+ * steps' first write (src/job/migration.ts, R-140 Decision 3), but for the requests it opened, which they name: those
+ * stay, and a run again finds them (R-075 Decision (4)).
  */
-export async function migrateTickets(plan: TicketPlan): Promise<string | undefined> {
+export async function migrateTickets(plan: TicketPlan): Promise<TicketRun | undefined> {
 	const { root, head, changed } = plan;
 	if (head === null || changed.length === 0) {
 		return undefined;
@@ -384,42 +539,128 @@ export async function migrateTickets(plan: TicketPlan): Promise<string | undefin
 	if (headCommit(root) !== head || uncommittedTickets(root).length > 0) {
 		throw stateChanged(`HEAD or a ticket file of ${root}`, AGAIN);
 	}
+	const requests = await ticketRequests(root, changed);
+	const opened = [...requests.values()].filter((held) => held.opened).map(({ question }) => question.id);
+	const whole = opened.length > 0 ? "the migration but its requests to the owner" : "the migration";
 	const words = (short: string) => ({ commit: `the commit ${short} of the tickets migration`, whole: "the migration" });
-	const made = await commitOnHead({
-		root,
-		head,
-		entries: async () => changed.map(({ path, mode, text }) => ({ mode, oid: storeBlob(root, text), path })),
-		message: `${SUBJECT}\n\n${commandTrailer("migrate", "tickets")}\n`,
-		what: "the commit of the tickets migration",
-		whole: "the migration",
-		again: AGAIN,
-		by: "migrate",
-		// What finishes it is git's, as for `limen ticket done`: a run again would find the ticket files behind HEAD.
-		behind: (step, error) => commitBehind(root, words(step.short), step, error, null),
-	});
-	return made.short;
+	let made: CommitStep;
+	try {
+		made = await commitOnHead({
+			root,
+			head,
+			entries: async () => changed.map(({ path, mode, text }) => ({ mode, oid: storeBlob(root, text), path })),
+			message: `${SUBJECT}\n\n${commandTrailer("migrate", "tickets")}\n`,
+			what: "the commit of the tickets migration",
+			whole,
+			again: AGAIN,
+			by: "migrate",
+			// What finishes it is git's, as for `limen ticket done`: a run again would find the ticket files behind HEAD.
+			behind: (step, error) => commitBehind(root, words(step.short), step, error, null),
+		});
+	} catch (error) {
+		throw keptRequests(error, opened);
+	}
+	return { commit: made.short, requests };
 }
 
 /**
- * The report's lines of the step: each ticket it changes, or with `dryRun` would change, with each change; each line
- * it cannot convert and each ticket file the checkout changes, which only a dry run reports, since a run refuses on
- * them; then the counts, with `commit`, the run's commit; or why the step did nothing in a folder that is no Git
- * repository.
+ * The request of each ticket of `changed` whose question waits for the owner, by the ticket's path, each opened through
+ * the one writer of questions or found there from a run before (src/owner/question-changes.ts, R-075 Change 2).
  */
-export function ticketLines(plan: TicketPlan, dryRun: boolean, commit: string | undefined): string[] {
+async function ticketRequests(
+	root: string,
+	changed: readonly ChangedTicket[],
+): Promise<ReadonlyMap<string, HeldRequest>> {
+	const asking = changed.flatMap(({ path, request }) => (request === undefined ? [] : [{ path, request }]));
+	if (asking.length === 0) {
+		return new Map();
+	}
+	const held = await openRequests(
+		root,
+		asking.map(({ request }) => request),
+	);
+	return new Map(
+		asking.flatMap(({ path }, index) => {
+			const one = held[index];
+			return one === undefined ? [] : [[path, one] as const];
+		}),
+	);
+}
+
+/**
+ * The failure `error` of the step's commit after the run opened the requests `opened`, which stay: its message says
+ * that nothing was written, so a line follows it that names them and says that a run again finds each (R-075 Decision
+ * (4), T-01). A failure after the first write is never a refusal (`stepFailure`, T-38 (3)).
+ */
+function keptRequests(error: unknown, opened: readonly string[]): unknown {
+	if (opened.length === 0) {
+		return error;
+	}
+	const failure = failureOf(stepFailure(error));
+	return new LimenError({
+		class: failure.class,
+		code: failure.code,
+		message: `${failure.message}\nthe migration opened the requests ${opened.join(", ")} before its commit; they stay, and a run again finds each and opens none twice`,
+		next: failure.next,
+		cause: error,
+	});
+}
+
+/**
+ * The report's lines of the step: each ticket it changes, or with `dryRun` would change, with each change and the
+ * request of its question; each line it cannot convert and each ticket file the checkout changes, which only a dry run
+ * reports, since a run refuses on them; then the counts, with the commit and the requests of `run`; or why the step
+ * did nothing in a folder that is no Git repository.
+ */
+export function ticketLines(plan: TicketPlan, dryRun: boolean, run: TicketRun | undefined): string[] {
 	if (!plan.tracked) {
 		return [`tickets: not migrated, since ${plan.root} is no Git repository, so it tracks no ticket file`];
 	}
 	const would = dryRun ? "would " : "";
-	const count = plan.changed.length;
 	const stops = stopping(plan);
+	const changed = changedPart(plan, dryRun, run);
 	const parts = [
-		...(count > 0 ? [dryRun ? `${count} would change in one commit` : `${count} changed in commit ${commit}`] : []),
+		...(changed === undefined ? [] : [changed]),
 		...(stops > 0 ? [`${stops} ${stops === 1 ? "stops" : "stop"} the run until each is fixed in a commit`] : []),
 	];
 	return [
-		...plan.changed.map(({ path, changes }) => `ticket ${path}: ${would}${changes.join("; ")}`),
+		...plan.changed.map(
+			(ticket) => `ticket ${ticket.path}: ${would}${[...ticket.changes, ...requestChange(ticket, run)].join("; ")}`,
+		),
 		...stopLines(plan),
 		`tickets: ${parts.length > 0 ? parts.join("; ") : "nothing to change"}`,
 	];
+}
+
+/**
+ * The change that names the request of `ticket`'s question, none when it holds none: the request a dry run would open,
+ * or the one `run` opened or found from a run before.
+ */
+function requestChange(ticket: ChangedTicket, run: TicketRun | undefined): string[] {
+	if (ticket.request === undefined) {
+		return [];
+	}
+	const held = run?.requests.get(ticket.path);
+	if (held === undefined) {
+		return ["open a request to the owner for its question"];
+	}
+	const { id } = held.question;
+	return [
+		held.opened
+			? `open request ${id} for its question`
+			: `find request ${id} for its question, which an earlier run opened`,
+	];
+}
+
+/** The count of the changed tickets of `plan` with the commit of `run`, and of those with a request; none for none. */
+function changedPart(plan: TicketPlan, dryRun: boolean, run: TicketRun | undefined): string | undefined {
+	const count = plan.changed.length;
+	if (count === 0) {
+		return undefined;
+	}
+	const asking = plan.changed.filter(({ request }) => request !== undefined).length;
+	const ids = [...(run?.requests.values() ?? [])].map(({ question }) => question.id);
+	const named = ids.length > 0 ? `: ${ids.join(", ")}` : "";
+	const requests = asking > 0 ? `, ${asking} of them with a request to the owner${named}` : "";
+	return `${dryRun ? `${count} would change in one commit` : `${count} changed in commit ${run?.commit}`}${requests}`;
 }

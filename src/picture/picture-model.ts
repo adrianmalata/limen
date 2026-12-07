@@ -98,7 +98,6 @@ export interface PictureWork {
 	touchSource: "ticket" | "map" | "none";
 	opened: string | null;
 	landed: string | null;
-	needsAdam: { ask: string; on: string } | null;
 	wrong: { problem: string; on: string } | null;
 	path: string;
 	mapFeature: string | null;
@@ -113,7 +112,7 @@ export interface PicturePin {
 
 export interface PictureDay {
 	date: string;
-	items: { work: string; kind: "opened" | "landed" | "needs-adam" | "wrong"; text: string }[];
+	items: { work: string; kind: "opened" | "landed" | "wrong"; text: string }[];
 }
 export interface PictureModel {
 	schema: string;
@@ -134,7 +133,7 @@ export interface PictureModel {
 	features: PictureFeature[];
 	journeys: PictureJourney[];
 	work: PictureWork[];
-	pins: { changed: PicturePin[]; wrong: PicturePin[]; needs: PicturePin[] };
+	pins: { changed: PicturePin[]; wrong: PicturePin[] };
 	days: PictureDay[];
 	diagnostics: Diagnostic[];
 }
@@ -376,13 +375,12 @@ export function buildModel({
 				touchSource: ticket.touches.length ? "ticket" : feature?.touches.length ? "map" : "none",
 				opened: ticket.opened,
 				landed: ticket.landed,
-				needsAdam: ticket.needsAdam,
 				wrong: ticket.wrong,
 				path: ticket.path,
 				mapFeature: feature?.id ?? null,
 			};
 		});
-	const pins: PictureModel["pins"] = { changed: [], wrong: [], needs: [] };
+	const pins: PictureModel["pins"] = { changed: [], wrong: [] };
 	const dayItems = new Map<string, PictureDay["items"]>();
 	const addDay = (date: string, item: PictureDay["items"][number]): void => {
 		const items = dayItems.get(date) ?? [];
@@ -413,15 +411,10 @@ export function buildModel({
 			pins.wrong.push({ work: item.id, date: item.wrong.on, text: item.wrong.problem, scope });
 			addDay(item.wrong.on, { work: item.id, kind: "wrong", text: item.wrong.problem });
 		}
-		if (item.needsAdam) {
-			pins.needs.push({ work: item.id, date: item.needsAdam.on, text: item.needsAdam.ask, scope });
-			addDay(item.needsAdam.on, { work: item.id, kind: "needs-adam", text: item.needsAdam.ask });
-		}
 	}
 	const newest = (a: PicturePin, b: PicturePin): number => cmp(b.date, a.date) || cmp(a.work, b.work);
 	pins.changed.sort(newest);
 	pins.wrong.sort(newest);
-	pins.needs.sort(newest);
 	const days: PictureDay[] = [...dayItems]
 		.sort(([a], [b]) => cmp(b, a))
 		.map(([date, items]) => ({

@@ -14,22 +14,20 @@ const tickets: Record<string, string> = {
 touch: plant.viewer
 touches: plant.viewer
 opened: 2026-02-30
-needs-adam: "First line\\nsecond line"
+wrong: "First line\\nsecond line"
 wrong: This is wrong.
 wrong-on: 2026-10-06
 ---
 # F781 · Fields
 `,
-	"active/F782-flags":
-		"---\nopened: 2026-10-06\nneeds-adam: Decide today.\nwrong-on: 2026-10-05\n---\n# F782 · Flags\n",
+	"active/F782-flags": "---\nopened: 2026-10-06\nwrong: Decide today.\n---\n# F782 · Flags\n",
+	"active/F789-dated": "---\nopened: 2026-10-06\nwrong-on: 2026-10-05\n---\n# F789 · Dated\n",
 	"active/F783-legacy": "# F783 Legacy ticket\n",
 	"active/F785-duplicate": `---
 touches:
   - plant.viewer
   - plant.viewer
 opened: 2026-10-06
-needs-adam: Keep the atlas?
-needs-adam-on: 2026-10-05
 wrong: The context is lost.
 wrong-on: 2026-10-04
 ---
@@ -66,8 +64,9 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 			at("warn", "ticket.no-touches", "active/F781-fields", 3),
 			at("error", "ticket.bad-field", "active/F781-fields", 5),
 			at("error", "ticket.bad-field", "active/F782-flags", 3),
-			at("error", "ticket.bad-field", "active/F782-flags", 4),
 			at("warn", "ticket.no-touches", "active/F782-flags", 1),
+			at("error", "ticket.bad-field", "active/F789-dated", 3),
+			at("warn", "ticket.no-touches", "active/F789-dated", 1),
 			at("error", "ticket.no-front-matter", "active/F783-legacy", 1),
 			at("error", "ticket.bad-field", "active/F785-duplicate", 4),
 			at("error", "ticket.bad-field", "active/F786-unclosed", 1),
@@ -88,6 +87,27 @@ test("each ticket fault is reported at its own file and line with a fix, and the
 	assert.equal(f780 && withOutcome(f780).purpose, "Adam reads one page.");
 	assert.deepEqual(byId.get("f780")?.touches, ["plant.viewer", "plant.misspelled"]);
 	assert.deepEqual(byId.get("f781")?.wrong, { problem: "This is wrong.", on: "2026-10-06" });
-	assert.deepEqual([byId.get("f781")?.needsAdam, byId.get("f783")?.title], [null, "Legacy ticket"]);
-	assert.deepEqual(byId.get("f785")?.needsAdam, { ask: "Keep the atlas?", on: "2026-10-05" });
+	assert.deepEqual([byId.get("f782")?.wrong, byId.get("f783")?.title], [null, "Legacy ticket"]);
+	assert.deepEqual(byId.get("f785")?.wrong, { problem: "The context is lost.", on: "2026-10-04" });
+});
+
+// T-21 (2), R-075 Change 3: a question for the owner is an open request record, so the reader knows no key for it, and
+// `limen ticket check` names the keys a ticket may hold instead.
+test("T-21: needs-adam and needs-adam-on are unknown ticket fields, each reported at its line with the fix that lists the keys", async (t) => {
+	const root = await mkdtemp(join(tmpdir(), "u1-"));
+	t.after(() => rm(root, { recursive: true, force: true }));
+	const folder = join(root, "spec/features/active/F790-asked");
+	await mkdir(folder, { recursive: true });
+	const ticket =
+		"---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\nneeds-adam-on: 2026-10-05\n---\n# F790 · Asked\n";
+	await writeFile(join(folder, "ticket.md"), ticket);
+	const read = await readTickets(root);
+	const fix = "a ticket's keys are touches, milestone, opened, started, landed, dropped, wrong, wrong-on";
+	assert.deepEqual(
+		read.diagnostics.filter(({ level }) => level === "error").map(({ code, line, message }) => [code, line, message]),
+		[
+			["ticket.bad-field", 3, `unknown ticket field "needs-adam"; fix: remove "needs-adam"; ${fix}`],
+			["ticket.bad-field", 4, `unknown ticket field "needs-adam-on"; fix: remove "needs-adam-on"; ${fix}`],
+		],
+	);
 });

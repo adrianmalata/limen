@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075. -->
 
 # Changes
 
@@ -1285,3 +1285,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-01; Herdr's tabs on the seat, step 7.4)
 - Commit: R-067
 - Rollback: git revert $(git log --format=%H --grep='^R-067:' adrian-rebuild --)
+
+## 2026-12-07 R-075 `needs-adam` keys become open request records
+- What: `src/spec/ticket-migration.ts` (the tickets step of `limen migrate` takes the `needs-adam` pair out of every lane's tickets, opens one request per planned or active ticket's pair before its one commit, skips a request whose question and day exist, and names kept requests on a failed commit), `src/job/migration.ts` (the step's run), `src/owner/question-changes.ts` (`writeQuestion`, the one write of a question file, and `openRequests`), `src/spec/front-matter.ts` and `src/spec/tickets.ts` (the keys cut), `src/picture/picture-model.ts` (no `needs-adam` pins); `templates/modules/picture/specs.md`, `templates/modules/picture/worker.md`, `templates/picture/CONTRACT.md`; `docs/picture.md`, `docs/jobs.md`, `docs/commands.md`; tests in `test/spec/ticket-migration.test.ts`, `test/cli/status.test.ts`, `test/spec/front-matter.test.ts`, `test/u1-ticket-diagnostics.test.ts` and the worker-picture golden
+- Why: T-21, T-05, T-12, T-38, D-239, D-240
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-075.gate` → exit 0 (3284/3284, tools 800/800, after one fix of the T-38 snapshot scan); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-075.fails test/spec/ticket-migration.test.ts test/cli/status.test.ts test/spec/front-matter.test.ts` → exit 0 (20 of 145 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-075
+- Rollback: git revert $(git log --format=%H --grep='^R-075:' adrian-rebuild --)

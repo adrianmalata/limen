@@ -1,7 +1,7 @@
 // `limen status` lists the leftover files of cut features in the project it reports on, the Limen variables of its
 // environment that it no longer reads or reads only until a ticket, names a running job's note and its silence (T-10),
-// lists a done job as a candidate whatever its older record's open checks, the open questions to the owner (R-068), the
-// active owner decisions (R-072), the
+// lists a done job as a candidate whatever its older record's open checks, the open questions to the owner (R-068),
+// those `limen migrate` opens for the questions of older tickets among them (R-075), the active owner decisions (R-072), the
 // finished jobs whose unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002),
 // names a missing published copy (R-133), warns when the alerts do not run (A-066), names a hook's refusal in a
 // coordinator's process (T-32 (4)), shows a dead job without
@@ -9,7 +9,16 @@
 // that does not run (R-059) and a hook on main that is missing, out of date or not Limen's (R-156); with --ticket it
 // lists only the jobs whose record names that ticket (R-067).
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, readlinkSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	readFileSync,
+	readlinkSync,
+	rmSync,
+	utimesSync,
+	writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -463,6 +472,44 @@ test("T-21: limen status lists each open question as waiting for owner since its
 				"    request · the coordinator",
 				"    I need: a GitHub token with read access",
 				"    Without it I do now: the poller stays off",
+			],
+		],
+		run.stdout,
+	);
+});
+
+// T-21 (2), R-075: `limen migrate` turns the needs-adam pair of each open ticket into an open request, so the questions
+// older tickets held wait for the owner where every other one does.
+test("T-21: after limen migrate, limen status lists the needs-adam question of each open ticket as waiting for owner since its day", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const planned = "spec/features/planned/F002-next/ticket.md";
+	const pair = (ask: string, day: string) => `opened: 2026-10-06\nneeds-adam: ${ask}\nneeds-adam-on: ${day}\n`;
+	const active = readFileSync(join(p.root, TICKET), "utf8");
+	writeFileSync(join(p.root, TICKET), active.replace("opened: 2026-10-06\n", pair("Keep the atlas?", "2026-10-05")));
+	mkdirSync(join(p.root, "spec/features/planned/F002-next"), { recursive: true });
+	writeFileSync(join(p.root, planned), `---\n${pair("Export in UTC?", "2026-10-07")}---\n# F002 · Next\n`);
+	git(p.root, "add", "-A");
+	git(p.root, "commit", "-q", "-m", "tickets that wait for the owner");
+	const migrated = limen(p, ["migrate"]);
+	assert.equal(migrated.status, 0, migrated.stderr);
+	const run = limen(p, ["status"]);
+	const lines = run.stdout.split("\n");
+	const at = lines.indexOf("Open questions (2):");
+	assert.deepEqual(
+		[run.status, lines.slice(at, at + 9)],
+		[
+			0,
+			[
+				"Open questions (2):",
+				"  waiting for owner since 2026-10-05: F001: Keep the atlas? (Q-001)",
+				"    request · the coordinator",
+				"    I need: the owner's answer to the question that ticket F001 waits for",
+				"    Without it I do now: ticket F001 waits",
+				"  waiting for owner since 2026-10-07: F002: Export in UTC? (Q-002)",
+				"    request · the coordinator",
+				"    I need: the owner's answer to the question that ticket F002 waits for",
+				"    Without it I do now: ticket F002 waits",
 			],
 		],
 		run.stdout,

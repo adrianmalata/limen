@@ -46,7 +46,7 @@ Put build output, browser profiles, scratch files and extra checkouts in this wo
 Write the final message as a report for the coordinator's next step: continue, review, land, or ask the owner. Start with what is not done, not proven or blocked, with its evidence, because the coordinator must see a gap before anything else. Then give what you changed, the checks you ran with their real results, the commits, anything left running or outside the worktree, and what the next worker must know. The worktree, the branch and `.limen/jobs/<id>/session` hold the rest.
 
 ## Picture module (limen/templates/modules/picture/worker.md)
-- Front matter: `opened: YYYY-MM-DD`; optional `touches` ids, paired `needs-adam`/`needs-adam-on`, paired `wrong`/`wrong-on`, `landed` only when done (source: `templates/picture/CONTRACT.md#ticket-front-matter`).
+- Front matter: `opened: YYYY-MM-DD`; optional `touches` ids, paired `wrong`/`wrong-on`, `landed` only when done (source: `templates/picture/CONTRACT.md#ticket-front-matter`).
 - Place ids: the `id:` lines of the files in `$LIMEN_CONTEXT_ROOT/.limen/picture/nodes/`; do not guess (source: `templates/picture/CONTRACT.md#ticket-front-matter`).
 - Check: `limen picture build --dir "$LIMEN_CONTEXT_ROOT/.limen/picture" --strict` checks every ticket against the map. Each diagnostic names the file, the line and the fix (source: `templates/picture/CONTRACT.md#ticket-front-matter`).
 

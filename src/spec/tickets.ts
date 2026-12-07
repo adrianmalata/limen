@@ -49,7 +49,6 @@ export interface TicketRecord {
 	dropped: string | null;
 	/** The section of the plan in `docs/` it belongs to, `docs/<path>.md#<anchor>`, as written (T-23); null for none. */
 	milestone: string | null;
-	needsAdam: { ask: string; on: string } | null;
 	wrong: { problem: string; on: string } | null;
 	/**
 	 * The errors of the front matter's lines the narrow grammar refuses, each one also among the reader's diagnostics:
@@ -157,8 +156,11 @@ export function ticketRecords(files: ReadonlyArray<{ readonly path: string; read
 	return recordsOf(read);
 }
 
-/** The ticket folder of the ticket file `path`, from the root, when it is one of the lanes (`ticketFileLane`). */
-function ticketFolderOf(path: string): TicketFolder | undefined {
+/**
+ * The ticket folder of the ticket file `path`, from the root, when it is one of the lanes (`ticketFileLane`); the tickets
+ * step of `limen migrate` reads a ticket's number by it (R-075).
+ */
+export function ticketFolderOf(path: string): TicketFolder | undefined {
 	const lane = ticketFileLane(path);
 	const folder = path.slice(0, path.lastIndexOf("/"));
 	const [, code, slug] = TICKET_FOLDER_NAME.exec(folder.split("/").at(-1) ?? "") ?? [];
@@ -276,7 +278,6 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		landed: null,
 		dropped: null,
 		milestone: null,
-		needsAdam: null,
 		wrong: null,
 		unparsed,
 	};
@@ -293,9 +294,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 	readDates(ticket, front, report);
 	readTouches(ticket, front, report);
 	readMilestone(ticket, front, report);
-	for (const pair of PAIRS) {
-		readPair(ticket, front, pair, report);
-	}
+	readWrong(ticket, front, report);
 	if (lane === "active" && ticket.touches.length === 0) {
 		const fix = 'add a "touches:" block with verified map place ids when known';
 		report("warn", "ticket.no-touches", "active ticket has no touches", fix, front.keyLines.get("touches") ?? 1);
@@ -304,11 +303,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 }
 
 /** The date `key` of `front` when it is a real `YYYY-MM-DD` day; an error and null when it is another value. */
-function dateOf(
-	front: FrontMatter,
-	key: "opened" | "started" | "landed" | "dropped" | "needs-adam-on" | "wrong-on",
-	report: Report,
-) {
+function dateOf(front: FrontMatter, key: "opened" | "started" | "landed" | "dropped" | "wrong-on", report: Report) {
 	const value = front.fields.get(key);
 	if (value === undefined) {
 		return null;
@@ -399,15 +394,13 @@ function readMilestone(ticket: TicketRecord, front: FrontMatter, report: Report)
 	ticket.milestone = value;
 }
 
-/** The fields that come in pairs: a one-line text and the date it was written. */
-const PAIRS = [
-	{ key: "needs-adam", on: "needs-adam-on" },
-	{ key: "wrong", on: "wrong-on" },
-] as const;
-
-/** Sets the ticket's `needsAdam` or `wrong` from `pair`, when both of its fields are there and valid. */
-function readPair(ticket: TicketRecord, front: FrontMatter, pair: (typeof PAIRS)[number], report: Report): void {
-	const { key, on: dateKey } = pair;
+/**
+ * Sets the ticket's `wrong`, a known problem, from its pair of fields, a one-line text and the date it was written,
+ * when both are there and valid. The owner's open question is no field: it is an open request record (T-21 (2), R-075).
+ */
+function readWrong(ticket: TicketRecord, front: FrontMatter, report: Report): void {
+	const key = "wrong";
+	const dateKey = "wrong-on";
 	const value = front.fields.get(key);
 	const on = dateOf(front, dateKey, report);
 	if (value === undefined) {
@@ -435,11 +428,7 @@ function readPair(ticket: TicketRecord, front: FrontMatter, pair: (typeof PAIRS)
 		}
 		return;
 	}
-	if (key === "needs-adam") {
-		ticket.needsAdam = { ask: value, on };
-	} else {
-		ticket.wrong = { problem: value, on };
-	}
+	ticket.wrong = { problem: value, on };
 }
 
 function validDate(value: string): boolean {

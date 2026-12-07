@@ -6,14 +6,16 @@
 // its record is; the job's own scope proves which job asks (T-03). The registered coordinator asks a decision or a
 // request, each a file of its own in `.limen/questions/`, and only it answers. Code checks every part of a question's
 // kind, and an `ask` that lacks one refuses with QUESTION_PARTS, naming each. Questions are numbered per project from
-// Q-001 under one lock, which both operations take after their checks, so a refusal writes nothing. The reads and the
-// rendering are src/owner/questions.ts's.
+// Q-001 under one lock, which both operations take after their checks, so a refusal writes nothing. The same writer of a
+// question file serves `limen migrate`, which opens a request for the question each open ticket's older front matter
+// held, with no asker to check and no question twice (R-075). The reads and the rendering are src/owner/questions.ts's.
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { transport } from "../config.ts";
 import { isTerminal } from "../job/job.ts";
 import {
 	archivedJobs,
+	jobFolderNames,
 	QUESTION_TEXTS,
 	type Question,
 	type QuestionAnswer,
@@ -23,7 +25,9 @@ import {
 	unmigratedFolder,
 	writeMarker,
 } from "../job/record.ts";
+import type { JobReader } from "../job/unlanded.ts";
 import { limitValue } from "../limit-registry.ts";
+import { withLock } from "../lock.ts";
 import { runOperation, type StateView, stateChanged } from "../operation.ts";
 import { LimenError, refused, usageError } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
@@ -40,6 +44,7 @@ import {
 	questionsFolder,
 	RULE_REFERENCE,
 } from "./questions.ts";
+import type { OwnerRequest } from "./request.ts";
 
 /** A source of `limen answer`: a path and a line number from 1. */
 const SOURCE = /^(.+):([1-9]\d*)$/;
@@ -83,23 +88,80 @@ export type Answered = {
 	readonly job: string | undefined;
 };
 
+/** A request `limen migrate` opens for an older ticket's question (R-075): its parts, and when it was asked. */
+export type DatedRequest = OwnerRequest & { readonly asked: string };
+/** The request of the project that holds a `DatedRequest`, and whether the call that returned it opened it. */
+export type HeldRequest = { readonly question: Question; readonly opened: boolean };
+
 /** A question as its file holds it. */
 function questionText(question: Question): string {
 	return `${JSON.stringify(question, null, 2)}\n`;
 }
 
 /**
+ * The reads of the job records the numbering of `limen migrate`'s requests makes: a folder an older Limen wrote is
+ * left out, since it holds no question (questions came with `record.json`, R-068) and the migration opens its requests
+ * before its job steps move such folders (R-075 Change 2).
+ */
+const RECORDED: JobReader = {
+	jobs: async (jobsRoot) => (await jobFolderNames(jobsRoot)).filter((id) => !unmigratedFolder(join(jobsRoot, id))),
+	record: readRecord,
+};
+
+/**
  * The next free question number of the project at `root`, from Q-001 (R-068 Change 3): one more than the highest that a
  * question of its records, of its job archive or of the coordinator's files holds, so an archived job's number is
- * never given again. It runs under the questions lock, which every writer of a question holds.
+ * never given again; `reader` reads the records of `.limen/jobs/`. It runs under the questions lock, which every writer
+ * of a question holds.
  */
-async function nextQuestionId(root: string): Promise<string> {
-	const numbers = (await projectQuestions(root)).map(({ question }) => questionNumber(question.id));
+async function nextQuestionId(root: string, reader?: JobReader): Promise<string> {
+	const numbers = (await projectQuestions(root, reader)).map(({ question }) => questionNumber(question.id));
 	for (const { jobDir } of await archivedJobs(root)) {
 		const id = unmigratedFolder(jobDir) ? undefined : (await readRecord(jobDir))?.question?.id;
 		numbers.push(id === undefined ? 0 : questionNumber(id));
 	}
 	return `Q-${String(Math.max(0, ...numbers) + 1).padStart(3, "0")}`;
+}
+
+/**
+ * Writes `asked` as the coordinator's question of the project at `root`, a file of its own in `.limen/questions/` with
+ * the next free number, and returns it: the one write of a question file, which `limen ask` and `limen migrate` make
+ * under the questions lock. `reader` reads the job records for the number.
+ */
+async function writeQuestion(root: string, asked: Omit<Question, "id">, reader?: JobReader): Promise<Question> {
+	const question: Question = { id: await nextQuestionId(root, reader), ...asked };
+	await atomicWrite(join(questionsFolder(root), `${question.id}.json`), questionText(question), { exclusive: true });
+	return question;
+}
+
+/**
+ * Opens each of `requests` as a request of the coordinator in the project at `root`, for `limen migrate` (R-075
+ * Change 2): with no job and no asker to check, since the migration opens them for the questions older tickets held.
+ * Under the questions lock each takes the next free number, unless a request of the project with its question and its
+ * asked day is there already: that request is its own, so a migration cut between its requests and its commit opens
+ * none twice when it runs again (R-075 Decision (4)). Returns the request of each, in their order.
+ */
+export async function openRequests(root: string, requests: readonly DatedRequest[]): Promise<HeldRequest[]> {
+	return withLock({ folder: questionsFolder(root) }, async () => {
+		const held: HeldRequest[] = [];
+		for (const { question: text, asked, need, without } of requests) {
+			const found = (await projectQuestions(root, RECORDED)).find(
+				({ question }) =>
+					question.kind === "request" &&
+					question.question === text &&
+					question.asked.slice(0, 10) === asked.slice(0, 10),
+			);
+			held.push(
+				found === undefined
+					? {
+							question: await writeQuestion(root, { kind: "request", asked, question: text, need, without }, RECORDED),
+							opened: true,
+						}
+					: { question: found.question, opened: false },
+			);
+		}
+		return held;
+	});
 }
 
 /**
@@ -121,19 +183,11 @@ export async function askOwner(parts: AskParts, cwd: string, again: string): Pro
 		lock: ({ asker }) => ({ folder: questionsFolder(asker.root) }),
 		apply: async ({ asker, question: asked }) => {
 			const { kind, question: text, ...rest } = asked;
-			const question: Question = {
-				id: await nextQuestionId(asker.root),
-				kind,
-				asked: new Date().toISOString(),
-				question: text,
-				...rest,
-			};
+			const parts = { kind, asked: new Date().toISOString(), question: text, ...rest };
 			if (asker.kind === "coordinator") {
-				await atomicWrite(join(questionsFolder(asker.root), `${question.id}.json`), questionText(question), {
-					exclusive: true,
-				});
-				return { question, job: undefined };
+				return { question: await writeQuestion(asker.root, parts), job: undefined };
 			}
+			const question: Question = { id: await nextQuestionId(asker.root), ...parts };
 			const written = await transition(asker.jobDir, {
 				from: ["running"],
 				set: (record) => (record.question === undefined ? { question } : {}),

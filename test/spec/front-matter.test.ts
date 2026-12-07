@@ -24,9 +24,7 @@ test("T-12: the parser reads each known key's literal value, an empty value and 
 			"  - plant.cli",
 			"opened: 2026-10-06",
 			"landed:",
-			"needs-adam: Keep the atlas? Yes, or (a) the old one in ~/maps, as before: a: b",
-			"needs-adam-on: 2026-10-05",
-			"wrong: It shows the old map #12.",
+			"wrong: It shows the old map #12. Keep it? Yes, or (a) the old one in ~/maps, as before: a: b",
 			"wrong-on: 2026-10-04",
 			"---",
 			"",
@@ -44,19 +42,15 @@ test("T-12: the parser reads each known key's literal value, an empty value and 
 					touches: ["plant.viewer", "plant.cli"],
 					opened: "2026-10-06",
 					landed: "",
-					"needs-adam": "Keep the atlas? Yes, or (a) the old one in ~/maps, as before: a: b",
-					"needs-adam-on": "2026-10-05",
-					wrong: "It shows the old map #12.",
+					wrong: "It shows the old map #12. Keep it? Yes, or (a) the old one in ~/maps, as before: a: b",
 					"wrong-on": "2026-10-04",
 				},
 				keyLines: {
 					touches: 2,
 					opened: 5,
 					landed: 6,
-					"needs-adam": 7,
-					"needs-adam-on": 8,
-					wrong: 9,
-					"wrong-on": 10,
+					wrong: 7,
+					"wrong-on": 8,
 				},
 				itemLines: { touches: [3, 4] },
 			},
@@ -96,7 +90,7 @@ const REFUSALS: ReadonlyArray<readonly [string, string, number]> = [
 	["a carriage return at the end of a line", "---\nopened: 2026-10-06\r\n---\n", 2],
 	["a carriage return in the opening fence", "---\r\nopened: 2026-10-06\r\n---\r\n", 1],
 	["a duplicate key", "---\nopened: 2026-10-06\nwrong: x\nopened: 2026-10-07\n---\n", 4],
-	["a value that starts with a double quote", '---\nneeds-adam: "First line\\nsecond line"\n---\n', 2],
+	["a value that starts with a double quote", '---\nwrong: "First line\\nsecond line"\n---\n', 2],
 	["a value that starts with a single quote", "---\nwrong: 'quoted'\n---\n", 2],
 	["an inline list", "---\nopened: 2026-10-06\ntouches: [plant.viewer, plant.cli]\n---\n", 3],
 	["an inline map", "---\nwrong: {problem: x}\n---\n", 2],
@@ -122,13 +116,30 @@ for (const [what, text, line] of REFUSALS) {
 	});
 }
 
+// T-21 (2), R-075 Change 3: a question for the owner is an open request record, so the ticket's keys for it are cut.
+test("T-21: the parser refuses needs-adam and needs-adam-on as unknown ticket fields, each at its line, with a fix", () => {
+	const parsed = parseFrontMatter(
+		"---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\nneeds-adam-on: 2026-10-05\n---\n",
+	);
+	assert.deepEqual(
+		[parsed.errors.map(({ line, problem }) => [line, problem]), readOf(parsed).fields],
+		[
+			[
+				[3, 'unknown ticket field "needs-adam"'],
+				[4, 'unknown ticket field "needs-adam-on"'],
+			],
+			{ opened: "2026-10-06" },
+		],
+	);
+});
+
 test("T-12: a refused line leaves the keys around it read, and keeps no value of its own", () => {
 	const parsed = parseFrontMatter(
-		'---\ntouch: plant.viewer\nneeds-adam: "quoted"\nwrong: This is wrong.\nwrong-on: 2026-10-06\n---\n',
+		'---\ntouch: plant.viewer\nwrong: "quoted"\nwrong-on: 2026-10-06\nopened: 2026-10-05\n---\n',
 	);
 	assert.deepEqual(
 		[refusedLines(parsed), readOf(parsed).fields],
-		[[2, 3], { wrong: "This is wrong.", "wrong-on": "2026-10-06" }],
+		[[2, 3], { "wrong-on": "2026-10-06", opened: "2026-10-05" }],
 	);
 });
 
@@ -142,9 +153,9 @@ test("T-12: what the writer renders, the parser reads back equal, with no refusa
 	const fields = [
 		["touches", ["plant.viewer", "plant.cli"]],
 		["opened", "2026-10-06"],
-		["needs-adam", "Keep the atlas? Yes, or (a) the old one in ~/maps"],
-		["needs-adam-on", "2026-10-05"],
-		["wrong", ""],
+		["wrong", "Keep the atlas? Yes, or (a) the old one in ~/maps"],
+		["wrong-on", "2026-10-05"],
+		["milestone", ""],
 		["landed", "2026-11-21"],
 	] as const;
 	const text = frontMatterText(fields);
@@ -158,9 +169,10 @@ test("T-12: what the writer renders, the parser reads back equal, with no refusa
 /** Each field the parser would refuse or read back otherwise, which the writer therefore never writes. */
 const UNWRITABLE: ReadonlyArray<readonly [string, string, string | readonly string[]]> = [
 	["a key outside the known list", "touch", "plant.viewer"],
+	["the cut key needs-adam", "needs-adam", "Keep the atlas?"],
 	["a value that starts with a quote", "wrong", '"quoted"'],
 	["a value that starts with a bracket", "touches", "[plant.viewer]"],
-	["a value with a line break", "needs-adam", "First line\nsecond line"],
+	["a value with a line break", "wrong", "First line\nsecond line"],
 	["a value with a carriage return", "wrong", "x\r"],
 	["a list item that starts with a brace", "touches", ["{plant.viewer}"]],
 	["an empty list, which reads back as an empty value", "touches", []],

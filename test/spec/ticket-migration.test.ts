@@ -1,6 +1,7 @@
-// src/spec/ticket-migration.ts: the tickets step of `limen migrate` (R-140), on ticket texts and fixture repositories.
+// src/spec/ticket-migration.ts: the tickets step of `limen migrate` (R-140, R-075), on ticket texts and fixture repositories.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { appendFile, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,7 +9,13 @@ import test, { type TestContext } from "node:test";
 import { LimenError } from "../../src/outcome.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
-import { migrateTickets, narrowTicket, planTicketMigration } from "../../src/spec/ticket-migration.ts";
+import {
+	migrateTickets,
+	narrowTicket,
+	planTicketMigration,
+	ticketLines,
+	ticketsRefusal,
+} from "../../src/spec/ticket-migration.ts";
 import { git, repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -79,18 +86,60 @@ test("an inline list of plain and quoted items becomes a block list", () => {
 	});
 });
 
+/** A ticket with the older pair of a question to the owner, at lines 3 and 4, and the same ticket without it. */
+const ASKED =
+	"---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\nneeds-adam-on: 2026-10-05\n---\n\n# F001 · A ticket\n";
+const UNASKED = "---\nopened: 2026-10-06\n---\n\n# F001 · A ticket\n";
+
+// R-075 Change 2, T-21 (2): an open ticket's question becomes a request, so the conversion carries it to the run.
+test("the needs-adam pair of a planned or an active ticket leaves the front matter, and the conversion carries its question", () => {
+	const expected = {
+		kind: "changed",
+		text: UNASKED,
+		changes: ["remove needs-adam and needs-adam-on at lines 3 and 4"],
+		waiting: { ask: "Keep the atlas?", on: "2026-10-05" },
+	};
+	assert.deepEqual(
+		(["planned", "active"] as const).map((lane) => narrowTicket(ASKED, lane, noDate)),
+		[expected, expected],
+	);
+});
+
+// R-075 Decision (2): a closed ticket's question closed with it, and git keeps the pair in the ticket's history.
+test("the needs-adam pair of a done or a dropped ticket leaves the front matter, and the conversion carries no question", () => {
+	const expected = {
+		kind: "changed",
+		text: UNASKED,
+		changes: ["remove needs-adam and needs-adam-on at lines 3 and 4, the question of a closed ticket, which git keeps"],
+	};
+	assert.deepEqual(
+		(["done", "dropped"] as const).map((lane) => narrowTicket(ASKED, lane, noDate)),
+		[expected, expected],
+	);
+});
+
+test("a value of the needs-adam pair in matching quotes is read without them", () => {
+	const text = `---\nneeds-adam: "Keep the 'old' atlas?"\nneeds-adam-on: '2026-10-05'\nopened: 2026-10-06\n---\n# F001 · A\n`;
+	const narrowed = narrowTicket(text, "active", noDate);
+	assert.deepEqual(narrowed.kind === "changed" ? [narrowed.text, narrowed.waiting] : narrowed, [
+		"---\nopened: 2026-10-06\n---\n# F001 · A\n",
+		{ ask: "Keep the 'old' atlas?", on: "2026-10-05" },
+	]);
+});
+
 // T-28 (3): a second run has nothing to do.
 test("a ticket in the narrow form stays as it is, and so does every ticket the step converted", () => {
 	const shapes = [
 		"\u{FEFF}---\r\nopened: '2026-10-06'\r\ntouches: [plant.viewer]\r\n---\r\n# F001 · A ticket\r\n",
 		"# F002 · Next\n",
+		ASKED,
 	];
 	const converted = shapes.map((text) => narrowTicket(text, "planned", () => "2026-09-01"));
 	assert.deepEqual(
 		[NARROW, ...converted.map((once) => (once.kind === "changed" ? once.text : ""))].map((text) =>
 			narrowTicket(text, "planned", noDate),
 		),
-		[{ kind: "same" }, { kind: "same" }, { kind: "same" }],
+		[{ kind: "same" }, { kind: "same" }, { kind: "same" }, { kind: "same" }],
 	);
 });
 
@@ -105,7 +154,7 @@ const UNCONVERTIBLE: ReadonlyArray<readonly [string, string, number]> = [
 	["a list item indented by three spaces", "---\ntouches:\n   - plant.viewer\n---\n", 3],
 	["an indented key", "---\n opened: 2026-10-06\n---\n", 2],
 	["an unclosed fence", "---\nopened: 2026-10-06\n", 1],
-	["an escape in a double-quoted value", '---\nneeds-adam: "First line\\nsecond line"\n---\n', 2],
+	["an escape in a double-quoted value", '---\nwrong: "First line\\nsecond line"\n---\n', 2],
 	["a quote of its kind inside a single-quoted value", "---\nwrong: 'it''s wrong'\n---\n", 2],
 	["a quoted value with no matching quote at its end", `---\nwrong: "it's wrong'\n---\n`, 2],
 	["an empty quoted value", '---\nwrong: ""\n---\n', 2],
@@ -117,6 +166,12 @@ const UNCONVERTIBLE: ReadonlyArray<readonly [string, string, number]> = [
 	["an inline list with an empty item", "---\ntouches: [plant.viewer, ]\n---\n", 2],
 	["a list item after an inline list", "---\ntouches: [plant.viewer]\n  - plant.cli\n---\n", 2],
 	["a list item after a quoted value", '---\ntouches: "plant.viewer"\n  - plant.cli\n---\n', 3],
+	["needs-adam with no needs-adam-on", "---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\n---\n", 3],
+	["needs-adam-on with no needs-adam", "---\nneeds-adam-on: 2026-10-05\n---\n", 2],
+	["a needs-adam-on that is no real day", "---\nneeds-adam: Keep the atlas?\nneeds-adam-on: 2026-02-30\n---\n", 3],
+	["a needs-adam that holds no question", "---\nneeds-adam:\nneeds-adam-on: 2026-10-05\n---\n", 2],
+	["a second needs-adam", "---\nneeds-adam: Keep it?\nneeds-adam: Drop it?\nneeds-adam-on: 2026-10-05\n---\n", 3],
+	["a quoted needs-adam with an escape", '---\nneeds-adam: "Keep\\tit?"\nneeds-adam-on: 2026-10-05\n---\n', 2],
 ];
 
 for (const [what, front, line] of UNCONVERTIBLE) {
@@ -201,10 +256,10 @@ test("the plan writes nothing: the snapshot of the repository stays identical", 
 test("the run makes one commit of the changed ticket files alone, with the subject and the one trailer migrate tickets", async (t) => {
 	const root = await fixture(t);
 	const head = await commitOn(root, "2026-09-01", TICKETS, "tickets");
-	const commit = await migrateTickets(planTicketMigration(root));
+	const run = await migrateTickets(planTicketMigration(root));
 	assert.deepEqual(
 		[
-			commit,
+			run?.commit,
 			git(root, "rev-parse", "HEAD~1"),
 			git(root, "log", "-1", "--format=%B"),
 			git(root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD"),
@@ -306,5 +361,197 @@ test("STATE_CHANGED: a HEAD that moved after the plan ends the run before it com
 	assert.deepEqual(
 		[failure.class, failure.code, failure.next, snapshot(root)],
 		["transient", "STATE_CHANGED", "limen migrate", before],
+	);
+});
+
+/**
+ * Tickets with the older pair of a question to the owner (R-075): an active and a planned one, which wait for its
+ * answer, and a done one, whose question closed with it; an older board, which the step leaves to the board step, and
+ * Limen's state folder ignored, as `limen init` leaves a project.
+ */
+const ASKING = {
+	[ACTIVE]: ASKED.replace("# F001 · A ticket", "# F001 · The demo"),
+	[PLANNED]:
+		"---\nopened: 2026-10-01\nneeds-adam: Export in UTC or in local time?\nneeds-adam-on: 2026-10-07\n---\n# F002 · Next\n",
+	[DONE]: "---\nneeds-adam: Ship it now?\nneeds-adam-on: 2026-09-02\nlanded: 2026-09-03\n---\n# F003 · Old\n",
+	"spec/build.md": "# Board\n",
+	".gitignore": ".limen/\n",
+};
+/** The request of `code`'s question `ask`, asked on `day`, as its file in `.limen/questions/` holds it. */
+const request = (id: string, code: string, ask: string, day: string) => ({
+	id,
+	kind: "request",
+	asked: `${day}T00:00:00.000Z`,
+	question: `${code}: ${ask}`,
+	need: `the owner's answer to the question that ticket ${code} waits for`,
+	without: `ticket ${code} waits`,
+});
+/** The requests a run on `ASKING` opens, by file name. */
+const REQUESTS = {
+	"Q-001.json": request("Q-001", "F001", "Keep the atlas?", "2026-10-05"),
+	"Q-002.json": request("Q-002", "F002", "Export in UTC or in local time?", "2026-10-07"),
+};
+
+/** Each question file of `.limen/questions/` of `root`, by name, as it reads; none while the folder is missing. */
+function questionFiles(root: string): Record<string, unknown> {
+	const folder = join(root, ".limen", "questions");
+	const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith(".json")) : [];
+	return Object.fromEntries(names.sort().map((name) => [name, JSON.parse(readFileSync(join(folder, name), "utf8"))]));
+}
+
+// T-21 (2), R-075 Change 2: the state "waiting for the owner" moves from the ticket into a record, with its date.
+test("T-21: the run opens one request per open ticket's needs-adam pair, asked on its day, and its one commit takes every pair out", async (t) => {
+	const root = await fixture(t);
+	const head = await commitOn(root, "2026-10-08", ASKING, "tickets");
+	await migrateTickets(planTicketMigration(root));
+	assert.deepEqual(
+		[
+			questionFiles(root),
+			git(root, "rev-parse", "HEAD~1"),
+			git(root, "diff-tree", "-r", "--name-only", "--no-commit-id", "HEAD"),
+			[ACTIVE, PLANNED, DONE].map((path) => git(root, "show", `HEAD:${path}`)),
+			git(root, "status", "--porcelain"),
+		],
+		[
+			REQUESTS,
+			head,
+			`${ACTIVE}\n${DONE}\n${PLANNED}`,
+			[
+				"---\nopened: 2026-10-06\n---\n\n# F001 · The demo",
+				"---\nopened: 2026-10-01\n---\n# F002 · Next",
+				"---\nlanded: 2026-09-03\n---\n# F003 · Old",
+			],
+			"",
+		],
+	);
+});
+
+test("the run's report names each removed pair, and the request of each open ticket by its number", async (t) => {
+	const root = await fixture(t);
+	await commitOn(root, "2026-10-08", ASKING, "tickets");
+	const plan = planTicketMigration(root);
+	const run = await migrateTickets(plan);
+	assert.deepEqual(ticketLines(plan, false, run), [
+		`ticket ${ACTIVE}: remove needs-adam and needs-adam-on at lines 3 and 4; open request Q-001 for its question`,
+		`ticket ${DONE}: remove needs-adam and needs-adam-on at lines 2 and 3, the question of a closed ticket, which git keeps`,
+		`ticket ${PLANNED}: remove needs-adam and needs-adam-on at lines 3 and 4; open request Q-002 for its question`,
+		`tickets: 3 changed in commit ${git(root, "rev-parse", "--short", "HEAD")}, 2 of them with a request to the owner: Q-001, Q-002`,
+	]);
+});
+
+test("the dry run's report names each pair and each request the run would open, and the plan writes nothing", async (t) => {
+	const root = await fixture(t);
+	await commitOn(root, "2026-10-08", ASKING, "tickets");
+	const before = snapshot(root);
+	const plan = planTicketMigration(root);
+	assert.deepEqual(
+		[ticketLines(plan, true, undefined), snapshot(root)],
+		[
+			[
+				`ticket ${ACTIVE}: would remove needs-adam and needs-adam-on at lines 3 and 4; open a request to the owner for its question`,
+				`ticket ${DONE}: would remove needs-adam and needs-adam-on at lines 2 and 3, the question of a closed ticket, which git keeps`,
+				`ticket ${PLANNED}: would remove needs-adam and needs-adam-on at lines 3 and 4; open a request to the owner for its question`,
+				"tickets: 3 would change in one commit, 2 of them with a request to the owner",
+			],
+			before,
+		],
+	);
+});
+
+// T-28 (3): a second run of a migration has nothing to do.
+test("a second run after the requests opens none and makes no commit", async (t) => {
+	const root = await fixture(t);
+	await commitOn(root, "2026-10-08", ASKING, "tickets");
+	await migrateTickets(planTicketMigration(root));
+	const head = git(root, "rev-parse", "HEAD");
+	const again = planTicketMigration(root);
+	assert.deepEqual(
+		[
+			again.changed,
+			again.unconvertible,
+			await migrateTickets(again),
+			git(root, "rev-parse", "HEAD"),
+			questionFiles(root),
+		],
+		[[], [], undefined, head, REQUESTS],
+	);
+});
+
+// R-140 Decision 1, T-38 (1): a pair the step cannot read stops the whole run in the plan, which writes nothing.
+test("MIGRATE_TICKETS_BLOCKED: a needs-adam pair with one key or a day that is no real day stops the run before any write, naming each line", async (t) => {
+	const root = await fixture(t);
+	await commitOn(
+		root,
+		"2026-10-08",
+		{
+			...ASKING,
+			[ACTIVE]: "---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\n---\n\n# F001 · The demo\n",
+			[PLANNED]: ASKING[PLANNED].replace("2026-10-07", "2026-10-32"),
+		},
+		"tickets",
+	);
+	const before = snapshot(root);
+	const refusal = ticketsRefusal(planTicketMigration(root));
+	assert.deepEqual(
+		[refusal?.code, refusal?.message.split("\n").slice(1, -1), snapshot(root)],
+		[
+			"MIGRATE_TICKETS_BLOCKED",
+			[
+				`ticket ${ACTIVE}:3: cannot convert: "needs-adam" has no "needs-adam-on" beside it; fix: add "needs-adam-on: YYYY-MM-DD", the day the question was asked, or remove "needs-adam"`,
+				`ticket ${PLANNED}:4: cannot convert: "needs-adam-on" is no real YYYY-MM-DD day; fix: set "needs-adam-on" to the day the question was asked, as YYYY-MM-DD`,
+			],
+			before,
+		],
+	);
+});
+
+// T-38 (2): the run checks HEAD and the ticket files again before its first write, the first request.
+test("STATE_CHANGED: a HEAD that moved after the plan ends the run before it opens a request, with the snapshot identical", async (t) => {
+	const root = await fixture(t);
+	await commitOn(root, "2026-10-08", ASKING, "tickets");
+	const plan = planTicketMigration(root);
+	await commitOn(root, "2026-10-09", { "README.md": "moved on\n" }, "a commit after the plan");
+	const before = snapshot(root);
+	const failure = await rejection(migrateTickets(plan));
+	assert.deepEqual([failure.code, snapshot(root)], ["STATE_CHANGED", before]);
+});
+
+/** A run on `ASKING` whose commit a pre-commit hook rejects after its requests, and the run's failure. */
+async function cutRun(t: TestContext): Promise<{ readonly root: string; readonly failure: LimenError }> {
+	const root = await fixture(t);
+	await commitOn(root, "2026-10-08", ASKING, "tickets");
+	const hooks = join(dirname(root), "hooks");
+	await mkdir(hooks);
+	await writeFile(join(hooks, "pre-commit"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+	git(root, "config", "core.hooksPath", hooks);
+	const failure = await rejection(migrateTickets(planTicketMigration(root)));
+	git(root, "config", "--unset", "core.hooksPath");
+	return { root, failure };
+}
+
+// R-075 Decision (4): the requests come before the commit, so a failure of the commit must not say nothing was written.
+test("HOOK_REJECTED: a commit rejected after the requests ends the run with a message that names the requests it keeps", async (t) => {
+	const { root, failure } = await cutRun(t);
+	const kept =
+		"the migration opened the requests Q-001, Q-002 before its commit; they stay, and a run again finds each and opens none twice";
+	assert.deepEqual(
+		[failure.code, failure.next, failure.message.endsWith(kept), questionFiles(root)],
+		["HOOK_REJECTED", "limen migrate", true, REQUESTS],
+		failure.message,
+	);
+});
+
+// R-075 Decision (4): a run cut between the requests and the commit neither loses nor doubles a request.
+test("a run again after one cut between its requests and its commit opens none twice and names the requests it found", async (t) => {
+	const { root } = await cutRun(t);
+	const plan = planTicketMigration(root);
+	const run = await migrateTickets(plan);
+	assert.deepEqual(
+		[questionFiles(root), ticketLines(plan, false, run)[0], git(root, "status", "--porcelain")],
+		[
+			REQUESTS,
+			`ticket ${ACTIVE}: remove needs-adam and needs-adam-on at lines 3 and 4; find request Q-001 for its question, which an earlier run opened`,
+			"",
+		],
 	);
 });

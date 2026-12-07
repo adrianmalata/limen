@@ -417,7 +417,9 @@ podzielony na R-072 (`limen decide`), R-179 (dostarczanie aktywnych decyzji) i R
 R-067 i przekazanie do `limen-rebuild-90`. `limen-rebuild-90`: R-067 podzielony (D-238) na R-067 (etykieta joba z kodu),
 R-181 (spawn po numerze ticketu), R-182 (zadanie budowane z ticketu) i R-183 (ścieżka ustaleń w naprawie i ponownej
 recenzji); R-067 zrobiony (etykieta `<tytuł> · worker r1 · FNNN` z rekordu, `--label` odrzucany, `status --ticket`,
-karta koordynatora z nazwą folderu projektu). -->
+karta koordynatora z nazwą folderu projektu); D-239: R-074 czeka na R-180; R-075 zrobiony (`limen migrate` zamienia klucze
+`needs-adam` otwartych ticketów na otwarte prośby do właściciela); D-240: Adrian przyjął przebieg poprawki unieważniony
+przez wpis sesji w `ticket.md`, a nowy snapshot przed każdym świeżym implementerem jest regułą. -->
 
 
 
@@ -3195,6 +3197,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   records it again would spend a job on what the sources hold. R-074 reads the answer's record that R-180 writes (R-072's
   inventory: "the ticket opened after an answer reads the answer's record"), and
   the protocol takes R-075 first. Check: `## Tickets` row R-074.
+- 2026-12-07 D-240 (Adrian: "przyjmujemy", option A, to `limen-rebuild-90`'s question; D-035 and D-089 the
+  precedent): `compare --git` voided the fresh implementer's run that fixed R-075's failed gate (D-220 (4)) only
+  because the main session had added the gate's output to R-075's `ticket.md` → Decisions, a reserved path, after the
+  snapshot and without a new one; HEAD, the refs, the index, git's config and hooks were unchanged, the file less its
+  last 8 lines hashes to the snapshot's `78b1bc4c…`, and those 8 lines are the main session's entry byte for byte.
+  Adrian accepted the run; the main session takes a new `snapshot --git` and runs `compare --git` again, which must
+  exit 0. Rule, D-035's widened: before it starts a fresh implementer after it changed a reserved path (a failed
+  gate's output, a review's findings to fix), the main session takes a new `snapshot --git` with the same `--out`.
+  Check: none (protocol).
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3750,7 +3761,7 @@ Columns:
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | planned |
-| R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | — | planned |
+| R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05 | R-024, R-068 | S | delegated | night | — | — | — | planned |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
@@ -4690,6 +4701,16 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     and the header of `src/job/spawning.ts` (lines 10-11, a short line after "reading again").
   - R-181: the header comment of `src/spec/ticket-moves.ts` says `startOperation` is the move "which R-067's spawn
     takes"; since D-238 that spawn is R-181's, which corrects the comment when it makes spawn take the move.
+- Notes of R-075 (review round 1 notes 1 and 3, `outcome.md` → Open points; D-092's destination, placed by
+  `limen-rebuild-90`):
+  - R-080: the Picture model lost `work[].needsAdam`, `pins.needs` and the day kind `needs-adam` in R-075 while its
+    schema id stays `architecture-map-model/3` (`MODEL_SCHEMA`, `src/picture/picture-model.ts`); R-080, which makes
+    Picture serve record data (open requests among them), sets the schema id for the new shape.
+  - R-082: in `limen migrate`'s tickets step (`src/spec/ticket-migration.ts`), a write failure of a request after the first in
+    `openRequests` reaches `failureOf` as an untyped refusal, outside the `try` that names the kept requests on a
+    commit's failure, so the run's message neither says the class of a failure after a write (T-38 (3)) nor names the
+    request already opened; a run again finds it through the dedup. R-082, which brings untyped errors to zero, wraps
+    the request writes as the commit's failure is wrapped.
 
 ## Deployment
 
@@ -5339,8 +5360,10 @@ The window, in order; each block is one run as root and one output that Adrian p
 ### After stage 7 (a0.7.0)
 
 - **7.0** Deploy a0.7.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.7.
-- **7.1** Before the migration of R-075, count the `needs-adam` keys in both projects; after it, the same number of open
-  request records exists (item 10; T-21).
+- **7.1** Before the migration of R-075, count the `needs-adam` keys of the tickets in `planned/` and `active/` in both
+  projects; after it, the same number of new open request records exists, and no ticket of any lane holds the key
+  (item 10; T-21; R-075 Decision (2)). Each such request carries its pair's old day, so the next alerts run rings
+  `<project> escalation Q-NNN` once per request in both projects, which is expected.
 - **7.2** A footer entry does not reach the model: the next turn's input tokens do not grow by the footer's size (item
   12; T-15; R-073; M-12).
 - **7.3** `limen decide --quote` accepts a quote from Adrian's last message and refuses one from a wake (R-072).
@@ -5631,7 +5654,15 @@ word with no ticket; `--label` exits 2 on `spawn` and `continue`, task words bes
 `TASK_TWICE`; `limen status --ticket FNNN` by the record's `ticket`; the wake hook names the coordinator's tab after the
 project folder; "## Tabs" out of the manual, the coordinator's T-09 budget 11,832 → 8,516; settled under D-183 and
 D-186 in `ticket.md` → Decisions, none Adrian's; gate 3263/3263, tools 800/800; review `PASS` in round 1, four notes:
-one the outcome's open point, one rejected, two placed on R-071, R-073 and R-084 with R-181's comment note).
+one the outcome's open point, one rejected, two placed on R-071, R-073 and R-084 with R-181's comment note). D-239:
+R-074 waits for R-180, whose `decide --answers` is the owner's answer that T-05 (4) records. R-075 done (`limen
+migrate`'s tickets step takes the `needs-adam` pair out of every lane and opens one request per planned or active
+ticket's pair, asked on its day, before its one commit, with no request twice after a cut run; the keys cut from the
+parser and Picture; settled under D-183 and D-186 in `ticket.md` → Decisions, none Adrian's; the first gate failed on
+the T-38 snapshot scan of the new `STATE_CHANGED` test, a fresh implementer fixed it, and its run, voided by
+`compare --git` for the main session's own entry in `ticket.md`, Adrian accepted: D-240, which widens D-035's new
+snapshot to every fresh implementer after a change of a reserved path; gate 3284/3284, tools 800/800; review `PASS` in
+round 1, four notes: seat step 7.1 names the alerts' rings, two placed on R-080 and R-082, one accepted).
 
 Next (for `limen-rebuild-90`, which goes on with stage 7 under the rebuild prompt's stage 5):
 1. Done: `close-previous` and `log-previous`. Polish to Adrian only.
@@ -5639,7 +5670,7 @@ Next (for `limen-rebuild-90`, which goes on with stage 7 under the rebuild promp
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-3. Stage 7, by the protocol's order: R-074 next, then R-075, R-076, R-145, R-177, R-178, R-179, R-180 and R-181–R-183
+3. Stage 7, by the protocol's order: R-076 next, then R-145, R-177, R-178, R-179, R-180, R-074 and R-181–R-183
    (R-181–R-183's facts in `evidence/inventories/R-067.md`, "Not settled" points 4, 7, 13–16 and 9; R-177's and R-178's facts in
    `evidence/inventories/R-069.md`, "Not settled" points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on
    the next L ticket kept whole (R-073 or R-077), its design shown first.

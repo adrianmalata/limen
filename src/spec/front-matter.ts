@@ -9,9 +9,10 @@
 
 /**
  * The keys a ticket's front matter may hold (R-061 Decisions 6 and 7): the map places it touches, the section of the
- * plan in `docs/` it belongs to, which the board's Milestone section names (T-23), its dates, the owner's open question
- * (until R-075) and a known problem. The dates are the days Limen's commands write: `ticket new` the opened one, `ticket
- * start` the started one, a close the landed one and `ticket drop` the dropped one (R-065 Change 10). A new key joins
+ * plan in `docs/` it belongs to, which the board's Milestone section names (T-23), its dates and a known problem. The
+ * dates are the days Limen's commands write: `ticket new` the opened one, `ticket start` the started one, a close the
+ * landed one and `ticket drop` the dropped one (R-065 Change 10). The owner's open question is no key: it is an open
+ * request record, and `limen migrate` turns an older ticket's keys for it into one (T-21 (2), R-075). A new key joins
  * here.
  */
 export const TICKET_KEYS = [
@@ -21,8 +22,6 @@ export const TICKET_KEYS = [
 	"started",
 	"landed",
 	"dropped",
-	"needs-adam",
-	"needs-adam-on",
 	"wrong",
 	"wrong-on",
 ] as const;
