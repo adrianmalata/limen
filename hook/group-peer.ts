@@ -8,6 +8,7 @@ import { SESSION_ID } from "../src/job/job.ts";
 import { repoRoot } from "../src/project/git.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
 import { type PiApi, type PiContext, type PiPart, piContext, piEvent, recorded } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 
 /**
  * Peer data stays in tool/custom messages. Never use owner steering for group delivery. A session whose set excludes
@@ -17,6 +18,7 @@ import { type PiApi, type PiContext, type PiPart, piContext, piEvent, recorded }
  */
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: split pending: hook factory, handlers share its state
 export default function groupPeer(pi: Pick<PiApi, "on" | "sendMessage">): void {
+	markHookStart("group-peer");
 	if (!ownHooks(process.cwd()).includes("group-peer")) {
 		return;
 	}

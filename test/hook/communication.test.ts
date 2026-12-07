@@ -1,5 +1,6 @@
-// hook/communication.ts: the context message it sends, the turn cue it returns, the reminders in a tool result, each
-// with its project files from the published copy (R-133), and the timer guard's block of a tool call.
+// hook/communication.ts: the context message it sends, the start times it appends before it, the turn cue it returns,
+// the reminders in a tool result, each with its project files from the published copy (R-133), and the timer guard's
+// block of a tool call.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -14,6 +15,7 @@ import { LimenError } from "../../src/outcome.ts";
 import { contextMessage, markdownSection } from "../../src/runtime/context-message.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
+import { startTimes } from "../../src/runtime/start-times.ts";
 import { inTemporaryProject } from "../environment.ts";
 import { republish, writeRecord } from "../plant.ts";
 
@@ -108,23 +110,38 @@ async function fixture(t: TestContext) {
 type Message = { readonly customType: string; readonly content: string; readonly display: boolean };
 /** One message the hook sent, with the options of its send. */
 type Sent = Message & { readonly options: unknown };
+/** One custom entry the hook appended to the session, which Pi keeps out of the model's context (E-11). */
+type Entry = { readonly customType: string; readonly data: unknown };
+/** Pi's `appendEntry` as the fake `pi` gives it to the hook. */
+type AppendEntry = (customType: string, data?: unknown) => void;
 
 /** The payload of a run's start from a prompt, as Pi gives it to `before_agent_start`. */
 const PROMPT = { type: "before_agent_start", prompt: "Hello.", systemPrompt: "Base prompt." };
 
 /**
- * A fresh copy of the hook on a fake `pi`: the messages it sent, its handlers of each event in the order it registered
- * them, a call of the one handler of an event, and a run's start, which calls every `before_agent_start` handler in
- * that order and gives what each returned, as Pi collects them (core/extensions/runner.js:1137-1153).
+ * A fresh copy of the hook on a fake `pi`: the messages it sent, the entries it appended, both kinds of call in their
+ * order as `message <type>` and `entry <type>`, its handlers of each event in the order it registered them, a call of
+ * the one handler of an event, and a run's start, which calls every `before_agent_start` handler in that order and
+ * gives what each returned, as Pi collects them (core/extensions/runner.js:1137-1153). `append`, when given, is the
+ * fake's `appendEntry` instead of the one that keeps each entry.
  */
-function loadHook() {
+function loadHook(append?: AppendEntry) {
 	const handlers = new Map<string, unknown[]>();
 	const sent: Sent[] = [];
+	const entries: Entry[] = [];
+	const calls: string[] = [];
 	limenCommunication({
 		on: (name: string, handler: unknown) => handlers.set(name, [...(handlers.get(name) ?? []), handler]),
 		sendMessage: (message, options) => {
+			calls.push(`message ${message.customType}`);
 			sent.push({ ...message, options });
 		},
+		appendEntry:
+			append ??
+			((customType, data) => {
+				calls.push(`entry ${customType}`);
+				entries.push({ customType, data });
+			}),
 	});
 	const fire = (name: string, event: unknown, context: unknown): unknown => {
 		const [handler, ...more] = handlers.get(name) ?? [];
@@ -141,7 +158,7 @@ function loadHook() {
 		);
 	const start = (context: unknown, event: unknown = PROMPT): Promise<unknown[]> =>
 		fireEach("before_agent_start", event, context);
-	return { handlers, sent, fire, fireEach, start };
+	return { handlers, sent, entries, calls, fire, fireEach, start };
 }
 
 /** The messages a run's `before_agent_start` handlers returned, in their order: each result's `message`. */
@@ -432,6 +449,93 @@ test("T-01: a job's session_start survives a catalog whose Anthropic model has n
 					"expected an object, got nothing",
 			],
 		],
+	);
+});
+
+// A-107 (R-176): the entry's own time stands for the session's start as this hook sees it, so seat step 5.10 reads the
+// step to the context message from it; Pi keeps a custom entry out of the model's context (E-11).
+test("A-107: a session_start of reason startup appends one limen-start-times entry with startTimes()'s data before it sends the context message", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const hook = loadHook();
+	await hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => []),
+	);
+	assert.deepEqual(
+		[hook.calls, hook.entries],
+		[["entry limen-start-times", "message limen-context"], [{ customType: "limen-start-times", data: startTimes() }]],
+	);
+});
+
+// Only Pi's start runs the factories after a new process began; a reload, a new session, a resume and a fork reuse it,
+// so their times would not be the start's (A-107).
+test("A-107: a session_start of reason reload, new, resume or fork appends no entry", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const reasons = ["reload", "new", "resume", "fork"];
+	const appended = await Promise.all(
+		reasons.map(async (reason) => {
+			const hook = loadHook();
+			await hook.fire(
+				"session_start",
+				{ type: "session_start", reason },
+				sessionContext(project, () => []),
+			);
+			return [reason, hook.entries.length] as const;
+		}),
+	);
+	assert.deepEqual(Object.fromEntries(appended), { reload: 0, new: 0, resume: 0, fork: 0 });
+});
+
+/** Pi's `appendEntry` when the session cannot take the entry. */
+const FULL: AppendEntry = () => {
+	throw new Error("the session file is full");
+};
+
+// A measurement never stops a session's start; its failure is a side channel's, kept where `limen status` names it.
+test("T-01: a coordinator's session_start whose appendEntry throws sends its context message as before and keeps the failure", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const project = await inTemporaryProject(t, "limen-start-times-coordinator-");
+	await publish(project);
+	const hook = loadHook(FULL);
+	await hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => []),
+	);
+	const folder = join(project, ".limen", "refusals");
+	const [name = ""] = await readdir(folder);
+	const kept = JSON.parse(await readFile(join(folder, name), "utf8"));
+	assert.deepEqual(
+		[hook.sent.map(({ customType }) => customType), kept.field, kept.message],
+		[["limen-context"], "pi.appendEntry", "the start times were not recorded: the session file is full"],
+	);
+});
+
+test("T-01: a job's session_start whose appendEntry throws sends its context.md as before and keeps a side failure", async (t) => {
+	const { project, home, job } = await fixture(t);
+	environment(t, jobSession(project, home));
+	await writeRecord(job, { state: "running" });
+	await writeFile(join(job, "context.md"), "saved bytes");
+	const hook = loadHook(FULL);
+	await hook.fire(
+		"session_start",
+		START,
+		sessionContext(project, () => []),
+	);
+	const record = JSON.parse(await readFile(join(job, "record.json"), "utf8"));
+	const message = "the start times were not recorded: the session file is full";
+	assert.deepEqual(
+		[
+			hook.sent.map(({ content }) => content),
+			record.state,
+			record.sideFailures.map((failure: { channel: string; message: string }) => [failure.channel, failure.message]),
+			(await readFile(join(job, "log"), "utf8")).includes(`start-times: ${message}\n`),
+		],
+		[["saved bytes"], "running", [["start-times", message]], true],
 	);
 });
 

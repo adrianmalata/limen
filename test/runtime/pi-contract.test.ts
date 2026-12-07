@@ -182,6 +182,7 @@ export interface ExtensionAPI {
 	}): void;
 	sendMessage(message: Pick<CustomMessage, "customType" | "content" | "display" | "details">, options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" }): void;
 	sendUserMessage(content: string | (TextContent | ImageContent)[], options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean }): void;
+	appendEntry<T = unknown>(customType: string, data?: T): void;
 	getCommands(): SlashCommandInfo[];
 	events: EventBus;
 }
@@ -535,6 +536,18 @@ test("the contract fails Pi types whose API lacks getCommands, and names it", as
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("ExtensionAPI.getCommands checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-176: the communication hook appends a start's times as a custom entry at Pi's start (A-107).
+test("the contract fails Pi types whose API lacks appendEntry, and names it", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("\tappendEntry<T = unknown>(customType: string, data?: T): void;\n", ""),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionAPI.appendEntry checks nothing")),
 		diagnostics.join("\n\n"),
 	);
 });

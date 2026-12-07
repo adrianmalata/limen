@@ -21,6 +21,7 @@ import {
 	recorded,
 	runOwnCommand,
 } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 
 /** The tool the coordinator hands its work over with, and the hook's own command that opens the new session. */
 const TOOL = "handoff";
@@ -64,6 +65,7 @@ type HandoffState = { pending?: Archive | undefined; due?: Archive | undefined; 
 export default function limenHandoff(
 	pi: Pick<PiApi, "on" | "registerTool" | "registerCommand"> & PiCommandRunner,
 ): void {
+	markHookStart("handoff");
 	if (!ownHooks(process.cwd()).includes("handoff")) {
 		return;
 	}

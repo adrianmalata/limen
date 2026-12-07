@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176. -->
 
 # Changes
 
@@ -1245,3 +1245,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-174
 - Rollback: git revert $(git log --format=%H --grep='^R-174:' adrian-rebuild --)
+
+## 2026-12-07 R-176 Each step of a coordinator's and a job's start is timed on the seat
+- What: `src/runtime/start-times.ts` (new: a process mark per hook, the start times); the eight hooks of `hook/` mark their start first; `src/runtime/pi-api.ts` (`appendEntry`); `hook/communication.ts` appends one `limen-start-times` entry at Pi's start, its failure kept like the price capture's; `adrian-rebuild/tools/seat-check.mjs` 5.10 prints the steps of each start; `docs/setup.md`; tests in `test/runtime/start-times.test.ts`, `test/runtime/hook-set.test.ts`, `test/hook/communication.test.ts`, `test/runtime/pi-contract.test.ts`, `adrian-rebuild/tools/test-seat-check.mjs`, the fake engine's `appendEntry`
+- Why: A-107, D-234
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-176.gate` → exit 0 (3176/3176, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-176.fails test/runtime/start-times.test.ts test/hook/communication.test.ts test/runtime/hook-set.test.ts` → exit 0 (3 of 6 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-06; no metric names a start's own steps: `## Deployment` 7.9 reads the steps 5.10 prints)
+- Commit: R-176
+- Rollback: git revert $(git log --format=%H --grep='^R-176:' adrian-rebuild --)

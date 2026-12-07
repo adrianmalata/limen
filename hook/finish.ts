@@ -3,12 +3,14 @@ import { join } from "node:path";
 import { atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
 import { type PiApi, type PiToolOutput, piContext, piToolInput, recorded } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 
 /**
  * `finish` for every Limen job. The first call ends the job: its handoff becomes the job result, and the session ends
  * after this turn (A-044 cut the check before it).
  */
 export default function limenFinish(pi: Pick<PiApi, "registerTool">): void {
+	markHookStart("finish");
 	const root = transport("LIMEN_CONTEXT_ROOT");
 	const id = transport("LIMEN_JOB_ID");
 	if (transport("LIMEN_JOB") !== "1" || !root || !id) {

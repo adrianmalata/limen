@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { transport } from "../src/config.ts";
 import { recordRateLimit } from "../src/job/record.ts";
 import { type PiApi, piRateLimit, RATE_LIMIT_EVENT, recorded } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 
 /**
  * The rate-limit event of a Limen job's engine (A-016 (1), E-9). The bridge gives a limit's structured reset time only
@@ -11,6 +12,7 @@ import { type PiApi, piRateLimit, RATE_LIMIT_EVENT, recorded } from "../src/runt
  * which seat step 3.4 reads.
  */
 export default function limenRateLimit(pi: Pick<PiApi, "events">): void {
+	markHookStart("rate-limit");
 	const root = transport("LIMEN_CONTEXT_ROOT");
 	const id = transport("LIMEN_JOB_ID");
 	if (transport("LIMEN_JOB") !== "1" || !root || !id) {

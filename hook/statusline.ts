@@ -17,6 +17,7 @@ import {
 	piFooterUi,
 	recorded,
 } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 
 /** How often the footer reads `usage.json`, which the seat's usage timer writes every 2 minutes (D-165). */
 export const USAGE_READ_MS = 5_000;
@@ -69,6 +70,7 @@ type PiView = {
  * which writes a refusal where `limen status` reads it (T-32 (4)); the drawing reads only what those reads kept.
  */
 export default function limenStatusline(pi: Pick<PiApi, "on">): void {
+	markHookStart("statusline");
 	if (!ownHooks(process.cwd()).includes("statusline")) {
 		return;
 	}

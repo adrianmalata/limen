@@ -19,6 +19,7 @@ import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
 import { type PiApi, type PiPart, type PiToolResultPatch, piEvent, recorded } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 import { codeOf, missingPath } from "../src/system-error.ts";
 
 const CLAIM_STALE_MS = 30_000;
@@ -66,6 +67,7 @@ const inToolResult = (): void => {};
  * factory returns before it reads any switch or registers a handler (R-044 Decision 19 F3).
  */
 export default function limenSteering(pi: Pick<PiApi, "on" | "sendUserMessage">): void {
+	markHookStart("steering");
 	if (transport("LIMEN_JOB") !== "1" || !ownHooks(process.cwd()).includes("steering")) {
 		return;
 	}

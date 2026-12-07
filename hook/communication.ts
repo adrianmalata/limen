@@ -51,6 +51,7 @@ import {
 	recorded,
 } from "../src/runtime/pi-api.ts";
 import { jobAudience } from "../src/runtime/roles.ts";
+import { markHookStart, START_TIMES_TYPE, startTimes } from "../src/runtime/start-times.ts";
 import { assistantStopReason } from "../src/runtime/stream.ts";
 
 /** The custom type of the context message (D-114 (1), T-16): a `limen-*` custom message, never a user message. */
@@ -120,7 +121,8 @@ const TICKET_NEW = REGISTRY.find((entry) => entry.name === "ticket new");
  * no copy throws NO_PUBLISHED_COPY, which Pi reports as an extension error (A-011 (a), D-181 (3), R-133). A Bash call
  * that makes a timer, a crontab entry or an at job is refused in every session (`refuseTimers`, T-42).
  */
-export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage">): void {
+export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">): void {
+	markHookStart("communication");
 	let lastTouch: string | undefined;
 	let lastFailure: string | undefined;
 	pi.on(
@@ -224,10 +226,14 @@ function refuseTimers(pi: Pick<PiApi, "on">): void {
 /**
  * The model keeps Limen's standing text only while the session's context holds the context message, so the hook sends
  * the bytes the session holds once at its start and again after a compaction removed them, with no turn of its own; the
- * options of each send follow D-114 (1) and E-13. Each handler calls `forget` first. The session's start also copies
- * the catalog's prices into the seat's price file (`capturePrices`, R-129), after its message.
+ * options of each send follow D-114 (1) and E-13. Each handler calls `forget` first. At Pi's start, the one start of a
+ * new process, the session's start first appends the start's times (A-107), so that the entry's own time is the
+ * session's start as this hook sees it and comes before its message; after its message it copies the catalog's prices
+ * into the seat's price file (`capturePrices`, R-129). Both are side channels, so a failure of either is kept once the
+ * message is sent (`keepFailures`, T-01) and never stops the start; a start that fails before its message keeps none,
+ * since its own error reaches Pi.
  */
-function deliverContext(pi: Pick<PiApi, "on" | "sendMessage">, forget: () => void): void {
+function deliverContext(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">, forget: () => void): void {
 	// The context message this session holds.
 	let frozen: PiCustomMessage | undefined;
 	// Between a run's agent_end and its agent_settled.
@@ -236,14 +242,19 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage">, forget: () => voi
 		"session_start",
 		recorded((raw: unknown, rawContext: unknown) => {
 			forget();
-			piEvent("session_start", raw);
+			const { reason } = piEvent("session_start", raw);
 			const context = piContext("session_start", rawContext, ["cwd", "sessionManager"]);
+			const failures: StartFailure[] = [];
+			if (reason === "startup") {
+				sideWork(failures, START_TIMES, () => pi.appendEntry(START_TIMES_TYPE, startTimes()));
+			}
 			const held = heldContext(piContextEntries("session_start", context));
 			frozen = contextOf(held ?? startingContext(context));
 			if (held === undefined) {
 				pi.sendMessage(frozen);
 			}
-			return capturePrices(context.cwd, rawContext);
+			sideWork(failures, PRICES, () => capturePrices(rawContext));
+			return failures.length === 0 ? undefined : keepFailures(context.cwd, failures);
 		}),
 	);
 	pi.on(
@@ -288,55 +299,88 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage">, forget: () => voi
 
 /** The provider whose catalog rates the seat's price file keeps: Anthropic's, whose models the bridge serves. */
 const PRICED_PROVIDER = "anthropic";
-/** The side channel of the price capture, as a job's record and log name its failure. */
-const PRICES_CHANNEL = "prices";
+
+/**
+ * A side channel of a session's start (T-01): the name a job's record and log give its failure, the field a
+ * coordinator's refusal file names, what its failure's message says was lost, and the code of the error that goes on to
+ * Pi when its failure cannot be kept.
+ */
+type StartChannel = {
+	readonly channel: string;
+	readonly field: string;
+	readonly lost: string;
+	readonly code: string;
+};
+/** The price capture (`capturePrices`, R-129). */
+const PRICES: StartChannel = {
+	channel: "prices",
+	field: "context.modelRegistry",
+	lost: "the model prices were not recorded",
+	code: "PRICES_NOT_RECORDED",
+};
+/** The entry of the start's times (src/runtime/start-times.ts, A-107). */
+const START_TIMES: StartChannel = {
+	channel: "start-times",
+	field: "pi.appendEntry",
+	lost: "the start times were not recorded",
+	code: "START_TIMES_NOT_RECORDED",
+};
+/** The failure of a side channel at a session's start, with the message `limen status` shows. */
+type StartFailure = { readonly channel: StartChannel; readonly message: string };
+
+/**
+ * Runs `work`, the work of the side channel `channel`, and adds its failure to `failures` instead of throwing it, a
+ * guard's refusal included, which as a refusal would end a job `failed` (T-01, T-32 (4)).
+ */
+function sideWork(failures: StartFailure[], channel: StartChannel, work: () => void): void {
+	try {
+		work();
+	} catch (error) {
+		failures.push({ channel, message: `${channel.lost}: ${error instanceof Error ? error.message : String(error)}` });
+	}
+}
 
 /**
  * Copies the rates of Pi's catalog for Anthropic's models into the seat's price file when they differ from the file's
  * (R-129, D-178 (5)), so that `limen show` and `limen stats`, which load no Pi package, can price each turn. It runs at
  * every session start of the coordinator and of a job, both of which load this hook, synchronously, so the session's
- * first run finds the file written. It is a side channel (T-01): a failure, a registry of another shape included, is
- * kept where `limen status` names it and never reaches the session; only a failure to keep it goes on to Pi.
+ * first run finds the file written; a registry of another shape throws the guard's refusal.
  */
-function capturePrices(cwd: string, rawContext: unknown): Promise<void> | undefined {
-	try {
-		const context = piContext("session_start", rawContext, ["modelRegistry"]);
-		updatePrices(pricesFile(), catalogRates(piModels("session_start", context, PRICED_PROVIDER)), new Date());
-		return undefined;
-	} catch (error) {
-		return keepPriceFailure(cwd, error);
-	}
+function capturePrices(rawContext: unknown): void {
+	const context = piContext("session_start", rawContext, ["modelRegistry"]);
+	updatePrices(pricesFile(), catalogRates(piModels("session_start", context, PRICED_PROVIDER)), new Date());
 }
 
 /**
- * Keeps the failure of the price capture (T-01) where `limen status` names it: in a job, in its record's side failures
- * and its log; in a coordinator's session, in the refusal file of its process (T-32 (4)). A failure with no such place,
- * or whose keeping fails, goes on to Pi as a new error, which Pi reports in the session's chat and which the session
- * outlives; never as a guard's refusal, which in a job would end it `failed`.
+ * Keeps each of `failures` (T-01) where `limen status` names it, in their order: in a job, in its record's side
+ * failures and its log; in a coordinator's session, in the refusal file of its process (T-32 (4)). A failure with no
+ * such place, or whose keeping fails, goes on to Pi as a new error, which Pi reports in the session's chat and which
+ * the session outlives; never as a guard's refusal, which in a job would end it `failed`.
  */
-async function keepPriceFailure(cwd: string, error: unknown): Promise<void> {
-	const message = `the model prices were not recorded: ${error instanceof Error ? error.message : String(error)}`;
-	await keptFailure(cwd, message).catch((cause: unknown) => {
-		const reason = cause instanceof Error ? cause.message : String(cause);
-		throw environmentError("PRICES_NOT_RECORDED", `${message}; the failure could not be kept: ${reason}`);
-	});
+async function keepFailures(cwd: string, failures: readonly StartFailure[]): Promise<void> {
+	for (const failure of failures) {
+		await keptFailure(cwd, failure).catch((cause: unknown) => {
+			const reason = cause instanceof Error ? cause.message : String(cause);
+			throw environmentError(failure.channel.code, `${failure.message}; the failure could not be kept: ${reason}`);
+		});
+	}
 }
 
-/** Writes `message`, a failure of the price capture, where `limen status` names it, or rejects with why it cannot. */
-async function keptFailure(cwd: string, message: string): Promise<void> {
+/** Writes `failure` where `limen status` names it, or rejects with why it cannot. */
+async function keptFailure(cwd: string, { channel, message }: StartFailure): Promise<void> {
 	const at = new Date().toISOString();
 	if (transport("LIMEN_JOB") !== "1") {
 		if (coordinatorProject(cwd) === undefined) {
-			throw environmentError("PRICES_NOT_RECORDED", `${cwd} is in no project of Limen`);
+			throw environmentError(channel.code, `${cwd} is in no project of Limen`);
 		}
-		await writeCoordinatorRefusal(cwd, { event: "session_start", field: "context.modelRegistry", message, at });
+		await writeCoordinatorRefusal(cwd, { event: "session_start", field: channel.field, message, at });
 		return;
 	}
 	const [root, id] = [transport("LIMEN_CONTEXT_ROOT"), transport("LIMEN_JOB_ID")];
 	if (!(root && id)) {
-		throw environmentError("PRICES_NOT_RECORDED", "the job's environment names no job folder");
+		throw environmentError(channel.code, "the job's environment names no job folder");
 	}
-	await recordSideFailure(join(root, ".limen", "jobs", id), { channel: PRICES_CHANNEL, message, at });
+	await recordSideFailure(join(root, ".limen", "jobs", id), { channel: channel.channel, message, at });
 }
 
 /** The context message as the hook sends it: hidden from the owner's chat, which the model still gets (E-11). */

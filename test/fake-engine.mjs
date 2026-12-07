@@ -383,6 +383,10 @@ const api = {
 		record({ event: options?.deliverAs ?? "message", text: message.content });
 		void sendCustom(message, options);
 	},
+	// Pi's `appendEntry` (`core/agent-session.js:2879-2883`): a `custom` entry, which no model call holds.
+	appendEntry: (customType, data) => {
+		session.add({ type: "custom", customType, data });
+	},
 	events: {
 		on: (channel, listener) => {
 			listeners.set(channel, [...(listeners.get(channel) ?? []), listener]);

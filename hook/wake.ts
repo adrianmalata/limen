@@ -69,6 +69,7 @@ import {
 	recorded,
 	setBashTimeout,
 } from "../src/runtime/pi-api.ts";
+import { markHookStart } from "../src/runtime/start-times.ts";
 import { closedFeatures } from "../src/spec/lanes.ts";
 
 const CACHE_REFRESH_MS = 30_000;
@@ -186,6 +187,7 @@ async function keepStartFailure(
 }
 // biome-ignore lint/complexity/noExcessiveLinesPerFunction: split pending: hook factory, handlers share its state
 export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "registerCommand">): void {
+	markHookStart("wake");
 	let watcher: FSWatcher | undefined;
 	let sweepTimer: NodeJS.Timeout | undefined;
 	let changeTimer: NodeJS.Timeout | undefined;

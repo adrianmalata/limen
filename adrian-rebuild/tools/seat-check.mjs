@@ -46,7 +46,10 @@
    każdym niezerowym kodzie z własną odmową zapytania albo połączenia z gniazdem varlink, busctl wywołania
    ResolveHostname usługi resolve1 przy odmowie magistrali (słowa dbus-daemon, dbus-broker albo tekst EACCES),
    varlinkctl na gnieździe przy odmowie połączenia, getent hosts tylko przy własnym kodzie 2, a jako root, że jednostka
-   resolvera jest aktywna, a ACL gniazda (getfacl -p) daje kontu agentów `---`; słowa odmów są zgadnięte (krok 7.6). */
+   resolvera jest aktywna, a ACL gniazda (getfacl -p) daje kontu agentów `---`; słowa odmów są zgadnięte (krok 7.6).
+   Od R-176 linia LOOK 5.10 obok obu sum rozpisuje najnowszy start każdego koordynatora i najnowszego joba na kroki
+   z wpisu `limen-start-times` sesji (rejestracja albo spawn, proces Pi, początek fabryki każdego hooka, start sesji,
+   wiadomość kontekstowa albo pierwsza tura), a sesję bez takiego wpisu od startu nazywa sesją sprzed R-176. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -139,6 +142,7 @@ import { coordinatorOfScope } from "../../src/runtime/coordinator-session.ts";
 import { engineOf, reportedTimers } from "../../src/runtime/foreign-work.ts";
 import { jobOfScope } from "../../src/runtime/launcher.ts";
 import { callTimeout, timerRefusal } from "../../src/runtime/mistake-guard.ts";
+import { START_TIMES_TYPE } from "../../src/runtime/start-times.ts";
 import { deadlineSteerText } from "../../src/runtime/wrapper.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -2299,7 +2303,10 @@ function mcpChecks(seat, report) {
 	);
 }
 
-/** 5.10, R-050 Risk 3: how long Pi took to start the coordinators, with jiti's cache off, and the newest job. */
+/**
+ * 5.10, R-050 Risk 3, A-107: how long Pi took to start the coordinators, with jiti's cache off, and the newest job, and
+ * the steps of each start from its `limen-start-times` entry (R-176).
+ */
 function startTimes(seat, report) {
 	report.lookWith("5.10", "the start times of the coordinators and of the newest job", () => {
 		const coordinators = projects(seat).map(
@@ -2315,8 +2322,87 @@ function startTimes(seat, report) {
 			throw new Error(`the session of job ${job.id} holds no turn`);
 		}
 		const toTurn = inSeconds(Math.min(...turns) - Date.parse(job.record.startedAt));
-		return `from ${COORDINATOR_START} to the session's context message: ${coordinators.join(", ")}; from the spawn of job ${job.id} to its first turn: ${toTurn} s; a few seconds of jiti's transpiling with its cache off is expected (R-050 Risk 3, E-4), more is a finding`;
+		const steps = [
+			...projects(seat).map((project) => `steps of ${project.name}'s start: ${coordinatorSteps(seat, project)}`),
+			`steps of job ${job.id}'s start: ${jobSteps(seat, job)}`,
+		];
+		return `from ${COORDINATOR_START} to the session's context message: ${coordinators.join(", ")}; from the spawn of job ${job.id} to its first turn: ${toTurn} s; ${steps.join("; ")}; a few seconds of jiti's transpiling with its cache off is expected (R-050 Risk 3, E-4), more is a finding`;
 	});
+}
+
+/** What 5.10 says of a start whose session holds no `limen-start-times` entry since it (R-176 → Migration). */
+const NO_START_TIMES = "no start times (a session started before R-176)";
+
+/**
+ * The steps of the newest start of `project`'s coordinator: from its registration to Pi's process (the tab, the scope,
+ * Node's start), the hooks' steps (`hookSteps`), and from the session's start to its context message.
+ */
+function coordinatorSteps(seat, project) {
+	const { files, start } = sinceStart(seat, project);
+	const entries = files.flatMap((path) => sessionEntries(seat, path).filter((entry) => entry.at >= start));
+	const timed = entries.find((entry) => entry.customType === START_TIMES_TYPE);
+	if (timed === undefined) {
+		return NO_START_TIMES;
+	}
+	const context = entries.find((entry) => entry.customType === CONTEXT && entry.at >= timed.at);
+	if (context === undefined) {
+		throw new Error(`no session of ${project.name}'s coordinator holds a context message after its start times`);
+	}
+	return hookSteps(timed, ["registration", start], ["context message", context.at]);
+}
+
+/**
+ * The steps of the start of `job`: from its record's start to Pi's process (the worktree, the wrapper, the scope), the
+ * hooks' steps (`hookSteps`), and from the session's start to its first turn. An entry from before the record's start,
+ * which a continued session copies from its parent's, is not this start's.
+ */
+function jobSteps(seat, job) {
+	const start = Date.parse(job.record.startedAt);
+	const entries = jobSessionFiles(seat, job).flatMap((path) =>
+		sessionEntries(seat, path).filter((entry) => entry.at >= start),
+	);
+	const timed = entries.find((entry) => entry.customType === START_TIMES_TYPE);
+	if (timed === undefined) {
+		return NO_START_TIMES;
+	}
+	const turn = entries.find((entry) => entry.type === "message" && entry.at >= timed.at);
+	if (turn === undefined) {
+		throw new Error(`the session of job ${job.id} holds no turn after its start times`);
+	}
+	return hookSteps(timed, ["spawn", start], ["first turn", turn.at]);
+}
+
+/**
+ * The steps of a start whose `limen-start-times` entry is `timed` (src/runtime/start-times.ts, `startTimes`), each the
+ * time from one point to the next in seconds: from `first`, a name and a time, to Pi's process start; from it to the
+ * first hook's start (Pi's own start and that hook's load); from each hook to the next (that hook's factory and the
+ * next one's load); from the last hook to the entry's own time, the session's start as the communication hook saw it
+ * (the bridge's load, Pi's session and the `session_start` handlers before that hook's); and from there to `last`.
+ */
+function hookSteps(timed, first, last) {
+	const { process: started, hooks } = startData(timed);
+	const points = [
+		first,
+		["process", started],
+		...hooks.map(({ hook, at }) => [hook, at]),
+		["session start", timed.at],
+		last,
+	];
+	return points
+		.slice(1)
+		.map(([name, at], index) => `${points[index][0]} → ${name} ${inSeconds(at - points[index][1])} s`)
+		.join(", ");
+}
+
+/** The data of the entry `timed`, when it holds a process start and a list of hooks with a name and a time each. */
+function startData(timed) {
+	const { data } = timed;
+	const time = (value) => typeof value === "number" && Number.isFinite(value);
+	const hookStart = (each) => typeof each?.hook === "string" && time(each?.at);
+	if (!(time(data?.process) && Array.isArray(data?.hooks) && data.hooks.every(hookStart))) {
+		throw new Error(`a ${START_TIMES_TYPE} entry holds no process start and hook starts: ${JSON.stringify(data)}`);
+	}
+	return data;
 }
 
 /**

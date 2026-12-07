@@ -1,8 +1,8 @@
 // The Pi session of the fake engine (test/fake-engine.mjs): its entries as Pi 1.5.1's session manager writes them, one
 // JSON line each in the transcript below --session-dir (`core/session-manager.d.ts`: a `session` header when the file
-// is new, then `message`, `custom_message` and `compaction` entries), and the conversation they hold, compaction-aware
-// as Pi's `buildContextEntries` gives it (`core/session-manager.js:201-229`). A continuation opens the copied file and
-// reads its entries back, so its first call holds the parent's conversation, as Pi's `--continue` does.
+// is new, then `message`, `custom_message`, `custom` and `compaction` entries), and the conversation they hold,
+// compaction-aware as Pi's `buildContextEntries` gives it (`core/session-manager.js:201-229`). A continuation opens the
+// copied file and reads its entries back, so its first call holds the parent's conversation, as Pi's `--continue` does.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 

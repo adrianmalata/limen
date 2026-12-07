@@ -315,6 +315,12 @@ export interface PiApi {
 		content: string,
 		options?: { readonly deliverAs?: "steer" | "followUp"; readonly expandPromptTemplates?: boolean },
 	): void;
+	/**
+	 * Appends a custom entry of `customType` with `data` to the session, which Pi keeps out of the model's context
+	 * (`core/extensions/types.d.ts:1316-1317`, E-11) and writes once the session holds a conversation: a start's times
+	 * (A-107).
+	 */
+	appendEntry(customType: string, data?: unknown): void;
 	registerTool(tool: PiTool): void;
 	registerCommand(name: string, command: PiCommand): void;
 	getCommands(): readonly PiSlashCommand[];

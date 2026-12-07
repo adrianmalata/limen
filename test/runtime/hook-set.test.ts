@@ -1,15 +1,18 @@
-// src/runtime/hook-set.ts: the hooks of each kind of session, by its role and the group module (A-082, G1.10), and the
-// one root whose switches a coordinator's hooks and its context message read.
+// src/runtime/hook-set.ts: the hooks of each kind of session, by its role and the group module (A-082, G1.10), the
+// one root whose switches a coordinator's hooks and its context message read, and the start mark of each such hook.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import limenCommunication from "../../hook/communication.ts";
 import groupPeer from "../../hook/group-peer.ts";
 import { hookSet } from "../../src/runtime/hook-set.ts";
 import { withEnvironment } from "../environment.ts";
+import { importsOf } from "../imports.ts";
 import { republish, switchModules } from "../plant.ts";
 
 // A-082: a coordinator gets the group hook, with its lead file and its timer, only with the group module on, and
@@ -76,6 +79,7 @@ test("a coordinator whose working directory holds the group module on loads grou
 	limenCommunication({
 		on: (name: string, handler: unknown) => communication.set(name, handler),
 		sendMessage: (message) => sent.push(message.content),
+		appendEntry() {},
 	});
 	const start = communication.get("session_start");
 	assert.ok(typeof start === "function");
@@ -94,5 +98,62 @@ test("a coordinator whose working directory holds the group module on loads grou
 			sent[0]?.includes("\n## Group module (limen/templates/modules/group/"),
 		],
 		[true, 1, true],
+	);
+});
+
+/** Every hook a session loads: a coordinator's with the group module on and a group member's hold all the others. */
+const EVERY_HOOK = [
+	...new Set([...hookSet({ session: "coordinator", group: true }), ...hookSet({ session: "job", member: true })]),
+];
+/** The module whose `markHookStart` a hook's first statement calls, as a hook file imports it. */
+const START_TIMES = "../src/runtime/start-times.ts";
+
+/**
+ * The first statement of the default export of the hook file `path`, whose code is `text`: `markHookStart("<name>")`
+ * when it calls the `markHookStart` it imports from src/runtime/start-times.ts with one string, else the statement's
+ * code, or "none" when the default export is no function with a statement.
+ */
+function firstStatement(path: string, text: string): string {
+	const source = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const exported = source.statements.find(
+		(statement): statement is ts.FunctionDeclaration =>
+			ts.isFunctionDeclaration(statement) &&
+			(statement.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword),
+	);
+	const [first] = exported?.body?.statements ?? [];
+	if (first === undefined) {
+		return "none";
+	}
+	const call = ts.isExpressionStatement(first) ? first.expression : undefined;
+	const imported = importsOf(path, text).some(
+		({ module, names, typeOnly }) => module === START_TIMES && names.includes("markHookStart") && !typeOnly,
+	);
+	if (
+		imported &&
+		call !== undefined &&
+		ts.isCallExpression(call) &&
+		ts.isIdentifier(call.expression) &&
+		call.expression.text === "markHookStart" &&
+		call.arguments.length === 1 &&
+		call.arguments[0] !== undefined &&
+		ts.isStringLiteral(call.arguments[0])
+	) {
+		return `markHookStart(${JSON.stringify(call.arguments[0].text)})`;
+	}
+	return first.getText(source);
+}
+
+// A-107 (R-176): seat step 5.10 names each step of a start by the hook whose factory began it. A mark later in the
+// factory would count that hook's own work as the next hook's load, and a hook without one would merge two steps.
+test("A-107: every hook of a coordinator's and a job's session, group-peer included, first marks its start with its own name", async () => {
+	const firsts = await Promise.all(
+		EVERY_HOOK.map(async (hook) => {
+			const path = fileURLToPath(new URL(`../../hook/${hook}.ts`, import.meta.url));
+			return [hook, firstStatement(path, await readFile(path, "utf8"))] as const;
+		}),
+	);
+	assert.deepEqual(
+		Object.fromEntries(firsts),
+		Object.fromEntries(EVERY_HOOK.map((hook) => [hook, `markHookStart(${JSON.stringify(hook)})`])),
 	);
 });

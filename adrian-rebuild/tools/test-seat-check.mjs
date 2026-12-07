@@ -47,7 +47,9 @@
    z kodem 2) oraz ACL gniazda varlink z wpisem `---` konta agentów; przypadki psują po jednej rzeczy (nazwa rozwiązana,
    inny błąd, brak gniazda, porażka runuser, brak odpowiedzi, jednostka nieaktywna, ACL bez wpisu, jednostka innego
    uid), a dwa testy przepuszczają odmowę połączenia resolvectl z gniazdem oraz odmowę magistrali słowami dbus-broker
-   albo tekstem EACCES. */
+   albo tekstem EACCES. Od R-176 dwa testy sprawdzają linię LOOK 5.10: podaje kroki startu koordynatora alpha
+   i najnowszego joba z ich wpisów `limen-start-times`, a koordynatora i joba bez takiego wpisu nazywa sesjami sprzed
+   R-176. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -87,6 +89,7 @@ import { mainGuardText } from "../../src/project/main-guard.ts";
 import { copyLayout, holdRecordPath, ownerRecordFolder } from "../../src/project/published-copy.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
+import { START_TIMES_TYPE } from "../../src/runtime/start-times.ts";
 import { deadlineSteerText } from "../../src/runtime/wrapper.ts";
 import { allowed, BLOCKS, READ_ONLY, realSystem, runSeatCheck } from "./seat-check.mjs";
 
@@ -3301,6 +3304,98 @@ test("5.4, 5.10 (R-142): the LOOK lines of the coordinator's start name the star
 	assert.equal(lines.filter((line) => line.startsWith(second)).length, 1, lines.join("\n"));
 	const times = `LOOK 5.10 from ${COORDINATOR_START} to the session's context message: `;
 	assert.equal(lines.filter((line) => line.startsWith(times)).length, 1, lines.join("\n"));
+});
+
+/**
+ * The entry of a start's times that the communication hook appends at Pi's start (src/runtime/start-times.ts,
+ * `START_TIMES_TYPE`, `startTimes`): Pi's `custom` entry, its data the process's start and each hook's start, each as
+ * an offset in ms from `base`, and its own time `at`.
+ */
+const startTimesEntry = (base, process, hooks, at) =>
+	line({
+		type: "custom",
+		customType: START_TIMES_TYPE,
+		data: { process: base + process, hooks: hooks.map(([hook, offset]) => ({ hook, at: base + offset })) },
+		timestamp: iso(at),
+	});
+/** The 5.10 LOOK line of `result`. */
+const startTimesLine = (result) =>
+	result.stdout.split("\n").find((each) => each.startsWith(`LOOK 5.10 from ${COORDINATOR_START} `));
+/** What 5.10 says of a session without a start's times since its start (R-176). */
+const NO_START_TIMES = "no start times (a session started before R-176)";
+/** The end of the 5.10 LOOK line after the steps. */
+const JITI_NOTE =
+	"a few seconds of jiti's transpiling with its cache off is expected (R-050 Risk 3, E-4), more is a finding";
+
+// A-107 (R-176): the totals of 5.10 hid which step took the seconds; each step is the difference of two times the
+// session holds: the start's (registration or spawn), Pi's process, each hook's factory, the entry, and the end.
+test("5.10 (R-176): the LOOK line names each step of a coordinator's start and of the newest job's from their limen-start-times entries", () => {
+	const fx = passingSeat("coordinator");
+	registeredAt(fx, ALPHA, iso(LATE_START));
+	const coordinatorHooks = [
+		["wake", 2000],
+		["communication", 2300],
+		["statusline", 2500],
+		["handoff", 2600],
+	];
+	fx.file(
+		coordinatorFile(ALPHA, "s3.jsonl"),
+		session(
+			startTimesEntry(LATE_START, 1500, coordinatorHooks, LATE_START + 6000),
+			custom("limen-context", "Project rules:\nAlways use real data in alpha.", LATE_START + 6100),
+			message("user", "Where do we stand?", [], LATE_START + 60_000),
+			message("assistant", "One job ran and is done.", [], LATE_START + 70_000),
+		),
+		{ uid: AGENTS.uid, mtimeMs: LATE_START + 70_000 },
+	);
+	// The running job was spawned at T0 + 2 h, and its first turn starts 5 s later (`jobs`).
+	const spawn = T0 + 7_200_000;
+	const jobHooks = [
+		["finish", 1200],
+		["steering", 1400],
+		["communication", 1700],
+		["rate-limit", 1900],
+	];
+	setText(
+		fx,
+		join(runningJob, "session", "j2.jsonl"),
+		session(
+			startTimesEntry(spawn, 800, jobHooks, spawn + 3000),
+			custom("limen-context", "Agents of beta keep one rule.", spawn + 3050),
+			marker("cc-job"),
+			message("user", "Task: add the feature.", [], spawn + 5000),
+		),
+	);
+	const coordinatorSteps = [
+		"registration → process 1.5 s",
+		"process → wake 0.5 s",
+		"wake → communication 0.3 s",
+		"communication → statusline 0.2 s",
+		"statusline → handoff 0.1 s",
+		"handoff → session start 3.4 s",
+		"session start → context message 0.1 s",
+	];
+	const jobSteps = [
+		"spawn → process 0.8 s",
+		"process → finish 0.4 s",
+		"finish → steering 0.2 s",
+		"steering → communication 0.3 s",
+		"communication → rate-limit 0.2 s",
+		"rate-limit → session start 1.1 s",
+		"session start → first turn 2.0 s",
+	];
+	assert.equal(
+		startTimesLine(check("coordinator", fx)),
+		`LOOK 5.10 from ${COORDINATOR_START} to the session's context message: alpha 6.1 s, beta 0.0 s; from the spawn of job ${JOB_RUNNING} to its first turn: 5.0 s; steps of alpha's start: ${coordinatorSteps.join(", ")}; steps of beta's start: ${NO_START_TIMES}; steps of job ${JOB_RUNNING}'s start: ${jobSteps.join(", ")}; ${JITI_NOTE}`,
+	);
+});
+
+// R-176 → Migration: a session started before the release holds no entry, and one whose start got no turn has no file.
+test("5.10 (R-176): coordinators and a newest job whose sessions hold no limen-start-times entry are each named as started before R-176", () => {
+	assert.equal(
+		startTimesLine(check("coordinator", passingSeat("coordinator"))),
+		`LOOK 5.10 from ${COORDINATOR_START} to the session's context message: alpha 0.0 s, beta 0.0 s; from the spawn of job ${JOB_RUNNING} to its first turn: 5.0 s; steps of alpha's start: ${NO_START_TIMES}; steps of beta's start: ${NO_START_TIMES}; steps of job ${JOB_RUNNING}'s start: ${NO_START_TIMES}; ${JITI_NOTE}`,
+	);
 });
 
 test("engine (R-152): no check reads root's coordinator route file, which no code reads from a0.6.0", () => {

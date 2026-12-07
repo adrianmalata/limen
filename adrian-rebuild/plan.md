@@ -407,7 +407,8 @@ wake bloku `reboot` (D-234 (1), (3)); notatka do R-071 o Node bramki synchronize
 gotowy (`copiedText` nie idzie za dowiązaniem symbolicznym); R-172 gotowy (konto agentów bez lokalnych interfejsów
 systemd-resolved); R-175 gotowy (start koordynatora wymaga nazw proxy); R-173 gotowy (hosty logów Actions w proxy); poprawka
 `fails-before.mjs` (kopia bez konserwacji gita); R-171 gotowy (brak worktree to nie brak gita); rano
-`limen-rebuild-88`: R-174 gotowy (strażnik koordynatora czyta cytowane argumenty jednego polecenia limen jako dane). -->
+`limen-rebuild-88`: R-174 gotowy (strażnik koordynatora czyta cytowane argumenty jednego polecenia limen jako dane);
+R-176 gotowy (czas każdego kroku startu w sesji Pi i w 5.10; skrócenie po pomiarze 7.9 osobnym ticketem). -->
 
 
 
@@ -3618,7 +3619,7 @@ Columns:
 | R-173 | A coordinator reads a failed check's log through the proxy | 7 | A-104, D-234 | — | S | delegated | night | — | — | 7.7 | done |
 | R-171 | The end of a job whose worktree was never made records that, not a missing git | 7 | A-102, D-234 | — | S | delegated | night | — | — | — | done |
 | R-174 | The guard judges a call that is one limen command as that command, its quoted arguments as data | 7 | A-105, D-234 | — | S | delegated | night | — | — | — | done |
-| R-176 | Each step of a coordinator's and a job's start is timed on the seat, and the slow step is cut | 7 | A-107, D-234 | — | M | delegated | night | — | pi | 7.9 | planned |
+| R-176 | Each step of a coordinator's and a job's start is timed on the seat | 7 | A-107, D-234 | — | M | delegated | night | — | pi | 7.9 | done |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
@@ -5242,8 +5243,10 @@ The window, in order; each block is one run as root and one output that Adrian p
   no refused line of GitHub's log hosts for that read.
 - **7.8** A-106's fix (R-175): while the egress rule is installed, a coordinator started in a Herdr tab that is no
   login shell exits with the code R-175 names, its next step `exec bash -l`; started after that, it answers.
-- **7.9** A-107's measurement (R-176): the time of each step of the coordinators' start and of a job's start to its
-  first turn, before and after the change, beside block `coordinator`'s 5.10 `LOOK`.
+- **7.9** A-107's measurement (R-176): after a fresh start of each coordinator and one job that has had its first turn,
+  block `coordinator`'s 5.10 `LOOK` prints the time of each step of the coordinators' start and of the job's start to
+  its first turn; the session files the ticket that cuts the step that takes the seconds, or sets 5.10's bound, from
+  those numbers (R-176 Decisions).
 
 ### After stage 8 (a0.8.0)
 
@@ -5508,7 +5511,12 @@ closed its tmux session and `claude` 2779684, exit 0; `log-previous` moved 1 par
 coordinator's guard passes a call that is one limen command with no substitution, its quoted arguments data, by one
 predicate `oneLimenCall` that `callTimeout` shares; M-05 keeps its definition so its before and after compare, settled
 under D-183; gate 3168/3168, tools 798/798; review `PASS` in round 1, `docs/setup.md`'s sentence fixed by the main
-session, the shared reader's limit an open point of the outcome).
+session, the shared reader's limit an open point of the outcome). R-176 done (each Limen hook marks its factory's start
+on the process's performance timeline; the communication hook appends one `limen-start-times` entry at Pi's start, its
+failure kept like the price capture's (T-01); 5.10 prints each step of a coordinator's and a job's start; settled under
+D-183: the cut of the slow step, or 5.10's bound, is a ticket filed from 7.9's numbers, so the title and 7.9 changed;
+gate 3176/3176, tools 800/800; review `PASS` in round 1, three notes as the outcome's open points). Adrian, about
+07:40: asked what was done since his last message in `limen-rebuild-87`; the session listed it.
 
 Next (for `limen-rebuild-88`, which goes on with stage 7 under the rebuild prompt's stage 5):
 1. A new session's first acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`,
@@ -5517,8 +5525,9 @@ Next (for `limen-rebuild-88`, which goes on with stage 7 under the rebuild promp
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-3. Stage 7: R-176 next, whose design notes are in `adrian-rebuild/.night/drafts/R-176-notes.md` (API `pi`, so its
-   `ticket.md` quotes the vendored Pi code it relies on, D-209 (1)); then R-067, R-069–R-076, R-138 and R-145 as the
+3. Stage 7: R-069 next (its scope has grown by notes in `## Tickets`: rounds per ticket, `limen escalate`, `abandon`,
+   the round in the wake's header, a continued reviewer's candidate and criteria, a `met` carried outside a scope;
+   weigh its size before its `ticket.md`); then R-067, R-069–R-076, R-138 and R-145 as the
    stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
