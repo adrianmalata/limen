@@ -20,8 +20,12 @@ R-158 po D-216); tego samego dnia A-099 (czekanie spawnu na handshake wrappera p
 a komunikat nie odróżnia przekroczenia limitu od TERM z zewnątrz; fix w R-161 po D-218); w nocy 5/6.12 A-100
 (test `limen status` raz pokazał podpowiedź instalacji alertów, bo pytanie do systemctl planta przekroczyło 3 s pod
 obciążeniem `fails-before`; fix w R-168 po D-225); 6.12 wieczorem przy wdrożeniu a0.6.0 A-101 (hak na `main`
-odrzuca odłączony worktree recenzji, więc żadna recenzja nie startuje z sesji; high, fix w R-170 po D-233); razem fix
-90, accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
+odrzuca odłączony worktree recenzji, więc żadna recenzja nie startuje z sesji; high, fix w R-170 po D-233); w nocy
+6/7.12 przy oknie seata a0.6.1 A-102–A-107 po D-234 (fałszywe „git is not on PATH” po nieudanym starcie, low, R-171;
+rozwiązywanie nazw przez systemd-resolved obok reguły egress, high, R-172; proxy odrzuca hosty logów GitHub Actions,
+medium, R-173; strażnik Bash bierze słowo w cytowanym argumencie za polecenie, low, R-174; koordynator bez nazw proxy
+startuje i pada w każdej turze, medium, R-175; start koordynatora 15–18 s i joba 11 s, low, R-176); razem fix 96,
+accepted-risk 1, rejected 9, rejected / fix 1; pole Final dojdzie w etapie 6. -->
 
 # Audit of Limen at `rebuild-base`
 
@@ -2057,6 +2061,148 @@ intents: `evidence/audit-pass2/history.md`.
   `main`, step 6.7).
 - Note: Added at a0.6.0's seat window (`plan.md` D-233), settled by `limen-rebuild-85` under D-183.
 - Decision: fix — R-170 (D-233).
+
+### A-102 A launch that failed before its worktree existed records "git is not on PATH"
+- Area: reliability
+- Severity: low
+- Location: `src/project/git.ts:373`
+- Evidence: at a0.6.0's seat window (2026-12-06, step 6.3) the failed review record of F007 (scratch project) held,
+  beside the launch failure of A-101, the side failure "git is not on PATH; Limen keeps each job in a git worktree",
+  while git ran in the same project before and after it. `countedCommits` (`src/job/finalize.ts` at HEAD) runs git
+  with the record's `worktree` as its working folder, a folder the refused launch never made; a spawn whose working
+  folder is missing fails with `ENOENT`, which `gitStartFailure` (`src/platform/requirements.ts` at HEAD) reads as git
+  missing. The location is the spawn of git at `rebuild-base`, whose `ENOENT` reading the rebuild kept.
+- Rule: z. 12
+- Verdict: non-compliant
+- Direction: the end of a job whose worktree does not exist counts no commits and records that the worktree is
+  missing; `ENOENT` reads as git missing only when the working folder exists; a test of a launch refused before its
+  worktree fails before the change (R-171, D-234).
+- Scenario: The owner reads a failed job's record, sees git named missing, and looks for a fault of the seat's PATH
+  instead of the launch's own refusal.
+- Candidates: none (found at a0.6.0's seat window, step 6.3, 2026-12-06)
+- Status: new
+- History: Related: A-101 (the launch failure it rode on).
+- Note: Added at a0.6.1's seat window (`plan.md` D-234; D-233 (4)), settled by `limen-rebuild-86` under D-183.
+- Decision: fix — R-171 (D-234).
+
+### A-103 The agents' account resolves names through systemd-resolved, past the egress rule
+- Area: security
+- Severity: high
+- Location: `src/runtime/wrapper.ts:193-210`
+- Evidence: block `egress` at a0.6.0's seat window (2026-12-06, step 6.6, 23 pass, 1 fail, 3 look) failed 5.16
+  "resolvectl query fails for the agents' account: it resolved the name". The rule (B2c, `seat/egress.ts` at HEAD)
+  rejects the account's packets to port 53, a loopback stub included, so only the proxy should resolve names; resolvectl
+  asks systemd-resolved over its local socket, which no packet rule sees, and resolved sends the query out as root's
+  service. glibc's own lookup does take the rule: after the reboot of 5.11 (2026-12-07) a coordinator started without
+  the proxy names failed every turn with `EAI_AGAIN` (A-106). So a process of the account that talks to resolved's
+  socket gets names resolved, and the names it asks leave the seat, outside the allow-list. The location is the job
+  environment at `rebuild-base`, from which A-004 and B2c came.
+- Rule: z. 14
+- Verdict: non-compliant
+- Direction: the account reaches no resolver by any path: resolved's local interfaces closed to its uid, or the
+  account's network limited where sockets are too; block `egress`'s 5.16 line passes on the seat (R-172, D-234).
+- Scenario: Text that a job follows asks resolved for names that carry data, and the data leaves the seat as DNS
+  queries, which B2c meant to stop.
+- Candidates: none (found at a0.6.0's seat window, step 6.6, block `egress`, 2026-12-06)
+- Status: new
+- History: Related: A-004 (B2c, the allow-list of hosts), R-056 (the rule), R-163 (the list).
+- Note: Added at a0.6.1's seat window (`plan.md` D-234), settled by `limen-rebuild-86` under D-183; the mechanism is
+  named without a recipe (the rebuild prompt: the repository is public).
+- Decision: fix — R-172 (D-234).
+
+### A-104 The proxy refuses GitHub Actions' log hosts, so a coordinator cannot read a failed check's log
+- Area: autonomy
+- Severity: medium
+- Location: `src/integrations/github-poller.ts:229`
+- Evidence: the proxy's journal at a0.6.0's seat window (2026-12-06, about 22:32 UTC, step 6.6) refused
+  results-receiver.actions.githubusercontent.com and a host of the form productionresultssa<N>.blob.core.windows.net,
+  the hosts GitHub serves an Actions run's logs from, the number varying; the same night the seat's check-run wake told
+  synchronizer's coordinator that the checks of its published board commit failed (D-233 (5)), and the phone got
+  `synchronizer check:failed` twice. `EGRESS_HOSTS` (`seat/egress.ts` at HEAD) is a list of exact names, which cannot
+  hold a varying one. Which process asked was not read from the journal. The location is the GitHub poller at
+  `rebuild-base`, the integration that reads check results.
+- Rule: z. 12
+- Verdict: non-compliant
+- Direction: a coordinator reads a failed check's log on the seat: the log hosts reach the proxy's list with a rule
+  for the varying name, bounded to that form, or the log comes another way the proxy allows; the refused lines of a
+  check-log read are gone from the journal (R-173, D-234).
+- Scenario: A project's check fails on GitHub; its coordinator knows that it failed but cannot read why, and the owner
+  reads the log by hand.
+- Candidates: none (found at a0.6.0's seat window, step 6.6, 2026-12-06)
+- Status: new
+- History: Related: A-103 (the same rule), R-163 (the sign-in hosts added the same way).
+- Note: Added at a0.6.1's seat window (`plan.md` D-234), settled by `limen-rebuild-86` under D-183.
+- Decision: fix — R-173 (D-234).
+
+### A-105 The coordinator's Bash guard reads a word in a quoted argument as a command
+- Area: autonomy
+- Severity: low
+- Location: `src/job/session-commands.ts:46`
+- Evidence: twice at the seat windows the scratch coordinator's Bash call `limen spawn …` was refused by the session's
+  guard because its quoted task text held the words of a wait, `sleep 120` (2026-12-06, a0.6.0) and `sleep 180`
+  (2026-12-07, a0.6.1, the worker of 5.11); the coordinator went round it with `--task-file` the first time and with
+  the wait in words the second. The guard (`src/runtime/mistake-guard.ts` at HEAD) reads the call's text with its
+  quotes, so a backtick, a newline or a separator inside the quoted task starts a command for it, by design ("a guard
+  fails closed"); a call that is one limen command is already exempt from its length bound. The location is the
+  reading of a session's commands at `rebuild-base`.
+- Rule: z. 12
+- Verdict: non-compliant
+- Direction: a call that is one limen command is judged as that command, its quoted arguments as data; a test with a
+  spawn whose quoted task names a wait fails before the change, and every other refusal of the guard stays (R-174,
+  D-234).
+- Scenario: A coordinator cannot hand a worker a task that names a wait or a timer, and writes it around the guard.
+- Candidates: none (found at the seat windows of a0.6.0 and a0.6.1)
+- Status: new
+- History: Related: R-139 (the guard's here-string reading), D-207 (3).
+- Note: Added at a0.6.1's seat window (`plan.md` D-234), settled by `limen-rebuild-86` under D-183.
+- Decision: fix — R-174 (D-234).
+
+### A-106 A coordinator started without the proxy names starts, then fails every turn
+- Area: reliability
+- Severity: medium
+- Location: `src/runtime/wrapper.ts:193-210`
+- Evidence: after 5.11's reboot (2026-12-07, a0.6.1) Herdr restored the coordinators' tabs as plain shells, not login
+  shells, so `env | grep -i proxy` printed nothing; the owner started each coordinator there without `exec bash -l`,
+  and each answered every message with "API Error: Can't reach the API server — check your internet or DNS
+  (EAI_AGAIN)". The start tool passes the proxy names only from the pane's environment (`docs/seat/README.md` →
+  Egress at HEAD), and the profile sets them only in a login shell; the runbook's `exec bash -l` was the only guard.
+  Started again after `exec bash -l`, all three answered. The location is the environment a process of Limen passes
+  on, at `rebuild-base`.
+- Rule: z. 14, z. 12
+- Verdict: non-compliant
+- Direction: while the egress rule is installed, the start tool refuses a pane without the proxy names with a code
+  that names `exec bash -l`, or sets the names itself from a root-owned source; a test of a start without them fails
+  before the change (R-175, D-234).
+- Scenario: After any reboot the coordinators come back unable to reach the model until the owner notices the error
+  and restarts each from a login shell.
+- Candidates: none (found at a0.6.1's seat window, step 5.11, 2026-12-07)
+- Status: new
+- History: Related: A-103 (the rule that turns a missing proxy into `EAI_AGAIN`), R-128 (the sweep's names).
+- Note: Added at a0.6.1's seat window (`plan.md` D-234), settled by `limen-rebuild-86` under D-183.
+- Decision: fix — R-175 (D-234).
+
+### A-107 A coordinator takes 15–18 s from its start to its context message, a job 11 s to its first turn
+- Area: cost
+- Severity: low
+- Location: `hook/communication.ts:74`
+- Evidence: block `coordinator` at a0.6.1 (2026-12-07, twice), LOOK 5.10: from the start tool's registration to the
+  session's context message, ledger 17.9 s, limen-scratch 14.6 s, synchronizer 15.8 s; from a spawn to the job's first
+  turn 10.6 s (the review of F007) and 11.0 s (the worker of 5.11). The hook sends the context message at Pi's
+  `session_start` (`hook/communication.ts` at HEAD), so the time is the start tool, Pi's start, the hooks' load with
+  jiti's cache off and the bridge's start. 5.10's bound (`plan.md` → Deployment) is "a few seconds"; R-065 measured the
+  hook's load alone on the laptop at a median of 333.4 ms. No earlier window recorded these times, so whether a0.6.0
+  made them longer is not known.
+- Rule: z. 40
+- Verdict: partial
+- Direction: each step of a start is timed on the seat, the step that takes the seconds is named, and it is cut or the
+  bound is set from the measurement (R-176, D-234).
+- Scenario: Every coordinator start and every job waits 10–18 s before its first turn, and no one knows which part of
+  Limen spends them.
+- Candidates: none (found at a0.6.1's seat window, step 6.8, block `coordinator`, 2026-12-07)
+- Status: new
+- History: Related: R-065 Open point 5 (the hook's load time), R-050 Risk 3 (jiti's cache off).
+- Note: Added at a0.6.1's seat window (`plan.md` D-234), settled by `limen-rebuild-86` under D-183.
+- Decision: fix — R-176 (D-234).
 
 ## Pass 2: hypotheses from the owner's analysis
 
