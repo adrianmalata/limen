@@ -431,7 +431,7 @@ z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-1
 plancie), R-071 ma `ticket.md` i jest gotowy na noc; przekazanie do `limen-rebuild-93`, który robi R-071 i uruchamia
 noc. `limen-rebuild-93`: R-071 zrobiony (moduł warunków land z rekordów, sześć kodów odmowy, wspólna reguła zmiany
 tylko w `spec/` dla land i spawnu recenzji; recenzja FAIL w rundzie 1, PASS w rundzie 2); dalej R-178 w dzień, jeśli
-zdąży, i start nocy do 08:00. -->
+zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. -->
 
 
 
@@ -5772,20 +5772,26 @@ reader to R-185's notes, D-092; D-152's tree comparison accepted); the last stal
 the main session (D-053 (2)). With R-071 done, R-185 gets its `ticket.md` (D-243 (3), (9), (16) and the notes it
 takes; three readings under D-183 in its `## Decisions`: the wake names the code, not the refusal's text, A-008) and is
 `ready`.
+- Night preflight at `efa3760d` (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → exit 0 (44/44); `node
+  --test adrian-rebuild/tools/test-handover.mjs` → exit 0 (28/28); `night.mjs` last changed at `18253438`; `node
+  adrian-rebuild/tools/check.mjs` → exit 0 (8 `ready` tickets); `HEAD` equal to `origin/adrian-rebuild` after a fetch,
+  clean tree; a new `claude -p` session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no
+  `night.mjs` running. At about 22:05, with R-071 committed, the night starts at once instead of R-178 by day: the
+  same protocol takes the same ticket, and the night gets about ten hours for eight tickets instead of eight
+  (Adrian's "działaj sam, a potem możesz puścić przebieg nocny do 8:00"). While the runner's `.night/lock` is held,
+  `limen-rebuild-93` only reads (D-102 (1)).
 
-Next (for `limen-rebuild-93`, then the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian
-is away until the morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób
-tickety do około 23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask
-for the night's first start, D-024):
-1. By day until about 23:30, alone under D-227 (1) and D-186: R-178 (delegated, `ready` with its `ticket.md`, protocol
-   step 2 on), if it can end by then; otherwise it stays `ready` for the night, or goes back to `ready` when its run is
-   cut (the protocol's resume after a cut run).
-2. Between about 23:00 and 00:00: commit, push, D-024's preflight (the runner's tests, the pushed SHA, a clean tree, a
-   `claude -p` that lists both subagent definitions) and `nohup node adrian-rebuild/tools/night.mjs --until 08:00` with
-   stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. The night's `ready` branches: R-178 (unless done
-   by day) → R-180 → R-074 and R-076; R-181 → R-182 → R-183; R-185 (R-071 done). If the session nears D-167's bound
-   first, it hands over at a safe point and `limen-rebuild-94` does item 2. R-179 (API `pi`), R-073 (pair), R-138 and
-   R-186–R-188 stay for the day.
+Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
+morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
+23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
+start, D-024):
+1. The night (started by `limen-rebuild-93` at about 22:05, `--until 08:00`), its first act `node
+   adrian-rebuild/tools/handover.mjs log-previous`: the `ready` tickets in protocol order (`## Agents`, step 1): R-178
+   → R-180 → R-074 and R-076; R-181 → R-182 → R-183; R-185. A ticket `ready (D-242)` gets its `ticket.md` from D-242
+   once its dependencies are `done`. R-179 (API `pi`), R-073 (pair), R-138 and R-186–R-188 stay for the day.
+2. If the night ends before 08:00 with a ticket that can be made `ready`, the day session follows the protocol's
+   "After a night" (D-227): it makes it `ready`, commits, pushes, repeats D-024's preflight and starts `night.mjs`
+   again with `--until 08:00`.
 3. The morning of 2026-12-08 (D-227): the night's questions under D-183 and D-186; then R-186, R-187, R-188 and, once
    R-076 is done, R-138 made `ready` for the next night; R-179 by day; R-073's variants sheet once R-180 is done (D-054
    (3)).
