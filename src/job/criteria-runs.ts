@@ -37,6 +37,7 @@ import {
 	type CriteriaRun,
 	type CriterionResult,
 	type JobRecord,
+	type Runner,
 	type RunOutcome,
 	readRecord,
 	type SideFailure,
@@ -50,11 +51,15 @@ const MINUTE_MS = 60_000;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 /**
  * How long after a runner's start the seat sweep leaves its pending run to it, though it finds no scope of it: the end
- * that wrote the run starts the runner next, within the 10 s bound of a start in a scope (src/platform/linux.ts).
+ * that wrote the run starts the runner next, within the 10 s bound of a start in a scope (src/platform/linux.ts). A
+ * review's filing shares it (`runnerLost`, src/job/filing.ts, R-070).
  */
 const RUNNER_START_GRACE_MS = 60_000;
-/** The starts of one run's runner: the end's, and the seat sweep's one start again (Decision 9). */
-const RUNNER_STARTS = 2;
+/**
+ * The starts of one runner: the end's, and the seat sweep's one start again (Decision 9), for a criteria run and for a
+ * review's filing alike (R-070), so the retry of work after a job's end has one hard limit (z. 1).
+ */
+export const RUNNER_STARTS = 2;
 /** The prefix of the worktree of a run, a dot entry of the worktree root, which no prune removes. */
 const RUN_WORKTREE = ".criteria-";
 /** The folder whose changes alone need no gate (D-224 (3)). */
@@ -78,12 +83,12 @@ type RunPlan = {
 };
 
 /** The project root of the job folder `jobDir`, `<root>/.limen/jobs/<id>`. */
-function projectOf(jobDir: string): string {
+export function projectOf(jobDir: string): string {
 	return dirname(dirname(dirname(jobDir)));
 }
 
 /** The repository the job of `record` works in: its workspace repository, else the project's root. */
-function repositoryOf(root: string, record: JobRecord): string {
+export function repositoryOf(root: string, record: JobRecord): string {
 	return record.repo ? resolve(root, record.repo) : root;
 }
 
@@ -481,25 +486,33 @@ async function moveWorktreeAside(repository: string, place: Place): Promise<stri
 }
 
 /**
+ * Whether the runner `runner` of `what`, such as a criteria run or a review's filing (R-070), is lost: started more than
+ * `RUNNER_START_GRACE_MS` ago, and its scope gone, so the seat sweep starts it once more or, after `RUNNER_STARTS`,
+ * records its work's end. A scope whose state the user manager does not give is the environment's failure.
+ */
+export function runnerLost(runner: Runner, what: string): boolean {
+	if (Date.now() - Date.parse(runner.at) < RUNNER_START_GRACE_MS) {
+		return false;
+	}
+	const state = platform.scopeState(runner.unit, undefined);
+	if (state.kind === "failed") {
+		throw environmentError("RUNNER_UNREAD", `the scope ${runner.unit} of ${what}: ${state.detail}`);
+	}
+	return state.kind === "gone";
+}
+
+/**
  * The seat sweep's step for the job of `jobDir`, whose record is `record` (Decision 9): each pending run of a finished
- * job whose runner was started more than `RUNNER_START_GRACE_MS` ago and whose scope is gone gets its runner started
- * once more, in a new scope it names first; after its second start it is `not run`, with the reason (T-01), so no run
- * stays pending, and what its runner left is removed first. A scope whose state the user manager does not give is the
- * environment's failure.
+ * job whose runner is lost (`runnerLost`) gets its runner started once more, in a new scope it names first; after its
+ * second start it is `not run`, with the reason (T-01), so no run stays pending, and what its runner left is removed
+ * first.
  */
 export async function recoverRuns(jobDir: string, record: JobRecord, out: CommandText): Promise<void> {
 	if (!isTerminal(record.state)) {
 		return;
 	}
 	for (const run of record.criteriaRuns ?? []) {
-		if (run.outcome !== "pending" || Date.now() - Date.parse(run.runner.at) < RUNNER_START_GRACE_MS) {
-			continue;
-		}
-		const state = platform.scopeState(run.runner.unit, undefined);
-		if (state.kind === "failed") {
-			throw environmentError("RUNNER_UNREAD", `the scope ${run.runner.unit} of a criteria run: ${state.detail}`);
-		}
-		if (state.kind === "gone") {
+		if (run.outcome === "pending" && runnerLost(run.runner, "a criteria run")) {
 			await recoverRun(jobDir, record, run, out);
 		}
 	}

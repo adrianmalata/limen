@@ -1284,8 +1284,8 @@ test("T-20 (4): the module of every handler that takes an argument of type job, 
 	}
 	assert.deepEqual(
 		{ count: typed.length, unresolved },
-		{ count: 9, unresolved: [] },
-		"continue, steer, stop, abandon, land, diff, show, open and criteria take a job",
+		{ count: 10, unresolved: [] },
+		"continue, steer, stop, abandon, land, diff, show, open, criteria and file-review take a job",
 	);
 });
 
@@ -1293,7 +1293,8 @@ test("T-20 (4): the module of every handler that takes an argument of type job, 
  * The functions that change a job's state or write its record (A-019, T-04's Check): the record's one writer, the end
  * of a job, the markers, the first record, the reaper, the seat sweep's `stuck`, the owed wake that the wake hook
  * writes and the sweep releases (R-034), a Limen hook's refusal and rate limit, which src/job/record.ts writes
- * through `transition` (R-105), and the criteria runs that Limen's runner and the sweep write after a job's end (R-159).
+ * through `transition` (R-105), and the criteria runs and a review's filing that Limen's runners and the sweep write
+ * after a job's end (R-159, R-070).
  */
 const STATE_TRANSITIONS: ReadonlySet<string> = new Set([
 	"transition",
@@ -1307,6 +1308,7 @@ const STATE_TRANSITIONS: ReadonlySet<string> = new Set([
 	"recordRefusal",
 	"recordRateLimit",
 	"writeCriteriaRun",
+	"writeFiling",
 ]);
 /** The functions of the lock module that wait for a lock another process holds, up to the module's 60 s bound. */
 const LOCK_WAITS: ReadonlySet<string> = new Set(["withLock", "moveLockedFolder"]);
@@ -1448,7 +1450,7 @@ const READ_WAITS: ReadonlyMap<string, string> = new Map([
 	],
 	[
 		"src/job/record.ts",
-		"the job's lock that the record's writers take: `transition`, `writeMarker`, `writeStuck`, `writeOwedWake` and `writeCriteriaRun`",
+		"the job's lock that the record's writers take: `transition`, `writeMarker`, `writeStuck`, `writeOwedWake`, `writeCriteriaRun` and `writeFiling`",
 	],
 	["src/job/reference.ts", "the jobs lock under which `withNewJobId` names a new job"],
 	["src/lock.ts", "the poll of a lock another process holds, which only `withLock` and `moveLockedFolder` run"],

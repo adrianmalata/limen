@@ -6,9 +6,11 @@
 // goes through the one writer (src/spec/front-matter.ts). Its way of committing, `commitOnHead`, is the one way a
 // Limen command commits ticket files on the checkout's branch, which `limen ticket commit`, the tickets step and the
 // board step of `limen migrate` (src/spec/ticket-migration.ts, R-140 Change 2, T-25 (1); src/spec/board-migration.ts,
-// R-164) and `limen spec fix` take too; each such commit carries the board generated from its own tree
-// (src/spec/board.ts, T-23), and each such command refuses before it writes while the board has an uncommitted edit or
-// is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`, which converts an older one.
+// R-164), `limen spec fix` and a review's filing (src/job/filing.ts, R-070) take too; each such commit carries the
+// board generated from its own tree (src/spec/board.ts, T-23), and each such command refuses before it writes while the
+// board has an uncommitted edit or is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`,
+// which converts an older one, and the filing, a step after a job's end that changes the board only when HEAD's is
+// stale and fails, to be tried again, when the checkout cannot follow.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,12 +44,14 @@ import {
 	runHook,
 	shortCommit,
 	storeBlob,
+	treeFiles,
 } from "../project/git.ts";
 import { BOARD, generateBoard, isGeneratedBoard, treeBoard } from "./board.ts";
 import { frontMatterText, parseFrontMatter } from "./front-matter.ts";
 import { archiveRows } from "./series.ts";
+import { TICKET_FOLDER_NAME } from "./ticket-number.ts";
 import { OUTCOME_FILE, outcomeRefusal } from "./ticket-outcome.ts";
-import { type Lane, laneFolders, readTickets, type TicketRecord } from "./tickets.ts";
+import { LANES, type Lane, laneFolders, readTickets, type TicketFolder, type TicketRecord } from "./tickets.ts";
 
 /** The reason `limen land` gives its closing commit, before the job's id: `Close <codes>: landed by <id>`. */
 const LANDED_BY = "landed by ";
@@ -681,8 +685,9 @@ export type HeadCommit = {
 };
 
 /**
- * Makes `made`'s commit, the one way of the close, of the ticket commands, of the tickets migration and of `limen spec
- * fix` (A-021, A-057's pattern, T-25 (1)), with the board its tree generates (T-23): built in a temporary index from its
+ * Makes `made`'s commit, the one way of the close, of the ticket commands, of the tickets migration, of `limen spec
+ * fix` and of a review's filing (A-021, A-057's pattern, T-25 (1)), with the board its tree generates (T-23): built in
+ * a temporary index from its
  * `head`, through the hooks `git commit -m` runs before it
  * commits, then the branch moved from `head` by compare-and-swap, so until then nothing but git's object store holds
  * any of it; only then does the checkout follow (`made.follow`, else `followCommit`). A HEAD that left `head` ends it
@@ -803,6 +808,23 @@ export function commitBehind(
 		].join(" "),
 		next,
 	);
+}
+
+/**
+ * The folders of the ticket number `code` in the lanes of the tree of `head`, each with its lane:
+ * `spec/features/<lane>/FNNN-slug` in `planned/` and `active/`, one level deeper, below a month, in `done/` and
+ * `dropped/`. The ticket commands read it, and so does a review's filing (src/job/filing.ts, R-070), whose end of a job
+ * imports nothing of a ticket's check.
+ */
+export function headFolders(root: string, head: string, code: string): readonly Pick<TicketFolder, "lane" | "path">[] {
+	return LANES.flatMap((lane) => {
+		const depth = lane === "planned" || lane === "active" ? 4 : 5;
+		const files = treeFiles(root, head, `spec/features/${lane}`);
+		const folders = new Set(files.map(({ path }) => path.split("/").slice(0, depth).join("/")));
+		return [...folders]
+			.filter((folder) => TICKET_FOLDER_NAME.exec(basename(folder))?.[1]?.toUpperCase() === code.toUpperCase())
+			.map((path) => ({ lane, path }));
+	});
 }
 
 /** Where a close on the day `today` moves the ticket folder `from`: its month folder in `done/`. */

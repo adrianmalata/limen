@@ -7665,3 +7665,55 @@ Next (for `limen-rebuild-88`, which goes on with stage 7 under the rebuild promp
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-89`.
+
+`limen-rebuild-88` (2026-12-07, from about 06:15, Adrian away): took over from `limen-rebuild-87` (`close-previous`
+closed its tmux session and `claude` 2779684, exit 0; `log-previous` moved 1 paragraph) at `7c048b27`. R-174 done (the
+coordinator's guard passes a call that is one limen command with no substitution, its quoted arguments data, by one
+predicate `oneLimenCall` that `callTimeout` shares; M-05 keeps its definition so its before and after compare, settled
+under D-183; gate 3168/3168, tools 798/798; review `PASS` in round 1, `docs/setup.md`'s sentence fixed by the main
+session, the shared reader's limit an open point of the outcome). R-176 done (each Limen hook marks its factory's start
+on the process's performance timeline; the communication hook appends one `limen-start-times` entry at Pi's start, its
+failure kept like the price capture's (T-01); 5.10 prints each step of a coordinator's and a job's start; settled under
+D-183: the cut of the slow step, or 5.10's bound, is a ticket filed from 7.9's numbers, so the title and 7.9 changed;
+gate 3176/3176, tools 800/800; review `PASS` in round 1, three notes as the outcome's open points). Adrian, about
+07:40: asked what was done since his last message in `limen-rebuild-87`; the session listed it; about 08:00 he asked
+how much of stage 7 is left (11 tickets then: 3 S, 6 M, 2 L; about 15–20 hours of sessions). R-069 split under D-183
+into R-069, R-177 and R-178 (D-235), from a read-only inventory (`evidence/inventories/R-069.md`). R-069 done (a
+ticket's rounds counted by its number from live and archived records, `maxReviewRounds` 3, `ROUNDS_SPENT` at review,
+repair and continue, a quota resume keeping its parent's round, the round in the record, the wake and `limen show`, the
+manual's rule as what code does; settled under D-183: the key, the stored round, the refusal's `next` a ready request
+until R-178, and round 2's `BLOCKED` (an unreadable record ends the count with `BAD_DATA` and the step to set it
+aside); gate 3200/3200, tools 800/800; review `PASS` in rounds 1 and 2; the main session ran one `compare --git` after
+its own edit of `ticket.md`, which reported the run void on that hash alone, `review.md` → Round 2). R-070's
+read-only inventory (`evidence/inventories/R-070.md`) and D-236 (R-070 keeps the review's filing; the prior-findings
+path goes to R-067, which now depends on R-070; research filing to R-078). The handover at this safe point, about
+10:05 (D-167), to `limen-rebuild-89`, before R-070's `ticket.md`. The one commit of R-174 carries the previous
+session's `Claude-Session` line, copied by mistake from R-171's message; published history stays.
+
+Next (for `limen-rebuild-89`, which goes on with stage 7 under the rebuild prompt's stage 5):
+1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
+   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only.
+2. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
+   commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
+   paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
+3. Stage 7: R-070 next, its `ticket.md` from `evidence/inventories/R-070.md` and D-236; `limen-rebuild-88`'s readings
+   of the inventory's "Not settled" points, to weigh under D-183, not binding: (1) `review-<round>.md`, and when that
+   path exists (a concurrent reviewer of the same round) `review-<round>-<job id>.md`, so no verdict is lost; (2) the
+   first try as a runner in its own scope after the end, as the criteria run (`startPendingRun`, an internal command),
+   and the sweep's minute step finds "a done reviewer with a verdict and a ticket and no `filed`" with no pending field;
+   (3) the wake names the path the review is filed at, `filed` confirms it, and a failure the retry also meets reaches
+   the coordinator as a wake reason (A-035), by the record's owed wake if it fits; (4) the filer refuses a checkout
+   whose HEAD is not `main` (`notOnMain`), as the sweep's movers do, and retries; (5) the secret scan stays out (the
+   coordinator files the same text by hand today); (6) reviewers' retirement stays out (an open point); (8) one tag's
+   deployment updates the owner channel's coverage rule and the sessions together; and `copiedCriteria` skips a folder
+   commit that is only a filed review, or the repair right after a FAIL waits a minute for TICKET_NOT_PUBLISHED. Then
+   R-072, R-074–R-076, R-145, R-067, R-177 and R-178 (their facts in `evidence/inventories/R-069.md`, "Not settled"
+   points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077),
+   its design shown first.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's, entry above).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-90`.

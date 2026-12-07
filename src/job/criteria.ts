@@ -50,6 +50,8 @@ export type RecordedCriteria = Pick<JobRecord, "ticket" | "criteriaCommit"> & {
 export type ReviewCriteria = { readonly reviewed: string | null; readonly criteria: RecordedCriteria };
 /** The folder of a repository whose change a review asks the fixed judgment on `docs/` of (A-031 (5)). */
 const DOCS = "docs/";
+/** The names of a ticket folder's review files, which hold no criterion (R-070 Change 8). */
+const REVIEW_FILES = "review-*.md";
 
 /**
  * The ticket that `task` names: its one `Ticket:` path under `spec/`, the pointers whose files the spawn finds at its
@@ -74,10 +76,12 @@ export function taskTicket(task: string): string | undefined {
  * the copy (A-031 (2), Decision 6). The last commit that changed the ticket's folder on the plant's branch, the one
  * HEAD of the project's checkout names (main, which `ticket check` compares with), must be the copy's commit or one of
  * its ancestors, so a ticket committed again after the publication is not read stale (T-22 (2), R-065 Decision 7 (a)).
- * Not the spawn's base: a job's branch commits in its ticket folder, as a review file before a repair, and those reach
- * main only at land (R-065 Decision 8). In a workspace with no Git that branch is the one of `place.repository`. A
- * commit the copy lacks, and a ticket the copy holds no file of, refuse with TICKET_NOT_PUBLISHED, whose `next` is
- * `again`, the same command, since the owner channel publishes main on its next run. Then the one check of a ticket
+ * Not the spawn's base: a job's branch commits in its ticket folder, and those reach main only at land (R-065 Decision
+ * 8). A commit that changed only the folder's review files (`review-*.md`), as Limen's filing of a review on main
+ * (R-070 Change 8), counts as none, since no criterion comes from them, so the repair after a FAIL waits for no
+ * publication. In a workspace with no Git that branch is the one of `place.repository`. A commit the copy lacks, and a
+ * ticket the copy holds no file of, refuse with TICKET_NOT_PUBLISHED, whose `next` is `again`, the same command, since
+ * the owner channel publishes main on its next run. Then the one check of a ticket
  * runs on the copy's text (R-065 Decision 7 (b)), T-22's rules of the body aside (R-155 Decision 5 (1)): a fault of
  * its fields refuses with TICKET_CHECK_FAILED, and an `## Acceptance` that is missing or untyped alone with
  * ACCEPTANCE_INVALID, naming each refused line with its rule (A-031 (1)); either fix is an edit, so neither names a
@@ -90,7 +94,7 @@ export function copiedCriteria(
 ): TicketCriteria {
 	const tree = copiedTree(place.root);
 	const checkout = place.workspace === undefined ? place.root : place.repository;
-	const last = lastCommitOf(checkout, "HEAD", dirname(ticket));
+	const last = lastCommitOf(checkout, "HEAD", dirname(ticket), REVIEW_FILES);
 	const inCopy = last === undefined || (holdsCommit(checkout, tree.commit) && isAncestor(checkout, last, tree.commit));
 	if (!inCopy) {
 		const branch = headRef(checkout)?.replace(/^refs\/heads\//, "") ?? "HEAD";

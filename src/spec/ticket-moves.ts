@@ -32,7 +32,6 @@ import {
 	indexFollows,
 	isGitRepository,
 	limenRoot,
-	treeFiles,
 } from "../project/git.ts";
 import { hasCode } from "../system-error.ts";
 import { BOARD } from "./board.ts";
@@ -46,6 +45,7 @@ import {
 	commitOnHead,
 	filesBelow,
 	folderMoveEntries,
+	headFolders,
 	type LaneMove,
 	localDay,
 	type MoveWords,
@@ -59,15 +59,7 @@ import { nextFreeCode, takenNumbers } from "./series.ts";
 import { checkTicketText } from "./ticket-check.ts";
 import { TICKET_FOLDER_NAME } from "./ticket-number.ts";
 import { droppedOutcome, outcomeRefusal } from "./ticket-outcome.ts";
-import {
-	LANES,
-	type Lane,
-	laneFolders,
-	readTickets,
-	type TicketFolder,
-	type TicketRecord,
-	ticketTitle,
-} from "./tickets.ts";
+import { type Lane, laneFolders, readTickets, type TicketFolder, type TicketRecord, ticketTitle } from "./tickets.ts";
 
 /** The lanes of an open ticket, the ones `limen ticket commit` takes and a drop moves from. */
 const OPEN: readonly Lane[] = ["planned", "active"];
@@ -545,22 +537,6 @@ async function planCommit(root: string, code: string, again: string): Promise<Co
 		head,
 		changes: folderChanges(root, folders),
 	};
-}
-
-/**
- * The folders of the ticket number `code` in the lanes of the tree of `head`, each with its lane:
- * `spec/features/<lane>/FNNN-slug` in `planned/` and `active/`, one level deeper, below a month, in `done/` and
- * `dropped/`.
- */
-function headFolders(root: string, head: string, code: string): readonly Pick<TicketFolder, "lane" | "path">[] {
-	return LANES.flatMap((lane) => {
-		const depth = OPEN.includes(lane) ? 4 : 5;
-		const files = treeFiles(root, head, `spec/features/${lane}`);
-		const folders = new Set(files.map(({ path }) => path.split("/").slice(0, depth).join("/")));
-		return [...folders]
-			.filter((folder) => TICKET_FOLDER_NAME.exec(basename(folder))?.[1]?.toUpperCase() === code.toUpperCase())
-			.map((path) => ({ lane, path }));
-	});
 }
 
 /**

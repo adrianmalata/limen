@@ -3,7 +3,8 @@
 // A part the record does not hold is left out, and so is a part no record holds at this commit (D-121). A review's
 // verdict is Limen's parse of the reply (src/job/verdict.ts), never the reply, and the outcome of Limen's criteria run
 // at the job's tip is said by IDs and counts, never an output or a reason (R-162); `limen show` prints both lines too.
-// A job's review round and its ticket's limit come from the records (src/job/rounds.ts, R-069).
+// A review's filing is said by its file and commit, or that there is none, never its reason (R-070). A job's review
+// round and its ticket's limit come from the records (src/job/rounds.ts, R-069).
 // The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -15,6 +16,7 @@ import { QUOTA_RESUMES, quotaResume } from "./quota.ts";
 import {
 	advisorySource,
 	type CriteriaRun,
+	type Filing,
 	type JobRecord,
 	jobFoldersSync,
 	newestRun,
@@ -103,6 +105,17 @@ export function verdictLine(review: Review): string {
 	return `Verdict: FAIL ${sha} (${blocking} blocking)`;
 }
 /**
+ * The header's line of the filing `filing` of the review of the job `id` (A-035, R-070 Decision 3): the file Limen
+ * filed on `main` with the first 12 characters of its commit, or that it filed none, with the command that prints why,
+ * never the reason, which can quote a hook's output (A-008); none while it is pending, since the wake waits for it.
+ */
+export function filedLine(filing: Filing, id: string): string | undefined {
+	if (filing.outcome === "filed") {
+		return `Filed: ${filing.path} in ${filing.commit.slice(0, 12)}`;
+	}
+	return filing.outcome === "not filed" ? `Filed: no; limen show ${id} prints why` : undefined;
+}
+/**
  * The line of Limen's criteria run `run`, in the wake's header and per tip in `limen show` (R-162 Decision 5): its tip's
  * first 12 characters and its outcome, with the count of its IDs that passed or the IDs that failed; never an ID's
  * tail, which is the output of the project's code, nor the run's reason, which can hold thrown text such as git's
@@ -149,10 +162,10 @@ function roundLine(job: string, record: JobRecord, reads: WakeReads): string | u
 }
 /**
  * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
- * it: its role, its review round line `round` (`roundLine`, R-069), a review's verdict, the outcome of its newest
- * criteria run, the number and kind of the question it asked the owner (R-068), its failure's kind, how the
- * subscription limit stopped it, whether it produced nothing (`empty`) or how many commits it made, the steers that
- * never reached it, counted and not quoted, and where its result is.
+ * it: its role, its review round line `round` (`roundLine`, R-069), a review's verdict and its filing (`filedLine`),
+ * the outcome of its newest criteria run, the number and kind of the question it asked the owner (R-068), its failure's
+ * kind, how the subscription limit stopped it, whether it produced nothing (`empty`) or how many commits it made, the
+ * steers that never reached it, counted and not quoted, and where its result is.
  */
 function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean, round: string | undefined): string[] {
 	const lines: string[] = [];
@@ -164,6 +177,10 @@ function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean
 	}
 	if (record.review) {
 		lines.push(verdictLine(record.review));
+	}
+	const filed = record.filing === undefined ? undefined : filedLine(record.filing, basename(job));
+	if (filed) {
+		lines.push(filed);
 	}
 	const run = newestRun(record);
 	if (run) {

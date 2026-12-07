@@ -577,10 +577,12 @@ export function mergeBase(cwd: string, left: string, right: string): string | un
 /**
  * The last commit of the history of `commit` that changed a path below the folder `folder`, or undefined when none
  * did: the ticket commit that main holds for the ticket's folder, which a spawn needs published (T-22 (2), R-065
- * Decision 8).
+ * Decision 8). With `except`, a glob of names, a commit that changed only files directly in the folder whose names it
+ * matches counts as none, as the review files Limen files on main (R-070 Change 8); `*` stops at a `/` there.
  */
-export function lastCommitOf(cwd: string, commit: string, folder: string): string | undefined {
-	const words = ["log", "-1", "--no-show-signature", "--format=%H", commit, "--", `:(literal)${folder}`];
+export function lastCommitOf(cwd: string, commit: string, folder: string, except?: string): string | undefined {
+	const left = except === undefined ? [] : [`:(exclude,glob)${folder.replace(/[*?[\\]/g, "\\$&")}/${except}`];
+	const words = ["log", "-1", "--no-show-signature", "--format=%H", commit, "--", `:(literal)${folder}`, ...left];
 	return requireGit(cwd, words).stdout.trim() || undefined;
 }
 /** The commit the branch `branch` points at, or undefined when there is no such branch. */

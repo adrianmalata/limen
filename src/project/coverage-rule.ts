@@ -11,6 +11,7 @@
 // fast-forward alone, so it stops before the first commit no rule covers, which it names with its reason. The
 // repository the rule reads holds both tips; it reads it through the caller's git, so the owner channel's own clone
 // and environment serve it, and so does the agents' checkout for `limen replay`.
+import { TOKEN } from "../job/id.ts";
 import type { Landed } from "../job/record.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "../spec/ticket-number.ts";
 import { ticketFileLane } from "../spec/tickets.ts";
@@ -56,18 +57,41 @@ function isTicketFile(path: string): boolean {
 }
 
 /**
- * Whether `path` is inside a folder of the ticket `code`, `spec/features/<lane>/[<month>/]<code>-slug/…`, in one of
- * `lanes`: a ticket command's own folders, whatever the slug, so a folder renamed by hand is the ticket's too.
+ * The parts of `path` below a folder of the ticket `code`, `spec/features/<lane>/[<month>/]<code>-slug/…`, in one of
+ * `lanes`, whatever the slug, so a folder renamed by hand is the ticket's too; undefined for a path outside every one.
  */
-function inTicketFolder(path: string, code: string, lanes: readonly string[]): boolean {
+function belowTicketFolder(path: string, code: string, lanes: readonly string[]): readonly string[] | undefined {
 	const [spec, features, lane = "", ...rest] = path.split("/");
 	if (spec !== "spec" || features !== "features" || !lanes.includes(lane)) {
-		return false;
+		return undefined;
 	}
 	const months = lane === "done" || lane === "dropped";
 	const [month = "", name = "", ...below] = months ? rest : ["", ...rest];
 	const placed = !months || /^\d{4}-\d{2}$/.test(month);
-	return placed && below.length > 0 && TICKET_FOLDER_NAME.exec(name)?.[1] === code;
+	return placed && TICKET_FOLDER_NAME.exec(name)?.[1] === code ? below : undefined;
+}
+
+/** Whether `path` is inside a folder of the ticket `code` in one of `lanes`: a ticket command's own folders. */
+function inTicketFolder(path: string, code: string, lanes: readonly string[]): boolean {
+	return (belowTicketFolder(path, code, lanes)?.length ?? 0) > 0;
+}
+
+/** A review file's name, `review-<round>.md` or `review-<round>-<token>.md`, with the part after its round. */
+const REVIEW_FILE = /^review-[1-9]\d*(?:-([^./]+))?\.md$/;
+
+/**
+ * Whether `name` is the name of a review file Limen files (src/job/filing.ts, R-070): `review-<round>.md`, or
+ * `review-<round>-<token>.md` for a second review of one round, its job's token (src/job/id.ts).
+ */
+export function isReviewFileName(name: string): boolean {
+	const found = REVIEW_FILE.exec(name);
+	return found !== null && (found[1] === undefined || TOKEN.test(found[1]));
+}
+
+/** Whether `path` is a review file directly in a folder of the ticket `code`, in any of the four lanes. */
+function isReviewFile(path: string, code: string): boolean {
+	const below = belowTicketFolder(path, code, ["planned", "active", "done", "dropped"]);
+	return below?.length === 1 && isReviewFileName(below[0] ?? "");
 }
 
 /**
@@ -78,9 +102,11 @@ function inTicketFolder(path: string, code: string, lanes: readonly string[]): b
  * ticket's folder out of `planned/` or `active/` and write the board, a drop into its month of `dropped/`; `limen
  * ticket commit` commits its ticket's folders in `planned/` and `active/` and the board (T-22 (1), R-065 Change 5, R-066
  * Change 2); `limen ticket renumber FNNN FMMM` moves its planned ticket's folder from the one number to the other and
- * writes the board (A-045, R-166); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045).
- * R-070 adds its command here; `limen replay` and the owner step's merge of a land-owner record's commit have rules of their own
- * (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of paths.
+ * writes the board (A-045, R-166); `limen spec fix`, which takes no argument (`BARE`), writes the board alone (A-045);
+ * `limen file-review FNNN` adds one review file directly in its ticket's folder in any lane, and the board only when
+ * HEAD's was stale (A-035, R-070). `limen replay` and the owner step's merge of a land-owner record's commit have rules
+ * of their own (`replayCovered`, `ownerCovered`), since what each may change is another commit's change, not a set of
+ * paths.
  */
 const COMMANDS = {
 	land: isClosePath,
@@ -95,6 +121,7 @@ const COMMANDS = {
 		return more.length === 0 && to !== undefined && (path === BOARD || own(from) || own(to));
 	},
 	"spec fix": (path) => path === BOARD,
+	"file-review": (path, code) => path === BOARD || isReviewFile(path, code),
 } as const satisfies Readonly<Record<string, (path: string, argument: string) => boolean>>;
 
 /** A command that covers its own commit by its trailer. */

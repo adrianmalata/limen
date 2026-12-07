@@ -102,6 +102,28 @@ test("completionOwed owes a finished job's wake, and not once its record holds l
 	assert.deepEqual([owed, landed, completionOwed(job, abandoned)], [true, false, false]);
 });
 
+// R-070 Decision 3: the wake waits for a review's filing as it waits for a pending criteria run, so it comes once and
+// names the file, and the record's change reopens it.
+test("completionOwed does not owe a finished reviewer's wake while its filing is pending, and owes it once it is filed or not filed", (t) => {
+	const job = jobFolder(t);
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-12-07T10:00:00.000Z" } as const;
+	const endedAt = "2026-12-07T10:00:05.000Z";
+	const filings: readonly NonNullable<JobRecord["filing"]>[] = [
+		{ outcome: "pending", reason: null, runner },
+		{ outcome: "pending", reason: "a hook rejected it (HOOK_REJECTED)", runner },
+		{
+			outcome: "filed",
+			path: "spec/features/active/F001-demo/review-1.md",
+			commit: "0123456789abcdef0123456789abcdef01234567",
+			runner,
+			endedAt,
+		},
+		{ outcome: "not filed", reason: "its runner ended twice", runner: { ...runner, starts: 2 }, endedAt },
+	];
+	const owed = filings.map((filing) => completionOwed(job, finishedJob(job, { role: "reviewer", filing })));
+	assert.deepEqual(owed, [false, false, true, true]);
+});
+
 // R-134 Decision 15 (F5), R-052 Decision 8: a log with a second name is another file's too, which a job can name.
 test("BAD_DATA: a wake's log line is refused for a log with a second name, and neither name's file changes", (t) => {
 	const job = jobFolder(t);

@@ -15,7 +15,7 @@ import { GUARD_MARKER, installMainGuard, mainGuardState, mainGuardText } from ".
 import { moveMain } from "../../src/project/main-move.ts";
 import { isOwnerPath } from "../../src/project/owner-files.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, jobRecord, limen, plant, repository, spawnJob, waitJob } from "../plant.ts";
+import { git, jobRecord, limen, plant, repository, reviewToFile, spawnJob, waitJob } from "../plant.ts";
 
 // The tests run git in this process too: neither the user's nor the system's configuration may name hooks.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -581,6 +581,26 @@ test("T-22: limen ticket commit, ticket renumber and ticket start of a coordinat
 		],
 		["installed", 0, 0, 0, "3"],
 		committed.stderr + renumbered.stderr + started.stderr,
+	);
+});
+
+// R-070 Change 6, D-224 (1): the filing of a review names its command to the hook, as every mover of main does.
+test("T-22: limen file-review of a coordinator session passes the hook on main with its filing commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = "2026-12-07-review-1a2b3c4d";
+	await reviewToFile(p, id);
+	const before = git(p.root, "rev-parse", "main");
+	const run = limen(p, ["file-review", id], { env: { LIMEN_SESSION: "coordinator" } });
+	assert.deepEqual(
+		[
+			mainGuardState(p.root).state,
+			run.status,
+			git(p.root, "rev-parse", "main^"),
+			git(p.root, "log", "-1", "--format=%(trailers:key=Limen-Command,valueonly)"),
+		],
+		["installed", 0, before, "file-review F001"],
+		run.stderr,
 	);
 });
 

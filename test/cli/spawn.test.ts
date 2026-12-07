@@ -5,7 +5,8 @@
 // only with its module on (G1.10); a review job that writes fails, and its model gets no edit or write tool (A-081); a
 // job's bash sleep is not refused (T-34); a damaged coordinator registration fails the spawn in its checks (R-131); the
 // criteria of the one ticket its task names, read from the published copy into the record, and its refusals of an
-// untyped, unpublished or second ticket (R-063) and of one the copy holds as a symbolic link (R-169); a review's
+// untyped, unpublished or second ticket (R-063), with a filed review left out of what must be published (R-070), and of
+// one the copy holds as a symbolic link (R-169); a review's
 // criteria from the job it reviews with Limen's fixed judgments, listed in its task, and the verdict its end records
 // (R-064); a review of a ticket's job, with --review or without, refused until Limen's run of its criteria at the
 // candidate passed, and started for a branch with no such job (R-162); a review or a worker of a ticket that used its
@@ -1140,6 +1141,43 @@ test("a repair spawn on a job's branch whose ticket folder holds a committed rev
 	git(p.root, "checkout", "-q", "main");
 	const id = spawnJob(p, `say done\nTicket: ${TYPED}`, ["--branch", "limen/candidate-f002"]);
 	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.criteriaCommit], ["done", await copiedSha(p)]);
+});
+
+/** Commits a review file of the ticket at `path` on main, as Limen's filing of a review does (R-070). */
+async function filedReview(p: Plant, path: string): Promise<void> {
+	await writeFile(join(p.root, dirname(path), "review-1.md"), "# Review 1 of F002\n");
+	git(p.root, "add", "-A", "spec");
+	git(p.root, "commit", "-qm", "Review F002: FAIL by a reviewer\n\nLimen-Command: file-review F002");
+}
+
+// R-070 Change 8, Decision 8: a filing on main changes only a review file, from which no criterion comes, so the repair
+// after a FAIL does not wait for the owner channel to publish it.
+test("a worker spawn of a ticket right after a filing commit on main that the published copy lacks starts its job", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await filedReview(p, TYPED);
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
+	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.criteriaCommit], ["done", await copiedSha(p)]);
+});
+
+// R-070 Change 8: the filing is left out, not the ticket's commits before it, so a ticket changed after the
+// publication still waits for it.
+test("TICKET_NOT_PUBLISHED: a spawn of a ticket changed after the publication exits 1 also when a filing commit followed the change, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Published."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: Changed after the publication."]);
+	const changed = git(p.root, "rev-parse", "HEAD");
+	await filedReview(p, TYPED);
+	const { run, before, after, jobs } = ticketSpawn(p, TYPED);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes(changed.slice(0, 12)), after, jobs],
+		[1, "TICKET_NOT_PUBLISHED", true, before, []],
+		run.stderr,
+	);
 });
 
 // R-065 Decision 8: a branch made before the ticket's newest commit on main still needs that commit published, since

@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070. -->
 
 # Changes
 
@@ -1261,3 +1261,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11; rounds per ticket in `limen stats` come with R-138)
 - Commit: R-069
 - Rollback: git revert $(git log --format=%H --grep='^R-069:' adrian-rebuild --)
+
+## 2026-12-07 R-070 Limen files a review's verdict on `main`
+- What: `src/job/filing.ts` (new: `dueFiling` in a reviewer's `done` transition when its review has a verdict and its record a ticket and a round; the filer under `.limen/ticket-lanes`, refusing a checkout not on `main`, writing `review-<round>.md`, or `review-<round>-<token>.md` for a second reviewer of the round, with a header from the record and the reply, one `commitOnHead` commit with `Limen-Command: file-review FNNN`; the sweep's one restart of a lost runner, then `not filed`); `src/commands/file-review.ts` (new, the internal `limen file-review`), `src/registry.ts`; `src/job/record.ts` (the field `filing`, its one writer, `FILING_OUTSIDE_END`), `src/job/finalize.ts`, `src/runtime/sweeping.ts`, `src/job/criteria-runs.ts` (the runner's grace and starts shared); `src/project/coverage-rule.ts` and `src/config.ts` (the covering command and mover `file-review`); `src/job/wake-delivery.ts` (the wake waits for a pending filing), `src/job/wake-text.ts` (`Filed:`), `src/job/listing.ts`, `src/job/view.ts`; `src/job/criteria.ts`, `src/project/git.ts` (a commit of review files only makes no spawn wait); `src/spec/lanes.ts`, `src/spec/ticket-moves.ts` (`headFolders` moved); `templates/manual.md`, `templates/reviewer.md` (no hand filing), `templates/judge.md`, `templates/researcher.md` (marks to R-078); `docs/jobs.md`, `docs/commands.md`, `docs/seat/README.md`; tests in `test/job/filing.test.ts`, `test/cli/sweep.test.ts`, `test/project/coverage-rule.test.ts`, `test/project/main-guard.test.ts`, `test/job/wake-delivery.test.ts`, `test/job/wake-text.test.ts`, `test/cli/show.test.ts`, `test/cli/spawn.test.ts`, `test/job/record.test.ts` and others
+- Why: A-035, D-236
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-070.gate` → exit 0 (3222/3222, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-070.fails test/job/filing.test.ts test/cli/sweep.test.ts test/project/coverage-rule.test.ts test/job/wake-delivery.test.ts test/job/wake-text.test.ts test/cli/spawn.test.ts` → exit 0 (8 of 160 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-03, M-05; the coordinator's turns no longer spent on hand filing)
+- Commit: R-070
+- Rollback: git revert $(git log --format=%H --grep='^R-070:' adrian-rebuild --)

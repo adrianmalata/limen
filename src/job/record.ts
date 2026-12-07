@@ -3,7 +3,7 @@
 // one lock (T-25 (1), T-27 (2)). A record changes through `transition` until its job finishes, and after that only
 // through `writeMarker`, once per marker and once per step of a land, so that what a finished job left stays as it was
 // (A-002; R-031, Decision 2; R-103), and through the writers of a field that comes after the job's end: the seat
-// sweep's `stuck`, an owed wake and Limen's criteria runs (R-032, R-034, R-159).
+// sweep's `stuck`, an owed wake, Limen's criteria runs and a review's filing (R-032, R-034, R-159, R-070).
 import {
 	closeSync,
 	constants,
@@ -246,6 +246,27 @@ export type CriteriaRun = {
 	readonly runner: Runner;
 	readonly copiedFrom?: string;
 };
+/**
+ * The outcomes of a review's filing (A-035, R-070): `pending` until a try of its runner commits the review file on
+ * `main`; `filed` once one did; `not filed` once the seat sweep found its runner lost after its second start.
+ */
+export const FILING_OUTCOMES = ["pending", "filed", "not filed"] as const;
+/**
+ * Limen's filing of a reviewer's verdict as a file of its ticket's folder on `main` (A-035's `filed`, src/job/filing.ts),
+ * with the values each outcome needs: its runner, the user scope it runs in, as a criteria run's (R-159 Decision 9),
+ * always; while `pending`, the reason of its last try that failed, null before one did; once `filed`, the file's path
+ * from the root of its checkout and the commit that added it, and when; once `not filed`, the reason, and when.
+ */
+export type Filing =
+	| { readonly outcome: "pending"; readonly reason: string | null; readonly runner: Runner }
+	| {
+			readonly outcome: "filed";
+			readonly path: string;
+			readonly commit: string;
+			readonly runner: Runner;
+			readonly endedAt: string;
+	  }
+	| { readonly outcome: "not filed"; readonly reason: string; readonly runner: Runner; readonly endedAt: string };
 /** Where the job's wake goes: the Herdr tab and pane of its coordinator, and its Pi session. */
 export type Origin = { readonly tab: string | null; readonly pane: string | null; readonly session: string | null };
 /**
@@ -402,6 +423,12 @@ export type JobRecord = Facts & {
 	 * writes it. A job with no such end, and a record from before R-159, has none (D-079).
 	 */
 	readonly criteriaRuns?: readonly CriteriaRun[];
+	/**
+	 * The filing of a reviewer's verdict in its ticket's folder on `main` (A-035, R-070): the terminal transition of a
+	 * reviewer's `done` end with a verdict on a ticket's round writes it `pending`, and after that only `writeFiling`
+	 * writes it; no other change takes it (`changed`). Any other job, and a record from before R-070, has none (D-079).
+	 */
+	readonly filing?: Filing;
 };
 
 /**
@@ -537,6 +564,7 @@ const RECORD_FIELDS = [
 	"review",
 	"question",
 	"criteriaRuns",
+	"filing",
 ] as const;
 
 /**
@@ -1167,6 +1195,29 @@ export async function writeCriteriaRun(
 	});
 }
 /**
+ * The one write of a review's filing after the job's end (R-070), as `writeCriteriaRun` writes a run: under the job's
+ * lock it sets the `filing` of a finished record of `jobDir` to what `update` makes of it as the lock finds it, and
+ * changes no other field. Its runner and the seat sweep call it; the terminal transition wrote the filing `pending`, so
+ * a record that is not finished, or holds none, is left as it is, and so is one `update` leaves as it is (undefined).
+ * Returns the record as it is after the call, undefined for no record.
+ */
+export async function writeFiling(
+	jobDir: string,
+	update: (filing: Filing) => Filing | undefined,
+): Promise<JobRecord | undefined> {
+	return writeAnyState(jobDir, (current) => {
+		const { filing } = current;
+		if (!isTerminal(current.state) || filing === undefined) {
+			return undefined;
+		}
+		const next = update(filing);
+		if (next === undefined || JSON.stringify(next) === JSON.stringify(filing)) {
+			return undefined;
+		}
+		return { ...current, filing: next };
+	});
+}
+/**
  * A write of a field that every state takes, with no transition (A-019): under the job's lock, `change` gives the
  * record that the record as the lock finds it becomes, or undefined when it stays as it is; nothing is written for a
  * folder without a record. Returns the record as it is after the call.
@@ -1228,6 +1279,15 @@ function changed(
 	const fields = typeof set === "function" ? set(base) : (set ?? {});
 	const to = state ?? base.state;
 	const moved = current === undefined || to !== current.state;
+	// A filing is the terminal transition's, then `writeFiling`'s alone (R-070 Change 3).
+	if (fields.filing !== undefined && !(moved && isTerminal(to))) {
+		throw new LimenError({
+			class: "internal",
+			code: "FILING_OUTSIDE_END",
+			message: `a change of job ${base.id} to ${to} sets its filing, which only its terminal transition writes`,
+			next: null,
+		});
+	}
 	const at = new Date().toISOString();
 	const next: JobRecord = {
 		...base,
@@ -1897,6 +1957,31 @@ function criteriaRunOf(value: unknown, field: string): CriteriaRun {
 	};
 }
 
+/** The path of a filed review: a file `review-…md` of a folder below `spec/features/`, with no `.` or `..` part. */
+const FILED_PATH = /^spec\/features\/(?:(?!\.\.?\/)[^/\n]+\/)+review-[^/\n]*\.md$/;
+/** The fields of a filing of each outcome (R-070 Change 3): no field of another outcome, and none missing. */
+const FILING_FIELDS = {
+	pending: ["outcome", "reason", "runner"],
+	filed: ["outcome", "path", "commit", "runner", "endedAt"],
+	"not filed": ["outcome", "reason", "runner", "endedAt"],
+} as const;
+/** The validator of a review's filing (R-070): its outcome first, then exactly the fields of that outcome. */
+function filingOf(value: unknown, field: string): Filing {
+	const outcome = oneOf(FILING_OUTCOMES)(object()(value, field).get("outcome"), at(field, "outcome"));
+	const fields = object(FILING_FIELDS[outcome])(value, field);
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	const runner = read("runner", runnerOf);
+	if (outcome === "pending") {
+		return { outcome, reason: read("reason", nullOr(string)), runner };
+	}
+	const endedAt = read("endedAt", isoTime);
+	if (outcome === "not filed") {
+		return { outcome, reason: read("reason", string), runner, endedAt };
+	}
+	const path = read("path", matching(FILED_PATH, "a review file of a ticket folder below spec/features/"));
+	return { outcome, path, commit: read("commit", commitOf), runner, endedAt };
+}
+
 /** The fields of a question as the record holds it, and its answer's. */
 const QUESTION_FIELDS = ["id", "kind", "asked", "question", "options", ...QUESTION_TEXTS, "answer"] as const;
 const ANSWER_FIELDS = ["source", "quote", "commit", "at"] as const;
@@ -1956,7 +2041,6 @@ function recordOf(value: unknown, field: string): JobRecord {
 	const round = fields.has("round") ? { round: read("round", numberIn({ integer: true, min: 1 })) } : {};
 	const review = fields.has("review") ? { review: read("review", recordedReview) } : {};
 	const question = fields.has("question") ? { question: read("question", questionOf) } : {};
-	const runs = fields.has("criteriaRuns") ? { criteriaRuns: read("criteriaRuns", arrayOf(criteriaRunOf)) } : {};
 	return {
 		version: read("version", oneOf([RECORD_VERSION])),
 		id: read("id", matching(SESSION_ID, "a job ID")),
@@ -2006,7 +2090,21 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...round,
 		...review,
 		...question,
-		...runs,
+		...afterEndFields(fields, field),
+	};
+}
+/**
+ * The fields of Limen's work after a job's end, each optional (D-079): its criteria runs (R-159) and a review's filing
+ * (R-070).
+ */
+function afterEndFields(
+	fields: ReadonlyMap<string, unknown>,
+	field: string,
+): Pick<JobRecord, "criteriaRuns" | "filing"> {
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	return {
+		...(fields.has("criteriaRuns") ? { criteriaRuns: read("criteriaRuns", arrayOf(criteriaRunOf)) } : {}),
+		...(fields.has("filing") ? { filing: read("filing", filingOf) } : {}),
 	};
 }
 function progressOf(value: unknown, field: string): Progress {

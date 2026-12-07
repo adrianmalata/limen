@@ -409,7 +409,9 @@ systemd-resolved); R-175 gotowy (start koordynatora wymaga nazw proxy); R-173 go
 `fails-before.mjs` (kopia bez konserwacji gita); R-171 gotowy (brak worktree to nie brak gita); rano
 `limen-rebuild-88`: R-174 gotowy (strażnik koordynatora czyta cytowane argumenty jednego polecenia limen jako dane);
 R-176 gotowy (czas każdego kroku startu w sesji Pi i w 5.10; skrócenie po pomiarze 7.9 osobnym ticketem); R-069
-podzielony na R-069, R-177 i R-178 (D-235); R-069 gotowy (rundy recenzji ticketu z rekordów i limit `maxReviewRounds`). -->
+podzielony na R-069, R-177 i R-178 (D-235); R-069 gotowy (rundy recenzji ticketu z rekordów i limit `maxReviewRounds`).
+`limen-rebuild-89`: R-070 zrobiony (Limen sam zapisuje recenzję z werdyktem jako `review-<runda>.md` w folderze ticketu na
+`main`, jednym commitem `file-review` objętym regułą pokrycia; budzenie czeka na zapis). -->
 
 
 
@@ -3680,7 +3682,7 @@ Columns:
 | R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044, D-236 | R-063, R-065, R-069, R-159, R-070 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | done |
 | R-069 | Review rounds per ticket and their limit | 7 | A-015, T-24, D-235 | R-055, R-135, R-064, R-068, R-159, R-162 | M | delegated | night | — | — | — | done |
-| R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | planned |
+| R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | done |
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070, R-159, R-162, R-177 | M | delegated | night | — | — | 7.5 | planned |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42 | R-068 | L | delegated | night | — | pi | 7.3 | planned |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072 | L | pair | day-after | — | pi | 7.2 | planned |
@@ -5533,51 +5535,34 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-88` (2026-12-07, from about 06:15, Adrian away): took over from `limen-rebuild-87` (`close-previous`
-closed its tmux session and `claude` 2779684, exit 0; `log-previous` moved 1 paragraph) at `7c048b27`. R-174 done (the
-coordinator's guard passes a call that is one limen command with no substitution, its quoted arguments data, by one
-predicate `oneLimenCall` that `callTimeout` shares; M-05 keeps its definition so its before and after compare, settled
-under D-183; gate 3168/3168, tools 798/798; review `PASS` in round 1, `docs/setup.md`'s sentence fixed by the main
-session, the shared reader's limit an open point of the outcome). R-176 done (each Limen hook marks its factory's start
-on the process's performance timeline; the communication hook appends one `limen-start-times` entry at Pi's start, its
-failure kept like the price capture's (T-01); 5.10 prints each step of a coordinator's and a job's start; settled under
-D-183: the cut of the slow step, or 5.10's bound, is a ticket filed from 7.9's numbers, so the title and 7.9 changed;
-gate 3176/3176, tools 800/800; review `PASS` in round 1, three notes as the outcome's open points). Adrian, about
-07:40: asked what was done since his last message in `limen-rebuild-87`; the session listed it; about 08:00 he asked
-how much of stage 7 is left (11 tickets then: 3 S, 6 M, 2 L; about 15–20 hours of sessions). R-069 split under D-183
-into R-069, R-177 and R-178 (D-235), from a read-only inventory (`evidence/inventories/R-069.md`). R-069 done (a
-ticket's rounds counted by its number from live and archived records, `maxReviewRounds` 3, `ROUNDS_SPENT` at review,
-repair and continue, a quota resume keeping its parent's round, the round in the record, the wake and `limen show`, the
-manual's rule as what code does; settled under D-183: the key, the stored round, the refusal's `next` a ready request
-until R-178, and round 2's `BLOCKED` (an unreadable record ends the count with `BAD_DATA` and the step to set it
-aside); gate 3200/3200, tools 800/800; review `PASS` in rounds 1 and 2; the main session ran one `compare --git` after
-its own edit of `ticket.md`, which reported the run void on that hash alone, `review.md` → Round 2). R-070's
-read-only inventory (`evidence/inventories/R-070.md`) and D-236 (R-070 keeps the review's filing; the prior-findings
-path goes to R-067, which now depends on R-070; research filing to R-078). The handover at this safe point, about
-10:05 (D-167), to `limen-rebuild-89`, before R-070's `ticket.md`. The one commit of R-174 carries the previous
-session's `Claude-Session` line, copied by mistake from R-171's message; published history stays.
+`limen-rebuild-89` (2026-12-07, from about 10:10, Adrian away): took over from `limen-rebuild-88` (`close-previous`
+closed its tmux session and `claude` 230466, exit 0; `log-previous` moved 1 paragraph) at `f5afe663`. R-070 done
+(Limen files a done review with a verdict on a ticket's round as `review-<round>.md`, a second reviewer of the round
+as `review-<round>-<token>.md`, in the ticket's folder on `main`: a header from the record and the reply, one
+`commitOnHead` commit with `Limen-Command: file-review FNNN`, covered by its own entry and moved by its own mover; the
+record's `filing` written `pending` in the terminal transition, the first try a runner in its own scope as the
+criteria run's, the sweep's one restart, then `not filed`; the wake waits for it and says `Filed:`; a commit of review
+files only makes no spawn wait; the manual and the reviewer's prompt lose the hand filing; the judge's and the
+researcher's marks go to R-078; settled under D-183 in `ticket.md` → Decisions: the inventory's eight points and the
+implementer's `BLOCKED` on the help line's width (T-10); gate 3222/3222, tools 800/800; review `PASS` in round 1, four
+notes, two of them the outcome's open points). R-072's read-only inventory (`evidence/inventories/R-072.md`, at
+`f5afe663`), run beside the implementer and saved after it, goes in the next `State:` commit with R-072's split.
 
 Next (for `limen-rebuild-89`, which goes on with stage 7 under the rebuild prompt's stage 5):
-1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
-   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only.
+1. Done: `close-previous` and `log-previous`. Polish to Adrian only.
 2. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-3. Stage 7: R-070 next, its `ticket.md` from `evidence/inventories/R-070.md` and D-236; `limen-rebuild-88`'s readings
-   of the inventory's "Not settled" points, to weigh under D-183, not binding: (1) `review-<round>.md`, and when that
-   path exists (a concurrent reviewer of the same round) `review-<round>-<job id>.md`, so no verdict is lost; (2) the
-   first try as a runner in its own scope after the end, as the criteria run (`startPendingRun`, an internal command),
-   and the sweep's minute step finds "a done reviewer with a verdict and a ticket and no `filed`" with no pending field;
-   (3) the wake names the path the review is filed at, `filed` confirms it, and a failure the retry also meets reaches
-   the coordinator as a wake reason (A-035), by the record's owed wake if it fits; (4) the filer refuses a checkout
-   whose HEAD is not `main` (`notOnMain`), as the sweep's movers do, and retries; (5) the secret scan stays out (the
-   coordinator files the same text by hand today); (6) reviewers' retirement stays out (an open point); (8) one tag's
-   deployment updates the owner channel's coverage rule and the sessions together; and `copiedCriteria` skips a folder
-   commit that is only a filed review, or the repair right after a FAIL waits a minute for TICKET_NOT_PUBLISHED. Then
-   R-072, R-074–R-076, R-145, R-067, R-177 and R-178 (their facts in `evidence/inventories/R-069.md`, "Not settled"
-   points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077),
-   its design shown first.
+3. Stage 7: R-072's split from `evidence/inventories/R-072.md` (its "Proposed cut": `limen decide` with the
+   owner-message function and the quote check, M; the active decisions' delivery to the coordinator and the ticket's
+   jobs with the handoff reminder's item out, M; `limen decide --answers Q-NNN`, S, after R-178), recorded as a plan
+   decision under D-183; the readings of `limen-rebuild-89`, to weigh in its `ticket.md`, not binding: entries in
+   `.limen/decisions/` as R-068's questions; the quote an exact, non-empty substring of an owner message of the
+   current session file, as `limen answer`'s check; the decision's text in plain technical English (T-13). Then
+   R-074–R-076, R-145, R-067, R-177 and R-178 (their facts in `evidence/inventories/R-069.md`, "Not settled" points
+   4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its
+   design shown first.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's, entry above).

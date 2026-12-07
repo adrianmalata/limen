@@ -1,8 +1,8 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
 // published copy's commit (R-063), the runs of its criteria at its tip with a reason the wake leaves out (R-159,
-// R-162), a review's verdict, answers and findings (R-064), the question it asked the owner (R-068), its review round
-// (R-069), and the cost of its turns (R-129);
+// R-162), a review's verdict, answers and findings (R-064) and its filing (R-070), the question it asked the owner
+// (R-068), its review round (R-069), and the cost of its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -269,6 +269,37 @@ test("the detail of a done review shows its verdict line, one line per answer an
 			],
 		],
 		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// A-035, A-008, R-070 Change 7: the wake names the filed file, or that there is none; this command prints the reason.
+test("the detail of a done review shows its filing: the file and its commit once filed, and the reason once not filed", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 2, at: "2026-12-07T10:00:00.000Z" } as const;
+	const commit = "89abcdef0123456789abcdef0123456789abcdef";
+	const path = "spec/features/active/F001-demo/review-1.md";
+	const reason = "the pre-commit hook of the project rejected it\nwith two lines (HOOK_REJECTED)";
+	const endedAt = runner.at;
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		role: "reviewer",
+		filing: { outcome: "filed", path, commit, runner, endedAt },
+	});
+	await finished(jobDir(p, UNREAD), SCOPE_READINGS, {
+		role: "reviewer",
+		filing: { outcome: "not filed", reason, runner, endedAt },
+	});
+	const filingLines = (id: string) => {
+		const run = limen(p, ["show", id]);
+		const lines = run.stdout.split("\n");
+		return [run.status, lines[lines.indexOf("  filing:") + 1]];
+	};
+	assert.deepEqual(
+		[filingLines(READ), filingLines(UNREAD)],
+		[
+			[0, `    Filed: ${path} in ${commit}`],
+			[0, "    Filed: no: the pre-commit hook of the project rejected it with two lines (HOOK_REJECTED)"],
+		],
 	);
 });
 

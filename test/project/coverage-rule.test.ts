@@ -356,6 +356,48 @@ test("a commit whose trailer is Limen-Command: spec fix is covered only while it
 	assert.deepEqual(reasons, ["covered", "uncovered", "uncovered", "uncovered"]);
 });
 
+/** The folder of F001 in each of the four lanes, as a commit of `limen file-review F001` finds it at HEAD. */
+const F001_FOLDERS = [
+	"spec/features/planned/F001-demo",
+	"spec/features/active/F001-demo",
+	"spec/features/done/2026-12/F001-demo",
+	"spec/features/dropped/2026-12/F001-demo",
+] as const;
+
+// A-035, R-070 Change 6: `limen file-review FNNN` adds one review file directly in its ticket's folder, in any lane,
+// with the board only when HEAD's was stale, so its trailer covers those paths alone.
+test("a commit whose trailer names file-review F001 is covered while it adds review-2.md or review-2-<token>.md directly in a folder of F001, with or without the board", async (t) => {
+	const reasons: unknown[] = [];
+	for (const folder of F001_FOLDERS) {
+		for (const files of [
+			{ [`${folder}/review-2.md`]: "# Review 2 of F001\n" },
+			{ [`${folder}/review-2-1a2b3c4d.md`]: "# Review 2 of F001\n", "spec/build.md": "# Board\n\nF001\n" },
+		]) {
+			const { root, base } = await fixture(t);
+			await commandCommit(root, "file-review F001", files);
+			reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+		}
+	}
+	assert.deepEqual(reasons, Array(8).fill("covered"));
+});
+
+test("a commit whose trailer names file-review F001 is held as uncovered when it changes a file of another ticket's folder, another file of F001's folder or a file below it", async (t) => {
+	const reasons: unknown[] = [];
+	for (const path of [
+		"spec/features/active/F002-next/review-2.md",
+		"spec/features/active/F001-demo/ticket.md",
+		"spec/features/active/F001-demo/notes.md",
+		"spec/features/active/F001-demo/review-2-notes.md",
+		"spec/features/active/F001-demo/reviews/review-2.md",
+		"src/review-2.md",
+	]) {
+		const { root, base } = await fixture(t);
+		await commandCommit(root, "file-review F001", { [path]: "# Review 2 of F001\n" });
+		reasons.push(judged(root, base, []).blocked?.reason ?? "covered");
+	}
+	assert.deepEqual(reasons, Array(6).fill("uncovered"));
+});
+
 // R-055, Decision 14 (F2): an empty hand commit passed the trailer rule and the temporary rule, both true of no path.
 test("a commit that changes no path is covered by no trailer", async (t) => {
 	for (const message of ["an empty commit by hand", "Close F001: landed\n\nLimen-Command: ticket done F001"]) {

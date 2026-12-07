@@ -41,6 +41,8 @@ export type ShownJob = {
 	readonly criteriaRuns?: string;
 	/** Detail only: a review's verdict line, one line per answer and its findings by weight (R-064 Decision 8). */
 	readonly review?: string;
+	/** Detail only: where Limen filed a review on main, or why it did not, or that it has not yet (R-070). */
+	readonly filing?: string;
 	/** Detail only: the question the job asked the owner, its rendered block and whether it is answered (R-068). */
 	readonly question?: string;
 	/** Detail only: the open checks an older record holds, history of the cut task note (A-044), one per line. */
@@ -129,6 +131,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("criteria", record.criteria);
 	put("criteria-runs", record.criteriaRuns);
 	put("review", record.review);
+	put("filing", record.filing);
 	put("question", record.question);
 	put("open-checks", record.openChecks);
 	put("side-failures", record.sideFailures);

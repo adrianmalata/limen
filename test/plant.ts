@@ -58,7 +58,8 @@ const FAKE_ENGINE = fileURLToPath(new URL("./fake-engine.mjs", import.meta.url))
  * has exited: the wrapper writes the terminal record first and then finishes, and while that process lives a reader of
  * the job's liveness still counts it alive (A-088). A done job's criteria run (R-159) is waited for too, until no run of
  * its record is `pending`: the runner writes the record, its output files and a worktree of its own after the job's
- * end, and a test reads them as they stay. A process's exit raises no file event, so the waiter reads the process
+ * end, and a test reads them as they stay; so is a review's filing (R-070), whose runner commits on the plant's `main`
+ * and writes the record after the end. A process's exit raises no file event, so the waiter reads the process
  * again every 50 ms once the record is terminal; a zombie counts as exited. A missing record, or a state that is
  * neither starting, running nor terminal, fails it. The one-second re-check closes the gap of a watch that starts
  * late, as in `until`.
@@ -93,6 +94,10 @@ function settle() {
 		return;
 	}
 	if (ended && (record.criteriaRuns ?? []).some((run) => run.outcome === "pending")) {
+		poll ??= setInterval(() => settle(), 50);
+		return;
+	}
+	if (ended && record.filing?.outcome === "pending") {
 		poll ??= setInterval(() => settle(), 50);
 		return;
 	}
@@ -1108,6 +1113,73 @@ export async function editRecord(dir: string, fields: (record: JobRecord) => Par
 		throw new Error(`${dir} holds no record to edit`);
 	}
 	await atomicWrite(join(dir, "record.json"), serialized({ ...record, ...fields(record) }));
+}
+
+/** The scope of a review filing's runner that no process runs in, which the tests' systemctl reads as gone (R-070). */
+export const LOST_FILER = "limen-run-0badf11e.scope";
+
+/** A reviewer's reply to the plant's ticket F001 at the commit `sha`, with trailing white space a filing strips. */
+export function reviewReply(verdict: "PASS" | "FAIL", sha: string): string {
+	const pass = ["AC-1: met: the plant holds its one ticket  ", "AC-tests: met: no test changed"];
+	const fail = [
+		"AC-1: not met: the ticket says nothing",
+		"AC-tests: met: no test changed",
+		"blocking · proven · the ticket says nothing · spec/features/active/F001-demo/ticket.md:9",
+	];
+	return `${verdict} ${sha.slice(0, 12)}\n${(verdict === "PASS" ? pass : fail).join("\n")}\n\n`;
+}
+
+/**
+ * A reviewer `id` of the plant's ticket F001 that ended done with `verdict` at the plant's HEAD, its record written by
+ * hand as its end writes it, with the review round `round` and a pending filing whose runner is `LOST_FILER`, started
+ * now, and `reviewReply` as its result (R-070); `fields` changes the record. Its folder holds a task and a log, as
+ * `limen show` needs.
+ */
+export async function reviewToFile(
+	p: Plant,
+	id: string,
+	options: { readonly verdict?: "PASS" | "FAIL"; readonly round?: number; readonly fields?: Partial<JobRecord> } = {},
+): Promise<string> {
+	const { verdict = "PASS", round = 1, fields = {} } = options;
+	const candidate = git(p.root, "rev-parse", "HEAD");
+	const answers = [
+		{ id: "AC-1", answer: verdict === "PASS" ? "met" : "not met", evidence: "the plant" },
+		{ id: "AC-tests", answer: "met", evidence: "no test changed" },
+	] as const;
+	const findings =
+		verdict === "PASS"
+			? []
+			: [
+					{
+						weight: "blocking",
+						certainty: "proven",
+						text: "the ticket says nothing",
+						evidence: "ticket.md:9",
+					} as const,
+				];
+	const dir = jobDir(p, id);
+	const at = new Date().toISOString();
+	await writeRecord(dir, {
+		state: "done",
+		role: "reviewer",
+		label: `demo review ${round} · F001`,
+		candidate,
+		startedAt: at,
+		finishedAt: at,
+		ticket: TICKET,
+		criteria: [
+			{ id: "AC-1", kind: "judgment", text: "The plant holds this one ticket." },
+			{ id: "AC-tests", kind: "judgment", text: "No test was weakened." },
+		],
+		round,
+		review: { verdict, sha: candidate.slice(0, 12), reason: null, answers, findings },
+		filing: { outcome: "pending", reason: null, runner: { unit: LOST_FILER, starts: 1, at } },
+		...fields,
+	});
+	await writeFile(join(dir, "result"), reviewReply(verdict, candidate));
+	await writeFile(join(dir, "task.md"), "Review F001.\n");
+	await writeFile(join(dir, "log"), `[limen ${at}] done: pi exited 0\n`);
+	return candidate;
 }
 
 /** This process's identity, as the transition to running records it: a live owner for the tests of liveness. */

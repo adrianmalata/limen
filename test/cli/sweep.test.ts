@@ -1,8 +1,9 @@
 // `limen seat sweep` (src/runtime/sweeping.ts): a run over every registered project reaps dead jobs, ends the scopes
 // finished jobs left, counts and escalates a job it cannot end, removes dead start-queue entries, rings for unheard
 // ends and advisories, per advisory source, starts a lost criteria run once more and records a second loss, with what
-// its runner left removed (R-159), names each project that fails, and once a day per project, after its minute
-// steps, runs the daily steps, the retire among them; then it reports the foreign work of the agents' account on the
+// its runner left removed (R-159), and a lost review filing so too (R-070), names each project that fails, and once a
+// day per project, after its minute steps, runs the daily steps, the retire among them; then it reports the foreign
+// work of the agents' account on the
 // tests' systemd, crontab, atq and process tree; its refusals; the install, removal and status of its user timer and
 // the usage poll's against the tests' systemd; and the old name `limen sweep`.
 import assert from "node:assert/strict";
@@ -47,12 +48,14 @@ import {
 	herdrFake,
 	jobDir,
 	jobRecord,
+	LOST_FILER,
 	limen,
 	type Plant,
 	plant,
 	type RunOptions,
 	recordTab,
 	republish,
+	reviewToFile,
 	SESSION,
 	STARTED_AT,
 	scopeCalls,
@@ -575,6 +578,72 @@ test("a pending criteria run whose runner was started less than a minute ago is 
 			jobRecord(p, id),
 		],
 		[0, false, [["pending", LOST_RUNNER, 1]], before],
+	);
+});
+
+/** A review of the plant's ticket whose filing's runner `LOST_FILER`, started `starts` times, an hour ago, is lost. */
+async function lostFiling(p: Plant, id: string, starts: number, reason: string | null = null): Promise<void> {
+	const at = new Date(Date.now() - HOUR).toISOString();
+	const filing = { outcome: "pending", reason, runner: { unit: LOST_FILER, starts, at } } as const;
+	await reviewToFile(p, id, { fields: { filing } });
+}
+
+// R-070 Change 2, Decision 2: a filing's runner lost to a reboot leaves it pending, so the sweep starts it once more.
+test("limen seat sweep: starts a pending filing whose runner's scope is gone once more, and the review ends filed", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-12-07-review-1a2b3c4d";
+	await lostFiling(p, id, 1);
+	const run = sweep(p);
+	assert.equal(run.status, 0, run.stderr);
+	assert.equal(waitJob(p, id), "done");
+	const filing = jobRecord(p, id)?.filing;
+	assert.deepEqual(
+		{
+			said: outputText(run)
+				.split("\n")
+				.filter((line) => line.includes("filing")),
+			filed: filing?.outcome === "filed" && filing.path,
+			runner: [filing?.runner.starts, filing?.runner.unit !== LOST_FILER],
+		},
+		{
+			said: [`restarted the filing of the review of ${id}, start 2 of 2`],
+			filed: "spec/features/active/F001-demo/review-1.md",
+			runner: [2, true],
+		},
+	);
+});
+
+// R-070 Change 2, T-01: a second loss ends the filing with the last reason a try recorded, or the loss, so no wake waits
+// for it forever.
+test("a pending filing whose runner's scope is gone after its second start is recorded not filed with its last reason, or the lost runner's", async (t) => {
+	const p = await fresh(t);
+	const [tried, lost] = ["2026-12-07-review-1a2b3c4d", "2026-12-07-review-5e6f7a8b"];
+	const rejected = "the pre-commit hook of the project rejected the review (HOOK_REJECTED)";
+	await lostFiling(p, tried, 2, rejected);
+	await lostFiling(p, lost, 2);
+	const main = git(p.root, "rev-parse", "main");
+	const run = sweep(p);
+	const ended = [tried, lost].map((id) => {
+		const filing = jobRecord(p, id)?.filing;
+		return filing?.outcome === "not filed" ? filing.reason : filing?.outcome;
+	});
+	const gone = `its runner ended twice with no filing: its scope ${LOST_FILER} is gone`;
+	assert.deepEqual(
+		{
+			status: run.status,
+			said: outputText(run)
+				.split("\n")
+				.filter((line) => line.includes("not filed")),
+			ended,
+			main: git(p.root, "rev-parse", "main"),
+		},
+		{
+			status: 0,
+			said: [`the review of ${tried} is not filed: ${rejected}`, `the review of ${lost} is not filed: ${gone}`],
+			ended: [rejected, gone],
+			main,
+		},
+		run.stderr,
 	);
 });
 

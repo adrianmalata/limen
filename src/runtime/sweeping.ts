@@ -3,7 +3,8 @@
 // the explicit change commands finalize a job: the read commands and the coordinator's hook never reap. A run, through
 // the runner of src/operation.ts (T-38), does for each project in parallel: the reap of every dead running job
 // (src/runtime/reap.ts), the end of each finished job's scope that the user manager still lists, one more start of
-// each criteria run whose runner is lost (src/job/criteria-runs.ts, R-159), the owner's hold of a
+// each criteria run whose runner is lost (src/job/criteria-runs.ts, R-159) and of each review's filing whose runner is
+// lost (src/job/filing.ts, R-070), the owner's hold of a
 // commit that holds publication and then each owner change the owner landed, when no job of the project runs
 // (src/runtime/hold-step.ts, src/runtime/owner-step.ts), the resume of each job the subscription limit stopped and the
 // release of the wakes the limit kept from a coordinator
@@ -27,6 +28,7 @@ import { proxyValues } from "../config.ts";
 import { removeDeadRefusals } from "../integrations/coordinator-refusals.ts";
 import { closeLeftoverTabs, showSeatNotification } from "../integrations/herdr.ts";
 import { recoverRuns } from "../job/criteria-runs.ts";
+import { recoverFiling } from "../job/filing.ts";
 import { isTerminal } from "../job/job.ts";
 import { advisorySource, type JobRecord, jobFolderNames, readRecord, unmigratedFolder } from "../job/record.ts";
 import { advisoryFamily, receiptFamily } from "../job/wake-delivery.ts";
@@ -217,6 +219,21 @@ async function sweepSeat(out: CommandText): Promise<void> {
 	}
 }
 
+/**
+ * The reviews of the project's jobs in `jobs` whose filing's runner is lost (R-070): each starts once more, or after its
+ * second start is recorded `not filed` (src/job/filing.ts). A job that fails to read or to start is returned with its
+ * failure, and the other jobs go on.
+ */
+async function recoverFilings(jobs: string, out: CommandText): Promise<readonly JobFailure[]> {
+	const failed: JobFailure[] = [];
+	await eachRecord(jobs, failed, async (_id, jobDir, record) => {
+		if (record !== undefined) {
+			await recoverFiling(jobDir, record, out);
+		}
+	});
+	return failed;
+}
+
 /** Where the run names a failure of its report of foreign work. */
 const FOREIGN_WORK = "the report of foreign work";
 
@@ -295,7 +312,8 @@ const counted = (steps: number) => (steps === 1 ? "one step" : `${steps} steps`)
 
 /**
  * The steps of one project: its dead running jobs reaped, the scopes its finished jobs left in `live` ended (none when
- * the units could not be listed), the owner's hold and owner changes done, its jobs due after the subscription limit
+ * the units could not be listed), its lost runners of criteria runs and of reviews' filings started again or their work
+ * recorded as ended, the owner's hold and owner changes done, its jobs due after the subscription limit
  * resumed and its owed wakes released, the refusal files of its coordinator processes that are gone removed, its
  * unheard ends rung for, the check runs of its published commit read, and then its daily steps when they are due
  * (`dailySteps`). A job that fails to read, to end or to resume, and a step that fails, are returned with where they
@@ -322,6 +340,8 @@ async function sweepProject(
 	}
 	// After the reap, whose end of a dead job writes and starts that job's run itself (R-159 Decision 9).
 	await step(() => recoverCriteriaRuns(jobs, out));
+	// After the criteria runs' recovery, as a review's filing is started the same way (R-070 Change 5).
+	await step(() => recoverFilings(jobs, out));
 	// After the reap and the scopes' end, so that a dead job does not count as running, and before the quota resume, so
 	// that no resumed job starts on a main the hold is about to move (R-134 Decision 8).
 	await step(async () => {

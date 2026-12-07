@@ -4,7 +4,7 @@ import type { Stats } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
-import { questionBlock } from "../owner/questions.ts";
+import { oneLine, questionBlock } from "../owner/questions.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
@@ -207,6 +207,7 @@ function recordTexts(
 	criteria: string;
 	criteriaRuns: string;
 	review: string;
+	filing: string;
 	question: string;
 	openChecks: string;
 	commits: string;
@@ -216,6 +217,7 @@ function recordTexts(
 		criteria: criteriaText(record),
 		criteriaRuns: runsText(record, jobDir),
 		review: reviewText(record),
+		filing: filingText(record),
 		question: questionText(record),
 		openChecks: (record.openChecks ?? []).join("\n"),
 		commits: (record.commits ?? []).join("\n"),
@@ -288,6 +290,25 @@ function reviewText(record: JobRecord): string {
 	].join("\n");
 }
 /**
+ * A review's filing as its record holds it (A-035, R-070): the file and the whole commit once it is filed; that it is
+ * not, with the reason, which the wake leaves to this command (`filedLine`); or that it is pending, with the reason of
+ * its last try that failed; "" for a job whose record holds no filing.
+ */
+function filingText(record: JobRecord): string {
+	const { filing } = record;
+	if (filing === undefined) {
+		return "";
+	}
+	if (filing.outcome === "filed") {
+		return `Filed: ${filing.path} in ${filing.commit}`;
+	}
+	if (filing.outcome === "not filed") {
+		return `Filed: no: ${oneLine(filing.reason)}`;
+	}
+	const tried = filing.reason === null ? "" : `; its last try failed: ${oneLine(filing.reason)}`;
+	return `Filed: not yet, its runner started ${filing.runner.starts} ${filing.runner.starts === 1 ? "time" : "times"}${tried}`;
+}
+/**
  * The readings of a finished job's systemd user scope (M-09): its memory peak, its CPU time with the peak CPU share of
  * the whole machine beside it, and its OOM kills, each `unknown` where its finisher could not read it, or, for the
  * peak, where its wrapper did not end the job or a record from before R-036 has none; "" for a job that runs, or that
@@ -326,6 +347,28 @@ function roundText(record: JobRecord, detailed: boolean): string {
 function spawnedBy(record: JobRecord): string {
 	return record.spawner || (record.spawnedBy ? `job ${record.spawnedBy}` : "");
 }
+/** The sections under a job's first line that the detail alone shows, each with its name, in their order. */
+function detailSections(
+	record: JobRecord,
+	texts: ReturnType<typeof recordTexts>,
+): ReadonlyArray<readonly [string, string]> {
+	return [
+		// What the job is checked against, from its record (R-063 Decision 12).
+		["criteria", texts.criteria],
+		// What Limen's runs of those criteria gave at the job's tip (R-159 Decision 10).
+		["criteria-runs", texts.criteriaRuns],
+		// What Limen read of a review's reply (R-064 Decision 8).
+		["review", texts.review],
+		// Where Limen filed that review on main, or why it did not (R-070).
+		["filing", texts.filing],
+		// The question the job asked the owner (R-068).
+		["question", texts.question],
+		// `limen status` shows a done job as done, whatever its older record holds.
+		["open-checks", texts.openChecks],
+		["versions", record.versions ?? ""],
+		["commits", texts.commits],
+	];
+}
 /** The indented lines under a job's first line, in the order the board has always shown them. */
 function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 	const { detailed, record, evidence } = loaded;
@@ -353,18 +396,7 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 	}
 	const sections: ReadonlyArray<readonly [string, string]> = [
 		["stop-reason", record.stopReason ?? ""],
-		// What the job is checked against, from its record (R-063 Decision 12), in the detail alone.
-		["criteria", detailed ? texts.criteria : ""],
-		// What Limen's runs of those criteria gave at the job's tip (R-159 Decision 10), in the detail alone.
-		["criteria-runs", detailed ? texts.criteriaRuns : ""],
-		// What Limen read of a review's reply (R-064 Decision 8), in the detail alone.
-		["review", detailed ? texts.review : ""],
-		// The question the job asked the owner (R-068), in the detail alone.
-		["question", detailed ? texts.question : ""],
-		// The detail alone: `limen status` shows a done job as done, whatever its older record holds.
-		["open-checks", detailed ? texts.openChecks : ""],
-		["versions", detailed ? (record.versions ?? "") : ""],
-		["commits", detailed ? texts.commits : ""],
+		...(detailed ? detailSections(record, texts) : []),
 		["side-failures", texts.sideFailures],
 		["result", evidence.result],
 		["herdr-wake", evidence.herdrWake],
@@ -414,6 +446,7 @@ function detailTexts(texts: ReturnType<typeof recordTexts>): Partial<ShownJob> {
 		...(texts.criteria ? { criteria: texts.criteria } : {}),
 		...(texts.criteriaRuns ? { criteriaRuns: texts.criteriaRuns } : {}),
 		...(texts.review ? { review: texts.review } : {}),
+		...(texts.filing ? { filing: texts.filing } : {}),
 		...(texts.question ? { question: texts.question } : {}),
 		...(texts.openChecks ? { openChecks: texts.openChecks } : {}),
 	};

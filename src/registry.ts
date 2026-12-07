@@ -9,6 +9,7 @@ import { boardCommand } from "./commands/board-view.ts";
 import { continueCommand } from "./commands/continue.ts";
 import { criteriaCommand } from "./commands/criteria-run.ts";
 import { diffCommand } from "./commands/diff.ts";
+import { fileReviewCommand } from "./commands/file-review.ts";
 import {
 	githubConnectCommand,
 	githubDeliverCommand,
@@ -604,6 +605,21 @@ const JOBS: readonly Entry[] = [
 		refuses: refusals(IN_PROJECT, JOB_WORD),
 		example: "limen criteria a1b2c3d4",
 		handler: criteriaCommand,
+	},
+	{
+		name: "file-review",
+		object: "job",
+		kind: "change",
+		visibility: "internal",
+		// T-10: the help's line `internal: run by …` is at most 100 characters, so the caller is said that short.
+		caller: "a reviewer's end with a verdict on a ticket, and limen seat sweep for a lost runner",
+		summary: "file a done review's verdict and reply as review-<round>.md in its ticket's folder on main",
+		schema: [JOB],
+		ids: [],
+		// A run with nothing to file, as one after its runner filed the review, says so and exits 0 (T-02).
+		refuses: refusals(IN_PROJECT, JOB_WORD),
+		example: "limen file-review a1b2c3d4",
+		handler: fileReviewCommand,
 	},
 ];
 

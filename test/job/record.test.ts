@@ -726,6 +726,80 @@ test("writeCriteriaRun changes the run of one tip of a finished record and no ot
 	);
 });
 
+/** A review's filing of each outcome (R-070 Change 3), with the runner its end chose. */
+const FILER = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-11-21T11:00:00.000Z" } as const;
+const PENDING: NonNullable<JobRecord["filing"]> = { outcome: "pending", reason: null, runner: FILER };
+const FILED: NonNullable<JobRecord["filing"]> = {
+	outcome: "filed",
+	path: "spec/features/active/F001-demo/review-1.md",
+	commit: "0123456789abcdef0123456789abcdef01234567",
+	runner: FILER,
+	endedAt: "2026-11-21T11:00:05.000Z",
+};
+const FILINGS: readonly NonNullable<JobRecord["filing"]>[] = [
+	PENDING,
+	{ outcome: "pending", reason: "the pre-commit hook rejected it (HOOK_REJECTED)", runner: FILER },
+	FILED,
+	{ outcome: "not filed", reason: "its runner ended twice", runner: { ...FILER, starts: 2 }, endedAt: FILER.at },
+];
+
+// D-079, R-070 Change 3: the filing is an optional field of version 1, so a job done before R-070 reads with none.
+test("a record reads with its filing of each outcome and writes it back as it read it, and a record without one reads with none", async (t) => {
+	const read = [];
+	for (const filing of FILINGS) {
+		const dir = await recorded(t, { ...DONE, role: "reviewer", filing });
+		read.push((await readRecord(dir))?.filing);
+		read.push(JSON.parse(await readFile(join(dir, "record.json"), "utf8")).filing);
+	}
+	const plain = await readRecord(await recorded(t, DONE));
+	assert.deepEqual([read, plain && "filing" in plain], [FILINGS.flatMap((filing) => [filing, filing]), false]);
+});
+
+test("BAD_DATA: a filing of an unknown outcome, or one that lacks a field of its outcome or holds another's, gives a typed error that names the field", async (t) => {
+	const fields: unknown[] = [];
+	for (const [filing, edit] of [
+		[PENDING, (text: string) => text.replace('"outcome": "pending"', '"outcome": "sent"')],
+		[FILED, (text: string) => text.replace(/\n {4}"commit": "[0-9a-f]+",/, "")],
+		[PENDING, (text: string) => text.replace('"reason": null,', '"reason": null, "path": "spec/x/review-1.md",')],
+	] as const) {
+		const dir = await recorded(t, { ...DONE, role: "reviewer", filing });
+		await writeFile(join(dir, "record.json"), edit(await readFile(join(dir, "record.json"), "utf8")));
+		const error = await thrown(() => readRecord(dir));
+		fields.push([error.code, "field" in error && error.field]);
+	}
+	assert.deepEqual(fields, [
+		["BAD_DATA", "filing.outcome"],
+		["BAD_DATA", "filing.commit"],
+		["BAD_DATA", "filing.path"],
+	]);
+});
+
+// R-070 Change 3: the filing's runner and the seat sweep write it after the job's end, and only it.
+test("writeFiling changes the filing of a finished record and no other field, and changes nothing of a running one", async (t) => {
+	// Imported here, so that the file's other tests run on a record module that has no such writer.
+	const { writeFiling } = await import("../../src/job/record.ts");
+	const dir = await recorded(t, { ...DONE, role: "reviewer", filing: PENDING });
+	const running = await recorded(t, { ...RUNNING, role: "reviewer", filing: PENDING }, "2026-11-21-running-5e6f7a8b");
+	const before = await readRecord(dir);
+	await writeFiling(dir, () => FILED);
+	await writeFiling(running, () => FILED);
+	assert.deepEqual(
+		[await readRecord(dir), (await readRecord(running))?.filing],
+		[before && { ...before, filing: FILED }, PENDING],
+	);
+});
+
+// R-070 Change 3: only the terminal transition writes a filing, so no other change of the record can set one.
+test("FILING_OUTSIDE_END: a change that sets a filing and is no terminal transition throws and writes nothing", async (t) => {
+	const dir = await recorded(t, RUNNING);
+	const before = await readFile(join(dir, "record.json"), "utf8");
+	const error = await thrown(() => transition(dir, { from: ["running"], set: { filing: PENDING } }));
+	assert.deepEqual(
+		[error.class, error.code, await readFile(join(dir, "record.json"), "utf8")],
+		["internal", "FILING_OUTSIDE_END", before],
+	);
+});
+
 const LANDED = { sha: "0123456789abcdef0123456789abcdef01234567", at: "2026-11-21T12:00:00.000Z" } as const;
 const ABANDONED = { branch: `limen/abandon/${ID}`, commit: "89abcdef0123456789abcdef0123456789abcdef", at: LANDED.at };
 

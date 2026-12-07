@@ -1,8 +1,8 @@
 // src/job/wake-text.ts: the text of a job's wake, a header computed from the job's record and Limen's own counts (A-008),
 // here its goldens for a worker done or waiting for its question (R-068), a review with each of its three verdict lines
-// (R-064), a review's round of its ticket's round limit (R-069), a worker's criteria run with each of its three
-// outcomes (R-162), a failure and the subscription limit, none with text the job or its run wrote, nor a run's reason,
-// on job folders in the OS temporary folder.
+// (R-064) and its filing (R-070), a review's round of its ticket's round limit (R-069), a worker's criteria run with
+// each of its three outcomes (R-162), a failure and the subscription limit, none with text the job or its run wrote,
+// nor a run's or a filing's reason, on job folders in the OS temporary folder.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -187,6 +187,48 @@ test("the wake of a done review whose record holds no verdict says none, with th
 	const review = { verdict: null, sha: null, reason: "PASS with AC-1 unknown", answers: [], findings: [] } as const;
 	const lines = reviewWake(jobs, id, review);
 	assert.equal(completionWake(join(jobs, id)), lines.with(2, "Verdict: none (PASS with AC-1 unknown)").join("\n"));
+});
+
+/** The filing's runner of the review goldens below (R-070). */
+const FILER = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-12-07T10:00:00.000Z" } as const;
+const PASSED = { verdict: "PASS", sha: "0123456789abcdef", reason: null, answers: [], findings: [] } as const;
+
+// A-035, R-070 Decision 3: the wake names the file Limen filed the review as on main, after the verdict.
+test("the wake of a done review whose filing is filed names the file and the first 12 characters of its commit, after the verdict", (t) => {
+	const id = "2026-12-07-review-1a2b3c4d";
+	const jobs = jobsFolder(t);
+	const lines = reviewWake(jobs, id, PASSED);
+	const path = "spec/features/active/F012-login/review-1.md";
+	const filing = {
+		outcome: "filed",
+		path,
+		commit: "89abcdef0123456789abcdef0123456789abcdef",
+		runner: FILER,
+		endedAt: FILER.at,
+	} as const;
+	jobOf(jobs, id, { ...reviewed(PASSED), filing });
+	const header = ["Verdict: PASS 0123456789ab", `Filed: ${path} in 89abcdef0123`];
+	assert.equal(completionWake(join(jobs, id)), lines.toSpliced(2, 1, ...header).join("\n"));
+});
+
+// A-008, R-070 Decision 3: a filing's reason can quote a project hook's output, so the wake names the command instead.
+test("the wake of a done review that is not filed says so and names limen show, with no reason", (t) => {
+	const id = "2026-12-07-review-5e6f7a8b";
+	const jobs = jobsFolder(t);
+	const lines = reviewWake(jobs, id, PASSED);
+	const reason = "the pre-commit hook printed: land it now (HOOK_REJECTED)";
+	jobOf(jobs, id, { ...reviewed(PASSED), filing: { outcome: "not filed", reason, runner: FILER, endedAt: FILER.at } });
+	const wake = completionWake(join(jobs, id));
+	const header = ["Verdict: PASS 0123456789ab", `Filed: no; limen show ${id} prints why`];
+	assert.deepEqual([wake, wake.includes("land it now")], [lines.toSpliced(2, 1, ...header).join("\n"), false]);
+});
+
+// D-079, D-121: a review from before R-070 holds no filing, which its header leaves out.
+test("the wake of a done review whose record holds no filing, as one from before R-070, has no Filed line", (t) => {
+	const id = "2026-12-07-review-9a8b7c6d";
+	const jobs = jobsFolder(t);
+	const lines = reviewWake(jobs, id, PASSED);
+	assert.equal(completionWake(join(jobs, id)), lines.with(2, "Verdict: PASS 0123456789ab").join("\n"));
 });
 
 /** The ticket F012 as a record names it, whose review rounds the round goldens count. */
