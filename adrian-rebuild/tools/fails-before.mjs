@@ -1,12 +1,14 @@
-/* PL: Narzędzie sesji głównej z etapu 5 (D-015): sprawdza, że nowe i zmienione testy ticketu padają przed zmianą.
-   Rozpakowuje `git archive HEAD` do prywatnego TMPDIR bramki (jako repo z jednym commitem; od 23.11 nie do /tmp,
-   punkt otwarty 3 R-018), kopiuje tam nowe i zmienione pliki spod test/ z drzewa roboczego i uruchamia nowe
-   i zmienione pliki testów w środowisku bramki. Kod 0, gdy padają (oczekiwane); kod 1, gdy przechodzą na HEAD albo gdy
-   nie ma żadnego testu. Od D-146 (7) z `--out <plik>` zapisuje cały przebieg (stdout i stderr w kolejności), werdykt
-   i kod wyjścia atomowo do pliku, bo konsola dostaje tylko 40 ostatnich linii; nieznana opcja, `--out` bez pliku
-   i plik `--out` w checkoucie poza `node_modules/` (np. pomyłkowo podana ścieżka testu) dają kod 2. Od D-216 (3) testy
-   biegną bez `--test-force-exit`, bo wymuszone wyjście gubi raporty z kolejki stdout pliku (A-098, R-158).
-   Stan: działa; test w tools/test-fails-before.mjs. */
+/* PL: Narzędzie sesji głównej z etapu 5 (D-015): sprawdza, że nowe i zmienione testy ticketu padają przed zmianą,
+   z kodem 0, gdy padają (oczekiwane), a kodem 1, gdy przechodzą na HEAD albo gdy nie ma żadnego testu. Rozpakowuje
+   `git archive HEAD` do prywatnego TMPDIR bramki (jako repo z jednym commitem; od 23.11 nie do /tmp, punkt otwarty 3
+   R-018), kopiuje tam nowe i zmienione pliki spod test/ z drzewa roboczego i uruchamia nowe i zmienione pliki testów
+   w środowisku bramki, od D-216 (3) bez `--test-force-exit`, bo wymuszone wyjście gubi raporty z kolejki stdout pliku
+   (A-098, R-158); od 7.12 polecenia gita w kopii idą z `maintenance.auto=false` i `gc.auto=0`, bo odłączona
+   konserwacja gita pisałaby w kopii podczas jej usuwania, a usuwanie kopii ponawia się przy błędach przejściowych pod
+   obciążeniem bramki (evidence/fails-before-leftover). Od D-146 (7) z `--out <plik>` zapisuje cały przebieg (stdout
+   i stderr w kolejności), werdykt i kod wyjścia atomowo do pliku, bo konsola dostaje tylko 40 ostatnich linii;
+   nieznana opcja, `--out` bez pliku i plik `--out` w checkoucie poza `node_modules/` (np. pomyłkowo podana ścieżka
+   testu) dają kod 2. Stan: działa; test w tools/test-fails-before.mjs. */
 // Usage: node adrian-rebuild/tools/fails-before.mjs [--out <file>] [<test path>…]
 //   Without paths it takes every new or changed file under test/ from `git status`.
 import { spawnSync } from "node:child_process";
@@ -26,6 +28,10 @@ import { gateEnv, repoRoot } from "./gate-env.mjs";
 
 const TEST_FILE = /\.test\.(ts|mts|mjs|js)$/;
 const IDENTITY = ["-c", "user.name=fails-before", "-c", "user.email=fails-before@example.invalid"];
+// `git commit` starts a detached `git maintenance run --auto` that outlives the call, so it could write in the copy's
+// .git while the tool removes the copy and leave a folder behind (`evidence/fails-before-leftover/ticket.md` →
+// Problem); no git call in the copy starts one.
+const NO_MAINTENANCE = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 
 function run(command, args, options) {
 	const result = spawnSync(command, args, { maxBuffer: 1 << 30, ...options });
@@ -59,9 +65,9 @@ function fillWithHead(work, repo, paths) {
 	const archive = run("git", ["-C", repo, "archive", "--format=tar", "HEAD"]);
 	run("tar", ["-x", "-C", work], { input: archive });
 	const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-	run("git", ["-C", work, "init", "-q"], { env });
-	run("git", ["-C", work, "add", "-A"], { env });
-	run("git", ["-C", work, ...IDENTITY, "commit", "-q", "--allow-empty", "-m", "HEAD"], { env });
+	run("git", ["-C", work, ...NO_MAINTENANCE, "init", "-q"], { env });
+	run("git", ["-C", work, ...NO_MAINTENANCE, "add", "-A"], { env });
+	run("git", ["-C", work, ...NO_MAINTENANCE, ...IDENTITY, "commit", "-q", "--allow-empty", "-m", "HEAD"], { env });
 	for (const path of paths) {
 		mkdirSync(dirname(join(work, path)), { recursive: true });
 		copyFileSync(join(repo, path), join(work, path));
@@ -167,5 +173,8 @@ try {
 		process.exitCode = code;
 	}
 } finally {
-	rmSync(work, { recursive: true, force: true });
+	// Under the gate's load a removal can meet a transient EBUSY, EMFILE, ENFILE, ENOTEMPTY or EPERM, on which `rmSync`
+	// without retries throws at once, leaves the copy and replaces the tool's own outcome
+	// (`evidence/fails-before-leftover/ticket.md` → Problem, fact 3).
+	rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 }

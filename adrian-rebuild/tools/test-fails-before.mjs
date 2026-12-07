@@ -6,7 +6,9 @@
    i plik `--out` w checkoucie poza `node_modules/` (śledzony, nowy test albo ignorowany plik lokalny) niczego nie
    uruchamiają i niczego nie zmieniają, plik poza
    checkoutem jest zapisywany, a stary plik nie przetrwa biegu, który skończył się przed zapisem. Od D-216 (3) także,
-   że proces pliku testów kończy się sam, a nie wymuszonym wyjściem (jego timer po teście zdąży zapisać sondę).
+   że proces pliku testów kończy się sam, a nie wymuszonym wyjściem (jego timer po teście zdąży zapisać sondę). Od 7.12
+   także, że każde wywołanie gita w kopii (`init`, `add`, `commit`) ma `-c maintenance.auto=false -c gc.auto=0`, co
+   pokazuje shim gita na PATH zapisujący argumenty, bo odłączona konserwacja gita pisałaby w kopii podczas jej usuwania.
    Stan: działa. */
 // Usage: node --test adrian-rebuild/tools/test-fails-before.mjs
 import assert from "node:assert/strict";
@@ -106,6 +108,74 @@ test("R-018 open point 3: a copy that cannot be made is removed, so the private 
 		readdirSync(gate).filter((name) => name.startsWith("fails-before-")),
 		[],
 	);
+});
+
+/** A `git` first on PATH that records its arguments and then runs the real git in its place; returns PATH and its log. */
+function recordingGit() {
+	const bin = mkdtempSync(join(tmpdir(), "fails-before-git-"));
+	after(() => rmSync(bin, { recursive: true, force: true }));
+	const log = join(bin, "calls");
+	const real = spawnSync("sh", ["-c", "command -v git"], { env, encoding: "utf8" }).stdout.trim();
+	// Each call is its argument count and its arguments, each ended by NUL, which no argument can hold.
+	writeFileSync(
+		join(bin, "git"),
+		`#!/bin/sh\nprintf '%s\\0' "$#" "$@" >> ${JSON.stringify(log)}\nexec ${JSON.stringify(real)} "$@"\n`,
+		{ mode: 0o755 },
+	);
+	return { path: `${bin}:${env.PATH}`, log };
+}
+
+/** A git call's `-C` folder, the `-c` settings before its subcommand, and the subcommand. */
+function gitCall(args) {
+	const call = { args, settings: [] };
+	let at = 0;
+	while (args[at] === "-C" || args[at] === "-c") {
+		if (args[at] === "-C") {
+			call.folder = args[at + 1];
+		} else {
+			call.settings.push(args[at + 1]);
+		}
+		at += 2;
+	}
+	return { ...call, command: args[at] };
+}
+
+/** The calls recorded by `recordingGit`, in their order. */
+function gitCalls(log) {
+	const fields = readFileSync(log, "utf8").split("\0");
+	const calls = [];
+	let index = 0;
+	while (index < fields.length - 1) {
+		const args = fields.slice(index + 1, index + 1 + Number(fields[index]));
+		calls.push(gitCall(args));
+		index += 1 + args.length;
+	}
+	return calls;
+}
+
+test("the git calls in the copy turn automatic maintenance off, so no Git process writes there while it is removed", () => {
+	// `git commit` starts a detached `git maintenance run --auto`, which can write in the copy's .git after the call
+	// returns, while the tool's removal walks it (`evidence/fails-before-leftover/ticket.md` → Problem).
+	const cache = join(work, ".cache-maintenance");
+	const copies = join(cache, "limen-rebuild-gate", "fails-before-");
+	const { path, log } = recordingGit();
+	write("test/maintenance.test.mjs", testOf('test("fails at HEAD", () => assert.fail("on purpose"));'));
+	const result = spawnSync("node", [tool, "test/maintenance.test.mjs"], {
+		cwd: work,
+		env: { ...env, XDG_CACHE_HOME: cache, PATH: path },
+		encoding: "utf8",
+	});
+	assert.equal(result.status, 0, result.stderr);
+	const inCopy = gitCalls(log).filter((call) => call.folder?.startsWith(copies));
+	assert.deepEqual(
+		inCopy.map((call) => call.command),
+		["init", "add", "commit"],
+	);
+	for (const call of inCopy) {
+		for (const setting of ["maintenance.auto=false", "gc.auto=0"]) {
+			assert.ok(call.settings.includes(setting), `git ${call.args.join(" ")} runs without -c ${setting}`);
+		}
+	}
 });
 
 test("D-015: a test that passes at HEAD is an error", () => {
