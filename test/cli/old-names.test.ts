@@ -685,11 +685,12 @@ test("REMOVED: limen queue exits 2, says it was renamed and names limen seat que
 
 /** The refusal of the cut seat rules, written out so that a change of wording fails here. */
 const RULE_LINE =
-	"limen rule was removed with seat rules (R-102); Limen itself resumes a job the subscription limit stopped, 5 minutes after the reset (limen seat sweep)";
+	"limen rule was removed with seat rules (R-102); Limen itself resumes a job the subscription limit stopped, 5 minutes after the reset (limen seat sweep), and limen decide records a time-bound instruction in the owner's own words for one project";
 
 // A-010, D-097 (6) (c): no process sets a text that Limen hands to every coordinator or a priority that holds other
-// jobs; the line names the automatic resume, which took over the rules' one use, and no command replaces them yet
-// (D-046 (1)), so `next` is null.
+// jobs; the line names the automatic resume, which took over the rules' one use, and `limen decide`, which records a
+// time-bound instruction from the owner's quoted words (T-42 (2), R-072); that needs the owner's words, so no command
+// line stands in `next`, which is null (D-046 (1)).
 test("REMOVED: limen rule and each of its old subcommands exit 2 with the removal line and leave the seat folder without rules/", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());

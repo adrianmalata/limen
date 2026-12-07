@@ -1,6 +1,7 @@
 // `limen status` lists the leftover files of cut features in the project it reports on, the Limen variables of its
 // environment that it no longer reads or reads only until a ticket, names a running job's note and its silence (T-10),
 // lists a done job as a candidate whatever its older record's open checks, the open questions to the owner (R-068), the
+// active owner decisions (R-072), the
 // finished jobs whose unlanded work makes a worker spawn refuse (A-001) and the branches of abandoned work (A-002),
 // names a missing published copy (R-133), warns when the alerts do not run (A-066), names a hook's refusal in a
 // coordinator's process (T-32 (4)), shows a dead job without
@@ -13,6 +14,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { platform } from "../../src/platform/platform.ts";
 import { COPY_FOLDER, copyLayout } from "../../src/project/published-copy.ts";
+import { localDay } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	editRecord,
@@ -502,6 +504,69 @@ test("T-10: every line of an open question in limen status is at most 100 charac
 			],
 			[],
 		],
+		run.stdout,
+	);
+});
+
+/** Writes the owner decision `fields` into `.limen/decisions/` of `root`, as `limen decide` writes one (R-072). */
+function plantDecision(root: string, fields: Record<string, unknown>): void {
+	const folder = join(root, ".limen", "decisions");
+	mkdirSync(folder, { recursive: true });
+	const entry = { ...fields, session: "019af0c2-7b3a-7000-8000-00000000c0de", at: "2026-12-01T09:00:00.000Z" };
+	writeFileSync(join(folder, `${fields.id}.json`), `${JSON.stringify(entry)}\n`);
+}
+
+// A-034, R-072: an entry's state is derived, never stored: a later entry that names it, its date passed (the date
+// itself still holds, the seat's local day) or its ticket closed in done/ or dropped/ ends it. The test's systemctl says
+// the alerts' timer is active, so every line of the plant's status has a width that does not depend on its checkout.
+test("A-034: limen status lists each active owner decision on one line within 100 characters, its text cut with …, and counts the others", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const done = join(p.root, "spec", "features", "done", "2026-11", "F002-old");
+	mkdirSync(done, { recursive: true });
+	writeFileSync(join(done, "ticket.md"), "# F002 · An old ticket\n");
+	const decision = (id: string, text: string, scope: string, until: string, more = {}) =>
+		plantDecision(p.root, { id, quote: "w UTC", decision: text, scope, until, ...more });
+	const long =
+		"Keep every exported file in the old CSV layout, with the same column order and the same header names, until the partner confirms the new layout.";
+	decision("D-001", "Export dates in local time.", "project", "2026-01-01");
+	decision("D-002", "Export dates in UTC.", "project", "revoked");
+	decision("D-003", "Export dates in UTC, with the zone.", "project", "revoked", { supersedes: "D-002" });
+	decision("D-004", "Review F001 with one reviewer.", "ticket:F001", "ticket-done");
+	decision("D-005", "Review F002 with two reviewers.", "ticket:F002", "revoked");
+	decision("D-006", "Skip the slow suite.", "project", "2099-12-31");
+	plantDecision(p.root, { id: "D-007", quote: "w UTC", revokes: "D-006" });
+	decision("D-008", "Keep the old API through today.", "project", localDay());
+	decision("D-009", long, "project", "2099-12-31");
+	const run = limen(p, ["status"], { env: { PATH: pathWithAlerts(p, "active", "inactive") } });
+	const lines = run.stdout.split("\n");
+	const at = lines.findIndex((line) => line.startsWith("Owner decisions"));
+	assert.deepEqual(
+		[run.status, lines.slice(at, at + 6), lines.filter((line) => line.length > 100)],
+		[
+			0,
+			[
+				"Owner decisions (4 active; whole entries in .limen/decisions/):",
+				"  D-003 Export dates in UTC, with the zone. (project, until revoked)",
+				"  D-004 Review F001 with one reviewer. (ticket:F001, until ticket-done)",
+				`  D-008 Keep the old API through today. (project, until ${localDay()})`,
+				"  D-009 Keep every exported file in the old CSV layout, with the same… (project, until 2099-12-31)",
+				"  No longer active (expired, revoked or superseded): 4",
+			],
+			[],
+		],
+		run.stdout,
+	);
+});
+
+test("limen status prints no owner decisions while .limen/decisions/ holds none", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	mkdirSync(join(p.root, ".limen", "decisions"));
+	const run = limen(p, ["status"]);
+	assert.deepEqual(
+		[run.status, run.stdout.split("\n").filter((line) => line.startsWith("Owner decisions"))],
+		[0, []],
 		run.stdout,
 	);
 });

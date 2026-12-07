@@ -1,6 +1,7 @@
 // The transcript reader of src/job/usage.ts: the tokens by class of the entries of a job's own transcript that carry a
 // Pi usage, each line it could not read, named by its file and line, the entries of one session file as the counts
-// read them, the messages of its first model call, and the model line `limen show` builds from them.
+// read them, the owner messages with their words, the messages of its first model call, and the model line `limen
+// show` builds from them.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +11,8 @@ import type { BadData } from "../../src/boundary.ts";
 import {
 	firstCallOf,
 	modelLine,
+	ownerText,
+	ownerWords,
 	readOwnEntries,
 	readSessionFile,
 	readSessionUsage,
@@ -182,8 +185,9 @@ function calling(timestamp: string, content: readonly unknown[], tokens: ReturnT
 	});
 }
 
-// D-098 (3): the coordinator's turns, its lands and its next runs come from these entries, through the same validators.
-test("the entries of a session file come in its order, each with its time, its kind and its usage, an assistant message with its bash commands", async (t) => {
+// D-098 (3): the coordinator's turns, its lands and its next runs come from these entries, through the same validators;
+// an owner message carries its words, which the quote check of `limen decide` reads (R-072).
+test("the entries of a session file come in its order, each with its time, its kind and its usage, an assistant message with its bash commands and an owner message with its words", async (t) => {
 	const dir = await jobFolder(t);
 	const path = await transcript(dir, [
 		HEADER,
@@ -228,6 +232,7 @@ test("the entries of a session file come in its order, each with its time, its k
 				served: undefined,
 				commands: [],
 				model: undefined,
+				text: "land it",
 			},
 			{
 				at: Date.parse("2026-11-14T10:00:02.000Z"),
@@ -256,6 +261,59 @@ test("the entries of a session file come in its order, each with its time, its k
 		],
 		unread: [],
 	});
+});
+
+// T-16, A-034 revision 4: a wake, the context message and the cue are Limen's custom messages, a tool's result has its
+// own role and a footer is a custom entry, so only an entry of role user is the owner's; before R-072 the wake hook
+// and this reader each decided it, and the reader kept no words.
+test("T-16: the owner messages of a session are its entries of role user, with their words, and no wake, context message, cue, tool result or footer", async (t) => {
+	const dir = await jobFolder(t);
+	const owner = [
+		{ type: "text", text: "Daty eksportujemy zawsze w UTC." },
+		{ type: "image", data: "AA==", mimeType: "image/png" },
+		{ type: "text", text: "Reszta bez zmian." },
+	];
+	const path = await transcript(dir, [
+		HEADER,
+		entry("custom_message", "2026-11-14T10:00:00.000Z", { customType: "limen-context", content: "# Limen" }),
+		entry("message", "2026-11-14T10:00:01.000Z", { message: { role: "user", content: owner, timestamp: 1 } }),
+		entry("custom_message", "2026-11-14T10:00:02.000Z", { customType: "limen-turn-cue", content: "Audience: owner." }),
+		calling("2026-11-14T10:00:03.000Z", [toolCall("bash", { command: "gh pr view 7" })], usage(1, 1, 1, 1)),
+		entry("message", "2026-11-14T10:00:04.000Z", {
+			message: {
+				role: "toolResult",
+				toolCallId: "call-bash",
+				toolName: "bash",
+				content: [{ type: "text", text: "a GitHub comment" }],
+				isError: false,
+			},
+		}),
+		entry("custom_message", "2026-11-14T10:00:05.000Z", { customType: "limen-wake", content: "a job ended" }),
+		entry("custom", "2026-11-14T10:00:06.000Z", { customType: "limen-footer", data: { text: "Waiting for you" } }),
+		entry("message", "2026-11-14T10:00:07.000Z", { message: { role: "user", content: "land it", timestamp: 7 } }),
+	]);
+	assert.deepEqual(ownerWords(readSessionFile(path)), [
+		"Daty eksportujemy zawsze w UTC.\nReszta bez zmian.",
+		"land it",
+	]);
+});
+
+// T-16: the one function decides an owner message for the wake hook, this reader and the quote check alike.
+test("T-16: the owner-message function takes a message of role user, its string content as it is or its text parts joined by a line break, and no other role", () => {
+	assert.deepEqual(
+		[
+			ownerText({ role: "user", content: "land it" }),
+			ownerText({
+				role: "user",
+				content: [{ type: "text", text: "a" }, { type: "image" }, { type: "text", text: "b" }],
+			}),
+			ownerText({ role: "user", content: [{ type: "image" }] }),
+			ownerText({ role: "custom", content: "a wake" }),
+			ownerText({ role: "toolResult", content: [{ type: "text", text: "a GitHub comment" }] }),
+			ownerText({ role: "assistant", content: [{ type: "text", text: "done" }] }),
+		],
+		["land it", "a\nb", "", undefined, undefined, undefined],
+	);
 });
 
 /** A compaction at `timestamp` whose summary call spent `tokens`. */

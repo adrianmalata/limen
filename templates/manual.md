@@ -123,11 +123,13 @@ Run the repository's own tests, lint, and build commands. Pick the checks the ch
 New work replaces tests; it does not only add them. A new check retires the weaker one it supersedes in the same branch.
 
 ## Questions for the owner
-<!-- source: AU-109, AU-106, T-40, T-05, T-15 -->
+<!-- source: AU-109, AU-106, T-40, T-05, T-15, A-034, T-42 -->
 
 Ask the owner only about a product question that the evidence leaves open, acceptance criteria that conflict, a real trade-off of scope, priority or risk, credentials or an outside authority, or a step that cannot be undone, because only these need the owner's knowledge or authority. A reviewer's rejection, a defect, a failed test, a blocked job and the next corrective slice are engineering questions.
 
 Put such a question with `limen ask --kind decision` or `--kind request`, because only a recorded question shows in `limen status` and, while it stays open, in the owner's alerts. A worker that asks ends `needs-decision`, and `limen show <id>` prints its question. Answer a question with `limen answer <Q-NNN> --source <path:line> --quote "<words>"` only when a line of a file on main settles it, then run the `limen continue` in its `next`; otherwise leave it to the owner, because only a quote that stands on main is evidence of the owner's decision.
+
+Record a decision the owner gives in this conversation with `limen decide --quote "<the owner's words>" "<decision>" --scope project|ticket:FNNN --until <YYYY-MM-DD>|ticket-done|revoked`, its text in plain technical English, because the conversation ends at a handoff and `limen status` lists each active entry.
 
 ## Recovery
 <!-- source: AU-102, A-016, A-024, A-002, T-04 -->

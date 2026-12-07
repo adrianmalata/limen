@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072. -->
 
 # Changes
 
@@ -1269,3 +1269,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-03, M-05; the coordinator's turns no longer spent on hand filing)
 - Commit: R-070
 - Rollback: git revert $(git log --format=%H --grep='^R-070:' adrian-rebuild --)
+
+## 2026-12-07 R-072 `limen decide`: owner decisions with a checked quote, a scope and a lifetime
+- What: `src/owner/decisions.ts` (new: the one store of owner decisions, immutable `.limen/decisions/D-NNN.json` written once under a lock, the state derived from the date, the ticket's close, `--supersedes` and `--revokes`, the status lines, the operation of `limen decide`), `src/commands/decide.ts` (new), `src/registry.ts`; `src/job/usage.ts` (the one owner-message function `ownerText`, a Pi entry of role `user`, and the owner's words of a session file), `hook/wake.ts` (the owner's turn through it); `src/project/summary.ts` (active decisions in `limen status`), `src/old-names.ts` (`rule` names `limen decide`); `templates/manual.md`; `docs/commands.md`, `docs/jobs.md`; tests in `test/cli/decide.test.ts`, `test/job/usage.test.ts`, `test/cli/status.test.ts`, `test/cli/old-names.test.ts`, `test/help.test.ts` and the coordinator's context-message golden
+- Why: A-034, T-05, T-16, T-42, D-237
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-072.gate` → exit 0 (3246/3246, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-072.fails test/cli/decide.test.ts test/job/usage.test.ts test/cli/status.test.ts` → exit 0 (22 of 72 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-08)
+- Commit: R-072
+- Rollback: git revert $(git log --format=%H --grep='^R-072:' adrian-rebuild --)

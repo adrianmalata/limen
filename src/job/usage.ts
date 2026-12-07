@@ -1,14 +1,16 @@
 // The one reader of Pi's session files (T-25 (1)): a job's transcripts, the `*.jsonl` files Pi writes below the job's
 // `session/` (`--session-dir`), and the coordinator's sessions, the files of the folder `limen stats --sessions` names
 // (D-098 (3)). It reads each entry a count needs, in the file's order: the assistant messages, with the commands of
-// their bash tool calls, the owner's messages and Limen's custom messages, which start a run (E-16), and every entry
-// that carries a Pi usage, a compaction included (E-13), with the model that priced it, which the session's model
-// changes name too (R-129). A job's tokens are those of the entries written at or after its own start, so that a
-// continuation does not count the parent turns it copied (src/job/creation.ts); which entries count is this
+// their bash tool calls, the owner's messages, with their words, and Limen's custom messages, which start a run (E-16),
+// and every entry that carries a Pi usage, a compaction included (E-13), with the model that priced it, which the
+// session's model changes name too (R-129). A job's tokens are those of the entries written at or after its own start,
+// so that a continuation does not count the parent turns it copied (src/job/creation.ts); which entries count is this
 // module's policy alone, so it takes the start as the record holds it. Each line goes through
 // the validators of src/boundary.ts (T-27 (2)); a line that does not parse is kept as its typed error, which names the
 // file and the line, and the other lines still count (z. 10). `limen show` and `limen stats` read it, and so does the
 // bridge contract on the seat, which takes the messages of a session's first model call (seat/bridge-contract.ts).
+// It holds the one rule of an owner message, `ownerText` (T-16, A-034 revision 4), which the wake hook, this reader
+// and the quote check of `limen decide` (src/owner/decisions.ts) call.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -46,11 +48,12 @@ const CLASSES = ["input", "output", "cacheRead", "cacheWrite"] as const;
 /** The tokens of a Pi usage by class. */
 export type Tokens = Readonly<Record<(typeof CLASSES)[number], number>>;
 /**
- * One entry of a session file that a count reads: when Pi wrote it, in milliseconds; its kind, `assistant` or `user`
- * for a message of that role, else the entry's own type, such as `custom_message` or `compaction`; its tokens when it
- * carries a usage, as an assistant message always does; for an assistant message the route that answered and the
- * command of each of its bash tool calls, in order; and for an entry with a usage the model whose rates price it
- * (R-129), its id without the provider, undefined when the session named none before it.
+ * One entry of a session file that a count reads: when Pi wrote it, in milliseconds; its kind, `assistant` for an
+ * assistant message, `user` for an owner message (`ownerText`), else the entry's own type, such as `custom_message` or
+ * `compaction`; its tokens when it carries a usage, as an assistant message always does; for an assistant message the
+ * route that answered and the command of each of its bash tool calls, in order; for an entry with a usage the model
+ * whose rates price it (R-129), its id without the provider, undefined when the session named none before it; and for
+ * an owner message its words, which no other entry has.
  */
 export type SessionEntry = {
 	readonly at: number;
@@ -59,23 +62,57 @@ export type SessionEntry = {
 	readonly served: string | undefined;
 	readonly commands: readonly string[];
 	readonly model: string | undefined;
+	readonly text?: string;
 };
 /** The entries of one session file that a count reads, in the file's order, and each of its lines that did not parse. */
 export type SessionFile = { readonly entries: readonly SessionEntry[]; readonly unread: readonly BadData[] };
+
+/**
+ * A Pi message as the rule of an owner message reads it (pi-ai's `Message`, `types.d.ts:377-381`): its role, and its
+ * content, a string or parts, of which a text part carries its text. A hook's event message (src/runtime/pi-api.ts)
+ * and the message of a session file's `message` entry both have this shape.
+ */
+export type PiWords = { readonly role: string; readonly content?: string | readonly CallPart[] | undefined };
+
+/**
+ * The owner's words in `message`, or undefined when it is no owner message (T-16, A-034 revision 4). An owner message
+ * is a Pi message of role `user`: every message Limen sends into a session is a custom message (E-16), which Pi stores
+ * as a `custom_message` entry, a tool's result has a role of its own, and a footer is a `custom` entry that holds no
+ * message, so none of them is the owner's. Its words are its string content as it is, else its text parts joined by a
+ * line break, as the wake hook reads a message's text; an owner message of images only has the words "". This is the
+ * one rule: the wake hook's owner turn, the run starts of `limen stats` and the quote check of `limen decide` call it.
+ */
+export function ownerText(message: PiWords): string | undefined {
+	if (message.role !== OWNER_MESSAGE) {
+		return undefined;
+	}
+	const { content } = message;
+	if (typeof content === "string") {
+		return content;
+	}
+	return (content ?? [])
+		.flatMap((part) => (part.type === "text" && part.text !== undefined ? [part.text] : []))
+		.join("\n");
+}
+
+/** The words of each owner message of `file`, in its order: what the quote of `limen decide` must stand in (A-034). */
+export function ownerWords(file: SessionFile): string[] {
+	return file.entries.flatMap(({ text }) => (text === undefined ? [] : [text]));
+}
 
 /** Whether `entry` is a turn: one assistant message, the word `limen show` uses (`docs/commands.md`). */
 export function isTurn(entry: SessionEntry): boolean {
 	return entry.kind === "assistant";
 }
 /**
- * Whether `entry` is a message sent into its session, which a count takes as the start of a run: an entry of role
- * `user`, the owner's, or a `custom_message`, as Pi stores a Limen message (E-16). A Limen message that arrives while
+ * Whether `entry` is a message sent into its session, which a count takes as the start of a run: an owner message
+ * (`ownerText`), or a `custom_message`, as Pi stores a Limen message (E-16). A Limen message that arrives while
  * a run is active joins that run as a follow-up (E-16), and a session file does not tell such a follow-up from the
  * start of a new run, so it is taken as a start too (R-098's outcome, open point 5). A compaction adds tokens and
  * sends nothing.
  */
 export function startsRun(entry: SessionEntry): boolean {
-	return entry.kind === "user" || entry.kind === CUSTOM_MESSAGE;
+	return entry.kind === OWNER_MESSAGE || entry.kind === CUSTOM_MESSAGE;
 }
 
 /**
@@ -278,6 +315,8 @@ export function tokenLine(usage: SessionUsage): string {
 
 /** The entry type of a Limen message in the coordinator's session (`pi.sendMessage`, E-16), which starts a run. */
 const CUSTOM_MESSAGE = "custom_message";
+/** The role of an owner message (T-16), which the kind of its entry keeps. */
+const OWNER_MESSAGE = "user";
 
 /** The entry type of Pi's record of the session's model, which it writes at the start and at each change. */
 const MODEL_CHANGE = "model_change";
@@ -308,21 +347,24 @@ function lineOf(value: unknown, field: string): SessionEntry | ModelChange | und
 }
 
 /**
- * A message entry: an assistant message, with its usage, the provider and model that answered and its bash commands,
- * and the owner's message, of role `user`; any other role, such as a tool's result, is no entry a count reads.
+ * A message entry: an owner message (`ownerText`), with its words, and an assistant message, with its usage, the
+ * provider and model that answered and its bash commands; any other message, such as a tool's result, is no entry a
+ * count reads.
  */
 function messageOf(fields: ReadonlyMap<string, unknown>, field: string): SessionEntry | undefined {
 	const place = at(field, "message");
 	const message = object()(fields.get("message"), place);
 	const role = string(message.get("role"), at(place, "role"));
-	if (role === "user") {
+	const text = ownerText({ role, content: optional(contentOf)(message.get("content"), at(place, "content")) });
+	if (text !== undefined) {
 		return {
 			at: writtenAt(fields, field),
-			kind: role,
+			kind: OWNER_MESSAGE,
 			usage: undefined,
 			served: undefined,
 			commands: [],
 			model: undefined,
+			text,
 		};
 	}
 	if (role !== "assistant") {

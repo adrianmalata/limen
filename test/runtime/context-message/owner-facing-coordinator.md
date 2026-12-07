@@ -133,6 +133,8 @@ Ask the owner only about a product question that the evidence leaves open, accep
 
 Put such a question with `limen ask --kind decision` or `--kind request`, because only a recorded question shows in `limen status` and, while it stays open, in the owner's alerts. A worker that asks ends `needs-decision`, and `limen show <id>` prints its question. Answer a question with `limen answer <Q-NNN> --source <path:line> --quote "<words>"` only when a line of a file on main settles it, then run the `limen continue` in its `next`; otherwise leave it to the owner, because only a quote that stands on main is evidence of the owner's decision.
 
+Record a decision the owner gives in this conversation with `limen decide --quote "<the owner's words>" "<decision>" --scope project|ticket:FNNN --until <YYYY-MM-DD>|ticket-done|revoked`, its text in plain technical English, because the conversation ends at a handoff and `limen status` lists each active entry.
+
 ## Recovery
 
 - When a spawn call timed out, run `limen status` before you try again, because the call may already have created the job.

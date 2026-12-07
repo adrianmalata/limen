@@ -84,6 +84,9 @@ const COMMAND_LINES = [
 	"  limen ask --kind decision|request …        put a decision or a request to the owner",
 	"  limen answer <Q-NNN> --source <path:line> --quote <text>",
 	"                                             close a question with a quote from a file on main",
+	// R-072, A-034: the owner's decisions in the conversation, the third command of the owner's group (T-18).
+	'  limen decide --quote <text> ["decision"] …',
+	"                                             record the owner's decision, quoted from this session",
 	"",
 	"This project",
 	"  limen init [--drop-leftovers]",

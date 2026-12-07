@@ -412,7 +412,9 @@ R-176 gotowy (czas każdego kroku startu w sesji Pi i w 5.10; skrócenie po pomi
 podzielony na R-069, R-177 i R-178 (D-235); R-069 gotowy (rundy recenzji ticketu z rekordów i limit `maxReviewRounds`).
 `limen-rebuild-89`: R-070 zrobiony (Limen sam zapisuje recenzję z werdyktem jako `review-<runda>.md` w folderze ticketu na
 `main`, jednym commitem `file-review` objętym regułą pokrycia; budzenie czeka na zapis); inwentarz R-072 i D-237: R-072
-podzielony na R-072 (`limen decide`), R-179 (dostarczanie aktywnych decyzji) i R-180 (`--answers`). -->
+podzielony na R-072 (`limen decide`), R-179 (dostarczanie aktywnych decyzji) i R-180 (`--answers`); R-072 zrobiony
+(`limen decide` ze sprawdzonym cytatem z bieżącej sesji koordynatora, niezmienne wpisy `.limen/decisions/`); inwentarz
+R-067 i przekazanie do `limen-rebuild-90`. -->
 
 
 
@@ -3703,7 +3705,7 @@ Columns:
 | R-069 | Review rounds per ticket and their limit | 7 | A-015, T-24, D-235 | R-055, R-135, R-064, R-068, R-159, R-162 | M | delegated | night | — | — | — | done |
 | R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | done |
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7 | R-063, R-064, R-069, R-070, R-159, R-162, R-177 | M | delegated | night | — | — | 7.5 | planned |
-| R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | planned |
+| R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05 | R-065, R-068 | S | delegated | night | — | — | — | planned |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | — | planned |
@@ -4165,6 +4167,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
 - R-179 (D-180; R-052 `ticket.md` → Decision 4; moved from R-072 by D-237): the handoff reminder of `hook/handoff.ts`
   still asks the coordinator to put the owner's conversation decisions that no file holds into the note; once `limen
   decide` records them, that item goes from the reminder (A-034: "The handoff note no longer carries decisions").
+- R-076 (R-072 `review.md` → Round 1, note 5; D-092): the comment of `src/job/usage.ts` on the owner-message rule
+  cites pi-ai's `Message` at lines 377-381 of its `types.d.ts`, where `UserMessage` stands; R-076, which counts owner
+  touchpoints through that function, names the type right.
 - R-125 (D-178 (5), (6)): the line has no "Koszt" part; a second line shows the extension statuses (the wake hook's
   `limen`) when any is set, as Pi's default footer does.
 - R-051 (D-107; R-034 `outcome.md` → Open point 7): an owed completion wake released after the quota resume names a
@@ -5570,20 +5575,33 @@ implementer's `BLOCKED` on the help line's width (T-10); gate 3222/3222, tools 8
 notes, two of them the outcome's open points). R-072's read-only inventory (`evidence/inventories/R-072.md`, at
 `f5afe663`, run beside the implementer and saved after it) and D-237: R-072 split into R-072 (`limen decide`, now M),
 R-179 (the active decisions' delivery, M, seat step 7.10) and R-180 (`--answers`, S, after R-178); R-073 also waits
-for R-180.
+for R-180. R-067's read-only inventory (`evidence/inventories/R-067.md`, at `f6e7450e`) ran while R-072's `ticket.md`
+was written, so R-072, ready first, went before R-067. R-072 done (`limen decide --quote … "<decision>" --scope …
+--until …` for the registered coordinator, the quote checked against the owner messages of the session file
+`PI_SESSION_FILE` names, the registration's; one owner-message function `ownerText` for the wake hook, `limen stats`'s
+reader and the check; immutable `.limen/decisions/D-NNN.json` with `--supersedes` and `--revokes`, the state derived;
+active entries in `limen status`; `rule`'s refusal names `limen decide`; settled under D-183 and D-186 in `ticket.md`
+→ Decisions: the inventory's points 1–9 and 14, none Adrian's; gate 3246/3246, tools 800/800; review `PASS` in round
+1, seven notes, three of them the outcome's open points and one a note of R-076). The handover at this safe point,
+about 13:25 (D-167), to `limen-rebuild-90`, before R-067's split.
 
-Next (for `limen-rebuild-89`, which goes on with stage 7 under the rebuild prompt's stage 5):
-1. Done: `close-previous` and `log-previous`. Polish to Adrian only.
+Next (for `limen-rebuild-90`, which goes on with stage 7 under the rebuild prompt's stage 5):
+1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
+   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only.
 2. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-3. Stage 7: R-072's `ticket.md` next, from `evidence/inventories/R-072.md` and D-237; `limen-rebuild-89`'s readings
-   of the inventory's "Not settled" points, to weigh under D-183 and D-186, not binding: entries in
-   `.limen/decisions/` as R-068's questions; the quote an exact, non-empty substring of an owner message of the
-   current session file, as `limen answer`'s check; the decision's text in plain technical English (T-13). Then
-   R-067, R-074–R-076, R-145, R-177, R-178, R-179 and R-180 (their facts in `evidence/inventories/R-069.md`, "Not settled" points
-   4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its
+3. Stage 7: R-067's split from `evidence/inventories/R-067.md`, as a plan decision under D-183 (D-220 (5); D-235 and
+   D-236 the pattern), with each `## Tickets` note on R-067 moved to the part it belongs to; `limen-rebuild-89`'s
+   readings, not binding: the inventory's four parts (the label by code, keeping R-067, M; a ticket's job spawned by
+   its number, M; the task built from the ticket, M, after it; repair and re-review tasks naming the filed findings,
+   S, after that and R-070); its two "(owner)" points are settled by T-24 itself, Adrian's rule: the label is
+   `<title> · <role> r<round> · FNNN` within 40 characters, with the round always (R-069 Decision (2): a first worker
+   is r1), Herdr's ` · running` outside the label, and the whole "## Tabs" section leaves the manual (T-24: "the
+   'Jobs and Herdr' section leaves the manual"; `manual.md`'s mark covers the section), so no question goes to Adrian
+   unless a source contradicts this. Then R-074–R-076, R-145, R-177, R-178, R-179 and R-180 (R-177's and R-178's
+   facts in `evidence/inventories/R-069.md`, "Not settled" points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its
    design shown first.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's

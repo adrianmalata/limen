@@ -1,5 +1,6 @@
 // The summary of this project (`limen status`): what runs, what landed, what waits for a decision, in the last 7 days,
-// each open question to the owner with its parts (T-21 (2), T-05 (3), R-068), every finished job whose unlanded work
+// each open question to the owner with its parts (T-21 (2), T-05 (3), R-068), each active owner decision and the count
+// of those no longer active (A-034, R-072), every finished job whose unlanded work
 // blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
 // (A-002), each job the seat sweep cannot end (R-032), a missing published copy (R-133), whether the seat's alerts, its
 // sweep and its usage poll run (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and
@@ -21,6 +22,7 @@ import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.
 import type { ShownJob } from "../job/view.ts";
 import { limitMilliseconds } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
+import { decisionLines } from "../owner/decisions.ts";
 import { questionLines } from "../owner/questions.ts";
 import { platform } from "../platform/platform.ts";
 import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
@@ -132,6 +134,7 @@ export async function projectStatus(cwd: string, all: boolean): Promise<string> 
 		`Failed or stopped with unlanded commits (${decide.length}):`,
 		...(decide.length ? decide : ["  none"]),
 		...(await questionLines(root)),
+		...(await decisionLines(root)),
 		...(await unlandedLines(root)),
 		...abandonLines(root, workspace),
 		...heldLines(root),

@@ -8,6 +8,7 @@ import { askCommand } from "./commands/ask.ts";
 import { boardCommand } from "./commands/board-view.ts";
 import { continueCommand } from "./commands/continue.ts";
 import { criteriaCommand } from "./commands/criteria-run.ts";
+import { decideCommand } from "./commands/decide.ts";
 import { diffCommand } from "./commands/diff.ts";
 import { fileReviewCommand } from "./commands/file-review.ts";
 import {
@@ -708,6 +709,55 @@ const OWNER: readonly Entry[] = [
 		]),
 		example: 'limen answer Q-007 --source docs/decisions.md:12 --quote "Dates are exported in UTC."',
 		handler: answerCommand,
+	},
+	{
+		name: "decide",
+		object: "owner",
+		kind: "change",
+		visibility: "public",
+		summary: "record the owner's decision, quoted from this session",
+		abbreviated: true,
+		schema: [
+			{
+				flag: "quote",
+				value: "text",
+				required: true,
+				about: "the owner's exact words from a message of this session",
+			},
+			{
+				positional: "decision",
+				type: "text",
+				optional: true,
+				about: "the decision in plain technical English; none with --revokes",
+			},
+			{ flag: "scope", value: "project|ticket:FNNN", about: "the whole project, or one open ticket" },
+			{
+				flag: "until",
+				value: "YYYY-MM-DD|ticket-done|revoked",
+				about: "the last day it holds, its ticket's close, or a later revoke",
+			},
+			{ flag: "supersedes", value: "D-NNN", about: "an active entry this decision replaces" },
+			{ flag: "revokes", value: "D-NNN", about: "an active entry to end; it takes no decision, --scope or --until" },
+		],
+		ids: [],
+		// Only the registered coordinator decides, asked first (gate 2 §2); then the form and the values, which are usage
+		// errors, the current session, the quote, the ticket a scope names and the entry it ends (src/owner/decisions.ts);
+		// a refused decision writes nothing.
+		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
+			"BAD_DECISION_ID",
+			"BAD_SCOPE",
+			"BAD_UNTIL",
+			"DECISION_FORM",
+			"DECISION_NOT_ACTIVE",
+			"DECISION_NOT_FOUND",
+			"NO_SESSION_FILE",
+			"NO_TICKET",
+			"QUOTE_NOT_FOUND",
+			"SESSION_NOT_REGISTERED",
+			"TICKET_CLOSED",
+		]),
+		example: 'limen decide --quote "zawsze w UTC" "Export dates in UTC." --scope project --until 2026-12-31',
+		handler: decideCommand,
 	},
 ];
 

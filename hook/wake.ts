@@ -19,6 +19,7 @@ import {
 	readRecordSync,
 	writeOwedWake,
 } from "../src/job/record.ts";
+import { ownerText } from "../src/job/usage.ts";
 import {
 	advisorySlot,
 	appendWakeLog,
@@ -1212,13 +1213,14 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 	pi.on(
 		"message_start",
 		recorded((raw: unknown) => {
-			const message = eventMessage(piEvent("message_start", raw));
-			// Every user message is the owner's turn and resets the title's finished count: Limen sends the session none
-			// (T-16), so no text in one makes it a wake (R-051 Decision 4).
-			if (message.role === "user") {
+			const event = piEvent("message_start", raw);
+			// An owner message, by the one rule of T-16 (`ownerText`), is the owner's turn and resets the title's finished
+			// count: Limen sends the session none, so no text in one makes it a wake (R-051 Decision 4).
+			if (ownerText(event.message) !== undefined) {
 				ownerTurnAt = Date.now();
 				return;
 			}
+			const message = eventMessage(event);
 			// Pi emits message_start for every message a run takes in, a queued follow-up too (E-16), and a wake is a custom
 			// message of its own type (`core/agent-session.js:1948`); any other custom message, such as the turn cue, is none.
 			if (message.role !== "custom" || message.customType !== WAKE_TYPE) {
