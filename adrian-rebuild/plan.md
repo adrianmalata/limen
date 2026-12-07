@@ -420,7 +420,8 @@ recenzji); R-067 zrobiony (etykieta `<tytuł> · worker r1 · FNNN` z rekordu, `
 karta koordynatora z nazwą folderu projektu); D-239: R-074 czeka na R-180; R-075 zrobiony (`limen migrate` zamienia klucze
 `needs-adam` otwartych ticketów na otwarte prośby do właściciela); D-240: Adrian przyjął przebieg poprawki unieważniony
 przez wpis sesji w `ticket.md`, a nowy snapshot przed każdym świeżym implementerem jest regułą;
-przekazanie do `limen-rebuild-91` przed R-076. -->
+przekazanie do `limen-rebuild-91` przed R-076. `limen-rebuild-91`: D-241: R-076 (M) czeka na R-178 i R-180, bo liczy
+eskalacje i odpowiedzi właściciela, których rekordów jeszcze nie ma; następny jest R-145. -->
 
 
 
@@ -3207,6 +3208,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   exit 0. Rule, D-035's widened: before it starts a fresh implementer after it changed a reserved path (a failed
   gate's output, a review's findings to fix), the main session takes a new `snapshot --git` with the same `--out`.
   Check: none (protocol).
+- 2026-12-07 D-241 (settled by `limen-rebuild-91` under D-183, ticket order and size, Adrian's to overturn): R-076
+  depends on R-178 and R-180 and is M. T-40 counts owner touchpoints by kind (decision, request, escalation) and T-05
+  (6) questions answered from sources apart from those the owner answered, with the time to an answer; the kind
+  `escalation` is R-178's (`limen escalate`) and the owner's answer `limen decide --answers Q-NNN` is R-180's
+  (D-237 (3)), so before them `limen stats` could count neither, and each would change the same table again. Its
+  scope also holds the four notes of `## Tickets` (R-072 note 5, R-098 OP 6, R-159 point 34, R-152 OP 6) and M-06's
+  two missing lead-time parts (checks, waiting for the owner), past an S. The protocol takes R-145 next. Check:
+  `## Tickets` row R-076.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3763,7 +3772,7 @@ Columns:
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | planned |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
-| R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05 | R-024, R-068 | S | delegated | night | — | — | — | planned |
+| R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | planned |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
@@ -5644,28 +5653,9 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-90` (2026-12-07, from about 13:00): took over from `limen-rebuild-89` (`close-previous` closed its tmux
-session and `claude` 1212545, exit 0; `log-previous` moved 1 paragraph) at `168fbc33`. D-238, from
-`evidence/inventories/R-067.md`: R-067 split into R-067 "The job label is built by code" (M), R-181 "A ticket's job is
-spawned by its number" (M), R-182 "Limen builds a job's task from its ticket" (M, after R-181) and R-183 "Repair and
-re-review tasks name the filed findings" (S, after R-182 and R-070); the `## Tickets` notes on R-067 moved by part, and
-seat step 7.4 also checks the coordinator's tab name. R-067 done (one builder `jobLabel` makes every spawn's and
-continue's label from the record, `<title> · worker r1 · FNNN` within 40 characters, or a job's first line and role
-word with no ticket; `--label` exits 2 on `spawn` and `continue`, task words beside `--task-file` exit 2 as
-`TASK_TWICE`; `limen status --ticket FNNN` by the record's `ticket`; the wake hook names the coordinator's tab after the
-project folder; "## Tabs" out of the manual, the coordinator's T-09 budget 11,832 → 8,516; settled under D-183 and
-D-186 in `ticket.md` → Decisions, none Adrian's; gate 3263/3263, tools 800/800; review `PASS` in round 1, four notes:
-one the outcome's open point, one rejected, two placed on R-071, R-073 and R-084 with R-181's comment note). D-239:
-R-074 waits for R-180, whose `decide --answers` is the owner's answer that T-05 (4) records. R-075 done (`limen
-migrate`'s tickets step takes the `needs-adam` pair out of every lane and opens one request per planned or active
-ticket's pair, asked on its day, before its one commit, with no request twice after a cut run; the keys cut from the
-parser and Picture; settled under D-183 and D-186 in `ticket.md` → Decisions, none Adrian's; the first gate failed on
-the T-38 snapshot scan of the new `STATE_CHANGED` test, a fresh implementer fixed it, and its run, voided by
-`compare --git` for the main session's own entry in `ticket.md`, Adrian accepted: D-240, which widens D-035's new
-snapshot to every fresh implementer after a change of a reserved path; gate 3284/3284, tools 800/800; review `PASS` in
-round 1, four notes: seat step 7.1 names the alerts' rings, two placed on R-080 and R-082, one accepted). The
-handover at this safe point, about 16:30 at 37 % of context (D-167), to `limen-rebuild-91`: R-076 has grown past
-its `S` with four tickets' notes, and its `ticket.md` with the cycle would cross 50 % mid-ticket.
+`limen-rebuild-91` (2026-12-07, from about 17:00): took over from `limen-rebuild-90` (`close-previous` closed its tmux
+session and `claude` 2002413, exit 0; `log-previous` moved 1 paragraph) at `62274305`. D-241: R-076 (now M) waits
+for R-178 and R-180, whose escalation kind and owner's answer it counts; the protocol takes R-145 next.
 
 Next (for `limen-rebuild-91`, which goes on with stage 7 under the rebuild prompt's stage 5):
 1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
@@ -5674,17 +5664,15 @@ Next (for `limen-rebuild-91`, which goes on with stage 7 under the rebuild promp
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-3. Stage 7, by the protocol's order: R-076 next. Its scope is T-40's touchpoints per ticket by kind and cause, T-05
-   (6)'s questions per ticket (answered from sources or not, the time to an answer, decisions and requests apart, from
-   `projectQuestions` of `src/owner/questions.ts`), M-06's lead-time parts and M-08, plus the notes of `## Tickets`
-   on R-076: the `src/job/usage.ts` comment's type name (R-072 note 5), the two private `coordinatorLines` (R-098 OP
-   6), `limen stats`' check results and times (R-159's point 34) and the route table's time limit (R-152 OP 6); so
-   `limen-rebuild-90` read it as M, not S, to weigh first (a size change or a split under D-183). Its readings, not
-   binding: a touchpoint's cause is its asker (a job's role, or the coordinator) and, from R-178, the round limit;
-   the kind `escalation` counts once R-178 writes it. Then R-145, R-177, R-178, R-179, R-180, R-074 and R-181–R-183
-   (R-181–R-183's facts in `evidence/inventories/R-067.md`, "Not settled" points 4, 7, 13–16 and 9; R-177's and R-178's facts in
-   `evidence/inventories/R-069.md`, "Not settled" points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on
-   the next L ticket kept whole (R-073 or R-077), its design shown first.
+3. Stage 7, by the protocol's order: R-145 next (D-204 (1): its `ticket.md` starts from what the job records, the
+   archive and git already keep; its two notes of `## Tickets`). Then R-177, R-071, R-178, R-179, R-180, R-073 (pair),
+   R-074, R-076 (M,
+   D-241: T-40's touchpoints per ticket by kind and cause, T-05 (6)'s questions per ticket, M-06's checks and owner
+   waits, M-08, and the four notes of `## Tickets` on R-076; readings of `limen-rebuild-90`, not binding: a
+   touchpoint's cause is its asker, a job's role or the coordinator, and for an escalation the round limit), R-138 and
+   R-181–R-183 (R-181–R-183's facts in `evidence/inventories/R-067.md`, "Not settled" points 4, 7, 13–16 and 9;
+   R-177's and R-178's in `evidence/inventories/R-069.md`, "Not settled" points 4–7); D-220 (5)'s trial on the next
+   L ticket kept whole (R-073 or R-077), its design shown first.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's, entry above).
