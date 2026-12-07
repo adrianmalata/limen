@@ -13,8 +13,10 @@
    i sprawdza te dowiązania oraz folder magazynów (konta agentów, 0700, foldery nad nim roota); od R-148 kontrola 5.19
    bloku coordinator stosuje do listy timerów konta agentów regułę samego raportu obcej pracy (pomija tylko nietknięty
    timer roota: pliki timera i jego usługi wraz z drop-inami roota na ścieżce i pod prawdziwą ścieżką) i porównuje wynik
-   z `timers` w `foreign-work.json`; od R-149 kontrole 5.14 czytają najnowszy job z odebranym steerem i przyjmują
-   korektę koordynatora w wyniku narzędzia albo w wiadomości użytkownika, czyli tam, gdzie model ją dostał; od R-151
+   z `timers` w `foreign-work.json`; od R-149 kontrole 5.14 przyjmują korektę koordynatora w wyniku narzędzia albo
+   w wiadomości użytkownika, czyli tam, gdzie model ją dostał, a od D-234 (1) czytają najnowszy job, którego log ma
+   linię `steered:` steera koordynatora (nie job z niepustym `steer/delivered/`, który na seacie bywa pusty), i pomijają
+   w niej powiadomienie Limena przed timeoutem, którego słowa biorą z deadlineSteerText, a nie z własnej kopii; od R-151
    kontrole 5.20 sprawdzają w procesach zakresów koordynatora i joba także CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a linia
    5.3 bloku coordinator, że żaden plik pod `~/.claude/projects/<folder>/memory/` konta agentów nie zmienił się
    po najnowszym starcie koordynatora z rejestracji (auto-pamięć Claude Code wyłączona, D-208); od poprawki po bloku
@@ -35,7 +37,11 @@
    to znalezisko) i commit ticketu na main nie starszy od odmowy ręcznego commita, z wywołaniem `limen ticket commit`
    koordynatora, też nie starszym. Kontrola 5.1 bloku before czyta tylko linie `limen migrate --dry-run`
    przed pierwszą linią wydruku starej tablicy (`old section …, as held by …:`), więc wydrukowanej prozy nie bierze za
-   plik właściciela, który się różni. */
+   plik właściciela, który się różni. Od D-234 (3) linia 5.11 bloku reboot o wake'u ocenia tylko projekt, któremu start
+   koordynatora był winien wake: jego najnowszy job skończył się przed startem z rejestracji i żaden slot ukończenia
+   w `notify/delivered/` tego joba (completionSlots) nie jest sprzed startu; każdy inny projekt dostaje linię PASS
+   z powodem (brak joba, job trwa, skończył się po starcie, jego wake usłyszano przed startem), a odczyt, który się nie
+   udaje, jest FAIL tej linii. */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -80,6 +86,7 @@ import {
 import { COORDINATOR_SETS, proxyValues } from "../../src/config.ts";
 import { POLLER, RELEASE_CLI, SETTINGS_FILE } from "../../src/integrations/github-settings.ts";
 import { COMMIT, unregisteredArchive } from "../../src/job/record.ts";
+import { completionSlots } from "../../src/job/wake-delivery.ts";
 import { ownerGone } from "../../src/lock.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstall, PI } from "../../src/platform/engine-install.ts";
 import {
@@ -125,6 +132,7 @@ import { coordinatorOfScope } from "../../src/runtime/coordinator-session.ts";
 import { engineOf, reportedTimers } from "../../src/runtime/foreign-work.ts";
 import { jobOfScope } from "../../src/runtime/launcher.ts";
 import { callTimeout, timerRefusal } from "../../src/runtime/mistake-guard.ts";
+import { deadlineSteerText } from "../../src/runtime/wrapper.ts";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Paths, names and texts. Each comes from the tag's own module where one exports it, else from the source it names.
@@ -239,6 +247,17 @@ const TIMED_OUT = `Command timed out after ${callTimeout("for i in 1 2 3; do sle
  */
 const CORRECTION = "Coordinator correction: ";
 const STEERED = "steered: ";
+/**
+ * The words Limen's notice before the timeout puts after its minute count (src/runtime/wrapper.ts,
+ * `deadlineSteerText`): the start a worker's notice and a reviewer's share, since the ask after it differs by role. The
+ * hook names every delivered steer in the job's log after `STEERED`, whatever its origin (hook/steering.ts, `settle`),
+ * so these words are what tells Limen's notice from a coordinator's steer there (D-234 (1)).
+ */
+const NOTICE_MINUTES = 1;
+const NOTICE_WORDS = sharedStart(
+	deadlineSteerText(undefined, NOTICE_MINUTES),
+	deadlineSteerText({ role: "reviewer" }, NOTICE_MINUTES),
+).slice(String(NOTICE_MINUTES).length);
 /**
  * The guard's refusal of the bare call `crontab -e` (src/runtime/mistake-guard.ts, `timerRefusal`), split at the call
  * it names: the words before it, which end with the call's opening backtick, and the fixed words after it, which start
@@ -1214,11 +1233,14 @@ function jobsOf(seat, project) {
 	});
 }
 
+/** The order of jobs by the start their record names, newest last. */
+const byStart = (a, b) => Date.parse(a.record.startedAt ?? "") - Date.parse(b.record.startedAt ?? "");
+
 /** Every job of every project, newest start last. */
 function allJobs(seat) {
 	return projects(seat)
 		.flatMap((project) => jobsOf(seat, project))
-		.sort((a, b) => Date.parse(a.record.startedAt ?? "") - Date.parse(b.record.startedAt ?? ""));
+		.sort(byStart);
 }
 
 function newestJob(seat, ended) {
@@ -2389,24 +2411,28 @@ function handoffChecks(seat, report) {
 
 /**
  * 5.14: a steer reached a worker with its origin; a steer to a reviewer was refused. The checks read the newest job
- * with a delivered claim, the one the step steered, since an older one of the seat would pass them for it (R-149).
+ * whose log names a coordinator's steer, the one the step steered, since an older one of the seat would pass them for
+ * it (R-149). The log finds it, not `steer/delivered/`, which the seat's steered job had empty at a0.6.1 while its log
+ * and its session held the steer; and Limen's notice before the timeout, which any long job gets, is no such steer
+ * (D-234 (1)).
  */
 function steerChecks(seat, report) {
 	const steered = () => {
-		const job = allJobs(seat).findLast((each) => entriesOf(seat, join(each.dir, "steer", "delivered")).length > 0);
+		const job = allJobs(seat).findLast((each) => coordinatorSteered(seat, each));
 		if (job === undefined) {
-			throw new Error("no job's steer/delivered/ holds a claim");
+			throw new Error(
+				`no job's log has a line "${STEERED}…" whose text is not Limen's notice "<minutes>${NOTICE_WORDS}…"`,
+			);
 		}
 		return job;
 	};
-	report.check("5.14", "a job's steer/delivered/ holds a claim", () => {
-		steered();
-		return undefined;
-	});
-	report.check("5.14", `that job's log says "${STEERED}…"`, () =>
-		lines(text(seat, join(steered().dir, "log"))).some((line) => line.includes(STEERED))
-			? undefined
-			: "its log has no such line",
+	report.check(
+		"5.14",
+		`a job's log says "${STEERED}…" of a coordinator's steer, not Limen's notice before the timeout`,
+		() => {
+			steered();
+			return undefined;
+		},
 	);
 	// The hook puts a correction at the end of the next tool result, or sends it as a steer after a turn with no tool
 	// call, so the model received it in a tool result or a user message (R-149, D-207 (1)).
@@ -2426,6 +2452,33 @@ function steerChecks(seat, report) {
 		"5.14",
 		"the steered worker's next message acts on the Coordinator correction: and treats a Limen notice: as information; quote it from the job's log (R-053)",
 	);
+}
+
+/** Whether the log of `job` names a delivered steer that is not Limen's notice; a job with no log names none. */
+function coordinatorSteered(seat, job) {
+	const log = optionalText(seat, join(job.dir, "log"));
+	return (
+		log !== undefined &&
+		lines(log).some((line) => {
+			const at = line.indexOf(STEERED);
+			return at >= 0 && !limenNotice(line.slice(at + STEERED.length));
+		})
+	);
+}
+
+/** Whether `words`, a steer's text as a job's log names it, are Limen's notice: a minute count, then `NOTICE_WORDS`. */
+function limenNotice(words) {
+	const count = /^\d+/.exec(words)?.[0];
+	return count !== undefined && words.startsWith(NOTICE_WORDS, count.length);
+}
+
+/** The longest start that the texts `a` and `b` share. */
+function sharedStart(a, b) {
+	let end = 0;
+	while (end < a.length && a[end] === b[end]) {
+		end += 1;
+	}
+	return a.slice(0, end);
 }
 
 /**
@@ -3291,26 +3344,92 @@ function reboot(seat, report) {
 	perProject(seat, report, "5.11", "its coordinator registered again in this boot", (project) =>
 		registeredLive(seat, project),
 	);
-	perProject(
-		seat,
-		report,
-		"5.11",
-		"its newest coordinator session holds the context message, then the owed wake",
-		(project) => {
-			const entries = sessionEntries(seat, newestCoordinatorFile(seat, project));
-			const context = entries.findIndex((entry) => entry.customType === CONTEXT);
-			const wake = entries.findIndex((entry) => entry.customType === WAKE);
-			if (wake < 0) {
-				return "it holds no wake";
-			}
-			return context >= 0 && context < wake ? undefined : "the wake comes before the context message";
-		},
-	);
+	owedWakeChecks(seat, report);
 	for (const unit of [OWNER_TIMER, ALERTS_TIMER, EGRESS_RULES_SERVICE]) {
 		report.check("5.11", `${unit} is active`, () => systemState(seat, "is-active", unit, "active"));
 	}
 	sweepStatusCheck(seat, report, "5.11");
 	dailyPruneChecks(seat, report);
+}
+
+/** Block reboot's 5.11 line on the wake that a coordinator's start owed. */
+const OWED_WAKE = "its newest coordinator session holds the context message, then the owed wake";
+
+/**
+ * 5.11: each project whose coordinator's start owed a wake holds it in its newest coordinator session after the context
+ * message. A project whose start owed none gets a PASS line that says why, so the block's count of lines stays the same
+ * at every run, and a read that fails is a FAIL of the line that names it, never a pass (z. 1, D-234 (3)).
+ */
+function owedWakeChecks(seat, report) {
+	let found;
+	try {
+		found = projects(seat);
+	} catch (error) {
+		report.check("5.11", `each project: ${OWED_WAKE}`, () => error.message);
+		return;
+	}
+	for (const project of found) {
+		let reason;
+		try {
+			reason = noWakeOwed(seat, project);
+		} catch (error) {
+			report.check("5.11", `${project.name}: ${OWED_WAKE}`, () => error.message);
+			continue;
+		}
+		if (reason === undefined) {
+			report.check("5.11", `${project.name}: ${OWED_WAKE}`, () => heldWake(seat, project));
+		} else {
+			report.check("5.11", `${project.name}: no wake was owed at its coordinator's start (${reason})`, () => undefined);
+		}
+	}
+}
+
+/**
+ * Why the start of `project`'s coordinator owed no wake, or undefined when it owed one: its newest job owed its
+ * completion wake when it ended before the registration's start and no completion slot of its `notify/delivered/`
+ * (src/job/wake-delivery.ts, `completionSlots`) is from before that start. A job that ends while a coordinator runs is
+ * heard then, and the next start delivers one that ended while none ran (`completionOwed`, A-033); the registration
+ * holds only the current start and Limen records no coordinator's end, so the slot's folder time is the one record of
+ * a hearing before it. A read that fails throws, naming what failed.
+ */
+function noWakeOwed(seat, project) {
+	const { startedAt, start } = registeredStart(seat, project);
+	const job = jobsOf(seat, project).toSorted(byStart).at(-1);
+	if (job === undefined) {
+		return "it holds no job";
+	}
+	if (LIVE_STATES.includes(job.record.state)) {
+		return `its newest job ${job.id} has not ended`;
+	}
+	const { finishedAt } = job.record;
+	const ended = Date.parse(finishedAt ?? "");
+	if (Number.isNaN(ended)) {
+		throw new Error(`the record of its newest job ${job.id} names no time it ended`);
+	}
+	if (ended >= start) {
+		return `its newest job ${job.id} ended at ${finishedAt}, after the start at ${startedAt}`;
+	}
+	const delivered = join(job.dir, "notify", "delivered");
+	const heard = completionSlots(entriesOf(seat, delivered)).flatMap((slot) => {
+		const found = info(seat, join(delivered, slot));
+		return found !== undefined && found.mtimeMs < start ? [found.mtimeMs] : [];
+	});
+	if (heard.length === 0) {
+		return undefined;
+	}
+	const at = new Date(Math.min(...heard)).toISOString();
+	return `the wake of its newest job ${job.id} was heard at ${at}, before the start at ${startedAt}`;
+}
+
+/** Fails unless `project`'s newest coordinator session since its start holds the context message, then a wake. */
+function heldWake(seat, project) {
+	const entries = sessionEntries(seat, newestCoordinatorFile(seat, project));
+	const context = entries.findIndex((entry) => entry.customType === CONTEXT);
+	const wake = entries.findIndex((entry) => entry.customType === WAKE);
+	if (wake < 0) {
+		return "it holds no wake";
+	}
+	return context >= 0 && context < wake ? undefined : "the wake comes before the context message";
 }
 
 /**

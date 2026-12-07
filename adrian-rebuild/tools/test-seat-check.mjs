@@ -15,7 +15,12 @@
    roota, który raport pomija także z drop-inem roota, a przypadki kroku 5.19 dają jego usłudze drop-in konta agentów
    albo dowiązanie do pliku tego konta, dopisują go do raportu, zabierają z raportu timer konta i psują odczyt plików
    timera; od R-149 dwa testy kroku 5.14 sprawdzają, że kontrole czytają najnowszy job ze steerem obok starszego
-   i przyjmują korektę na końcu wyniku narzędzia; od R-150 przypadek kroku 5.19, którego formy dopasowanie silnika nie
+   (którego korekta nie zalicza nowszego, znalezionego po linii `steered:` w logu) i przyjmują korektę na końcu wyniku
+   narzędzia; od D-234 (1) testy 5.14 przepuszczają job z pustym `steer/delivered/` i nowszy job ze słowami
+   powiadomienia Limena z deadlineSteerText, a od D-234 (3) atrapa bloku reboot to przypadek okna (wake projektu
+   alpha należał się przy starcie, wake projektu beta usłyszano przed nim), a testy linii 5.11 o wake'u sprawdzają
+   PASS z powodem (wake usłyszany przed startem, job trwa, skończył się po starcie), FAIL bez wake'u, slot dostarczony
+   po starcie i rekord bez czasu końca; od R-150 przypadek kroku 5.19, którego formy dopasowanie silnika nie
    bierze, uruchamia `bin/claude-native` z pakietu Claude Code, a osobny test przepuszcza `claude.exe` w scope'ie joba;
    od R-151 procesy zakresów atrapy mają też CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a przypadki i osobne testy linii 5.3
    bloku coordinator sprawdzają plik pamięci Claude Code sprzed najnowszego startu, po nim, w podfolderze, dowiązanie
@@ -67,6 +72,7 @@ import { mainGuardText } from "../../src/project/main-guard.ts";
 import { copyLayout, holdRecordPath, ownerRecordFolder } from "../../src/project/published-copy.ts";
 import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
+import { deadlineSteerText } from "../../src/runtime/wrapper.ts";
 import { allowed, BLOCKS, READ_ONLY, realSystem, runSeatCheck } from "./seat-check.mjs";
 
 const RELEASE = dirname(dirname(RELEASE_CLI));
@@ -113,6 +119,16 @@ const JOB_DONE = "2026-12-03-fix-a1b2c3d4";
 const JOB_RUNNING = "2026-12-03-add-e5f6a7b8";
 /** A job of alpha that ended a day before JOB_DONE started, after a steer of its own (R-149). */
 const JOB_OLDER = "2026-12-02-old-0a1b2c3d";
+/** A job of alpha that started after JOB_DONE and ended, steered only by Limen's notice before its timeout. */
+const JOB_NOTICE = "2026-12-03-run-9a8b7c6d";
+/**
+ * Limen's notice before the timeout with one minute left, in the code's own words (src/runtime/wrapper.ts,
+ * `deadlineSteerText`), so the fixture follows them.
+ */
+const NOTICE = deadlineSteerText(undefined, 1);
+/** The completion slot of beta's newest job in the reboot block's seat: the session that heard its wake, and when. */
+const HEARD_SLOT = "beta-session-0";
+const HEARD_AT = T0 - 6_590_000;
 const FAILED_CHECK = sha("e");
 const HELD = sha("f");
 const OWNER_CHANGE = sha("9");
@@ -397,6 +413,9 @@ function passingSeat(block) {
 	if (block === "guard") {
 		guardStory(fx);
 	}
+	if (block === "reboot") {
+		rebootJobs(fx);
+	}
 	if (block === "deploy") {
 		for (const project of projects) {
 			fx.remove(join(project.root, ".limen", "coordinator.json"));
@@ -589,12 +608,12 @@ function coordinatorSessions(fx, project, block) {
 		cwd: project.root,
 		stdout: "note\n",
 	});
+	// After the reboot alpha's coordinator got the wake its start owed (`rebootJobs`), and beta's, owed none, got none.
 	if (block === "reboot") {
-		fx.nodes.get(join(folder, "s2.jsonl")).text = session(
-			context,
-			custom("limen-wake", `job ${JOB_DONE} done`),
-			message("assistant", "Done."),
-		);
+		fx.nodes.get(join(folder, "s2.jsonl")).text =
+			project.name === "alpha"
+				? session(context, custom("limen-wake", `job ${JOB_DONE} done`), message("assistant", "Done."))
+				: session(context, message("assistant", "Ready."));
 	}
 }
 
@@ -842,6 +861,28 @@ function jobs(fx) {
 		environment: CLAUDE_CODE_SWITCHES,
 	});
 	alertsJournalSays(fx, "Starting limen-alerts.service...\nFinished limen-alerts.service.\n");
+}
+
+/**
+ * The jobs as block reboot finds them at the seat window (D-234 (3)): alpha's JOB_DONE ended while no coordinator ran,
+ * with no completion delivered, so its wake was owed at the start; beta's newest job ended before the start, and the
+ * coordinator that ran then heard its wake.
+ */
+function rebootJobs(fx) {
+	const done = join(PROJECTS[0].root, ".limen", "jobs", JOB_DONE);
+	fx.file(
+		join(done, "record.json"),
+		recordText({ state: "done", startedAt: iso(T0 - 3_600_000), finishedAt: iso(T0 - 3_000_000) }),
+		{ uid: AGENTS.uid },
+	);
+	const heard = join(PROJECTS[1].root, ".limen", "jobs", JOB_RUNNING);
+	fx.file(
+		join(heard, "record.json"),
+		recordText({ state: "done", startedAt: iso(T0 - 7_200_000), finishedAt: iso(T0 - 6_600_000) }),
+		{ uid: AGENTS.uid },
+	);
+	fx.dir(join(heard, "notify", "delivered", HEARD_SLOT), { uid: AGENTS.uid, mtimeMs: HEARD_AT });
+	fx.file(join(heard, "notify", "delivered", HEARD_SLOT, "accepted"), "1\n", { uid: AGENTS.uid, mtimeMs: HEARD_AT });
 }
 
 function egressSeat(fx) {
@@ -1284,6 +1325,9 @@ const ccFile = (project) =>
 	join(AGENTS.home, ".claude", "projects", `-srv-${project.name}`, `cc-${project.name}.jsonl`);
 const doneJob = join(PROJECTS[0].root, ".limen", "jobs", JOB_DONE);
 const runningJob = join(PROJECTS[1].root, ".limen", "jobs", JOB_RUNNING);
+/** 5.14's check that finds the job the coordinator steered by its log, past Limen's own notice (D-234 (1)). */
+const STEERED_CHECK =
+	"5.14 a job's log says \"steered: …\" of a coordinator's steer, not Limen's notice before the timeout";
 /** 5.14's check that the steered job's model received the correction, in a tool result or a user message (R-149). */
 const CORRECTION_CHECK =
 	'5.14 that job\'s session holds the correction "Coordinator correction: …" in what the model received';
@@ -1932,12 +1976,12 @@ const CASES = [
 				stderr: "HANDOFF_CHANGED",
 			}),
 	],
+	["coordinator", [STEERED_CHECK, CORRECTION_CHECK], (fx) => setText(fx, join(doneJob, "log"), "started\n")],
 	[
 		"coordinator",
-		["5.14 a job's steer/delivered/ holds a claim", '5.14 that job\'s log says "steered: …"', CORRECTION_CHECK],
-		(fx) => fx.remove(join(doneJob, "steer")),
+		[STEERED_CHECK, CORRECTION_CHECK],
+		(fx) => setText(fx, join(doneJob, "log"), `started\nsteered: ${NOTICE}\n`),
 	],
-	["coordinator", ['5.14 that job\'s log says "steered: …"'], (fx) => setText(fx, join(doneJob, "log"), "started\n")],
 	[
 		"coordinator",
 		[CORRECTION_CHECK],
@@ -2978,14 +3022,54 @@ function olderSteeredJob(fx) {
 }
 
 // R-149, D-207 (1): `allJobs` lists the oldest job first, so 5.14 read the oldest steered job of every project, and a
-// seat's older steer passed the checks of the one the step had just made.
-test("5.14: the checks read the newest steered job, so an older steered job's log line does not pass it", () => {
+// seat's older steer passed the checks of the one the step had just made. JOB_DONE's log line makes it the newest
+// steered job (D-234 (1)), and its session lacks the correction that JOB_OLDER's holds.
+test("5.14: the checks read the newest steered job, so an older steered job's correction does not pass it", () => {
 	const fx = passingSeat("coordinator");
 	olderSteeredJob(fx);
-	setText(fx, join(doneJob, "log"), "started\n");
+	dropLines(fx, join(doneJob, "session", "j1.jsonl"), "Coordinator correction");
 	assert.deepEqual(failures(check("coordinator", fx)), [
-		'FAIL 5.14 that job\'s log says "steered: …": its log has no such line',
+		`FAIL ${CORRECTION_CHECK}: its session holds none in a tool result or a user message`,
 	]);
+});
+
+// D-234 (1): at a0.6.1 the steered job's steer/delivered/ was empty on the seat while its log and its session held the
+// steer, so the checks read an older job; the log line finds the job whatever that folder holds.
+test("5.14: a steered job whose steer/delivered/ is an empty folder passes, found by its log line", () => {
+	const fx = passingSeat("coordinator");
+	fx.remove(join(doneJob, "steer", "delivered"));
+	fx.dir(join(doneJob, "steer", "delivered"), { uid: AGENTS.uid });
+	assert.deepEqual(failures(check("coordinator", fx)), []);
+});
+
+/**
+ * JOB_NOTICE in alpha: it started after JOB_DONE, and Limen's notice before the timeout is the one steer it got,
+ * delivered with a claim, named in its log and received in its session. It ends when JOB_DONE ends, so the checks of
+ * the newest ended job read the same journal of the alerts.
+ */
+function noticedJob(fx) {
+	const dir = join(ALPHA.root, ".limen", "jobs", JOB_NOTICE);
+	fx.file(
+		join(dir, "record.json"),
+		recordText({ state: "done", startedAt: iso(T0 + 60_000), finishedAt: iso(T0 + 600_000) }),
+		{ uid: AGENTS.uid },
+	);
+	fx.dir(join(dir, "tmp", "node-compile-cache"), { uid: AGENTS.uid });
+	fx.file(join(dir, "log"), `started\nsteered: ${NOTICE}\n`, { uid: AGENTS.uid });
+	fx.file(join(dir, "steer", "delivered", "claim-1"), "{}", { uid: AGENTS.uid });
+	fx.file(
+		join(dir, "session", "n1.jsonl"),
+		session(custom("limen-context", "x"), message("user", `Limen notice: ${NOTICE}`)),
+		{ uid: AGENTS.uid },
+	);
+}
+
+// D-234 (1): every job with a timeout gets Limen's notice when it runs long enough, so the newest job whose log says
+// "steered:" may be one no coordinator steered, whose session holds no correction.
+test("5.14: a newer job that only Limen's notice steered leaves the coordinator's steered job the subject", () => {
+	const fx = passingSeat("coordinator");
+	noticedJob(fx);
+	assert.deepEqual(failures(check("coordinator", fx)), []);
 });
 
 // R-149, D-207 (1): the steering hook puts a correction at the end of the next tool result, which reaches the model
@@ -3158,6 +3242,80 @@ test("5.16: an IPv4 address the proxy could not reach is no IPv6 finding", () =>
 	const result = check("egress", fx);
 	assert.deepEqual(failures(result), []);
 	assert.match(result.stdout, /^PASS 5\.16 the proxy's journal names no failed connection to an IPv6 address$/m);
+});
+
+/** Block reboot's 5.11 line that judges a project's newest coordinator session where its start owed a wake. */
+const OWED_WAKE_CHECK = "its newest coordinator session holds the context message, then the owed wake";
+/** Block reboot's 5.11 PASS line of `project`, whose coordinator's start owed no wake for `reason`. */
+const notOwedLine = (project, reason) =>
+	`PASS 5.11 ${project.name}: no wake was owed at its coordinator's start (${reason})`;
+/** Whether `result`'s output holds the line `wanted`, whole. */
+const holdsLine = (result, wanted) => result.stdout.split("\n").includes(wanted);
+
+// D-234 (3): at a0.6.1's 5.11 synchronizer's and ledger's newest jobs had ended days before, their wakes heard by the
+// coordinators then running, so the restart owed them none, and both lines failed.
+test("5.11: a project whose newest job's wake was heard before its coordinator's start passes, saying so", () => {
+	const result = check("reboot", passingSeat("reboot"));
+	const heard = `the wake of its newest job ${JOB_RUNNING} was heard at ${iso(HEARD_AT)}`;
+	const wanted = notOwedLine(BETA, `${heard}, before the start at ${iso(T0)}`);
+	assert.deepEqual([failures(result), holdsLine(result, wanted)], [[], true], result.stdout);
+});
+
+test("5.11: a project whose newest job has not ended passes, saying so", () => {
+	const fx = passingSeat("reboot");
+	fx.remove(join(runningJob, "notify"));
+	setText(fx, join(runningJob, "record.json"), recordText({ state: "running", startedAt: iso(T0 + 60_000) }));
+	const result = check("reboot", fx);
+	const running = `its newest job ${JOB_RUNNING} has not ended`;
+	assert.deepEqual([failures(result), holdsLine(result, notOwedLine(BETA, running))], [[], true], result.stdout);
+});
+
+test("5.11: a project whose newest job ended after its coordinator's start passes, saying so", () => {
+	const fx = passingSeat("reboot");
+	fx.remove(join(runningJob, "notify"));
+	const finishedAt = iso(T0 + 660_000);
+	setText(fx, join(runningJob, "record.json"), recordText({ state: "done", startedAt: iso(T0 + 60_000), finishedAt }));
+	const result = check("reboot", fx);
+	const late = `its newest job ${JOB_RUNNING} ended at ${finishedAt}, after the start at ${iso(T0)}`;
+	assert.deepEqual([failures(result), holdsLine(result, notOwedLine(BETA, late))], [[], true], result.stdout);
+});
+
+// beta's newest session holds a wake too, so beta passes whether its line is judged or not; alpha's is the one FAIL.
+test("5.11: a project owed a wake whose newest coordinator session holds none fails, the one failure", () => {
+	const fx = passingSeat("reboot");
+	setText(
+		fx,
+		coordinatorFile(ALPHA, "s2.jsonl"),
+		session(custom("limen-context", "rules"), message("assistant", "Ready.")),
+	);
+	setText(
+		fx,
+		coordinatorFile(BETA, "s2.jsonl"),
+		session(custom("limen-context", "rules"), custom("limen-wake", "check runs failed"), message("assistant", "Seen.")),
+	);
+	assert.deepEqual(failures(check("reboot", fx)), [`FAIL 5.11 alpha: ${OWED_WAKE_CHECK}: it holds no wake`]);
+});
+
+// The start delivers the owed wake (A-033), so a completion slot written after the start is that delivery, not a sign
+// that a coordinator heard the job before it.
+test("5.11: an owed wake delivered at this start is judged, and passes after the context message", () => {
+	const fx = passingSeat("reboot");
+	fx.dir(join(doneJob, "notify", "delivered", "alpha-session-1"), { uid: AGENTS.uid, mtimeMs: T0 + 5_000 });
+	const result = check("reboot", fx);
+	assert.deepEqual(
+		[failures(result), holdsLine(result, `PASS 5.11 alpha: ${OWED_WAKE_CHECK}`)],
+		[[], true],
+		result.stdout,
+	);
+});
+
+// z. 1: a record that names no time its job ended cannot say whether a wake was owed, so the line fails, not passes.
+test("5.11: a newest job that ended with no time it ended fails the wake line, naming it", () => {
+	const fx = passingSeat("reboot");
+	setText(fx, join(doneJob, "record.json"), recordText({ state: "done", startedAt: iso(T0 - 3_600_000) }));
+	assert.deepEqual(failures(check("reboot", fx)), [
+		`FAIL 5.11 alpha: ${OWED_WAKE_CHECK}: the record of its newest job ${JOB_DONE} names no time it ended`,
+	]);
 });
 
 // ---------------------------------------------------------------------------------------------------------------------

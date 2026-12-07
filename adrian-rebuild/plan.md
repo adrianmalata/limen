@@ -402,7 +402,8 @@ przez sesję; punkt „After a night” w protokole. 6.12: D-228 (push tylko, gd
 rekomendacjami, tag `a0.6.0`, etap 7 zaczyna R-169 po kroku 6.6 na seacie. 6.12 wieczorem: D-232 (kroki seata a0.6.0
 poprawione z kodu) i D-233 (A-101, R-170, PATCH `a0.6.1`); w nocy 6/7.12 D-234: okno seata etapu 6 zamknięte (6.8,
 6.7, 5.11; blok `reboot` jeszcze raz po dziennym prune), znaleziska A-102–A-107 z ticketami R-171–R-176 w etapie 7
-i krokami seata 7.6–7.9. -->
+i krokami seata 7.6–7.9. 7.12 w nocy `limen-rebuild-87` zaczyna etap 7: zmiana `Tools:` kontroli seata 5.14 i linii
+wake bloku `reboot` (D-234 (1), (3)); notatka do R-071 o Node bramki synchronizera, który job może podmienić. -->
 
 
 
@@ -4566,6 +4567,15 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     the committer's day in the committer's own zone (`git log --date=short`), not the seat's local day; R-145, whose
     inventory starts from what git already keeps (D-204 (1)), reads that made time with its zone and decides whether
     the day stands.
+- Notes seen on the seat at a0.6.1 (settled by the session under D-183, `limen-rebuild-87`):
+  - R-071: synchronizer's `gateCommand` (6.0, D-232 (2)) ran `npm ci` on root's Node 24, which the project's engines
+    refuse (`EBADENGINE`), so every check of a change outside `spec/` failed and no review started (F026, F027); on
+    2026-12-07 the coordinator proposed, and Adrian took through `land-owner` (his "z synchronizerem ogarnięte"), a gate
+    command that puts the agents' account's own Node 26 (`~/.local/node`) first on its `PATH`. That Node, like the
+    account's home the gate already runs with (`criteriaEnvironment`, `src/config.ts`), is a file any job of the
+    account can replace outside its diff, so a passed `AC-gate` can be forged unseen by review. R-071, which makes
+    every `Check` passed a land condition, decides whether a gate's tools must be root's, as Pi's Node is (R-142),
+    and names the seat step that installs them.
 
 ## Deployment
 
@@ -5489,43 +5499,35 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-86` (2026-12-07, from about 00:10, the night of 2026-12-06/07, Adrian at the terminal): took over from
-`limen-rebuild-85` (`close-previous` closed its tmux session and `claude` 1926663, exit 0; `log-previous` moved 2
-paragraphs) at `64ce3e71`, and led stage 6's seat window to its end, one paste-ready step at a time, each output read
-before the next (D-234): step 6.8 (a0.6.1 deployed, the hook replaced in the three projects, 6.3's review `PASS` and
-its land through the hook), step 6.7 (block `guard` 9/0/1) and 5.11's reboot (block `reboot` 9/5/1: two `FAIL`s the
-tool's, three waiting for the first daily prune). Findings A-102–A-107 written in `audit.md`, each `fix` with a stage-7
-ticket R-171–R-176 and, where the seat proves it, a step 7.6–7.9. M-01 at `a0.6.1` (`evidence/context-size-a0.6.1.md`):
-coordinator 31012 B ≈7753, worker 9921 B ≈2480, reviewer 8527 B ≈2132, cues 192 B and 215 B, equal to `a0.6.0`'s;
-M-10 (`evidence/gate-time-a0.6.1.md`): the gate at `64ce3e71` (a0.6.1's code; the commit after the tag changes
-`plan.md` alone) exit 0, 3135/3135, tools 773/773, 860.7 s (its "Tree clean: no" is the untracked context-size file
-alone). The handover at the stage's boundary (about 01:45 on 2026-12-07, Adrian's "teraz, zgoda" to the question
-when `limen-rebuild-87` starts; the tree clean and pushed at the commit of this paragraph, no subagent and no gate
-running): stage 7 starts now, by day's protocol while Adrian sleeps (D-227: work without him until he is needed; a
-question goes in one plain message and waits); his "zgoda" also answers synchronizer's Q-001 (its `docs/` name the
-minimatch override 11.0.10), which he writes in that coordinator's tab. Gate 5.6's record is closed: stage 6 is `done` on the seat but for
-block `reboot`'s three 5.0 lines after the first daily prune. Not done here, for the next session: the `Tools:` commit
-of D-234 (1) and (3).
+`limen-rebuild-87` (2026-12-07, from about 01:40, Adrian asleep, D-227): took over from `limen-rebuild-86`
+(`close-previous` closed its tmux session and `claude` 2593396, exit 0; `log-previous` moved 1 paragraph) at
+`73f051ee`, and starts stage 7 by day's protocol. Done: the `Tools:` change of D-234 (1) and (3)
+(`evidence/seat-check-steer-and-wake/`: 5.14 finds the steered job by its log's `steered:` line that is not Limen's
+notice; block `reboot`'s wake line judges only a project whose coordinator's start owed a wake and gives the others a
+PASS with the reason; the cases failed before it; gate 3135/3135, tools 781/781; review `PASS` in round 1, two notes as
+the outcome's open points). Adrian, about 01:50–02:10, before about 6 hours away: (1) he wrote "tak" to
+synchronizer's Q-001 in its coordinator's tab; the coordinator then prepared the F026 text (`docs/development.md`,
+`docs/decision-log.md`) as an owner commit on `limen/owner/f026-docs` for `land-owner`, which refuses it, since
+`docs/` holds no owner file (`docs/setup.md` → Owner files); the session gave Adrian the words for the coordinator: a
+ticket, a worker, a review and a land, the branch unused, Q-001 closed by a quote once it lands (model behaviour of the
+coordinator; the manual's `templates/manual.md` names only owner files for `land-owner`); the `git push --no-verify
+origin main` that ended 403 in that tab was his own `!` command, the agents' account holding no write credential as
+B1″ means (no finding). (2) Moshi is closed: he has no Moshi app, only ntfy, whose alerts reach him through the egress
+(D-234 (6)'s open point; `MOSHI` stays an option of `docs/seat/agent-setup.md`).
 
 Next (for `limen-rebuild-87`, which starts stage 7 under the rebuild prompt's stage 5):
 1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
    adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only.
-2. The `Tools:` commit of D-234 (D-196 (2)), each case failing before it: `seat-check.mjs` 5.14 finds the steered job
-   by its log's `steered:` line of a coordinator's steer (and reads that job's session for the `Coordinator
-   correction:`), not by a non-empty `steer/delivered/`; block `reboot`'s line "its newest coordinator session holds
-   the context message, then the owed wake" judges only a project whose newest job ended while no coordinator ran, and
-   says so for the others.
-3. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
+2. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
-   paste-ready, when he is next at the seat.
-4. Stage 7: R-169 and R-172 first (`ticket.md` by day, protocol step 1; R-172 is a seat change: its design in the
+   paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
+3. Stage 7: R-169 and R-172 first (`ticket.md` by day, protocol step 1; R-172 is a seat change: its design in the
    ticket, its proof step 7.6), then R-175, R-173, R-171, R-174 and R-176, then R-067, R-069–R-076, R-138 and R-145 as
    the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
-5. Open, none blocking: Moshi on the agents' account after the egress (D-234 (6)), read when Adrian notices; the
-   synchronizer coordinator's Q-001 (the minimatch override written as 11.0.10 in its `docs/` after F026, the
-   session's recommendation "yes", his to answer there); the uncommitted deletion of `.pi/extensions/limen.ts` in
-   synchronizer and ledger (a project ticket after the resumption, as recorded at a0.5.0).
-6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's, entry above).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-88`.
