@@ -1,9 +1,11 @@
-// src/project/git.ts: the central git runner (a git that cannot start is an environment failure that names git, any
-// other spawn error goes up as it is), the primitives of the closing commit: the branch's compare-and-swap, the
-// checkout's two-way read-tree and the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256
-// repositories (R-065), and the checkout's changed files among the paths of a move.
+// src/project/git.ts: the central git runner (a git that cannot start is an environment failure that names git, a
+// working folder that does not exist one that names the folder, with no fallback git, and any other spawn error goes up
+// as it is), the primitives of the closing commit: the branch's compare-and-swap, the checkout's two-way read-tree and
+// the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256 repositories (R-065), and the
+// checkout's changed files among the paths of a move.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,6 +14,7 @@ import { LimenError } from "../../src/outcome.ts";
 import {
 	changedInCheckout,
 	commitHasFile,
+	commitList,
 	followCommit,
 	headCommit,
 	indexFollows,
@@ -20,6 +23,9 @@ import {
 	runHook,
 } from "../../src/project/git.ts";
 import { git, repository } from "../plant.ts";
+
+/** The module under test, for a test that runs it in a process of its own because the module keeps its git. */
+const GIT_MODULE = new URL("../../src/project/git.ts", import.meta.url).href;
 
 // The primitives run git in this process: neither the user's nor the system's configuration may name hooks.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -193,5 +199,46 @@ test("GIT_FAILED: a git call that must succeed and fails throws an environment e
 			error.class === "environment" &&
 			error.code === "GIT_FAILED" &&
 			/not a git repository/.test(error.message),
+	);
+});
+
+// A-102: Node reports a working folder that is not there as ENOENT, the error of a git missing from PATH, so the end of a
+// job whose worktree was never made named git missing; the runner now checks the folder before it starts git.
+test("GIT_FAILED: a git call in a working folder that does not exist names the folder as missing, not git", async (t) => {
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "limen-git-")));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	const missing = join(folder, "missing");
+	assert.throws(() => commitList(missing, "HEAD", "HEAD"), {
+		class: "environment",
+		code: "GIT_FAILED",
+		message: `git cannot run in ${missing}: the folder does not exist`,
+	});
+});
+
+// A-102: the runner read that ENOENT as git missing and took /usr/bin/git for every later call of its process, though
+// the git on PATH was there; the module keeps that choice, so the calls run in a process of their own.
+test("a git call in a working folder that does not exist takes no fallback git: a later call runs the git on PATH", async (t) => {
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "limen-git-")));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	const calls = join(folder, "calls");
+	await mkdir(join(folder, "bin"));
+	// The first git on PATH writes its arguments and succeeds, so each call that runs it leaves a line.
+	await writeFile(join(folder, "bin", "git"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${calls}'\n`, { mode: 0o755 });
+	const script = [
+		`import { commitList, isGitRepository } from ${JSON.stringify(GIT_MODULE)};`,
+		"const [missing, existing] = process.argv.slice(1);",
+		// Its failure is the subject of the test above; this test reads only which git the later call runs.
+		"try {",
+		"\tcommitList(missing, 'HEAD', 'HEAD');",
+		"} catch {}",
+		"isGitRepository(existing);",
+	].join("\n");
+	const run = spawnSync(process.execPath, ["--input-type=module", "--eval", script, join(folder, "missing"), folder], {
+		env: { ...process.env, PATH: `${join(folder, "bin")}:${process.env.PATH ?? ""}` },
+		encoding: "utf8",
+	});
+	assert.deepEqual(
+		{ status: run.status, stderr: run.stderr, calls: existsSync(calls) ? await readFile(calls, "utf8") : "" },
+		{ status: 0, stderr: "", calls: "rev-parse --show-toplevel\n" },
 	);
 });

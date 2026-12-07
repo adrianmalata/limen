@@ -2,7 +2,7 @@
 // open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
 // of the job's systemd user scope it writes with them, a worker's question read under the job's lock that makes a done
 // end needs-decision, the start of its group's next round, a writing role's pending criteria run with its runner's start
-// (R-159), and the end of that scope after them.
+// (R-159), the end of that scope after them, and the commit count of a job whose worktree was never made.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -290,6 +290,24 @@ test("finalizeJob of a job whose scope never started sends no kill and logs no f
 	await finalizeJob(job, { state: "failed", failure: { kind: "launch", detail } });
 	const kills = systemdCalls(cgroups, "systemctl").filter((words) => words.includes(" kill "));
 	assert.deepEqual([(await readRecord(job))?.state, kills, notEnded(job)], ["failed", [], []]);
+});
+
+// A-102: a launch refused before its worktree was made leaves a record that names the worktree; git run there could not
+// start for want of the folder, and the commit count recorded "git is not on PATH", a fault that was not there.
+test("finalizeJob of a launch refused before its worktree was made records that the worktree does not exist and counts no commit", async (t) => {
+	const { folder, job } = await jobFolder(t);
+	const worktree = join(folder, "never-made");
+	const planned = { role: "worker", worktree, branch: "limen/never-made", base: "0".repeat(40) };
+	await writeRecord(job, { state: "starting", ...planned });
+	await finalizeJob(job, { state: "failed", failure: { kind: "launch", detail: "spawn failed: refused" } });
+	const record = await readRecord(job);
+	assert.deepEqual(
+		{ commits: record?.commits, side: record?.sideFailures.map(({ channel, message }) => [channel, message]) },
+		{
+			commits: null,
+			side: [["commit count", `the worktree ${worktree} does not exist, so no commit is counted`]],
+		},
+	);
 });
 
 /** The run of a group whose one member, a team's coordinator in its first round, is the job `id` of `root`. */

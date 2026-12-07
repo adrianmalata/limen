@@ -19,6 +19,7 @@
 // their failures go to the job's log, since nothing writes the record after a terminal state. The winner's last step,
 // also after a step before it failed, ends the job's systemd user scope (A-029), so no process of the job outlives its
 // end, a detached one included; what the steps before it start runs in a scope of its own (src/runtime/launcher.ts).
+import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { TEMPORARY_NAME, temporaryWriter } from "../atomic-write.ts";
 import { settleJobTab } from "../integrations/herdr.ts";
@@ -306,6 +307,11 @@ async function countedCommits(record: JobRecord): Promise<string[] | null> {
 	const { base, branch, worktree } = record;
 	if (!base || !branch || !worktree) {
 		return null;
+	}
+	// A launch refused before its worktree was made leaves a record that names it; the side failure says so, not that
+	// git is missing, which a git run in the absent folder would suggest (A-102).
+	if (!existsSync(worktree)) {
+		throw new Error(`the worktree ${worktree} does not exist, so no commit is counted`);
 	}
 	const commits = commitList(worktree, base, branch);
 	if (commits === undefined) {

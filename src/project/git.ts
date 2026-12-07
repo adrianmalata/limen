@@ -1084,9 +1084,15 @@ function requireGit(cwd: string, args: readonly string[], input?: string, env?: 
 }
 let gitBin = "";
 function git(cwd: string, args: readonly string[], input?: string, env?: NodeJS.ProcessEnv): GitResult {
+	const folder = resolve(cwd);
+	// A spawn in a folder that is not there fails with ENOENT, as one of a git missing from PATH does; checked first, it
+	// is named as it is and takes neither the retry nor the fallback below, so ENOENT after the spawn means git (A-102).
+	if (!existsSync(folder)) {
+		throw environmentError("GIT_FAILED", `git cannot run in ${folder}: the folder does not exist`);
+	}
 	const run = (bin: string) =>
 		spawnSync(bin, args, {
-			cwd: resolve(cwd),
+			cwd: folder,
 			encoding: "utf8",
 			maxBuffer: Number.POSITIVE_INFINITY,
 			...(input === undefined ? {} : { input }),
