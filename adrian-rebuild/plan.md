@@ -414,7 +414,9 @@ podzielony na R-069, R-177 i R-178 (D-235); R-069 gotowy (rundy recenzji ticketu
 `main`, jednym commitem `file-review` objętym regułą pokrycia; budzenie czeka na zapis); inwentarz R-072 i D-237: R-072
 podzielony na R-072 (`limen decide`), R-179 (dostarczanie aktywnych decyzji) i R-180 (`--answers`); R-072 zrobiony
 (`limen decide` ze sprawdzonym cytatem z bieżącej sesji koordynatora, niezmienne wpisy `.limen/decisions/`); inwentarz
-R-067 i przekazanie do `limen-rebuild-90`. -->
+R-067 i przekazanie do `limen-rebuild-90`. `limen-rebuild-90`: R-067 podzielony (D-238) na R-067 (etykieta joba z kodu),
+R-181 (spawn po numerze ticketu), R-182 (zadanie budowane z ticketu) i R-183 (ścieżka ustaleń w naprawie i ponownej
+recenzji). -->
 
 
 
@@ -3156,6 +3158,35 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   answer. The inventory's "Not settled" points are the tickets' own, weighed in each `ticket.md` under D-183 and
   D-186. Check: `## Tickets` rows R-072, R-073, R-179 and
   R-180; `evidence/inventories/R-072.md`.
+- 2026-12-07 D-238 (settled by `limen-rebuild-90` under D-183, a ticket split, Adrian's to overturn): from a read-only
+  inventory at `f6e7450e` (`evidence/inventories/R-067.md`), R-067's scope holds four behaviours, each S or M (the
+  label, the spawn by ticket number, the task's template and the findings path of a repair and a re-review), so it is
+  split into four tickets of stage 7, as D-220 (5) keeps splitting L tickets (D-235–D-237 the pattern): (1) R-067 (M)
+  "The job label is built by code" (T-24): one builder from the record and the ticket's title, `<title> · <role>
+  r<round> · FNNN` within 40 characters, the title cut at a word with "…", the round always (R-069 Decision (2): a
+  first worker is r1), a form for a job with no ticket; `--label` refused on `spawn` and `continue` with exit 2 and a
+  `next`; Herdr's ` · running` tail outside the label; `shortLabel` and the hand-written ticket-number patterns
+  through `src/spec/ticket-number.ts`; `limen status --ticket FNNN` by the record's `ticket`; the whole "## Tabs"
+  section out of the manual (T-24: "The 'Jobs and Herdr' section leaves the coordinator manual"; `manual.md`'s mark
+  covers the section), with a test that a coordinator's tab keeps the project's name; seat step 7.4. The inventory's
+  two "(owner)" points are settled by T-24 itself, so neither goes to Adrian. (2) R-181 (M) "A ticket's job is spawned
+  by its number": `limen spawn <role> <FNNN>` (the stage 7 table), a `planned/` ticket moved by the ticket-move
+  operation, exactly one ticket for a worker and a repair (A-073, R-063 Decision 4), free task text refused for the
+  ticket roles, and the record's `ticket` read where the task's `Ticket:` pointer is read now (R-068's check, the job
+  cue). (3) R-182 (M, after R-181) "Limen builds a job's task from its ticket" (T-07): the fixed template from the
+  base commit's Outcome, Scope and Out of scope, the record's criteria verbatim with A-044's sentence and a survey's
+  variant (D-224 (2)), R-064 Decision 9's block, `--seam` checked at the base commit, `--note` within 120 words, and
+  T-07's golden test (A-051); T-07's owner decisions for the ticket are R-179's, which D-237 (2) gives the ticket's
+  entries for its jobs. (4) R-183 (S, after R-182 and R-070) "Repair and re-review tasks name the filed findings"
+  (A-035, D-236 (1)): the path from the filed review's record, A-073's check of a path that only `main` holds, and the
+  manual's step 6 and the role texts that name the path by hand. The notes in done tickets that name R-067 go by
+  their part: the label's round (R-069 Decision (2)) and "## Tabs" (R-050 Decision 13, R-114, R-160) stay R-067's;
+  `Ticket:` required and the `planned/` move (R-063 Decision 4, R-065, R-068) are R-181's; the criteria in the task
+  and the survey's sentence (R-042, R-064 Decision 9, R-157, D-224 (2)) and the "## Tasks" list are R-182's; the
+  prior-findings path (R-070) is R-183's. R-067's commit turns `templates/manual.md`'s two `removed by R-067 (T-07)`
+  marks into `removed by R-182 (T-07)`, since T-07 is R-182's rule. The inventory's "Not settled" points are the
+  tickets' own, weighed in each `ticket.md` under D-183 and D-186. Check: `## Tickets` rows R-067, R-181, R-182 and
+  R-183; `evidence/inventories/R-067.md`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3500,7 +3531,7 @@ status` from one renderer, the ticket that records an answered question in `docs
 owner touchpoints in `limen stats`, and the recurring patterns of the records as signals (D-193). First, from gate 5.6 (D-230), the fix R-169 (`copiedText` refuses a path that a symbolic link
 leads through, so no criterion, quote or rule reads text that no review saw), and with it, from a0.6.1's seat window
 (D-234), R-172 (A-103, high), then R-175, R-173, R-171, R-174 and R-176; then tickets R-067,
-R-069–R-076 and R-138, R-177 and R-178 from R-069's split (D-235), R-179 and R-180 from R-072's split (D-237), and from D-204 R-145 (each ticket keeps the times of its life and an optional estimate,
+R-069–R-076 and R-138, R-177 and R-178 from R-069's split (D-235), R-179 and R-180 from R-072's split (D-237), R-181–R-183 from R-067's split (D-238), and from D-204 R-145 (each ticket keeps the times of its life and an optional estimate,
 so forecasts have data from a0.7.0).
 
 ### Stage 8 — Optional modules (a0.8.0)
@@ -3670,6 +3701,9 @@ Columns:
 | R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | planned |
 | R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
 | R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | planned |
+| R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | planned |
+| R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | planned |
+| R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | planned |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
@@ -3700,7 +3734,7 @@ Columns:
 | R-064 | The review verdict and findings are parsed from the reviewer's result | 6 | A-013, T-08, G4 | R-063 | M | delegated | night | — | bridge | 6.3 | done |
 | R-065 | Ticket commands: start, drop, commit; a generated outcome; land refuses a ticket it cannot close | 6 | A-070, T-22, D-214, D-215 | R-037, R-055, R-061 | L | pair | night | yes | — | — | done |
 | R-066 | The board is generated by every command that changes tickets, and by `limen spec fix` | 6 | T-23, A-045, A-072, T-18, T-10, §6, D-224 | R-065 | M | pair | night | yes | — | — | done |
-| R-067 | The job task and the job label are built by code | 7 | T-07, T-24, A-073, A-044, D-236 | R-063, R-065, R-069, R-159, R-070 | M | delegated | night | yes | herdr | 7.4 | planned |
+| R-067 | The job label is built by code | 7 | T-24, D-238 | R-063, R-069 | M | delegated | night | yes | herdr | 7.4 | planned |
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | done |
 | R-069 | Review rounds per ticket and their limit | 7 | A-015, T-24, D-235 | R-055, R-135, R-064, R-068, R-159, R-162 | M | delegated | night | — | — | — | done |
 | R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | done |
@@ -4318,8 +4352,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-083 (R-111 OP 9): the A-089 test releases its held settle by writing a FIFO (`test/hook/wake.test.ts` line 687 at a0.4.0 makes
     it, line 704 writes it), which blocks with no bound of its own if the engine died after its sends; the scan of
     waiting in tests (T-31 (4)) covers it.
-  - R-050, R-051, R-058, R-062, R-159 (R-063's marker, moved by its Decision 9), R-065, R-066, R-067, R-068, R-069,
-    R-070, R-071, R-073, R-075, R-077, R-078, R-079, R-080 (R-114 OP 4, R-046 Dev 4): `templates/` holds 47 passages kept in their words whose source comment
+  - R-050, R-051, R-058, R-062, R-159 (R-063's marker, moved by its Decision 9), R-065, R-066, R-067, R-182 (R-067's `(T-07)`
+    marks, moved by R-067's commit, D-238), R-068, R-069, R-070, R-071, R-073, R-075, R-077, R-078, R-079, R-080 (R-114
+    OP 4, R-046 Dev 4): `templates/` holds 47 passages kept in their words whose source comment
     says `removed by R-NNN (<ID>)` (D-142 V-10 (a)); the ticket each names removes them and keeps the budget test of
     T-09 green or records a raise; `test/templates.test.ts` checks only that the named ticket is in this table.
   - R-160 (`limen-rebuild-45`'s inventory of R-046; R-046 Dev 8; R-063's before D-217): T-10's registry of limits in code and its Check, a
@@ -4396,9 +4431,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `templates/manual.md` → "This conversation's tab" still tells it; T-24 moves the tab's name to code, so R-067 takes
     that section out of the manual and checks that a coordinator's tab keeps the project's name.
   - R-067 (note 5): hand-written ticket-number patterns remain in `src/job/spawning.ts` (line 616 at R-061),
-    `src/job/group-rounds.ts` (33), `src/job/job.ts` (119-120) and `hook/wake.ts` (1645, 1649); R-067 builds the task and
-    the label from the ticket number and reads them through `src/spec/ticket-number.ts`. Picture's (`activity.ts`) is
-    R-080's.
+    `src/job/group-rounds.ts` (33), `src/job/job.ts` (119-120) and `hook/wake.ts` (1645, 1649); R-067 builds the label
+    from the ticket number and reads those patterns through `src/spec/ticket-number.ts` (the task is R-182's, D-238).
+    Picture's (`activity.ts`) is R-080's.
   - R-067 (R-063 `review.md` → Round 1, note 8; D-061's reading settled again under D-183 on 2026-12-04): `limen status
     --ticket` is R-067's, which owns T-24 and depends on R-063, the ticket that first records the job's `ticket`.
   - R-064 (R-063 `outcome.md` → Open points): the record's criterion validator accepts only `AC-<n>` IDs, so R-064
@@ -4517,8 +4552,8 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     `touchesOnlySpec` in `src/job/criteria-runs.ts`), not the commits since the record's `base` (D-230); a run whose
     record says "AC-gate not run: the change touches only spec/" counts as a run without a gate command (D-224 (3);
     R-157 builds the runner's part).
-  - R-067: A-044's task sentence "the reviewer will judge them" is false for a survey ticket, whose `AC-2` no review
-    judges (D-224 (2)); the task built for a survey says who reads the notes instead.
+  - R-182 (moved from R-067 by D-238): A-044's task sentence "the reviewer will judge them" is false for a survey
+    ticket, whose `AC-2` no review judges (D-224 (2)); the task built for a survey says who reads the notes instead.
 - Notes of R-165 (`outcome.md` → Open points 2–4, review round 1 notes 1–3; D-092's destination, placed by
   `limen-rebuild-84` under D-183 as Next 2 of `limen-rebuild-83` names them):
   - R-071: a land with `--keep-open`, or of a job that names no ticket, whose branch adds or moves a ticket leaves
@@ -5288,7 +5323,9 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **7.2** A footer entry does not reach the model: the next turn's input tokens do not grow by the footer's size (item
   12; T-15; R-073; M-12).
 - **7.3** `limen decide --quote` accepts a quote from Adrian's last message and refuses one from a wake (R-072).
-- **7.4** Job tabs in Herdr carry the label built by code (R-067).
+- **7.4** Job tabs in Herdr carry the label built by code, `<title> · worker r1 · FNNN · running`, at most 40
+  characters before ` · running`; after a spawn, the coordinator's tab is `<project folder> · 1 running`, even if it
+  was renamed before (R-067).
 - **7.5** A trial route through land by conditions, including one refusal (R-071).
 - **7.6** A-103's fix (R-172): block `egress` again; its 5.16 line "resolvectl query fails for the agents' account"
   passes, and one job and one coordinator turn still reach the model through the proxy.
@@ -5562,50 +5599,28 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-89` (2026-12-07, from about 10:10, Adrian away): took over from `limen-rebuild-88` (`close-previous`
-closed its tmux session and `claude` 230466, exit 0; `log-previous` moved 1 paragraph) at `f5afe663`. R-070 done
-(Limen files a done review with a verdict on a ticket's round as `review-<round>.md`, a second reviewer of the round
-as `review-<round>-<token>.md`, in the ticket's folder on `main`: a header from the record and the reply, one
-`commitOnHead` commit with `Limen-Command: file-review FNNN`, covered by its own entry and moved by its own mover; the
-record's `filing` written `pending` in the terminal transition, the first try a runner in its own scope as the
-criteria run's, the sweep's one restart, then `not filed`; the wake waits for it and says `Filed:`; a commit of review
-files only makes no spawn wait; the manual and the reviewer's prompt lose the hand filing; the judge's and the
-researcher's marks go to R-078; settled under D-183 in `ticket.md` → Decisions: the inventory's eight points and the
-implementer's `BLOCKED` on the help line's width (T-10); gate 3222/3222, tools 800/800; review `PASS` in round 1, four
-notes, two of them the outcome's open points). R-072's read-only inventory (`evidence/inventories/R-072.md`, at
-`f5afe663`, run beside the implementer and saved after it) and D-237: R-072 split into R-072 (`limen decide`, now M),
-R-179 (the active decisions' delivery, M, seat step 7.10) and R-180 (`--answers`, S, after R-178); R-073 also waits
-for R-180. R-067's read-only inventory (`evidence/inventories/R-067.md`, at `f6e7450e`) ran while R-072's `ticket.md`
-was written, so R-072, ready first, went before R-067. R-072 done (`limen decide --quote … "<decision>" --scope …
---until …` for the registered coordinator, the quote checked against the owner messages of the session file
-`PI_SESSION_FILE` names, the registration's; one owner-message function `ownerText` for the wake hook, `limen stats`'s
-reader and the check; immutable `.limen/decisions/D-NNN.json` with `--supersedes` and `--revokes`, the state derived;
-active entries in `limen status`; `rule`'s refusal names `limen decide`; settled under D-183 and D-186 in `ticket.md`
-→ Decisions: the inventory's points 1–9 and 14, none Adrian's; gate 3246/3246, tools 800/800; review `PASS` in round
-1, seven notes, three of them the outcome's open points and one a note of R-076). The handover at this safe point,
-about 13:25 (D-167), to `limen-rebuild-90`, before R-067's split.
+`limen-rebuild-90` (2026-12-07, from about 13:00): took over from `limen-rebuild-89` (`close-previous` closed its tmux
+session and `claude` 1212545, exit 0; `log-previous` moved 1 paragraph) at `168fbc33`. D-238, from
+`evidence/inventories/R-067.md`: R-067 split into R-067 "The job label is built by code" (M), R-181 "A ticket's job is
+spawned by its number" (M), R-182 "Limen builds a job's task from its ticket" (M, after R-181) and R-183 "Repair and
+re-review tasks name the filed findings" (S, after R-182 and R-070); the `## Tickets` notes on R-067 moved by part, and
+seat step 7.4 also checks the coordinator's tab name. R-067's `ticket.md` written (its inventory's points settled
+under D-183 and D-186, none Adrian's), in R-067's commit.
 
 Next (for `limen-rebuild-90`, which goes on with stage 7 under the rebuild prompt's stage 5):
-1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
-   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only.
+1. Done: `close-previous` and `log-previous`. Polish to Adrian only.
 2. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-3. Stage 7: R-067's split from `evidence/inventories/R-067.md`, as a plan decision under D-183 (D-220 (5); D-235 and
-   D-236 the pattern), with each `## Tickets` note on R-067 moved to the part it belongs to; `limen-rebuild-89`'s
-   readings, not binding: the inventory's four parts (the label by code, keeping R-067, M; a ticket's job spawned by
-   its number, M; the task built from the ticket, M, after it; repair and re-review tasks naming the filed findings,
-   S, after that and R-070); its two "(owner)" points are settled by T-24 itself, Adrian's rule: the label is
-   `<title> · <role> r<round> · FNNN` within 40 characters, with the round always (R-069 Decision (2): a first worker
-   is r1), Herdr's ` · running` outside the label, and the whole "## Tabs" section leaves the manual (T-24: "the
-   'Jobs and Herdr' section leaves the manual"; `manual.md`'s mark covers the section), so no question goes to Adrian
-   unless a source contradicts this. Then R-074–R-076, R-145, R-177, R-178, R-179 and R-180 (R-177's and R-178's
-   facts in `evidence/inventories/R-069.md`, "Not settled" points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its
-   design shown first.
+3. Stage 7: R-067 by the protocol (implementer, gate, review, commit); its facts for R-181–R-183 are in
+   `evidence/inventories/R-067.md`, "Not settled" points 4, 7, 13–16 (and 9 for R-182's sections). Then, by the
+   protocol's order, R-074–R-076, R-145, R-177, R-178, R-179, R-180 and R-181–R-183 (R-177's and R-178's facts in
+   `evidence/inventories/R-069.md`, "Not settled" points 4–7), R-071 and R-138 as the stage says; D-220 (5)'s trial on
+   the next L ticket kept whole (R-073 or R-077), its design shown first.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's, entry above).
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
-   40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-90`.
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-91`.
