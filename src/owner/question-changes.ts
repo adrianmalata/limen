@@ -4,11 +4,12 @@
 // engine once that call has returned (src/runtime/wrapper.ts), and the job's end makes the job `needs-decision` through
 // the one transition function (src/job/finalize.ts). Its id and its project's root in the environment only say where
 // its record is; the job's own scope proves which job asks (T-03). The registered coordinator asks a decision or a
-// request, each a file of its own in `.limen/questions/`, and only it answers. Code checks every part of a question's
-// kind, and an `ask` that lacks one refuses with QUESTION_PARTS, naming each. Questions are numbered per project from
-// Q-001 under one lock, which both operations take after their checks, so a refusal writes nothing. The same writer of a
-// question file serves `limen migrate`, which opens a request for the question each open ticket's older front matter
-// held, with no asker to check and no question twice (R-075). The reads and the rendering are src/owner/questions.ts's.
+// request, each a file of its own in `.limen/questions/`, with the number of the open ticket it is about when it names
+// one (R-145), and only it answers. Code checks every part of a question's kind, and an `ask` that lacks one refuses
+// with QUESTION_PARTS, naming each. Questions are numbered per project from Q-001 under one lock, which both
+// operations take after their checks, so a refusal writes nothing. The same writer of a question file serves `limen
+// migrate`, which opens a request for the question each open ticket's older front matter held, with that ticket's
+// number, no asker to check and no question twice (R-075). The reads and the rendering are src/owner/questions.ts's.
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { transport } from "../config.ts";
@@ -36,6 +37,7 @@ import { inheritedPlanning } from "../project/planning.ts";
 import { copiedText, copiedTree } from "../project/published-copy.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { jobOfScope, ownJobScope } from "../runtime/launcher.ts";
+import { openTicketRefusal } from "../spec/lanes.ts";
 import {
 	oneLine,
 	projectQuestions,
@@ -70,8 +72,15 @@ const SHAPES = {
 } as const satisfies Record<string, readonly Part[]>;
 type Shape = keyof typeof SHAPES;
 
-/** The parts `limen ask` was given, by its flags; `options` holds each `--option` in its order. */
-export type AskParts = { readonly kind: QuestionKind; readonly options: readonly string[] } & {
+/**
+ * The parts `limen ask` was given, by its flags; `options` holds each `--option` in its order, and `ticket` the number
+ * of the open ticket the coordinator's question is about, if it names one.
+ */
+export type AskParts = {
+	readonly kind: QuestionKind;
+	readonly options: readonly string[];
+	readonly ticket: string | undefined;
+} & {
 	readonly [K in Exclude<Part, "option">]: string | undefined;
 };
 /** Who asks: a running worker of the project, by its record, or the project's registered coordinator. */
@@ -88,8 +97,11 @@ export type Answered = {
 	readonly job: string | undefined;
 };
 
-/** A request `limen migrate` opens for an older ticket's question (R-075): its parts, and when it was asked. */
-export type DatedRequest = OwnerRequest & { readonly asked: string };
+/**
+ * A request `limen migrate` opens for an older ticket's question (R-075): its parts, when it was asked, and the number
+ * of that ticket, whose wait for the owner it is (R-145 Change 6).
+ */
+export type DatedRequest = OwnerRequest & { readonly asked: string; readonly ticket: string };
 /** The request of the project that holds a `DatedRequest`, and whether the call that returned it opened it. */
 export type HeldRequest = { readonly question: Question; readonly opened: boolean };
 
@@ -136,27 +148,27 @@ async function writeQuestion(root: string, asked: Omit<Question, "id">, reader?:
 
 /**
  * Opens each of `requests` as a request of the coordinator in the project at `root`, for `limen migrate` (R-075
- * Change 2): with no job and no asker to check, since the migration opens them for the questions older tickets held.
- * Under the questions lock each takes the next free number, unless a request of the project with its question and its
- * asked day is there already: that request is its own, so a migration cut between its requests and its commit opens
- * none twice when it runs again (R-075 Decision (4)). Returns the request of each, in their order.
+ * Change 2): with no job and no asker to check, since the migration opens them for the questions older tickets held,
+ * each with its ticket's number (R-145 Change 6). Under the questions lock each takes the next free number, unless a
+ * request of the project with its question, its asked day and its ticket is there already: that request is its own, so
+ * a migration cut between its requests and its commit opens none twice when it runs again (R-075 Decision (4)).
+ * Returns the request of each, in their order.
  */
 export async function openRequests(root: string, requests: readonly DatedRequest[]): Promise<HeldRequest[]> {
 	return withLock({ folder: questionsFolder(root) }, async () => {
 		const held: HeldRequest[] = [];
-		for (const { question: text, asked, need, without } of requests) {
+		for (const { question: text, asked, need, without, ticket } of requests) {
 			const found = (await projectQuestions(root, RECORDED)).find(
 				({ question }) =>
 					question.kind === "request" &&
 					question.question === text &&
-					question.asked.slice(0, 10) === asked.slice(0, 10),
+					question.asked.slice(0, 10) === asked.slice(0, 10) &&
+					question.ticket === ticket,
 			);
+			const request = { kind: "request", asked, question: text, ticket, need, without } as const;
 			held.push(
 				found === undefined
-					? {
-							question: await writeQuestion(root, { kind: "request", asked, question: text, need, without }, RECORDED),
-							opened: true,
-						}
+					? { question: await writeQuestion(root, request, RECORDED), opened: true }
 					: { question: found.question, opened: false },
 			);
 		}
@@ -165,9 +177,10 @@ export async function openRequests(root: string, requests: readonly DatedRequest
 }
 
 /**
- * `limen ask` (T-26 (1), T-38): validate finds who asks, checks every part of its question's kind and the rule a
- * coordinator's decision names; apply numbers the question under the questions lock and writes it, a job's into its
- * running record, the coordinator's into a file of its own. `again` is the command line, the `next` of STATE_CHANGED.
+ * `limen ask` (T-26 (1), T-38): validate finds who asks, checks every part of its question's kind, the open ticket a
+ * coordinator's question names in the checkout's `planned/` and `active/` (R-145 Change 6) and the rule a coordinator's
+ * decision names; apply numbers the question under the questions lock and writes it, a job's into its running record,
+ * the coordinator's into a file of its own. `again` is the command line, the `next` of STATE_CHANGED.
  */
 export async function askOwner(parts: AskParts, cwd: string, again: string): Promise<Asked> {
 	return runOperation<{ readonly asker: Asker; readonly question: Omit<Question, "id" | "asked"> }, Asked>({
@@ -175,6 +188,12 @@ export async function askOwner(parts: AskParts, cwd: string, again: string): Pro
 		validate: async (view) => {
 			const asker = await askerOf(view, cwd);
 			const question = checkedParts(parts, asker);
+			const why =
+				"a question about it would wait for the owner on work that is over; ask about an open ticket, or with no --ticket";
+			const closed = question.ticket === undefined ? undefined : openTicketRefusal(asker.root, question.ticket, why);
+			if (closed !== undefined) {
+				throw closed;
+			}
 			if (question.rule !== undefined) {
 				checkRule(asker.root, question.rule);
 			}
@@ -260,10 +279,18 @@ function given(parts: AskParts, part: Exclude<Part, "option">): string | undefin
 
 /**
  * The question's kind and parts from `parts`, each trimmed, once they are exactly the parts of its shape (`SHAPES`):
- * a job asks only a decision (ASK_KIND); a part missing or empty, options outside 2–3 or a part of another shape
- * refuse with QUESTION_PARTS, which names every one (T-05 (1), T-15).
+ * a job asks only a decision (ASK_KIND), and names no ticket, since its question belongs to its job's ticket
+ * (ASK_TICKET, a usage error, R-145 Decision (4)); a part missing or empty, options outside 2–3 or a part of another
+ * shape refuse with QUESTION_PARTS, which names every one (T-05 (1), T-15). The coordinator's ticket is kept in upper
+ * case.
  */
 function checkedParts(parts: AskParts, asker: Asker): Omit<Question, "id" | "asked"> {
+	if (asker.kind === "job" && parts.ticket !== undefined) {
+		throw usageError(
+			"ASK_TICKET",
+			"a job's question belongs to its job's ticket, which its record names, so a worker gives no --ticket; ask again without it",
+		);
+	}
 	if (asker.kind === "job" && parts.kind === "request") {
 		throw refused(
 			"ASK_KIND",
@@ -300,6 +327,7 @@ function checkedParts(parts: AskParts, asker: Asker): Omit<Question, "id" | "ask
 	return {
 		kind: parts.kind,
 		question: given(parts, "question") ?? "",
+		...(parts.ticket === undefined ? {} : { ticket: parts.ticket.toUpperCase() }),
 		...(options.length ? { options } : {}),
 		...texts,
 	};

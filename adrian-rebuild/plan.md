@@ -421,7 +421,8 @@ karta koordynatora z nazwą folderu projektu); D-239: R-074 czeka na R-180; R-07
 `needs-adam` otwartych ticketów na otwarte prośby do właściciela); D-240: Adrian przyjął przebieg poprawki unieważniony
 przez wpis sesji w `ticket.md`, a nowy snapshot przed każdym świeżym implementerem jest regułą;
 przekazanie do `limen-rebuild-91` przed R-076. `limen-rebuild-91`: D-241: R-076 (M) czeka na R-178 i R-180, bo liczy
-eskalacje i odpowiedzi właściciela, których rekordów jeszcze nie ma; następny jest R-145. -->
+eskalacje i odpowiedzi właściciela, których rekordów jeszcze nie ma; R-145 zrobiony (klucz `estimate:` niezmienny po
+pierwszym commicie, `limen ask --ticket` dla pytania koordynatora); Adrian do rana nieobecny, noc do 08:00. -->
 
 
 
@@ -3733,7 +3734,7 @@ Columns:
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | planned |
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | planned |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | planned |
-| R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | planned |
+| R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | done |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
 | R-147 | A job starts Pi with `--no-approve`, so Pi reads no trust store in root's job agent folder | 5 | A-025, A-094, E-3, D-166, D-205 | R-143 | S | delegated | night | — | pi | 5.8 | done |
@@ -5655,7 +5656,14 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
 
 `limen-rebuild-91` (2026-12-07, from about 17:00): took over from `limen-rebuild-90` (`close-previous` closed its tmux
 session and `claude` 2002413, exit 0; `log-previous` moved 1 paragraph) at `62274305`. D-241: R-076 (now M) waits
-for R-178 and R-180, whose escalation kind and owner's answer it counts; the protocol takes R-145 next.
+for R-178 and R-180, whose escalation kind and owner's answer it counts; the protocol takes R-145 next. R-145 done
+(the ticket key `estimate:`, `<n>h` or `<n>d`, written by `ticket new --estimate` and fixed once a commit holds the
+ticket, one `keptEstimate` for `ticket commit`, a start from a hand move, `ticket check` and land; `limen ask --ticket
+FNNN` for the coordinator's question, the migrated requests with it; `ticket commit` refuses a hand-made folder in
+`active/`; the inventory of D-204 (1) and the decisions settled under D-183 in `ticket.md`; gate 3312/3312, tools
+800/800; review `PASS` in round 1, four notes, accepted or an open point). Adrian (about 18:30): away until the
+morning; tickets until about 23:00–00:00, then a night run until 08:00 with enough `ready` tickets to keep the work
+going (his ask for the night's first start, D-024).
 
 Next (for `limen-rebuild-91`, which goes on with stage 7 under the rebuild prompt's stage 5):
 1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node

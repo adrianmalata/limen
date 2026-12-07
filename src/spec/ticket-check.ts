@@ -9,7 +9,9 @@
 // planned or active ticket that a branch adds, changes or moves, whose text `limen ticket commit` commits, or that
 // `limen ticket start` takes from `active/` after a hand move; never at a spawn, at the start of a ticket in `planned/`
 // or in the reader of every ticket, so a ticket written before them holds back no work until it changes (R-155
-// Decisions 1, 5 and 6).
+// Decisions 1, 5 and 6). A ticket's estimate stays as the first commit of the ticket holds it (D-204 (1)): one
+// function, `keptEstimate`, compares the text with the one a commit holds for its number, HEAD's for `limen ticket
+// commit` and a start from a hand move, the target's, `main`, for the branch check here (R-145 Change 4).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -30,11 +32,19 @@ import {
 } from "../project/git.ts";
 import { acceptanceMessage, ticketAcceptance } from "./acceptance.ts";
 import { BOARD, boardDiffers } from "./board.ts";
+import { type FrontMatter, parseFrontMatter } from "./front-matter.ts";
 import { pictureMapCheck } from "./map-check.ts";
 import { nextFreeCode, takenElsewhere } from "./series.ts";
 import { TICKET_FOLDER_NAME, TICKET_FORM } from "./ticket-number.ts";
-import { type DocsReader, ruleMessage, ticketRules } from "./ticket-rules.ts";
-import { type Diagnostic, laneFolders, readTickets, ticketFileLane, ticketTextDiagnostics } from "./tickets.ts";
+import { type DocsReader, type RuleProblem, ruleMessage, ticketRules } from "./ticket-rules.ts";
+import {
+	type Diagnostic,
+	laneFolders,
+	readTickets,
+	ticketFileLane,
+	ticketFolderOf,
+	ticketTextDiagnostics,
+} from "./tickets.ts";
 
 /**
  * What the check of one ticket's text found, each a print-ready line `<level> <path>:<line>: <message>`: the errors and
@@ -50,6 +60,12 @@ export type TicketFindings = {
 };
 
 /**
+ * The text of a ticket's number that a commit holds already, and the name of that commit, `HEAD` or the branch a land
+ * merges into, which an error of `keptEstimate` names.
+ */
+export type HeldTicket = { readonly text: string; readonly at: string };
+
+/**
  * The one check of a ticket's own text `text`, whose file is `path` from the project's root (T-22, R-065 Decision 7
  * (b)): `limen ticket commit` runs it on the text it commits, `limen ticket start` on a planned ticket moved to
  * `active/` by hand, whose files its commit takes as the checkout holds them (`activeStart` in
@@ -58,21 +74,25 @@ export type TicketFindings = {
  * and adds the `started` date alone (R-155 Decision 6). A spawn changes no ticket, so it passes `change` `unchanged`,
  * and T-22's rules do not run on its ticket (R-155 Decisions 1 and 5 (1)). `docs` reads a file of `docs/` at the commit
  * the ticket is checked for, HEAD for a ticket commit and a start, the branch's tip for land, by which the rules check a
- * `milestone:` (R-066 Decision (7) (g)); with none, no file exists. A check that needs other tickets or the map, a
- * duplicate number or a place of `touches:`, stays the land check's.
+ * `milestone:` (R-066 Decision (7) (g)); with none, no file exists. `held` is the text of the ticket's number that the
+ * commit the text goes onto holds, whose estimate it keeps in any lane (`keptEstimate`); with none, any estimate
+ * stands. A check that needs other tickets or the map, a duplicate number or a place of `touches:`, stays the land
+ * check's.
  */
 export function checkTicketText(
 	path: string,
 	text: string,
 	change: "changed" | "unchanged" = "changed",
 	docs: DocsReader = () => undefined,
+	held: HeldTicket | undefined = undefined,
 ): TicketFindings {
 	const diagnostics = ticketTextDiagnostics(path, text);
 	const lane = ticketFileLane(path);
 	const open = lane === "planned" || lane === "active";
 	const read = open ? ticketAcceptance(text) : undefined;
 	const code = open && change === "changed" ? TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "")?.[1] : undefined;
-	const rules = code === undefined ? [] : ticketRules(text, code, docs);
+	const fixed = held === undefined ? undefined : keptEstimate(text, held);
+	const rules = [...(code === undefined ? [] : ticketRules(text, code, docs)), ...(fixed === undefined ? [] : [fixed])];
 	return {
 		errors: [
 			...diagnostics.filter((d) => d.level === "error").map(diagnosticLine),
@@ -84,6 +104,36 @@ export function checkTicketText(
 				? []
 				: read.problems.map((problem) => `error ${path}:${problem.line}: ${acceptanceMessage(problem)}`),
 	};
+}
+
+/**
+ * `ticket.estimate-fixed` (D-204 (1), R-145 Decision (3)): the one decision whether a ticket's new text `text` keeps
+ * the estimate of the text of its number that a commit holds already, `held`. The value must stand as written there,
+ * and so must its absence, since the estimate is set when the ticket is made and never changed after, so it can be
+ * checked against what happened; a ticket no commit holds yet takes any, which its caller says by passing no `held`.
+ * The error stands at the key's line, or at line 1 when the text has no estimate, and names the one `held` holds.
+ */
+export function keptEstimate(text: string, held: HeldTicket): RuleProblem | undefined {
+	const front = parseFrontMatter(text);
+	const now = estimateLine(front);
+	const before = estimateLine(parseFrontMatter(held.text));
+	if (now === before) {
+		return undefined;
+	}
+	const holds = before === undefined ? "no estimate" : `"${before}"`;
+	return {
+		code: "ticket.estimate-fixed",
+		line: front.keyLines.get("estimate") ?? 1,
+		fragment: now ?? text.split("\n")[0] ?? "",
+		problem: `the estimate stays as the ticket's first commit holds it, and ${held.at} holds ${holds}`,
+		fix: before === undefined ? 'remove the "estimate" line' : `write "${before}" back`,
+	};
+}
+
+/** The estimate line of the front matter `front` as written, `estimate: <value>`; undefined when it holds none. */
+function estimateLine(front: FrontMatter): string | undefined {
+	const value = front.fields.get("estimate");
+	return value === undefined ? undefined : `estimate: ${[value].flat().join(", ")}`;
 }
 
 /** The print-ready line of the diagnostic `d`: its level, its file and line, and its message with its fix. */
@@ -155,9 +205,10 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 }
 
 /**
- * The strict ticket check for tickets that `branch` adds, changes or moves against `target`, read at the branch tip.
- * `lines` is print-ready: the no-map note, warnings, errors, the errors of each open ticket's `## Acceptance`, then,
- * when a ticket fails, the continuation of the job `job`, the job's own way to change its branch (R-165 Decision (3)).
+ * The strict ticket check for tickets that `branch` adds, changes or moves against `target`, read at the branch tip,
+ * each one's estimate kept as `target` holds it for its number (`targetTicket`). `lines` is print-ready: the no-map
+ * note, warnings, errors, the errors of each open ticket's `## Acceptance`, then, when a ticket fails, the
+ * continuation of the job `job`, the job's own way to change its branch (R-165 Decision (3)).
  */
 export async function landTicketCheck(
 	repository: string,
@@ -177,7 +228,10 @@ export async function landTicketCheck(
 	const tip = await mkdtemp(join(tmpdir(), "limen-land-"));
 	try {
 		extractTicketsAtTip(repository, branch, tip);
-		const own = await changedFindings(tip, changed, (path) => fileAtCommit(repository, branch, path));
+		const own = await changedFindings(tip, changed, {
+			docs: (path) => fileAtCommit(repository, branch, path),
+			held: targetTicket(repository, target),
+		});
 		const read = await readTickets(tip);
 		const places = fromMap?.places;
 		const touched = (map && places ? map.checkTickets(read.tickets, places) : []).filter(
@@ -210,23 +264,45 @@ export async function landTicketCheck(
 }
 /**
  * The check of each ticket of `changed` that the lanes hold at the branch's tip in `tip` (`checkTicketText`), its
- * `milestone:` against the files `docs` reads at that tip, in the order the reader reads the lanes; a changed file
- * elsewhere below `spec/features/` is no ticket the reader reads.
+ * `milestone:` against the files `at.docs` reads at that tip and its estimate against the text `at.held` gives for its
+ * path, in the order the reader reads the lanes; a changed file elsewhere below `spec/features/` is no ticket the
+ * reader reads.
  */
 async function changedFindings(
 	tip: string,
 	changed: ReadonlyMap<string, string>,
-	docs: DocsReader,
+	at: { readonly docs: DocsReader; readonly held: (path: string) => HeldTicket | undefined },
 ): Promise<{ readonly path: string; readonly findings: TicketFindings }[]> {
 	const found: { path: string; findings: TicketFindings }[] = [];
 	for (const folder of laneFolders(tip)) {
 		const path = `${folder.path}/ticket.md`;
 		if (changed.has(path) && existsSync(join(tip, path))) {
 			const text = await readFile(join(tip, path), "utf8");
-			found.push({ path, findings: checkTicketText(path, text, "changed", docs) });
+			found.push({ path, findings: checkTicketText(path, text, "changed", at.docs, at.held(path)) });
 		}
 	}
 	return found;
+}
+
+/**
+ * The reader of the ticket text that `target`, the branch a land merges into, holds for the number of a ticket file's
+ * path, in any lane, by which the branch check keeps each estimate (`keptEstimate`, R-145 Change 4): the first file of
+ * that number in the tree's order, since a second folder of a number is the duplicate check's; none when `target` holds
+ * no ticket of the number.
+ */
+function targetTicket(repository: string, target: string): (path: string) => HeldTicket | undefined {
+	const files = new Map<string, string>();
+	for (const path of gitText(repository, ["ls-tree", "-r", "--name-only", target, "--", "spec/features"]).split("\n")) {
+		const code = ticketFolderOf(path)?.code;
+		if (code !== undefined && !files.has(code)) {
+			files.set(code, path);
+		}
+	}
+	return (path) => {
+		const file = files.get(ticketFolderOf(path)?.code ?? "");
+		const text = file === undefined ? undefined : fileAtCommit(repository, target, file);
+		return text === undefined ? undefined : { text, at: target };
+	};
 }
 /** Ticket paths the branch adds, changes or moves against the target, with the first letter of their Git status. */
 function changedTickets(repository: string, branch: string, target: string): Map<string, string> {

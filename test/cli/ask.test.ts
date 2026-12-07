@@ -1,6 +1,6 @@
 // `limen ask` (src/owner/question-changes.ts): a typed question to the owner, a worker's decision in its job's record,
 // whose wrapper then ends the job, and the registered coordinator's decision or request in a file of its own, each part
-// checked (T-05, T-15, R-068).
+// checked (T-05, T-15, R-068), with the open ticket it is about when `--ticket` names one (R-145).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -148,6 +148,62 @@ test("T-15: the coordinator's decision with a rule of the published copy is a fi
 				rule: "spec/features/active/F001-demo/ticket.md#outcome",
 			},
 		],
+	);
+});
+
+/** Writes a ticket F012 in the lane folder `lane` of the plant's checkout, with no commit, as `ticket new` does. */
+async function ticketIn(p: Plant, lane: string): Promise<void> {
+	const folder = join(p.root, "spec", "features", lane, "F012-export");
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, "ticket.md"), "---\nopened: 2026-12-07\n---\n\n# F012 · The export names its zone\n");
+}
+
+// D-204 (1), R-145 Decision (4): a coordinator's question names its ticket, so its wait for the owner belongs to it.
+test("limen ask: the coordinator's request with --ticket F012 of a planned ticket keeps the number in its file", async (t) => {
+	const p = await coordinated(t);
+	await ticketIn(p, "planned");
+	const run = limen(p, [...REQUEST, "--ticket", "F012"]);
+	assert.equal(run.status, 0, run.stderr);
+	const file = JSON.parse(readFileSync(join(p.root, ".limen", "questions", "Q-001.json"), "utf8"));
+	assert.deepEqual([readOutcome(run).ids, file.ticket], [{ question: "Q-001" }, "F012"]);
+});
+
+// R-145 Change 6: the number is checked against the checkout's open lanes before anything is written.
+test("NO_TICKET: the coordinator's ask --ticket of a number no folder of planned/ or active/ holds exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await coordinated(t);
+	const before = snapshot(p.root);
+	const run = limen(p, [...REQUEST, "--ticket", "F012"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("F012"), snapshot(p.root)],
+		[1, { class: "refused", code: "NO_TICKET", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+// R-145 Change 6: a question about a closed ticket would wait for the owner on work that is over.
+test("TICKET_CLOSED: the coordinator's ask --ticket of a ticket in done/ exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await coordinated(t);
+	await ticketIn(p, "done/2026-12");
+	const before = snapshot(p.root);
+	const run = limen(p, [...REQUEST, "--ticket", "F012"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("--ticket"), snapshot(p.root)],
+		[1, "TICKET_CLOSED", true, before],
+		run.stderr,
+	);
+});
+
+// R-145 Decision (4): a job's question belongs to its job's ticket, which its record names already.
+test("ASK_TICKET: a worker's ask with --ticket exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await ticketIn(p, "planned");
+	const { worktree, env } = await plantedJob(p, JOB);
+	const before = snapshot(p.root);
+	const run = limen(p, [...JOB_DECISION, "--ticket", "F012"], { cwd: worktree, env });
+	assert.deepEqual(
+		[run.status, readOutcome(run).class, readOutcome(run).code, snapshot(p.root)],
+		[2, "usage", "ASK_TICKET", before],
+		run.stderr,
 	);
 });
 

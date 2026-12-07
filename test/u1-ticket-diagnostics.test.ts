@@ -102,7 +102,7 @@ test("T-21: needs-adam and needs-adam-on are unknown ticket fields, each reporte
 		"---\nopened: 2026-10-06\nneeds-adam: Keep the atlas?\nneeds-adam-on: 2026-10-05\n---\n# F790 · Asked\n";
 	await writeFile(join(folder, "ticket.md"), ticket);
 	const read = await readTickets(root);
-	const fix = "a ticket's keys are touches, milestone, opened, started, landed, dropped, wrong, wrong-on";
+	const fix = "a ticket's keys are touches, milestone, opened, estimate, started, landed, dropped, wrong, wrong-on";
 	assert.deepEqual(
 		read.diagnostics.filter(({ level }) => level === "error").map(({ code, line, message }) => [code, line, message]),
 		[

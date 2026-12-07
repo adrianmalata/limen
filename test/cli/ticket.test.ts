@@ -3,7 +3,8 @@
 // --survey writes a survey ticket's criteria (R-157), and done closes a ticket with its board and its outcome.md in one commit, marks its landed jobs and closes their Herdr
 // tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
 // drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
-// nothing changed (R-065).
+// nothing changed (R-065); and a ticket's estimate, which new writes and which commit and check keep fixed once a
+// commit holds the ticket (R-145).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -12,6 +13,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { dayOnlyTime } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
+import type { Output } from "../../src/outcome.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { localDay, stayedLine } from "../../src/spec/lanes.ts";
@@ -386,6 +388,31 @@ test("ticket new --milestone writes the milestone, a heading of a file of docs/ 
 	assert.deepEqual(
 		[run.status, (await readFile(join(p.root, path), "utf8")).split("\n").slice(0, 4)],
 		[0, ["---", "milestone: docs/plan.md#m2-incremental-sync", `opened: ${localDay()}`, "---"]],
+		run.stderr,
+	);
+});
+
+// D-204 (1): the estimate is set when the ticket is made, so ticket new writes it with the opened date.
+test("ticket new --estimate 6h writes the estimate after the opened date in the new ticket's front matter", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = limen(p, ["ticket", "new", "Deleted files are removed", "--estimate", "6h"]);
+	const path = outputText(run).split("\n")[0] ?? "";
+	assert.deepEqual(
+		[run.status, (await readFile(join(p.root, path), "utf8")).split("\n").slice(0, 4)],
+		[0, ["---", `opened: ${localDay()}`, "estimate: 6h", "---"]],
+		run.stderr,
+	);
+});
+
+test("BAD_ESTIMATE: ticket new --estimate 6, a number with no h or d, exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "new", "Deleted files are removed", "--estimate", "6"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[2, { class: "usage", code: "BAD_ESTIMATE", next: "limen ticket new --help" }, before],
 		run.stderr,
 	);
 });
@@ -1001,10 +1028,10 @@ const STARTED = "spec/features/active/F002-next/ticket.md";
 const PLANNED_TEXT =
 	"---\nopened: 2026-12-01\n---\n\n# F002 · The next ticket is planned\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n";
 
-/** Writes the planned ticket F002 and a notes file beside it, and commits both on main as a hand commit. */
-async function plannedTicket(p: Plant): Promise<void> {
+/** Writes the planned ticket F002 as `text` and a notes file beside it, and commits both on main as a hand commit. */
+async function plannedTicket(p: Plant, text = PLANNED_TEXT): Promise<void> {
 	await mkdir(join(p.root, dirname(PLANNED)), { recursive: true });
-	await writeFile(join(p.root, PLANNED), PLANNED_TEXT);
+	await writeFile(join(p.root, PLANNED), text);
 	await writeFile(join(p.root, dirname(PLANNED), "notes.md"), "a seam worth a look\n");
 	git(p.root, "add", "-A", "spec");
 	git(p.root, "commit", "-qm", "F002: a planned ticket");
@@ -1328,9 +1355,9 @@ test("TICKET_CHECK_FAILED: ticket commit of a ticket whose front matter does not
 	);
 });
 
-/** Commits the planned ticket F002 on main, then moves its folder to active/ by hand, with no commit. */
-async function movedByHand(p: Plant): Promise<void> {
-	await plannedTicket(p);
+/** Commits the planned ticket F002 as `text` on main, then moves its folder to active/ by hand, with no commit. */
+async function movedByHand(p: Plant, text = PLANNED_TEXT): Promise<void> {
+	await plannedTicket(p, text);
 	await mkdir(join(p.root, "spec/features/active"), { recursive: true });
 	await rename(join(p.root, dirname(PLANNED)), join(p.root, dirname(STARTED)));
 }
@@ -1415,6 +1442,198 @@ test("TICKET_CHECK_FAILED: ticket start of a planned ticket moved to active/ by 
 			snapshot(p.root),
 		],
 		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket start F002" }, true, before],
+		run.stderr,
+	);
+});
+
+/** The planned ticket F002's text with `estimate: <estimate>` after its opened date, at line 3; with none for none. */
+function plannedText(estimate: string | undefined): string {
+	return estimate === undefined
+		? PLANNED_TEXT
+		: PLANNED_TEXT.replace("opened: 2026-12-01\n", `opened: 2026-12-01\nestimate: ${estimate}\n`);
+}
+
+/**
+ * Each change of the estimate of a ticket that a commit holds (D-204 (1), R-145 Decision (3)): what it does, the
+ * estimate held and the one written, none for none, the line its error names, and how that error names the held one.
+ */
+const ESTIMATE_CHANGES = [
+	{
+		what: "adds an estimate to a ticket held with none",
+		held: undefined,
+		written: "6h",
+		line: 3,
+		holds: "no estimate",
+	},
+	{ what: "changes the estimate held", held: "6h", written: "7h", line: 3, holds: '"estimate: 6h"' },
+	{ what: "removes the estimate held", held: "6h", written: undefined, line: 1, holds: '"estimate: 6h"' },
+] as const;
+
+/** The line of `output`'s text that refuses the estimate of `path` at `line`, if it holds one. */
+function estimateError(output: Output, path: string, line: number): string | undefined {
+	const start = `error ${path}:${line}: ticket.estimate-fixed: `;
+	return outputText(output)
+		.split("\n")
+		.find((each) => each.startsWith(start));
+}
+
+// D-204 (1), R-145 Decision (3): the estimate is fixed once a commit holds the ticket, so the first commit takes any.
+test("ticket commit of a planned ticket HEAD does not hold yet commits the estimate written in it by hand", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const path = await newTypedTicket(p);
+	const text = await readFile(join(p.root, path), "utf8");
+	await writeFile(join(p.root, path), text.replace("\n---\n", "\nestimate: 2d\n---\n"));
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[run.status, git(p.root, "show", `HEAD:${path}`).split("\n").slice(0, 4)],
+		[0, ["---", `opened: ${localDay()}`, "estimate: 2d", "---"]],
+		run.stderr,
+	);
+});
+
+for (const change of ESTIMATE_CHANGES) {
+	test(`TICKET_CHECK_FAILED: ticket commit whose text ${change.what} at HEAD exits 1, names the estimate HEAD holds at line ${change.line}, and leaves the snapshot identical`, async (t) => {
+		const p = await plant();
+		t.after(() => p.cleanup());
+		await plannedTicket(p, plannedText(change.held));
+		await writeFile(join(p.root, PLANNED), plannedText(change.written));
+		const before = snapshot(p.root);
+		const run = limen(p, ["ticket", "commit", "F002"]);
+		assert.deepEqual(
+			[
+				run.status,
+				readOutcome(run),
+				estimateError(run, PLANNED, change.line)?.includes(`HEAD holds ${change.holds}`),
+				snapshot(p.root),
+			],
+			[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket commit F002" }, true, before],
+			run.stderr,
+		);
+	});
+}
+
+// R-065 Decisions (10) 1: a start from a folder moved by hand commits its text as a ticket commit would, so the
+// estimate HEAD holds stays there too.
+test("TICKET_CHECK_FAILED: ticket start of a planned ticket moved to active/ by hand, its estimate changed, exits 1, names the estimate HEAD holds, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await movedByHand(p, plannedText("6h"));
+	await writeFile(join(p.root, STARTED), plannedText("7h"));
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			estimateError(run, STARTED, 3)?.includes('HEAD holds "estimate: 6h"'),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket start F002" }, true, before],
+		run.stderr,
+	);
+});
+
+// R-145 Change 4: a start writes its started date alone, so the estimate stays as the ticket was made.
+test("ticket start keeps a planned ticket's estimate in its front matter, with its started date after it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p, plannedText("6h"));
+	const run = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[run.status, (await readFile(join(p.root, STARTED), "utf8")).split("\n").slice(0, 5)],
+		[0, ["---", "opened: 2026-12-01", "estimate: 6h", `started: ${localDay()}`, "---"]],
+		run.stderr,
+	);
+});
+
+/** Writes the planned ticket F002 as `text` in a hand-made folder of active/, which no commit holds. */
+async function activeByHand(p: Plant, text: string): Promise<void> {
+	await mkdir(join(p.root, dirname(STARTED)), { recursive: true });
+	await writeFile(join(p.root, STARTED), text);
+}
+
+// R-065 OP 6, R-145 Decision (5): ticket start is the one way to active/, and it writes started:, so a ticket commit
+// of a folder made there by hand would leave an active ticket with no started date.
+test("TICKET_MOVED: ticket commit of a folder made by hand in active/ that HEAD holds in no lane exits 1, names the way through planned/ and ticket start, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await activeByHand(p, PLANNED_TEXT);
+	const before = snapshot(p.root);
+	const run = limen(p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			[dirname(PLANNED), "limen ticket start F002"].every((words) => outputText(run).includes(words)),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "TICKET_MOVED", next: "limen ticket commit F002" }, true, before],
+		run.stderr,
+	);
+});
+
+// z. 11: the way the refusal names ends with the ticket in active/ and its started date, as a start from planned/ does.
+test("a folder made by hand in active/, moved to planned/ as the refusal says, takes the commit its next names, then ticket start", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await activeByHand(p, PLANNED_TEXT);
+	const { next } = readOutcome(limen(p, ["ticket", "commit", "F002"]));
+	await mkdir(join(p.root, "spec/features/planned"), { recursive: true });
+	await rename(join(p.root, dirname(STARTED)), join(p.root, dirname(PLANNED)));
+	const committed = limen(p, shellWords(next ?? "limen").slice(1));
+	const started = limen(p, ["ticket", "start", "F002"]);
+	assert.deepEqual(
+		[
+			committed.status,
+			started.status,
+			(await readFile(join(p.root, STARTED), "utf8")).startsWith(
+				`---\nopened: 2026-12-01\nstarted: ${localDay()}\n---\n`,
+			),
+			git(p.root, "status", "--porcelain"),
+		],
+		[0, 0, true, ""],
+		started.stderr,
+	);
+});
+
+/** Commits the planned ticket F002 as `text` on main with the board it generates, so main's board check passes. */
+async function plannedOnMain(p: Plant, text: string): Promise<void> {
+	await mkdir(join(p.root, dirname(PLANNED)), { recursive: true });
+	await writeFile(join(p.root, PLANNED), text);
+	await commitWithBoard(p.root, "F002: a planned ticket");
+}
+
+for (const change of ESTIMATE_CHANGES) {
+	test(`TICKET_CHECK_FAILED: ticket check of a branch that ${change.what} on main exits 1, lists ticket.estimate-fixed at line ${change.line} with the estimate main holds, and leaves the snapshot identical`, async (t) => {
+		const p = await plant();
+		t.after(() => p.cleanup());
+		await plannedOnMain(p, plannedText(change.held));
+		await ticketBranch(p, "estimate", { [PLANNED]: plannedText(change.written) });
+		const before = snapshot(p.root);
+		const run = limen(p, ["ticket", "check", "estimate"]);
+		assert.deepEqual(
+			[
+				run.status,
+				readOutcome(run),
+				estimateError(run, PLANNED, change.line)?.includes(`main holds ${change.holds}`),
+				snapshot(p.root),
+			],
+			[1, { class: "refused", code: "TICKET_CHECK_FAILED", next: "limen ticket check estimate" }, true, before],
+			run.stderr,
+		);
+	});
+}
+
+// R-145 Decision (3): main holds no ticket of the number, so the estimate of a ticket the branch adds is the first one.
+test("ticket check passes a branch that adds a ticket with an estimate", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await ticketBranch(p, "estimate", { [PLANNED]: plannedText("3d") });
+	const run = limen(p, ["ticket", "check", "estimate"]);
+	assert.deepEqual(
+		[run.status, outputText(run).trimEnd().split("\n").at(-1)],
+		[0, "ticket check: 1 changed ticket on estimate pass against main"],
 		run.stderr,
 	);
 });

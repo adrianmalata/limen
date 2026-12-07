@@ -1,9 +1,10 @@
 // The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one in `planned/` with the next free
-// number, its front matter through the one writer (src/spec/front-matter.ts), with `--survey` the criteria of a survey
-// ticket through the one writer of a criterion (src/spec/acceptance.ts, T-34 (2)), and `limen ticket done` closes active
-// ones as `limen land` does, with an `outcome.md` of its title and landed date (src/spec/ticket-outcome.ts, R-065
-// Change 6). `limen ticket start` moves a planned ticket to `active/` (src/spec/ticket-moves.ts, R-065). `--touches`
-// names map places, which the Picture module checks against its map only while it is on (src/spec/map-check.ts, A-048).
+// number, its front matter through the one writer (src/spec/front-matter.ts), with `--estimate` its estimate (D-204
+// (1)), with `--survey` the criteria of a survey ticket through the one writer of a criterion (src/spec/acceptance.ts,
+// T-34 (2)), and `limen ticket done` closes active ones as `limen land` does, with an `outcome.md` of its title and
+// landed date (src/spec/ticket-outcome.ts, R-065 Change 6). `limen ticket start` moves a planned ticket to `active/`
+// (src/spec/ticket-moves.ts, R-065). `--touches` names map places, which the Picture module checks against its map
+// only while it is on (src/spec/map-check.ts, A-048).
 import { mkdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -28,7 +29,7 @@ import { commandTrailer } from "../project/coverage-rule.ts";
 import { fileAtHead, hasCommit, isGitRepository, limenRoot, repoRoot, shortCommit } from "../project/git.ts";
 import { readOptional } from "../project/inherit.ts";
 import { type Criterion, criterionLine } from "./acceptance.ts";
-import { frontMatterText } from "./front-matter.ts";
+import { type FrontMatterValue, frontMatterText } from "./front-matter.ts";
 import {
 	closeOperation,
 	localDay,
@@ -43,17 +44,18 @@ import { sectionNamed } from "./sections.ts";
 import { withNextTicketCode } from "./series.ts";
 import { landedOutcome } from "./ticket-outcome.ts";
 import { milestoneProblem, ruleMessage, titleLengthProblem } from "./ticket-rules.ts";
-import { ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
+import { ESTIMATE, ESTIMATE_FORM, ID_PATTERN as PLACE_ID, readTickets, type TicketRecord } from "./tickets.ts";
 
 /**
  * What `limen ticket new` was asked: the title, the map places it touches, the section of the plan in `docs/` it belongs
- * to, if any, and whether it is a survey ticket.
+ * to, if any, whether it is a survey ticket, and its estimate, if any (D-204 (1)).
  */
 export type NewTicket = {
 	readonly title: string;
 	readonly touches: readonly string[];
 	readonly milestone: string | undefined;
 	readonly survey: boolean;
+	readonly estimate: string | undefined;
 };
 
 /** The file a survey ticket's job writes in the ticket's folder, its answer (T-34 (2), D-215). */
@@ -124,12 +126,42 @@ function newTicketRefusal(root: string, title: string, milestone: string | undef
 }
 
 /**
+ * BAD_ESTIMATE, a usage error before `ticket new` reads or writes anything: an estimate of another form than
+ * `ESTIMATE` (D-204 (1), R-145 Decision (3)).
+ */
+function checkEstimate(estimate: string | undefined): void {
+	if (estimate !== undefined && !ESTIMATE.test(estimate)) {
+		throw usageError(
+			"BAD_ESTIMATE",
+			`--estimate takes the expected time from the ticket's start to its land as ${ESTIMATE_FORM}, not ${JSON.stringify(estimate)}`,
+			"limen ticket new --help",
+		);
+	}
+}
+
+/**
+ * The fields of a new ticket's front matter for the day `opened` (R-065 Change 10): its places, its milestone, its
+ * opened date, and its estimate after it, set when the ticket is made (D-204 (1)).
+ */
+function newFields(request: NewTicket, opened: string): readonly (readonly [string, FrontMatterValue])[] {
+	const { touches, milestone, estimate } = request;
+	return [
+		...(touches.length ? [["touches", touches] as const] : []),
+		...(milestone === undefined ? [] : [["milestone", milestone] as const]),
+		["opened", opened],
+		...(estimate === undefined ? [] : [["estimate", estimate] as const]),
+	];
+}
+
+/**
  * Writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket start`
- * moves it to `active/` (R-065 Change 9); a survey ticket's `## Acceptance` holds its two criteria (T-34 (2)), and a
- * ticket of a milestone its `milestone:` (T-23). Its success names it in `ids.ticket` and its path in the text.
+ * moves it to `active/` (R-065 Change 9); a survey ticket's `## Acceptance` holds its two criteria (T-34 (2)), a
+ * ticket of a milestone its `milestone:` (T-23), and a ticket with an estimate its `estimate:` (D-204 (1)). Its success
+ * names it in `ids.ticket` and its path in the text.
  */
 export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
 	const { title, touches, milestone, survey } = request;
+	checkEstimate(request.estimate);
 	const lane = "planned";
 	if (/[\r\n]/.test(title) || !title.trim()) {
 		throw new Error("a ticket's title is one line that says what becomes true");
@@ -174,11 +206,7 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 	if (start < 0) {
 		throw new Error("ticket template needs an ## Outcome section");
 	}
-	const front = frontMatterText([
-		...(touches.length ? [["touches", touches] as const] : []),
-		...(milestone === undefined ? [] : [["milestone", milestone] as const]),
-		["opened", opened],
-	]);
+	const front = frontMatterText(newFields(request, opened));
 	const written = await withNextTicketCode(root, plant, async (code) => {
 		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
 		const text = `${front}\n# ${code} · ${normalizedTitle}\n\n${template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`)}`;

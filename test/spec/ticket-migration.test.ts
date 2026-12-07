@@ -377,7 +377,10 @@ const ASKING = {
 	"spec/build.md": "# Board\n",
 	".gitignore": ".limen/\n",
 };
-/** The request of `code`'s question `ask`, asked on `day`, as its file in `.limen/questions/` holds it. */
+/**
+ * The request of `code`'s question `ask`, asked on `day`, as its file in `.limen/questions/` holds it: it names its
+ * ticket by number, so its wait for the owner belongs to that ticket (D-204 (1), R-145).
+ */
 const request = (id: string, code: string, ask: string, day: string) => ({
 	id,
 	kind: "request",
@@ -385,6 +388,7 @@ const request = (id: string, code: string, ask: string, day: string) => ({
 	question: `${code}: ${ask}`,
 	need: `the owner's answer to the question that ticket ${code} waits for`,
 	without: `ticket ${code} waits`,
+	ticket: code,
 });
 /** The requests a run on `ASKING` opens, by file name. */
 const REQUESTS = {

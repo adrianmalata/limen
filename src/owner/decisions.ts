@@ -23,9 +23,8 @@ import { WIDTH } from "../parser.ts";
 import { limenRoot } from "../project/git.ts";
 import { type Registration, registeredCoordinator, registrationFile } from "../runtime/coordinator-registration.ts";
 import { coordinatorId, coordinatorSessions } from "../runtime/coordinator-session.ts";
-import { closedFeatures, localDay } from "../spec/lanes.ts";
+import { closedFeatures, localDay, openTicketRefusal } from "../spec/lanes.ts";
 import { TICKET_FORM } from "../spec/ticket-number.ts";
-import { laneFolders } from "../spec/tickets.ts";
 import { hasCode, missingPath } from "../system-error.ts";
 import { oneLine } from "./questions.ts";
 
@@ -416,25 +415,16 @@ function checkQuote(session: { readonly file: string; readonly id: string }, quo
 }
 
 /**
- * Checks that the ticket a scope `scope` names is open in the checkout at `root`: TICKET_CLOSED once it is in `done/`
- * or `dropped/`, since its decisions end with it, NO_TICKET when no lane holds it; a project's scope names none.
+ * Checks that the ticket a scope `scope` names is open in the checkout at `root` (`openTicketRefusal`): TICKET_CLOSED
+ * once it is in `done/` or `dropped/`, since its decisions end with it, NO_TICKET when no lane holds it; a project's
+ * scope names none.
  */
 function checkTicket(root: string, scope: string): void {
 	const code = SCOPE.exec(scope)?.[1];
-	if (code === undefined) {
-		return;
-	}
-	if (closedFeatures(root).has(code)) {
-		throw refused(
-			"TICKET_CLOSED",
-			`ticket ${code} is closed in done/ or dropped/, and a ticket's decision ends with its ticket; record it for an open ticket, or for the project`,
-		);
-	}
-	if (!laneFolders(root).some((folder) => folder.code === code)) {
-		throw refused(
-			"NO_TICKET",
-			`no ticket ${code} in ${root}/spec/features/: no folder ${code}-<slug> in planned/ or active/; name an open ticket`,
-		);
+	const why = "a ticket's decision ends with its ticket; record it for an open ticket, or for the project";
+	const refusal = code === undefined ? undefined : openTicketRefusal(root, code, why);
+	if (refusal !== undefined) {
+		throw refusal;
 	}
 }
 

@@ -1,7 +1,9 @@
-// src/spec/front-matter.ts: the narrow ticket front matter of T-12 (1), what it reads, each line it refuses, and its writer.
+// src/spec/front-matter.ts: the narrow ticket front matter of T-12 (1), what it reads, each line it refuses, and its
+// writer; and the value of its key `estimate`, which the reader of src/spec/tickets.ts judges (R-145).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type FrontMatter, frontMatterText, parseFrontMatter } from "../../src/spec/front-matter.ts";
+import { ticketRecords, ticketTextDiagnostics } from "../../src/spec/tickets.ts";
 
 /** What `parsed` read, as plain data for one comparison: its fields, the line of each key and of each list item. */
 function readOf(parsed: FrontMatter) {
@@ -69,6 +71,42 @@ test("T-12: the parser reads started and dropped, the dates ticket start and tic
 		[[], { opened: "2026-12-01", started: "2026-12-02", dropped: "2026-12-04" }],
 	);
 });
+
+/** A planned ticket's path, which the reader of tickets reads by its lane and number. */
+const PLANNED = "spec/features/planned/F001-a/ticket.md";
+/** A planned ticket's text whose third line is `estimate: <value>`. */
+const estimated = (value: string) => `---\nopened: 2026-12-01\nestimate: ${value}\n---\n# F001 · A\n`;
+
+// D-204 (1): the estimate is the expected time from the ticket's start to its land, set when the ticket is made.
+test("T-12: the parser reads estimate, a ticket key, and the reader keeps 6h and 3d as written", () => {
+	const values = ["6h", "3d"];
+	assert.deepEqual(
+		values.map((value) => [
+			parseFrontMatter(estimated(value)).errors,
+			readOf(parseFrontMatter(estimated(value))).fields,
+			ticketTextDiagnostics(PLANNED, estimated(value)),
+			ticketRecords([{ path: PLANNED, text: estimated(value) }]).tickets[0]?.estimate,
+		]),
+		values.map((value) => [[], { opened: "2026-12-01", estimate: value }, [], value]),
+	);
+});
+
+/** Each estimate the reader refuses: a whole number above 0 directly followed by `h` or `d` is the one form. */
+const BAD_ESTIMATES = ["0h", "1.5d", "6 h", "2w"];
+
+for (const value of BAD_ESTIMATES) {
+	test(`T-12: the reader refuses the estimate ${JSON.stringify(value)} as ticket.bad-field at its line, with a fix that names the form`, () => {
+		const diagnostics = ticketTextDiagnostics(PLANNED, estimated(value));
+		assert.deepEqual(
+			[
+				diagnostics.map(({ level, code, line }) => [level, code, line]),
+				diagnostics.every(({ message }) => message.includes("fix: ") && message.includes("<n>h or <n>d")),
+				ticketRecords([{ path: PLANNED, text: estimated(value) }]).tickets[0]?.estimate,
+			],
+			[[["error", "ticket.bad-field", 3]], true, null],
+		);
+	});
+}
 
 test("T-12: a text whose first line is no fence has no front matter, and all of it is the body", () => {
 	const text = "# F783 Legacy ticket\n\n---\nopened: 2026-10-06\n---\n";

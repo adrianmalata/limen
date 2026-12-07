@@ -651,16 +651,27 @@ const OWNER: readonly Entry[] = [
 			askPart("rule", "the coordinator's decision: path#anchor of the rule that makes it the owner's, or why"),
 			askPart("need", "a request: what is needed"),
 			askPart("without", "a request: what the coordinator does without it"),
+			// D-204 (1), R-145 Decision (4): a coordinator's question names its ticket; a job's belongs to its job's.
+			{
+				flag: "ticket",
+				value: "FNNN",
+				type: "ticket",
+				about: "the coordinator's question: the open ticket it is about",
+			},
 		],
 		ids: ["question"],
 		// Who asks is decided first: the worker of the process's job scope (a hint of its record in the environment, which
-		// the scope checks), or else the registered coordinator; then every part of the question's kind, and the rule.
+		// the scope checks), or else the registered coordinator; then every part of the question's kind, a worker's
+		// --ticket, the coordinator's ticket in planned/ or active/ (`openTicketRefusal`), and the rule.
 		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
 			"ASK_KIND",
 			"ASK_NOT_WORKER",
+			"ASK_TICKET",
+			"NO_TICKET",
 			"QUESTION_ASKED",
 			"QUESTION_PARTS",
 			"RULE_NOT_FOUND",
+			"TICKET_CLOSED",
 		]),
 		example:
 			'limen ask --kind request --need "a GitHub token" --without "the poller stays off" --question "Do you give one?"',
@@ -894,6 +905,8 @@ const TICKETS: readonly Entry[] = [
 		kind: "change",
 		visibility: "public",
 		summary: "write a ticket in planned/ with the next free number",
+		// T-10: with --estimate its full usage is wider than a help line, so the general help shows the title alone.
+		abbreviated: true,
 		schema: [
 			{
 				positional: "title",
@@ -915,11 +928,18 @@ const TICKETS: readonly Entry[] = [
 				value: "path#anchor",
 				about: "the heading of the plan it belongs to, as docs/<file>.md#<anchor>",
 			},
+			// D-204 (1), R-145 Change 3: set when the ticket is made, and fixed once a commit holds it.
+			{
+				flag: "estimate",
+				value: "Nh|Nd",
+				about: "the expected time from its start to its land, in whole hours or days, such as 6h or 3d",
+			},
 		],
 		ids: ["ticket"],
 		// --touches reads the map its places come from, only while the picture module is on (A-048); a title too long
-		// and a milestone that is no heading of docs/ refuse before it writes (D-224 (4), R-066 Change 4).
-		refuses: refusals(MAP_FOLDER, ["NOT_A_PROJECT", "TICKET_CHECK_FAILED"]),
+		// and a milestone that is no heading of docs/ refuse before it writes (D-224 (4), R-066 Change 4), and so does
+		// an estimate of another form, as a usage error (R-145 Change 3).
+		refuses: refusals(MAP_FOLDER, ["BAD_ESTIMATE", "NOT_A_PROJECT", "TICKET_CHECK_FAILED"]),
 		example: 'limen ticket new "Spawn names every missing route flag"',
 		handler: ticketNewCommand,
 	},
@@ -982,9 +1002,10 @@ const TICKETS: readonly Entry[] = [
 		summary: "commit a planned or active ticket's folder after an edit, once its ticket check passes",
 		schema: [ONE_TICKET],
 		ids: ["ticket"],
-		// A workspace with no Git has no commit to make (R-065 Change 4), and a folder moved to another lane by hand is
-		// no ticket commit, since `ticket start` is the one move to active/ (R-065 Decisions (9) 4); its commit carries
-		// the board, so the board's refusals are its own too (R-066 Change 2).
+		// A workspace with no Git has no commit to make (R-065 Change 4), and a folder moved to another lane by hand, or
+		// made by hand in active/, is no ticket commit, since `ticket start` is the one move to active/ (R-065 Decisions
+		// (9) 4, R-145 Change 5); an estimate other than HEAD's fails its check (R-145 Change 4); its commit carries the
+		// board, so the board's refusals are its own too (R-066 Change 2).
 		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, [
 			"NOT_A_REPOSITORY",
 			"TICKET_CHECK_FAILED",

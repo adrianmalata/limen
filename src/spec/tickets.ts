@@ -3,10 +3,12 @@
 // folder's `ticket.md` read through the narrow front matter of src/spec/front-matter.ts. A planned or active ticket
 // needs one; a done or dropped one is history and may have none (R-140 Change 4, R-061 Decision 4). A fault in a ticket
 // is a diagnostic at its file and line with a fix, never a throw; a read that fails for another reason than a missing
-// file throws (T-01). It checks only the syntax of `touches:`; the Picture module checks its places against the map
-// while it is on (src/spec/map-check.ts), and reads the same records for its model. It also names the open tickets
-// whose `## Acceptance` is missing or untyped, for the report of `limen migrate` (R-063). The board's generator reads
-// the same records from the ticket files of a commit's tree (`ticketRecords`, src/spec/board.ts, T-23).
+// file throws (T-01). It keeps a ticket's estimate as written when it has the one form `ESTIMATE` (D-204 (1), R-145),
+// which `limen ticket new --estimate` takes too. It checks only the syntax of `touches:`; the Picture module checks its
+// places against the map while it is on (src/spec/map-check.ts), and reads the same records for its model. It also
+// names the open tickets whose `## Acceptance` is missing or untyped, for the report of `limen migrate` (R-063). The
+// board's generator reads the same records from the ticket files of a commit's tree (`ticketRecords`,
+// src/spec/board.ts, T-23).
 import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -28,6 +30,14 @@ export interface Diagnostic {
 /** The syntax of an id of the map, a place a ticket's `touches:` names among them. */
 export const ID_PATTERN = /^[a-z][a-z0-9-]*(?:\.[a-z0-9][a-z0-9-]*)*$/;
 
+/**
+ * A ticket's estimate (D-204 (1), R-145 Decision (3)): the expected elapsed time from its start to its land, a whole
+ * number above 0 directly followed by `h` for hours or `d` for days of 24 hours, the span the job records give.
+ */
+export const ESTIMATE = /^[1-9]\d*[hd]$/;
+/** The form of `ESTIMATE` as a refusal names it. */
+export const ESTIMATE_FORM = "<n>h or <n>d, such as 6h or 3d";
+
 /** The lanes of the ticket folders, in the order the reader reads them. */
 export const LANES = ["planned", "active", "done", "dropped"] as const;
 export type Lane = (typeof LANES)[number];
@@ -44,6 +54,8 @@ export interface TicketRecord {
 	touches: string[];
 	touchLines: Record<string, number>;
 	opened: string | null;
+	/** The expected time from its start to its land as written, `<n>h` or `<n>d`; null for none or another value. */
+	estimate: string | null;
 	landed: string | null;
 	/** The day a drop moved it to `dropped/`, its `dropped` date; null when it has none. */
 	dropped: string | null;
@@ -275,6 +287,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		touches: [],
 		touchLines: {},
 		opened: null,
+		estimate: null,
 		landed: null,
 		dropped: null,
 		milestone: null,
@@ -292,6 +305,7 @@ function parseTicket(text: string, path: string, folder: TicketFolder, diagnosti
 		return ticket;
 	}
 	readDates(ticket, front, report);
+	readEstimate(ticket, front, report);
 	readTouches(ticket, front, report);
 	readMilestone(ticket, front, report);
 	readWrong(ticket, front, report);
@@ -341,6 +355,21 @@ function readDates(ticket: TicketRecord, front: FrontMatter, report: Report): vo
 		const fix = 'remove "dropped"; limen ticket drop writes it as it moves the folder to dropped/';
 		report("error", "ticket.bad-field", "dropped is only for dropped tickets", fix, front.keyLines.get("dropped") ?? 1);
 	}
+}
+
+/** Sets the ticket's estimate as written when it has the form `ESTIMATE`; any other value is an error at its line. */
+function readEstimate(ticket: TicketRecord, front: FrontMatter, report: Report): void {
+	const value = front.fields.get("estimate");
+	if (value === undefined) {
+		return;
+	}
+	if (typeof value !== "string" || !ESTIMATE.test(value)) {
+		const problem = "estimate must be a whole number above 0 of hours or of days";
+		const fix = `write the expected time from the ticket's start to its land as ${ESTIMATE_FORM}`;
+		report("error", "ticket.bad-field", problem, fix, front.keyLines.get("estimate") ?? 1);
+		return;
+	}
+	ticket.estimate = value;
 }
 
 /** Sets the place ids the ticket touches: a block list of map ids, each once (A-048: the syntax only). */

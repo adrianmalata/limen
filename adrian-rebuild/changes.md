@@ -1293,3 +1293,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-075
 - Rollback: git revert $(git log --format=%H --grep='^R-075:' adrian-rebuild --)
+
+## 2026-12-07 R-145 Each ticket keeps the times of its life and an optional estimate fixed when it is made
+- What: `src/spec/front-matter.ts` and `src/spec/tickets.ts` (the key `estimate`, `<n>h` or `<n>d`), `src/spec/ticket-folders.ts`, `src/commands/ticket.ts` and `src/registry.ts` (`limen ticket new --estimate`), `src/spec/ticket-check.ts` and `src/spec/ticket-rules.ts` (`keptEstimate`, the error `ticket.estimate-fixed` in `ticket commit`, a start from a hand move, `ticket check` and land), `src/spec/ticket-moves.ts` (`ticket commit` refuses a hand-made folder in `active/` that HEAD holds in no lane, `TICKET_MOVED`), `src/job/record.ts`, `src/owner/question-changes.ts`, `src/commands/ask.ts`, `src/spec/lanes.ts` and `src/owner/decisions.ts` (a question's optional `ticket`, `limen ask --ticket FNNN` for the coordinator, one open-ticket check shared with `decide`), `src/spec/ticket-migration.ts` (the requests from `needs-adam` pairs carry `ticket`); `docs/jobs.md`, `docs/commands.md`; tests in `test/spec/front-matter.test.ts`, `test/cli/ticket.test.ts`, `test/cli/ask.test.ts`, `test/job/record.test.ts`, `test/spec/ticket-migration.test.ts`, `test/help.test.ts`, `test/u1-ticket-diagnostics.test.ts`
+- Why: D-204, T-40, T-37, T-22, D-241
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-145.gate` → exit 0 (3312/3312, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-145.fails test/spec/front-matter.test.ts test/cli/ticket.test.ts test/cli/ask.test.ts test/job/record.test.ts test/spec/ticket-migration.test.ts` → exit 0 (28 of 291 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-06, M-08; their readers are R-076 and R-146)
+- Commit: R-145
+- Rollback: git revert $(git log --format=%H --grep='^R-145:' adrian-rebuild --) (a project that wrote an `estimate:` or a question's `ticket` removes them first, `ticket.md` → Rollback)

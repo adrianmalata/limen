@@ -41,6 +41,7 @@ import { withLock } from "../lock.ts";
 import { LimenError } from "../outcome.ts";
 import { BOOT_ID } from "../platform/platform.ts";
 import { CRITERION_ID, type Criterion, FIXED_IDS, GATE_ID } from "../spec/acceptance.ts";
+import { TICKET_NUMBER } from "../spec/ticket-number.ts";
 import { hasCode } from "../system-error.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
 import { QUOTA_RESUMES } from "./quota.ts";
@@ -83,13 +84,16 @@ export type QuestionAnswer = {
  * A question to the owner (T-05, T-15, R-068): its number, its kind, when it was asked, and each part its asker gave,
  * by the name of its flag of `limen ask`. A decision holds what is known, 2–3 options, a recommendation and its reason;
  * a job's also what it committed and what blocks it, a coordinator's the rule or the reason why the owner decides. A
- * request holds what is needed and what goes on without it. `answer` closes it.
+ * request holds what is needed and what goes on without it. A coordinator's question may name the open ticket it is
+ * about by its number, `ticket`, so its wait for the owner belongs to that ticket (D-204 (1), R-145 Decision (4)); a
+ * job's belongs to the job's ticket. `answer` closes it.
  */
 export type Question = {
 	readonly id: string;
 	readonly kind: QuestionKind;
 	readonly asked: string;
 	readonly question: string;
+	readonly ticket?: string;
 	readonly know?: string;
 	readonly options?: readonly string[];
 	readonly recommend?: string;
@@ -1983,7 +1987,7 @@ function filingOf(value: unknown, field: string): Filing {
 }
 
 /** The fields of a question as the record holds it, and its answer's. */
-const QUESTION_FIELDS = ["id", "kind", "asked", "question", "options", ...QUESTION_TEXTS, "answer"] as const;
+const QUESTION_FIELDS = ["id", "kind", "asked", "question", "ticket", "options", ...QUESTION_TEXTS, "answer"] as const;
 const ANSWER_FIELDS = ["source", "quote", "commit", "at"] as const;
 /** The validator of a question's answer. */
 function questionAnswerOf(value: unknown, field: string): QuestionAnswer {
@@ -1997,8 +2001,9 @@ function questionAnswerOf(value: unknown, field: string): QuestionAnswer {
 }
 /**
  * The validator of a question to the owner (R-068), which a worker's record and a coordinator's question file hold
- * (src/owner/questions.ts): its number, kind, time and question, and each other part only when it is there. Which
- * parts a question needs is checked where it is made, by `limen ask` (T-10).
+ * (src/owner/questions.ts): its number, kind, time and question, the number of the ticket it is about, which a question
+ * written before R-145 lacks (D-079), and each other part only when it is there. Which parts a question needs is
+ * checked where it is made, by `limen ask` (T-10).
  */
 export function questionOf(value: unknown, field: string): Question {
 	const fields = object(QUESTION_FIELDS)(value, field);
@@ -2008,11 +2013,13 @@ export function questionOf(value: unknown, field: string): Question {
 			texts[key] = string(fields.get(key), at(field, key));
 		}
 	}
+	const ticket = matching(TICKET_NUMBER, "a ticket number, F and three or more digits");
 	return {
 		id: matching(QUESTION_ID, "a question number, Q- and three or more digits")(fields.get("id"), at(field, "id")),
 		kind: oneOf(QUESTION_KINDS)(fields.get("kind"), at(field, "kind")),
 		asked: isoTime(fields.get("asked"), at(field, "asked")),
 		question: string(fields.get("question"), at(field, "question")),
+		...(fields.has("ticket") ? { ticket: ticket(fields.get("ticket"), at(field, "ticket")) } : {}),
 		...(fields.has("options") ? { options: arrayOf(string)(fields.get("options"), at(field, "options")) } : {}),
 		...texts,
 		...(fields.has("answer") ? { answer: questionAnswerOf(fields.get("answer"), at(field, "answer")) } : {}),

@@ -5,14 +5,16 @@
 // folder with the generated board in one commit, or in place in a workspace with no Git, as the close does
 // (`LaneMove`). `startOperation` is the one move from `planned/` to `active/`, which R-067's spawn takes. `limen
 // ticket commit` commits a planned or active ticket's folder after an edit, with the generated board (T-23), once the
-// one check of a ticket passes on the text it commits (src/spec/ticket-check.ts), through a temporary index, so the
-// rest of the checkout stays untouched (T-22 (1)); each refuses first while the board has an uncommitted edit or is an
-// older one a person wrote (`boardRefusal`). A ticket in `done/` or `dropped/` changes only by Limen's own commits, and one moved to another
-// lane by hand is no ticket commit, so the start stays the one way to `active/`, and it takes a planned ticket moved
-// there by hand from where the folder is (R-065 Decisions (10) 1). Each commit names its command in its
-// trailer, by which the owner channel covers it (D-182 (2), src/project/coverage-rule.ts). A command run again with
-// nothing to do says so and exits 0. `limen ticket renumber` gives a planned ticket a free number: its folder moves within
-// `planned/` with its title line, in one such commit, for a number two tickets share (A-045, R-166).
+// one check of a ticket passes on the text it commits (src/spec/ticket-check.ts), its estimate as HEAD holds it
+// (R-145), through a temporary index, so the rest of the checkout stays untouched (T-22 (1)); each refuses first while
+// the board has an uncommitted edit or is an older one a person wrote (`boardRefusal`). A ticket in `done/` or
+// `dropped/` changes only by Limen's own commits, and one moved to another lane by hand, or made by hand in `active/`,
+// is no ticket commit, so the start stays the one way to `active/` and writes `started`, and it takes a planned ticket
+// moved there by hand from where the folder is (R-065 Decisions (10) 1, R-145 Decision (5)). Each commit names its
+// command in its trailer, by which the owner channel covers it (D-182 (2), src/project/coverage-rule.ts). A command run
+// again with nothing to do says so and exits 0. `limen ticket renumber` gives a planned ticket a free number: its
+// folder moves within `planned/` with its title line, in one such commit, for a number two tickets share (A-045,
+// R-166).
 import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
@@ -24,6 +26,7 @@ import { limenCommand } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import {
 	addFoldersToIndex,
+	fileAtCommit,
 	fileAtHead,
 	folderChanges,
 	followCommit,
@@ -56,7 +59,7 @@ import {
 } from "./lanes.ts";
 import { sectionNamed } from "./sections.ts";
 import { nextFreeCode, takenNumbers } from "./series.ts";
-import { checkTicketText } from "./ticket-check.ts";
+import { checkTicketText, type HeldTicket } from "./ticket-check.ts";
 import { TICKET_FOLDER_NAME } from "./ticket-number.ts";
 import { droppedOutcome, outcomeRefusal } from "./ticket-outcome.ts";
 import { type Lane, laneFolders, readTickets, type TicketFolder, type TicketRecord, ticketTitle } from "./tickets.ts";
@@ -129,9 +132,10 @@ export function startOperation(request: TicketRequest): Operation<MovePlan, Move
  * The start of a ticket whose folder `active` the checkout holds in `active/` (R-065 Decisions (10) 1). One that HEAD
  * holds in `active/` too, or any in a workspace with no Git, is started already. One that HEAD holds in `planned/` was
  * moved by hand: the start takes the folder where it is, with its files as the checkout holds them once the one check
- * of a ticket passes on its text, since its commit takes them as `limen ticket commit` would (T-22), so the start that
- * TICKET_MOVED names needs no move back. HEAD holds any other in a closed lane (TICKET_CLOSED) or not at all, and then
- * its files are uncommitted, which a ticket commit commits first (TICKETS_UNCOMMITTED).
+ * of a ticket passes on its text, its estimate as HEAD holds it in `planned/`, since its commit takes them as `limen
+ * ticket commit` would (T-22, R-145), so the start that TICKET_MOVED names needs no move back. HEAD holds any other in
+ * a closed lane (TICKET_CLOSED) or not at all, and then its files are uncommitted, which a ticket commit commits first
+ * (TICKETS_UNCOMMITTED) once they are in `planned/` (`handMadeRefusal`).
  */
 async function activeStart(root: string, active: TicketFolder, again: string): Promise<MovePlan> {
 	const started = { root, code: active.code, subject: "", folder: active.path, move: undefined, head: null };
@@ -156,7 +160,8 @@ async function activeStart(root: string, active: TicketFolder, again: string): P
 		throw board;
 	}
 	const path = `${active.path}/ticket.md`;
-	const findings = checkTicketText(path, await readFile(join(root, path), "utf8"), "changed", docsAtHead(root));
+	const text = await readFile(join(root, path), "utf8");
+	const findings = checkTicketText(path, text, "changed", docsAtHead(root), heldAtHead(root, head, atHead));
 	if (findings.errors.length + findings.acceptance.length > 0) {
 		throw checkRefusal(active.code, [...findings.errors, ...findings.acceptance], again);
 	}
@@ -399,7 +404,9 @@ export type CommitPlan = {
  * and the read-tree that brings both, as a close's does (`commitBehind`). Validate holds the
  * folders' uncommitted content, so an edit there before the lock ends it in STATE_CHANGED (T-38 (2)). A root that is
  * no Git repository has no commit to make (NOT_A_REPOSITORY), a folder in another lane than HEAD holds it in moved by
- * hand (TICKET_MOVED, `movedRefusal`), and a ticket whose folders hold nothing uncommitted has nothing to commit.
+ * hand (TICKET_MOVED, `movedRefusal`), and so is one made by hand in `active/` that HEAD holds in no lane
+ * (`handMadeRefusal`); an estimate other than HEAD's refuses with the check (`keptEstimate`, R-145), and a ticket whose
+ * folders hold nothing uncommitted has nothing to commit.
  */
 export function ticketCommitOperation(request: TicketRequest): Operation<CommitPlan, Committed> {
 	const { code, again } = request;
@@ -512,7 +519,9 @@ async function planCommit(root: string, code: string, again: string): Promise<Co
 			`error ${path}:1: the ticket's folder holds no ticket.md; fix: write its ticket.md, or delete the folder`,
 		]);
 	}
-	const findings = checkTicketText(path, text, "changed", docsAtHead(root));
+	const head = headCommit(root);
+	const atHead = headFolders(root, head, folder.code);
+	const findings = checkTicketText(path, text, "changed", docsAtHead(root), heldAtHead(root, head, atHead));
 	if (findings.errors.length + findings.acceptance.length > 0) {
 		throw failed([...findings.errors, ...findings.acceptance]);
 	}
@@ -520,11 +529,12 @@ async function planCommit(root: string, code: string, again: string): Promise<Co
 	if (board !== undefined) {
 		throw board;
 	}
-	const head = headCommit(root);
-	const atHead = headFolders(root, head, folder.code);
 	const moved = atHead.find(({ lane }) => lane !== folder.lane);
 	if (moved !== undefined) {
 		throw movedRefusal(folder, moved);
+	}
+	if (atHead.length === 0 && folder.lane === "active") {
+		throw handMadeRefusal(folder);
 	}
 	const folders = [...new Set([folder.path, ...atHead.map(({ path }) => path)])];
 	return {
@@ -570,6 +580,38 @@ function movedRefusal(folder: TicketFolder, atHead: Pick<TicketFolder, "lane" | 
 		`ticket ${folder.code} is in ${folder.path}, but HEAD holds it in ${atHead.path}, and a ticket commit keeps a ticket in its lane; ${fix}`,
 		start ? `limen ticket start ${folder.code}` : null,
 	);
+}
+
+/**
+ * TICKET_MOVED: the folder `folder` made by hand in `active/`, which HEAD holds in no lane (R-065 OP 6, R-145 Decision
+ * (5)). Its commit would leave an active ticket with no `started` date, which only `limen ticket start`, the one way to
+ * `active/`, writes; so the way is through `planned/`: the move of the folder there, the ticket commit `next` names,
+ * then the start, which the message names.
+ */
+function handMadeRefusal(folder: TicketFolder): Refusal {
+	const planned = `spec/features/planned/${basename(folder.path)}`;
+	const commit = limenCommand("ticket commit", { positionals: [folder.code] });
+	const start = limenCommand("ticket start", { positionals: [folder.code] });
+	return refused(
+		"TICKET_MOVED",
+		`ticket ${folder.code} is in ${folder.path}, which HEAD holds in no lane, and a ticket reaches active/ only by ${start}, which writes its started date; move the folder to ${planned}, then run ${commit}, then ${start}`,
+		commit,
+	);
+}
+
+/**
+ * The text of the ticket that the commit `head` holds in its folders `atHead` of the ticket's number, the first that
+ * holds a `ticket.md`: the text whose estimate a commit of the checkout's text keeps (`keptEstimate`, R-145 Change 4);
+ * none when HEAD holds no ticket of the number, whose first commit takes any estimate.
+ */
+function heldAtHead(root: string, head: string, atHead: readonly Pick<TicketFolder, "path">[]): HeldTicket | undefined {
+	for (const { path } of atHead) {
+		const text = fileAtCommit(root, head, `${path}/ticket.md`);
+		if (text !== undefined) {
+			return { text, at: "HEAD" };
+		}
+	}
+	return undefined;
 }
 
 /**

@@ -154,7 +154,8 @@ function uncommittedTickets(root: string): string[] {
 
 /**
  * The request that holds the question `waiting` of the open ticket `code` (R-075 Change 2): Limen's fixed plain words
- * around the ticket's own question (T-13), asked on the day its older pair gave, at midnight UTC.
+ * around the ticket's own question (T-13), asked on the day its older pair gave, at midnight UTC, with the ticket's
+ * number, so its wait for the owner belongs to that ticket (R-145 Change 6).
  */
 function ticketRequest(code: string, waiting: OldQuestion): DatedRequest {
 	return {
@@ -162,6 +163,7 @@ function ticketRequest(code: string, waiting: OldQuestion): DatedRequest {
 		asked: `${waiting.on}T00:00:00.000Z`,
 		need: `the owner's answer to the question that ticket ${code} waits for`,
 		without: `ticket ${code} waits`,
+		ticket: code,
 	};
 }
 

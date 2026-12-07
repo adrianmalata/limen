@@ -1,6 +1,6 @@
 // src/job/record.ts: the job's record.json, its reads, the one function that writes it, a failure's kind, the reset
-// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), the criteria
-// runs with their writer after the job's end (R-159), the markers
+// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), a question's
+// ticket (R-145), the criteria runs with their writer after the job's end (R-159), the markers
 // `landed` and `abandoned` and a land's steps with their one writer, and the job archive's listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -622,6 +622,32 @@ test("BAD_DATA: a question whose number has two digits gives a typed error that 
 	const error = await thrown(() => readRecord(dir));
 	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "question.id"]);
 });
+
+// D-204 (1), R-145 Decision (4): a coordinator's question names the ticket it is about by its number, which no lane
+// change alters, so its wait for the owner belongs to that ticket.
+test("a record's question reads with its optional ticket, a ticket number, and a question without one reads with none", async (t) => {
+	const asked = await readRecord(
+		await recorded(t, { ...DONE, state: "needs-decision", question: { ...QUESTION, ticket: "F012" } }),
+	);
+	const plain = await readRecord(await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION }));
+	assert.deepEqual(
+		[asked?.question, plain?.question && "ticket" in plain.question],
+		[{ ...QUESTION, ticket: "F012" }, false],
+	);
+});
+
+/** Each ticket of a question that is no ticket number: lower case, two digits, a path, a number. */
+const BAD_TICKETS: readonly unknown[] = ["f012", "F12", "spec/features/active/F012-a/ticket.md", 12];
+
+for (const ticket of BAD_TICKETS) {
+	test(`BAD_DATA: a question whose ticket is ${JSON.stringify(ticket)} gives a typed error that names the field`, async (t) => {
+		const dir = await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION });
+		const record = JSON.parse(await readFile(join(dir, "record.json"), "utf8"));
+		await writeFile(join(dir, "record.json"), JSON.stringify({ ...record, question: { ...QUESTION, ticket } }));
+		const error = await thrown(() => readRecord(dir));
+		assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "question.ticket"]);
+	});
+}
 
 // T-05 (2), T-28 (3): an answer is the one write of a finished record's question, once, as a marker is.
 test("writeMarker writes the answer of a finished record's question once, and the same answer again changes nothing", async (t) => {

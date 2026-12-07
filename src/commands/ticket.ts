@@ -8,7 +8,8 @@ import { commitTicket, dropTicket, renumberTicket, startTicket } from "../spec/t
 
 /**
  * `limen ticket new`: writes a ticket in planned/ with the next free number, a survey ticket's criteria with
- * `--survey` and its milestone with `--milestone`; its success names it in `ids.ticket`.
+ * `--survey`, its milestone with `--milestone` and its estimate with `--estimate`; its success names it in
+ * `ids.ticket`.
  */
 export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> {
 	const request = {
@@ -16,6 +17,7 @@ export function ticketNewCommand(values: Parsed, cwd: string): Promise<Success> 
 		touches: values.get("touches")?.split(",") ?? [],
 		milestone: values.get("milestone"),
 		survey: values.has("survey"),
+		estimate: values.get("estimate"),
 	};
 	return newTicket(request, cwd);
 }

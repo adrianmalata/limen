@@ -160,6 +160,25 @@ export function closedFeatures(root: string): ReadonlySet<string> {
 	return closed;
 }
 
+/**
+ * The refusal of the ticket number `code` when the checkout at `root` holds no open ticket of it (T-25 (1)):
+ * TICKET_CLOSED once it is closed (`closedFeatures`), with `closed` saying why a closed one does not do, NO_TICKET
+ * when no folder of `planned/` or `active/` holds it; undefined for an open ticket. `limen decide` checks a ticket's
+ * scope by it, and `limen ask` the ticket a question names (R-145 Change 6).
+ */
+export function openTicketRefusal(root: string, code: string, closed: string): Refusal | undefined {
+	if (closedFeatures(root).has(code)) {
+		return refused("TICKET_CLOSED", `ticket ${code} is closed in done/ or dropped/, and ${closed}`);
+	}
+	if (!laneFolders(root).some((folder) => folder.code === code)) {
+		return refused(
+			"NO_TICKET",
+			`no ticket ${code} in ${root}/spec/features/: no folder ${code}-<slug> in planned/ or active/; name an open ticket`,
+		);
+	}
+	return undefined;
+}
+
 /** The reason `limen land` gives the close of the job `id`'s tickets, which its closing commit's subject ends with. */
 export function landReason(id: string): string {
 	return `${LANDED_BY}${id}`;
