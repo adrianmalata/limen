@@ -7613,3 +7613,55 @@ Next (for `limen-rebuild-87`, which starts stage 7 under the rebuild prompt's st
 6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-88`.
+
+`limen-rebuild-87` (2026-12-07, from about 01:40, Adrian asleep, D-227): took over from `limen-rebuild-86`
+(`close-previous` closed its tmux session and `claude` 2593396, exit 0; `log-previous` moved 1 paragraph) at
+`73f051ee`, and starts stage 7 by day's protocol. Done: the `Tools:` change of D-234 (1) and (3)
+(`evidence/seat-check-steer-and-wake/`: 5.14 finds the steered job by its log's `steered:` line that is not Limen's
+notice; block `reboot`'s wake line judges only a project whose coordinator's start owed a wake and gives the others a
+PASS with the reason; the cases failed before it; gate 3135/3135, tools 781/781; review `PASS` in round 1, two notes as
+the outcome's open points), `d5a3fc20`; R-169 done (`copiedText` refuses a link at any part of the path, a `..` part,
+an absolute path and a last part that is no regular file; gate 3143/3143, tools 781/781; review `PASS` in round 1).
+R-172 done (a bus policy denies the agents' account `org.freedesktop.resolve1`; `limen-egress-resolver.service`, bound to
+resolved and ordered before `systemd-user-sessions.service`, takes the account's uid's rights on resolved's varlink
+socket; block `egress` checks both; two `BLOCKED` and one fix round settled under D-183; gate 3154/3154, tools
+797/797; review `PASS` in rounds 1 and 2). R-175 done (the start refuses a shell without the seven proxy names while root's egress rules file is there,
+`PROXY_NAMES_MISSING`, exit 4, next `exec bash -l`; gate 3159/3159, tools 797/797; review `PASS` in round 1). R-173
+done (`results-receiver.actions.githubusercontent.com` listed and `productionresultssa<1–3 digits>.blob.core.windows.net`
+as the one pattern, `listedHost` deciding for the proxy; gate 3162/3162, tools 797/797; review `PASS` in round 1).
+R-171 done (a missing working folder is `GIT_FAILED`, not git missing; gate 3165/3165, tools 798/798; review `PASS`);
+its first gate failed one test of the rebuild's tools it does not touch (`test-fails-before.mjs`, a leftover copy;
+10 of 10 alone), so a `Tools:` change came first (`evidence/fails-before-leftover/`: the copy's git calls run with
+`maintenance.auto=false` and `gc.auto=0`, since git 2.56 starts a detached maintenance after a commit, and the copy's
+removal retries; review `PASS`). The handover at this safe point, about 06:45 (D-167), to `limen-rebuild-88`. Adrian, about 01:50–02:10, before about 6 hours away: (1) he wrote "tak" to
+synchronizer's Q-001 in its coordinator's tab; the coordinator then prepared the F026 text (`docs/development.md`,
+`docs/decision-log.md`) as an owner commit on `limen/owner/f026-docs` for `land-owner`, which refuses it, since
+`docs/` holds no owner file (`docs/setup.md` → Owner files); the session gave Adrian the words for the coordinator: a
+ticket, a worker, a review and a land, the branch unused, Q-001 closed by a quote once it lands (model behaviour of the
+coordinator; the manual's `templates/manual.md` names only owner files for `land-owner`); the `git push --no-verify
+origin main` that ended 403 in that tab was his own `!` command, the agents' account holding no write credential as
+B1″ means (no finding). (2) Moshi is closed: he has no Moshi app, only ntfy, whose alerts reach him through the egress
+(D-234 (6)'s open point; `MOSHI` stays an option of `docs/seat/agent-setup.md`). (3) About 02:30, synchronizer's
+F027 waited before review: its `gateCommand` ran `npm ci` on root's Node 24 (`EBADENGINE`); the coordinator proposed
+an owner commit that puts the account's own Node 26 first on the gate's `PATH` (its Q-002); the session recommended
+the `land-owner` (option A) and wrote R-071's note on a gate's tools that a job can replace (`## Tickets` → Notes seen
+on the seat at a0.6.1); Adrian: "dobra, z synchronizerem ogarnięte".
+
+Next (for `limen-rebuild-88`, which goes on with stage 7 under the rebuild prompt's stage 5):
+1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
+   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only.
+2. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
+   commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
+   paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
+3. Stage 7: R-174 next, its `ticket.md` drafted by `limen-rebuild-87` in `adrian-rebuild/.night/drafts/R-174-ticket.md`
+   (untracked; read it against HEAD, fill `<HEAD>`, write it into `adrian-rebuild/R-174-<slug>/ticket.md` by protocol
+   step 2); then R-176, whose design notes are in `adrian-rebuild/.night/drafts/R-176-notes.md` (API `pi`, so its
+   `ticket.md` quotes the vendored Pi code it relies on, D-209 (1)); then R-067, R-069–R-076, R-138 and R-145 as the
+   stage says; D-220 (5)'s trial on the next L ticket kept whole (R-073 or R-077), its design shown first.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's, entry above).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)). The handover after it is `limen-rebuild-89`.

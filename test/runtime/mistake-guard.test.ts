@@ -49,7 +49,8 @@ test("T-34: a sleep is refused when the sum of its arguments, each read with its
 	assert.deepEqual(refused([...longest, ...shorter]), longest);
 });
 
-// M-05's definition of a command start (adrian-rebuild/tools/same-task.mjs), so the guard refuses what the metric counts.
+// M-05's definition of a command start (adrian-rebuild/tools/same-task.mjs), which the guard reads in every call that
+// is not one limen command.
 test("T-34: a sleep at a command's start is refused after ;, &&, |, $(, do, nohup and timeout 5", () => {
 	const commands = [
 		"cd spec; sleep 240",
@@ -71,6 +72,29 @@ test('T-34: a sleep whose length cannot be read is refused: sleep "$T" and sleep
 
 test("T-34: the word sleep inside another command's quoted argument is no sleep call, so the command passes", () => {
 	assert.deepEqual(refused(['git commit -m "fix sleep 60"', "echo 'sleep 300'"]), []);
+});
+
+// A-105: no limen command runs its arguments as shell, so a separator, a line break or `&&` in a quoted task is data.
+test("A-105: a call that is one limen command passes when its quoted task names a wait after ;, a newline or &&", () => {
+	const commands = [
+		'limen spawn worker "step 1; sleep 120"',
+		'limen spawn worker "Build the module.\nsleep 180 between the two runs."',
+		"limen spawn worker 'npm test && sleep 60'",
+	];
+	assert.deepEqual(refused(commands), []);
+});
+
+// T-34 (1): the exemption is for one limen command alone, so a sleep that is a command of its own is still refused.
+test("T-34: a sleep is still refused alone, after a limen command and between two limen commands", () => {
+	const commands = ["sleep 60", "limen status; sleep 60", "limen land f1 && sleep 60 && limen status"];
+	assert.deepEqual(refused(commands), commands);
+});
+
+// R-121 Decision 4: a substitution in double quotes runs a command of its own, so the limen call is no longer one limen
+// command and nothing else, and its sleep is still refused.
+test("T-34: a sleep in a command substitution inside a limen call's quoted argument is still refused", () => {
+	const commands = ['limen spawn worker "$(sleep 60)"', 'limen spawn worker "`sleep 60`"'];
+	assert.deepEqual(refused(commands), commands);
 });
 
 // T-34 (1): the manual keeps the one sentence; the test reads the message the coordinator's session opens with, not a

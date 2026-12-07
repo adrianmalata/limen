@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174. -->
 
 # Changes
 
@@ -1237,3 +1237,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-171
 - Rollback: git revert $(git log --format=%H --grep='^R-171:' adrian-rebuild --)
+
+## 2026-12-07 R-174 The guard judges a call that is one limen command as that command, its quoted arguments as data
+- What: `src/runtime/mistake-guard.ts`: one predicate `oneLimenCall` (one simple command, it runs limen, no substitution in the text), shared by `callTimeout` and `sleepRefusal`, which passes such a call before it reads any sleep, so a spawn whose quoted task names a wait is no longer refused; M-05 keeps its definition; tests in `test/runtime/mistake-guard.test.ts`; `docs/setup.md` names the exemption
+- Why: A-105, D-234
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-174.gate` → exit 0 (3168/3168, tools 798/798); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-174.fails test/runtime/mistake-guard.test.ts` → exit 0 (1 of 25 fails at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-174
+- Rollback: git revert $(git log --format=%H --grep='^R-174:' adrian-rebuild --)

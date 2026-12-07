@@ -1,16 +1,19 @@
 // The mistake guards of Limen's sessions. In the coordinator's (T-34 (1)): Limen wakes the coordinator when a job
 // ends (A-033), so a Bash `sleep` of 30 s or more there only holds the conversation. It finds a `sleep` where M-05
-// counts one (`adrian-rebuild/tools/same-task.mjs`), with a copy of that definition, so it refuses what the metric
-// counts; a length it cannot read counts as 30 s or more, since a guard fails closed. Since a loop of short sleeps
-// passes that refusal, the guard also bounds the length of every Bash call that is not one limen command (D-153), and
-// Pi's bash tool ends the call at that bound. In every session, the coordinator's and a job's (T-42, R-060): a Bash
-// call that makes a timer, a crontab entry or an `at` job is refused, since the work it schedules would run later
-// outside every check (A-025, z. 16); the seat sweep reports what a session made anyway (src/runtime/foreign-work.ts).
-// Each guards against a mistake and is no boundary: it reads a command's text, not what the command runs, so `bash -c
-// "sleep 60"` and `bash -c "crontab -l"` pass (z. 14, A-029). All are pure functions of the call's text: the sleep
-// refusal reads it through its copy of M-05's definition, the timeout and the timer refusal through the one reader of
-// a shell call (src/job/session-commands.ts, T-25 (1)). They start no process, read no file and write nothing, so a
-// refusal leaves no trace (T-38).
+// counts one (`adrian-rebuild/tools/same-task.mjs`), with a copy of that definition; a length it cannot read counts as
+// 30 s or more, since a guard fails closed. A call that is one limen command is judged as that command, its quoted
+// arguments as data, since no limen command runs its arguments as shell (A-105): a spawn whose quoted task names a
+// wait passes, and M-05 still counts its quoted `sleep`, as it counted that call when the guard refused it (R-174).
+// Since a loop of short sleeps passes that refusal, the guard also bounds the length of every Bash call that is not one
+// limen command (D-153), and Pi's bash tool ends the call at that bound. In every session, the coordinator's and a
+// job's (T-42, R-060): a Bash call that makes a timer, a crontab entry or an `at` job is refused, since the work it
+// schedules would run later outside every check (A-025, z. 16); the seat sweep reports what a session made anyway
+// (src/runtime/foreign-work.ts). Each guards against a mistake and is no boundary: it reads a command's text, not what
+// the command runs, so `bash -c "sleep 60"` and `bash -c "crontab -l"` pass (z. 14, A-029). All are pure functions of
+// the call's text. Whether the call is one limen command, which also sets its timeout, and the timer refusal come from
+// the one reader of a shell call (src/job/session-commands.ts, T-25 (1)); the sleep refusal of any other call comes
+// from its copy of M-05's definition. They start no process, read no file and write nothing, so a refusal leaves no
+// trace (T-38).
 import { runsLimen, simpleCommands } from "../job/session-commands.ts";
 import { limitValue } from "../limit-registry.ts";
 
@@ -44,12 +47,28 @@ const ARGUMENT = /^(\d+(?:\.\d*)?|\.\d+)([smhd]?)$/;
 const UNIT_SECONDS: Readonly<Record<string, number>> = { "": 1, s: 1, m: 60, h: 3_600, d: 86_400 };
 
 /**
+ * Whether the Bash call `command` is one limen command and nothing else: its simple commands are exactly one, that call
+ * runs limen, and its text holds no SUBSTITUTION. The text check is apart because a substitution in double quotes or in
+ * a heredoc body leaves one simple command, yet it runs a command of its own (R-121 Decision 4); a quoted heredoc whose
+ * body holds Markdown backticks then counts as no such call, since a guard fails closed. Both guards of the
+ * coordinator's Bash call, the sleep refusal and the timeout, ask it here, so they agree on what one limen command is
+ * (T-25 (1)).
+ */
+function oneLimenCall(command: string): boolean {
+	const calls = simpleCommands(command);
+	return calls.length === 1 && calls.every(runsLimen) && !SUBSTITUTION.test(command);
+}
+
+/**
  * The reason the coordinator's session refuses the Bash command `command`: its first `sleep` call at a command's start
- * whose arguments add up to 30 s or more, or whose length it cannot read; undefined when it holds no such call. The
- * reason names the call as written and the rule, then gives WAKE_SENTENCE, so the model reads what to do instead
- * (z. 12).
+ * whose arguments add up to 30 s or more, or whose length it cannot read; undefined when it holds no such call, or when
+ * it is one limen command (`oneLimenCall`), whose quoted arguments and heredoc body are data (A-105). The reason names
+ * the call as written and the rule, then gives WAKE_SENTENCE, so the model reads what to do instead (z. 12).
  */
 export function sleepRefusal(command: string): string | undefined {
+	if (oneLimenCall(command)) {
+		return undefined;
+	}
 	for (const [, call = ""] of command.matchAll(SLEEP_CALL)) {
 		const [, ...words] = call.trim().split(/\s+/);
 		const total = words.map(argumentSeconds).reduce((sum, seconds) => sum + seconds, 0);
@@ -120,17 +139,14 @@ const unquoted = (word: string): string => word.replace(/^["']|["']$/g, "");
 
 /**
  * The timeout, in seconds, that the coordinator's Bash call `command` runs with, given its own `timeout` (D-153). A call
- * whose simple commands are exactly one limen call, and whose text holds no SUBSTITUTION, keeps its own, none included,
- * so `limen land` is never cut half-way. The text check is apart because a substitution in double quotes or in a heredoc
- * body leaves one simple command, yet it runs a command of its own (R-121 Decision 4); a quoted heredoc whose body
- * holds Markdown backticks then runs bounded too, which such a call ends well inside. Any other call keeps its own only
- * when it is a number above 0 and at most CALL_SECONDS, and runs CALL_SECONDS otherwise: a value Pi would refuse (0,
- * below 0, not finite) included, since a guard fails closed and the call then runs bounded instead of failing on its
- * argument (R-121 Decision 2).
+ * that is one limen command (`oneLimenCall`) keeps its own, none included, so `limen land` is never cut half-way; a
+ * quoted heredoc whose body holds Markdown backticks runs bounded, which such a call ends well inside. Any other call
+ * keeps its own only when it is a number above 0 and at most CALL_SECONDS, and runs CALL_SECONDS otherwise: a value Pi
+ * would refuse (0, below 0, not finite) included, since a guard fails closed and the call then runs bounded instead of
+ * failing on its argument (R-121 Decision 2).
  */
 export function callTimeout<T>(command: string, timeout: T): T | number {
-	const calls = simpleCommands(command);
-	if (calls.length === 1 && calls.every(runsLimen) && !SUBSTITUTION.test(command)) {
+	if (oneLimenCall(command)) {
 		return timeout;
 	}
 	return typeof timeout === "number" && timeout > 0 && timeout <= CALL_SECONDS ? timeout : CALL_SECONDS;
