@@ -49,6 +49,7 @@ import {
 	jobDir,
 	jobRecord,
 	LOST_FILER,
+	landable,
 	limen,
 	type Plant,
 	plant,
@@ -1069,6 +1070,7 @@ test("the daily prune removes the clean worktree of a dead running job that the 
 test("the daily retire moves a landed job's folder to the job archive of its marker's month, every file byte for byte", async (t) => {
 	const p = await fresh(t);
 	const id = await finishedJob(p);
+	await landable(p, id);
 	const landed = limen(p, ["land", id]);
 	assert.equal(landed.status, 0, landed.stderr);
 	const target = archived(p, id, await markedLongAgo(p, id, "landed"));
@@ -1091,6 +1093,7 @@ test("the daily retire keeps a landed job whose branch stays with its worktree, 
 	const inner = join(worktree, ".limen/inner");
 	git(p.root, "worktree", "add", "-q", "--detach", inner, "HEAD");
 	await writeFile(join(inner, "wip.txt"), "half-done edit\n");
+	await landable(p, id);
 	assert.equal(limen(p, ["land", id]).status, 0);
 	await markedLongAgo(p, id, "landed");
 	const run = sweep(p);
@@ -1131,6 +1134,7 @@ test("the daily retire syncs the job archive's folder before the move, so an arc
 test("a second daily retire after a retire changes nothing and leaves the job in the job archive", async (t) => {
 	const p = await fresh(t);
 	const id = await finishedJob(p);
+	await landable(p, id);
 	assert.equal(limen(p, ["land", id]).status, 0);
 	const target = archived(p, id, await markedLongAgo(p, id, "landed"));
 	assert.equal(sweep(p).status, 0);

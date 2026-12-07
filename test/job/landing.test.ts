@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { landJob } from "../../src/job/landing.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, jobRecord, plant, spawnJob, waitJob } from "../plant.ts";
+import { git, jobRecord, landable, plant, spawnJob, waitJob } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 // AC-10 within D-061 (3): the note comes once, with the question, so the wrapper holds no copy of it for the end.
@@ -72,6 +72,7 @@ test("a commit added to the job's branch after land's checks is not merged: the 
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const worktree = jobRecord(p, id)?.worktree ?? "";
+	await landable(p, id);
 	const out: CommandText = { line: () => undefined, diagnostic: () => undefined };
 	// The answer comes between the checks and the land's lock, where a late writer in the worktree commits.
 	const ask = async (): Promise<boolean> => {

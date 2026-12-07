@@ -74,7 +74,9 @@ one in `next`), T-19, A-073.
 2. `src/registry.ts`, the `spawn` entry: the positional `role` first, then `FNNN` for the ticket roles `worker` and
    `reviewer`, or the task words for a role that takes a task (fact 6); `--role` and `--review` removed (exit 2, `next`
    the new form); `--note <text>` (T-07's 120 words: the `note-words` entry of `src/limit-registry.ts`, land's already, which
-   gains spawn's `enforcedAt` and test); the summary and the example `limen spawn worker F012`.
+   gains spawn's `enforcedAt` and test); the summary and the example `limen spawn worker F012`. Every `next` and message
+   in `src/` that names `limen spawn --review`, `--role` or a spawn's task words names the new form (R-071's refusals
+   among them).
 3. `src/job/spawning.ts`: a ticket role's spawn resolves the number to its one open ticket, moves a `planned/` ticket
    through `startOperation` before the job exists (one operation's validate holds both, T-38), writes the task as the
    pointer `Ticket: <path>` and the note's section (R-182 builds the full template around them), and records `ticket`

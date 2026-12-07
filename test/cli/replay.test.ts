@@ -15,7 +15,7 @@ import { judgeTips } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
 import { copyLayout, readCopyState, treeName } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { git, limen, type Plant, plant, registerThisProcess, writeRecord } from "../plant.ts";
+import { git, landable, limen, type Plant, plant, registerThisProcess, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const AT = "2026-12-02T10:00:00.000Z";
@@ -458,6 +458,7 @@ test("T-22: with the agents' held branch deleted, a land of a job whose branch s
 	const { a, u, job } = await heldWithLaterJob(p, channel);
 	assert.equal(await channel.run(), 0);
 	git(p.root, "branch", "-D", "-q", `limen/held/${u.slice(0, 12)}`);
+	await landable(p, job);
 	const landed = limen(p, ["land", job]);
 	assert.equal(landed.status, 0, landed.stderr);
 	assert.equal(await channel.run(), 0);

@@ -1,7 +1,7 @@
 <!-- PL: Ticket R-184 (D-243 (1)): testy `limen land` startują joby bez ticketu, bez przebiegu checków i bez recenzji,
 więc gdy R-071 wprowadzi warunki land (PASS na czubku, przebieg zaliczony), każdy z nich zacznie padać. Zmiana: helper
 w `test/plant.ts`, który dopisuje jobowi zaliczony przebieg przy jego czubku i rekord recenzenta z PASS dla tego
-czubka, oraz testy land przeniesione na niego, bez zmiany zachowania Limena. Stan: ready od 7.12 wieczorem, tryb
+czubka, oraz testy land przeniesione na niego, bez zmiany zachowania Limena. Stan: aktywny od 7.12 wieczorem, tryb
 delegated. -->
 
 # R-184 A landable job in the test plant

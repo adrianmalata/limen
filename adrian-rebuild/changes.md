@@ -9,7 +9,8 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
+R-145, R-177, R-184. -->
 
 # Changes
 
@@ -1309,3 +1310,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-07, M-11)
 - Commit: R-177
 - Rollback: git revert $(git log --format=%H --grep='^R-177:' adrian-rebuild --) (a project that ran a review after the deploy sets records with `carried` aside first, `ticket.md` → Rollback)
+
+## 2026-12-07 R-184 A landable job in the test plant
+- What: `test/plant.ts` (new `landable(p, id)`: a passed run at a finished job's tip and a PASS reviewer at it, built with Limen's own `reviewCriteria`, `reviewVerdict`, `dueFiling`, `jobLabel` and `makeJobId`), `test/plant.test.ts` (its five tests); the helper before each land a test expects to pass its conditions in `test/cli/land.test.ts`, `test/cli/land-refusals.test.ts`, `test/job/landing.test.ts`, `test/cli/sweep.test.ts`, `test/cli/replay.test.ts`, `test/project/main-guard.test.ts`; no `src/` change
+- Why: D-243 (1), T-28, T-38 (the ground of R-071's land conditions, A-012, A-013)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-184.gate` → exit 0 (3337/3337, tools 800/800); `git diff --quiet HEAD -- src hook seat bin templates docs` → exit 0; review PASS in round 1
+- Measurement: measured
+- Commit: R-184
+- Rollback: git revert $(git log --format=%H --grep='^R-184:' adrian-rebuild --)

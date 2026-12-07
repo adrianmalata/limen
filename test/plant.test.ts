@@ -1,22 +1,29 @@
 // The shared test helpers of test/plant.ts: `waitJob` returns only once the job's wrapper has given up its folder, a
 // record the plant writes by hand is never read in part, a plant runs the git that comes first on the runner's PATH,
-// its cleanup leaves no wrapper of the plant running, and a wait of `until` ends with its test.
+// its cleanup leaves no wrapper of the plant running, a wait of `until` ends with its test, and `landable` writes a
+// passed run and a reviewer's PASS at a done job's tip.
 import assert from "node:assert/strict";
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
-import type { Identity } from "../src/job/record.ts";
+import { type TestContext, test } from "node:test";
+import { type Identity, startOrder } from "../src/job/record.ts";
 import { platform } from "../src/platform/platform.ts";
+import { TESTS_JUDGMENT } from "../src/spec/acceptance.ts";
+import { outputText } from "./final-line.ts";
 import {
 	editRecord,
+	git,
 	jobDir,
 	jobRecord,
+	landable,
+	limen,
 	plant as newPlant,
 	type Plant,
 	spawnJob,
+	TICKET,
 	until,
 	waitJob,
 	writeRecord,
@@ -230,4 +237,112 @@ test("A-098: a wait of until whose check never holds ends with its timed-out tes
 	assert.equal(run.status, 1, run.stdout + run.stderr);
 	assert.match(run.stdout, /^not ok 1 - a wait that never holds$/m);
 	assert.match(run.stdout, new RegExp(`test timed out after ${SHORT_TIMEOUT_MS}ms`));
+});
+
+/** A done job of a fresh plant, removed after the test, that ran `task`: the plant, the job and its branch's tip. */
+async function doneJob(
+	t: TestContext,
+	task: string,
+): Promise<{ readonly p: Plant; readonly id: string; readonly tip: string }> {
+	const p = await newPlant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, task);
+	assert.equal(waitJob(p, id), "done");
+	return { p, id, tip: git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "") };
+}
+
+// D-243: R-071's land reads the run of the newest writing record at the tip it holds.
+test("landable: a done job of no ticket gains a passed run at its branch's tip with no result, read through the record module", async (t) => {
+	const { p, id, tip } = await doneJob(t, "commit");
+	await landable(p, id);
+	const runs = jobRecord(p, id)?.criteriaRuns ?? [];
+	assert.deepEqual(
+		runs.map(({ tip: at, outcome, reason, results }) => [at, outcome, reason, results]),
+		[[tip, "passed", null, []]],
+	);
+});
+
+// D-243: R-071's land reads the newest reviewer record on the branch, which must hold a PASS at the held tip.
+test("landable: its reviewer is done on the job's branch, started after the job, with a PASS at the tip that answers every judgment met", async (t) => {
+	const { p, id, tip } = await doneJob(t, "commit");
+	const reviewer = await landable(p, id);
+	const [job, review] = [jobRecord(p, id), jobRecord(p, reviewer)];
+	assert.ok(job && review, `job ${id} and reviewer ${reviewer} hold records`);
+	assert.deepEqual(
+		{
+			facts: [review.state, review.role, review.branch, review.candidate, review.base],
+			criteria: review.criteria,
+			review: review.review,
+			after: startOrder(review) > startOrder(job),
+			ticket: [review.ticket, review.round, review.filing],
+		},
+		{
+			facts: ["done", "reviewer", job.branch, tip, tip],
+			criteria: [TESTS_JUDGMENT],
+			review: {
+				verdict: "PASS",
+				sha: tip.slice(0, 12),
+				reason: null,
+				answers: [{ id: "AC-tests", answer: "met", evidence: "the plant's landable job" }],
+				findings: [],
+			},
+			after: true,
+			ticket: [undefined, undefined, undefined],
+		},
+	);
+});
+
+test("landable: limen show of its reviewer prints the PASS at the job's tip", async (t) => {
+	const { p, id, tip } = await doneJob(t, "commit");
+	const reviewer = await landable(p, id);
+	const run = limen(p, ["show", reviewer]);
+	assert.equal(run.status, 0, run.stderr);
+	// `limen show` prints the review's lines indented below its indented `review:` heading.
+	const lines = outputText(run)
+		.split("\n")
+		.map((line) => line.trim());
+	assert.equal(lines[lines.indexOf("review:") + 1], `Verdict: PASS ${tip.slice(0, 12)}`, run.stdout);
+});
+
+// A-031 (6): a run that passed holds the gate's result, since a gate that did not run leaves the run not run.
+test("landable: a job of the plant's ticket whose branch moved after its end keeps Limen's run and gains one at the new tip with the gate's result", async (t) => {
+	const { p, id, tip } = await doneJob(t, `commit\nsay done\nTicket: ${TICKET}`);
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	git(worktree, "commit", "-q", "--allow-empty", "-m", "a commit after the job's end");
+	const moved = git(worktree, "rev-parse", "HEAD");
+	await landable(p, id);
+	const runs = jobRecord(p, id)?.criteriaRuns ?? [];
+	assert.deepEqual(
+		runs.map((run) => [run.tip, run.outcome, run.results.map((result) => [result.id, result.command, result.exit])]),
+		[
+			[tip, "passed", [["AC-gate", "true", 0]]],
+			[moved, "passed", [["AC-gate", "true", 0]]],
+		],
+	);
+});
+
+// R-064 Decision 1, A-015: a review of a ticket's job asks its criteria and takes the ticket's next round.
+test("landable: the reviewer of a job of the plant's ticket asks its criteria and the fixed judgment, in round 1, with a pending filing", async (t) => {
+	const { p, id, tip } = await doneJob(t, `commit\nsay done\nTicket: ${TICKET}`);
+	const reviewer = await landable(p, id);
+	const [job, review] = [jobRecord(p, id), jobRecord(p, reviewer)];
+	assert.deepEqual(
+		{
+			ticket: [review?.ticket, review?.criteriaCommit, review?.criteria],
+			answers: review?.review?.answers.map((answer) => [answer.id, answer.answer]),
+			verdict: [review?.review?.verdict, review?.review?.sha],
+			round: [review?.round, review?.label?.endsWith(" · review r1 · F001")],
+			filing: review?.filing?.outcome,
+		},
+		{
+			ticket: [TICKET, job?.criteriaCommit, [...(job?.criteria ?? []), TESTS_JUDGMENT]],
+			answers: [
+				["AC-1", "met"],
+				["AC-tests", "met"],
+			],
+			verdict: ["PASS", tip.slice(0, 12)],
+			round: [1, true],
+			filing: "pending",
+		},
+	);
 });

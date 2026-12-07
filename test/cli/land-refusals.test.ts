@@ -15,6 +15,7 @@ import {
 	git,
 	jobDir,
 	jobRecord,
+	landable,
 	limen,
 	type Plant,
 	plant,
@@ -531,6 +532,7 @@ test("land of a branch that changes only docs/, which is no owner file, merges i
 	const id = await branchJob(p, "2026-11-25-docs-0a0b0c31", (worktree) =>
 		writeFiles(worktree, { "docs/guide.md": "# Guide\n" }),
 	);
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, git(p.root, "show", "HEAD:docs/guide.md"), jobRecord(p, id)?.landed?.sha],
@@ -595,6 +597,7 @@ test("MERGE_FAILED: a land that conflicts beside an uncommitted file exits 4 wit
 	await writeFile(join(p.root, "README.md"), "main's readme\n");
 	git(p.root, "commit", "-q", "-am", "main edits the readme");
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
+	await landable(p, id);
 	const [head, status] = [git(p.root, "rev-parse", "HEAD"), git(p.root, "status", "--porcelain")];
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
@@ -629,11 +632,13 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 	assert.deepEqual([waitJob(p, a), waitJob(p, b)], ["done", "done"]);
 	const [branchA, branchB] = [jobRecord(p, a)?.branch ?? "", jobRecord(p, b)?.branch ?? ""];
 	const tipA = git(p.root, "rev-parse", branchA);
+	await landable(p, a);
 	assert.equal(limen(p, ["land", a]).status, 0);
 	assert.equal(git(p.root, "rev-parse", "main"), tipA);
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
 	const status = git(p.root, "status", "--porcelain");
 	const tipB = git(p.root, "rev-parse", branchB);
+	await landable(p, b);
 	const run = limen(p, ["land", b, "--yes"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(

@@ -427,7 +427,8 @@ pierwszym commicie, `limen ask --ticket` dla pytania koordynatora); Adrian do ra
 przekazanie do `limen-rebuild-92`, który robi R-071 i przygotowuje oraz uruchamia noc. `limen-rebuild-92`: R-178
 i R-181 gotowe na noc (`ticket.md`), D-242 zapisuje to, czego potrzebują R-180, R-182, R-183, R-074 i R-076 (`ready
 (D-242)`); D-243: R-071 podzielony na sześć ticketów (R-184 helper planta, R-071 warunki land, R-185 land bez pytania i
-z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-188 bramka tylko na narzędziach roota). -->
+z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-188 bramka tylko na narzędziach roota); R-184 zrobiony (helper `landable` w
+plancie), R-071 ma `ticket.md` i jest gotowy na noc. -->
 
 
 
@@ -3819,7 +3820,7 @@ Columns:
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | ready |
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready (D-242) |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready (D-242) |
-| R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | ready |
+| R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
 | R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready (D-243) |
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | yes | — | — | planned |
 | R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | planned |
@@ -3858,7 +3859,7 @@ Columns:
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | done |
 | R-069 | Review rounds per ticket and their limit | 7 | A-015, T-24, D-235 | R-055, R-135, R-064, R-068, R-159, R-162 | M | delegated | night | — | — | — | done |
 | R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | done |
-| R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | ready (D-243) |
+| R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | ready |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | ready (D-242) |
@@ -5760,19 +5761,23 @@ D-242)`). R-071, an L in fact, inventoried read-only by a `rebuild-reviewer` at 
 (`evidence/inventories/R-071.md`) and split under D-183 (D-243) into R-184 (the plant's landable job, S, `ready` with
 its `ticket.md`), R-071 (land's conditions, `ready (D-243)`), R-185 (land asks nothing and states its condition,
 `ready (D-243)`), R-186 (`limen stop --done`), R-187 (land's merge by compare-and-swap) and R-188 (a gate on root's
-tools), the last three `planned`; D-243 reads the inventory's 16 open points; step 7.5 names R-185.
+tools), the last three `planned`; D-243 reads the inventory's 16 open points; step 7.5 names R-185. Committed and
+pushed as `a3ac7dd1`. R-184 done (`landable(plant, id)` in `test/plant.ts`: a passed run and a PASS reviewer at a job's
+tip from Limen's own functions, called before every land a test expects to pass its conditions; no `src/` change;
+gate 3337/3337, tools 800/800; review `PASS` in round 1, five notes: two to R-071's `ticket.md`, one fixed in
+`outcome.md`, two accepted). R-071 gets its `ticket.md` from D-243 and stays `ready` for the night; R-181's Change 2
+names the `next` texts of the old spawn form.
 
 Next (for `limen-rebuild-92` itself, then `limen-rebuild-93` or the night; Adrian is away until the morning of
 2026-12-08, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
 23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
 first start, D-024):
-1. By day until about 23:00, alone under D-227 (1) and D-186: R-184 (delegated, protocol step 3 on); once it is `done`,
-   R-071's `ticket.md` from D-243 and `evidence/inventories/R-071.md` (with R-184 `done`, R-071 stays `ready` only
-   with its `ticket.md`, `check.mjs`), and R-071 itself if the day allows.
+1. By day until about 23:00, alone under D-227 (1) and D-186: R-071 (delegated, `ready` with its `ticket.md`) if the
+   session's context allows, else it stays for the night.
 2. Between about 23:00 and 00:00: commit, push, D-024's preflight (the runner's tests, the pushed SHA, a clean tree, a
    `claude -p` that lists both subagent definitions) and `nohup node adrian-rebuild/tools/night.mjs --until 08:00` with
    stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. The night's `ready` branches: R-178 → R-180 →
-   R-074 and R-076; R-181 → R-182 → R-183; R-184 → R-071 → R-185. If the session nears D-167's bound first, it hands
+   R-074 and R-076; R-181 → R-182 → R-183; R-071 → R-185. If the session nears D-167's bound first, it hands
    over at a safe point and `limen-rebuild-93` does item 2. R-179 (API `pi`), R-073 (pair) and R-186–R-188 stay for
    the day.
 3. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs

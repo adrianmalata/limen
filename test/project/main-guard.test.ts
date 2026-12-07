@@ -15,7 +15,7 @@ import { GUARD_MARKER, installMainGuard, mainGuardState, mainGuardText } from ".
 import { moveMain } from "../../src/project/main-move.ts";
 import { isOwnerPath } from "../../src/project/owner-files.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, jobRecord, limen, plant, repository, reviewToFile, spawnJob, waitJob } from "../plant.ts";
+import { git, jobRecord, landable, limen, plant, repository, reviewToFile, spawnJob, waitJob } from "../plant.ts";
 
 // The tests run git in this process too: neither the user's nor the system's configuration may name hooks.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -610,6 +610,7 @@ test("T-22: limen land of a coordinator session passes the hook on main with its
 	const id = spawnJob(p, "F001 demo work\ncommit");
 	assert.equal(waitJob(p, id), "done");
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "a person's commit on the target");
+	await landable(p, id);
 	const run = limen(p, ["land", id], { env: { LIMEN_SESSION: "coordinator" } });
 	const merge = jobRecord(p, id)?.landed?.sha ?? "";
 	assert.deepEqual(

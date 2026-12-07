@@ -18,6 +18,7 @@ import {
 	installHook,
 	jobDir,
 	jobRecord,
+	landable,
 	limen,
 	nestedJob,
 	type Plant,
@@ -53,6 +54,7 @@ test("limen land: a done job lands, and its worktree that holds an untracked fil
 	assert.equal(waitJob(p, id), "done");
 	const [branch, worktree] = [jobRecord(p, id)?.branch ?? "", jobRecord(p, id)?.worktree ?? ""];
 	await writeFile(join(worktree, "notes.txt"), "a note the job left\n");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.ok(outputText(run).includes(`kept ${worktree} (job ${id}): unlanded work\n`), run.stdout);
@@ -84,6 +86,7 @@ test("T-11: with no testLineCap a land of a branch that adds test lines passes, 
 	git(worktree, "add", "-A");
 	git(worktree, "commit", "-q", "-m", "more test lines");
 	const tip = git(worktree, "rev-parse", "HEAD");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
 		[
@@ -102,6 +105,7 @@ test("land writes the landed marker with the commit its merge left on the target
 	t.after(p.cleanup);
 	// The label names the plant's ticket, so land's closing commit follows the merge: the marker names the merge's.
 	const id = ticketJob(p);
+	await landable(p, id);
 	const before = Date.now();
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
@@ -121,6 +125,7 @@ test("a fast-forward land writes from, the target's HEAD before its merge, besid
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const [before, tip] = [git(p.root, "rev-parse", "HEAD"), git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "")];
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const landed = jobRecord(p, id)?.landed;
@@ -128,12 +133,15 @@ test("a fast-forward land writes from, the target's HEAD before its merge, besid
 });
 
 /** A done job landed by a merge commit after a commit on the target: its branch, the target's HEAD before, its marker. */
-function mergeLand(p: Plant): { readonly branch: string; readonly before: string; readonly landed: Landed } {
+async function mergeLand(
+	p: Plant,
+): Promise<{ readonly branch: string; readonly before: string; readonly landed: Landed }> {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const branch = jobRecord(p, id)?.branch ?? "";
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "later work on the target");
 	const before = git(p.root, "rev-parse", "HEAD");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const landed = jobRecord(p, id)?.landed;
@@ -144,7 +152,7 @@ function mergeLand(p: Plant): { readonly branch: string; readonly before: string
 test("a merge land writes from, the target's HEAD before its merge, the merge commit's first parent", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
-	const { before, landed } = mergeLand(p);
+	const { before, landed } = await mergeLand(p);
 	assert.deepEqual(
 		[landed.from, git(p.root, "rev-parse", `${landed.sha}^1`)],
 		[before, before],
@@ -155,7 +163,7 @@ test("a merge land writes from, the target's HEAD before its merge, the merge co
 test("a merge land's merge commit keeps git's message for the branch", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
-	const { branch, landed } = mergeLand(p);
+	const { branch, landed } = await mergeLand(p);
 	assert.equal(git(p.root, "log", "-1", "--format=%s", landed.sha), `Merge branch '${branch}'`, JSON.stringify(landed));
 });
 
@@ -194,6 +202,7 @@ test("a commit made on the target between land's read of HEAD and its merge is n
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const brought = git(p.root, "rev-list", jobRecord(p, id)?.branch ?? "", "^HEAD").split("\n");
+	await landable(p, id);
 	const run = limen(p, ["land", id], { env: { PATH: await pathWithCommitBeforeMerge(p) } });
 	assert.equal(run.status, 0, run.stderr);
 	const landed = jobRecord(p, id)?.landed;
@@ -210,6 +219,7 @@ test("a land whose branch a merge by hand holds already merges nothing, and its 
 	assert.equal(waitJob(p, id), "done");
 	git(p.root, "merge", "-q", "--no-ff", "--no-edit", jobRecord(p, id)?.branch ?? "");
 	const head = git(p.root, "rev-parse", "HEAD");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const landed = jobRecord(p, id)?.landed;
@@ -221,6 +231,7 @@ test("land's closing commit ends its message with the trailer Limen-Command: lan
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.equal(git(p.root, "log", "-1", "--format=%B"), `Close F001: landed by ${id}\n\nLimen-Command: land ${id}`);
@@ -231,6 +242,7 @@ test("land records its closing commit as the closed step and then the cleaned st
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const land = jobRecord(p, id)?.land;
@@ -253,6 +265,7 @@ test("land run again after a new commit on the target exits 0 and keeps the land
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	await writeFile(join(jobRecord(p, id)?.worktree ?? "", "notes.txt"), "a note the job left\n");
+	await landable(p, id);
 	assert.equal(limen(p, ["land", id]).status, 0);
 	const first = jobRecord(p, id)?.landed;
 	// R-031, review round 2, G3: without this the test passed when the first land wrote no marker at all.
@@ -267,6 +280,7 @@ test("a second land after all its steps prints the steps' line, exits 0 and chan
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	assert.equal(limen(p, ["land", id]).status, 0);
 	const before = snapshot(p.root);
 	const again = limen(p, ["land", id]);
@@ -287,6 +301,7 @@ test("land writes the closed ticket's outcome.md in its closing commit: the titl
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const day = localDay();
@@ -307,6 +322,7 @@ test("land --note writes the coordinator's note as the last line of the closed t
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	const run = limen(p, ["land", id, "--note", "The flag stays until the next release."]);
 	assert.equal(run.status, 0, run.stderr);
 	const outcome = git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), localDay())}/outcome.md`);
@@ -320,6 +336,7 @@ test("land keeps the merge, the closed ticket and every commit of the job's bran
 	const id = ticketJob(p);
 	const [branch, base] = [jobRecord(p, id)?.branch ?? "", jobRecord(p, id)?.base ?? ""];
 	const commits = git(p.root, "rev-list", `${base}..${branch}`).split("\n");
+	await landable(p, id);
 	assert.equal(limen(p, ["land", id]).status, 0);
 	const done = join(doneFolder(dirname(TICKET), localDay()), "ticket.md");
 	assert.deepEqual(
@@ -344,6 +361,7 @@ test("land keeps a landed job's clean worktree that holds a registered worktree 
 	const inner = join(worktree, ".limen/inner");
 	git(p.root, "worktree", "add", "-q", "--detach", inner, "HEAD");
 	await writeFile(join(inner, "wip.txt"), "half-done edit\n");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.ok(
@@ -369,6 +387,7 @@ test("land keeps a landed job's clean worktree whose nested repository holds a c
 		untracked: false,
 		done: true,
 	});
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const cause = "the nested repository vendor/lib holds a commit that the project's repository lacks";
@@ -444,6 +463,7 @@ test("HOOK_REJECTED: land whose closing commit a pre-commit hook rejects exits 4
 	const branch = jobRecord(p, id)?.branch ?? "";
 	const tip = git(p.root, "rev-parse", branch);
 	await installHook(p, "pre-commit", "echo 'lint failed'\nexit 1");
+	await landable(p, id);
 	const before = snapshot(p.root);
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
@@ -466,6 +486,7 @@ test("HOOK_REJECTED: land whose closing commit a pre-commit hook rejects exits 4
 /** A land of a ticket job whose closing commit the pre-commit hook rejected, then that hook made to pass. */
 async function rejectedClose(p: Plant): Promise<string> {
 	const id = ticketJob(p);
+	await landable(p, id);
 	await installHook(p, "pre-commit", "exit 1");
 	assert.equal(limen(p, ["land", id]).status, 4);
 	await installHook(p, "pre-commit", "exit 0");
@@ -544,6 +565,7 @@ test("LOCK_TIMEOUT: land while a live process holds the ticket-lanes lock exits 
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	const before = snapshot(p.root);
 	const run = await withLock({ file: join(p.root, ".limen", "ticket-lanes") }, async () =>
 		limen(p, ["land", id], { env: { LIMEN_LOCK_WAIT_MS: "100" } }),
@@ -560,6 +582,7 @@ test("a land run again after its clean-up failed on a held worktree lock cleans 
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	const failed = await withLock(worktreeGuard(join(p.root, ".limen", "jobs")), async () =>
 		limen(p, ["land", id], { env: { LIMEN_LOCK_WAIT_MS: "100" } }),
 	);
@@ -647,6 +670,7 @@ test("a land whose ticket-lanes lock is lost after its closing commit says the c
 	t.after(p.cleanup);
 	const id = ticketJob(p);
 	await installHook(p, "pre-commit", `rm -f '${lockPath({ file: join(p.root, ".limen", "ticket-lanes") })}'`);
+	await landable(p, id);
 	const lost = limen(p, ["land", id]);
 	const close = git(p.root, "rev-parse", "HEAD");
 	const short = git(p.root, "rev-parse", "--short", "HEAD");
@@ -674,6 +698,8 @@ test("a land of a record an older land marked, whose close failed, closes the ti
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	// Before the branch goes, as the older land deleted it: the helper reads the branch's tip.
+	await landable(p, id);
 	const [branch, worktree] = [jobRecord(p, id)?.branch ?? "", jobRecord(p, id)?.worktree ?? ""];
 	git(p.root, "merge", "-q", "--no-edit", branch);
 	const merge = git(p.root, "rev-parse", "HEAD");
@@ -703,6 +729,7 @@ test("a land of a record that limen ticket done marked records its closing commi
 	git(p.root, "merge", "-q", "--no-edit", branch);
 	assert.equal(limen(p, ["ticket", "done", "F001", "--on", "2026-11-21"]).status, 0);
 	const close = git(p.root, "rev-parse", "HEAD");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
 		[
@@ -727,6 +754,7 @@ test("a land of a job whose own commit carries its closing subject closes the ti
 	git(worktree, "add", "forged.txt");
 	git(worktree, "commit", "-q", "-m", `Close F001: landed by ${id}`);
 	const forged = git(worktree, "rev-parse", "HEAD");
+	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	assert.deepEqual(
 		[
@@ -745,6 +773,7 @@ test("a land of a record the migration marked with its land's closing commit rec
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	assert.equal(limen(p, ["land", id]).status, 0);
 	const close = git(p.root, "rev-parse", "HEAD");
 	const { land: _land, ...older } = jobRecord(p, id) ?? {};
@@ -771,6 +800,7 @@ test("a land run again on a record whose merged commit Git no longer holds close
 		landed: { sha: gone, at: new Date().toISOString() },
 		land: {},
 	});
+	await landable(p, id);
 	const again = limen(p, ["land", id]);
 	assert.deepEqual(
 		[
@@ -798,6 +828,7 @@ test("land closes the job's recorded log and diff tabs in its cleaned step and n
 	});
 	await recordTab(jobDir(p, id), "log", "w1:t1");
 	await recordTab(jobDir(p, id), "diff", "w1:t2");
+	await landable(p, id);
 	const run = limen(p, ["land", id], { env: { LIMEN_HERDR: herdr.binary } });
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(

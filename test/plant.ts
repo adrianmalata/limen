@@ -7,7 +7,8 @@
 // call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, with the writer
 // of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen process makes, a
 // seat with its start queue for the queue's tests (`queueSeat`), this process's identity as a job's live owner
-// (`own`), and the folder of an in-process test's copies (`testCopyRoot`).
+// (`own`), the folder of an in-process test's copies (`testCopyRoot`), and the records that make a done job
+// landable, a passed run and a reviewer's PASS at its tip (`landable`).
 // Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event,
 // is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
@@ -33,19 +34,39 @@ import type { TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
-import { TERMINAL_STATES } from "../src/job/job.ts";
-import { emptyRecord, type Identity, type JobRecord, readRecordSync, serialized } from "../src/job/record.ts";
+import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
+import { repositoryOf } from "../src/job/criteria-runs.ts";
+import { dueFiling } from "../src/job/filing.ts";
+import { makeJobId, TERMINAL_STATES } from "../src/job/job.ts";
+import { jobLabel } from "../src/job/label.ts";
+import {
+	type CriteriaRun,
+	emptyRecord,
+	type Identity,
+	type JobRecord,
+	jobFolders,
+	readRecord,
+	readRecordSync,
+	serialized,
+} from "../src/job/record.ts";
+import { ticketNumberOf, ticketRounds } from "../src/job/rounds.ts";
+import { reviewVerdict } from "../src/job/verdict.ts";
 import { ownerRequest } from "../src/owner/request.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
 import { UNIT_FILES_SHOW } from "../src/platform/linux.ts";
 import { platform } from "../src/platform/platform.ts";
+import { branchTip } from "../src/project/git.ts";
 import { PLANT_LIMITS } from "../src/project/limits.ts";
 import type { Module } from "../src/project/modules.ts";
 import { COPY_FOLDER, copyFolder, copyLayout, copyTrees, readCopy, treeName } from "../src/project/published-copy.ts";
 import type { BridgeView } from "../src/runtime/bridge-view.ts";
 import { registrationFile } from "../src/runtime/coordinator-registration.ts";
+import { runScope } from "../src/runtime/launcher.ts";
+import { worktreeRootOf } from "../src/runtime/pruning.ts";
 import { GATE_FILE } from "../src/runtime/queue-reading.ts";
+import { askedJudgments, GATE_ID } from "../src/spec/acceptance.ts";
 import { BOARD, treeBoard } from "../src/spec/board.ts";
+import { ticketTitle } from "../src/spec/tickets.ts";
 import { hasCode } from "../src/system-error.ts";
 import { withEnvironment } from "./environment.ts";
 import { readOutcome } from "./final-line.ts";
@@ -1180,6 +1201,152 @@ export async function reviewToFile(
 	await writeFile(join(dir, "task.md"), "Review F001.\n");
 	await writeFile(join(dir, "log"), `[limen ${at}] done: pi exited 0\n`);
 	return candidate;
+}
+
+/**
+ * Makes the done job `id` of the plant landable under D-243's readings of A-012 and A-013, the land conditions R-071
+ * adds: the newest reviewer record on the job's branch holds a PASS at exactly the branch's tip (A-013 V3) that
+ * answers every Judgment met, and the job's run of its Checks and the gate at that tip passed (A-031 (7)).
+ * Land reads neither before R-071, so until then these records change no land's outcome. The job's record gains a
+ * `passed` run at the tip (`passedAt`), unless Limen's runner wrote one there already; then a reviewer of the tip is
+ * written beside it (`writeReviewer`). Returns the reviewer's id.
+ */
+export async function landable(p: Plant, id: string): Promise<string> {
+	const record = jobRecord(p, id);
+	if (record?.state !== "done" || !record.branch) {
+		throw new Error(
+			`job ${id} is ${record?.state ?? "not recorded"}, with branch ${record?.branch}: only a done job lands`,
+		);
+	}
+	const repository = repositoryOf(p.root, record);
+	const tip = branchTip(repository, record.branch);
+	if (tip === undefined) {
+		throw new Error(`the tip of branch ${record.branch} of job ${id} could not be read in ${repository}`);
+	}
+	await passedAt(jobDir(p, id), record, tip);
+	return writeReviewer(p, { id, branch: record.branch, record, repository, tip });
+}
+
+/**
+ * Adds to the record of the done job in `dir` a `passed` run at `tip`, written through `editRecord` as Limen's runner
+ * ends one (src/job/criteria-runs.ts): a result of exit 0 for each Check the record holds, in the order of its ID's
+ * number, then, for a job of a ticket, for the gate as `AC-gate`, the plant's `PLANT_GATE`, since a real run that
+ * passed always holds the gate's result; none for a job that recorded no criteria. A run already at `tip` stays when
+ * it passed; any other one throws, since a review of that tip could not start and no land of it may pass.
+ */
+async function passedAt(dir: string, record: JobRecord, tip: string): Promise<void> {
+	const held = record.criteriaRuns?.find((run) => run.tip === tip);
+	if (held?.outcome === "passed") {
+		return;
+	}
+	if (held !== undefined) {
+		throw new Error(`the run of job ${record.id} at ${tip.slice(0, 12)} is ${held.outcome}, so no review of it starts`);
+	}
+	const number = (id: string) => Number(id.slice(id.lastIndexOf("-") + 1));
+	const checks = (record.criteria ?? [])
+		.flatMap((criterion) => (criterion.kind === "check" ? [{ id: criterion.id, command: criterion.text }] : []))
+		.sort((left, right) => number(left.id) - number(right.id));
+	const ran = record.ticket === undefined ? checks : [...checks, { id: GATE_ID, command: PLANT_GATE }];
+	const cut = { lines: 0, bytes: 0 };
+	const results = ran.map(({ id, command }) => ({
+		id,
+		command,
+		exit: 0,
+		signal: null,
+		timedOut: false,
+		ms: 0,
+		tail: "",
+		cut,
+	}));
+	const at = new Date().toISOString();
+	const runner = { unit: runScope(), starts: 1, at };
+	const run: CriteriaRun = { tip, startedAt: at, endedAt: at, outcome: "passed", reason: null, results, runner };
+	await editRecord(dir, (current) => ({ criteriaRuns: [...(current.criteriaRuns ?? []), run] }));
+}
+
+/** The done job a reviewer reviews: its id, its branch, its record, the repository of its branch and the branch's tip. */
+type Reviewed = {
+	readonly id: string;
+	readonly branch: string;
+	readonly record: JobRecord;
+	readonly repository: string;
+	readonly tip: string;
+};
+
+/**
+ * Writes the folder of a reviewer of the job `job` at its tip, its record as a reviewer's spawn and its `done` end
+ * write it: on the job's branch and route, its candidate and base the tip, started after the job, so it is the newest
+ * reviewer on the branch; its criteria those Limen's review spawn reads (`reviewCriteria`: the job's, then the fixed
+ * judgments, the one on `docs/` when the job's change touches it); its review Limen's parse (src/job/verdict.ts) of the
+ * reply in its `result`, a PASS at the tip that answers each of those judgments met; for a job of a ticket, the round
+ * the ticket's count gives and the pending filing its end writes (src/job/filing.ts). Its worktree is a path that no
+ * checkout holds, as after the daily prune. Its folder holds a task and a log, as `limen show` needs. Returns its id.
+ */
+async function writeReviewer(p: Plant, job: Reviewed): Promise<string> {
+	const { id, branch, record, repository, tip } = job;
+	const reader = { jobs: jobFolders, record: readRecord };
+	const place = { root: p.root, repo: record.repo ?? undefined, repository };
+	const { reviewed, criteria } = await reviewCriteria(reader, place, branch, tip, null);
+	if (reviewed !== id) {
+		throw new Error(`the newest job on branch ${branch} is ${reviewed}, not ${id}, so a review would be of that job`);
+	}
+	const number = criteria.ticket === undefined ? undefined : ticketNumberOf(criteria.ticket);
+	const round = number === undefined ? undefined : (await ticketRounds(p.root, number)) + 1;
+	const task = `Review job ${id}.\n\nCandidate commit: ${tip}.\n`;
+	const label = reviewLabel(p, criteria, round, task);
+	const reviewer = makeJobId(label);
+	const asked = askedJudgments(criteria.criteria).map((judgment) => judgment.id);
+	const reply = `PASS ${tip.slice(0, 12)}\n${asked.map((judgment) => `${judgment}: met: the plant's landable job\n`).join("")}`;
+	const review = reviewVerdict(reply, tip, asked);
+	if (review.verdict !== "PASS") {
+		throw new Error(`the reviewer's reply at ${tip.slice(0, 12)} is no PASS: ${review.reason}`);
+	}
+	const jobStart = Date.parse(record.startedAt ?? record.transitions[0]?.at ?? "");
+	const at = new Date(Math.max(Date.now(), Number.isNaN(jobStart) ? 0 : jobStart + 1)).toISOString();
+	const ended: JobRecord = {
+		...emptyRecord(reviewer),
+		state: "done",
+		transitions: [
+			{ from: null, to: "starting", at },
+			{ from: "starting", to: "running", at },
+			{ from: "running", to: "done", at },
+		],
+		label,
+		branch,
+		worktree: join(worktreeRootOf(repository), reviewer),
+		base: tip,
+		role: "reviewer",
+		repo: record.repo,
+		candidate: tip,
+		route: record.route,
+		startedAt: at,
+		finishedAt: at,
+		commits: [],
+		...criteria,
+		...(round === undefined ? {} : { round }),
+		review,
+	};
+	const filing = dueFiling(ended);
+	const dir = jobDir(p, reviewer);
+	await writeRecord(dir, filing === undefined ? ended : { ...ended, filing });
+	await writeFile(join(dir, "task.md"), task);
+	await writeFile(join(dir, "result"), reply);
+	await writeFile(join(dir, "log"), `[limen ${at}] done: pi exited 0\n`);
+	return reviewer;
+}
+
+/**
+ * The label a reviewer's spawn builds (src/job/label.ts): for criteria of a ticket, its number with its title at the
+ * commit the criteria came from and the reviewer's round; for none, the first line of its task.
+ */
+function reviewLabel(p: Plant, criteria: RecordedCriteria, round: number | undefined, task: string): string {
+	const { ticket, criteriaCommit } = criteria;
+	const number = ticket === undefined ? undefined : ticketNumberOf(ticket);
+	if (ticket === undefined || number === undefined || criteriaCommit === undefined) {
+		return jobLabel({ role: "reviewer", subject: task.split("\n", 1)[0] ?? "" });
+	}
+	const title = ticketTitle(git(p.root, "show", `${criteriaCommit}:${ticket}`), basename(dirname(ticket)));
+	return jobLabel({ role: "reviewer", round, ticket: number, title });
 }
 
 /** This process's identity, as the transition to running records it: a live owner for the tests of liveness. */
