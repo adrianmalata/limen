@@ -4,14 +4,14 @@
 // lines and bytes it leaves out, so a reader of the record knows what is cut and where the whole is (T-10, A-008). The
 // folder is not named `checks`, which R-122's check runs of GitHub use (T-18). It reads the file through the
 // descriptor its runner holds, never by its path. How an ID ended, and its tail as lines, are said here once for
-// `limen show` and for the refusal of a review whose candidate's run failed (R-162, T-25).
+// `limen show` and for the refusals of a review and of a land whose commit's run failed (R-162, R-071, T-25).
 import { fstatSync, readSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { openOutputSync } from "../atomic-write.ts";
 import { limitValue } from "../limit-registry.ts";
 import { CHECK_TIMEOUT_MINUTES, type Criterion } from "../spec/acceptance.ts";
-import type { CriterionResult, OutputCut } from "./record.ts";
+import type { CriteriaRun, CriterionResult, OutputCut } from "./record.ts";
 
 /** The folder of a job folder that holds the output of each run, one folder per tip. */
 const OUTPUT_FOLDER = "criteria-runs";
@@ -133,6 +133,31 @@ export function tailLines(jobDir: string, tip: string, result: CriterionResult):
 	const whole = criteriaOutputPath(jobDir, tip, result.id);
 	const cut = result.cut.bytes === 0 ? [] : [`[cut here: ${cutText(result.cut)}; the whole output is ${whole}]`];
 	return [...cut, ...(result.tail === "" ? [] : result.tail.split("\n"))];
+}
+
+/** What a refusal says of a failed run: its lines, and the instruction of the continuation that makes it pass. */
+export type FailedRunText = { readonly lines: readonly string[]; readonly instruction: string };
+
+/**
+ * What a refusal says of the failed run `run` of the job folder `jobDir`, whose criteria are `criteria` (A-031 (8)):
+ * each failed ID with its command and its end, then the tail the record holds of its output, indented; and the
+ * instruction of the job's continuation, which names each failed ID with its end. A review's spawn at the run's tip and
+ * a land of it refuse with the same words (src/job/criteria.ts, src/job/land-conditions.ts, T-25 (2)).
+ */
+export function failedRunText(
+	jobDir: string,
+	run: CriteriaRun,
+	criteria: readonly Criterion[] | undefined,
+): FailedRunText {
+	const failed = run.results.filter(resultFailed);
+	const ends = failed.map((result) => `${result.id} ${resultEnd(result, criteria)}`).join(", ");
+	return {
+		lines: failed.flatMap((result) => [
+			`${result.id} \`${result.command}\`: ${resultEnd(result, criteria)}`,
+			...tailLines(jobDir, run.tip, result).map((line) => `  ${line}`),
+		]),
+		instruction: `The criteria run at ${run.tip.slice(0, 12)} failed: ${ends}. Make each pass, then commit.`,
+	};
 }
 
 /** What a tail leaves out, as its cut line says it: its lines and bytes, with commas between thousands. */

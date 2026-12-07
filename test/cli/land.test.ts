@@ -1,7 +1,8 @@
 // src/commands/land.ts: `limen land` through the CLI, its steps `merged`, `closed` and `cleaned` in the job's record
 // and a run again that goes on from the first one not recorded (A-021, R-103), the worktree with unlanded work that it
-// keeps (A-001), the `landed` marker it writes (A-002), the close of its tickets that refuses or fails, the job's Herdr
-// tabs it closes, and no test-line cap without the limits file's testLineCap (T-11).
+// keeps (A-001), the `landed` marker it writes (A-002), the close of the ticket the job's record names, which refuses or
+// fails, the land of a survey's notes with no review (T-34 (2), R-071), the job's Herdr tabs it closes, and no
+// test-line cap without the limits file's testLineCap (T-11).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -13,6 +14,7 @@ import { lockPath, withLock } from "../../src/lock.ts";
 import { doneFolder, localDay } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	commitWithBoard,
 	git,
 	herdrFake,
 	installHook,
@@ -24,9 +26,11 @@ import {
 	type Plant,
 	plant,
 	recordTab,
+	release,
 	republish,
 	spawnJob,
 	TICKET,
+	until,
 	waitJob,
 	writeRecord,
 } from "../plant.ts";
@@ -103,7 +107,7 @@ test("T-11: with no testLineCap a land of a branch that adds test lines passes, 
 test("land writes the landed marker with the commit its merge left on the target and the time of the land", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
-	// The label names the plant's ticket, so land's closing commit follows the merge: the marker names the merge's.
+	// The record names the plant's ticket, so land's closing commit follows the merge: the marker names the merge's.
 	const id = ticketJob(p);
 	await landable(p, id);
 	const before = Date.now();
@@ -329,6 +333,112 @@ test("land --note writes the coordinator's note as the last line of the closed t
 	assert.equal(outcome.split("\n").at(-1), "Note: The flag stays until the next release.", outcome);
 });
 
+/** The title of the survey ticket of the T-34 test, which `ticket new --survey` numbers F002 in the plant. */
+const SURVEY_TITLE = "Which seams the importer has";
+const SURVEY = "spec/features/planned/F002-which-seams-the-importer-has/ticket.md";
+
+/**
+ * Writes, commits, starts and publishes the survey ticket F002 (T-34 (2)): its Outcome holds its question, its
+ * template's Scope and Out of scope removed, as the ticket check asks of a new ticket; returns its path in `active/`.
+ */
+async function startedSurvey(p: Plant): Promise<string> {
+	assert.equal(limen(p, ["ticket", "new", SURVEY_TITLE, "--survey"]).status, 0);
+	const text = await readFile(join(p.root, SURVEY), "utf8");
+	const outcome = `## Outcome\n\nWhich modules read the import file?\n\n`;
+	await writeFile(
+		join(p.root, SURVEY),
+		`${text.slice(0, text.indexOf("## Outcome"))}${outcome}${text.slice(text.indexOf("## Acceptance"))}`,
+	);
+	for (const command of [
+		["ticket", "commit", "F002"],
+		["ticket", "start", "F002"],
+	] as const) {
+		const run = limen(p, command);
+		assert.equal(run.status, 0, run.stderr);
+	}
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	return SURVEY.replace("/planned/", "/active/");
+}
+
+// T-34 (2)'s Check, D-224 (2), (3): a survey's notes are a change only in spec/, so its land needs no review and no
+// Judgment met, and the run that skipped the gate for it passes; before R-071 land read none of the records.
+test("T-34: a land of a survey's notes, a change only in spec/ whose run skipped the gate, passes with no review and closes the survey", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const survey = await startedSurvey(p);
+	const id = spawnJob(p, `block\nsay done\nTicket: ${survey}`);
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	await writeFile(join(worktree, dirname(survey), "notes.md"), "The importer reads the file in one module.\n");
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-qm", "F002: the notes");
+	await release(jobDir(p, id), t.signal);
+	assert.equal(waitJob(p, id), "done");
+	const run = limen(p, ["land", id]);
+	assert.deepEqual(
+		[
+			run.status,
+			jobRecord(p, id)?.criteriaRuns?.map(({ outcome, reason }) => [outcome, reason]),
+			existsSync(join(p.root, survey)),
+			git(p.root, "log", "-1", "--format=%s"),
+		],
+		[0, [["not run", "AC-gate not run: the change touches only spec/"]], false, `Close F002: landed by ${id}`],
+		run.stderr,
+	);
+});
+
+// The note of R-067, D-243 (16): since R-067 a job's label carries its ticket's title, so before R-071 a title that
+// named another ticket put that ticket among those the land closed.
+test("a land of a job whose ticket's title names another ticket closes only the ticket the job's record names", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const other = "spec/features/active/F002-follow-up/ticket.md";
+	await mkdir(join(p.root, dirname(other)), { recursive: true });
+	const text = "---\nopened: 2026-12-07\n---\n\n# F002 · Follow-up (F001)\n\n## Outcome\n\nIt follows the demo.\n";
+	await writeFile(join(p.root, other), `${text}\n## Acceptance\n\n- AC-1 Judgment: It follows.\n`);
+	await commitWithBoard(p.root, "F002: a follow-up ticket");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, `commit\nTicket: ${other}`);
+	assert.equal(waitJob(p, id), "done");
+	await landable(p, id);
+	const run = limen(p, ["land", id]);
+	assert.deepEqual(
+		[
+			run.status,
+			jobRecord(p, id)?.label?.includes("(F001)"),
+			git(p.root, "log", "-1", "--format=%s"),
+			existsSync(join(p.root, other)),
+			existsSync(join(p.root, TICKET)),
+		],
+		[0, true, `Close F002: landed by ${id}`, false, true],
+		run.stderr,
+	);
+});
+
+// D-243 (7): a job with no recorded ticket, as one from before a0.6.0, closes none, though its label names one; `limen
+// ticket done` closes that ticket. Before R-071 land closed the ticket its label named.
+test("a land of a job whose record names no ticket closes none, though its label names the plant's ticket", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "F001 demo work\ncommit");
+	assert.equal(waitJob(p, id), "done");
+	await landable(p, id);
+	const run = limen(p, ["land", id]);
+	const record = jobRecord(p, id);
+	assert.deepEqual(
+		[
+			run.status,
+			record?.ticket,
+			record?.label?.includes("F001"),
+			record?.land?.closed?.sha,
+			existsSync(join(p.root, TICKET)),
+			git(p.root, "log", "-1", "--format=%s"),
+		],
+		[0, undefined, true, null, true, "fake commit"],
+		run.stderr,
+	);
+});
+
 // T-28 (3), z. 29: land deletes the branch only once its tip is in the target's history.
 test("land keeps the merge, the closed ticket and every commit of the job's branch on the target, so the branch it deletes loses nothing", async (t) => {
 	const p = await plant();
@@ -396,11 +506,11 @@ test("land keeps a landed job's clean worktree whose nested repository holds a c
 });
 
 /**
- * A done job of the plant whose label names its ticket F001, with one commit on its branch: its task's first line, which
- * the fake engine skips, names the ticket, and Limen builds the label from it (R-067).
+ * A done job of the plant's ticket F001, with one commit on its branch, waited for with Limen's run of its criteria:
+ * its task names the ticket with `Ticket:`, so its record holds the ticket, which its land closes (R-063, R-071).
  */
 function ticketJob(p: Plant): string {
-	const id = spawnJob(p, "F001 demo work\ncommit");
+	const id = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, id), "done");
 	return id;
 }
@@ -417,6 +527,7 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket folder has uncommitted cha
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	await writeFile(join(p.root, dirname(TICKET), "notes.md"), "a note in progress\n");
 	const before = snapshot(p.root);
 	const run = limen(p, ["land", id]);
@@ -437,6 +548,7 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket's destination folder holds
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await landable(p, id);
 	// R-037, review round 2, G5: the folder comes from the close's own day and destination, for the day now and an
 	// hour later, so the land meets a file there even when a month ends between the two.
 	for (const at of [new Date(), new Date(Date.now() + 3_600_000)]) {
@@ -821,7 +933,7 @@ test("land closes the job's recorded log and diff tabs in its cleaned step and n
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
-	// The tabs carry the label Limen built, `F001 demo work · worker`, and the tail Limen adds (R-067).
+	// The tabs carry the label Limen built from the ticket's title, and the tail Limen adds (R-067).
 	const label = jobRecord(p, id)?.label ?? "";
 	const herdr = await herdrFake(join(p.parent, "herdr"), {
 		tabs: { "w1:t1": { label: `${label} · done` }, "w1:t2": { label: `${label} · diff` } },

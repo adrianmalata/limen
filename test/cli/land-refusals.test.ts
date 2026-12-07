@@ -1,17 +1,21 @@
 // `limen land`'s refusals before its merge, each a code of its own that leaves the project's snapshot as it was
-// (T-38 (1), (4), R-103), the test-line cap of the published copy's limits file among them (R-137, T-11); a merge git
-// stops, which is git's failure; and the lands that pass by fast-forward, by merge beside another session's uncommitted
-// file, and of a branch that changes files that are no owner files.
+// (T-38 (1), (4), R-103), the conditions its job's records hold of the commit it merges (R-071) and the test-line cap
+// of the published copy's limits file among them (R-137, T-11); a merge git stops, which is git's failure; and the lands
+// that pass by fast-forward, by merge beside another session's uncommitted file, and of a branch that changes files
+// that are no owner files.
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { isDeepStrictEqual } from "node:util";
+import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
+import type { Review } from "../../src/job/verdict.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	commitWithBoard,
+	editRecord,
 	git,
 	jobDir,
 	jobRecord,
@@ -220,7 +224,12 @@ test("TICKET_NOT_ACTIVE: land of a job whose ticket is in planned/ exits 1 befor
 	await mkdir(join(p.root, dirname(planned)), { recursive: true });
 	await writeFile(join(p.root, planned), "---\nopened: 2026-12-01\n---\n\n# F002 · Next\n");
 	await commitWithBoard(p.root, "F002: a planned ticket");
-	const id = done(p, "F002 next work\ncommit");
+	// The close reads the ticket the job's record names (R-071), as a spawn of the planned ticket records it.
+	const id = await branchJob(p, "2026-11-25-planned-0a0b0c60", (worktree) =>
+		writeFiles(worktree, { "src/work.ts": "export const work = 1;\n" }),
+	);
+	await editRecord(jobDir(p, id), () => ({ ticket: planned }));
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes(`F002 is in ${dirname(planned)}`), after],
@@ -236,7 +245,10 @@ test("OUTCOME_EXISTS: land of a job whose active ticket's folder holds an outcom
 	await writeFile(join(p.root, outcome), "# Outcome\n\nWritten by hand.\n");
 	git(p.root, "add", outcome);
 	git(p.root, "commit", "-qm", "F001: an outcome by hand");
-	const id = done(p, "F001 demo work\ncommit");
+	// A spawn of the ticket reads it from the published copy, which then holds the outcome's commit (R-065 Decision 7).
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = done(p, `commit\nTicket: ${TICKET}`);
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run).includes(outcome), after],
@@ -261,6 +273,7 @@ test("BAD_NOTE: land --note of more than 120 words exits 1 before its merge, cou
 test("NOTE_WITHOUT_CLOSE: land --note with --keep-open exits 1 before its merge, names the land without the note in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const id = done(p, "F001 demo work\ncommit");
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id, "--keep-open", "--note", "More slices remain."]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after],
@@ -279,6 +292,7 @@ test("TICKET_CHECK_FAILED: land of a branch whose ticket fails the strict check 
 	const ticket = TICKET.replace("F001-demo", "F002-bad");
 	const text = (await readFile(join(p.root, TICKET), "utf8")).replace("demo.place", "nope").replaceAll("F001", "F002");
 	await amend(p, id, { [ticket]: text });
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[
@@ -318,6 +332,7 @@ test("TEST_LINE_CAP: land of a branch that adds lines below testLineCap's path p
 	const link = await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = done(p);
 	await amend(p, id, { "checks/new.test.ts": "x\n", "test/new.test.ts": "x\n".repeat(3) });
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	// main holds 8 lines below checks, the cap is 5, the branch adds 1 there: 9 lines, 4 over, 1 to remove in the branch;
 	// the lines of test/, the branch's 3 among them, count for nothing. The count is a text line, the refusal the error.
@@ -359,6 +374,7 @@ test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that r
 	git(p.root, "commit", "-qam", "raise the test cap by hand");
 	const id = done(p);
 	await amend(p, id, { "checks/new.test.ts": "x\n" });
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after, outputText(run).includes("checks would hold 9 lines, 4 over the 5 of")],
@@ -372,6 +388,7 @@ test("TEST_LINE_CAP: the cap is the published copy's, so a commit on main that r
 test("NO_PUBLISHED_COPY: land of a done job with no published copy exits 4 naming the copy and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const id = done(p);
+	await landable(p, id);
 	const { link } = copyLayout(p.root, p.env.LIMEN_COPY_ROOT);
 	await rm(link);
 	const { run, before, after } = refusedLand(p, [id]);
@@ -397,6 +414,7 @@ test("OWNER_FILES: land of a branch that changes CLAUDE.md, limits.json, .claude
 		const id = await branchJob(p, `2026-11-25-owner-0a0b0c0${index}`, (worktree) =>
 			writeFiles(worktree, { [path]: text, "src/work.ts": "export const work = 1;\n" }),
 		);
+		await landable(p, id);
 		const { run, before, after } = refusedLand(p, [id]);
 		const words = outputText(run);
 		seen.push([
@@ -440,6 +458,7 @@ test("OWNER_FILES: the refusal of a branch that changes 25 owner files names the
 		Array.from({ length: 25 }, (_, n) => [`.agents/limen/cut-${String(n).padStart(2, "0")}.json`, "{}\n"]),
 	);
 	const id = await branchJob(p, "2026-11-25-owner-0a0b0c20", (worktree) => writeFiles(worktree, files));
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	const text = outputText(run);
 	assert.deepEqual(
@@ -463,6 +482,7 @@ test("OWNER_FILES: the refusal names an owner path that holds a newline escaped,
 	const id = await branchJob(p, "2026-11-25-owner-0a0b0c40", (worktree) =>
 		writeFiles(worktree, { ".agents/limen/x\ninjected line.json": "{}\n" }),
 	);
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	const lines = outputText(run).split("\n");
 	assert.deepEqual(
@@ -500,6 +520,227 @@ test("HELD_COMMIT: land of a branch that reaches a commit a held branch names an
 	);
 });
 
+/** How many reviewers the tests wrote by hand, so each starts after every record before it. */
+let reviewers = 0;
+
+/**
+ * Writes the done reviewer `id` of the branch of the job `job` at the commit `candidate`, with `review`, as its end
+ * writes one, started after every record before it, so it is the newest review on the branch.
+ */
+async function handReviewer(p: Plant, id: string, job: string, candidate: string, review: Review): Promise<void> {
+	reviewers += 1;
+	const startedAt = new Date(Date.now() + reviewers * 60_000).toISOString();
+	const branch = jobRecord(p, job)?.branch ?? "";
+	const fields = { state: "done", role: "reviewer", label: "hand review", branch, base: candidate, candidate } as const;
+	await writeRecord(jobDir(p, id), { ...fields, startedAt, review });
+}
+
+/** A review whose line 1 named `verdict` at `candidate`, which answered each of `met` met. */
+function handReview(verdict: "PASS" | "FAIL", candidate: string, met: readonly string[] = ["AC-tests"]): Review {
+	const answers = met.map((id) => ({ id, answer: "met" as const, evidence: "read in the diff" }));
+	const findings =
+		verdict === "FAIL"
+			? [{ weight: "blocking", certainty: "proven", text: "the work breaks main", evidence: "src/work.ts:1" } as const]
+			: [];
+	return { verdict, sha: candidate.slice(0, 12), reason: null, answers, findings };
+}
+
+/** Commits `files` on the branch of the hand job `id`, in a worktree removed after the commit; returns the new tip. */
+async function commitOnBranch(p: Plant, id: string, files: Readonly<Record<string, string>>): Promise<string> {
+	const worktree = join(p.parent, `again-${id}`);
+	git(p.root, "worktree", "add", "-q", worktree, jobRecord(p, id)?.branch ?? "");
+	await writeFiles(worktree, files);
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-q", "-m", `more work of ${id}`);
+	const tip = git(worktree, "rev-parse", "HEAD");
+	git(p.root, "worktree", "remove", "--force", worktree);
+	return tip;
+}
+
+/** The hand job `id` whose branch changes `src/work.ts`, outside spec/; its branch's tip. */
+async function codeJob(p: Plant, id: string): Promise<string> {
+	await branchJob(p, id, (worktree) => writeFiles(worktree, { "src/work.ts": "export const work = 1;\n" }));
+	return git(p.root, "rev-parse", `limen/${id}`);
+}
+
+/** The review of `tip` of the job `id` that a refusal of land's conditions names: today's spawn of a review, pinned. */
+const reviewOfTip = (id: string, tip: string) =>
+	`limen spawn 'Review job ${id} at its tip ${tip.slice(0, 12)}.' --review --branch limen/${id} --head ${tip}`;
+
+// A-013 V2, G4: before R-071 land merged a change outside spec/ that no review had read.
+test("NO_REVIEW: land of a change outside spec/ with no review exits 1 before its merge, names the review of the tip in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-11-25-unreviewed-0a0b0c70";
+	const tip = await codeJob(p, id);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "NO_REVIEW", next: reviewOfTip(id, tip) },
+			`land refused: no review of limen/${id} is recorded, and its change touches src/work.ts outside spec/, so it lands only on a PASS at the commit it merges, ${tip.slice(0, 12)}; review that commit\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-071 review round 1 (1), R-054 Decision 5 (z. 16): the refusal named the path the job chose as it was, so a path
+// that holds a newline added a line of the job's own to what the coordinator reads.
+test("NO_REVIEW: the refusal names a path outside spec/ that holds a newline escaped, on the refusal's one line", async (t) => {
+	const p = await fresh(t);
+	const id = await branchJob(p, "2026-11-25-unreviewed-0a0b0c7c", (worktree) =>
+		writeFiles(worktree, { "src/x\ninjected line.ts": "export const x = 1;\n" }),
+	);
+	const tip = git(p.root, "rev-parse", `limen/${id}`);
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "NO_REVIEW", next: reviewOfTip(id, tip) },
+			`land refused: no review of limen/${id} is recorded, and its change touches src/x\\ninjected line.ts outside spec/, so it lands only on a PASS at the commit it merges, ${tip.slice(0, 12)}; review that commit\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// A-013 Decision, D-243 (2): the newest review's verdict counts, so no land overrides a FAIL with an older PASS; a
+// review of no ticket is filed nowhere, so its findings are read with limen show.
+test("REVIEW_FAILED: land whose newest review failed the tip that an older one passed exits 1, names the failed review's result in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-11-25-failed-0a0b0c71";
+	const tip = await codeJob(p, id);
+	await handReviewer(p, "2026-11-25-review-0a0b0c72", id, tip, handReview("PASS", tip));
+	const failed = "2026-11-25-review-0a0b0c73";
+	await handReviewer(p, failed, id, tip, handReview("FAIL", tip));
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_FAILED", next: `limen show ${failed} --result` },
+			`land refused: the newest review of limen/${id}, job ${failed}, is a FAIL at ${tip.slice(0, 12)}, and no land overrides a FAIL; read its blocking findings with limen show ${failed} --result, fix them in a continuation of job ${id}, then review the new tip\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// A-013 V1: a reply Limen could not read is no verdict, and no verdict lets no land pass.
+test("NO_VERDICT: land whose newest review ended with no verdict exits 1, names its reason and the review of the tip, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-11-25-noverdict-0a0b0c74";
+	const tip = await codeJob(p, id);
+	const reviewer = "2026-11-25-review-0a0b0c75";
+	const reason = "line 1 is not PASS <sha> or FAIL <sha>";
+	await handReviewer(p, reviewer, id, tip, { verdict: null, sha: null, reason, answers: [], findings: [] });
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "NO_VERDICT", next: reviewOfTip(id, tip) },
+			`land refused: the newest review of limen/${id}, job ${reviewer}, ended done with no verdict: ${reason}; a review with no verdict lets no land pass, so review the commit it merges, ${tip.slice(0, 12)}\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// A-013 V3: before R-071 a commit after the PASS landed with the PASS of its parent commit.
+test("REVIEW_NOT_AT_TIP: land of a branch with a commit outside spec/ after its PASS exits 1, names the review of the tip in next, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-11-25-moved-0a0b0c76";
+	const passed = await codeJob(p, id);
+	const reviewer = "2026-11-25-review-0a0b0c77";
+	await handReviewer(p, reviewer, id, passed, handReview("PASS", passed));
+	const tip = await commitOnBranch(p, id, { "src/more.ts": "export const more = 1;\n" });
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_NOT_AT_TIP", next: reviewOfTip(id, tip) },
+			`land refused: the newest review of limen/${id}, job ${reviewer}, is a PASS at ${passed.slice(0, 12)}, and this land merges ${tip.slice(0, 12)}, whose change from the PASS's commit touches src/more.ts outside spec/; a new commit needs a new review, so review ${tip.slice(0, 12)}\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** A run at `tip` with `outcome` and `results`, as Limen's runner ends one. */
+function handRun(tip: string, outcome: CriteriaRun["outcome"], results: CriteriaRun["results"]): CriteriaRun {
+	const at = "2026-11-25T10:00:00.000Z";
+	const runner = { unit: "limen-run-0a0b0c78.scope", starts: 1, at };
+	return { tip, startedAt: at, endedAt: at, outcome, reason: null, results, runner };
+}
+
+/** A result of the ID `id` with `command`, its exit code `exit` and the output tail `tail`. */
+const handResult = (id: string, command: string, exit: number, tail: string) =>
+	({ id, command, exit, signal: null, timedOut: false, ms: 5, tail, cut: { lines: 0, bytes: 0 } }) as const;
+
+// A-031 (7), (8): before R-071 land merged a tip whose run of the ticket's checks failed; the refusal names the failed
+// ID, its command, its exit code and its output tail, and the continuation that makes it pass.
+test("RUN_NOT_PASSED: land of a job of a ticket whose run at the tip failed exits 1, names the failed ID with its tail and the job's continuation, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-11-25-redrun-0a0b0c79";
+	const tip = await codeJob(p, id);
+	const results = [handResult("AC-gate", "npm run check", 1, "12 tests\n1 failed: the importer")];
+	await editRecord(jobDir(p, id), () => ({ ticket: TICKET, criteriaRuns: [handRun(tip, "failed", results)] }));
+	const { run, before, after } = refusedLand(p, [id]);
+	const short = tip.slice(0, 12);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{
+				class: "refused",
+				code: "RUN_NOT_PASSED",
+				next: `limen continue ${id} 'The criteria run at ${short} failed: AC-gate exit 1. Make each pass, then commit.'`,
+			},
+			[
+				`land refused: Limen's run of the criteria of job ${id} at ${short}, the commit this land merges, failed, and land merges only a tip whose run passed; continue the job to make each failed ID pass, and its done end runs them again:`,
+				`Criteria at ${short}: failed (0 of 1 passed; failed AC-gate)`,
+				"AC-gate `npm run check`: exit 1",
+				"  12 tests",
+				"  1 failed: the importer",
+				"",
+			].join("\n"),
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// D-243 (4), A-031 (4): a PASS whose answers leave a Judgment of the landed job's criteria without met, as a review of
+// other criteria gives, is no PASS of that Judgment.
+test("JUDGMENT_NOT_MET: land whose PASS answers no met for a Judgment of the job's criteria exits 1, names it and the review of the tip, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	const id = "2026-11-25-judged-0a0b0c7a";
+	const tip = await codeJob(p, id);
+	const criteria = [
+		{ id: "AC-1", kind: "judgment", text: "The work reads one file." },
+		{ id: "AC-2", kind: "judgment", text: "A bad row stops the work." },
+	] as const satisfies JobRecord["criteria"];
+	const passed = handRun(tip, "passed", [handResult("AC-gate", "true", 0, "")]);
+	await editRecord(jobDir(p, id), () => ({ ticket: TICKET, criteria, criteriaRuns: [passed] }));
+	const reviewer = "2026-11-25-review-0a0b0c7b";
+	await handReviewer(p, reviewer, id, tip, handReview("PASS", tip, ["AC-1", "AC-tests"]));
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "JUDGMENT_NOT_MET", next: reviewOfTip(id, tip) },
+			`land refused: the PASS of job ${reviewer} at ${tip.slice(0, 12)} answers no met for AC-2 of the criteria of job ${id}, and a land needs every Judgment met; review the commit it merges, ${tip.slice(0, 12)}\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
 // D-181 (5), gate 2 §2: land refuses a job branch that touches spec/build.md, which only Limen's commands write (T-23).
 // The board is no owner file, so the refusal asks the owner nothing: the job undoes its change in a continuation. Before
 // R-165 such a branch merged.
@@ -509,6 +750,7 @@ test("BRANCH_CHANGES_BOARD: land of a branch that changes spec/build.md beside d
 	const id = await branchJob(p, "2026-11-25-board-0a0b0c30", (worktree) =>
 		writeFiles(worktree, { "spec/build.md": board, "docs/guide.md": "# Guide\n" }),
 	);
+	await landable(p, id);
 	const { run, before, after } = refusedLand(p, [id]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), outputText(run), after],
@@ -550,6 +792,7 @@ const boardDiffers = (head: string) =>
 test("BOARD_DIFFERS: land while main holds a board changed by hand exits 1 before its merge, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const id = done(p);
+	await landable(p, id);
 	await writeFile(
 		join(p.root, "spec/build.md"),
 		`${await readFile(join(p.root, "spec/build.md"), "utf8")}\nBy hand.\n`,
@@ -571,6 +814,7 @@ test("BOARD_DIFFERS: land while main holds a board changed by hand exits 1 befor
 test("BOARD_DIFFERS: land while main's board misses a ticket committed without it exits 1 before its merge, names limen spec fix in next, and leaves the snapshot identical", async (t) => {
 	const p = await fresh(t);
 	const id = done(p);
+	await landable(p, id);
 	await writeFiles(p.root, {
 		"spec/features/planned/F003-later/ticket.md": "---\nopened: 2026-12-06\n---\n\n# F003 · Later\n",
 	});
@@ -625,7 +869,7 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 	const p = await fresh(t);
 	// A worker spawn refuses while a finished job holds unlanded work (A-001), so both start before either commits.
 	const a = spawnJob(p, "block\ncommit");
-	const b = spawnJob(p, "demo · F001\nblock\ncommit");
+	const b = spawnJob(p, `block\ncommit\nTicket: ${TICKET}`);
 	for (const id of [a, b]) {
 		await release(jobDir(p, id), t.signal);
 	}

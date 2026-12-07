@@ -1,13 +1,15 @@
 // The land of a done job (A-021, T-26 (2)): an operation of the runner (T-38) whose apply takes three steps, each
 // recorded in the job's record once it holds (R-103): `merged`, the merge onto the checked-out branch of the branch's
-// commit that the refusal of owner files (R-054) and of a change of the board (R-165), the board check of main, the
-// ticket check, the test-line cap and the refusals of its ticket close read (R-055, Decision 9), with the `landed`
-// marker (A-002) and where the target was when it merged (R-055);
-// `closed`, the close of the job's active tickets that `limen ticket done` makes, under the same lock (R-037), with
-// the trailer `Limen-Command: land <id>` and each ticket's generated `outcome.md`, which holds the merge, the job's
-// commits and the coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change 6); and `cleaned`, the delete of
-// the branch it merged with its worktree, and the close of the job's Herdr tabs. A job that names a ticket outside
-// `active/` refuses before the merge, since its close could not close it (A-070, R-065 Change 7).
+// commit that land's conditions over the records (src/job/land-conditions.ts, R-071), the refusal of owner files
+// (R-054) and of a change of the board (R-165), the board check of main, the ticket check, the test-line cap and the
+// refusals of its ticket close read (R-055, Decision 9), with the `landed` marker (A-002) and where the target was when
+// it merged (R-055);
+// `closed`, the close of the job's active ticket that `limen ticket done` makes, the one its record names (R-071),
+// under the same lock (R-037), with the trailer `Limen-Command: land <id>` and each ticket's generated `outcome.md`,
+// which holds the merge, the job's commits and the coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change
+// 6); and `cleaned`, the delete of the branch it merged with its worktree, and the close of the job's Herdr tabs. A job
+// whose record names a ticket outside `active/` refuses before the merge, since its close could not close it (A-070,
+// R-065 Change 7).
 // A land run again goes on from the first step its record does not hold and never merges twice. The module also writes
 // the `landed` marker that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to
 // `out`.
@@ -69,8 +71,10 @@ import { checkBoard, landTicketCheck } from "../spec/ticket-check.ts";
 import { landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
+import { type LandPlace, landReading } from "./land-conditions.ts";
 import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
+import { ticketNumberOf } from "./rounds.ts";
 import { hasWork, type JobReader, jobStandings } from "./unlanded.ts";
 
 /**
@@ -218,7 +222,7 @@ function landOperation(
 				return { ...job, steps, ...(await mergeChecks(view, job, record, request, before)) };
 			}
 			const branch = record?.branch ?? "";
-			const features = request.keepOpen ? undefined : [...(await featuresOf(jobDir, record))];
+			const features = request.keepOpen ? undefined : recordedTickets(record);
 			if (steps.closed === undefined) {
 				checkNoteClose(request, features);
 			}
@@ -259,14 +263,14 @@ function checkNote(note: string | undefined): void {
 }
 
 /**
- * Refuses a note that no close would write (NOTE_WITHOUT_CLOSE): with `--keep-open`, or for a job that names no
- * ticket, the land closes none, so the note would vanish (T-01); its `next` is the same land without the note.
+ * Refuses a note that no close would write (NOTE_WITHOUT_CLOSE): with `--keep-open`, or for a job whose record names
+ * no ticket, the land closes none, so the note would vanish (T-01); its `next` is the same land without the note.
  */
 function checkNoteClose(request: LandRequest, features: readonly string[] | undefined): void {
 	if (request.note === undefined || (features !== undefined && features.length > 0)) {
 		return;
 	}
-	const why = features === undefined ? "--keep-open keeps its tickets open" : "the job names no ticket";
+	const why = features === undefined ? "--keep-open keeps its tickets open" : "the job's record names no ticket";
 	throw refused(
 		"NOTE_WITHOUT_CLOSE",
 		`land --note goes into the outcome.md of the tickets the land closes, and this land closes none: ${why}; land without the note`,
@@ -277,13 +281,15 @@ function checkNoteClose(request: LandRequest, features: readonly string[] | unde
 /**
  * The checks that guard the merge, while the record holds no `merged` step (D-096 (3) (c), T-38 (1)): a done job with
  * a branch and a base, the checked-out branch as the target, no staged change, commits to land, no uncommitted file the
- * merge changes, no commit a hold moved off the target, no owner file and no board the merge changes, the board of the
- * target's HEAD as its ticket folders generate it (A-072), the strict ticket check, the test-line cap, and, unless
- * `--keep-open`, the close's own refusals. The branch's commit is resolved once, as a held
- * fact, and every check and the merge take that commit, so a process still writing in the done job's worktree cannot
- * add a commit that no check read: one added before the land's lock ends the land in STATE_CHANGED, and one added after
- * it is not merged (R-055, Decision 9). A refusal that a run again mends once the checkout is changed names the land's
- * own call as `next`.
+ * merge changes, no commit a hold moved off the target, the conditions the records hold of the commit it merges (a
+ * passed run, a PASS and every Judgment met, `checkLandConditions`, R-071), no owner file and no board the merge
+ * changes, the board of the target's HEAD as its ticket folders generate it (A-072), the strict ticket check, the
+ * test-line cap, and, unless `--keep-open`, the close's own refusals. A land run again after its merge makes none of
+ * them, so it goes on whatever the records say since (R-184 review note 5). The branch's commit is resolved once, as a
+ * held fact, and every check and the merge take that commit, so a process still writing in the done job's worktree
+ * cannot add a commit that no check read: one added before the land's lock ends the land in STATE_CHANGED, and one
+ * added after it is not merged (R-055, Decision 9). A refusal that a run again mends once the checkout is changed names
+ * the land's own call as `next`.
  */
 async function mergeChecks(
 	view: StateView,
@@ -309,6 +315,10 @@ async function mergeChecks(
 	await view.hold(`the held commits ${branch} reaches and ${target} does not`, () =>
 		checkHeldCommits(repository, { id, branch, tip, target }),
 	);
+	const place = { root, id, record, branch, tip, again: request.again };
+	await view.hold(`the run, the review and the Judgments the records hold for ${branch} at ${tip.slice(0, 12)}`, () =>
+		checkLandConditions(view, place),
+	);
 	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch, tip));
 	await view.hold(`the board the merge of ${branch} changes`, () => checkBranchBoard(repository, id, tip));
 	const dirty = dirtyPaths(repository).paths;
@@ -319,9 +329,23 @@ async function mergeChecks(
 	}
 	await view.hold(`the board of ${root}`, () => checkBoard(root));
 	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
-	const features = request.keepOpen ? undefined : await closingTickets(root, repository, job, tip, request.again);
+	const features = request.keepOpen ? undefined : await closingTickets(root, id, record, request.again);
 	checkNoteClose(request, features);
 	return { branch, tip, target, dirty, features };
+}
+
+/**
+ * Refuses the land of `place`'s tip while a condition the records hold is unmet (src/job/land-conditions.ts, R-071):
+ * the run at the tip, the newest review on the branch and its Judgments, each refusal with the step that mends it. It
+ * reads through `reader`, the validate's view, and validate holds it, so a record that changes it before the land's
+ * lock ends the land in STATE_CHANGED (T-38).
+ */
+async function checkLandConditions(reader: JobReader, place: LandPlace): Promise<undefined> {
+	const reading = await landReading(reader, place);
+	if (!reading.met) {
+		throw reading.refusal;
+	}
+	return undefined;
 }
 
 /**
@@ -575,28 +599,31 @@ function stepsLine(id: string, merged: Landed, closed: LandClosed): string {
 }
 
 /**
- * The tickets the job `job` works on, which its land closes after the merge: its label, id or task pointers, else the
- * features of the commits it brings (a branch that merged main also holds main's own commits since its base). Their
- * close refuses here, before the merge, when the board or a ticket folder has uncommitted changes or a file is where a
- * ticket moves, as it would after the merge (T-38 (1)); the refusal names `again`, the land's own call, since nothing
- * has merged and `limen ticket done` would close the tickets with the job's work left out (R-037, review round 1,
- * F1).
+ * The tickets the job `id`, whose record is `record`, works on, which its land closes after the merge: the one its
+ * record names (`recordedTickets`). Their close refuses here, before the merge, when the board or a ticket folder has
+ * uncommitted changes or a file is where a ticket moves, as it would after the merge (T-38 (1)); the refusal names
+ * `again`, the land's own call, since nothing has merged and `limen ticket done` would close the tickets with the job's
+ * work left out (R-037, review round 1, F1).
  */
-async function closingTickets(
-	root: string,
-	repository: string,
-	job: LandingJob,
-	tip: string,
-	again: string,
-): Promise<readonly string[]> {
-	const subjects = (commitList(repository, "HEAD", tip) ?? "").split("\n").map((line) => line.replace(/^\S+ /, ""));
-	const features = [...jobFeatures(job.label, job.id, await textFile(join(job.jobDir, "task.md")), subjects)];
-	const inactive = notActiveRefusal(root, job.id, features, again);
+async function closingTickets(root: string, id: string, record: JobRecord, again: string): Promise<readonly string[]> {
+	const features = recordedTickets(record);
+	const inactive = notActiveRefusal(root, id, features, again);
 	if (inactive !== undefined) {
 		throw inactive;
 	}
-	await planTicketClose(root, features, landReason(job.id), undefined, again);
+	await planTicketClose(root, features, landReason(id), undefined, again);
 	return features;
+}
+
+/**
+ * The tickets a land of the job of `record` closes: the number of the one ticket its record names, the `Ticket:` path
+ * its task named at its spawn (R-063), never a number its label, its id, its task or its commits name, since a label
+ * carries its ticket's title, which may name another ticket (R-067); none for a record that names none, a job from
+ * before Limen recorded a ticket among them, whose ticket `limen ticket done` closes (D-243 (7)).
+ */
+function recordedTickets(record: JobRecord | undefined): readonly string[] {
+	const code = record?.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
+	return code === undefined ? [] : [code];
 }
 
 /**
@@ -634,7 +661,7 @@ export type TicketJob = { readonly id: string; readonly holdsWork: boolean };
 
 /**
  * The jobs whose record `limen ticket done` marks `landed` (A-002; R-031, Decision 3): every finished job of the
- * project at `root` whose features, as land reads them (`jobFeatures`, its recorded commits as the subjects), name one
+ * project at `root` whose features (`featuresOf`: `jobFeatures`, its recorded commits as the subjects) name one
  * of the tickets `codes`; one that holds unlanded work of its own stays unmarked, so that a marker never hides work
  * (A-001). A job that holds a `landed` marker already keeps it; a review, a member of a group, a continued parent and a
  * job with no commit hold no work of their own on the target, so they get none. It reads through `reader`, the close's
@@ -692,8 +719,9 @@ function ownsLandedWork(record: JobRecord): boolean {
 	return own && isTerminal(record.state) && (record.commits?.length ?? 0) > 0;
 }
 /**
- * The tickets a job works on, as land reads them: its label, id and task, else the subjects of its recorded commits,
- * which a land run again after its merge reads too, as the branch's commits are then on the target.
+ * The tickets a job works on, as `limen ticket done` reads them to mark its jobs: its label, id and task, else the
+ * subjects of its recorded commits, which are on the target once the job's work landed. Land reads its record's ticket
+ * alone (`recordedTickets`).
  */
 async function featuresOf(jobDir: string, record: JobRecord | undefined): Promise<ReadonlySet<string>> {
 	const subjects = (record?.commits ?? []).map((line) => line.replace(/^\S+ /, ""));

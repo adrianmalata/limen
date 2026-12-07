@@ -10,7 +10,8 @@
 // criteria from the job it reviews with Limen's fixed judgments, listed in its task, and the verdict its end records
 // (R-064), with the met of a scoped judgment carried over from its ticket's previous review (R-177); a review of a
 // ticket's job, with --review or without, refused until Limen's run of its criteria at the
-// candidate passed, and started for a branch with no such job (R-162); a review or a worker of a ticket that used its
+// candidate passed, and started for a branch with no such job (R-162) or for a run that skipped only the gate of a change
+// of spec/ alone (R-071); a review or a worker of a ticket that used its
 // review rounds refused, and the round each other one records (R-069); the label Limen builds from the record, which
 // names the job's tab and its id, and the refused --label and task words beside --task-file (R-067).
 import assert from "node:assert/strict";
@@ -1718,6 +1719,32 @@ test("CRITERIA_NOT_RUN: a review of a ticket's job whose criteria run at the can
 		[run.status, readOutcome(run), outputText(run).includes(reason), after],
 		[1, { class: "refused", code: "CRITERIA_NOT_RUN", next: `limen show ${id}` }, true, before],
 		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-071 review round 1 (2), D-243 (5): land names the review of the tip of a ticket's job whose change touches only
+// spec/ once its newest review ended with no verdict; Limen's run there is not run only for the gate such a change
+// skips, which land takes as passed, so the review spawn takes it too, or that next would end in CRITERIA_NOT_RUN.
+test("a review of a ticket's job whose change touches only spec/, pinned to its tip, whose run is not run only for the gate it skips, starts", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Check: `true`", "- AC-2 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = spawnJob(p, `block\nsay done\nTicket: ${TYPED}`);
+	await until(jobDir(p, id), () => existsSync(join(jobDir(p, id), "fake-blocked-1")), t.signal);
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	await writeFile(join(worktree, dirname(TYPED), "notes.md"), "The answers.\n");
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-qm", "F002: the notes");
+	await release(jobDir(p, id), t.signal);
+	assert.equal(waitJob(p, id), "done");
+	await until(jobDir(p, id), () => !existsSync(lockPath({ folder: jobDir(p, id) })), t.signal);
+	const branch = jobRecord(p, id)?.branch ?? "";
+	const tip = git(p.root, "rev-parse", branch);
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch, "--head", tip]);
+	assert.deepEqual(
+		[jobRecord(p, id)?.criteriaRuns?.map((run) => [run.tip, run.outcome, run.reason]), waitJob(p, review)],
+		[[[tip, "not run", "AC-gate not run: the change touches only spec/"]], "done"],
 	);
 });
 

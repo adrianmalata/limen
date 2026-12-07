@@ -1205,9 +1205,9 @@ export async function reviewToFile(
 
 /**
  * Makes the done job `id` of the plant landable under D-243's readings of A-012 and A-013, the land conditions R-071
- * adds: the newest reviewer record on the job's branch holds a PASS at exactly the branch's tip (A-013 V3) that
- * answers every Judgment met, and the job's run of its Checks and the gate at that tip passed (A-031 (7)).
- * Land reads neither before R-071, so until then these records change no land's outcome. The job's record gains a
+ * added (src/job/land-conditions.ts): the newest reviewer record on the job's branch holds a PASS at exactly the
+ * branch's tip (A-013 V3) that answers every Judgment met, and the job's run of its Checks and the gate at that tip
+ * passed (A-031 (7)). A land test that expects to get past those conditions calls it first. The job's record gains a
  * `passed` run at the tip (`passedAt`), unless Limen's runner wrote one there already; then a reviewer of the tip is
  * written beside it (`writeReviewer`). Returns the reviewer's id.
  */

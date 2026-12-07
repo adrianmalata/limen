@@ -3,7 +3,8 @@ recenzji, przebiegu checków i odpowiedzi na Judgments, więc nic w kodzie nie b
 nikt nie zrecenzował. Zmiana: jeden moduł warunków land z rekordów (najnowsza recenzja na gałęzi to PASS na
 trzymanym czubku, przebieg przy czubku zaliczony, każdy Judgment `met`, wyjątek zmiany tylko w `spec/`, joby bez
 ticketu), czytany w validate land, z odmowami nazywającymi następny krok; ticket zamykany z pola `ticket` rekordu.
-Stan: ready na noc 7/8.12, tryb delegated. -->
+Runda 1 recenzji dodała poprawki (ścieżki w odmowach przez `shownField`, recenzja bez werdyktu odmawia także przy
+zmianie tylko w `spec/`, spawn recenzji przyjmuje ten sam przebieg co land). Stan: done 7.12, tryb delegated. -->
 
 # R-071 `limen land` passes only on code-checked conditions
 
@@ -133,6 +134,8 @@ ID, the command, the exit code, the output tail and the next command).
   `node adrian-rebuild/tools/check.mjs` → exit 0.
 - AC-9 (judgment): land decides from records and Git alone, never from a model's text; the coordinator cannot land a
   change outside `spec/` without a PASS at the tip it merges; every refusal names what is unmet and the next step.
+- AC-10 (review round 1): `node --test test/cli/spawn.test.ts` → exit 0; `npx biome check --error-on-warnings
+  src/job/criteria.ts test/cli/spawn.test.ts` → exit 0.
 
 ## Migration
 
@@ -153,3 +156,31 @@ route with one refusal.
 
 - 2026-12-07: D-243 settles the inventory's open points 1–9 and 16 (quoted in `## Problem`); the codes' names are
   the implementer's within T-18's form, each with a test.
+- 2026-12-07, review round 1 (`review.md`; settled by `limen-rebuild-93` under D-183 and D-186, none turning on what
+  only Adrian knows or values), the fixes a fresh implementer makes, each new or changed test failing before its fix:
+  (1) Finding 1 (blocking): every path a job chose that this module's refusals name goes through `shownField`
+  (`src/job/landing.ts`), as OWNER_FILES's do (R-054 Decision 5, z. 16): NO_REVIEW's and REVIEW_NOT_AT_TIP's path
+  outside `spec/`; a test in `test/cli/land-refusals.test.ts` with such a path holding a newline, as the OWNER_FILES
+  test has, the refusal's lines unchanged by it.
+  (2) Note 2, a change only in `spec/` with a newest review: the newest review on the branch governs whatever the
+  change, as Deviation 2 already reads for a FAIL (A-013: "the coordinator cannot override a FAIL"; D-243 (2): "a
+  newest review with no verdict refuses (V1)"): a FAIL refuses; a review that has not ended refuses NO_VERDICT with the
+  land again in `next`, since a land before its end skips the FAIL it may give; one that ended with no verdict refuses
+  NO_VERDICT with the review of the tip in `next`. With no review, or with a PASS at any commit, a change only in
+  `spec/` needs nothing more (A-013 V2, D-224 (2), D-243 (3)). So that the review of the tip such a refusal names can
+  start for a job of a ticket, whose run at a tip that changes only `spec/` is `not run` for `ONLY_SPEC`, the review
+  spawn's run check (`requirePassedRun`, `src/job/criteria.ts`) accepts the run land accepts, by one predicate both
+  read (D-243 (5), T-25 (2)); a test in `test/cli/spawn.test.ts` that a review spawn of such a job at its tip starts,
+  and tests of the module for the three refusals of a change only in `spec/`. Rejected: leaving a change only in
+  `spec/` blind to a review with no verdict (a land while a review runs skips its FAIL); refusing without the spawn's
+  change (its `next` would be refused by CRITERIA_NOT_RUN, a dead end, as REVIEW_FAILED's review of a moved tip would
+  be for such a job).
+  (3) Note 3 (T-25 (2)): the module imports `repositoryOf` from `src/job/criteria-runs.ts` instead of a copy; one
+  function builds a failed run's lines (each failed ID with its command, end and tail) and its continuation's
+  instruction, called by `requirePassedRun` and by the land's RUN_NOT_PASSED.
+  (4) Note 4: a review record with no `candidate` is named as one at no recorded commit, never with an empty SHA; a
+  test of the module.
+  (5) Note 5: `docs/jobs.md` → Reviews' opening sentence and the Land bullet say that land outside `spec/` needs a PASS
+  at the tip it merges (pointing to the conditions in `docs/commands.md`) and closes the ticket the job's record names;
+  `node --test test/help.test.ts` → exit 0. The manual's land sentences stay R-185's.
+  (6) Note 6: rejected, no change (`review.md`).

@@ -15,7 +15,18 @@ import { GUARD_MARKER, installMainGuard, mainGuardState, mainGuardText } from ".
 import { moveMain } from "../../src/project/main-move.ts";
 import { isOwnerPath } from "../../src/project/owner-files.ts";
 import { withEnvironment } from "../environment.ts";
-import { git, jobRecord, landable, limen, plant, repository, reviewToFile, spawnJob, waitJob } from "../plant.ts";
+import {
+	git,
+	jobRecord,
+	landable,
+	limen,
+	plant,
+	repository,
+	reviewToFile,
+	spawnJob,
+	TICKET,
+	waitJob,
+} from "../plant.ts";
 
 // The tests run git in this process too: neither the user's nor the system's configuration may name hooks.
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
@@ -607,7 +618,8 @@ test("T-22: limen file-review of a coordinator session passes the hook on main w
 test("T-22: limen land of a coordinator session passes the hook on main with its merge and its closing commit", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const id = spawnJob(p, "F001 demo work\ncommit");
+	// The job's record names the plant's ticket, so its land makes a closing commit (R-071).
+	const id = spawnJob(p, `commit\nTicket: ${TICKET}`);
 	assert.equal(waitJob(p, id), "done");
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "a person's commit on the target");
 	await landable(p, id);

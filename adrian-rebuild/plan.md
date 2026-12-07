@@ -429,7 +429,9 @@ i R-181 gotowe na noc (`ticket.md`), D-242 zapisuje to, czego potrzebują R-180,
 (D-242)`); D-243: R-071 podzielony na sześć ticketów (R-184 helper planta, R-071 warunki land, R-185 land bez pytania i
 z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-188 bramka tylko na narzędziach roota); R-184 zrobiony (helper `landable` w
 plancie), R-071 ma `ticket.md` i jest gotowy na noc; przekazanie do `limen-rebuild-93`, który robi R-071 i uruchamia
-noc. -->
+noc. `limen-rebuild-93`: R-071 zrobiony (moduł warunków land z rekordów, sześć kodów odmowy, wspólna reguła zmiany
+tylko w `spec/` dla land i spawnu recenzji; recenzja FAIL w rundzie 1, PASS w rundzie 2); dalej R-178 w dzień, jeśli
+zdąży, i start nocy do 08:00. -->
 
 
 
@@ -3822,7 +3824,7 @@ Columns:
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready (D-242) |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready (D-242) |
 | R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
-| R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready (D-243) |
+| R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready |
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | yes | — | — | planned |
 | R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | planned |
 | R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | — | planned |
@@ -3860,7 +3862,7 @@ Columns:
 | R-068 | `limen ask` and `limen answer`: typed questions in the record | 6 | T-05, T-15, D-214 | R-051, R-133, R-062 | L | pair | night | — | — | — | done |
 | R-069 | Review rounds per ticket and their limit | 7 | A-015, T-24, D-235 | R-055, R-135, R-064, R-068, R-159, R-162 | M | delegated | night | — | — | — | done |
 | R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | done |
-| R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | ready |
+| R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | done |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | ready (D-242) |
@@ -4817,6 +4819,13 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     commit's failure, so the run's message neither says the class of a failure after a write (T-38 (3)) nor names the
     request already opened; a run again finds it through the dedup. R-082, which brings untyped errors to zero, wraps
     the request writes as the commit's failure is wrapped.
+- Notes of R-071 (`outcome.md` → Open points 2 and 4, review rounds 1 and 2; D-092's destination, placed by
+  `limen-rebuild-93`):
+  - R-185: `landReadingSync` (`src/job/land-conditions.ts`), the reading the wake states, reads each record with
+    `readRecordSync` by default, so a record that does not read throws `BAD_DATA` there without the folder's remedy
+    that land's own reading gives (`countedRecord`); R-185's hook decides how the wake shows it.
+  - R-185: the module's 13-line header restates D-243's readings (2)–(8) rather than giving the local reason and a
+    pointer (T-30 (1)); R-185, which makes the wake state the module's reading, shortens it.
 
 ## Deployment
 
@@ -5750,50 +5759,44 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-92` (2026-12-07, from about 18:55): took over from `limen-rebuild-91` (`close-previous` closed its tmux
-session and `claude` 2995815, exit 0; `log-previous` moved 1 paragraph) at `d982cc3a`. The night of 2026-12-07 to 08
-prepared (`limen-rebuild-91`'s Next 3 (b), D-054 (1)): R-178 and R-181 `ready` with their `ticket.md`, the
-inventories' open points settled in each `## Decisions` under D-183 (an escalation is a question of kind `escalation`
-in `.limen/questions/`, closed only by the owner channel's `round` or `abandon`, a ticket's limit raised by its
-escalations resolved by `round`, a `continue` of a reviewer with a verdict refused; `limen spawn <role> <FNNN>`, a
-repair as the takeover of the reviewed branch, `--note` moved from R-182 because the fake engine runs the task as its
-script); D-242 records what R-180, R-182, R-183, R-074 and R-076 need (`ready (D-242)`, R-076 `ready (D-241,
-D-242)`). R-071, an L in fact, inventoried read-only by a `rebuild-reviewer` at effort `high`
-(`evidence/inventories/R-071.md`) and split under D-183 (D-243) into R-184 (the plant's landable job, S, `ready` with
-its `ticket.md`), R-071 (land's conditions, `ready (D-243)`), R-185 (land asks nothing and states its condition,
-`ready (D-243)`), R-186 (`limen stop --done`), R-187 (land's merge by compare-and-swap) and R-188 (a gate on root's
-tools), the last three `planned`; D-243 reads the inventory's 16 open points; step 7.5 names R-185. Committed and
-pushed as `a3ac7dd1`. R-184 done (`landable(plant, id)` in `test/plant.ts`: a passed run and a PASS reviewer at a job's
-tip from Limen's own functions, called before every land a test expects to pass its conditions; no `src/` change;
-gate 3337/3337, tools 800/800; review `PASS` in round 1, five notes: two to R-071's `ticket.md`, one fixed in
-`outcome.md`, two accepted). R-071 gets its `ticket.md` from D-243 and stays `ready` for the night; R-181's Change 2
-names the `next` texts of the old spawn form. Committed and pushed as `e76cbaa9`. The handover at this safe point, about
-20:05, to `limen-rebuild-93`, near D-167's bound, with R-071 by day and the night to start (`Next` 1 and 2).
+`limen-rebuild-93` (2026-12-07, from about 20:00): took over from `limen-rebuild-92` (`close-previous` closed its tmux
+session and `claude` 3788599, exit 0; `log-previous` moved 1 paragraph) at `53c789ad`. R-071 done (delegated):
+`src/job/land-conditions.ts`, land's one module of record conditions, read by land's validate after `HELD_COMMIT`
+(`RUN_NOT_PASSED`, `NO_REVIEW`, `REVIEW_FAILED`, `NO_VERDICT`, `REVIEW_NOT_AT_TIP`, `JUDGMENT_NOT_MET`); the spec-only
+rule in `src/job/spec-only.ts` with `countsAsPassed`, shared by land and a review's spawn; tickets closed from the
+record's `ticket` only. Gate 3376/3376, tools 800/800; `fails-before.mjs` 11 of 78 and 1 of 99 at HEAD. Review FAIL in
+round 1 (blocking: a path the job chose unescaped in two refusals; four notes fixed under D-183 and D-186, `ticket.md` →
+Decisions, round 1: among them, the newest review governs a change only in `spec/` too, and a review's spawn accepts the
+run land accepts, so the review a refusal names can start), PASS in round 2 (the module's header and the wake's sync
+reader to R-185's notes, D-092; D-152's tree comparison accepted); the last stale sentence of `docs/jobs.md` fixed by
+the main session (D-053 (2)). With R-071 done, R-185 gets its `ticket.md` (D-243 (3), (9), (16) and the notes it
+takes; three readings under D-183 in its `## Decisions`: the wake names the code, not the refusal's text, A-008) and is
+`ready`.
 
-Next (for `limen-rebuild-93`, which goes on with stage 7 under the rebuild prompt's stage 5; handed over at about 20:05
-at a safe point after R-184, near D-167's bound; Adrian is away until the morning of
-2026-12-08, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
-23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
-first start, D-024):
-1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
-   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only. Then by day until about 23:00, alone under
-   D-227 (1) and D-186: R-071 (delegated, `ready` with its `ticket.md`, protocol step 2 on; its facts in
-   `evidence/inventories/R-071.md`, its readings in D-243); if it is not done by about 23:00, it stays `ready` for the
-   night, or goes back to `ready` when its run is cut (the protocol's resume after a cut run).
+Next (for `limen-rebuild-93`, then the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian
+is away until the morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób
+tickety do około 23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask
+for the night's first start, D-024):
+1. By day until about 23:30, alone under D-227 (1) and D-186: R-178 (delegated, `ready` with its `ticket.md`, protocol
+   step 2 on), if it can end by then; otherwise it stays `ready` for the night, or goes back to `ready` when its run is
+   cut (the protocol's resume after a cut run).
 2. Between about 23:00 and 00:00: commit, push, D-024's preflight (the runner's tests, the pushed SHA, a clean tree, a
    `claude -p` that lists both subagent definitions) and `nohup node adrian-rebuild/tools/night.mjs --until 08:00` with
-   stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. The night's `ready` branches: R-178 → R-180 →
-   R-074 and R-076; R-181 → R-182 → R-183; R-071 → R-185. If the session nears D-167's bound first, it hands
-   over at a safe point and `limen-rebuild-94` does item 2. R-179 (API `pi`), R-073 (pair) and R-186–R-188 stay for
-   the day.
-3. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
+   stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. The night's `ready` branches: R-178 (unless done
+   by day) → R-180 → R-074 and R-076; R-181 → R-182 → R-183; R-185 (R-071 done). If the session nears D-167's bound
+   first, it hands over at a safe point and `limen-rebuild-94` does item 2. R-179 (API `pi`), R-073 (pair), R-138 and
+   R-186–R-188 stay for the day.
+3. The morning of 2026-12-08 (D-227): the night's questions under D-183 and D-186; then R-186, R-187, R-188 and, once
+   R-076 is done, R-138 made `ready` for the next night; R-179 by day; R-073's variants sheet once R-180 is done (D-054
+   (3)).
+4. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
    paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
-4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
-5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-93` is `limen-rebuild-94`.

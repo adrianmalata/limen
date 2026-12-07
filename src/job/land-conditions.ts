@@ -1,0 +1,378 @@
+// The one module of `limen land`'s conditions over the job records (T-25 (1), A-012, A-013, A-031 (7), R-071): land
+// decides from records and Git alone, never from a model's text, so the coordinator lands no change outside `spec/`
+// without a PASS at the commit it merges (G4). In the order a job's work meets them: the run of the ticket's Checks and
+// the gate at the tip passed, read from the newest writing record on the branch, as a review's spawn reads it (D-243
+// (8)), or is `not run` only because the change touches only `spec/` (D-243 (5)); the newest reviewer record on the
+// branch by `startOrder` governs whatever the change, so a FAIL, which nothing overrides, and a review with no verdict
+// refuse (D-243 (2)); unless the change touches only `spec/` (A-013 V2, D-224 (2)), a PASS at the tip, or at a commit
+// from which only `spec/` changed (D-243 (3), D-152); and that PASS answers `met`, asked or carried, for every Judgment
+// ID of the landed job's criteria (D-243 (4), T-06). A record of no ticket holds no run, so it needs none, but a run it
+// holds must pass (D-243 (7)). Neither the round count nor an escalation is read: spawn and continue stop a round past
+// the limit where it starts (D-243 (6), T-10). The reading is "met", or the first condition that is not, as the
+// refusal land throws, with the step that mends it in `next` (A-031 (8)). Land reads the records through its
+// validate's view and holds the reading (T-38); the wake reads them through the sync variant (R-185).
+import { join } from "node:path";
+import { shownField } from "../boundary.ts";
+import { type Refusal, refused } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
+import { changedPaths, holdsCommit } from "../project/git.ts";
+import { failedRunText } from "./criteria-output.ts";
+import { repositoryOf } from "./criteria-runs.ts";
+import { isTerminal } from "./job.ts";
+import { type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
+import { countedRecord } from "./rounds.ts";
+import { branchChange, countsAsPassed, onlySpec, outsideSpec } from "./spec-only.ts";
+import type { JobReader } from "./unlanded.ts";
+import { criteriaLineWithReason } from "./wake-text.ts";
+
+/**
+ * Where land's conditions are read: the project's root, the landed job's id and record, its branch, the commit of the
+ * branch that the land merges, held once (R-055, Decision 9), and the land's own command line, the `next` of a
+ * condition that only the end of a run or a review mends.
+ */
+export type LandPlace = {
+	readonly root: string;
+	readonly id: string;
+	readonly record: JobRecord;
+	readonly branch: string;
+	readonly tip: string;
+	readonly again: string;
+};
+
+/** What the conditions say of a land: met, or the first condition that is not, as the refusal land throws. */
+export type LandReading = { readonly met: true } | { readonly met: false; readonly refusal: Refusal };
+
+/** A record of the project with its job's id and folder. */
+type Held = { readonly id: string; readonly jobDir: string; readonly record: JobRecord };
+
+/** The reading that all conditions hold. */
+const MET: LandReading = { met: true };
+/** Why a land waits for a passed run, which each refusal of the run says after its own part. */
+const ONLY_PASSED = "land merges only a tip whose run passed";
+
+/**
+ * The reading of land's conditions at `place`, from every record of the project's `.limen/jobs/`, each read once
+ * through `reader`, land's validate's view, so a record that changes before the land's lock ends the land in
+ * STATE_CHANGED (T-38); a record that cannot be read ends it in BAD_DATA with the step that sets its folder aside, as a
+ * ticket's count of rounds does (`countedRecord`).
+ */
+export async function landReading(reader: JobReader, place: LandPlace): Promise<LandReading> {
+	const jobsRoot = join(place.root, ".limen", "jobs");
+	const records: Held[] = [];
+	for (const id of await reader.jobs(jobsRoot)) {
+		const jobDir = join(jobsRoot, id);
+		const record = await countedRecord(reader, jobDir);
+		if (record !== undefined) {
+			records.push({ id, jobDir, record });
+		}
+	}
+	return readingOf(records, place);
+}
+
+/** `landReading` for a caller that cannot wait, such as the wake's header, which reads each record through `read`. */
+export function landReadingSync(
+	place: LandPlace,
+	read: (jobDir: string) => JobRecord | undefined = readRecordSync,
+): LandReading {
+	const jobsRoot = join(place.root, ".limen", "jobs");
+	const records = jobFoldersSync(jobsRoot).flatMap((id) => {
+		const jobDir = join(jobsRoot, id);
+		const record = read(jobDir);
+		return record === undefined ? [] : [{ id, jobDir, record }];
+	});
+	return readingOf(records, place);
+}
+
+/**
+ * The reading of `place` from the project's `records`: the run of the newest writing record on the branch, then the
+ * newest review on it, then that review's answers. The records on the branch are those whose `branch` it is in the job's
+ * repository; a review's is its candidate's, so it is no writing record (src/job/unlanded.ts).
+ */
+function readingOf(records: readonly Held[], place: LandPlace): LandReading {
+	const repository = repositoryOf(place.root, place.record);
+	const onBranch = records.filter(
+		({ record }) => record.branch === place.branch && repositoryOf(place.root, record) === repository,
+	);
+	const own: Held = { id: place.id, jobDir: join(place.root, ".limen", "jobs", place.id), record: place.record };
+	const writer = newest(onBranch.filter(({ record }) => record.role !== "reviewer")) ?? own;
+	const review = newest(onBranch.filter(({ record }) => record.role === "reviewer"));
+	const change = branchChange(repository, place.tip);
+	const spec = change !== undefined && onlySpec(change);
+	const at = { ...place, repository, writer };
+	const refusal =
+		runRefusal(at) ?? reviewRefusal(at, review, spec ? undefined : (change ?? [])) ?? judgmentRefusal(at, review, spec);
+	return refusal === undefined ? MET : { met: false, refusal };
+}
+
+/** The place of a reading with the job's repository and the newest writing record on its branch. */
+type At = LandPlace & { readonly repository: string; readonly writer: Held };
+
+/** The newest of `records` by `startOrder`, the later start, then the later id; undefined for none. */
+function newest(records: readonly Held[]): Held | undefined {
+	let found: Held | undefined;
+	for (const held of records) {
+		if (found === undefined || startOrder(held.record) > startOrder(found.record)) {
+			found = held;
+		}
+	}
+	return found;
+}
+
+/** The first 12 characters of the commit `sha`, as a refusal names a commit. */
+function short(sha: string): string {
+	return sha.slice(0, 12);
+}
+
+/**
+ * The refusal of the run at the tip (A-031 (7)), RUN_NOT_PASSED, or undefined when it counts as passed: it passed, or is
+ * `not run` only for a change that touches only `spec/` with every other result passed (`countsAsPassed`, D-243 (5)); a
+ * record of no ticket that holds no run needs none (D-243 (7)). A failed run names each failed ID with its command, its
+ * end and the tail the record holds (A-031 (8)), and continues the writing job in `next` with an instruction code
+ * builds from those IDs, in the words a review's spawn refuses it with (`failedRunText`); a run that has not ended, and
+ * a writing job that has not ended, name the land again, whose wake comes; a run not run, and none at the tip of a
+ * finished job, show the job, whose continuation ends it done at its tip, which Limen then runs.
+ */
+function runRefusal(at: At): Refusal | undefined {
+	const { id, jobDir, record } = at.writer;
+	const runs = record.criteriaRuns ?? [];
+	if (record.ticket === undefined && runs.length === 0) {
+		return undefined;
+	}
+	const run = runs.find((one) => one.tip === at.tip);
+	if (run !== undefined && countsAsPassed(run)) {
+		return undefined;
+	}
+	const of = `Limen's run of the criteria of job ${id} at ${short(at.tip)}, the commit this land merges,`;
+	const show = limenCommand("show", { positionals: [id] });
+	const rerun = `limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs`;
+	if (run?.outcome === "failed") {
+		const { lines, instruction } = failedRunText(jobDir, run, record.criteria);
+		const fix = "continue the job to make each failed ID pass, and its done end runs them again";
+		return refused(
+			"RUN_NOT_PASSED",
+			[`land refused: ${of} failed, and ${ONLY_PASSED}; ${fix}:`, criteriaLineWithReason(run), ...lines].join("\n"),
+			limenCommand("continue", { positionals: [id, instruction] }),
+		);
+	}
+	if (run?.outcome === "pending") {
+		const wait = "the job's wake comes once it ends, so run this land again then";
+		return refused("RUN_NOT_PASSED", `land refused: ${of} has not ended, and ${ONLY_PASSED}; ${wait}`, at.again);
+	}
+	if (run !== undefined) {
+		const head = `land refused: ${of} is not run, and ${ONLY_PASSED}; ${rerun}:`;
+		return refused("RUN_NOT_PASSED", [head, criteriaLineWithReason(run)].join("\n"), show);
+	}
+	if (!isTerminal(record.state)) {
+		const wait = "its wake comes once it ends, so run this land again then";
+		const why = `job ${id} is ${record.state}, and Limen runs a ticket's criteria once its job ends done`;
+		return refused("RUN_NOT_PASSED", `land refused: ${why}; ${ONLY_PASSED}, and ${wait}`, at.again);
+	}
+	const why =
+		record.state === "done"
+			? `it holds no run at ${short(at.tip)}, the commit this land merges: its branch moved after its run, or it ended before Limen ran a ticket's criteria`
+			: `it ended ${record.state}, and Limen runs a ticket's criteria only when its job ends done`;
+	return refused(
+		"RUN_NOT_PASSED",
+		`land refused: job ${id} has no passed run, since ${why}; ${ONLY_PASSED}, and ${rerun}`,
+		show,
+	);
+}
+
+/**
+ * The refusal of the newest review on the branch, `review` (A-013), or undefined when it lets the land pass. The newest
+ * review governs whatever the change (D-243 (2), R-071 review round 1 (2)): a FAIL refuses, since the coordinator cannot
+ * override a FAIL (REVIEW_FAILED), and so does a review with no verdict (NO_VERDICT, A-013 V1), as one that has not
+ * ended may still give a FAIL. For a change that touches only `spec/`, `change` undefined, no review, or a PASS at any
+ * commit, needs nothing more (A-013 V2, D-224 (2)). Otherwise, with `change` the branch's change since its merge base
+ * with main: no review (NO_REVIEW); a PASS at another commit than the tip, unless what changed from it touches only
+ * `spec/` (D-152), REVIEW_NOT_AT_TIP (A-013 V3).
+ */
+function reviewRefusal(at: At, review: Held | undefined, change: readonly string[] | undefined): Refusal | undefined {
+	const verdict = review?.record.review?.verdict ?? null;
+	if (review !== undefined && verdict === "FAIL") {
+		return failedRefusal(at, review);
+	}
+	if (review !== undefined && verdict === null) {
+		return noVerdictRefusal(at, review);
+	}
+	if (change === undefined) {
+		return undefined;
+	}
+	if (review === undefined) {
+		const tip = short(at.tip);
+		return refused(
+			"NO_REVIEW",
+			`land refused: no review of ${at.branch} is recorded, and ${reviewDue(change, tip)}, so it lands only on a PASS at the commit it merges, ${tip}; review that commit`,
+			reviewOfTip(at),
+		);
+	}
+	return notAtTipRefusal(at, review);
+}
+
+/**
+ * NO_VERDICT for the newest review `review`, which holds no verdict (A-013 V1): one that has not ended names the land
+ * again, since its wake comes once it ends and a land before then would skip the FAIL it may give; one that ended with
+ * none names Limen's reason and the review of the tip.
+ */
+function noVerdictRefusal(at: At, review: Held): Refusal {
+	const of = `the newest review of ${at.branch}, job ${review.id},`;
+	const { state } = review.record;
+	if (!isTerminal(state)) {
+		return refused(
+			"NO_VERDICT",
+			`land refused: ${of} is ${state} and holds no verdict yet; its wake comes once it ends, so run this land again then`,
+			at.again,
+		);
+	}
+	const reason = review.record.review?.reason;
+	const ended = `ended ${state} with no verdict${reason === undefined ? "" : `: ${reason}`}`;
+	return refused(
+		"NO_VERDICT",
+		`land refused: ${of} ${ended}; a review with no verdict lets no land pass, so review the commit it merges, ${short(at.tip)}`,
+		reviewOfTip(at),
+	);
+}
+
+/**
+ * REVIEW_NOT_AT_TIP for the newest review `review`, a PASS of a change outside `spec/` (A-013 V3), or undefined when it
+ * is at the tip, or at a commit from which only `spec/` changed (D-152, D-243 (3)): a PASS whose record names no
+ * commit, as an older record, is at none.
+ */
+function notAtTipRefusal(at: At, review: Held): Refusal | undefined {
+	const candidate = candidateOf(review);
+	if (candidate === at.tip) {
+		return undefined;
+	}
+	const tip = short(at.tip);
+	const of = `the newest review of ${at.branch}, job ${review.id},`;
+	if (candidate === undefined) {
+		return refused(
+			"REVIEW_NOT_AT_TIP",
+			`land refused: ${of} is a PASS at no recorded commit, and a land needs a PASS at the commit it merges, ${tip}; review that commit`,
+			reviewOfTip(at),
+		);
+	}
+	const since = holdsCommit(at.repository, candidate) ? changedPaths(at.repository, candidate, at.tip) : undefined;
+	if (since !== undefined && onlySpec(since)) {
+		return undefined;
+	}
+	return refused(
+		"REVIEW_NOT_AT_TIP",
+		`land refused: ${of} is a PASS at ${short(candidate)}, and this land merges ${tip}, ${movedSince(since)}; a new commit needs a new review, so review ${tip}`,
+		reviewOfTip(at),
+	);
+}
+
+/** The commit the review `review` read, its candidate; undefined for a record that names none, as an older one. */
+function candidateOf(review: Held): string | undefined {
+	const { candidate } = review.record;
+	return candidate === null || candidate === "" ? undefined : candidate;
+}
+
+/** Where the verdict of `review` stands, as a refusal names it: at its candidate's commit, or at no recorded commit. */
+function verdictAt(review: Held): string {
+	const candidate = candidateOf(review);
+	return candidate === undefined ? "at no recorded commit" : `at ${short(candidate)}`;
+}
+
+/**
+ * Why a change that is not of `spec/` alone needs a review, as NO_REVIEW says it: `change`, the branch's change since
+ * its merge base with main, names a path outside `spec/`, or names none, as when git gives no merge base to read. The
+ * job chose the path, so it is named escaped (`shownField`): one with a newline cannot add a line to what the
+ * coordinator reads (z. 16, R-054 Decision 5).
+ */
+function reviewDue(change: readonly string[], tip: string): string {
+	const outside = outsideSpec(change);
+	return outside === undefined
+		? `git gives no change of spec/ alone from its merge base with main to ${tip}`
+		: `its change touches ${shownField(outside)} outside spec/`;
+}
+
+/**
+ * What changed from a PASS's commit to the tip, as REVIEW_NOT_AT_TIP says it: `since`, the paths between them, names
+ * one outside `spec/`, escaped as `reviewDue` names one, or none, or is undefined for a commit the repository no longer
+ * holds.
+ */
+function movedSince(since: readonly string[] | undefined): string {
+	if (since === undefined) {
+		return "and the repository no longer holds the PASS's commit";
+	}
+	const outside = outsideSpec(since);
+	return outside === undefined
+		? "a new commit with no change from the PASS's"
+		: `whose change from the PASS's commit touches ${shownField(outside)} outside spec/`;
+}
+
+/**
+ * REVIEW_FAILED for the newest review `review`, a FAIL: at the tip, its findings are fixed by a continuation of the
+ * writing job, which names the review's file on main once Limen filed it (R-070), else `limen show` prints them; at
+ * an older commit, the branch moved since, so a review of the tip is due, and so it is for a FAIL whose record names no
+ * commit.
+ */
+function failedRefusal(at: At, review: Held): Refusal {
+	const candidate = candidateOf(review);
+	const head = `land refused: the newest review of ${at.branch}, job ${review.id}, is a FAIL ${verdictAt(review)}, and no land overrides a FAIL`;
+	if (candidate === undefined) {
+		return refused("REVIEW_FAILED", `${head}; review the commit this land merges, ${short(at.tip)}`, reviewOfTip(at));
+	}
+	if (candidate !== at.tip) {
+		return refused(
+			"REVIEW_FAILED",
+			`${head}; the branch moved to ${short(at.tip)} since, so review that commit`,
+			reviewOfTip(at),
+		);
+	}
+	const { filing } = review.record;
+	const writer = at.writer.id;
+	if (filing?.outcome === "filed") {
+		return refused(
+			"REVIEW_FAILED",
+			`${head}; fix its blocking findings, filed as main:${filing.path}, in a continuation of job ${writer}, then review the new tip`,
+			limenCommand("continue", {
+				positionals: [writer, `Fix the blocking findings in main:${filing.path}, then commit.`],
+			}),
+		);
+	}
+	return refused(
+		"REVIEW_FAILED",
+		`${head}; read its blocking findings with limen show ${review.id} --result, fix them in a continuation of job ${writer}, then review the new tip`,
+		limenCommand("show", { positionals: [review.id], flags: ["--result"] }),
+	);
+}
+
+/**
+ * The refusal of a PASS, the newest review `review`, that answers no `met` for a Judgment ID of the landed job's
+ * criteria (JUDGMENT_NOT_MET, D-243 (4)), compared by ID, its carried `met`s among its answers (T-06): a missing answer
+ * counts as not met (A-031 (4)). None for a change that touches only `spec/` (D-224 (2)), for no PASS, which the review's
+ * refusal reads, and for a job whose record holds no Judgment.
+ */
+function judgmentRefusal(at: At, review: Held | undefined, spec: boolean): Refusal | undefined {
+	const answers = review?.record.review;
+	if (spec || review === undefined || answers?.verdict !== "PASS") {
+		return undefined;
+	}
+	const met = new Set(answers.answers.flatMap(({ id, answer }) => (answer === "met" ? [id] : [])));
+	const judgments = (at.record.criteria ?? []).filter((criterion) => criterion.kind === "judgment");
+	const unmet = judgments.map(({ id }) => id).filter((id) => !met.has(id));
+	if (unmet.length === 0) {
+		return undefined;
+	}
+	const named = unmet.join(", ");
+	return refused(
+		"JUDGMENT_NOT_MET",
+		`land refused: the PASS of job ${review.id} ${verdictAt(review)} answers no met for ${named} of the criteria of job ${at.id}, and a land needs every Judgment met; review the commit it merges, ${short(at.tip)}`,
+		reviewOfTip(at),
+	);
+}
+
+/**
+ * The spawn of a review of the tip of the land at `at`, in today's form of a review's spawn, pinned to that commit by
+ * `--head`, so a branch that moves before it starts refuses it (R-181 changes the form with spawn's other callers).
+ */
+function reviewOfTip(at: At): string {
+	const repo = at.record.repo ? ["--repo", at.record.repo] : [];
+	return limenCommand("spawn", {
+		flags: ["--review", "--branch", at.branch, "--head", at.tip, ...repo],
+		positionals: [`Review job ${at.id} at its tip ${short(at.tip)}.`],
+	});
+}

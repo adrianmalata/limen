@@ -1318,3 +1318,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-184
 - Rollback: git revert $(git log --format=%H --grep='^R-184:' adrian-rebuild --)
+
+## 2026-12-07 R-071 `limen land` passes only on code-checked conditions
+- What: `src/job/land-conditions.ts` (new: land's one module of record conditions, `landReading` through land's validate view and `landReadingSync` for R-185's wake: the run at the held tip, the newest review on the branch, every Judgment `met`; codes `RUN_NOT_PASSED`, `NO_REVIEW`, `REVIEW_FAILED`, `NO_VERDICT`, `REVIEW_NOT_AT_TIP`, `JUDGMENT_NOT_MET`), `src/job/spec-only.ts` (new: the spec-only rule from `criteria-runs.ts` and `countsAsPassed`, shared by land and a review's spawn), `src/job/criteria-output.ts` (`failedRunText`), `src/job/landing.ts` (`mergeChecks` reads the module after `HELD_COMMIT`; tickets closed from the record's `ticket` only), `src/job/criteria.ts`, `src/job/criteria-runs.ts`, `src/job/rounds.ts`, `src/registry.ts`, `docs/commands.md`, `docs/jobs.md`; tests in `test/job/land-conditions.test.ts` (new), `test/cli/land.test.ts`, `test/cli/land-refusals.test.ts`, `test/cli/spawn.test.ts`, `test/job/landing.test.ts`, `test/project/main-guard.test.ts`
+- Why: A-012, A-013 (G3, G4: V1–V3), A-031 (4), (7), (8), D-224 (2), (3), D-230, D-152, D-243 (2) and its readings, T-06, T-25, T-34 (2), T-38, T-40
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-071.gate` → exit 0 (3376/3376, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-071.fails test/job/land-conditions.test.ts test/cli/land.test.ts test/cli/land-refusals.test.ts` → exit 0 (11 of 78 fail at HEAD); review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-08, M-05; seat step 7.5)
+- Commit: R-071
+- Rollback: git revert $(git log --format=%H --grep='^R-071:' adrian-rebuild --)

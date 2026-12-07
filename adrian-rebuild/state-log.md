@@ -7863,3 +7863,51 @@ at a safe point after R-177, near D-167's bound):
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after it is `limen-rebuild-93`.
+
+`limen-rebuild-92` (2026-12-07, from about 18:55): took over from `limen-rebuild-91` (`close-previous` closed its tmux
+session and `claude` 2995815, exit 0; `log-previous` moved 1 paragraph) at `d982cc3a`. The night of 2026-12-07 to 08
+prepared (`limen-rebuild-91`'s Next 3 (b), D-054 (1)): R-178 and R-181 `ready` with their `ticket.md`, the
+inventories' open points settled in each `## Decisions` under D-183 (an escalation is a question of kind `escalation`
+in `.limen/questions/`, closed only by the owner channel's `round` or `abandon`, a ticket's limit raised by its
+escalations resolved by `round`, a `continue` of a reviewer with a verdict refused; `limen spawn <role> <FNNN>`, a
+repair as the takeover of the reviewed branch, `--note` moved from R-182 because the fake engine runs the task as its
+script); D-242 records what R-180, R-182, R-183, R-074 and R-076 need (`ready (D-242)`, R-076 `ready (D-241,
+D-242)`). R-071, an L in fact, inventoried read-only by a `rebuild-reviewer` at effort `high`
+(`evidence/inventories/R-071.md`) and split under D-183 (D-243) into R-184 (the plant's landable job, S, `ready` with
+its `ticket.md`), R-071 (land's conditions, `ready (D-243)`), R-185 (land asks nothing and states its condition,
+`ready (D-243)`), R-186 (`limen stop --done`), R-187 (land's merge by compare-and-swap) and R-188 (a gate on root's
+tools), the last three `planned`; D-243 reads the inventory's 16 open points; step 7.5 names R-185. Committed and
+pushed as `a3ac7dd1`. R-184 done (`landable(plant, id)` in `test/plant.ts`: a passed run and a PASS reviewer at a job's
+tip from Limen's own functions, called before every land a test expects to pass its conditions; no `src/` change;
+gate 3337/3337, tools 800/800; review `PASS` in round 1, five notes: two to R-071's `ticket.md`, one fixed in
+`outcome.md`, two accepted). R-071 gets its `ticket.md` from D-243 and stays `ready` for the night; R-181's Change 2
+names the `next` texts of the old spawn form. Committed and pushed as `e76cbaa9`. The handover at this safe point, about
+20:05, to `limen-rebuild-93`, near D-167's bound, with R-071 by day and the night to start (`Next` 1 and 2).
+
+Next (for `limen-rebuild-93`, which goes on with stage 7 under the rebuild prompt's stage 5; handed over at about 20:05
+at a safe point after R-184, near D-167's bound; Adrian is away until the morning of
+2026-12-08, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
+23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
+first start, D-024):
+1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
+   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only. Then by day until about 23:00, alone under
+   D-227 (1) and D-186: R-071 (delegated, `ready` with its `ticket.md`, protocol step 2 on; its facts in
+   `evidence/inventories/R-071.md`, its readings in D-243); if it is not done by about 23:00, it stays `ready` for the
+   night, or goes back to `ready` when its run is cut (the protocol's resume after a cut run).
+2. Between about 23:00 and 00:00: commit, push, D-024's preflight (the runner's tests, the pushed SHA, a clean tree, a
+   `claude -p` that lists both subagent definitions) and `nohup node adrian-rebuild/tools/night.mjs --until 08:00` with
+   stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. The night's `ready` branches: R-178 → R-180 →
+   R-074 and R-076; R-181 → R-182 → R-183; R-071 → R-185. If the session nears D-167's bound first, it hands
+   over at a safe point and `limen-rebuild-94` does item 2. R-179 (API `pi`), R-073 (pair) and R-186–R-188 stay for
+   the day.
+3. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
+   `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
+   commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,
+   paste-ready, when he is next at the seat (given at about 01:50 on 2026-12-07).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-93` is `limen-rebuild-94`.

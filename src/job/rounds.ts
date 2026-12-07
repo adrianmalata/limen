@@ -102,12 +102,14 @@ export async function ticketJobRecords(
 }
 
 /**
- * The record of the job folder `jobDir` as `reader` reads it. A record that does not read (BAD_DATA) may be of the
- * ticket or not, and no one can tell, so the count cannot go on without it: its error keeps its class, environment
- * (T-02), and adds the step that sets the folder aside, which is no Limen command, so `next` stays null (T-37). Spawn
- * and continue count in their validate, so the error leaves nothing written (R-069).
+ * The record of the job folder `jobDir` as `reader` reads it, for a reading that needs every record of the project: a
+ * ticket's count of rounds, and land's conditions (src/job/land-conditions.ts, R-071). A record that does not read
+ * (BAD_DATA) may be of the ticket or the branch or not, and no one can tell, so the reading cannot go on without it: its
+ * error keeps its class, environment (T-02), and adds the step that sets the folder aside, which is no Limen command, so
+ * `next` stays null (T-37). Spawn, continue and land read in their validate, so the error leaves nothing written
+ * (R-069).
  */
-async function countedRecord(reader: JobReader, jobDir: string): Promise<JobRecord | undefined> {
+export async function countedRecord(reader: JobReader, jobDir: string): Promise<JobRecord | undefined> {
 	try {
 		return await reader.record(jobDir);
 	} catch (error) {

@@ -506,6 +506,10 @@ const JOBS: readonly Entry[] = [
 		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7), and so does an older board written by
 		// hand, which the closing commit's board would write over (R-066 Change 2). So do a board on the target that
 		// differs from the generated one and a branch that changes the board, which only Limen's commands write (R-165).
+		// The conditions the records hold of the commit it merges refuse before the merge too (src/job/land-conditions.ts,
+		// R-071): a run at it that did not pass; a newest review that failed or holds no verdict, whatever the change; and,
+		// for a change outside spec/, no review, a PASS at another commit, and a PASS that leaves a Judgment of the job's
+		// criteria unmet.
 		refuses: refusals(JOB_WORD, [
 			"BAD_NOTE",
 			"BAD_REPO",
@@ -516,15 +520,21 @@ const JOBS: readonly Entry[] = [
 			"JOB_NOT_DONE",
 			"JOB_NO_BASE",
 			"JOB_NO_BRANCH",
+			"JUDGMENT_NOT_MET",
 			"LAND_CANCELLED",
 			"LAND_IN_GROUP",
 			"NOTE_WITHOUT_CLOSE",
 			"NOTHING_TO_LAND",
 			"NOT_A_PROJECT",
+			"NO_REVIEW",
+			"NO_VERDICT",
 			"ON_JOB_BRANCH",
 			"OUTCOME_EXISTS",
 			"OWNER_FILES",
 			"PICTURE_NOT_A_FOLDER",
+			"REVIEW_FAILED",
+			"REVIEW_NOT_AT_TIP",
+			"RUN_NOT_PASSED",
 			"TARGET_NOT_CHECKED_OUT",
 			"TARGET_STAGED",
 			"TEST_LINE_CAP",
