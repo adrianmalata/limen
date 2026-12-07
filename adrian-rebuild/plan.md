@@ -428,7 +428,8 @@ przekazanie do `limen-rebuild-92`, który robi R-071 i przygotowuje oraz urucham
 i R-181 gotowe na noc (`ticket.md`), D-242 zapisuje to, czego potrzebują R-180, R-182, R-183, R-074 i R-076 (`ready
 (D-242)`); D-243: R-071 podzielony na sześć ticketów (R-184 helper planta, R-071 warunki land, R-185 land bez pytania i
 z warunkiem w wake, R-186 `stop --done`, R-187 merge przez compare-and-swap, R-188 bramka tylko na narzędziach roota); R-184 zrobiony (helper `landable` w
-plancie), R-071 ma `ticket.md` i jest gotowy na noc. -->
+plancie), R-071 ma `ticket.md` i jest gotowy na noc; przekazanie do `limen-rebuild-93`, który robi R-071 i uruchamia
+noc. -->
 
 
 
@@ -5766,19 +5767,24 @@ pushed as `a3ac7dd1`. R-184 done (`landable(plant, id)` in `test/plant.ts`: a pa
 tip from Limen's own functions, called before every land a test expects to pass its conditions; no `src/` change;
 gate 3337/3337, tools 800/800; review `PASS` in round 1, five notes: two to R-071's `ticket.md`, one fixed in
 `outcome.md`, two accepted). R-071 gets its `ticket.md` from D-243 and stays `ready` for the night; R-181's Change 2
-names the `next` texts of the old spawn form.
+names the `next` texts of the old spawn form. Committed and pushed as `e76cbaa9`. The handover at this safe point, about
+20:05, to `limen-rebuild-93`, near D-167's bound, with R-071 by day and the night to start (`Next` 1 and 2).
 
-Next (for `limen-rebuild-92` itself, then `limen-rebuild-93` or the night; Adrian is away until the morning of
+Next (for `limen-rebuild-93`, which goes on with stage 7 under the rebuild prompt's stage 5; handed over at about 20:05
+at a safe point after R-184, near D-167's bound; Adrian is away until the morning of
 2026-12-08, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
 23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
 first start, D-024):
-1. By day until about 23:00, alone under D-227 (1) and D-186: R-071 (delegated, `ready` with its `ticket.md`) if the
-   session's context allows, else it stays for the night.
+1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
+   adrian-rebuild/tools/handover.mjs log-previous`. Polish to Adrian only. Then by day until about 23:00, alone under
+   D-227 (1) and D-186: R-071 (delegated, `ready` with its `ticket.md`, protocol step 2 on; its facts in
+   `evidence/inventories/R-071.md`, its readings in D-243); if it is not done by about 23:00, it stays `ready` for the
+   night, or goes back to `ready` when its run is cut (the protocol's resume after a cut run).
 2. Between about 23:00 and 00:00: commit, push, D-024's preflight (the runner's tests, the pushed SHA, a clean tree, a
    `claude -p` that lists both subagent definitions) and `nohup node adrian-rebuild/tools/night.mjs --until 08:00` with
    stdout and stderr appended to `adrian-rebuild/.night/launcher.log`. The night's `ready` branches: R-178 → R-180 →
    R-074 and R-076; R-181 → R-182 → R-183; R-071 → R-185. If the session nears D-167's bound first, it hands
-   over at a safe point and `limen-rebuild-93` does item 2. R-179 (API `pi`), R-073 (pair) and R-186–R-188 stay for
+   over at a safe point and `limen-rebuild-94` does item 2. R-179 (API `pi`), R-073 (pair) and R-186–R-188 stay for
    the day.
 3. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
@@ -5790,4 +5796,4 @@ first start, D-024):
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
-   reserved path, a new `snapshot --git` (D-240). The handover after this session is `limen-rebuild-93`.
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-93` is `limen-rebuild-94`.
