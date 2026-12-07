@@ -343,6 +343,8 @@ const SPAWN: Entry = {
 		"REVIEW_NEEDS_BRANCH",
 		"REVIEW_WITH_ROLE",
 		"ROLE_UNKNOWN",
+		// A review or a worker of a ticket that used its review rounds (A-015 L3, R-069).
+		"ROUNDS_SPENT",
 		"SEVERAL_TICKETS",
 		"SPAWN_LEAD_ROLE",
 		// The one check of a ticket, on the published text its criteria come from (R-065 Decision 7 (b)).
@@ -414,6 +416,8 @@ const CONTINUE: Entry = {
 			"LIVE_CONTINUATION",
 			"NO_INSTRUCTION",
 			"ROLE_UNKNOWN",
+			// A continue of a job of a ticket that used its review rounds (A-015 L3, R-069).
+			"ROUNDS_SPENT",
 		],
 	),
 	example: 'limen continue a1b2c3d4 "Fix the test the review names, then commit"',

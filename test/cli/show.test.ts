@@ -1,8 +1,8 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
 // published copy's commit (R-063), the runs of its criteria at its tip with a reason the wake leaves out (R-159,
-// R-162), a review's verdict, answers and findings (R-064), the question it asked the owner (R-068), and the cost of
-// its turns (R-129);
+// R-162), a review's verdict, answers and findings (R-064), the question it asked the owner (R-068), its review round
+// (R-069), and the cost of its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -268,6 +268,20 @@ test("the detail of a done review shows its verdict line, one line per answer an
 				"    Findings: 1 blocking, 2 notes",
 			],
 		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// T-24, R-069 Decision (2): the round a job's record holds is the one its wake and its label name.
+test("the detail of a job whose record holds a review round shows the round on its own line", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const ticket = "spec/features/active/F001-demo/ticket.md";
+	await finished(jobDir(p, READ), SCOPE_READINGS, { role: "worker", ticket, round: 2 });
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, run.stdout.split("\n").filter((line) => line.startsWith("  round"))],
+		[0, ["  round 2"]],
 		`${run.stdout}${run.stderr}`,
 	);
 });

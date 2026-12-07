@@ -194,7 +194,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, gateCommand or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, maxReviewRounds, gateCommand or modules, got "2h"',
 			],
 		},
 	);
@@ -251,6 +251,21 @@ test("maxOpenDecisions reads as an integer of at least 1, a value that is not on
 		assert.deepEqual(
 			[limitCount("maxOpenDecisions", MAX_OPEN_DECISIONS, set), plantLimits(set).ignored.map(({ message }) => message)],
 			[2, [`.agents/limen/limits.json: maxOpenDecisions: expected an integer of at least 1, got ${value}`]],
+		);
+	}
+});
+
+// A-015 L1, R-069: the round limit of a ticket is an optional field of the file, read as maxOpenDecisions is, so a file
+// without it, or with a value that is not an integer of at least 1, keeps the registry's 3 (src/job/rounds.ts).
+test("maxReviewRounds reads as an integer of at least 1, a value that is not one is ignored with its reason, and none keeps 3", async (t) => {
+	const root = await project(t, '{ "maxReviewRounds": 5 }\n');
+	assert.equal(limitCount("maxReviewRounds", 3, root), 5);
+	for (const value of ["0", "1.5", '"3"']) {
+		await writeFile(join(root, PLANT_LIMITS), `{ "maxReviewRounds": ${value} }\n`);
+		await publish(t, root);
+		assert.deepEqual(
+			[limitCount("maxReviewRounds", 3, root), plantLimits(root).ignored.map(({ message }) => message)],
+			[3, [`.agents/limen/limits.json: maxReviewRounds: expected an integer of at least 1, got ${value}`]],
 		);
 	}
 });

@@ -321,9 +321,9 @@ const NUMBER_WORDS: Readonly<Record<string, number>> = {
 };
 const NUMBER_WORD = Object.keys(NUMBER_WORDS).join("|");
 const NUMBER = `\\d+(?:,\\d{3})*|(?:${NUMBER_WORD})(?:[ -](?:${NUMBER_WORD}))*`;
-/** The words a bound's number follows, and the units it is followed by (T-10, R-160 Change 4). */
+/** The words a bound's number follows, and the units it is followed by (T-10, R-160 Change 4; rounds, R-069). */
 const BOUND_WORD = "at most|under|over|within|capped at|up to|no more than|first|last|after";
-const UNIT_WORD = "characters?|lines?|words?|bullets?|sentences?|seconds?|minutes?|hours?|bytes?";
+const UNIT_WORD = "characters?|lines?|words?|bullets?|sentences?|seconds?|minutes?|hours?|bytes?|rounds?";
 /** A number of a bound: after a bound word, with the unit that may follow it, or before a unit. */
 const BOUND_NUMBER = new RegExp(
 	`\\b(?:(?:${BOUND_WORD})\\s+(${NUMBER})\\b(?:[ -](${UNIT_WORD})\\b)?|(${NUMBER})[ -](${UNIT_WORD})\\b)`,
@@ -499,6 +499,23 @@ test("T-10: a file that limen init copies fails on a mark, and the test's list m
 			[`${path}:1: limen init copies this file, so its mark goes into the list of the templates test`],
 			[`${path}:2: "At most 3 bullets" has no mark`],
 			[`${path}: "cut at 1000 lines" is on 0 lines, not one`],
+		],
+	);
+});
+
+// R-069 review round 1 (c), finding 4: the manual states the review-round limit as a number of rounds, so the scan
+// reads rounds as a unit and holds that number to the registry's review-rounds, as it holds a number of words.
+test("T-10: a number of rounds is a number of a bound, which only the mark of the registry's review-rounds covers", () => {
+	assert.deepEqual(
+		[
+			templateFaults("t.md", "Past 3 rounds Limen refuses.\n"),
+			templateFaults("t.md", "Past 3 rounds Limen refuses.<!-- limit: review-rounds -->\n"),
+			templateFaults("t.md", "Past 4 rounds Limen refuses.<!-- limit: review-rounds -->\n"),
+		],
+		[
+			['t.md:1: "3 rounds" has no mark'],
+			[],
+			['t.md:1: "4 rounds" has no mark', "t.md:1: limit: review-rounds is no number of the line"],
 		],
 	);
 });

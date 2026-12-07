@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069. -->
 
 # Changes
 
@@ -1253,3 +1253,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06; no metric names a start's own steps: `## Deployment` 7.9 reads the steps 5.10 prints)
 - Commit: R-176
 - Rollback: git revert $(git log --format=%H --grep='^R-176:' adrian-rebuild --)
+
+## 2026-12-07 R-069 Review rounds per ticket and their limit
+- What: `src/job/rounds.ts` (new: a ticket's rounds counted by its number from live and archived records, a review with a verdict or a failed run not copied; `ROUNDS_SPENT` at `maxReviewRounds`; an unreadable record ends the count with `BAD_DATA` and the step to set it aside); `src/job/spawning.ts`, `src/job/continuation.ts` (refusal before any write, the job's `round`, a quota resume keeping its parent's round), `src/job/record.ts`, `src/job/creation.ts`, `src/job/view.ts`, `src/job/wake-text.ts` (the header's `Round: n of N`), `src/job/listing.ts`, `src/limit-registry.ts` (`review-rounds`), `src/project/limits.ts` (`maxReviewRounds`), `src/registry.ts`; `templates/manual.md` (the round rule now states what code does); `docs/jobs.md`, `docs/commands.md`, `docs/setup.md`; tests in `test/job/rounds.test.ts`, `test/cli/spawn.test.ts`, `test/cli/continue.test.ts`, `test/job/wake-text.test.ts`, `test/limit-registry.test.ts`, `test/templates.test.ts` and others
+- Why: A-015, T-24, D-235
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-069.gate` → exit 0 (3200/3200, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-069.fails test/job/rounds.test.ts test/cli/spawn.test.ts test/cli/continue.test.ts test/job/wake-text.test.ts test/templates.test.ts` → exit 0 (6 of 41 fail at HEAD); review PASS in rounds 1 and 2
+- Measurement: unmeasured (plan.md → Measurement: M-11; rounds per ticket in `limen stats` come with R-138)
+- Commit: R-069
+- Rollback: git revert $(git log --format=%H --grep='^R-069:' adrian-rebuild --)

@@ -23,6 +23,7 @@ type Unit =
 	| "attempts"
 	| "runs"
 	| "questions"
+	| "rounds"
 	| "options"
 	| "tickets"
 	| "jobs"
@@ -405,6 +406,19 @@ const ENTRIES = {
 		test: {
 			file: "test/cli/spawn.test.ts",
 			title: "MAX_OPEN_DECISIONS: a worker spawn while maxOpenDecisions questions of kind decision are open exits 1",
+		},
+	},
+	"review-rounds": {
+		value: 3,
+		unit: "rounds",
+		enforcedAt: [{ path: "src/job/rounds.ts", at: "requireRoundLeft" }],
+		reason:
+			"a review, a repair or a continue of a ticket refuses once its reviews with a verdict and failed runs of its checks count this many",
+		source: "A-015",
+		ownerKey: "maxReviewRounds",
+		test: {
+			file: "test/cli/spawn.test.ts",
+			title: "ROUNDS_SPENT: a review of a candidate whose ticket used maxReviewRounds rounds exits 1",
 		},
 	},
 	"ticket-words": {

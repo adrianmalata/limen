@@ -318,6 +318,10 @@ function failureText(record: JobRecord): string {
 	const kind = failure.kind ?? "unknown";
 	return kind === "quota" ? `${kind} · resets ${failure.resetAt ?? "unknown"}` : kind;
 }
+/** The review round of the job's ticket (R-069), as its wake names it, in the detail alone; "" for a job with none. */
+function roundText(record: JobRecord, detailed: boolean): string {
+	return detailed && record.round !== undefined ? String(record.round) : "";
+}
 /** Who ran the spawn: the spawner line, else the job that spawned it. */
 function spawnedBy(record: JobRecord): string {
 	return record.spawner || (record.spawnedBy ? `job ${record.spawnedBy}` : "");
@@ -333,6 +337,7 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["parent", record.parent],
 		["spawned-by", detailed ? spawnedBy(record) : ""],
 		["candidate", record.candidate],
+		["round", roundText(record, detailed)],
 		["failure", detailed ? failureText(record) : ""],
 		["engine", engine && engine !== "pi" ? engine : ""],
 		["model", evidence.model],
@@ -397,6 +402,7 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 		...(record.parent ? { parent: record.parent } : {}),
 		...(by ? { spawnedBy: by } : {}),
 		...(record.candidate ? { candidate: record.candidate } : {}),
+		...(detailed && record.round !== undefined ? { round: record.round } : {}),
 		...(running && record.advisory ? { advisory: record.advisory.text } : {}),
 		...shownEvidence(loaded, texts, facts.diffstat),
 	};

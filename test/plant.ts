@@ -510,6 +510,54 @@ export function moduleRequest(module: Module): string {
 }
 
 /**
+ * The `next` of ROUNDS_SPENT for the ticket `ticket` whose rounds reached the limit `limit`: the ready request for the
+ * owner's step (T-21 (1), R-069), its words written out here, so a test of the refusal checks them.
+ */
+export function roundsRequest(ticket: string, limit: number): string {
+	return ownerRequest({
+		need: `maxReviewRounds above ${limit} in .agents/limen/limits.json, so that ${ticket} gets another review round`,
+		without: `no review, repair or continue of ${ticket} starts`,
+		question: `${ticket} used its ${limit} review rounds; do you raise maxReviewRounds, or drop the ticket?`,
+	});
+}
+
+/**
+ * Writes into the job archive of `p` `count` reviews of the ticket at `ticket` that ended with the verdict FAIL, each
+ * one round of that ticket (A-015 L2), as the archive keeps the records of a ticket's earlier jobs (A-002).
+ */
+export async function spentRounds(p: Plant, ticket: string, count: number): Promise<void> {
+	const review = { verdict: "FAIL", sha: "0123456", reason: null, answers: [], findings: [] } as const;
+	for (let index = 1; index <= count; index += 1) {
+		const dir = join(p.root, ".limen", "archive", "2026-11", `2026-11-0${index}-review-${index}a2b3c4d`);
+		await writeRecord(dir, { state: "done", role: "reviewer", ticket, review });
+	}
+}
+
+/**
+ * Writes the job folder `dir` with a record.json that is no JSON, as a broken disk or a hand edit leaves one, and
+ * returns the folder: a record no reader takes (BAD_DATA), and whose ticket no one can tell.
+ */
+export async function damagedRecord(dir: string): Promise<string> {
+	await mkdir(dir, { recursive: true });
+	await writeFile(join(dir, "record.json"), "{ not json\n");
+	return dir;
+}
+
+/** Writes a job folder of `damagedRecord` into the job archive of `p`, and returns it. */
+export function damagedArchive(p: Plant): Promise<string> {
+	return damagedRecord(join(p.root, ".limen", "archive", "2026-11", "2026-11-09-review-9a2b3c4d"));
+}
+
+/**
+ * The message of the BAD_DATA that a ticket's round count gives for the folder `dir` of `damagedRecord`: the record's
+ * path and why it does not read, then the step that sets the folder aside (R-069).
+ */
+export function setAsideMessage(dir: string): string {
+	const why = `${join(dir, "record.json")}: expected JSON, got "{ not json\\n"`;
+	return `${why}; move the job folder ${dir} out of .limen/, then run the command again`;
+}
+
+/**
  * Writes the limits file of the checkout of the project at `root` with `modules` switched on and every other module
  * off (G1.10, src/project/modules.ts), and the fixture's `maxJobs` and `gateCommand` (`writeLimits`), replacing the
  * file it held.

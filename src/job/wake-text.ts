@@ -3,6 +3,7 @@
 // A part the record does not hold is left out, and so is a part no record holds at this commit (D-121). A review's
 // verdict is Limen's parse of the reply (src/job/verdict.ts), never the reply, and the outcome of Limen's criteria run
 // at the job's tip is said by IDs and counts, never an output or a reason (R-162); `limen show` prints both lines too.
+// A job's review round and its ticket's limit come from the records (src/job/rounds.ts, R-069).
 // The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -23,6 +24,7 @@ import {
 	recordPath,
 } from "./record.ts";
 import { resultLine } from "./result.ts";
+import { roundLimit, ticketNumberOf, ticketRoundsSync } from "./rounds.ts";
 import type { Review } from "./verdict.ts";
 import { claimSlots, deliveredSlots, receiptFamily, slotsIn } from "./wake-delivery.ts";
 
@@ -49,7 +51,8 @@ export function completionWake(job: string, reads: WakeReads = DIRECT): string {
 	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is ${record.state}${place(record)}.`;
 	const commits = record.commits ? record.commits.join("\n") : undefined;
 	const empty = producedNothing(reads.progress(job)?.toolCalls ?? undefined, commits);
-	return [lead, missedStartNotice(job, record), ...header(job, record, reads, empty)].filter(Boolean).join("\n");
+	const round = roundLine(job, record, reads);
+	return [lead, missedStartNotice(job, record), ...header(job, record, reads, empty, round)].filter(Boolean).join("\n");
 }
 /** A finished job a summary wake lists: its folder, its id and its terminal state. */
 export type SummaryEntry = { readonly job: string; readonly id: string; readonly state: string };
@@ -69,14 +72,15 @@ export function summaryWake(entries: readonly SummaryEntry[]): string {
  * The wake of a running job's advisory, from `record`, the record the caller read, so the wake reads no record of its
  * own: the hook reads records through its damage guard (T-01). It names the note's source and time and the command
  * that prints it, never its text (R-051 Decision 8, F6): the start queue's diagnosis quotes the names of systemd units,
- * which a job can choose, so only the coordinator's own command carries it (A-008).
+ * which a job can choose, so only the coordinator's own command carries it (A-008). It names no review round, whose
+ * count reads the ticket's records, the job's own among them (R-069): the completion wake names it.
  */
 export function advisoryWake(job: string, record: JobRecord): string {
 	const id = basename(job);
 	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is still running${place(record)}, with a note.`;
 	const { advisory } = record;
 	const note = advisory ? `Note: ${advisorySource(advisory)}, at ${advisory.at}; limen show ${id} prints it.` : "";
-	return [lead, note, ...header(job, record, DIRECT, false)].filter(Boolean).join("\n");
+	return [lead, note, ...header(job, record, DIRECT, false, undefined)].filter(Boolean).join("\n");
 }
 /** Where the job of `record` works: its branch and its workspace repository, each when the record names it. */
 function place(record: JobRecord): string {
@@ -125,16 +129,38 @@ export function criteriaLineWithReason(run: CriteriaRun): string {
 	return run.reason === null ? criteriaLine(run) : `${criteriaLine(run)}: ${oneLine(run.reason)}`;
 }
 /**
- * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
- * it: its role, a review's verdict, the outcome of its newest criteria run, the number and kind of the question it asked
- * the owner (R-068), its failure's kind, how the subscription limit stopped it, whether it produced
- * nothing (`empty`) or how many commits it made, the steers that never reached it, counted and not quoted, and where
- * its result is.
+ * The header's line of the review round of the job in `job` with the record `record` (A-015, R-069): its round of the
+ * round limit of its project, `<root>/.limen/jobs/<id>`, and, once its ticket's count has reached that limit, that
+ * Limen starts no further review, repair or continue of the ticket, which is how the wake of the job that spent the
+ * last round tells the coordinator (L3, Decision (3)); its project's records are read through `reads`. Undefined for a
+ * record with no ticket or no round, as one written before R-069.
  */
-function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean): string[] {
+function roundLine(job: string, record: JobRecord, reads: WakeReads): string | undefined {
+	const ticket = record.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
+	if (ticket === undefined || record.round === undefined) {
+		return undefined;
+	}
+	const root = dirname(dirname(dirname(job)));
+	const limit = roundLimit(root);
+	const line = `Round: ${record.round} of ${limit}`;
+	return ticketRoundsSync(root, ticket, reads.record) < limit
+		? line
+		: `${line}, the last: Limen starts no further review, repair or continue of ${ticket}`;
+}
+/**
+ * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
+ * it: its role, its review round line `round` (`roundLine`, R-069), a review's verdict, the outcome of its newest
+ * criteria run, the number and kind of the question it asked the owner (R-068), its failure's kind, how the
+ * subscription limit stopped it, whether it produced nothing (`empty`) or how many commits it made, the steers that
+ * never reached it, counted and not quoted, and where its result is.
+ */
+function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean, round: string | undefined): string[] {
 	const lines: string[] = [];
 	if (record.role) {
 		lines.push(`Role: ${record.role}`);
+	}
+	if (round) {
+		lines.push(round);
 	}
 	if (record.review) {
 		lines.push(verdictLine(record.review));

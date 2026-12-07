@@ -157,6 +157,16 @@ test("each limit's source is a rule of taste or a finding of the audit", () => {
 	assert.deepEqual(faults, []);
 });
 
+// A-015 L1, R-069: the review rounds of a ticket are a limit of the registry, 3 by default, which the owner's
+// maxReviewRounds sets, enforced where a review, a repair or a continue of the ticket starts.
+test("the registry holds review-rounds, 3 rounds, enforced by requireRoundLeft of src/job/rounds.ts, set by maxReviewRounds", () => {
+	const entry = LIMITS.find(({ id }) => id === "review-rounds");
+	assert.deepEqual(
+		[entry?.value, entry?.unit, entry?.enforcedAt, entry?.source, entry?.ownerKey],
+		[3, "rounds", [{ path: "src/job/rounds.ts", at: "requireRoundLeft" }], "A-015", "maxReviewRounds"],
+	);
+});
+
 test("a limit with an owner key has a place that reads that key of the project's limits file", () => {
 	const faults = LIMITS.filter(
 		({ ownerKey, enforcedAt }) =>

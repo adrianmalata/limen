@@ -8,7 +8,8 @@
 // untyped, unpublished or second ticket (R-063) and of one the copy holds as a symbolic link (R-169); a review's
 // criteria from the job it reviews with Limen's fixed judgments, listed in its task, and the verdict its end records
 // (R-064); a review of a ticket's job, with --review or without, refused until Limen's run of its criteria at the
-// candidate passed, and started for a branch with no such job (R-162).
+// candidate passed, and started for a branch with no such job (R-162); a review or a worker of a ticket that used its
+// review rounds refused, and the round each other one records (R-069).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -27,6 +28,8 @@ import { registrationFile } from "../../src/runtime/coordinator-registration.ts"
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	copiedSha,
+	damagedArchive,
+	damagedRecord,
 	editRecord,
 	engineViews,
 	git,
@@ -42,7 +45,10 @@ import {
 	release,
 	repository,
 	republish,
+	roundsRequest,
+	setAsideMessage,
 	spawnJob,
+	spentRounds,
 	start,
 	startedJob,
 	switchModules,
@@ -1210,7 +1216,7 @@ test("a spawn whose task names no ticket starts its job and records no ticket an
 	assert.equal(waitJob(p, id), "done");
 	const record = jobRecord(p, id) ?? {};
 	assert.deepEqual(
-		["ticket", "criteria", "criteriaCommit"].filter((field) => field in record),
+		["ticket", "criteria", "criteriaCommit", "round"].filter((field) => field in record),
 		[],
 	);
 });
@@ -1623,4 +1629,100 @@ test("a review of a branch no job's record names starts, as a GitHub pull reques
 	featureBranch(p);
 	const review = spawnJob(p, "say reviewed", ["--review", "--branch", "feature"]);
 	assert.equal(waitJob(p, review), "done");
+});
+
+// A-015 L3, z. 1: the loop of review and repair ends in code once a ticket used its rounds, so a review of its candidate
+// refuses before a job exists, and its next is the owner's step until R-178 adds the escalation.
+test("ROUNDS_SPENT: a review of a candidate whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count and the limit, asks the owner in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { branch } = await ticketWorker(p, t.signal, "commit");
+	await spentRounds(p, TYPED, 3);
+	const { run, before, after } = reviewSpawn(p, branch);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes("ticket F002 has used 3 of its 3 review rounds"), after],
+		[1, { class: "refused", code: "ROUNDS_SPENT", next: roundsRequest("F002", 3) }, true, before],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// A-015 L3: a repair is a worker of the ticket, so a worker spawn that names a ticket with no round left refuses too.
+test("ROUNDS_SPENT: a worker spawn naming a ticket that used maxReviewRounds rounds exits 1, asks the owner in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	await spentRounds(p, TYPED, 3);
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", `say done\nTicket: ${TYPED}`]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(p.root)],
+		[1, { class: "refused", code: "ROUNDS_SPENT", next: roundsRequest("F002", 3) }, before],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-069 Decision (2), T-24: a job's round is in its record, the ticket's count at its spawn plus one, so the label and
+// the wake read data: a first worker is round 1, and a review after one counted round is round 2.
+test("a first worker of a ticket records round 1, and a review of its candidate after one counted round records round 2", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	await spentRounds(p, TYPED, 1);
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
+	assert.equal(waitJob(p, review), "done");
+	assert.deepEqual([jobRecord(p, id)?.round, jobRecord(p, review)?.round], [1, 2]);
+});
+
+/** A worker spawn whose task names the ticket TYPED, with the snapshots of the project before and after it. */
+function typedWorkerSpawn(p: Plant) {
+	const before = snapshot(p.root);
+	const run = limen(p, ["spawn", `say done\nTicket: ${TYPED}`]);
+	return { run, before, after: snapshot(p.root) };
+}
+
+// R-069 review round 1 (b), finding 3: the round count reads the job archive, so a record there that does not read ends
+// the review before any write, and its message names the record and the step that sets it aside.
+test("BAD_DATA: a review of a ticket's candidate whose project's job archive holds a record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { branch } = await ticketWorker(p, t.signal, "commit");
+	const dir = await damagedArchive(p);
+	const { run, before, after } = reviewSpawn(p, branch);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-069 review round 1 (b), finding 3: a repair is a worker of the ticket, whose round count meets the archive's record.
+test("BAD_DATA: a worker spawn naming a ticket whose project's job archive holds a record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const dir = await damagedArchive(p);
+	const { run, before, after } = typedWorkerSpawn(p);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// R-069 review round 1 (b): a worker spawn of a ticket reads the live records first in its round count, so a live record
+// that does not read gives the same message and step as an archived one.
+test("BAD_DATA: a worker spawn naming a ticket whose project holds a live job record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const dir = await damagedRecord(join(p.root, ".limen", "jobs", "2026-11-09-done-9a2b3c4d"));
+	const { run, before, after } = typedWorkerSpawn(p);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
+		`${run.stdout}${run.stderr}`,
+	);
 });

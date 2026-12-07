@@ -1,0 +1,145 @@
+// The one module of a ticket's review rounds (A-015, T-25 (1)): what counts as a round, a ticket's count, its limit,
+// and the refusal at that limit, which spawn and continue make before a job of the ticket exists (L3). A round is a
+// review with a verdict, PASS or FAIL, or a failed run of Limen's checks at a writing job's tip (A-031 (7)), counted
+// per ticket across its jobs, its continuations and the job archive (L2): a failure without a result, such as an end on
+// the subscription limit, a timeout, a stall or an engine error, uses none, and so does a question to the owner (T-05
+// (5)), and a run that a continuation copied from its parent at the same tip is the parent's round, never a second one
+// (R-159). The count reads only records, never a model's text, so no prompt keeps the loop's exit (z. 1, z. 14). A
+// ticket is its number, since its path changes lane when it moves (R-063 Decision 7). Until R-178 adds `limen
+// escalate`, the refusal's `next` is the ready request for the owner's step (T-21 (1)).
+import { join } from "node:path";
+import { limitValue } from "../limit-registry.ts";
+import { LimenError, refused } from "../outcome.ts";
+import { ownerRequest } from "../owner/request.ts";
+import { limitCount, limitsFile, PLANT_LIMITS } from "../project/limits.ts";
+import { jobRole } from "../runtime/roles.ts";
+import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
+import {
+	archivedJobs,
+	archivedJobsSync,
+	type JobRecord,
+	jobFolders,
+	jobFoldersSync,
+	readRecord,
+	unmigratedFolder,
+} from "./record.ts";
+import type { JobReader } from "./unlanded.ts";
+
+/** The registry's round limit of a ticket, which `maxReviewRounds` of the project's limits file replaces (A-015 L1). */
+const REVIEW_ROUNDS = limitValue("review-rounds");
+/** How a count reads the records when its caller gives no view: the job folders and the records as they are now. */
+const RECORDS: JobReader = { jobs: jobFolders, record: readRecord };
+
+/** The number of the ticket whose path under `spec/` is `path`, from its folder's name; undefined when it has none. */
+export function ticketNumberOf(path: string): string | undefined {
+	return TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "")?.[1];
+}
+
+/**
+ * The rounds that `record` counts for its ticket: one for a reviewer's review with a verdict, and one for each failed
+ * run of a writing job that it did not copy from its parent; none for anything else, a question included.
+ */
+export function recordRounds(record: JobRecord): number {
+	if (record.role === "reviewer") {
+		return (record.review?.verdict ?? null) === null ? 0 : 1;
+	}
+	if (jobRole(record.role ?? "worker")?.readOnly !== false) {
+		return 0;
+	}
+	const runs = record.criteriaRuns ?? [];
+	return runs.filter((run) => run.outcome === "failed" && run.copiedFrom === undefined).length;
+}
+
+/** The rounds `record` counts for the ticket `ticket`: none for no record, or one of another ticket or of none. */
+function roundsFor(record: JobRecord | undefined, ticket: string): number {
+	return record?.ticket !== undefined && ticketNumberOf(record.ticket) === ticket ? recordRounds(record) : 0;
+}
+
+/** The folders of `jobs`, the entries of a job archive, but those that hold a record of an older Limen. */
+function archived(jobs: readonly { readonly jobDir: string }[]): string[] {
+	return jobs.map(({ jobDir }) => jobDir).filter((jobDir) => !unmigratedFolder(jobDir));
+}
+
+/**
+ * The count of the rounds of the ticket `ticket`, a number such as F012, in the project at `root`: the rounds of every
+ * record of `.limen/jobs/` and of the job archive whose ticket's path names that number, in any lane, each read through
+ * `reader`. A folder an older Limen left in the archive holds no round; a record that does not read fails the count
+ * (T-01), with the step that sets its folder aside (`countedRecord`).
+ */
+export async function ticketRounds(root: string, ticket: string, reader: JobReader = RECORDS): Promise<number> {
+	const jobsRoot = join(root, ".limen", "jobs");
+	const folders = [
+		...(await reader.jobs(jobsRoot)).map((id) => join(jobsRoot, id)),
+		...archived(await archivedJobs(root)),
+	];
+	let count = 0;
+	for (const jobDir of folders) {
+		count += roundsFor(await countedRecord(reader, jobDir), ticket);
+	}
+	return count;
+}
+
+/**
+ * The record of the job folder `jobDir` as `reader` reads it. A record that does not read (BAD_DATA) may be of the
+ * ticket or not, and no one can tell, so the count cannot go on without it: its error keeps its class, environment
+ * (T-02), and adds the step that sets the folder aside, which is no Limen command, so `next` stays null (T-37). Spawn
+ * and continue count in their validate, so the error leaves nothing written (R-069).
+ */
+async function countedRecord(reader: JobReader, jobDir: string): Promise<JobRecord | undefined> {
+	try {
+		return await reader.record(jobDir);
+	} catch (error) {
+		if (!(error instanceof LimenError) || error.code !== "BAD_DATA") {
+			throw error;
+		}
+		throw new LimenError({
+			class: error.class,
+			code: error.code,
+			message: `${error.message}; move the job folder ${jobDir} out of .limen/, then run the command again`,
+			next: null,
+			cause: error,
+		});
+	}
+}
+
+/** `ticketRounds` for a caller that cannot wait, such as the wake's header, which reads each record through `read`. */
+export function ticketRoundsSync(
+	root: string,
+	ticket: string,
+	read: (jobDir: string) => JobRecord | undefined,
+): number {
+	const jobsRoot = join(root, ".limen", "jobs");
+	const folders = [...jobFoldersSync(jobsRoot).map((id) => join(jobsRoot, id)), ...archived(archivedJobsSync(root))];
+	return folders.reduce((count, jobDir) => count + roundsFor(read(jobDir), ticket), 0);
+}
+
+/** The round limit of a ticket of the project at `root`: `maxReviewRounds` of its published limits file, else 3. */
+export function roundLimit(root: string): number {
+	return limitCount("maxReviewRounds", REVIEW_ROUNDS, root);
+}
+
+/**
+ * The round a new review, repair or continue of the ticket `ticket` in the project at `root` takes, its count read
+ * through `reader` plus one (R-069 Decision (2)), while a round is left: once the count reaches the limit it refuses
+ * with ROUNDS_SPENT (A-015 L3), naming the ticket, its count and the limit, and its `next` is the ready request for
+ * the owner's step, a higher `maxReviewRounds` through the owner channel or a dropped ticket (T-21 (1)), which R-178
+ * replaces with `limen escalate`. Spawn and continue call it in their validate and hold its answer, so a round that
+ * another job counts before their write ends them in STATE_CHANGED (T-38). The seat sweep's resume after the
+ * subscription limit never calls it: it keeps its parent's round (src/job/continuation.ts).
+ */
+export async function requireRoundLeft(root: string, ticket: string, reader: JobReader = RECORDS): Promise<number> {
+	const count = await ticketRounds(root, ticket, reader);
+	const limit = roundLimit(root);
+	if (count < limit) {
+		return count + 1;
+	}
+	throw refused(
+		"ROUNDS_SPENT",
+		`ticket ${ticket} has used ${count} of its ${limit} review rounds, maxReviewRounds of ${limitsFile(root)}: each review with a verdict and each failed run of its checks is one, so Limen starts no further review, repair or continue of it; tell the owner what remains and what it cost, and ask with the request in next whether the owner raises maxReviewRounds through the owner channel's land-owner or drops the ticket`,
+		ownerRequest({
+			need: `maxReviewRounds above ${limit} in ${PLANT_LIMITS}, so that ${ticket} gets another review round`,
+			without: `no review, repair or continue of ${ticket} starts`,
+			question: `${ticket} used its ${limit} review rounds; do you raise maxReviewRounds, or drop the ticket?`,
+		}),
+	);
+}

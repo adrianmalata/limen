@@ -103,6 +103,8 @@ type NewJob = {
 	 * review's, those of the job it reviews with Limen's fixed judgments (R-064).
 	 */
 	readonly criteria?: RecordedCriteria;
+	/** The review round of the job's ticket, the count at its start plus one (src/job/rounds.ts, R-069). */
+	readonly round?: number;
 };
 
 /**
@@ -140,7 +142,8 @@ export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 		}
 		await mkdir(`${creating}/notify`, { recursive: true });
 		const attempt = job.quotaAttempt === undefined ? {} : { quotaAttempt: job.quotaAttempt };
-		const facts = { ...startingFacts(job, startedAt), ...attempt, ...(job.criteria ?? {}) };
+		const round = job.round === undefined ? {} : { round: job.round };
+		const facts = { ...startingFacts(job, startedAt), ...attempt, ...(job.criteria ?? {}), ...round };
 		await createRecord(creating, basename(jobDir), facts);
 		await writeProgress(creating, { activity: "think", lastTool: "", toolCalls: 0 });
 		// Sequential writes settle before cleanup on failure; no write can outlive the hidden directory.

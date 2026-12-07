@@ -22,6 +22,8 @@ export type ShownJob = {
 	/** Detail only: who ran the spawn, from the record's `spawner`, else `job <id>` from its `spawnedBy`. */
 	readonly spawnedBy?: string;
 	readonly candidate?: string;
+	/** Detail only: the review round of the job's ticket, which its record holds (R-069). */
+	readonly round?: number;
 	readonly advisory?: string;
 	readonly stopReason?: string;
 	readonly versions?: string;
@@ -105,6 +107,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("parent", record.parent);
 	put("spawned-by", record.spawnedBy);
 	put("candidate", record.candidate);
+	put("round", record.round === undefined ? undefined : String(record.round));
 	put("model", record.model);
 	put("tokens", record.tokens);
 	put("unpriced", record.unpriced);

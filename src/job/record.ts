@@ -378,6 +378,13 @@ export type JobRecord = Facts & {
 	/** The commit of the published copy the criteria were read from (R-063 Decision 6). */
 	readonly criteriaCommit?: string;
 	/**
+	 * The review round of the ticket the job is of (A-015, R-069 Decision (2)): the ticket's count of rounds when its
+	 * spawn or continue started it, plus one (src/job/rounds.ts), which its creation writes once, so its wake and its
+	 * label read data (T-24). A job of no ticket, a spawn of a role other than worker and reviewer, and a record from
+	 * before R-069 have none (D-079).
+	 */
+	readonly round?: number;
+	/**
 	 * A reviewer's reply as Limen parsed it (src/job/verdict.ts, A-013 V1), written in the transition of its `done`
 	 * end, so a reader that sees the state sees it (R-064 Decision 6); a reviewer that ends otherwise, any other role,
 	 * and a reviewer's record from before R-064 have none, which reads as no verdict.
@@ -446,8 +453,8 @@ export type Marker =
 
 /**
  * The fields a change may set; the state, the transitions and the markers are the record module's own, and the ticket
- * with its criteria is written once, by the job's creation (R-063 Decision 13). `question` is set while the job runs
- * (`limen ask`), and its answer only by the marker `answered`.
+ * with its criteria and its round is written once, by the job's creation (R-063 Decision 13, R-069). `question` is set
+ * while the job runs (`limen ask`), and its answer only by the marker `answered`.
  */
 export type Fields = Partial<
 	Omit<
@@ -464,6 +471,7 @@ export type Fields = Partial<
 		| "ticket"
 		| "criteria"
 		| "criteriaCommit"
+		| "round"
 	>
 >;
 
@@ -525,6 +533,7 @@ const RECORD_FIELDS = [
 	"ticket",
 	"criteria",
 	"criteriaCommit",
+	"round",
 	"review",
 	"question",
 	"criteriaRuns",
@@ -594,16 +603,20 @@ export async function jobFolders(jobsRoot: string): Promise<string[]> {
 }
 /** `jobFolders` for a caller that cannot wait, such as a hook. */
 export function jobFoldersSync(jobsRoot: string): string[] {
+	return checkedFolders(jobsRoot, jobFolderNamesSync(jobsRoot));
+}
+/** `jobFolderNames` for a caller that cannot wait. */
+function jobFolderNamesSync(folder: string): string[] {
 	let entries: Dirent[];
 	try {
-		entries = readdirSync(jobsRoot, { withFileTypes: true });
+		entries = readdirSync(folder, { withFileTypes: true });
 	} catch (error) {
 		if (hasCode(error, "ENOENT")) {
 			return [];
 		}
 		throw error;
 	}
-	return checkedFolders(jobsRoot, visibleFolders(entries));
+	return visibleFolders(entries);
 }
 /** The folders among `entries` whose names are not hidden, sorted by name. */
 function visibleFolders(entries: readonly Dirent[]): string[] {
@@ -654,6 +667,15 @@ export async function archivedJobs(root: string): Promise<ArchivedJob[]> {
 		}
 	}
 	return jobs;
+}
+/** `archivedJobs` for a caller that cannot wait, such as the wake's header (src/job/wake-text.ts). */
+export function archivedJobsSync(root: string): ArchivedJob[] {
+	const archive = join(root, ".limen", ARCHIVE);
+	return jobFolderNamesSync(archive)
+		.filter((name) => MONTH.test(name))
+		.flatMap((month) =>
+			jobFolderNamesSync(join(archive, month)).map((id) => ({ id, jobDir: join(archive, month, id) })),
+		);
 }
 
 /** The `landed` markers of a project's records, and the job folders whose record could not be read, each with why. */
@@ -1246,13 +1268,13 @@ async function writeDeadClaim(jobDir: string): Promise<boolean> {
 
 /**
  * The first record of a job (state `starting`), which its creation writes once into its creation folder `folder`, with
- * `quotaAttempt` when the job is a resume after the subscription limit, and its ticket's criteria when its task names a
- * ticket (R-063).
+ * `quotaAttempt` when the job is a resume after the subscription limit, its ticket's criteria when its task names a
+ * ticket (R-063), and its review round when it is a job of a ticket's rounds (R-069).
  */
 export async function createRecord(
 	folder: string,
 	id: string,
-	facts: Facts & Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit">,
+	facts: Facts & Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit" | "round">,
 ): Promise<void> {
 	const at = new Date().toISOString();
 	const record: JobRecord = {
@@ -1931,6 +1953,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 	const attempt = numberIn({ integer: true, min: 1, max: QUOTA_RESUMES });
 	const quotaAttempt = fields.has("quotaAttempt") ? { quotaAttempt: read("quotaAttempt", attempt) } : {};
 	const owedWake = fields.has("owedWake") ? { owedWake: read("owedWake", owedWakeOf) } : {};
+	const round = fields.has("round") ? { round: read("round", numberIn({ integer: true, min: 1 })) } : {};
 	const review = fields.has("review") ? { review: read("review", recordedReview) } : {};
 	const question = fields.has("question") ? { question: read("question", questionOf) } : {};
 	const runs = fields.has("criteriaRuns") ? { criteriaRuns: read("criteriaRuns", arrayOf(criteriaRunOf)) } : {};
@@ -1980,6 +2003,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...quotaAttempt,
 		...owedWake,
 		...criteriaFields(fields, field),
+		...round,
 		...review,
 		...question,
 		...runs,

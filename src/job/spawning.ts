@@ -3,7 +3,8 @@
 // its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
 // criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
 // of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), once Limen's run of a
-// ticket's criteria at the candidate passed (R-162), and writes nothing, its
+// ticket's criteria at the candidate passed (R-162), refuses a review or a worker of a ticket that used its review
+// rounds and finds the round of one that did not (src/job/rounds.ts, R-069), and writes nothing, its
 // apply names and creates the job, its context message and criteria with it, under the jobs lock after reading again
 // what the checks relied on, and only then are the GitHub review's branch and the worktree made and the wrapper
 // started, a failure of which ends the created job `failed`, so its record names what happened (T-38 (3)). The text a
@@ -69,6 +70,7 @@ import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
+import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
 import { type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } from "./unlanded.ts";
 import { ANSWER_FORM } from "./verdict.ts";
 
@@ -235,6 +237,8 @@ export type SpawnPlan = {
 	 * review's are the reviewed job's with the fixed judgments (R-064 Decision 1), which its task lists.
 	 */
 	readonly criteria: RecordedCriteria | undefined;
+	/** The review round of that ticket the job takes, which apply records (R-069); none for a job of no round. */
+	readonly ticketRound: number | undefined;
 };
 /** What a job spawn's apply created: its id and folder, the branch its record names, the worktree to make, its slot. */
 export type SpawnedRecord = {
@@ -300,11 +304,7 @@ async function validateSpawn(
 	const parsed = spawnOptions(request);
 	await checkLaunchAuthority(parsed, group);
 	const loaded = await readSpawnTask(parsed.task, parsed.taskFile, cwd, out);
-	const options = {
-		...parsed,
-		task: loaded.text,
-		label: parsed.label ?? taskLabel(loaded.text),
-	};
+	const options = { ...parsed, task: loaded.text, label: parsed.label ?? taskLabel(loaded.text) };
 	const extensions = await launchExtensions(group, options.extensions, cwd);
 	const place = resolveSpawnPlace(cwd, group, options.repo);
 	const { root, repository } = place;
@@ -349,6 +349,7 @@ async function validateSpawn(
 	}
 	const task = spawnTaskText(loaded, options.repo, place);
 	const criteria = await taskCriteria(view, { place, role, branch: options.branch, baseCommit, task, again });
+	const ticketRound = await spawnRound(view, root, role, criteria);
 	if (role === "worker") {
 		await checkWorkerSpawn(view, { root, repository, branch: options.branch, worktree, criteria });
 	}
@@ -378,7 +379,25 @@ async function validateSpawn(
 		candidate: options.review ? baseCommit : undefined,
 		branchAt,
 		criteria,
+		ticketRound,
 	};
+}
+/**
+ * The review round a spawn's job of `role` takes, for a review or a worker whose criteria name a ticket (A-015 L3):
+ * `requireRoundLeft` refuses once the ticket used its rounds, before any write, and its answer is held, so a round
+ * that another job counts before apply ends the spawn in STATE_CHANGED (T-38 (2)); none for any other spawn.
+ */
+async function spawnRound(
+	view: StateView,
+	root: string,
+	role: string,
+	criteria: RecordedCriteria | undefined,
+): Promise<number | undefined> {
+	const ticket = criteria?.ticket === undefined ? undefined : ticketNumberOf(criteria.ticket);
+	if (ticket === undefined || (role !== "reviewer" && role !== "worker")) {
+		return undefined;
+	}
+	return view.hold(`the review rounds of ${ticket} in ${root}`, () => requireRoundLeft(root, ticket, view));
 }
 /**
  * The route of a spawn's job of `role` in the project at `root` (A-030): a group's job runs on its team's route, which
@@ -764,6 +783,7 @@ async function createSpawnedJob(plan: SpawnPlan, record: SpawnRecord): Promise<v
 		...(group && member ? { group: { id: group.run.id, team: group.team } } : {}),
 		...(candidate ? { candidate } : {}),
 		...(plan.criteria ? { criteria: plan.criteria } : {}),
+		...(plan.ticketRound === undefined ? {} : { round: plan.ticketRound }),
 	});
 }
 /** Starts the created job as a detached wrapper, which moves it to running (src/runtime/wrapper.ts). */

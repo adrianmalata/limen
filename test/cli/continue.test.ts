@@ -2,7 +2,9 @@
 // note files it does not, its engine's environment, its refusals, the job limit among them (A-014), and the unlanded
 // work of its parent that it takes (A-001), the module check of its role (G1.10), the published copy it needs
 // (R-133), a read-only parent's start state and tools it keeps (A-081), a damaged coordinator registration that fails
-// it in its checks (R-131), and the criteria of its parent's ticket, read from the published copy again (R-063).
+// it in its checks (R-131), the criteria of its parent's ticket, read from the published copy again (R-063), and the
+// review rounds of that ticket: the refusal once they are spent, the quota resume that goes on, the round it records
+// (R-069).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -22,6 +24,7 @@ import { outputText, readOutcome } from "../final-line.ts";
 import {
 	BRIDGED,
 	copiedSha,
+	damagedArchive,
 	editRecord,
 	engineInstallRoot,
 	engineViews,
@@ -37,7 +40,10 @@ import {
 	release,
 	repository,
 	republish,
+	roundsRequest,
+	setAsideMessage,
 	spawnJob,
+	spentRounds,
 	startedJob,
 	switchModules,
 	TICKET,
@@ -966,4 +972,112 @@ test("TICKET_NOT_PUBLISHED: continue of a job whose ticket the published copy no
 		[1, { class: "refused", code: "TICKET_NOT_PUBLISHED", next: `limen continue ${parent} 'say next'` }, before],
 		run.stderr,
 	);
+});
+
+// A-015 L2, L3: rounds are counted across jobs and continuations, so a continue of a ticket's job, a repair, refuses
+// once the ticket used its rounds, before a job exists.
+test("ROUNDS_SPENT: continue of a job whose ticket used maxReviewRounds rounds exits 1, names the ticket, the count and the limit, asks the owner in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA);
+	await spentRounds(p, TICKET, 3);
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes("ticket F001 has used 3 of its 3 review rounds"),
+			snapshot(p.root),
+		],
+		[1, { class: "refused", code: "ROUNDS_SPENT", next: roundsRequest("F001", 3) }, true, before],
+		run.stderr,
+	);
+});
+
+// R-069 review round 1 (b), finding 3: a continue of a ticket's job counts the ticket's rounds over the job archive too,
+// so a record there that does not read ends it before any write, naming the record and the step that sets it aside.
+test("BAD_DATA: continue of a ticket's job whose project's job archive holds a record that does not read exits 4, names the record and the step that sets it aside, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA);
+	const dir = await damagedArchive(p);
+	const before = snapshot(p.root);
+	const run = limen(p, ["continue", parent, "say next"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), snapshot(p.root)],
+		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
+		run.stderr,
+	);
+});
+
+/**
+ * A worker of the ticket at TICKET, its first job, so round 1, that ended on the subscription limit with a reset ten
+ * minutes ago, which the seat sweep's next run resumes.
+ */
+function limitedJob(p: Plant): string {
+	const reset = Date.now() - 10 * 60_000;
+	const limit = `rate-limit five_hour ${reset}\nerror You've hit your session limit · resets 3pm (UTC)`;
+	const parent = spawnJob(p, `${limit}\nTicket: ${TICKET}`);
+	assert.equal(waitJob(p, parent), "failed");
+	return parent;
+}
+
+/** One run of the seat sweep over `p`, and the continuations of the job `parent` that the project then holds. */
+function sweepResume(p: Plant, parent: string): { readonly sweep: Run; readonly children: readonly string[] } {
+	const sweep = limen(p, ["seat", "sweep"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
+	const jobs = join(p.root, ".limen", "jobs");
+	return { sweep, children: readdirSync(jobs).filter((id) => jobRecord(p, id)?.parent === parent) };
+}
+
+// A-015 L2, AC-10: an end on the subscription limit is a failure without a result, no round, so the seat sweep's resume
+// after it goes on, the ticket's rounds spent or not.
+test("the seat sweep's resume after the subscription limit continues a job whose ticket used maxReviewRounds rounds", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = limitedJob(p);
+	await spentRounds(p, TICKET, 3);
+	const { sweep, children } = sweepResume(p, parent);
+	const [child = "", ...more] = children;
+	assert.deepEqual(
+		[sweep.status, more, jobRecord(p, child)?.quotaAttempt, waitJob(p, child)],
+		[0, [], 1, "done"],
+		`${sweep.stdout}${sweep.stderr}`,
+	);
+});
+
+// R-069 review round 1 (a), finding 5: a limit is no round (L2), so the resume goes on in the round the limit stopped,
+// its parent's, and a round that another job of the ticket counted while it waited does not move it past the limit.
+test("the seat sweep's resume after the subscription limit records its parent's round, whatever rounds the ticket counted while it waited", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = limitedJob(p);
+	await spentRounds(p, TICKET, 3);
+	const [child = ""] = sweepResume(p, parent).children;
+	assert.equal(waitJob(p, child), "done");
+	assert.deepEqual([jobRecord(p, parent)?.round, jobRecord(p, child)?.round], [1, 1]);
+});
+
+// R-069 review round 1 (a), finding 3: the resume reads no record of the ticket's other jobs, so one in the job archive
+// that does not read cannot stop it.
+test("the seat sweep's resume after the subscription limit continues a job whose project's job archive holds a record that does not read", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = limitedJob(p);
+	await damagedArchive(p);
+	const { sweep, children } = sweepResume(p, parent);
+	assert.deepEqual([sweep.status, children.length], [0, 1], `${sweep.stdout}${sweep.stderr}`);
+	const [child = ""] = children;
+	assert.deepEqual([jobRecord(p, child)?.quotaAttempt, waitJob(p, child)], [1, "done"]);
+});
+
+// R-069 Decision (2): a continuation is a job of its parent's ticket, so its record holds the ticket's count at the
+// continue plus one.
+test("a continuation of a ticket's job records the round after the ticket's count at the continue", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = await ticketParent(p, PLANT_CRITERIA);
+	await spentRounds(p, TICKET, 1);
+	const child = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.deepEqual([waitJob(p, child), jobRecord(p, child)?.round], ["done", 2]);
 });

@@ -3,8 +3,9 @@
 // `startContinue`. It is an operation of T-38 (src/operation.ts), as a spawn is: its validate makes every check, its
 // apply names and creates the job under the jobs lock after the re-check, and the restored worktree and the wrapper
 // follow. A continuation runs on its parent's recorded route (A-030), so no flag gives it one, and records the criteria
-// of its parent's ticket read from the published copy again (R-063). Its text goes to `out`, which the shared wrapper
-// prints at the end.
+// of its parent's ticket read from the published copy again (R-063), with the ticket's review round, refused once the
+// ticket used its rounds unless it is the resume after the subscription limit, which keeps its parent's round
+// (src/job/rounds.ts, R-069). Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -53,6 +54,7 @@ import { holdJobSlots } from "./job-slots.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
+import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
 import { normalizeLabel, recordVersions, waitForHandshake } from "./spawning.ts";
 import { worktreeJobs } from "./unlanded.ts";
 
@@ -185,6 +187,7 @@ type ContinuationRecord = {
 	readonly quotaAttempt: number | undefined;
 	readonly startState: Uint8Array | undefined;
 	readonly criteria: TicketCriteria | undefined;
+	readonly ticketRound: number | undefined;
 };
 /**
  * The route a continuation runs on (A-030): its provider, model and reasoning level, and its time limit in
@@ -235,6 +238,8 @@ type ContinuePlan = {
 	readonly criteria: TicketCriteria | undefined;
 	/** The line naming the criteria that changed since the parent's, printed once the continuation is created. */
 	readonly criteriaLine: string | undefined;
+	/** The review round of the parent's ticket the continuation takes, which apply records (R-069); none for no ticket. */
+	readonly ticketRound: number | undefined;
 };
 /** What continue's apply created: the job's id and folder, and its place in a group. */
 type ContinuedRecord = { readonly id: string; readonly jobDir: string; readonly group: ContinuationGroup | undefined };
@@ -276,6 +281,7 @@ async function validateContinue(
 	// left untyped refuses as at a spawn (R-063 Decision 7).
 	const { ticket } = parent.record;
 	const criteria = ticket === undefined ? undefined : continuedCriteria(root, ticket, again);
+	const ticketRound = await continuationRound(view, root, criteria?.ticket, options.quotaAttempt, parent.record);
 	// A role a cut removed refuses here with its line, also for a parent whose context message the continuation carries,
 	// before the routes file is read for it.
 	resolvePreamble(root, role, "record");
@@ -325,7 +331,32 @@ async function validateContinue(
 		repository,
 		criteria,
 		criteriaLine: criteriaChange(parent.record, criteria),
+		ticketRound,
 	};
+}
+/**
+ * The review round a continuation of the job whose record is `parent`, a job of the ticket at `ticket`, takes. The seat
+ * sweep's resume after the subscription limit (`quotaAttempt`) goes on in its parent's round and reads no other
+ * record, since a limit is no round (L2): neither a round that another job of the ticket counted while it waited nor
+ * a record that does not read moves or stops it (R-069). Any other continue takes `requireRoundLeft`, which refuses
+ * once the ticket used its rounds (A-015 L3), held, so a round that another job counts before apply ends it in
+ * STATE_CHANGED (T-38 (2)); a job of no ticket takes none.
+ */
+async function continuationRound(
+	view: StateView,
+	root: string,
+	ticket: string | undefined,
+	quotaAttempt: number | undefined,
+	parent: JobRecord,
+): Promise<number | undefined> {
+	if (quotaAttempt !== undefined) {
+		return parent.round;
+	}
+	const number = ticket === undefined ? undefined : ticketNumberOf(ticket);
+	if (number === undefined) {
+		return undefined;
+	}
+	return view.hold(`the review rounds of ${number} in ${root}`, () => requireRoundLeft(root, number, view));
 }
 /**
  * The context message a continuation carries: its parent's `context.md` byte for byte, beside the transcript it copies,
@@ -401,6 +432,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		quotaAttempt: plan.options.quotaAttempt,
 		startState: plan.startState,
 		criteria: plan.criteria,
+		ticketRound: plan.ticketRound,
 	});
 	return { id, jobDir, group };
 }
@@ -594,6 +626,7 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 		...(record.quotaAttempt === undefined ? {} : { quotaAttempt: record.quotaAttempt }),
 		...(record.startState === undefined ? {} : { startState: record.startState }),
 		...(record.criteria === undefined ? {} : { criteria: record.criteria }),
+		...(record.ticketRound === undefined ? {} : { round: record.ticketRound }),
 	});
 }
 async function restoreParentWorktree(
