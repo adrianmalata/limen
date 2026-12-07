@@ -41,7 +41,13 @@
    przed odmową ręcznego commita, bez wywołania `limen ticket commit`); bez odmowy ręcznego commita pada też kontrola
    commitu ticketu, która od niej liczy; osobne testy sprawdzają kolejność bloków w usage (guard po reboot), linię LOOK,
    znalezisko przy odmowie odłączenia, to, że skopiowane słowa odmów stoją w mainGuardText(), oraz to, że kontrola 5.1
-   nie bierze prozy wydruku starej tablicy za dryf, a dryf przed wydrukiem nadal wykrywa. */
+   nie bierze prozy wydruku starej tablicy za dryf, a dryf przed wydrukiem nadal wykrywa. Od R-172 atrapa bloku egress
+   ma trzy jednostki egress (w tym jednostkę resolvera dla uid agentów), odmowę konta agentów na każdej lokalnej drodze
+   do systemd-resolved (busctl odrzucony przez politykę magistrali, varlinkctl bez prawa do gniazda, getent hosts
+   z kodem 2) oraz ACL gniazda varlink z wpisem `---` konta agentów; przypadki psują po jednej rzeczy (nazwa rozwiązana,
+   inny błąd, brak gniazda, porażka runuser, brak odpowiedzi, jednostka nieaktywna, ACL bez wpisu, jednostka innego
+   uid), a dwa testy przepuszczają odmowę połączenia resolvectl z gniazdem oraz odmowę magistrali słowami dbus-broker
+   albo tekstem EACCES. */
 // Usage: node --test adrian-rebuild/tools/test-seat-check.mjs   (from the repository root)
 import assert from "node:assert/strict";
 import {
@@ -61,7 +67,16 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { VERIFICATIONS } from "../../seat/deploy.ts";
-import { EGRESS_HOSTS, EGRESS_RULES_FILE, EGRESS_SERVICE, egressRules, egressUnits } from "../../seat/egress.ts";
+import {
+	EGRESS_HOSTS,
+	EGRESS_RESOLVER_SERVICE,
+	EGRESS_RULES_FILE,
+	EGRESS_RULES_SERVICE,
+	EGRESS_SERVICE,
+	egressRules,
+	egressUnits,
+	RESOLVE_SOCKET,
+} from "../../seat/egress.ts";
 import { ALERTS_TIMER, OWNER_SERVICE, OWNER_TIMER } from "../../seat/units.ts";
 import { proxyValues } from "../../src/config.ts";
 import { RELEASE_CLI, SETTINGS_FILE } from "../../src/integrations/github-settings.ts";
@@ -107,6 +122,43 @@ const CLAUDE_VERSION = [CLAUDE_EXECUTABLE, "--version"];
 const TOKEN_TEXT = "tok-9b1d-root-only";
 /** resolvectl's own line for a lookup the resolver refused (systemd's resolvectl, `%s: resolve call failed: %s`). */
 const RESOLVE_REFUSED = "api.github.com: resolve call failed: No appropriate name servers or networks for name found\n";
+/** The agents' call of resolved's ResolveHostname on the system bus, and dbus-daemon's refusal of it by the policy. */
+const BUS_RESOLVE = [
+	"busctl",
+	"call",
+	"org.freedesktop.resolve1",
+	"/org/freedesktop/resolve1",
+	"org.freedesktop.resolve1.Manager",
+	"ResolveHostname",
+	"isit",
+	"0",
+	"api.github.com",
+	"0",
+	"0",
+];
+const BUS_REFUSED =
+	'Call failed: Rejected send message, 1 matched rules; type="method_call", sender=":1.42" (uid=1001 pid=4242 comm="busctl") interface="org.freedesktop.resolve1.Manager" member="ResolveHostname" error name="(unset)" requested_reply="0" destination="org.freedesktop.resolve1" (uid=991 pid=700 comm="/usr/lib/systemd/systemd-resolved")\n';
+/** The agents' call of ResolveHostname on resolved's varlink socket, and its refusal to connect there. */
+const VARLINK_RESOLVE = [
+	"varlinkctl",
+	"call",
+	RESOLVE_SOCKET,
+	"io.systemd.Resolve.ResolveHostname",
+	'{"name":"api.github.com"}',
+];
+const CONNECT_REFUSED = `Failed to connect to ${RESOLVE_SOCKET}: Permission denied\n`;
+/** glibc's lookup of the listed host as the agents' account; getent exits 2 for a key it did not find. */
+const HOSTS_LOOKUP = ["getent", "hosts", "api.github.com"];
+/** The ACL of resolved's varlink socket once the resolver unit ran, as `getfacl -p` prints it. */
+const SOCKET_ACL = `# file: ${RESOLVE_SOCKET}\n# owner: systemd-resolve\n# group: systemd-resolve\nuser::rw-\nuser:agents:---\ngroup::rw-\nmask::rw-\nother::rw-\n\n`;
+/** Block egress's lines of the egress units and of resolved's local interfaces (5.16, R-172). */
+const UNITS_CHECK = "5.16 the egress units are this release's for the agents' uid and the proxy's account";
+const BUS_CHECK =
+	"5.16 busctl call of org.freedesktop.resolve1's ResolveHostname fails for the agents' account: the bus refuses it";
+const VARLINK_CHECK =
+	"5.16 varlinkctl call of io.systemd.Resolve.ResolveHostname fails for the agents' account: the socket refuses it";
+const HOSTS_CHECK = "5.16 getent hosts api.github.com finds no address for the agents' account";
+const RESOLVER_CHECK = `5.16 ${EGRESS_RESOLVER_SERVICE} is active, and the ACL of ${RESOLVE_SOCKET} gives the agents' account ---`;
 const USER_MARKER = "/tmp/limen-seat-check-user-hook";
 const PROJECT_MARKER = "/tmp/limen-seat-check-project-hook";
 const MCP_MARKER = "/tmp/limen-seat-check-mcp-server";
@@ -889,10 +941,11 @@ function egressSeat(fx) {
 	fx.file(EGRESS_RULES_FILE, egressRules(AGENTS.uid));
 	const table = egressRules(AGENTS.uid).split("\n").slice(4).join("\n");
 	fx.on("root", ["nft", "list", "table", "inet", "limen_egress"], { stdout: table });
-	for (const unit of egressUnits(PROXY_ACCOUNT.name)) {
+	for (const unit of egressUnits(AGENTS.uid, PROXY_ACCOUNT.name)) {
 		fx.file(join("/etc/systemd/system", unit.file), renderUnit(unit));
 		fx.on("root", ["systemctl", "is-active", unit.file], { stdout: "active\n" });
 	}
+	fx.on("root", ["getfacl", "-p", RESOLVE_SOCKET], { stdout: SOCKET_ACL });
 	fx.on("root", ["systemctl", "show", "-p", "User", "--value", EGRESS_SERVICE], { stdout: `${PROXY_ACCOUNT.name}\n` });
 	const proxy = proxyValues(PROFILE);
 	for (const unit of [...sweepUnits(RELEASE, proxy), ...usageUnits(RELEASE, proxy)]) {
@@ -930,6 +983,9 @@ function egressSeat(fx) {
 		stdout: "allowed api.github.com\nrefused example.com:443: the host is not on the list\n",
 	});
 	fx.on(AGENTS.name, ["resolvectl", "query", "api.github.com"], { status: 1, stderr: RESOLVE_REFUSED });
+	fx.on(AGENTS.name, BUS_RESOLVE, { status: 1, stderr: BUS_REFUSED });
+	fx.on(AGENTS.name, VARLINK_RESOLVE, { status: 1, stderr: CONNECT_REFUSED });
+	fx.on(AGENTS.name, HOSTS_LOOKUP, { status: 2 });
 	fx.on("root", ["ss", "-ltnp"], { stdout: "State Recv-Q Send-Q Local Peer\nLISTEN 0 511 127.0.0.1:3128 0.0.0.0:*\n" });
 }
 
@@ -2113,15 +2169,22 @@ const CASES = [
 					.join("\n"),
 			}),
 	],
-	...egressUnits(PROXY_ACCOUNT.name).map((unit) => [
+	...[EGRESS_RULES_SERVICE, EGRESS_SERVICE].map((unit) => [
 		"egress",
-		[`5.16 ${unit.file} is active`],
-		(fx) => fx.on("root", ["systemctl", "is-active", unit.file], { status: 3, stdout: "failed\n" }),
+		[`5.16 ${unit} is active`],
+		(fx) => fx.on("root", ["systemctl", "is-active", unit], { status: 3, stdout: "failed\n" }),
 	]),
+	["egress", [UNITS_CHECK], (fx) => setText(fx, "/etc/systemd/system/limen-egress-rules.service", "[Unit]\n")],
+	// The resolver unit of another uid: the unit the seat holds is not the one this release writes for its agents.
 	[
 		"egress",
-		["5.16 the egress units are this release's for the proxy's account"],
-		(fx) => setText(fx, "/etc/systemd/system/limen-egress-rules.service", "[Unit]\n"),
+		[UNITS_CHECK],
+		(fx) =>
+			setText(
+				fx,
+				join("/etc/systemd/system", EGRESS_RESOLVER_SERVICE),
+				renderUnit(egressUnits(AGENTS.uid + 1, PROXY_ACCOUNT.name)[2]),
+			),
 	],
 	[
 		"egress",
@@ -2185,6 +2248,53 @@ const CASES = [
 		"egress",
 		["5.16 resolvectl query fails for the agents' account"],
 		(fx) => agentSays(fx, ["resolvectl", "query", "api.github.com"], { stdout: "api.github.com: 140.82.121.6\n" }),
+	],
+	// A socket that is not there is no refusal of the account: resolved is down, or moved its socket.
+	[
+		"egress",
+		["5.16 resolvectl query fails for the agents' account", VARLINK_CHECK],
+		(fx) => {
+			const missing = { status: 1, stderr: `Failed to connect to ${RESOLVE_SOCKET}: No such file or directory\n` };
+			agentSays(fx, ["resolvectl", "query", "api.github.com"], missing);
+			agentSays(fx, VARLINK_RESOLVE, missing);
+		},
+	],
+	// R-172, A-103: each of resolved's local interfaces as the agents' account, and the unit that closes the socket.
+	[
+		"egress",
+		[BUS_CHECK],
+		(fx) => agentSays(fx, BUS_RESOLVE, { stdout: 'a(iiay)sb 1 0 2 4 140 82 121 6 "api.github.com" 1\n' }),
+	],
+	[
+		"egress",
+		[BUS_CHECK],
+		(fx) =>
+			agentSays(fx, BUS_RESOLVE, {
+				status: 1,
+				stderr: "Call failed: The name org.freedesktop.resolve1 was not provided by any .service files\n",
+			}),
+	],
+	[
+		"egress",
+		[VARLINK_CHECK],
+		(fx) =>
+			agentSays(fx, VARLINK_RESOLVE, {
+				stdout: '{"addresses":[{"ifindex":2,"family":2,"address":[140,82,121,6]}],"name":"api.github.com"}\n',
+			}),
+	],
+	["egress", [HOSTS_CHECK], (fx) => agentSays(fx, HOSTS_LOOKUP, { stdout: "140.82.121.6    api.github.com\n" })],
+	[
+		"egress",
+		[RESOLVER_CHECK],
+		(fx) => fx.on("root", ["systemctl", "is-active", EGRESS_RESOLVER_SERVICE], { status: 3, stdout: "failed\n" }),
+	],
+	[
+		"egress",
+		[RESOLVER_CHECK],
+		(fx) =>
+			fx.on("root", ["getfacl", "-p", RESOLVE_SOCKET], {
+				stdout: SOCKET_ACL.replace("user:agents:---\n", "").replace("mask::rw-\n", ""),
+			}),
 	],
 	[
 		"egress",
@@ -2713,6 +2823,14 @@ const FIXED = [
 	["egress", [PAST_PROXY_CHECK], (fx) => agentSays(fx, PAST_PROXY, RUNUSER_FAILED)],
 	["egress", [RESOLVE_CHECK], (fx) => fx.off(AGENTS.name, ["resolvectl", "query", "api.github.com"])],
 	["egress", [RESOLVE_CHECK], (fx) => agentSays(fx, ["resolvectl", "query", "api.github.com"], RUNUSER_FAILED)],
+	...[
+		[BUS_CHECK, BUS_RESOLVE],
+		[VARLINK_CHECK, VARLINK_RESOLVE],
+		[HOSTS_CHECK, HOSTS_LOOKUP],
+	].flatMap(([line, argv]) => [
+		["egress", [line], (fx) => fx.off(AGENTS.name, argv)],
+		["egress", [line], (fx) => agentSays(fx, argv, RUNUSER_FAILED)],
+	]),
 	["egress", ["5.16 the proxy refuses example.com with 403"], (fx) => fx.off(AGENTS.name, curl("example.com"))],
 	["github", [WINDOWS_CHECK], (fx) => fx.off(AGENTS.name, WINDOWS_GREP)],
 	["github", [WINDOWS_CHECK], (fx) => agentSays(fx, WINDOWS_GREP, RUNUSER_FAILED)],
@@ -3242,6 +3360,30 @@ test("5.16: an IPv4 address the proxy could not reach is no IPv6 finding", () =>
 	const result = check("egress", fx);
 	assert.deepEqual(failures(result), []);
 	assert.match(result.stdout, /^PASS 5\.16 the proxy's journal names no failed connection to an IPv6 address$/m);
+});
+
+const passes = (result, line) => result.stdout.split("\n").includes(`PASS ${line}`);
+
+// R-172 Change 5: a resolvectl that asks resolved over its varlink socket is refused the connection, not the lookup.
+test("5.16: resolvectl's refusal to connect to resolved's varlink socket passes its line", () => {
+	const fx = passingSeat("egress");
+	agentSays(fx, ["resolvectl", "query", "api.github.com"], { status: 1, stderr: CONNECT_REFUSED });
+	const result = check("egress", fx);
+	assert.deepEqual([failures(result), passes(result, RESOLVE_CHECK)], [[], true]);
+});
+
+// R-172 Change 5: the seat's bus may be dbus-broker, whose refusal has its own words, or give the error no words, when
+// sd-bus prints the text of EACCES that it maps AccessDenied to.
+test("5.16: the bus's refusal in dbus-broker's words, or as the text of EACCES, passes the busctl line", () => {
+	for (const stderr of [
+		"Call failed: Sender is not authorized to send message\n",
+		"Call failed: Permission denied\n",
+	]) {
+		const fx = passingSeat("egress");
+		agentSays(fx, BUS_RESOLVE, { status: 1, stderr });
+		const result = check("egress", fx);
+		assert.deepEqual([failures(result), passes(result, BUS_CHECK)], [[], true], stderr);
+	}
 });
 
 /** Block reboot's 5.11 line that judges a project's newest coordinator session where its start owed a wake. */

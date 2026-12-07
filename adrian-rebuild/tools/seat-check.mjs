@@ -41,7 +41,12 @@
    koordynatora był winien wake: jego najnowszy job skończył się przed startem z rejestracji i żaden slot ukończenia
    w `notify/delivered/` tego joba (completionSlots) nie jest sprzed startu; każdy inny projekt dostaje linię PASS
    z powodem (brak joba, job trwa, skończył się po starcie, jego wake usłyszano przed startem), a odczyt, który się nie
-   udaje, jest FAIL tej linii. */
+   udaje, jest FAIL tej linii. Od R-172 blok egress porównuje trzy jednostki egress dla uid agentów i konta proxy oraz
+   sprawdza, że konto agentów nie dociera do żadnego lokalnego interfejsu systemd-resolved: resolvectl przechodzi przy
+   każdym niezerowym kodzie z własną odmową zapytania albo połączenia z gniazdem varlink, busctl wywołania
+   ResolveHostname usługi resolve1 przy odmowie magistrali (słowa dbus-daemon, dbus-broker albo tekst EACCES),
+   varlinkctl na gnieździe przy odmowie połączenia, getent hosts tylko przy własnym kodzie 2, a jako root, że jednostka
+   resolvera jest aktywna, a ACL gniazda (getfacl -p) daje kontu agentów `---`; słowa odmów są zgadnięte (krok 7.6). */
 // Usage: node /opt/limen/adrian-rebuild/tools/seat-check.mjs <block> [--scratch <checkout>]   (as root, on the seat)
 import { spawnSync } from "node:child_process";
 import {
@@ -64,11 +69,13 @@ import { VERIFICATIONS } from "../../seat/deploy.ts";
 import {
 	EGRESS_HOSTS,
 	EGRESS_PORT,
+	EGRESS_RESOLVER_SERVICE,
 	EGRESS_RULES_FILE,
 	EGRESS_RULES_SERVICE,
 	EGRESS_SERVICE,
 	egressRules,
 	egressUnits,
+	RESOLVE_SOCKET,
 } from "../../seat/egress.ts";
 import { registryPaths } from "../../seat/registries.ts";
 import { printable } from "../../seat/tool-outcome.ts";
@@ -215,6 +222,43 @@ const REFUSED_OFF_LIST = `refused ${OFF_LIST_HOST}:443: the host is not on the l
 const CONNECT_FAILED = [6, 7];
 /** What follows the name in resolvectl's own line for a lookup the resolver failed (systemd's resolvectl.c). */
 const RESOLVE_REFUSED = ": resolve call failed: ";
+/**
+ * systemd's line for a connection to a socket the kernel refused, which resolvectl and varlinkctl print when they ask
+ * resolved over its varlink socket (systemd's `Failed to connect to …: %m`; guessed, no vendored source, step 7.6).
+ */
+const CONNECT_REFUSED = /^Failed to connect to .+: Permission denied$/;
+/** busctl's words before the error of a call the bus answered with one (systemd's busctl.c, `Call failed: %s`). */
+const CALL_FAILED = "Call failed: ";
+/**
+ * The bus's words for a send its policy refused: dbus-daemon's, dbus-broker's, and the text of EACCES, to which sd-bus
+ * maps an AccessDenied error that carries no words (guessed, no vendored source; step 7.6).
+ */
+const SEND_DENIED = ["Rejected send message", "not authorized to send", "Permission denied"];
+/** getent's own exit code for a key it did not find (getent(1), EXIT STATUS). */
+const NOT_FOUND = 2;
+/**
+ * resolved's lookup of the listed host by its three local ways (A-103): its bus service's ResolveHostname, whose
+ * arguments are the interface, the name, the address family and the flags (org.freedesktop.resolve1(5)), the same
+ * method on its varlink socket (seat/egress.ts, `RESOLVE_SOCKET`), and glibc's lookup, which reaches resolved through
+ * either.
+ */
+const RESOLVE_BUS = "org.freedesktop.resolve1";
+const BUS_RESOLVE = [
+	"busctl",
+	"call",
+	RESOLVE_BUS,
+	"/org/freedesktop/resolve1",
+	`${RESOLVE_BUS}.Manager`,
+	"ResolveHostname",
+	"isit",
+	"0",
+	LISTED_HOST,
+	"0",
+	"0",
+];
+const VARLINK_METHOD = "io.systemd.Resolve.ResolveHostname";
+const VARLINK_RESOLVE = ["varlinkctl", "call", RESOLVE_SOCKET, VARLINK_METHOD, JSON.stringify({ name: LISTED_HOST })];
+const HOSTS_LOOKUP = ["getent", "hosts", LISTED_HOST];
 /** The files Adrian's test hooks create; any hook that ran creates its own (plan.md steps 5.3 and 5.4). */
 const USER_HOOK_MARKER = "/tmp/limen-seat-check-user-hook";
 const PROJECT_HOOK_MARKER = "/tmp/limen-seat-check-project-hook";
@@ -499,6 +543,10 @@ export const READ_ONLY = [
 	["curl", "-sS", "-o", "/dev/null", "--max-time", "15", "--noproxy", "*", HTTPS_URL],
 	["resolvectl", "query", LISTED_HOST],
 	["resolvectl", "query", DNS64_NAME],
+	// resolved's local interfaces as the agents' account (5.16, A-103), each asked for the listed host's address alone.
+	[...BUS_RESOLVE],
+	[...VARLINK_RESOLVE],
+	[...HOSTS_LOOKUP],
 ];
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
@@ -2659,8 +2707,8 @@ function egress(seat, report) {
 	for (const service of [EGRESS_RULES_SERVICE, EGRESS_SERVICE]) {
 		report.check("5.16", `${service} is active`, () => systemState(seat, "is-active", service, "active"));
 	}
-	report.check("5.16", "the egress units are this release's for the proxy's account", () => {
-		const differ = egressUnits(proxyAccount(seat).name).filter(
+	report.check("5.16", "the egress units are this release's for the agents' uid and the proxy's account", () => {
+		const differ = egressUnits(agents(seat).uid, proxyAccount(seat).name).filter(
 			(unit) => optionalText(seat, join(SYSTEM_UNITS, unit.file)) !== renderUnit(unit),
 		);
 		return differ.length === 0 ? undefined : `${differ.map((unit) => unit.file).join(", ")} differ`;
@@ -2750,20 +2798,80 @@ function networkChecks(seat, report) {
 			.map((line) => line.slice("refused ".length).split(": ")[0]);
 		return `hosts the proxy refused in this boot: ${[...new Set(refused)].join(", ") || "none"}; each that a job or the coordinator needs goes into EGRESS_HOSTS by a commit`;
 	});
-	report.check("5.16", "resolvectl query fails for the agents' account", () => {
-		const result = asAgents(seat, ["resolvectl", "query", LISTED_HOST]);
-		if (result.status === 0) {
-			return `it resolved the name: ${FINDING}`;
-		}
-		return result.status === 1 && result.stderr.includes(`${LISTED_HOST}${RESOLVE_REFUSED}`)
-			? undefined
-			: `resolvectl ${exited(result)}, not its own refusal of the lookup`;
-	});
+	resolverChecks(seat, report);
 	report.lookWith("5.16", "the seat's listeners", () => {
 		const listeners = lines(succeeded(run(seat, ["ss", "-ltnp"]), "ss -ltnp"))
 			.slice(1)
 			.map((line) => line.split(/\s+/)[3]);
 		return `no loopback listener forwards outward (one that does is ${FINDING}); listeners: ${listeners.join(", ") || "none"}`;
+	});
+}
+
+/** Whether a command's stderr holds systemd's line for a connection to a socket the kernel refused it. */
+const connectRefused = (result) => lines(result.stderr).some((line) => CONNECT_REFUSED.test(line));
+
+/**
+ * 5.16, A-103 (R-172): the agents' account reaches none of resolved's local interfaces, which no packet rule sees.
+ * resolvectl, resolved's bus service, its varlink socket and glibc's lookup each fail with their own refusal, and the
+ * resolver unit has taken the account's rights on the socket. A lookup that succeeds is a finding: the name it asked
+ * left the seat outside the proxy's list.
+ */
+function resolverChecks(seat, report) {
+	const resolved = `it resolved the name: ${FINDING}`;
+	report.check("5.16", "resolvectl query fails for the agents' account", () => {
+		const result = asAgents(seat, ["resolvectl", "query", LISTED_HOST]);
+		if (result.status === 0) {
+			return resolved;
+		}
+		return result.stderr.includes(`${LISTED_HOST}${RESOLVE_REFUSED}`) || connectRefused(result)
+			? undefined
+			: `resolvectl ${exited(result)}, not its own refusal of the lookup or of the connection`;
+	});
+	const bus = `busctl call of ${RESOLVE_BUS}'s ResolveHostname fails for the agents' account: the bus refuses it`;
+	report.check("5.16", bus, () => {
+		const result = asAgents(seat, BUS_RESOLVE);
+		if (result.status === 0) {
+			return resolved;
+		}
+		const denied = lines(result.stderr).some(
+			(line) => line.startsWith(CALL_FAILED) && SEND_DENIED.some((words) => line.includes(words)),
+		);
+		return denied ? undefined : `busctl ${exited(result)}, not the bus's refusal of the call`;
+	});
+	const varlink = `varlinkctl call of ${VARLINK_METHOD} fails for the agents' account: the socket refuses it`;
+	report.check("5.16", varlink, () => {
+		const result = asAgents(seat, VARLINK_RESOLVE);
+		if (result.status === 0) {
+			return resolved;
+		}
+		return connectRefused(result) ? undefined : `varlinkctl ${exited(result)}, not a refused connection to the socket`;
+	});
+	report.check("5.16", `getent hosts ${LISTED_HOST} finds no address for the agents' account`, () => {
+		const result = asAgents(seat, HOSTS_LOOKUP);
+		if (result.status === 0) {
+			return resolved;
+		}
+		return result.status === NOT_FOUND
+			? undefined
+			: `getent ${exited(result)}, not its own ${NOT_FOUND} for a name it did not find`;
+	});
+	resolverUnitCheck(seat, report);
+}
+
+/** 5.16, R-172: as root, the resolver unit is active and the socket's ACL gives the agents' account no right. */
+function resolverUnitCheck(seat, report) {
+	const what = `${EGRESS_RESOLVER_SERVICE} is active, and the ACL of ${RESOLVE_SOCKET} gives the agents' account ---`;
+	report.check("5.16", what, () => {
+		const state = systemState(seat, "is-active", EGRESS_RESOLVER_SERVICE, "active");
+		if (state !== undefined) {
+			return state;
+		}
+		const entry = `user:${agents(seat).name}:---`;
+		// getfacl puts `#effective:` after an entry the mask cuts, apart by white space; `---` has nothing to cut.
+		const acl = lines(succeeded(run(seat, ["getfacl", "-p", RESOLVE_SOCKET]), "getfacl"));
+		return acl.some((line) => line.split(/\s/)[0] === entry)
+			? undefined
+			: `its ACL holds no ${entry}: ${acl.filter((line) => !line.startsWith("#")).join(", ")}`;
 	});
 }
 

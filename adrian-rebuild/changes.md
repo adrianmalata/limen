@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172. -->
 
 # Changes
 
@@ -1205,3 +1205,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-169
 - Rollback: git revert $(git log --format=%H --grep='^R-169:' adrian-rebuild --)
+
+## 2026-12-07 R-172 The agents' account resolves no name but through the proxy
+- What: `seat/egress.ts` installs a system bus policy (`/etc/dbus-1/system.d/limen-egress.conf`) that denies the agents' account `org.freedesktop.resolve1`, and a third unit, `limen-egress-resolver.service`, bound to systemd-resolved and ordered before `systemd-user-sessions.service`, that takes the agents' uid's rights on resolved's varlink socket by ACL at each start of resolved; uninstall removes both; `adrian-rebuild/tools/seat-check.mjs` block `egress` checks resolvectl, busctl, varlinkctl and getent as the account and the unit and the ACL as root; `docs/seat/README.md` → Egress; tests in `test/seat/egress.test.ts`, `adrian-rebuild/tools/test-seat-check.mjs`
+- Why: A-103, D-234
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-172.gate` → exit 0 (3154/3154, tools 797/797); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-172.fails test/seat/egress.test.ts` → exit 0; review PASS in rounds 1 and 2
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the egress itself: `## Deployment` 7.6 runs `install` again and block `egress`)
+- Commit: R-172
+- Rollback: git revert $(git log --format=%H --grep='^R-172:' adrian-rebuild --) (+ on the seat `node /opt/limen/seat/egress.ts uninstall`, then `install` of the earlier tag)

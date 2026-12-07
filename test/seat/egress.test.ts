@@ -1,19 +1,24 @@
-// seat/egress.ts: the egress rules and units as golden texts, and root's install, uninstall and rules check with a fake
-// runner in place of nft and systemctl.
+// seat/egress.ts: the egress rules, units and bus policy as golden texts, and root's install, uninstall and rules check
+// with a fake runner in place of nft, setfacl and systemctl.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import {
+	EGRESS_BUS_POLICY_FILE,
 	EGRESS_HOSTS,
 	EGRESS_PORT,
+	EGRESS_RESOLVER_SERVICE,
+	EGRESS_RULES_FILE,
 	EGRESS_RULES_SERVICE,
 	EGRESS_SERVICE,
 	type EgressInput,
+	egressBusPolicy,
 	egressRules,
 	egressUnits,
+	RESOLVE_SOCKET,
 	runEgress,
 } from "../../seat/egress.ts";
 import type { Ran } from "../../seat/program.ts";
@@ -26,6 +31,8 @@ const AGENTS_UID = 1001;
 const PROXY_ACCOUNT = "egress-proxy";
 const INSTALL = ["install", "--account", AGENTS, "--proxy-account", PROXY_ACCOUNT] as const;
 const HEADER = "# Written by /opt/limen/seat/egress.ts install, which writes it again only when its text changes.";
+/** The highest uid, the widest the rules and the resolver unit hold. */
+const MAX_UID = 4_294_967_294;
 
 // D-223: Claude Code's network requirements name the two sign-in hosts, through which it refreshes a claude.ai login.
 test("the starting list holds B2c's categories and Claude Code's sign-in hosts: Anthropic's API, Claude's sign-in hosts, GitHub's web, API and archive hosts, npm and Maven Central", () => {
@@ -79,7 +86,7 @@ test("the rules refuse a uid that is no whole number from 1, root's 0 included",
 });
 
 test("limen-egress-rules.service renders as its golden text: a oneshot load of the installed rules before network-pre.target", () => {
-	const [rules] = egressUnits(PROXY_ACCOUNT);
+	const [rules] = egressUnits(AGENTS_UID, PROXY_ACCOUNT);
 	assert.ok(rules);
 	assert.equal(
 		renderUnit(rules),
@@ -105,7 +112,7 @@ test("limen-egress-rules.service renders as its golden text: a oneshot load of t
 });
 
 test("limen-egress.service renders as its golden text: the proxy under root's Node on its own account, always restarted", () => {
-	const [, proxy] = egressUnits(PROXY_ACCOUNT);
+	const [, proxy] = egressUnits(AGENTS_UID, PROXY_ACCOUNT);
 	assert.ok(proxy);
 	assert.equal(
 		renderUnit(proxy),
@@ -133,14 +140,75 @@ test("limen-egress.service renders as its golden text: the proxy under root's No
 	);
 });
 
-test("T-10: every line of the rules and of both units is at most 100 characters", () => {
-	const texts = [egressRules(4_294_967_294), ...egressUnits("a".repeat(32)).map((unit) => renderUnit(unit))];
+// A-103, R-172: resolved makes its varlink socket again at each start, so a unit that each start of resolved pulls in
+// takes the agents' uid off it again; bound to resolved, a failure of it fails this unit alone, never the resolver.
+// Ordered before systemd-user-sessions.service, so no login of the account starts at boot before the entry is set.
+test("limen-egress-resolver.service renders as its golden text: a oneshot after each start of resolved and before logins that gives the agents' uid no right on its varlink socket", () => {
+	const [, , resolver] = egressUnits(AGENTS_UID, PROXY_ACCOUNT);
+	assert.ok(resolver);
+	assert.equal(
+		renderUnit(resolver),
+		[
+			HEADER,
+			"[Unit]",
+			"Description=Limen egress resolver: resolved's varlink socket refuses the agents' account",
+			"After=systemd-resolved.service",
+			"BindsTo=systemd-resolved.service",
+			"Before=systemd-user-sessions.service",
+			"",
+			"[Service]",
+			"Type=oneshot",
+			"RemainAfterExit=yes",
+			"ExecStart=/usr/bin/setfacl -m u:1001:--- /run/systemd/resolve/io.systemd.Resolve",
+			"",
+			"[Install]",
+			"WantedBy=systemd-resolved.service",
+			"",
+		].join("\n"),
+	);
+});
+
+// A-103, R-172: a `<policy user=…>` applies after the default context, so its deny overrides the allow that resolved's
+// own policy gives every sender, for the agents' account alone.
+test("the bus policy for an account renders as its golden text: the account may send nothing to org.freedesktop.resolve1", () => {
+	assert.equal(
+		egressBusPolicy(AGENTS),
+		[
+			"<!-- Written by /opt/limen/seat/egress.ts install, which rewrites it only when its text changes. -->",
+			'<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"',
+			' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">',
+			"<busconfig>",
+			'\t<policy user="agents">',
+			'\t\t<deny send_destination="org.freedesktop.resolve1"/>',
+			"\t</policy>",
+			"</busconfig>",
+			"",
+		].join("\n"),
+	);
+});
+
+test("the bus policy refuses an account that is no system account name", () => {
+	assert.throws(() => egressBusPolicy('agents"><allow send_destination="org.freedesktop.resolve1'), /account/);
+});
+
+test("T-10: every line of the rules, of the three units and of the bus policy is at most 100 characters", () => {
+	const texts = [
+		egressRules(MAX_UID),
+		...egressUnits(MAX_UID, "a".repeat(32)).map((unit) => renderUnit(unit)),
+		egressBusPolicy("a".repeat(32)),
+	];
 	const wide = texts.flatMap((text) => text.split("\n")).filter((line) => [...line].length > 100);
 	assert.deepEqual(wide, []);
 });
 
 test("the units refuse a proxy account that is no system account name", () => {
-	assert.throws(() => egressUnits("egress\nExecStartPre=/bin/sh"), /account/);
+	assert.throws(() => egressUnits(AGENTS_UID, "egress\nExecStartPre=/bin/sh"), /account/);
+});
+
+test("the units refuse an agents' uid that is no whole number from 1, root's 0 included", () => {
+	for (const uid of [0, -1, 1.5, Number.NaN]) {
+		assert.throws(() => egressUnits(uid, PROXY_ACCOUNT), /uid/, String(uid));
+	}
 });
 
 type Fixture = {
@@ -148,6 +216,8 @@ type Fixture = {
 	readonly passwd: string;
 	readonly units: string;
 	readonly rulesFile: string;
+	readonly policyFile: string;
+	readonly socket: string;
 	readonly temporary: string;
 };
 
@@ -167,7 +237,15 @@ async function fixture(t: TestContext): Promise<Fixture> {
 			"",
 		].join("\n"),
 	);
-	return { dir, passwd, units, rulesFile: join(dir, "etc", "limen-egress", "rules.nft"), temporary };
+	return {
+		dir,
+		passwd,
+		units,
+		rulesFile: join(dir, "etc", "limen-egress", "rules.nft"),
+		policyFile: join(dir, "etc", "dbus-1", "system.d", "limen-egress.conf"),
+		socket: join(dir, "run", "systemd", "resolve", "io.systemd.Resolve"),
+		temporary,
+	};
 }
 
 /** One call of the fake runner: the program and its words, and the text of the file `nft -f` or `nft -c -f` read. */
@@ -187,6 +265,12 @@ function runner(answer: (argv: readonly string[]) => Ran = () => ({ status: 0, s
 	return { calls, run };
 }
 
+/** A runner that fails the one program `failing`, with `stderr`, and runs every other. */
+const failingAt = (failing: string, stderr: string) =>
+	runner((argv) =>
+		argv.join(" ") === failing ? { status: 1, stdout: "", stderr } : { status: 0, stdout: "", stderr: "" },
+	);
+
 function input(f: Fixture, args: readonly string[], overrides: Partial<EgressInput> = {}): EgressInput {
 	return {
 		args,
@@ -197,6 +281,8 @@ function input(f: Fixture, args: readonly string[], overrides: Partial<EgressInp
 		run: runner(() => assert.fail("no program runs")).run,
 		unitFolder: f.units,
 		rulesFile: f.rulesFile,
+		busPolicyFile: f.policyFile,
+		resolveSocket: f.socket,
 		temporary: f.temporary,
 		...overrides,
 	};
@@ -214,27 +300,36 @@ async function unitFiles(f: Fixture): Promise<Record<string, string>> {
 	);
 }
 
-const RENDERED = Object.fromEntries(egressUnits(PROXY_ACCOUNT).map((unit) => [unit.file, renderUnit(unit)]));
+const RENDERED = Object.fromEntries(
+	egressUnits(AGENTS_UID, PROXY_ACCOUNT).map((unit) => [unit.file, renderUnit(unit)]),
+);
+const UNITS = [EGRESS_RULES_SERVICE, EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE];
 const STEPS = [
 	"nft -c -f <tmp>",
 	"systemd-analyze verify <units>",
+	"systemctl reload dbus.service",
 	"systemctl daemon-reload",
 	`systemctl enable --now ${EGRESS_RULES_SERVICE}`,
+	`systemctl enable --now ${EGRESS_RESOLVER_SERVICE}`,
 	`systemctl enable --now ${EGRESS_SERVICE}`,
 ];
+const AGAIN = `node /opt/limen/seat/egress.ts install --account ${AGENTS} --proxy-account ${PROXY_ACCOUNT}`;
 
-test("install checks the agents' rules with nft -c, writes them, places and verifies both units, reloads, and enables the rules first", async (t) => {
+// R-172 Change 4: the bus reads the policy as its own account at the reload, so the file is readable by every account.
+test("install checks the agents' rules with nft -c, writes them, places and verifies the three units, writes the bus policy, reloads the bus and systemd, and enables the rules, the resolver unit and the proxy in that order", async (t) => {
 	const f = await fixture(t);
 	const fake = runner();
 	const run = await runEgress(input(f, INSTALL, { run: fake.run }));
 	assert.equal(run.code, 0, run.stderr);
-	const units = [EGRESS_RULES_SERVICE, EGRESS_SERVICE].map((name) => join(f.units, name)).join(" ");
+	const units = UNITS.map((name) => join(f.units, name)).join(" ");
 	assert.deepEqual(
 		{
 			steps: shown(fake.calls, f).map((call) => call.replace(units, "<units>")),
 			checked: fake.calls[0]?.file,
 			rules: await readFile(f.rulesFile, "utf8"),
 			units: await unitFiles(f),
+			policy: await readFile(f.policyFile, "utf8"),
+			policyMode: (await stat(f.policyFile)).mode & 0o777,
 			temporary: await readdir(f.temporary),
 		},
 		{
@@ -242,20 +337,79 @@ test("install checks the agents' rules with nft -c, writes them, places and veri
 			checked: egressRules(AGENTS_UID),
 			rules: egressRules(AGENTS_UID),
 			units: RENDERED,
+			policy: egressBusPolicy(AGENTS),
+			policyMode: 0o644,
 			temporary: [],
 		},
 	);
 });
 
-test("install run again writes and verifies nothing, and reloads and enables both units as before", async (t) => {
+test("install's last lines say that the agents' account reaches only loopback and no local resolver, then what to do next", async (t) => {
+	const f = await fixture(t);
+	const run = await runEgress(input(f, INSTALL, { run: runner().run }));
+	assert.equal(run.code, 0, run.stderr);
+	const said = run.stdout.trimEnd().split("\n");
+	assert.deepEqual(said.slice(-4, -2), [
+		`enabled ${EGRESS_RULES_SERVICE}: ${AGENTS} reaches only loopback`,
+		`enabled ${EGRESS_RESOLVER_SERVICE}: ${AGENTS} reaches no local resolver`,
+	]);
+	assert.match(said.at(-1) ?? "", /^next: /);
+});
+
+// T-10, R-172 (review round 1, note 4, and round 2's answer, option (c)): each line the install says that R-172 wrote
+// or lengthened fits 100 characters for the widest input; the proxy's line and the next: line are as at HEAD and stay
+// out of it (outcome.md, Open points).
+test("T-10: every line install says, run once and again, is at most 100 characters for a 32-character account of the highest uid at the seat's paths, the proxy's line and the next: line aside", async (t) => {
+	const f = await fixture(t);
+	const wide = "a".repeat(32);
+	await appendFile(f.passwd, `${wide}:x:${MAX_UID}:${MAX_UID}::/nonexistent:/bin/bash\n`);
+	const seatPaths: readonly (readonly [string, string])[] = [
+		[f.units, "/etc/systemd/system"],
+		[f.rulesFile, EGRESS_RULES_FILE],
+		[f.policyFile, EGRESS_BUS_POLICY_FILE],
+		[f.socket, RESOLVE_SOCKET],
+	];
+	const lines: string[] = [];
+	for (const _ of ["once", "again"]) {
+		const run = await runEgress(
+			input(f, ["install", "--account", wide, "--proxy-account", PROXY_ACCOUNT], { run: runner().run }),
+		);
+		assert.equal(run.code, 0, run.stderr);
+		const said = run.stdout.split("\n").filter((line) => line !== "");
+		lines.push(...said.map((line) => seatPaths.reduce((text, [path, seat]) => text.replaceAll(path, seat), line)));
+	}
+	const asAtHead = (line: string) => line.startsWith(`enabled ${EGRESS_SERVICE}: `) || line.startsWith("next: ");
+	assert.deepEqual(
+		[lines.filter(asAtHead).length, lines.filter((line) => !asAtHead(line) && [...line].length > 100)],
+		[4, []],
+	);
+});
+
+test("install run again writes and verifies nothing, and reloads the bus and systemd and enables the three units as before", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await runEgress(input(f, INSTALL, { run: runner().run }))).code, 0);
 	const fake = runner();
 	const run = await runEgress(input(f, INSTALL, { run: fake.run }));
 	assert.equal(run.code, 0, run.stderr);
 	assert.deepEqual(
-		[shown(fake.calls, f), run.stdout.includes(`${f.rulesFile} unchanged`)],
-		[[STEPS[0], ...STEPS.slice(2)], true],
+		[
+			shown(fake.calls, f),
+			run.stdout.includes(`${f.rulesFile} unchanged`),
+			run.stdout.includes(`${f.policyFile} unchanged`),
+		],
+		[[STEPS[0], ...STEPS.slice(2)], true, true],
+	);
+});
+
+test("install run again writes the bus policy again when its text differs", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEgress(input(f, INSTALL, { run: runner().run }))).code, 0);
+	await writeFile(f.policyFile, "<busconfig/>\n");
+	const run = await runEgress(input(f, INSTALL, { run: runner().run }));
+	assert.deepEqual(
+		[run.code, await readFile(f.policyFile, "utf8"), run.stdout.includes(`wrote ${f.policyFile}`)],
+		[0, egressBusPolicy(AGENTS), true],
+		run.stderr,
 	);
 });
 
@@ -301,8 +455,8 @@ test("install refuses with exit 1 when not root, for a missing account, the same
 		const overrides = { run: fake.run, ...(refusal.root === false ? { uid: UID + 1 } : {}) };
 		const run = await runEgress(input(f, refusal.args ?? INSTALL, overrides));
 		assert.deepEqual(
-			[run.code, fake.calls, existsSync(f.rulesFile), await readdir(f.units)],
-			[1, [], false, []],
+			[run.code, fake.calls, existsSync(f.rulesFile), await readdir(f.units), existsSync(f.policyFile)],
+			[1, [], false, [], false],
 			`${refusal.name}: ${run.stderr}`,
 		);
 		assert.match(run.stderr, refusal.says, refusal.name);
@@ -325,54 +479,99 @@ test("install refuses a missing account with exit 1, naming it and the password 
 	);
 });
 
-test("install whose nft -c fails exits 4 with what nft said and writes no rules file and no unit", async (t) => {
+test("install whose nft -c fails exits 4 with what nft said and writes no rules file, no unit and no bus policy", async (t) => {
 	const f = await fixture(t);
 	const fake = runner(() => ({ status: 1, stdout: "", stderr: "Error: syntax error, unexpected reject" }));
 	const run = await runEgress(input(f, INSTALL, { run: fake.run }));
 	assert.deepEqual(
-		[run.code, shown(fake.calls, f), existsSync(f.rulesFile), await readdir(f.units), await readdir(f.temporary)],
-		[4, [STEPS[0]], false, [], []],
+		[
+			run.code,
+			shown(fake.calls, f),
+			existsSync(f.rulesFile),
+			await readdir(f.units),
+			existsSync(f.policyFile),
+			await readdir(f.temporary),
+		],
+		[4, [STEPS[0]], false, [], false, []],
 		run.stderr,
 	);
 	assert.match(run.stderr, /syntax error, unexpected reject/);
 	assert.match(run.stderr, /nothing is in place from this run/);
 });
 
+/** What an install has put in place once each of its steps is done, in the words of its failure message. */
+const inPlace = (f: Fixture) => ({
+	rules: `the rules for uid ${AGENTS_UID} in ${f.rulesFile}`,
+	units: `${EGRESS_RULES_SERVICE}, ${EGRESS_SERVICE} and ${EGRESS_RESOLVER_SERVICE} in ${f.units}`,
+	policy: `the bus policy for ${AGENTS} in ${f.policyFile}`,
+	bus: "the system bus reloaded",
+	systemd: "systemd reloaded",
+	rulesUnit: `${EGRESS_RULES_SERVICE} enabled and started`,
+	resolverUnit: `${EGRESS_RESOLVER_SERVICE} enabled and started`,
+});
+
 test("install whose enable of the proxy fails exits 4, names what is in place and the command to run again", async (t) => {
 	const f = await fixture(t);
 	const failing = `systemctl enable --now ${EGRESS_SERVICE}`;
-	const fake = runner((argv) =>
-		argv.join(" ") === failing
-			? { status: 1, stdout: "", stderr: "Failed to start limen-egress.service" }
-			: { status: 0, stdout: "", stderr: "" },
-	);
+	const fake = failingAt(failing, "Failed to start limen-egress.service");
 	const run = await runEgress(input(f, INSTALL, { run: fake.run }));
 	assert.equal(run.code, 4, run.stderr);
 	assert.equal(
 		run.stderr,
 		[
-			`${failing} failed: Failed to start limen-egress.service; in place: the rules for uid ${AGENTS_UID} in ${f.rulesFile}, ${EGRESS_RULES_SERVICE} and ${EGRESS_SERVICE} in ${f.units}, systemd reloaded, ${EGRESS_RULES_SERVICE} enabled and started`,
-			`next: fix the cause, then run node /opt/limen/seat/egress.ts install --account ${AGENTS} --proxy-account ${PROXY_ACCOUNT}`,
+			`${failing} failed: Failed to start limen-egress.service; in place: ${Object.values(inPlace(f)).join(", ")}`,
+			`next: fix the cause, then run ${AGAIN}`,
 			"",
 		].join("\n"),
 	);
 });
 
-/** A fixture after an install: the rules file and both units in place. */
+test("install whose bus reload or enable of the resolver unit fails exits 4, names what is in place and the command to run again", async (t) => {
+	for (const [failing, placed] of [
+		["systemctl reload dbus.service", ["rules", "units", "policy"]],
+		[`systemctl enable --now ${EGRESS_RESOLVER_SERVICE}`, ["rules", "units", "policy", "bus", "systemd", "rulesUnit"]],
+	] as const) {
+		const f = await fixture(t);
+		const fake = failingAt(failing, "Job failed");
+		const run = await runEgress(input(f, INSTALL, { run: fake.run }));
+		const names = inPlace(f);
+		assert.deepEqual(
+			[run.code, run.stderr],
+			[
+				4,
+				[
+					`${failing} failed: Job failed; in place: ${placed.map((step) => names[step]).join(", ")}`,
+					`next: fix the cause, then run ${AGAIN}`,
+					"",
+				].join("\n"),
+			],
+			failing,
+		);
+	}
+});
+
+/** A fixture after an install: the rules file, the three units and the bus policy in place, and resolved's socket. */
 async function installed(t: TestContext): Promise<Fixture> {
 	const f = await fixture(t);
 	assert.equal((await runEgress(input(f, INSTALL, { run: runner().run }))).code, 0);
+	await mkdir(dirname(f.socket), { recursive: true });
+	await writeFile(f.socket, "");
 	return f;
 }
 
-const UNINSTALL_STEPS = [
-	`systemctl disable --now ${EGRESS_SERVICE}`,
-	`systemctl disable --now ${EGRESS_RULES_SERVICE}`,
-	"nft -f <tmp>",
-	"systemctl daemon-reload",
-];
+const DISABLE_STEPS = [EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE].map(
+	(unit) => `systemctl disable --now ${unit}`,
+);
+const REMOVE_ENTRY = (f: Fixture) => `setfacl -x u:${AGENTS_UID} ${f.socket}`;
+const AFTER_ENTRY = ["systemctl reload dbus.service", "nft -f <tmp>", "systemctl daemon-reload"];
 
-test("uninstall disables both units, removes them and the rules file, deletes the table and reloads", async (t) => {
+/** Whether the rules file and the bus policy are there, and the names of the unit files left. */
+async function left(f: Fixture): Promise<[boolean, boolean, string[]]> {
+	return [existsSync(f.rulesFile), existsSync(f.policyFile), (await readdir(f.units)).sort()];
+}
+
+// R-172 Decision 2: the entry goes before the files, so a run again after a failure at it still reads the uid.
+test("uninstall disables the three units, removes the resolver's ACL entry, the units, the rules file and the bus policy, reloads the bus, deletes the table and reloads systemd", async (t) => {
 	const f = await installed(t);
 	const fake = runner();
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
@@ -380,23 +579,21 @@ test("uninstall disables both units, removes them and the rules file, deletes th
 	assert.deepEqual(
 		{
 			steps: shown(fake.calls, f),
-			deleted: fake.calls[2]?.file,
-			rules: existsSync(f.rulesFile),
-			units: await readdir(f.units),
+			deleted: fake.calls.find((call) => call.argv.startsWith("nft -f"))?.file,
+			left: await left(f),
 			temporary: await readdir(f.temporary),
 		},
 		{
-			steps: UNINSTALL_STEPS,
+			steps: [...DISABLE_STEPS, REMOVE_ENTRY(f), ...AFTER_ENTRY],
 			deleted: "table inet limen_egress\ndelete table inet limen_egress\n",
-			rules: false,
-			units: [],
+			left: [false, false, []],
 			temporary: [],
 		},
 	);
 });
 
 // T-38 (3): a rerun finishes what a run that stopped half-way left; systemctl refuses to disable a unit with no file.
-test("uninstall run again with nothing in place runs every step, and a failed disable of a unit with no file that is not active stops nothing", async (t) => {
+test("uninstall run again with nothing in place runs every step but the ACL's, says so, and a failed disable of a unit with no file that is not active stops nothing", async (t) => {
 	const f = await fixture(t);
 	const fake = runner((argv) => {
 		const words = argv.join(" ");
@@ -412,11 +609,48 @@ test("uninstall run again with nothing in place runs every step, and a failed di
 	assert.deepEqual(shown(fake.calls, f), [
 		`systemctl disable --now ${EGRESS_SERVICE}`,
 		`systemctl is-active ${EGRESS_SERVICE}`,
+		`systemctl disable --now ${EGRESS_RESOLVER_SERVICE}`,
+		`systemctl is-active ${EGRESS_RESOLVER_SERVICE}`,
 		`systemctl disable --now ${EGRESS_RULES_SERVICE}`,
 		`systemctl is-active ${EGRESS_RULES_SERVICE}`,
-		"nft -f <tmp>",
-		"systemctl daemon-reload",
+		...AFTER_ENTRY,
 	]);
+	assert.match(run.stdout, new RegExp(`^no ${EGRESS_RESOLVER_SERVICE} was in place, so no entry of it is on `, "m"));
+});
+
+test("uninstall takes a failed setfacl -x on a socket that is not there as nothing to remove, and finishes", async (t) => {
+	const f = await installed(t);
+	await rm(f.socket);
+	const fake = failingAt(REMOVE_ENTRY(f), `setfacl: ${f.socket}: No such file or directory`);
+	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
+	assert.deepEqual(
+		[run.code, shown(fake.calls, f), await left(f)],
+		[0, [...DISABLE_STEPS, REMOVE_ENTRY(f), ...AFTER_ENTRY], [false, false, []]],
+		run.stderr,
+	);
+	assert.match(run.stdout, new RegExp(`^${f.socket} is not there, so it holds no entry of uid ${AGENTS_UID}$`, "m"));
+});
+
+test("uninstall whose setfacl -x fails on a socket that is there exits 4 and removes no file", async (t) => {
+	const f = await installed(t);
+	const fake = failingAt(REMOVE_ENTRY(f), `setfacl: ${f.socket}: Operation not supported`);
+	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
+	assert.deepEqual(
+		[run.code, shown(fake.calls, f), await left(f)],
+		[4, [...DISABLE_STEPS, REMOVE_ENTRY(f)], [true, true, [...UNITS].sort()]],
+		run.stderr,
+	);
+	assert.match(run.stderr, /Operation not supported/);
+	assert.match(run.stderr, /^next: fix the cause, then run node \/opt\/limen\/seat\/egress\.ts uninstall$/m);
+});
+
+test("uninstall of a resolver unit whose ExecStart names no uid exits 4 before it changes anything", async (t) => {
+	const f = await installed(t);
+	await writeFile(join(f.units, EGRESS_RESOLVER_SERVICE), "[Service]\nExecStart=/usr/bin/true\n");
+	const fake = runner();
+	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
+	assert.deepEqual([run.code, fake.calls, await left(f)], [4, [], [true, true, [...UNITS].sort()]], run.stderr);
+	assert.match(run.stderr, /names no uid in its ExecStart line/);
 });
 
 test("uninstall whose disable fails while the unit's file is there exits 4 and removes nothing", async (t) => {
@@ -428,8 +662,8 @@ test("uninstall whose disable fails while the unit's file is there exits 4 and r
 	);
 	const run = await runEgress(input(f, ["uninstall"], { run: fake.run }));
 	assert.deepEqual(
-		[run.code, shown(fake.calls, f), existsSync(f.rulesFile), (await readdir(f.units)).length],
-		[4, [`systemctl disable --now ${EGRESS_SERVICE}`], true, 2],
+		[run.code, shown(fake.calls, f), await left(f)],
+		[4, [`systemctl disable --now ${EGRESS_SERVICE}`], [true, true, [...UNITS].sort()]],
 		run.stderr,
 	);
 	assert.match(run.stderr, /Access denied/);

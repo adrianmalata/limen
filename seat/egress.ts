@@ -2,15 +2,17 @@
  * The egress allow-list of the agents' account (B2c, D-175) as typed definitions (D-010), and root's tool that installs
  * it. The account's outbound traffic reaches only loopback, where Limen's own proxy (seat/egress-proxy.ts) tunnels
  * `CONNECT <host>:443` to the names of `EGRESS_HOSTS`; the nftables rule for the account's uid rejects every other
- * packet of it, a resolver's on port 53 included, so only the proxy resolves names. The list starts from B2c's
- * categories and Claude Code's documented sign-in hosts, and grows by the install's measurement (step 6.6, D-223), each
- * name by a commit.
+ * packet of it, a resolver's on port 53 included, so only the proxy resolves names. systemd-resolved also answers on
+ * two local interfaces that no packet rule sees (A-103), so the install closes both to the account alone: a bus policy
+ * denies it resolved's bus service, and a unit that each start of resolved pulls in takes its uid's rights on the
+ * varlink socket resolved made. The list starts from B2c's categories and Claude Code's documented sign-in hosts, and
+ * grows by the install's measurement (step 6.6, D-223), each name by a commit.
  *
  *   node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>   root, once
- *   node /opt/limen/seat/egress.ts uninstall                                          root: rules and proxy removed
+ *   node /opt/limen/seat/egress.ts uninstall              root: rules, proxy, resolver unit and bus policy removed
  *   node seat/egress.ts rules                          root, from seat/deploy.ts: the new checkout's rules, nft -c
  */
-import { existsSync, realpathSync } from "node:fs";
+import { chmodSync, existsSync, realpathSync } from "node:fs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -56,8 +58,27 @@ export const EGRESS_HOSTS: readonly string[] = [
 ];
 export const EGRESS_RULES_SERVICE = "limen-egress-rules.service";
 export const EGRESS_SERVICE = "limen-egress.service";
+export const EGRESS_RESOLVER_SERVICE = "limen-egress-resolver.service";
 /** The installed rules, root's with mode 0644, which `EGRESS_RULES_SERVICE` loads. */
 export const EGRESS_RULES_FILE = "/etc/limen-egress/rules.nft";
+/**
+ * The system bus's policy for the agents' account, root's with mode 0644 in the folder of the bus's system
+ * configuration, which dbus-daemon and dbus-broker both read (dbus-daemon(1)).
+ */
+export const EGRESS_BUS_POLICY_FILE = "/etc/dbus-1/system.d/limen-egress.conf";
+/** systemd-resolved's varlink socket (resolved.service(8)), which it makes again at each start. */
+export const RESOLVE_SOCKET = "/run/systemd/resolve/io.systemd.Resolve";
+/** resolved's unit, and its service's name on the system bus (org.freedesktop.resolve1(5)). */
+const RESOLVED_SERVICE = "systemd-resolved.service";
+const RESOLVE_BUS_NAME = "org.freedesktop.resolve1";
+/** The unit that opens the system to logins at boot; `user@.service` is ordered after it as well. */
+const USER_SESSIONS_SERVICE = "systemd-user-sessions.service";
+/** The system bus's unit; both bus implementations read their configuration again at its reload. */
+const BUS_SERVICE = "dbus.service";
+/** The ACL tool of the package acl, which the resolver unit runs by this path. */
+const SETFACL = "/usr/bin/setfacl";
+/** The words before the agents' uid in the resolver unit's command, after which uninstall reads the uid. */
+const RESOLVER_COMMAND = `${SETFACL} -m u:`;
 /** The table of the rules; each load replaces it whole, so a second load adds no second copy of a rule. */
 const TABLE = "inet limen_egress";
 /** The lines that make the table if it is missing and then delete it, in the one transaction of `nft -f`. */
@@ -68,6 +89,16 @@ const CHECK_UID = 65_534;
 const MAX_UID = 4_294_967_294;
 /** The first line of each egress unit; at most 100 characters, as every line Limen generates (T-10). */
 const HEADER = `# Written by ${SCRIPT} install, which writes it again only when its text changes.`;
+/** The first line of the bus policy, an XML comment; at most 100 characters, as the units' header (T-10). */
+const POLICY_HEADER = `<!-- Written by ${SCRIPT} install, which rewrites it only when its text changes. -->`;
+
+/** `uid` when it can be the agents' account's: a whole number from 1, since root's 0 is no agents' account. */
+function agentsUid(uid: number): number {
+	if (!Number.isSafeInteger(uid) || uid < 1 || uid > MAX_UID) {
+		throw new Error(`the uid ${uid} is no whole number from 1 to ${MAX_UID}; root's 0 is no agents' account`);
+	}
+	return uid;
+}
 
 /**
  * The nftables rules for the agents' account of uid `uid` (B2c): in the output hook, its TCP and UDP to port 53 are
@@ -76,10 +107,7 @@ const HEADER = `# Written by ${SCRIPT} install, which writes it again only when 
  * timeout. Every other account's packets pass.
  */
 export function egressRules(uid: number): string {
-	if (!Number.isSafeInteger(uid) || uid < 1 || uid > MAX_UID) {
-		throw new Error(`the uid ${uid} is no whole number from 1 to ${MAX_UID}; root's 0 is no agents' account`);
-	}
-	const account = `meta skuid ${uid}`;
+	const account = `meta skuid ${agentsUid(uid)}`;
 	return [
 		`# Written by ${SCRIPT} install for uid ${uid}; a load replaces the table whole.`,
 		...REPLACE_TABLE,
@@ -98,14 +126,19 @@ export function egressRules(uid: number): string {
 }
 
 /**
- * The egress units for the proxy's account `proxyAccount` (D-010, D-175): a oneshot load of the installed rules before
- * any network is set up, and the proxy under root's Node on its own account, with no write right outside its private
- * temporary folder, restarted whenever it ends.
+ * The egress units for the agents' uid `agents` and the proxy's account `proxyAccount` (D-010, D-175): a oneshot load
+ * of the installed rules before any network is set up; the proxy under root's Node on its own account, with no write
+ * right outside its private temporary folder, restarted whenever it ends; and the resolver unit (A-103).
  */
-export function egressUnits(proxyAccount: string): readonly UnitDefinition[] {
+export function egressUnits(agents: number, proxyAccount: string): readonly UnitDefinition[] {
 	if (!accountName(proxyAccount)) {
 		throw new Error(`the proxy account ${JSON.stringify(proxyAccount)} is not a system account name`);
 	}
+	return [...rulesAndProxyUnits(proxyAccount), resolverUnit(agentsUid(agents))];
+}
+
+/** The rules' unit and the proxy's, in the order the install places them. */
+function rulesAndProxyUnits(proxyAccount: string): readonly UnitDefinition[] {
 	return [
 		{
 			file: EGRESS_RULES_SERVICE,
@@ -167,6 +200,67 @@ export function egressUnits(proxyAccount: string): readonly UnitDefinition[] {
 	];
 }
 
+/**
+ * The resolver unit for the agents' uid `uid` (A-103, R-172): a connect to a Unix socket needs write rights on its file,
+ * which the kernel checks with its ACL, so a named entry with no rights refuses the account whatever the socket's mode
+ * gives every other one (unix(7), acl(5)). resolved makes its socket again at each start, so the start of resolved
+ * pulls this unit in and it sets the entry after it. The entry names the uid, as the rules do, so the line fits 100
+ * characters for every account and setfacl looks up no name at resolved's start (R-172 Decision 2).
+ */
+function resolverUnit(uid: number): UnitDefinition {
+	return {
+		file: EGRESS_RESOLVER_SERVICE,
+		header: HEADER,
+		sections: [
+			{
+				name: "Unit",
+				directives: [
+					["Description", "Limen egress resolver: resolved's varlink socket refuses the agents' account"],
+					// Bound to resolved, not a step of its own unit: a failure here fails this unit alone and never stops the
+					// resolver of root and the proxy (R-172 Decision 1).
+					["After", RESOLVED_SERVICE],
+					["BindsTo", RESOLVED_SERVICE],
+					// No login and no lingering user manager of the agents' account starts at boot before the entry is set
+					// (user@.service comes after systemd-user-sessions.service); an order only, so a failure here stops no
+					// login (R-172, review round 1).
+					["Before", USER_SESSIONS_SERVICE],
+				],
+			},
+			{
+				name: "Service",
+				directives: [
+					["Type", "oneshot"],
+					["RemainAfterExit", "yes"],
+					["ExecStart", `${RESOLVER_COMMAND}${uid}:--- ${RESOLVE_SOCKET}`],
+				],
+			},
+			{ name: "Install", directives: [["WantedBy", RESOLVED_SERVICE]] },
+		],
+	};
+}
+
+/**
+ * The system bus's policy for the agents' account `agents` (A-103, R-172): a `<policy user=…>` applies after the
+ * default context, so its deny overrides the allow that resolved's own policy gives every sender, for this account
+ * alone (dbus-daemon(1), the order of policies).
+ */
+export function egressBusPolicy(agents: string): string {
+	if (!accountName(agents)) {
+		throw new Error(`the agents' account ${JSON.stringify(agents)} is not a system account name`);
+	}
+	return [
+		POLICY_HEADER,
+		'<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"',
+		' "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">',
+		"<busconfig>",
+		`\t<policy user="${agents}">`,
+		`\t\t<deny send_destination="${RESOLVE_BUS_NAME}"/>`,
+		"\t</policy>",
+		"</busconfig>",
+		"",
+	].join("\n");
+}
+
 export type EgressInput = {
 	/** The command-line arguments: the subcommand and its flags. */
 	readonly args: readonly string[];
@@ -182,6 +276,10 @@ export type EgressInput = {
 	readonly unitFolder: string;
 	/** Where the install writes the rules: `EGRESS_RULES_FILE` on the seat. */
 	readonly rulesFile: string;
+	/** Where the install writes the bus policy: `EGRESS_BUS_POLICY_FILE` on the seat. */
+	readonly busPolicyFile: string;
+	/** The socket whose entry uninstall removes: `RESOLVE_SOCKET` on the seat. */
+	readonly resolveSocket: string;
 	/** The folder of the temporary files that `nft -c -f` and `nft -f` read. */
 	readonly temporary: string;
 };
@@ -249,10 +347,21 @@ function installAccounts(rest: readonly string[]): Accounts {
 }
 
 /**
- * Root's install (D-175): it refuses before any change unless it runs as root, both accounts exist, they differ and
- * neither is root's; then it checks the agents' rules with `nft -c -f`, writes them, places and verifies both units,
- * reloads systemd and enables the rules, then the proxy, each at once. A failed step names what this run put in place
- * and the command to run again; run again, the install changes nothing that is in place.
+ * What an install has done so far: the lines of what it put in place, for the message of a failed step; the lines it
+ * says; and the failure of a step, which names those in place and the command to run again.
+ */
+type Progress = {
+	readonly placed: string[];
+	readonly said: string[];
+	readonly failure: (step: string, cause: string) => SeatFailure;
+};
+
+/**
+ * Root's install (D-175, R-172): it refuses before any change unless it runs as root, both accounts exist, they differ
+ * and neither is root's; then it checks the agents' rules with `nft -c -f`, writes them, places and verifies the three
+ * units, writes the bus policy, reloads the bus and systemd, and enables the rules, the resolver unit and the proxy, in
+ * this order, each at once. A failed step names what this run put in place and the command to run again; run again,
+ * the install changes nothing that is in place.
  */
 async function installEgress(input: EgressInput, accounts: Accounts, said: string[]): Promise<void> {
 	refuseOutsideRoot(input, "install");
@@ -270,6 +379,7 @@ async function installEgress(input: EgressInput, accounts: Accounts, said: strin
 	const placed: string[] = [];
 	const failure = (step: string, cause: string) =>
 		new SeatFailure(4, `${step} failed: ${cause}; ${inPlace(placed)}`, `fix the cause, then run ${again}`);
+	const progress: Progress = { placed, said, failure };
 	const rules = egressRules(uid);
 	const checked = await withTemporaryFile(input.temporary, "rules.nft", rules, (path) =>
 		input.run(["nft", "-c", "-f", path]),
@@ -278,29 +388,43 @@ async function installEgress(input: EgressInput, accounts: Accounts, said: strin
 		throw failure(`nft -c -f of the rules for ${accounts.agents} (uid ${uid})`, why(checked));
 	}
 	said.push(`checked the rules for ${accounts.agents} (uid ${uid}) with nft -c`);
-	const written = await writeRules(input.rulesFile, rules).catch((error: unknown) => {
-		throw failure(`writing ${input.rulesFile}`, reason(error));
-	});
-	placed.push(`the rules for uid ${uid} in ${input.rulesFile}`);
-	said.push(written ? `wrote ${input.rulesFile}, root's with mode 0644` : `${input.rulesFile} unchanged`);
-	said.push(await placeEgressUnits(input, accounts.proxy, failure));
-	placed.push(`${EGRESS_RULES_SERVICE} and ${EGRESS_SERVICE} in ${input.unitFolder}`);
-	enableEgress(input, accounts, placed, failure, said);
+	await installFile(input.rulesFile, rules, `the rules for uid ${uid}`, progress);
+	said.push(await placeEgressUnits(input, uid, accounts.proxy, failure));
+	placed.push(`${unitNames(EGRESS_UNIT_FILES)} in ${input.unitFolder}`);
+	const policy = egressBusPolicy(accounts.agents);
+	await installFile(input.busPolicyFile, policy, `the bus policy for ${accounts.agents}`, progress);
+	enableEgress(input, accounts, progress);
 }
 
-/** Reloads systemd and enables the rules, then the proxy; each step joins `placed` once it is done. */
-function enableEgress(
-	input: EgressInput,
-	accounts: Accounts,
-	placed: string[],
-	failure: (step: string, cause: string) => SeatFailure,
-	said: string[],
-): void {
+/** The egress units' files, in the order `egressUnits` gives them. */
+const EGRESS_UNIT_FILES = [EGRESS_RULES_SERVICE, EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE];
+
+/** Writes one of the install's files where its text differs, names it in place, and says what it did. */
+async function installFile(path: string, text: string, what: string, progress: Progress): Promise<void> {
+	const written = await writeWhenChanged(path, text).catch((error: unknown) => {
+		throw progress.failure(`writing ${path}`, reason(error));
+	});
+	progress.placed.push(`${what} in ${path}`);
+	progress.said.push(written ? `wrote ${path}, root's with mode 0644` : `${path} unchanged`);
+}
+
+/**
+ * Reloads the bus, so it reads the policy, and systemd, then enables the rules, the resolver unit and the proxy; each
+ * step joins those in place once it is done. After the rules the agents' account reaches only loopback, and after the
+ * resolver unit no resolver there, neither the stub on port 53 nor resolved's two local interfaces; the two lines that
+ * say so fit 100 characters for a 32-character account name (T-10).
+ */
+function enableEgress(input: EgressInput, accounts: Accounts, { placed, said, failure }: Progress): void {
+	systemStep(input.run, ["systemctl", "reload", BUS_SERVICE], failure);
+	placed.push("the system bus reloaded");
 	systemStep(input.run, ["systemctl", "daemon-reload"], failure);
 	placed.push("systemd reloaded");
 	systemStep(input.run, ["systemctl", "enable", "--now", EGRESS_RULES_SERVICE], failure);
 	placed.push(`${EGRESS_RULES_SERVICE} enabled and started`);
-	said.push(`enabled ${EGRESS_RULES_SERVICE}: ${accounts.agents} reaches only loopback, and no resolver`);
+	said.push(`enabled ${EGRESS_RULES_SERVICE}: ${accounts.agents} reaches only loopback`);
+	systemStep(input.run, ["systemctl", "enable", "--now", EGRESS_RESOLVER_SERVICE], failure);
+	placed.push(`${EGRESS_RESOLVER_SERVICE} enabled and started`);
+	said.push(`enabled ${EGRESS_RESOLVER_SERVICE}: ${accounts.agents} reaches no local resolver`);
 	systemStep(input.run, ["systemctl", "enable", "--now", EGRESS_SERVICE], failure);
 	said.push(
 		`enabled ${EGRESS_SERVICE}: the proxy on 127.0.0.1:${EGRESS_PORT} runs as ${accounts.proxy} and tunnels port 443 of ${EGRESS_HOSTS.length} hosts`,
@@ -345,8 +469,12 @@ function accountUid(passwd: string, account: string, path: string): number {
 	return uid;
 }
 
-/** Writes `rules` to `path`, atomically and root's with mode 0644, when its text differs; whether it wrote. */
-async function writeRules(path: string, rules: string): Promise<boolean> {
+/**
+ * Writes `text` to `path`, atomically and root's with mode 0644, when its text differs; whether it wrote. The mode is
+ * set on the file whatever root's umask, since dbus-daemon reads its configuration again at a reload as its own
+ * account, having given up root's rights after its start (dbus-daemon(1), `<user>`).
+ */
+async function writeWhenChanged(path: string, text: string): Promise<boolean> {
 	await makeDurableFolder(dirname(path));
 	let earlier: string | undefined;
 	try {
@@ -356,24 +484,25 @@ async function writeRules(path: string, rules: string): Promise<boolean> {
 			throw error;
 		}
 	}
-	if (earlier === rules) {
+	if (earlier === text) {
 		return false;
 	}
-	await atomicWrite(path, rules, { mode: 0o644 });
+	await atomicWrite(path, text, { mode: 0o644, beforeCommit: (temporary) => chmodSync(temporary, 0o644) });
 	return true;
 }
 
 /**
- * Places both units in the system manager's folder through the one placement policy of unit files
- * (src/platform/systemd-units.ts): only a unit whose text differs is written, both are verified with `systemd-analyze
+ * Places the three units in the system manager's folder through the one placement policy of unit files
+ * (src/platform/systemd-units.ts): only a unit whose text differs is written, all are verified with `systemd-analyze
  * verify` when one was, and a failure puts every unit back as it was. Its line says what it did.
  */
 async function placeEgressUnits(
 	input: EgressInput,
+	agents: number,
 	proxyAccount: string,
 	failure: (step: string, cause: string) => SeatFailure,
 ): Promise<string> {
-	const units = egressUnits(proxyAccount);
+	const units = egressUnits(agents, proxyAccount);
 	const files = units.map((unit) => ({ path: join(input.unitFolder, unit.file), text: renderUnit(unit) }));
 	const verify = (paths: readonly string[]): ManagerCall => {
 		const result = input.run(["systemd-analyze", "verify", ...paths]);
@@ -388,31 +517,34 @@ async function placeEgressUnits(
 		}
 		throw failure("placing the units", error.message);
 	}
+	// The three names leave no room for the folder within 100 characters (T-10); a later step's failure names it in place.
 	const names = unitNames(units.map((unit) => unit.file));
-	return written.length === 0
-		? `${names} unchanged in ${input.unitFolder}`
-		: `wrote ${names} in ${input.unitFolder}; verified`;
+	return written.length === 0 ? `${names} unchanged` : `wrote ${names}; verified`;
 }
 
 /**
- * Root's removal: it disables the proxy and the rules at once, removes both units and the rules file, deletes the
- * table and reloads systemd. Every step runs again on a rerun, so a run after one that stopped half-way finishes it: a
- * disable that fails once its unit's file is gone and the unit is not active had nothing left to do, as systemd
- * refuses to disable a unit with no file, and the table is made before it is deleted.
+ * Root's removal (R-172 Decision 2): it reads the agents' uid from the resolver unit, disables the proxy, the resolver
+ * unit and the rules at once, removes the uid's entry from resolved's socket, removes the three units, the rules file
+ * and the bus policy, reloads the bus, deletes the table and reloads systemd. Every step runs again on a rerun, so a
+ * run after one that stopped half-way finishes it: the entry goes before the unit that names its uid, a disable that
+ * fails once its unit's file is gone and the unit is not active had nothing left to do, as systemd refuses to disable
+ * a unit with no file, and the table is made before it is deleted.
  */
 async function uninstallEgress(input: EgressInput, said: string[]): Promise<void> {
 	refuseOutsideRoot(input, "uninstall");
 	const failure = (step: string, cause: string) =>
 		new SeatFailure(4, `${step} failed: ${cause}`, `fix the cause, then run node ${SCRIPT} uninstall`);
-	for (const unit of [EGRESS_SERVICE, EGRESS_RULES_SERVICE]) {
+	const uid = await resolverUid(input, failure);
+	for (const unit of [EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE]) {
 		const disabled = input.run(["systemctl", "disable", "--now", unit]);
 		if (failed(disabled) && unitLeft(input, unit)) {
 			throw failure(`systemctl disable --now ${unit}`, why(disabled));
 		}
 	}
-	const files = [EGRESS_RULES_SERVICE, EGRESS_SERVICE].map((unit) => join(input.unitFolder, unit));
+	said.push(removeResolverEntry(input, uid, failure));
+	const files = EGRESS_UNIT_FILES.map((unit) => join(input.unitFolder, unit));
 	const removed: string[] = [];
-	for (const path of [...files, input.rulesFile]) {
+	for (const path of [...files, input.rulesFile, input.busPolicyFile]) {
 		if (existsSync(path)) {
 			removed.push(path);
 		}
@@ -420,6 +552,7 @@ async function uninstallEgress(input: EgressInput, said: string[]): Promise<void
 			throw failure(`removing ${path}`, reason(error));
 		});
 	}
+	systemStep(input.run, ["systemctl", "reload", BUS_SERVICE], failure);
 	const table = `${REPLACE_TABLE.join("\n")}\n`;
 	const deleted = await withTemporaryFile(input.temporary, "delete.nft", table, (path) =>
 		input.run(["nft", "-f", path]),
@@ -429,9 +562,68 @@ async function uninstallEgress(input: EgressInput, said: string[]): Promise<void
 	}
 	systemStep(input.run, ["systemctl", "daemon-reload"], failure);
 	said.push(
-		removed.length === 0 ? "no unit and no rules file was in place" : `removed ${removed.join(", ")}`,
-		`${EGRESS_SERVICE} and ${EGRESS_RULES_SERVICE} are disabled; the table ${TABLE} is deleted; reloaded`,
+		removed.length === 0 ? "no unit, no rules file and no bus policy was in place" : `removed ${removed.join(", ")}`,
+		`${unitNames([EGRESS_SERVICE, EGRESS_RESOLVER_SERVICE, EGRESS_RULES_SERVICE])} are disabled; the bus is reloaded; the table ${TABLE} is deleted; systemd is reloaded`,
 	);
+}
+
+/**
+ * The agents' uid in the installed resolver unit, read before uninstall removes it; undefined when no resolver unit is
+ * in place, so no install set an entry of it. A unit whose `ExecStart` names no uid leaves the entry unknown, so the
+ * removal stops before it changes anything.
+ */
+async function resolverUid(
+	input: EgressInput,
+	failure: (step: string, cause: string) => SeatFailure,
+): Promise<number | undefined> {
+	const path = join(input.unitFolder, EGRESS_RESOLVER_SERVICE);
+	let text: string;
+	try {
+		text = await readFile(path, "utf8");
+	} catch (error) {
+		if (hasCode(error, "ENOENT")) {
+			return undefined;
+		}
+		throw failure(`reading ${path}`, reason(error));
+	}
+	const exec = `ExecStart=${RESOLVER_COMMAND}`;
+	const field = text
+		.split("\n")
+		.find((line) => line.startsWith(exec))
+		?.slice(exec.length)
+		.split(":")[0];
+	const uid = Number(field);
+	if (field === undefined || !/^\d+$/.test(field) || uid < 1 || uid > MAX_UID) {
+		throw new SeatFailure(
+			4,
+			`${path} names no uid in its ExecStart line, so the entry it set on ${input.resolveSocket} is not known`,
+			`remove the entry with setfacl -x u:<uid> ${input.resolveSocket} and the file ${path}, then run node ${SCRIPT} uninstall`,
+		);
+	}
+	return uid;
+}
+
+/**
+ * Removes the entry of the agents' uid `uid` from resolved's socket with `setfacl -x`; with no resolver unit in place
+ * there is none, and a failure on a socket that is not there had nothing to remove. Its line says what it did.
+ */
+function removeResolverEntry(
+	input: EgressInput,
+	uid: number | undefined,
+	failure: (step: string, cause: string) => SeatFailure,
+): string {
+	if (uid === undefined) {
+		return `no ${EGRESS_RESOLVER_SERVICE} was in place, so no entry of it is on ${input.resolveSocket}`;
+	}
+	const argv = ["setfacl", "-x", `u:${uid}`, input.resolveSocket] as const;
+	const removed = input.run(argv);
+	if (!failed(removed)) {
+		return `removed the entry of uid ${uid} from ${input.resolveSocket}`;
+	}
+	if (existsSync(input.resolveSocket)) {
+		throw failure(argv.join(" "), why(removed));
+	}
+	return `${input.resolveSocket} is not there, so it holds no entry of uid ${uid}`;
 }
 
 /** Whether a unit whose disable failed is still there: its file is in place, or systemd says it is active. */
@@ -514,6 +706,8 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		run: runProgram,
 		unitFolder: "/etc/systemd/system",
 		rulesFile: EGRESS_RULES_FILE,
+		busPolicyFile: EGRESS_BUS_POLICY_FILE,
+		resolveSocket: RESOLVE_SOCKET,
 		temporary: tmpdir(),
 	});
 	process.stdout.write(outcome.stdout);
