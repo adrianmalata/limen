@@ -9,7 +9,7 @@ R-046, R-114, R-120, R-115, R-116, R-119, R-117, R-118, R-121, R-123, R-124, R-0
 R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-132, R-051, R-052, R-053, R-058, R-133,
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
-R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175. -->
+R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173. -->
 
 # Changes
 
@@ -1221,3 +1221,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the start's refusal: `## Deployment` 7.8)
 - Commit: R-175
 - Rollback: git revert $(git log --format=%H --grep='^R-175:' adrian-rebuild --)
+
+## 2026-12-07 R-173 A coordinator reads a failed check's log through the proxy
+- What: `seat/egress.ts` lists `results-receiver.actions.githubusercontent.com` and holds one pattern, `productionresultssa<1–3 digits>.blob.core.windows.net` (`EGRESS_HOST_PATTERNS`), with `listedHost` deciding for `seat/egress-proxy.ts`, whose refusals keep their order and words; `docs/seat/README.md` → Egress; tests in `test/seat/egress.test.ts`, `test/seat/egress-proxy.test.ts`
+- Why: A-104, D-234
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-173.gate` → exit 0 (3162/3162, tools 797/797); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-173.fails test/seat/egress.test.ts test/seat/egress-proxy.test.ts` → exit 0; review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10; no metric covers the egress itself: `## Deployment` 7.7 reads a failed check's log and the proxy's journal)
+- Commit: R-173
+- Rollback: git revert $(git log --format=%H --grep='^R-173:' adrian-rebuild --) (+ `systemctl restart limen-egress.service` on the seat after the earlier tag's deployment)

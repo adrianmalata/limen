@@ -1,12 +1,13 @@
 /**
  * The egress allow-list of the agents' account (B2c, D-175) as typed definitions (D-010), and root's tool that installs
  * it. The account's outbound traffic reaches only loopback, where Limen's own proxy (seat/egress-proxy.ts) tunnels
- * `CONNECT <host>:443` to the names of `EGRESS_HOSTS`; the nftables rule for the account's uid rejects every other
- * packet of it, a resolver's on port 53 included, so only the proxy resolves names. systemd-resolved also answers on
- * two local interfaces that no packet rule sees (A-103), so the install closes both to the account alone: a bus policy
- * denies it resolved's bus service, and a unit that each start of resolved pulls in takes its uid's rights on the
- * varlink socket resolved made. The list starts from B2c's categories and Claude Code's documented sign-in hosts, and
- * grows by the install's measurement (step 6.6, D-223), each name by a commit.
+ * `CONNECT <host>:443` to the hosts `listedHost` accepts, the names of `EGRESS_HOSTS` and those a pattern of
+ * `EGRESS_HOST_PATTERNS` matches; the nftables rule for the account's uid rejects every other packet of it, a
+ * resolver's on port 53 included, so only the proxy resolves names. systemd-resolved also answers on two local
+ * interfaces that no packet rule sees (A-103), so the install closes both to the account alone: a bus policy denies it
+ * resolved's bus service, and a unit that each start of resolved pulls in takes its uid's rights on the varlink socket
+ * resolved made. The list starts from B2c's categories and Claude Code's documented sign-in hosts, and grows by the
+ * install's measurement (step 6.6, D-223), each name or pattern by a commit.
  *
  *   node /opt/limen/seat/egress.ts install --account <agents> --proxy-account <name>   root, once
  *   node /opt/limen/seat/egress.ts uninstall              root: rules, proxy, resolver unit and bus policy removed
@@ -50,12 +51,33 @@ export const EGRESS_HOSTS: readonly string[] = [
 	"github.com",
 	"api.github.com",
 	"codeload.github.com",
+	// GitHub Actions' logs (A-104): the host a coordinator reads a failed check's log from, measured at step 6.6.
+	"results-receiver.actions.githubusercontent.com",
 	// npm's registry.
 	"registry.npmjs.org",
 	// Maven Central, by both of its names.
 	"repo.maven.apache.org",
 	"repo1.maven.org",
 ];
+/**
+ * The hosts the proxy tunnels to beside `EGRESS_HOSTS`: each pattern is anchored at both ends and has no flag, so it
+ * matches a whole name and keeps no state between calls, and each is added by a commit from the measurement, as a name.
+ */
+export const EGRESS_HOST_PATTERNS: readonly RegExp[] = [
+	// GitHub Actions' logs (A-104): the storage hosts GitHub serves them from, whose names carry a number that varies;
+	// the journal at step 6.6 named one of this form. GitHub documents `*.blob.core.windows.net`, which would admit every
+	// Azure storage account, anyone's, so the pattern admits only the measured form (z. 14).
+	/^productionresultssa\d{1,3}\.blob\.core\.windows\.net$/,
+];
+
+/**
+ * Whether the proxy tunnels to `host`, given in lower case and without a trailing dot: a name of `EGRESS_HOSTS`, or a
+ * host a pattern of `EGRESS_HOST_PATTERNS` matches.
+ */
+export function listedHost(host: string): boolean {
+	return EGRESS_HOSTS.includes(host) || EGRESS_HOST_PATTERNS.some((pattern) => pattern.test(host));
+}
+
 export const EGRESS_RULES_SERVICE = "limen-egress-rules.service";
 export const EGRESS_SERVICE = "limen-egress.service";
 export const EGRESS_RESOLVER_SERVICE = "limen-egress-resolver.service";

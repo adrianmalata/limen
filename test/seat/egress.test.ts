@@ -6,6 +6,9 @@ import { appendFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writ
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
+// The names R-173 added are read through the namespace, so this file loads at the commit before them, and each test
+// of those names fails there on its own (fails-before).
+import * as egress from "../../seat/egress.ts";
 import {
 	EGRESS_BUS_POLICY_FILE,
 	EGRESS_HOSTS,
@@ -35,9 +38,10 @@ const HEADER = "# Written by /opt/limen/seat/egress.ts install, which writes it 
 const MAX_UID = 4_294_967_294;
 
 // D-223: Claude Code's network requirements name the two sign-in hosts, through which it refreshes a claude.ai login.
-test("the starting list holds B2c's categories and Claude Code's sign-in hosts: Anthropic's API, Claude's sign-in hosts, GitHub's web, API and archive hosts, npm and Maven Central", () => {
+// A-104: the journal at step 6.6 refused the two kinds of host GitHub serves an Actions run's logs from.
+test("the list holds B2c's categories, Claude Code's sign-in hosts and the hosts of Actions' logs: Anthropic's API, Claude's sign-in hosts, GitHub's web, API, archive and results hosts, npm, Maven Central, and one pattern for the logs' storage hosts", () => {
 	assert.deepEqual(
-		{ port: EGRESS_PORT, hosts: EGRESS_HOSTS },
+		{ port: EGRESS_PORT, hosts: EGRESS_HOSTS, patterns: egress.EGRESS_HOST_PATTERNS },
 		{
 			port: 3128,
 			hosts: [
@@ -47,12 +51,41 @@ test("the starting list holds B2c's categories and Claude Code's sign-in hosts: 
 				"github.com",
 				"api.github.com",
 				"codeload.github.com",
+				"results-receiver.actions.githubusercontent.com",
 				"registry.npmjs.org",
 				"repo.maven.apache.org",
 				"repo1.maven.org",
 			],
+			patterns: [/^productionresultssa\d{1,3}\.blob\.core\.windows\.net$/],
 		},
 	);
+});
+
+// A-104, z. 14: the number in the name varies, and the pattern admits only the form the journal showed, not GitHub's
+// documented `*.blob.core.windows.net`, which holds every Azure storage account.
+test("listedHost accepts productionresultssa and one to three digits under blob.core.windows.net, and refuses every other form of that name", () => {
+	const hosts = [
+		"productionresultssa0.blob.core.windows.net",
+		"productionresultssa17.blob.core.windows.net",
+		"productionresultssa999.blob.core.windows.net",
+		"productionresultssa.blob.core.windows.net",
+		"productionresultssa1x.blob.core.windows.net",
+		"xproductionresultssa1.blob.core.windows.net",
+		"productionresultssa1.blob.core.windows.net.evil.example",
+		"evil.blob.core.windows.net",
+		"productionresultssa1000.blob.core.windows.net",
+	];
+	assert.deepEqual(Object.fromEntries(hosts.map((host) => [host, egress.listedHost(host)])), {
+		"productionresultssa0.blob.core.windows.net": true,
+		"productionresultssa17.blob.core.windows.net": true,
+		"productionresultssa999.blob.core.windows.net": true,
+		"productionresultssa.blob.core.windows.net": false,
+		"productionresultssa1x.blob.core.windows.net": false,
+		"xproductionresultssa1.blob.core.windows.net": false,
+		"productionresultssa1.blob.core.windows.net.evil.example": false,
+		"evil.blob.core.windows.net": false,
+		"productionresultssa1000.blob.core.windows.net": false,
+	});
 });
 
 // B2c, D-175 Decision 3: the account talks to no resolver, a stub on loopback included, reaches only loopback, and a

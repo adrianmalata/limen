@@ -1,11 +1,11 @@
 /**
  * The egress proxy of the agents' account (D-175): the one place beyond loopback that account reaches, since the seat's
  * nftables rule (seat/egress.ts) leaves it only loopback and no resolver. It accepts only `CONNECT <host>:443` for a
- * name of `EGRESS_HOSTS`, resolves the name itself, refuses an address of a local or private network (R-056 Decision
- * 4), and passes the bytes both ways without reading them; it inspects no TLS. Each connection writes one line on
- * stdout, which the journal keeps: `allowed <host>`, or `refused <host>:<port>: <reason>`, which step 5.16 reads to
- * add the names Claude Code under the bridge needs. The resolver, the address policy, the clock and the connection to
- * the host are inputs, so a test runs the proxy against a fake host.
+ * host `listedHost` accepts (seat/egress.ts), resolves the name itself, refuses an address of a local or private
+ * network (R-056 Decision 4), and passes the bytes both ways without reading them; it inspects no TLS. Each connection
+ * writes one line on stdout, which the journal keeps: `allowed <host>`, or `refused <host>:<port>: <reason>`, which
+ * step 5.16 reads to add the names Claude Code under the bridge needs. The resolver, the address policy, the clock and
+ * the connection to the host are inputs, so a test runs the proxy against a fake host.
  *
  *   node /opt/limen/seat/egress-proxy.ts run      limen-egress.service, on the proxy's own system account
  */
@@ -14,7 +14,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { BlockList, connect, createServer, isIPv4, isIPv6, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 import { limitValue } from "../src/limit-registry.ts";
-import { EGRESS_HOSTS, EGRESS_PORT } from "./egress.ts";
+import { EGRESS_HOST_PATTERNS, EGRESS_HOSTS, EGRESS_PORT, listedHost } from "./egress.ts";
 import { printable, reason } from "./tool-outcome.ts";
 
 const SCRIPT = "/opt/limen/seat/egress-proxy.ts";
@@ -40,8 +40,6 @@ export type ProxyClock = {
 };
 
 export type EgressProxyInput = {
-	/** The names the proxy tunnels to, lower case and without a trailing dot. */
-	readonly hosts: readonly string[];
 	/** One address of the name `host`, as the seat's resolver gives it. */
 	readonly resolve: (host: string) => Promise<string>;
 	/** Why the proxy does not connect to `address`, or undefined for an address it connects to. */
@@ -55,12 +53,11 @@ export type EgressProxyInput = {
 
 /** The proxy as a server that listens nowhere yet; `run` listens on 127.0.0.1:`EGRESS_PORT`. */
 export function egressProxy(input: EgressProxyInput): Server {
-	const hosts = new Set(input.hosts);
 	return createServer((client) => {
 		const once = oneLine(input.log);
 		// A socket error ends its connection; the connection's one line says how it ended.
 		client.on("error", () => client.destroy());
-		serveConnection(client, input, hosts, once).catch((error: unknown) => {
+		serveConnection(client, input, once).catch((error: unknown) => {
 			once(`refused -: the proxy failed: ${reason(error)}`);
 			client.destroy();
 		});
@@ -79,18 +76,13 @@ function oneLine(log: (line: string) => void): (line: string) => void {
 }
 
 /** One connection: its head read, its target decided, the name resolved and checked, then the tunnel opened. */
-async function serveConnection(
-	client: Socket,
-	input: EgressProxyInput,
-	hosts: ReadonlySet<string>,
-	once: (line: string) => void,
-): Promise<void> {
+async function serveConnection(client: Socket, input: EgressProxyInput, once: (line: string) => void): Promise<void> {
 	const refused = (refusal: Refusal) => refuseConnection(client, input.clock, once, refusal);
 	const head = await readHead(client, input.clock);
 	if (head.kind === "refused") {
 		return refused({ status: 403, target: "-", why: head.why });
 	}
-	const target = targetOf(head.text, hosts);
+	const target = targetOf(head.text);
 	if (target.kind === "refused") {
 		return refused(target);
 	}
@@ -169,10 +161,10 @@ type Target = { readonly kind: "tunnel"; readonly host: string } | ({ readonly k
 
 /**
  * What the head `text` asks for: a tunnel to a listed host, or its refusal. Only `CONNECT <host>:443 HTTP/1.x` with
- * `<host>`, in lower case and without one trailing dot, equal to a name of `hosts` is a tunnel; another method gets
+ * `<host>`, in lower case and without one trailing dot, a host `listedHost` accepts is a tunnel; another method gets
  * 405, and anything else 403.
  */
-function targetOf(text: string, hosts: ReadonlySet<string>): Target {
+function targetOf(text: string): Target {
 	const [line = ""] = text.split("\r\n", 1);
 	const [method = "", target = "", version = "", ...more] = line.split(" ");
 	if (method !== "CONNECT") {
@@ -190,7 +182,7 @@ function targetOf(text: string, hosts: ReadonlySet<string>): Target {
 	if (port !== String(TUNNEL_PORT)) {
 		return { kind: "refused", status: 403, target: shown, why: `only port ${TUNNEL_PORT} is tunnelled` };
 	}
-	if (!hosts.has(host)) {
+	if (!listedHost(host)) {
 		return { kind: "refused", status: 403, target: shown, why: "the host is not on the list" };
 	}
 	return { kind: "tunnel", host };
@@ -411,7 +403,6 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		process.exitCode = 2;
 	} else {
 		const server = egressProxy({
-			hosts: EGRESS_HOSTS,
 			resolve: firstAddress,
 			refusal: nonPublicAddress,
 			clock: SYSTEM_CLOCK,
@@ -420,7 +411,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 		});
 		listenProxy(server, EGRESS_PORT, (line) => process.stderr.write(`${line}\n`)).then(
 			() => {
-				const listed = `${EGRESS_HOSTS.length} listed hosts`;
+				const listed = `the listed hosts (names: ${EGRESS_HOSTS.length}, patterns: ${EGRESS_HOST_PATTERNS.length})`;
 				process.stdout.write(`listening on 127.0.0.1:${EGRESS_PORT}; tunnels CONNECT to port 443 of ${listed}\n`);
 			},
 			(error: unknown) => {

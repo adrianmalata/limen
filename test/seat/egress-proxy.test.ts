@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { connect, createServer, type Server, type Socket } from "node:net";
 import test, { type TestContext } from "node:test";
-import { EGRESS_HOSTS } from "../../seat/egress.ts";
 import { egressProxy, listenProxy, nonPublicAddress, type ProxyClock } from "../../seat/egress-proxy.ts";
 
 const MINUTE = 60_000;
@@ -110,9 +109,9 @@ function readUntil(socket: Socket, done: (text: string) => boolean): Promise<str
 const RESPONSE_END = (text: string) => text.includes("\r\n\r\n");
 
 /**
- * The proxy on an ephemeral port with the real host list, a resolver that gives `address` for every name, the real
- * address policy, the fake clock and a connector to the fake upstream; the names it resolved, the addresses and ports
- * it connected to, and its log lines.
+ * The proxy on an ephemeral port, which decides by the real host list, with a resolver that gives `address` for every
+ * name, the real address policy, the fake clock and a connector to the fake upstream; the names it resolved, the
+ * addresses and ports it connected to, and its log lines.
  */
 async function proxy(t: TestContext, address = "192.0.2.10") {
 	const target = await upstream(t);
@@ -121,7 +120,6 @@ async function proxy(t: TestContext, address = "192.0.2.10") {
 	const connected: string[] = [];
 	const lines: string[] = [];
 	const server = egressProxy({
-		hosts: EGRESS_HOSTS,
 		resolve: async (host) => {
 			resolved.push(host);
 			return address;
@@ -180,6 +178,37 @@ test("a listed host in upper case with one trailing dot is the listed name, and 
 			two: "HTTP/1.1 403 Forbidden",
 			resolved: ["github.com"],
 			lines: ["allowed github.com", "refused github.com.:443: the host is not on the list"],
+		},
+	);
+});
+
+// A-104: GitHub serves an Actions run's logs from storage hosts whose number varies, which only a pattern can list.
+test("a CONNECT to port 443 of a host the list's pattern matches tunnels to the address it resolved", async (t) => {
+	const p = await proxy(t);
+	const host = "productionresultssa3.blob.core.windows.net";
+	const response = await readUntil(p.client(`CONNECT ${host}:443 HTTP/1.1\r\n\r\n`), RESPONSE_END);
+	assert.deepEqual(
+		{ status: statusLine(response), resolved: p.resolved, connected: p.connected, lines: p.lines },
+		{
+			status: "HTTP/1.1 200 Connection Established",
+			resolved: [host],
+			connected: ["192.0.2.10:443"],
+			lines: [`allowed ${host}`],
+		},
+	);
+});
+
+// A-104, z. 14: the pattern admits the measured form only, not every storage account under blob.core.windows.net.
+test("a CONNECT to another storage account under blob.core.windows.net is refused with 403 and its log line, and nothing is resolved", async (t) => {
+	const p = await proxy(t);
+	const response = await readUntil(p.client("CONNECT other.blob.core.windows.net:443 HTTP/1.1\r\n\r\n"), RESPONSE_END);
+	assert.deepEqual(
+		{ status: statusLine(response), resolved: p.resolved, connected: p.connected, lines: p.lines },
+		{
+			status: "HTTP/1.1 403 Forbidden",
+			resolved: [],
+			connected: [],
+			lines: ["refused other.blob.core.windows.net:443: the host is not on the list"],
 		},
 	);
 });
@@ -351,10 +380,9 @@ test("the address policy judges an address of the NAT64 prefix 64:ff9b::/96 by t
 	});
 });
 
-/** The proxy, not listening yet, with the real host list and address policy, which resolves and connects nothing. */
+/** The proxy, not listening yet, with the real address policy, which resolves and connects nothing. */
 function unlistened(lines: string[]): Server {
 	return egressProxy({
-		hosts: EGRESS_HOSTS,
 		resolve: () => Promise.reject(new Error("no name is resolved")),
 		refusal: nonPublicAddress,
 		clock: fakeClock().clock,
