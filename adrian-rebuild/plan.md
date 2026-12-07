@@ -5499,7 +5499,11 @@ ticket R-171–R-176 and, where the seat proves it, a step 7.6–7.9. M-01 at `a
 coordinator 31012 B ≈7753, worker 9921 B ≈2480, reviewer 8527 B ≈2132, cues 192 B and 215 B, equal to `a0.6.0`'s;
 M-10 (`evidence/gate-time-a0.6.1.md`): the gate at `64ce3e71` (a0.6.1's code; the commit after the tag changes
 `plan.md` alone) exit 0, 3135/3135, tools 773/773, 860.7 s (its "Tree clean: no" is the untracked context-size file
-alone). Gate 5.6's record is closed: stage 6 is `done` on the seat but for
+alone). The handover at the stage's boundary (about 01:45 on 2026-12-07, Adrian's "teraz, zgoda" to the question
+when `limen-rebuild-87` starts; the tree clean and pushed at the commit of this paragraph, no subagent and no gate
+running): stage 7 starts now, by day's protocol while Adrian sleeps (D-227: work without him until he is needed; a
+question goes in one plain message and waits); his "zgoda" also answers synchronizer's Q-001 (its `docs/` name the
+minimatch override 11.0.10), which he writes in that coordinator's tab. Gate 5.6's record is closed: stage 6 is `done` on the seat but for
 block `reboot`'s three 5.0 lines after the first daily prune. Not done here, for the next session: the `Tools:` commit
 of D-234 (1) and (3).
 
