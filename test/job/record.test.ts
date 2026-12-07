@@ -1,7 +1,8 @@
 // src/job/record.ts: the job's record.json, its reads, the one function that writes it, a failure's kind, the reset
 // time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), a question's
-// ticket (R-145), the criteria runs with their writer after the job's end (R-159), the markers
-// `landed` and `abandoned` and a land's steps with their one writer, and the job archive's listing.
+// ticket (R-145), the criteria runs with their writer after the job's end (R-159), a review's carried judgments
+// (R-177), the markers `landed` and `abandoned` and a land's steps with their one writer, and the job archive's
+// listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -585,6 +586,38 @@ test("BAD_DATA: a review with a verdict and a reason gives a typed error that na
 	const error = await thrown(() => readRecord(dir));
 	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "review.reason"]);
 });
+
+/** The `met` a review carries over from its ticket's previous review (R-177), as its creation writes it. */
+const CARRIED: NonNullable<JobRecord["carried"]> = [
+	{ id: "AC-docs", job: "2026-12-06-review-0c0ffee0", sha: "0123456789abcdef0123456789abcdef01234567" },
+];
+
+// D-079, R-177 Change 4: the carried judgments are optional, so a reviewer's record from before R-177 reads as before.
+test("a reviewer's record reads with its optional carried judgments, and a record without them reads with none", async (t) => {
+	const carried = await readRecord(
+		await recorded(t, { ...RUNNING, role: "reviewer", criteria: FIXED, carried: CARRIED }),
+	);
+	const plain = await readRecord(await recorded(t, { ...RUNNING, role: "reviewer", criteria: FIXED }));
+	assert.deepEqual([carried?.carried, plain && "carried" in plain], [CARRIED, false]);
+});
+
+/** Each carried judgment that is damaged data, with the field its error names. */
+const BAD_CARRIED: ReadonlyArray<readonly [string, Record<string, unknown>, string]> = [
+	["a short sha", { ...CARRIED[0], sha: "0123456" }, "carried.0.sha"],
+	["a job that is no job ID", { ...CARRIED[0], job: "../review" }, "carried.0.job"],
+	["an ID that is no criterion ID", { ...CARRIED[0], id: "AC-0" }, "carried.0.id"],
+	["a field it does not know", { ...CARRIED[0], answer: "met" }, "carried.0.answer"],
+];
+
+for (const [what, carried, field] of BAD_CARRIED) {
+	test(`BAD_DATA: a carried judgment with ${what} gives a typed error that names the field`, async (t) => {
+		const dir = await recorded(t, { ...RUNNING, role: "reviewer", criteria: FIXED });
+		const record = JSON.parse(await readFile(join(dir, "record.json"), "utf8"));
+		await writeFile(join(dir, "record.json"), JSON.stringify({ ...record, carried: [carried] }));
+		const error = await thrown(() => readRecord(dir));
+		assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", field]);
+	});
+}
 
 /** A worker's question to the owner (R-068), as `limen ask` writes it into its running record. */
 const QUESTION = {

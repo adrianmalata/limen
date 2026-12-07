@@ -2,7 +2,8 @@
 // open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
 // of the job's systemd user scope it writes with them, a worker's question read under the job's lock that makes a done
 // end needs-decision, the start of its group's next round, a writing role's pending criteria run with its runner's start
-// (R-159), the end of that scope after them, and the commit count of a job whose worktree was never made.
+// (R-159), a reviewer's carried judgments among its review's answers (R-177), the end of that scope after them, and the
+// commit count of a job whose worktree was never made.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -518,6 +519,70 @@ test("a reviewer that ends failed or stopped and a worker that ends done record 
 		["stopped", false],
 		["done", false],
 	]);
+});
+
+/** A `met` of AC-2 carried over from the ticket's previous review, as the review's creation records it (R-177). */
+const CARRIED = { id: "AC-2", job: "2026-12-06-review-0c0ffee0", sha: "0123456789abcdef0123456789abcdef01234567" };
+/** The answer a reviewer's done end gives the carried AC-2: met, with the job and the sha it was carried from. */
+const CARRIED_ANSWER = {
+	id: "AC-2",
+	answer: "met",
+	evidence: `carried from job ${CARRIED.job} at ${CARRIED.sha}; no path of its scope changed since`,
+} as const;
+
+/**
+ * A running reviewer `name` in `folder` as `reviewerJob` makes it, its AC-2 scoped to `src/` and carried over, with
+ * `result` as the result its `finish` wrote.
+ */
+async function carryingReviewer(folder: string, name: string, result: (candidate: string) => string): Promise<string> {
+	const job = await reviewerJob(folder, name, result);
+	const criteria = ASKED.map((one) =>
+		one.kind === "judgment" && one.id === "AC-2" ? { ...one, paths: ["src/"] } : one,
+	);
+	await editRecord(job, () => ({ criteria, carried: [CARRIED] }));
+	return job;
+}
+
+// T-06, R-177 Change 4: every Judgment ID has an answer for the candidate in the one place, a carried one as met.
+test("a reviewer's done end puts each carried ID into its review's answers as met, its evidence naming the job and the sha, after its own answers", async (t) => {
+	const { folder } = await jobFolder(t);
+	const job = await carryingReviewer(
+		folder,
+		"reviewer",
+		(candidate) => `PASS ${candidate.slice(0, 12)}\nAC-tests: met: no test changed\n`,
+	);
+	await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+	const { review } = await recordOf(job);
+	assert.deepEqual(
+		[review?.verdict, review?.answers],
+		["PASS", [{ id: "AC-tests", answer: "met", evidence: "no test changed" }, CARRIED_ANSWER]],
+	);
+});
+
+// R-177 Decision 4, R-064 Decision 4: the carried ID is not asked, so the reviewer's own line for it is an answer to an
+// ID not asked, read as free text.
+test("a reviewer's own answer to a carried ID is ignored, so a PASS that answers it not met is the verdict PASS with the carried met", async (t) => {
+	const { folder } = await jobFolder(t);
+	const job = await carryingReviewer(
+		folder,
+		"reviewer",
+		(candidate) => `PASS ${candidate.slice(0, 12)}\nAC-2: not met: src/a.ts:3\nAC-tests: met: no test changed\n`,
+	);
+	await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+	const { review } = await recordOf(job);
+	assert.deepEqual([review?.verdict, review?.answers.filter(({ id }) => id === "AC-2")], ["PASS", [CARRIED_ANSWER]]);
+});
+
+// R-064 Decision 5, unchanged: the rules of a verdict hold for the IDs the review asks.
+test("a reviewer that carries an ID and leaves an asked ID unanswered in a PASS gets no verdict, with the carried met among its answers", async (t) => {
+	const { folder } = await jobFolder(t);
+	const job = await carryingReviewer(folder, "reviewer", (candidate) => `PASS ${candidate.slice(0, 12)}\n`);
+	await finalizeJob(job, { state: "done", detail: "pi exited 0" });
+	const { review } = await recordOf(job);
+	assert.deepEqual(
+		[review?.verdict, review?.reason, review?.answers],
+		[null, "PASS with AC-tests unanswered", [CARRIED_ANSWER]],
+	);
 });
 
 /** A ticket's criteria as a job's record holds them (R-063): one Check and one Judgment. */

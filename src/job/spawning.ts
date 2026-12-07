@@ -2,7 +2,8 @@
 // `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
 // its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
 // criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
-// of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), once Limen's run of a
+// of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met` it carries over
+// from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once Limen's run of a
 // ticket's criteria at the candidate passed (R-162), refuses a review or a worker of a ticket that used its review
 // rounds and finds the round of one that did not (src/job/rounds.ts, R-069), builds the job's label from those facts
 // and its ticket's title, or its task's first line for a job of no ticket (src/job/label.ts, T-24, R-067), and writes
@@ -51,8 +52,8 @@ import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/re
 import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
-import { askedJudgments } from "../spec/acceptance.ts";
 import { codeOf, hasCode } from "../system-error.ts";
+import { askedOf, carriedJudgments, carriedLine } from "./carry-over.ts";
 import { createJob, spawnerLine } from "./creation.ts";
 import { copiedCriteria, copiedTitle, type RecordedCriteria, reviewCriteria, taskTicket } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
@@ -238,7 +239,8 @@ export type SpawnPlan = {
 	readonly branchAt: string | undefined;
 	/**
 	 * The ticket the task names with its criteria from the published copy, which apply records; none for no ticket. A
-	 * review's are the reviewed job's with the fixed judgments (R-064 Decision 1), which its task lists.
+	 * review's are the reviewed job's with the fixed judgments (R-064 Decision 1), which its task lists, and with the
+	 * `met` answers it carries over from its ticket's previous review, which its task names after them (R-177).
 	 */
 	readonly criteria: RecordedCriteria | undefined;
 	/** The review round of that ticket the job takes, which apply records (R-069); none for a job of no round. */
@@ -348,7 +350,7 @@ async function validateSpawn(
 		throw refused("REVIEW_HEAD_MOVED", `pinned review head moved before spawn: ${branch} is not at ${pinnedHead}`);
 	}
 	const task = spawnTaskText(loaded, options.repo, place);
-	const ticketInput = { place, role, branch: options.branch, baseCommit, task, again };
+	const ticketInput = { place, role, branch: options.branch, baseCommit, review: options.review, task, again };
 	const { criteria, title } = await taskCriteria(view, ticketInput);
 	const ticketRound = await spawnRound(view, root, role, criteria);
 	if (role === "worker") {
@@ -691,6 +693,8 @@ type CriteriaInput = {
 	readonly role: string;
 	readonly branch: string | undefined;
 	readonly baseCommit: string;
+	/** Whether the job reviews `baseCommit` as its candidate (`--review`). */
+	readonly review: boolean;
 	readonly task: string;
 	readonly again: string | null;
 };
@@ -701,9 +705,10 @@ type CriteriaInput = {
  * task that names no ticket (Decision 5). A review's come from the job it reviews instead, its task's own pointers
  * left unread (R-064 Decisions 1 and 12 (2)), and the review of a ticket's job refuses until Limen's run of its
  * criteria at the candidate, `baseCommit`, passed (R-162 Decision 1); validate holds them with that job, so a newer job
- * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED. With them comes the title of
- * their ticket, which the job's label shows (T-24, R-067): from the same text of the copy as a worker's criteria, and
- * for a review from the copy now (`copiedTitle`), since its criteria come from a record.
+ * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED. A review of a candidate records
+ * with them the `met` answers it carries over from its ticket's previous review (`withCarried`, R-177). With them comes
+ * the title of their ticket, which the job's label shows (T-24, R-067): from the same text of the copy as a worker's
+ * criteria, and for a review from the copy now (`copiedTitle`), since its criteria come from a record.
  */
 async function taskCriteria(view: StateView, input: CriteriaInput): Promise<TaskCriteria> {
 	const { place, baseCommit, task } = input;
@@ -711,11 +716,27 @@ async function taskCriteria(view: StateView, input: CriteriaInput): Promise<Task
 	if (input.role === "reviewer") {
 		const { branch } = input;
 		const read = () => reviewCriteria(view, place, branch, baseCommit, input.again);
-		const { criteria } = await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read);
+		const { criteria: held } = await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read);
+		const criteria = input.review ? await withCarried(view, place, held, baseCommit) : held;
 		return { criteria, title: criteria.ticket === undefined ? undefined : copiedTitle(place.root, criteria.ticket) };
 	}
 	const ticket = taskTicket(task);
 	return ticket === undefined ? { criteria: undefined, title: undefined } : copiedCriteria(place, ticket, input.again);
+}
+/**
+ * The criteria `criteria` of a review of the commit `candidate`, with the `met` answers it carries over from its
+ * ticket's previous review when it carries one at least (`carriedJudgments`, R-177 Change 3), held, so a review that
+ * another job ends with a verdict before apply ends the spawn in STATE_CHANGED (T-38 (2)).
+ */
+async function withCarried(
+	view: StateView,
+	place: SpawnPlace,
+	criteria: RecordedCriteria,
+	candidate: string,
+): Promise<RecordedCriteria> {
+	const read = () => carriedJudgments(view, place, criteria, candidate);
+	const carried = await view.hold(`the judgments a review of ${candidate.slice(0, 12)} carries over`, read);
+	return carried.length === 0 ? criteria : { ...criteria, carried };
 }
 /** The criteria a spawn records, none for a job of no ticket, and their ticket's title, none with no ticket. */
 type TaskCriteria = { readonly criteria: RecordedCriteria | undefined; readonly title: string | undefined };
@@ -750,12 +771,16 @@ async function jobTaskBody(
 const NEWLINE = 0x0a;
 /**
  * What a review's task ends with (R-064 Decision 9): its candidate, then each judgment the review asks, one line
- * `<ID>: <text>` each, under the line that gives the answer's form; a Check is Limen's to run, so none is listed.
+ * `<ID>: <text>` each, under the line that gives the answer's form, and after them one line per judgment it carries
+ * over, which names it not asked with the job and the sha it comes from (R-177 Change 4); a Check is Limen's to run,
+ * so none is listed.
  */
 function reviewTail(candidate: string, criteria: RecordedCriteria | undefined): string {
-	const asked = askedJudgments(criteria?.criteria).map(({ id, text }) => `${id}: ${text}\n`);
+	const carried = criteria?.carried ?? [];
+	const asked = askedOf(criteria?.criteria, carried).map(({ id, text }) => `${id}: ${text}\n`);
+	const lines = [...asked, ...carried.map((one) => `${carriedLine(one)}\n`)];
 	const answers =
-		asked.length === 0 ? "" : `\nAnswer each criterion on a line of its own: ${ANSWER_FORM}.\n${asked.join("")}`;
+		lines.length === 0 ? "" : `\nAnswer each criterion on a line of its own: ${ANSWER_FORM}.\n${lines.join("")}`;
 	return `Candidate commit: ${candidate}.\n${answers}`;
 }
 /**

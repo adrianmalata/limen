@@ -8,7 +8,8 @@
 // untyped, unpublished or second ticket (R-063), with a filed review left out of what must be published (R-070), and of
 // one the copy holds as a symbolic link (R-169); a review's
 // criteria from the job it reviews with Limen's fixed judgments, listed in its task, and the verdict its end records
-// (R-064); a review of a ticket's job, with --review or without, refused until Limen's run of its criteria at the
+// (R-064), with the met of a scoped judgment carried over from its ticket's previous review (R-177); a review of a
+// ticket's job, with --review or without, refused until Limen's run of its criteria at the
 // candidate passed, and started for a branch with no such job (R-162); a review or a worker of a ticket that used its
 // review rounds refused, and the round each other one records (R-069); the label Limen builds from the record, which
 // names the job's tab and its id, and the refused --label and task words beside --task-file (R-067).
@@ -21,12 +22,14 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
 import { writeCriteriaRun } from "../../src/job/record.ts";
+import type { Answer } from "../../src/job/verdict.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import { ownerRequest } from "../../src/owner/request.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { type BridgeView, SUMMARY_PREFIX } from "../../src/runtime/bridge-view.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
+import type { Criterion } from "../../src/spec/acceptance.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	copiedSha,
@@ -1446,18 +1449,19 @@ const TESTS_TEXT = "No existing test was removed or weakened unless the ticket r
 const ANSWER_LINE = "Answer each criterion on a line of its own: <ID>: met | not met | unknown: <evidence>.";
 
 /**
- * A done worker of the ticket `TYPED`, published with the Check `check` and a Judgment, whose task's script is
- * `script`, waited for with Limen's run of its criteria at its tip (R-159), which passes with the default `check`, and
- * with its runner's release of the job's lock, bounded by the test's `signal`; its id and its branch, which a review
- * then names.
+ * A done worker of the ticket `TYPED`, published with the Check `check`, a Judgment and the criteria `more`, whose
+ * task's script is `script`, waited for with Limen's run of its criteria at its tip (R-159), which passes with the
+ * default `check`, and with its runner's release of the job's lock, bounded by the test's `signal`; its id and its
+ * branch, which a review then names.
  */
 async function ticketWorker(
 	p: Plant,
 	signal: AbortSignal,
 	script: string,
 	check = "true",
+	more: readonly string[] = [],
 ): Promise<{ readonly id: string; readonly branch: string }> {
-	await commitTicket(p, TYPED, [`- AC-1 Check: \`${check}\``, "- AC-2 Judgment: It holds."]);
+	await commitTicket(p, TYPED, [`- AC-1 Check: \`${check}\``, "- AC-2 Judgment: It holds.", ...more]);
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, `${script}\nTicket: ${TYPED}`);
 	assert.equal(waitJob(p, id), "done");
@@ -1831,5 +1835,248 @@ test("BAD_DATA: a worker spawn naming a ticket whose project holds a live job re
 		[run.status, readOutcome(run), outputText(run).includes(setAsideMessage(dir)), after],
 		[4, { class: "environment", code: "BAD_DATA", next: null }, true, before],
 		`${run.stdout}${run.stderr}`,
+	);
+});
+
+/** A Judgment of the ticket TYPED scoped to `lib/` (T-06), whose `met` a later review may carry over. */
+const SCOPED = "- AC-3 Judgment [paths: lib/]: The library holds.";
+/** Limen's fixed judgment on tests as a review records it, with no scope (R-064 Decision 3). */
+const TESTS_CRITERION: Criterion = { id: "AC-tests", kind: "judgment", text: TESTS_TEXT };
+/** Limen's fixed judgment on `docs/` as a review records it, scoped to that folder (R-064 Decision 3). */
+const DOCS_CRITERION: Criterion = {
+	id: "AC-docs",
+	kind: "judgment",
+	text: "The `docs/` changes describe what the ticket requires; no requirement was weakened or removed to fit the code unless the ticket requires it.",
+	paths: ["docs/"],
+};
+/** The job of the ticket TYPED's previous review that `pastReview` writes by default. */
+const PREVIOUS = "2026-12-06-review-0c0ffee0";
+
+/** An earlier review's answer `answer` to the criterion `id`, with its evidence. */
+function answered(id: string, answer: Answer["answer"] = "met"): Answer {
+	return { id, answer, evidence: "the earlier review read it" };
+}
+
+/** A review of the ticket TYPED that ended done: its job, its start, its candidate, criteria, verdict and answers. */
+type PastReview = {
+	readonly id?: string;
+	readonly startedAt?: string;
+	readonly candidate: string;
+	readonly criteria: readonly Criterion[];
+	readonly verdict?: "PASS" | "FAIL" | null;
+	readonly answers: readonly Answer[];
+};
+
+/**
+ * Writes `review` into the job archive of `p` as a reviewer's record of the ticket TYPED that ended done, a FAIL by
+ * default, whose `met` answers a later review of the ticket may carry over (R-177 Change 3, Decision 3).
+ */
+async function pastReview(p: Plant, review: PastReview): Promise<void> {
+	const { id = PREVIOUS, startedAt = "2026-12-06T10:00:00.000Z", candidate, criteria, answers } = review;
+	const verdict = review.verdict === undefined ? "FAIL" : review.verdict;
+	const ended =
+		verdict === null
+			? { verdict, sha: null, reason: "no result", answers, findings: [] }
+			: { verdict, sha: candidate.slice(0, 12), reason: null, answers, findings: [] };
+	const dir = join(p.root, ".limen", "archive", "2026-12", id);
+	await writeRecord(dir, {
+		state: "done",
+		role: "reviewer",
+		ticket: TYPED,
+		candidate,
+		criteria,
+		review: ended,
+		startedAt,
+	});
+}
+
+/** The criteria a review of the worker `id` of `p` records: the worker's, then AC-tests (R-064 Decision 1). */
+function reviewedCriteria(p: Plant, id: string): Criterion[] {
+	return [...(jobRecord(p, id)?.criteria ?? []), TESTS_CRITERION];
+}
+
+/** A review of `branch` in `p` that ends done with no verdict; its id. */
+function spawnedReview(p: Plant, branch: string): string {
+	const review = spawnJob(p, "say reviewed", ["--review", "--branch", branch]);
+	assert.equal(waitJob(p, review), "done");
+	return review;
+}
+
+/** The lines of the review `review`'s task in `p` after the line that gives the answer's form (R-064 Decision 9). */
+function answerLines(p: Plant, review: string): string[] {
+	const lines = jobFile(p, review, "task.md").split("\n");
+	return lines.slice(lines.indexOf(ANSWER_LINE) + 1);
+}
+
+/** The task's line of the carried `met` of `id` from the review `job` at the commit `sha` (R-177 Change 4). */
+function carriedLine(id: string, job: string, sha: string): string {
+	return `${id}: not asked: met, carried from job ${job} at ${sha}; no path of its scope changed since.`;
+}
+
+// T-06, R-177 Change 3: every Judgment ID has an answer for the tip, and a met the ticket's previous review gave stands
+// while the delta since that review's candidate touches no path of the Judgment's scope, so it is not asked again.
+test("T-06: a review carries a met of a scoped judgment from the ticket's previous review over a delta outside its scope, names it with the job and sha in its task after the asked ones, and records it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+	const base = jobRecord(p, id)?.base ?? "";
+	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers: [answered("AC-3")] });
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[jobFile(p, review, "task.md"), jobRecord(p, review)?.carried],
+		[
+			[
+				"say reviewed",
+				"",
+				`Candidate commit: ${git(p.root, "rev-parse", branch)}.`,
+				"",
+				ANSWER_LINE,
+				"AC-2: It holds.",
+				`AC-tests: ${TESTS_TEXT}`,
+				carriedLine("AC-3", PREVIOUS, base),
+			].join("\n"),
+			[{ id: "AC-3", job: PREVIOUS, sha: base }],
+		],
+	);
+});
+
+// T-06: a change inside the scope needs a fresh answer for the tip.
+test("T-06: a review asks a scoped judgment whose path the delta since the ticket's previous review touches, though that review answered it met", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "write lib/x\ncommit", "true", [SCOPED]);
+	const base = jobRecord(p, id)?.base ?? "";
+	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers: [answered("AC-3")] });
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[answerLines(p, review), jobRecord(p, review)?.carried],
+		[["AC-2: It holds.", "AC-3: The library holds.", `AC-tests: ${TESTS_TEXT}`], undefined],
+	);
+});
+
+// T-06, R-177 Decision 2: a judgment with no scope is judged every time, and AC-tests keeps none, so neither carries.
+test("T-06: a review asks each judgment with no scope, AC-tests among them, though the ticket's previous review answered it met", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit");
+	const base = jobRecord(p, id)?.base ?? "";
+	const answers = [answered("AC-2"), answered("AC-tests")];
+	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers });
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[answerLines(p, review), jobRecord(p, review)?.carried],
+		[["AC-2: It holds.", `AC-tests: ${TESTS_TEXT}`], undefined],
+	);
+});
+
+// A-031 (5), R-177 Decision 2: AC-docs keeps its scope, docs/, so a delta outside it carries its met over.
+test("a review carries AC-docs from the ticket's previous review when the delta since that review's candidate touches no path under docs/", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const script = "write docs/guide.md\ncommit\nwrite src/a.ts\ncommit";
+	const { id, branch } = await ticketWorker(p, t.signal, script);
+	const earlier = git(p.root, "rev-parse", `${branch}~1`);
+	const criteria = [...reviewedCriteria(p, id), DOCS_CRITERION];
+	await pastReview(p, { candidate: earlier, criteria, answers: [answered("AC-docs")] });
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[answerLines(p, review), jobRecord(p, review)?.carried],
+		[
+			["AC-2: It holds.", `AC-tests: ${TESTS_TEXT}`, carriedLine("AC-docs", PREVIOUS, earlier)],
+			[{ id: "AC-docs", job: PREVIOUS, sha: earlier }],
+		],
+	);
+});
+
+// R-177 Change 3: a met answers the criterion as its line read then, so a changed line needs a fresh answer.
+test("a review asks a scoped judgment whose line changed since the ticket's previous review, though that review answered it met", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+	const base = jobRecord(p, id)?.base ?? "";
+	const criteria = reviewedCriteria(p, id).map((one) =>
+		one.id === "AC-3" ? { ...one, text: "The old library." } : one,
+	);
+	await pastReview(p, { candidate: base, criteria, answers: [answered("AC-3")] });
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[answerLines(p, review), jobRecord(p, review)?.carried],
+		[["AC-2: It holds.", "AC-3: The library holds.", `AC-tests: ${TESTS_TEXT}`], undefined],
+	);
+});
+
+/** Each candidate of a previous review that is no ancestor of the new one, as after a rebase, made in `p`. */
+const NO_ANCESTORS: ReadonlyArray<readonly [string, (p: Plant) => string]> = [
+	[
+		"a commit of another branch",
+		(p) => {
+			featureBranch(p);
+			return git(p.root, "rev-parse", "feature");
+		},
+	],
+	["a commit the repository lacks", () => "0".repeat(40)],
+];
+
+// R-177 Change 3, Risk 2: a delta is read only from an ancestor, so a rebased branch carries nothing.
+for (const [what, made] of NO_ANCESTORS) {
+	test(`a review carries nothing from the ticket's previous review whose candidate is ${what}`, async (t) => {
+		const p = await plant();
+		t.after(() => p.cleanup());
+		const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+		await pastReview(p, { candidate: made(p), criteria: reviewedCriteria(p, id), answers: [answered("AC-3")] });
+		const review = spawnedReview(p, branch);
+		assert.deepEqual(
+			[answerLines(p, review), jobRecord(p, review)?.carried],
+			[["AC-2: It holds.", "AC-3: The library holds.", `AC-tests: ${TESTS_TEXT}`], undefined],
+		);
+	});
+}
+
+// A-031 (4): unknown blocks as not met does, so only a met carries over.
+test("a review asks the scoped judgments the ticket's previous review answered not met or unknown", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const more = [SCOPED, "- AC-4 Judgment [paths: lib/]: The library reads well."];
+	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", more);
+	const base = jobRecord(p, id)?.base ?? "";
+	const answers = [answered("AC-3", "not met"), answered("AC-4", "unknown")];
+	await pastReview(p, { candidate: base, criteria: reviewedCriteria(p, id), answers });
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[answerLines(p, review), jobRecord(p, review)?.carried],
+		[
+			["AC-2: It holds.", "AC-3: The library holds.", "AC-4: The library reads well.", `AC-tests: ${TESTS_TEXT}`],
+			undefined,
+		],
+	);
+});
+
+// R-177 Change 3, Decision 3: the previous review is the ticket's newest with a verdict, a FAIL's included, so an
+// older met does not outlive a later not met, and a newer review with no verdict is passed over.
+test("a review reads the ticket's newest review with a verdict: an older met does not carry over its not met, and a newer review with no verdict is passed over", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { id, branch } = await ticketWorker(p, t.signal, "commit", "true", [SCOPED]);
+	const [candidate, criteria] = [jobRecord(p, id)?.base ?? "", reviewedCriteria(p, id)];
+	const met = [answered("AC-3")];
+	const reviews: PastReview[] = [
+		{ id: "2026-12-04-review-1a1a1a1a", startedAt: "2026-12-04T10:00:00.000Z", candidate, criteria, answers: met },
+		{ startedAt: "2026-12-05T10:00:00.000Z", candidate, criteria, answers: [answered("AC-3", "not met")] },
+		{
+			id: "2026-12-06-review-2b2b2b2b",
+			startedAt: "2026-12-06T10:00:00.000Z",
+			candidate,
+			criteria,
+			verdict: null,
+			answers: met,
+		},
+	];
+	for (const review of reviews) {
+		await pastReview(p, review);
+	}
+	const review = spawnedReview(p, branch);
+	assert.deepEqual(
+		[answerLines(p, review), jobRecord(p, review)?.carried],
+		[["AC-2: It holds.", "AC-3: The library holds.", `AC-tests: ${TESTS_TEXT}`], undefined],
 	);
 });

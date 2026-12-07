@@ -1301,3 +1301,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06, M-08; their readers are R-076 and R-146)
 - Commit: R-145
 - Rollback: git revert $(git log --format=%H --grep='^R-145:' adrian-rebuild --) (a project that wrote an `estimate:` or a question's `ticket` removes them first, `ticket.md` → Rollback)
+
+## 2026-12-07 R-177 A re-review keeps its candidate and criteria, and a `met` outside a scope carries over
+- What: `src/job/carry-over.ts` (new: `carriedJudgments`, the one decision of a carry-over), `src/job/continuation.ts` (a reviewer's continuation takes its parent's candidate, ticket, criteria, their commit and carried IDs, and reads no criteria), `src/job/criteria.ts`, `src/job/spawning.ts` (the carry-over held at a review's spawn, the task's carried lines), `src/job/finalize.ts` (carried IDs answered `met` in `review.answers`), `src/job/record.ts` (the field `carried`, `startOrder`), `src/job/rounds.ts` (`ticketJobRecords`), `src/job/unlanded.ts`, `src/job/creation.ts`; `adrian-rebuild/taste.md` and `adrian-rebuild/taste-digest.md` (T-06: `AC-tests` keeps no scope); tests in `test/cli/continue.test.ts`, `test/cli/spawn.test.ts`, `test/job/finalize.test.ts`, `test/job/record.test.ts`
+- Why: A-015, T-06, D-235, R-064 Decisions 3 and 12 (7)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-177.gate` → exit 0 (3332/3332, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-177.fails test/cli/continue.test.ts test/cli/spawn.test.ts test/job/finalize.test.ts test/job/record.test.ts` → exit 0 (13 of 262 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-07, M-11)
+- Commit: R-177
+- Rollback: git revert $(git log --format=%H --grep='^R-177:' adrian-rebuild --) (a project that ran a review after the deploy sets records with `carried` aside first, `ticket.md` → Rollback)

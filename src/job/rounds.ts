@@ -1,5 +1,6 @@
 // The one module of a ticket's review rounds (A-015, T-25 (1)): what counts as a round, a ticket's count, its limit,
-// and the refusal at that limit, which spawn and continue make before a job of the ticket exists (L3). A round is a
+// and the refusal at that limit, which spawn and continue make before a job of the ticket exists (L3), with the read
+// of a ticket's records the count makes, which a review's carry-over makes too (src/job/carry-over.ts). A round is a
 // review with a verdict, PASS or FAIL, or a failed run of Limen's checks at a writing job's tip (A-031 (7)), counted
 // per ticket across its jobs, its continuations and the job archive (L2): a failure without a result, such as an end on
 // the subscription limit, a timeout, a stall or an engine error, uses none, and so does a question to the owner (T-05
@@ -50,9 +51,14 @@ export function recordRounds(record: JobRecord): number {
 	return runs.filter((run) => run.outcome === "failed" && run.copiedFrom === undefined).length;
 }
 
+/** Whether `record` is a record of the ticket numbered `ticket`, its path in any lane. */
+function ofTicket(record: JobRecord, ticket: string): boolean {
+	return record.ticket !== undefined && ticketNumberOf(record.ticket) === ticket;
+}
+
 /** The rounds `record` counts for the ticket `ticket`: none for no record, or one of another ticket or of none. */
 function roundsFor(record: JobRecord | undefined, ticket: string): number {
-	return record?.ticket !== undefined && ticketNumberOf(record.ticket) === ticket ? recordRounds(record) : 0;
+	return record !== undefined && ofTicket(record, ticket) ? recordRounds(record) : 0;
 }
 
 /** The folders of `jobs`, the entries of a job archive, but those that hold a record of an older Limen. */
@@ -61,22 +67,38 @@ function archived(jobs: readonly { readonly jobDir: string }[]): string[] {
 }
 
 /**
- * The count of the rounds of the ticket `ticket`, a number such as F012, in the project at `root`: the rounds of every
- * record of `.limen/jobs/` and of the job archive whose ticket's path names that number, in any lane, each read through
- * `reader`. A folder an older Limen left in the archive holds no round; a record that does not read fails the count
- * (T-01), with the step that sets its folder aside (`countedRecord`).
+ * The count of the rounds of the ticket `ticket`, a number such as F012, in the project at `root`: the rounds of each
+ * of its records (`ticketJobRecords`).
  */
 export async function ticketRounds(root: string, ticket: string, reader: JobReader = RECORDS): Promise<number> {
+	const records = await ticketJobRecords(root, ticket, reader);
+	return records.reduce((count, record) => count + recordRounds(record), 0);
+}
+
+/**
+ * Every record of `.limen/jobs/` and of the job archive of the project at `root` whose ticket's path names the number
+ * `ticket`, in any lane, each read through `reader`: the records a ticket's rounds are counted from, and its previous
+ * review is found in (src/job/carry-over.ts, R-177). A folder an older Limen left in the archive holds none; a record
+ * that does not read fails the read (T-01), with the step that sets its folder aside (`countedRecord`).
+ */
+export async function ticketJobRecords(
+	root: string,
+	ticket: string,
+	reader: JobReader = RECORDS,
+): Promise<JobRecord[]> {
 	const jobsRoot = join(root, ".limen", "jobs");
 	const folders = [
 		...(await reader.jobs(jobsRoot)).map((id) => join(jobsRoot, id)),
 		...archived(await archivedJobs(root)),
 	];
-	let count = 0;
+	const records: JobRecord[] = [];
 	for (const jobDir of folders) {
-		count += roundsFor(await countedRecord(reader, jobDir), ticket);
+		const record = await countedRecord(reader, jobDir);
+		if (record !== undefined && ofTicket(record, ticket)) {
+			records.push(record);
+		}
 	}
-	return count;
+	return records;
 }
 
 /**

@@ -15,7 +15,7 @@ import { isRefusal } from "../outcome.ts";
 import { branchesBelow, commitsOutsideHead, isAncestor, unlandedBranches, worktreeChanges } from "../project/git.ts";
 import { jobMembership } from "./group-cabinet.ts";
 import { isTerminal } from "./job.ts";
-import { type Abandoned, type JobRecord, type JobState, jobFolders, readRecord } from "./record.ts";
+import { type Abandoned, type JobRecord, type JobState, jobFolders, readRecord, startOrder } from "./record.ts";
 
 /** The reads of the job records this module makes: a validate's view (src/operation.ts), or the records themselves. */
 export type JobReader = Pick<StateView, "jobs" | "record">;
@@ -247,7 +247,7 @@ function keepNewest(held: Map<string, Entry>, key: string | undefined, entry: En
 	held.set(key, entry);
 }
 function order(entry: Entry): string {
-	return `${entry.record.startedAt ?? entry.record.transitions[0]?.at ?? ""}\0${entry.id}`;
+	return startOrder(entry.record);
 }
 
 /** The standing of each of `entries`, each worktree read by `changes`, with the branch facts read once per repository. */

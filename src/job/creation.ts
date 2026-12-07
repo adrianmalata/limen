@@ -100,7 +100,8 @@ type NewJob = {
 	readonly startState?: Uint8Array;
 	/**
 	 * The ticket the task names with its criteria and the published copy's commit, which the record keeps (R-063); a
-	 * review's, those of the job it reviews with Limen's fixed judgments (R-064).
+	 * review's, those of the job it reviews with Limen's fixed judgments (R-064), and the `met` answers it carries over
+	 * from its ticket's previous review (src/job/carry-over.ts, R-177).
 	 */
 	readonly criteria?: RecordedCriteria;
 	/** The review round of the job's ticket, the count at its start plus one (src/job/rounds.ts, R-069). */

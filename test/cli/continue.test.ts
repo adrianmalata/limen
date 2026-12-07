@@ -2,7 +2,8 @@
 // note files it does not, its engine's environment, its refusals, the job limit among them (A-014), and the unlanded
 // work of its parent that it takes (A-001), the module check of its role (G1.10), the published copy it needs
 // (R-133), a read-only parent's start state and tools it keeps (A-081), a damaged coordinator registration that fails
-// it in its checks (R-131), the criteria of its parent's ticket, read from the published copy again (R-063), and the
+// it in its checks (R-131), the criteria of its parent's ticket, read from the published copy again (R-063), but a
+// reviewer's, which keeps its parent's candidate, criteria and carried judgments and gives a verdict (R-177), and the
 // review rounds of that ticket: the refusal once they are spent, the quota resume that goes on, the round it records
 // (R-069), and the label it records, built from its own record or its parent's, and the refused --label (R-067).
 import assert from "node:assert/strict";
@@ -963,6 +964,82 @@ test("a continuation of a job whose ticket moved from planned/ to active/ on mai
 		[planned, active, [{ id: "AC-1", kind: "judgment", text: "Active wording." }], await copiedSha(p)],
 		run.stderr,
 	);
+});
+
+/**
+ * A review of the candidate of a worker of the plant's ticket that commits, ended done with no verdict, as a review
+ * whose reply is not in the form ends; its id and its candidate, the worker's branch tip.
+ */
+function unansweredReview(p: Plant): { readonly review: string; readonly candidate: string } {
+	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
+	assert.equal(waitJob(p, worker), "done");
+	const branch = jobRecord(p, worker)?.branch ?? "";
+	const review = spawnJob(p, "say looked", ["--review", "--branch", branch]);
+	assert.equal(waitJob(p, review), "done");
+	return { review, candidate: git(p.root, "rev-parse", branch) };
+}
+
+/** The text of Limen's fixed judgment on tests, which every review asks (R-064 Decision 3). */
+const TESTS_JUDGMENT: Criterion = {
+	id: "AC-tests",
+	kind: "judgment",
+	text: "No existing test was removed or weakened unless the ticket requires it.",
+};
+
+// R-177 Decision 1: a continued reviewer resumes the same review, its parent's candidate against its parent's criteria,
+// so it reads no ticket, and a change of the ticket on main since is no change of what it answers.
+test("a continued reviewer records its parent's candidate, ticket, criteria with AC-tests and their commit, and names no change of the ticket's criteria on main", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { review: parent, candidate } = unansweredReview(p);
+	const commit = await copiedSha(p);
+	await publishTicket(p, ["- AC-1 Judgment: The second wording.", "- AC-2 Check: `true`"]);
+	const run = limen(p, ["continue", parent, "say looked again"]);
+	const child = startedJob(run);
+	assert.equal(waitJob(p, child), "done");
+	const record = jobRecord(p, child);
+	assert.deepEqual(
+		[record?.candidate, record?.ticket, record?.criteria, record?.criteriaCommit, criteriaLines(run)],
+		[candidate, TICKET, [...PLANT_CRITERIA, TESTS_JUDGMENT], commit, []],
+		run.stderr,
+	);
+});
+
+// R-177 Change 2: the carry-over was decided at the review's spawn, so its continuation keeps it, and its end answers
+// each carried ID as the review's would.
+test("a continued reviewer records its parent's carried judgments, and its done end answers each as met with the job and sha it comes from", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { review: parent } = unansweredReview(p);
+	const [job, sha] = ["2026-12-06-review-0c0ffee0", "0123456789abcdef0123456789abcdef01234567"];
+	const carried = [{ id: "AC-1", job, sha }];
+	await editRecord(jobDir(p, parent), () => ({ carried }));
+	const child = startedJob(limen(p, ["continue", parent, "say looked again"]));
+	assert.equal(waitJob(p, child), "done");
+	const record = jobRecord(p, child);
+	const evidence = `carried from job ${job} at ${sha}; no path of its scope changed since`;
+	assert.deepEqual([record?.carried, record?.review?.answers], [carried, [{ id: "AC-1", answer: "met", evidence }]]);
+});
+
+// R-064 Decision 12 (7): a continued reviewer had no candidate, so its done was no verdict; it takes its parent's now.
+test("a continued reviewer whose done reply is in the form gives the verdict on its parent's candidate", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { review: parent, candidate } = unansweredReview(p);
+	const sha = candidate.slice(0, 12);
+	const reply = `PASS ${sha}\\nAC-1: met: the plant holds its one ticket\\nAC-tests: met: no test changed`;
+	const child = startedJob(limen(p, ["continue", parent, `finish ${reply}`]));
+	assert.equal(waitJob(p, child), "done");
+	assert.deepEqual(jobRecord(p, child)?.review, {
+		verdict: "PASS",
+		sha,
+		reason: null,
+		answers: [
+			{ id: "AC-1", answer: "met", evidence: "the plant holds its one ticket" },
+			{ id: "AC-tests", answer: "met", evidence: "no test changed" },
+		],
+		findings: [],
+	});
 });
 
 // R-063 Decision 7: the continuation reads the ticket as a spawn does, so a section a later edit left untyped refuses.

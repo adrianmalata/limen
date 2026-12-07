@@ -271,6 +271,12 @@ export type Filing =
 			readonly endedAt: string;
 	  }
 	| { readonly outcome: "not filed"; readonly reason: string; readonly runner: Runner; readonly endedAt: string };
+/**
+ * A `met` that a review carries over from its ticket's previous review (T-06, R-177 Change 4): the ID of the scoped
+ * Judgment, the reviewer job whose review answered it met, and that review's candidate, from which the delta to this
+ * review's candidate touched no path of the scope (src/job/carry-over.ts).
+ */
+export type Carried = { readonly id: string; readonly job: string; readonly sha: string };
 /** Where the job's wake goes: the Herdr tab and pane of its coordinator, and its Pi session. */
 export type Origin = { readonly tab: string | null; readonly pane: string | null; readonly session: string | null };
 /**
@@ -403,6 +409,13 @@ export type JobRecord = Facts & {
 	/** The commit of the published copy the criteria were read from (R-063 Decision 6). */
 	readonly criteriaCommit?: string;
 	/**
+	 * The `met` answers a review carries over from its ticket's previous review (T-06, R-177), which its spawn decides
+	 * and its creation writes once, and a reviewer's continuation copies from its parent's; its `done` end puts each into
+	 * `review.answers` as met. A review that carries none, any other job, and a record from before R-177 have none
+	 * (D-079).
+	 */
+	readonly carried?: readonly Carried[];
+	/**
 	 * The review round of the ticket the job is of (A-015, R-069 Decision (2)): the ticket's count of rounds when its
 	 * spawn or continue started it, plus one (src/job/rounds.ts), which its creation writes once, so its wake and its
 	 * label read data (T-24). A job of no ticket, a spawn of a role other than worker and reviewer, and a record from
@@ -484,8 +497,8 @@ export type Marker =
 
 /**
  * The fields a change may set; the state, the transitions and the markers are the record module's own, and the ticket
- * with its criteria and its round is written once, by the job's creation (R-063 Decision 13, R-069). `question` is set
- * while the job runs (`limen ask`), and its answer only by the marker `answered`.
+ * with its criteria, the carried judgments and its round is written once, by the job's creation (R-063 Decision 13,
+ * R-069, R-177). `question` is set while the job runs (`limen ask`), and its answer only by the marker `answered`.
  */
 export type Fields = Partial<
 	Omit<
@@ -502,6 +515,7 @@ export type Fields = Partial<
 		| "ticket"
 		| "criteria"
 		| "criteriaCommit"
+		| "carried"
 		| "round"
 	>
 >;
@@ -564,6 +578,7 @@ const RECORD_FIELDS = [
 	"ticket",
 	"criteria",
 	"criteriaCommit",
+	"carried",
 	"round",
 	"review",
 	"question",
@@ -1173,6 +1188,14 @@ export function newestRun(record: Pick<JobRecord, "criteriaRuns">): CriteriaRun 
 	return record.criteriaRuns?.at(-1);
 }
 /**
+ * The key that orders job records from the oldest to the newest: the later start, then the later id. The work on a
+ * worktree or a branch belongs to the newest record that names it (src/job/unlanded.ts), and a ticket's previous review
+ * is its newest with a verdict (src/job/carry-over.ts).
+ */
+export function startOrder(record: Pick<JobRecord, "id" | "startedAt" | "transitions">): string {
+	return `${record.startedAt ?? record.transitions[0]?.at ?? ""}\0${record.id}`;
+}
+/**
  * The one write of a criteria run after the job's end (R-159 Decision 3), as `writeStuck` writes `stuck`: under the
  * job's lock it sets the run of the tip `tip` of a finished record of `jobDir` to what `update` makes of it as the lock
  * finds it, and changes no other run and no other field. Its runner and the seat sweep call it; the terminal transition
@@ -1333,12 +1356,13 @@ async function writeDeadClaim(jobDir: string): Promise<boolean> {
 /**
  * The first record of a job (state `starting`), which its creation writes once into its creation folder `folder`, with
  * `quotaAttempt` when the job is a resume after the subscription limit, its ticket's criteria when its task names a
- * ticket (R-063), and its review round when it is a job of a ticket's rounds (R-069).
+ * ticket (R-063), the judgments a review carries over (R-177), and its review round when it is a job of a ticket's
+ * rounds (R-069).
  */
 export async function createRecord(
 	folder: string,
 	id: string,
-	facts: Facts & Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit" | "round">,
+	facts: Facts & Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit" | "carried" | "round">,
 ): Promise<void> {
 	const at = new Date().toISOString();
 	const record: JobRecord = {
@@ -1854,21 +1878,37 @@ function criterionOf(criterionId: Validator<string>): Validator<Criterion> {
 }
 
 /**
- * The ticket, criteria and commit a job's creation wrote (R-063 Decision 13), each optional, since a field added after
- * the record's version is (D-079); a reviewer's criteria may hold the fixed judgments (R-064 Decision 3).
+ * The ticket, criteria, commit and carried judgments a job's creation wrote (R-063 Decision 13, R-177), each optional,
+ * since a field added after the record's version is (D-079); a reviewer's criteria, and the IDs it carries, may be
+ * those of the fixed judgments (R-064 Decision 3).
  */
 function criteriaFields(
 	fields: ReadonlyMap<string, unknown>,
 	field: string,
-): Pick<JobRecord, "ticket" | "criteria" | "criteriaCommit"> {
+): Pick<JobRecord, "ticket" | "criteria" | "criteriaCommit" | "carried"> {
 	const ticket = matching(TICKET_FILE, "a ticket's path under spec/");
-	const criterion = criterionOf(fields.get("role") === "reviewer" ? REVIEW_ID : TICKET_ID);
+	const id = fields.get("role") === "reviewer" ? REVIEW_ID : TICKET_ID;
 	return {
 		...(fields.has("ticket") ? { ticket: ticket(fields.get("ticket"), at(field, "ticket")) } : {}),
-		...(fields.has("criteria") ? { criteria: arrayOf(criterion)(fields.get("criteria"), at(field, "criteria")) } : {}),
+		...(fields.has("criteria")
+			? { criteria: arrayOf(criterionOf(id))(fields.get("criteria"), at(field, "criteria")) }
+			: {}),
 		...(fields.has("criteriaCommit")
 			? { criteriaCommit: commitOf(fields.get("criteriaCommit"), at(field, "criteriaCommit")) }
 			: {}),
+		...(fields.has("carried") ? { carried: arrayOf(carriedOf(id))(fields.get("carried"), at(field, "carried")) } : {}),
+	};
+}
+
+/** The validator of one carried judgment (R-177), whose ID `criterionId` checks: its ID, its job and a whole commit. */
+function carriedOf(criterionId: Validator<string>): Validator<Carried> {
+	return (value, field) => {
+		const fields = object(["id", "job", "sha"])(value, field);
+		return {
+			id: criterionId(fields.get("id"), at(field, "id")),
+			job: matching(SESSION_ID, "a job ID")(fields.get("job"), at(field, "job")),
+			sha: commitOf(fields.get("sha"), at(field, "sha")),
+		};
 	};
 }
 

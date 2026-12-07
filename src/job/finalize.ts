@@ -9,16 +9,17 @@
 // worktree or its own branch changed since its start state, or when that cannot be proven (src/job/read-only.ts,
 // A-081); any other end keeps its cause and logs the difference. A reviewer that ends `done` gets its reply parsed into
 // its record's `review` in that same transition, from its result and its record's candidate and criteria
-// (src/job/verdict.ts, R-064 Decision 6), so no reader sees the `done` without the verdict. A `done` end of a worker
-// whose record holds the question it asked with `limen ask` is `needs-decision` (T-05 (1), R-068), chosen from the
-// record the transition holds under the job's lock, so a question recorded after the finisher's first read still
-// counts. A writing role's `done` end on a ticket writes the run of its tip's criteria `pending` in that same
-// transition, and its runner starts after it, outside the job's scope (src/job/criteria-runs.ts, R-159 Decisions 2 and
-// 3); so does a reviewer's `done` end with a verdict on a ticket's round with its filing (src/job/filing.ts, R-070).
-// The transition is the commit point: a finisher that loses it writes nothing, and the runners of the criteria run and
-// of the filing, the group's events, the next round of its group and the job's tab, which read the terminal record,
-// follow only the winner; their failures go to the job's log, since nothing writes the record after a terminal state
-// but the writers of what follows it. The winner's last step,
+// (src/job/verdict.ts, R-064 Decision 6), so no reader sees the `done` without the verdict, with each `met` its spawn
+// carried over among the answers (src/job/carry-over.ts, R-177). A `done` end of a worker whose record holds the
+// question it asked with `limen ask` is `needs-decision` (T-05 (1), R-068), chosen from the record the transition
+// holds under the job's lock, so a question recorded after the finisher's first read still counts. A writing role's
+// `done` end on a ticket writes the run of its tip's criteria `pending` in that same transition, and its runner starts
+// after it, outside the job's scope (src/job/criteria-runs.ts, R-159 Decisions 2 and 3); so does a reviewer's `done`
+// end with a verdict on a ticket's round with its filing (src/job/filing.ts, R-070). The transition is the commit
+// point: a finisher that loses it writes nothing, and the runners of the criteria run and of the filing, the group's
+// events, the next round of its group and the job's tab, which read the terminal record, follow only the winner; their
+// failures go to the job's log, since nothing writes the record after a terminal state but the writers of what
+// follows it. The winner's last step,
 // also after a step before it failed, ends the job's systemd user scope (A-029), so no process of the job outlives its
 // end, a detached one included; what the steps before it start runs in a scope of its own (src/runtime/launcher.ts).
 import { existsSync } from "node:fs";
@@ -28,7 +29,7 @@ import { settleJobTab } from "../integrations/herdr.ts";
 import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
 import { jobScope } from "../runtime/launcher.ts";
-import { askedJudgments } from "../spec/acceptance.ts";
+import { askedOf, carriedAnswer } from "./carry-over.ts";
 import { dueRun, startPendingRun } from "./criteria-runs.ts";
 import { dueFiling, startPendingFiling } from "./filing.ts";
 import { jobMembership, startGroupAdvance } from "./group-cabinet.ts";
@@ -235,11 +236,13 @@ function doneFields(jobDir: string, current: JobRecord, run: CriteriaRun | undef
 /**
  * The review of the reviewer of `jobDir` whose record, as its terminal transition finds it, is `record`: its result
  * parsed against the candidate and the judgments that record holds (R-064 Decisions 1 and 2), never anything the
- * worktree holds.
+ * worktree holds, but those it carries over, which its answers hold as met after the reviewer's own, so every judgment
+ * has its answer for the candidate in one place (T-06, R-177 Change 4).
  */
 function endedReview(jobDir: string, record: JobRecord): Review {
-	const asked = askedJudgments(record.criteria).map(({ id }) => id);
-	return reviewVerdict(verdictSource(jobDir), record.candidate, asked);
+	const asked = askedOf(record.criteria, record.carried).map(({ id }) => id);
+	const review = reviewVerdict(verdictSource(jobDir), record.candidate, asked);
+	return { ...review, answers: [...review.answers, ...(record.carried ?? []).map(carriedAnswer)] };
 }
 
 /**

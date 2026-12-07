@@ -769,6 +769,10 @@ the author's choice. Taste decisions taken after this interview are added here w
   declare a path scope in the ticket (`Judgment [paths: …]: …`); code carries a `met` over from the previous review
   when the delta touches no path in that scope. A `Judgment` without a scope is judged every time. The fixed
   judgments of A-031 (5) get automatic scopes (tests, `docs/`).
+- 2026-12-07 (R-177 `ticket.md` → Decision 2, settled by `limen-rebuild-91` under D-183, as R-064 Decision 3 did):
+  `AC-tests` keeps no scope and is judged every time; `AC-docs` keeps `docs/`. No set of paths names a project's tests
+  in every language (a TypeScript and a Java project share none), and a guessed one would carry a `met` over a removed
+  or weakened test, a silent false success.
 - Why: the author bounds a re-review by the prior findings and the delta (AU-115), which keeps rounds cheap (author's
   intent, gate 2 §5 #3) but leaves criteria outside the delta answered from stale evidence (A-031).
 - Check: `limen ticket check` validates the scopes; tests for a carry-over outside the scope, a required answer inside

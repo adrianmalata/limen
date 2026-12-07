@@ -2,11 +2,12 @@
 // published copy of main, never from its checkout or the job's worktree, so the job's branch cannot change what the
 // job is checked against, with the commit of that copy beside them (Decisions 4, 6 and 13); and what changed since a
 // parent's, which a continuation names (Decision 7). A continuation finds its parent's ticket by its folder's name
-// when a commit on main moved it between the open lanes. Spawn and continue call this in their validate, so each
-// refusal here comes before any write (T-38): a task that names more than one ticket, a ticket the copy lacks, and an
-// `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule. A spawn also refuses a ticket
-// whose last commit on main the copy does not hold yet, and runs the one check of a ticket on the copy's text (T-22
-// (2), R-065 Change 8 and Decision 8), without T-22's rules of the body, since a spawn changes no ticket (R-155
+// when a commit on main moved it between the open lanes; a reviewer's continuation reads none and keeps its parent's
+// criteria, since it resumes the same review (R-177 Decision 1). Spawn and continue call this in their validate, so
+// each refusal here comes before any write (T-38): a task that names more than one ticket, a ticket the copy lacks,
+// and an `## Acceptance` the grammar refuses (src/spec/acceptance.ts), each line with its rule. A spawn also refuses a
+// ticket whose last commit on main the copy does not hold yet, and runs the one check of a ticket on the copy's text
+// (T-22 (2), R-065 Change 8 and Decision 8), without T-22's rules of the body, since a spawn changes no ticket (R-155
 // Decision 5 (1)). A review's criteria come from the record of the job it reviews instead, with Limen's fixed
 // judgments after them (R-064 Decisions 1–3), and a review of a ticket's job refuses until Limen's run of its criteria
 // at the candidate passed (A-031 (7), (8), R-162). The ticket's title, which the job's label shows, comes from the same
@@ -47,9 +48,10 @@ export type TicketCriteria = {
 export type CopiedTicket = { readonly criteria: TicketCriteria; readonly title: string };
 /**
  * The criteria a job's creation records: a ticket's (`TicketCriteria`), or a review's, whose ticket and commit are the
- * reviewed job's and stand only when that job recorded criteria (R-064 Decision 1).
+ * reviewed job's and stand only when that job recorded criteria (R-064 Decision 1), with the `met` answers it carries
+ * over from its ticket's previous review when it carries one (src/job/carry-over.ts, R-177).
  */
-export type RecordedCriteria = Pick<JobRecord, "ticket" | "criteriaCommit"> & {
+export type RecordedCriteria = Pick<JobRecord, "ticket" | "criteriaCommit" | "carried"> & {
 	readonly criteria: readonly Criterion[];
 };
 /** The criteria a review records, and the id of the job it reviews, none for a branch no record names. */
@@ -229,6 +231,19 @@ function noRunText(reviewed: Reviewed, candidate: string): string {
 		why = `its run is at ${newest.tip.slice(0, 12)}, and its branch moved after it ended`;
 	}
 	return `job ${id} holds no run of its criteria at the candidate ${candidate.slice(0, 12)}, since ${why}, and ${ONLY_PASSED}`;
+}
+
+/**
+ * The criteria `record` holds, with their ticket, commit and carried judgments when it holds them, as a job's creation
+ * wrote them: what a reviewer's continuation records, since it resumes its parent's review against its parent's
+ * criteria, fixed judgments included, and reads no ticket (R-177 Decision 1); none for a record that holds no criteria.
+ */
+export function recordedCriteria(record: JobRecord): RecordedCriteria | undefined {
+	if (record.criteria === undefined) {
+		return undefined;
+	}
+	const carried = record.carried === undefined ? {} : { carried: record.carried };
+	return { ...copiedFields(record), ...carried, criteria: record.criteria };
 }
 
 /** The ticket and commit of the criteria `record` holds, each when it holds one. */

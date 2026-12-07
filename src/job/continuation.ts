@@ -3,9 +3,10 @@
 // `startContinue`. It is an operation of T-38 (src/operation.ts), as a spawn is: its validate makes every check, its
 // apply names and creates the job under the jobs lock after the re-check, and the restored worktree and the wrapper
 // follow. A continuation runs on its parent's recorded route (A-030), so no flag gives it one, and records the criteria
-// of its parent's ticket read from the published copy again (R-063), with the ticket's review round, refused once the
-// ticket used its rounds unless it is the resume after the subscription limit, which keeps its parent's round
-// (src/job/rounds.ts, R-069). Its label is built from its own record as a spawn's, its ticket's title, its role and
+// of its parent's ticket read from the published copy again (R-063), or a reviewer's its parent's own with its
+// candidate, since it resumes the same review (R-177), with the ticket's review round, refused once the ticket used
+// its rounds unless it is the resume after the subscription limit, which keeps its parent's round (src/job/rounds.ts,
+// R-069). Its label is built from its own record as a spawn's, its ticket's title, its role and
 // its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24, R-067); the resume is such a
 // continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
@@ -35,7 +36,7 @@ import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/role
 import { jobPriority, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions, readWorkerExtensions } from "../runtime/worker-extensions.ts";
 import { createJob, spawnerLine } from "./creation.ts";
-import { type CopiedTicket, continuedCriteria, criteriaChange, type TicketCriteria } from "./criteria.ts";
+import { continuedCriteria, copiedTitle, criteriaChange, type RecordedCriteria, recordedCriteria } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import {
 	claimMember,
@@ -190,8 +191,20 @@ type ContinuationRecord = {
 	readonly group: ContinuationGroup | undefined;
 	readonly quotaAttempt: number | undefined;
 	readonly startState: Uint8Array | undefined;
-	readonly criteria: TicketCriteria | undefined;
+	readonly continued: ContinuedTicket;
 	readonly ticketRound: number | undefined;
+};
+/**
+ * What a continuation takes of its parent's ticket (`continuedTicket`): the criteria it records, a reviewer's with the
+ * judgments it carries over, none for a parent that names no ticket and holds none; the ticket's title, which its label
+ * shows; the line naming the criteria that changed since the parent's, printed once the continuation is created; and a
+ * reviewer's candidate.
+ */
+type ContinuedTicket = {
+	readonly criteria: RecordedCriteria | undefined;
+	readonly title: string | undefined;
+	readonly line: string | undefined;
+	readonly candidate: string | undefined;
 };
 /**
  * The route a continuation runs on (A-030): its provider, model and reasoning level, and its time limit in
@@ -236,12 +249,11 @@ type ContinuePlan = {
 	readonly startState: Uint8Array | undefined;
 	readonly repository: string;
 	/**
-	 * The parent's ticket with its criteria read from the published copy again (R-063 Decision 7), which the continuation
-	 * records; none for a parent whose record names no ticket.
+	 * What the continuation takes of its parent's ticket: its criteria, read from the published copy again (R-063
+	 * Decision 7) or a reviewer's parent's own with its carried judgments (R-177 Decision 1), which the continuation
+	 * records with a reviewer's candidate, and the line naming a change of the criteria.
 	 */
-	readonly criteria: TicketCriteria | undefined;
-	/** The line naming the criteria that changed since the parent's, printed once the continuation is created. */
-	readonly criteriaLine: string | undefined;
+	readonly continued: ContinuedTicket;
 	/** The review round of the parent's ticket the continuation takes, which apply records (R-069); none for no ticket. */
 	readonly ticketRound: number | undefined;
 };
@@ -279,14 +291,10 @@ async function validateContinue(
 	// refuses without one here, before any write, as a spawn's message does, also for a parent whose message it carries
 	// (A-011 (a), D-181 (3)).
 	promptRoot(root);
-	// The parent's ticket is read from the published copy again, in the open lane a commit on main moved it to, so a
-	// change of its criteria on main since the parent's spawn reaches the continuation, which names it, and a section
-	// left untyped refuses as at a spawn (R-063 Decision 7).
-	const { ticket } = parent.record;
-	const copied = ticket === undefined ? undefined : continuedCriteria(root, ticket, again);
-	const criteria = copied?.criteria;
+	const continued = continuedTicket(root, parent.record, role, again);
+	const { criteria } = continued;
 	const ticketRound = await continuationRound(view, root, criteria?.ticket, options.quotaAttempt, parent.record);
-	const label = options.label ?? continuationLabel(parent, role, copied, ticketRound);
+	const label = options.label ?? continuationLabel(parent, role, continued, ticketRound);
 	// A role a cut removed refuses here with its line, also for a parent whose context message the continuation carries,
 	// before the routes file is read for it.
 	resolvePreamble(root, role, "record");
@@ -334,10 +342,28 @@ async function validateContinue(
 		spawner: await spawnerLine(root),
 		startState: carriedStartState(parentDir),
 		repository,
-		criteria,
-		criteriaLine: criteriaChange(parent.record, criteria),
+		continued,
 		ticketRound,
 	};
+}
+/**
+ * What a continuation of the job whose record is `record`, of `role`, takes of its ticket. A reviewer's resumes the
+ * same review (R-177 Decision 1): its parent's candidate and criteria with the judgments they carry over, from its
+ * record, so it reads no criteria and names no change of them; only its ticket's title, which its label shows, comes
+ * from the published copy, as a review spawn's does (`copiedTitle`, R-067). Every other role reads its ticket's
+ * criteria from the published copy again, in the open lane a commit on main moved it to, so a change of them on main
+ * since its parent's spawn reaches the continuation, which names it, and a section left untyped refuses as at a spawn
+ * (R-063 Decision 7).
+ */
+function continuedTicket(root: string, record: JobRecord, role: string, again: string | null): ContinuedTicket {
+	const { ticket } = record;
+	if (role === "reviewer") {
+		const title = ticket === undefined ? undefined : copiedTitle(root, ticket);
+		return { criteria: recordedCriteria(record), title, line: undefined, candidate: record.candidate ?? undefined };
+	}
+	const copied = ticket === undefined ? undefined : continuedCriteria(root, ticket, again);
+	const line = criteriaChange(record, copied?.criteria);
+	return { criteria: copied?.criteria, title: copied?.title, line, candidate: undefined };
 }
 /**
  * The review round a continuation of the job whose record is `parent`, a job of the ticket at `ticket`, takes. The seat
@@ -365,21 +391,21 @@ async function continuationRound(
 }
 /**
  * The label of a continuation of `parent` whose caller built none (T-24, R-067), from its own record as a spawn's
- * (`jobLabel`): the number and title of its ticket as `copied` read them, the role `role` and the round `round` it
+ * (`jobLabel`): the number and title of its ticket as `continued` holds them, the role `role` and the round `round` it
  * records. A parent that names no ticket has no title to build from, so the continuation keeps its label, and a label
  * an older Limen wrote keeps the number its readers parse (R-067 Decision (6)); a parent with none gives its id.
  */
 function continuationLabel(
 	parent: ParentJob,
 	role: string,
-	copied: CopiedTicket | undefined,
+	{ criteria, title }: ContinuedTicket,
 	round: number | undefined,
 ): string {
-	const number = copied === undefined ? undefined : ticketNumberOf(copied.criteria.ticket);
-	if (copied === undefined || number === undefined) {
+	const number = criteria?.ticket === undefined ? undefined : ticketNumberOf(criteria.ticket);
+	if (title === undefined || number === undefined) {
 		return parent.record.label || parent.id;
 	}
-	return jobLabel({ role, round, ticket: number, title: copied.title });
+	return jobLabel({ role, round, ticket: number, title });
 }
 /**
  * The context message a continuation carries: its parent's `context.md` byte for byte, beside the transcript it copies,
@@ -454,7 +480,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		group,
 		quotaAttempt: plan.options.quotaAttempt,
 		startState: plan.startState,
-		criteria: plan.criteria,
+		continued: plan.continued,
 		ticketRound: plan.ticketRound,
 	});
 	return { id, jobDir, group };
@@ -466,8 +492,8 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 async function launchContinued(checked: CheckedContinuation): Promise<string> {
 	const { plan } = checked;
 	const record = await checked.apply();
-	if (plan.criteriaLine !== undefined) {
-		plan.out.line(plan.criteriaLine);
+	if (plan.continued.line !== undefined) {
+		plan.out.line(plan.continued.line);
 	}
 	try {
 		return await startContinued(plan, record);
@@ -623,9 +649,13 @@ async function continuationExtensions(
 	}
 	return extensions;
 }
-/** Writes the starting record: the parent's session, branch and worktree; its finish is the project's coordinator's. */
+/**
+ * Writes the starting record: the parent's session, branch and worktree, and what it takes of its parent's ticket, a
+ * reviewer's candidate among it; its finish is the project's coordinator's.
+ */
 async function createContinuation(record: ContinuationRecord): Promise<void> {
 	const { jobDir, parent, repository } = record;
+	const { criteria, candidate } = record.continued;
 	await createJob(jobDir, {
 		task: `${record.task}\n`,
 		spawner: record.spawner,
@@ -648,7 +678,8 @@ async function createContinuation(record: ContinuationRecord): Promise<void> {
 		...(record.group ? { group: { id: record.group.id, team: record.group.team } } : {}),
 		...(record.quotaAttempt === undefined ? {} : { quotaAttempt: record.quotaAttempt }),
 		...(record.startState === undefined ? {} : { startState: record.startState }),
-		...(record.criteria === undefined ? {} : { criteria: record.criteria }),
+		...(criteria === undefined ? {} : { criteria }),
+		...(candidate === undefined ? {} : { candidate }),
 		...(record.ticketRound === undefined ? {} : { round: record.ticketRound }),
 	});
 }

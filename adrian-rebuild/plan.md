@@ -422,7 +422,8 @@ karta koordynatora z nazwą folderu projektu); D-239: R-074 czeka na R-180; R-07
 przez wpis sesji w `ticket.md`, a nowy snapshot przed każdym świeżym implementerem jest regułą;
 przekazanie do `limen-rebuild-91` przed R-076. `limen-rebuild-91`: D-241: R-076 (M) czeka na R-178 i R-180, bo liczy
 eskalacje i odpowiedzi właściciela, których rekordów jeszcze nie ma; R-145 zrobiony (klucz `estimate:` niezmienny po
-pierwszym commicie, `limen ask --ticket` dla pytania koordynatora); Adrian do rana nieobecny, noc do 08:00. -->
+pierwszym commicie, `limen ask --ticket` dla pytania koordynatora); Adrian do rana nieobecny, noc do 08:00; R-177 zrobiony
+(kontynuowany recenzent daje werdykt, `met` poza zakresem ścieżek przechodzi; `AC-tests` oceniany zawsze). -->
 
 
 
@@ -3727,7 +3728,7 @@ Columns:
 | R-171 | The end of a job whose worktree was never made records that, not a missing git | 7 | A-102, D-234 | — | S | delegated | night | — | — | — | done |
 | R-174 | The guard judges a call that is one limen command as that command, its quoted arguments as data | 7 | A-105, D-234 | — | S | delegated | night | — | — | — | done |
 | R-176 | Each step of a coordinator's and a job's start is timed on the seat | 7 | A-107, D-234 | — | M | delegated | night | — | pi | 7.9 | done |
-| R-177 | A re-review keeps its candidate and criteria, and a `met` outside a scope carries over | 7 | A-015, T-06, D-235 | R-069 | M | delegated | night | — | — | — | planned |
+| R-177 | A re-review keeps its candidate and criteria, and a `met` outside a scope carries over | 7 | A-015, T-06, D-235 | R-069 | M | delegated | night | — | — | — | done |
 | R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | planned |
 | R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
 | R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | planned |
@@ -4473,6 +4474,9 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     "criteria of <ticket> changed since job <parent>: removed AC-tests", since `criteriaChange` compares the parent's
     criteria, which hold the fixed judgments, with the ticket read again; R-177 decides a continued reviewer's candidate
     and criteria (R-064 Decision 12 (7)) and this line with them.
+  - R-178 (R-177 `outcome.md` → Open point 3; D-092): a `limen continue` of a reviewer whose record already holds a
+    verdict reviews the same candidate again, counts one more round and files one more review; R-178, which handles
+    the rounds past the limit and the continue after one more round, decides whether such a continue refuses.
   - R-140 (note 9): `src/spec/front-matter.ts` (line 39 at R-061), `test/spec/front-matter.test.ts` (84) and
     `test/cli/ticket.test.ts` (243) hold a literal U+FEFF where the old code wrote the `\uFEFF` escape, invisible in a
     diff; R-140, which handles the BOM in its migration, writes the escape.
@@ -5663,7 +5667,11 @@ FNNN` for the coordinator's question, the migrated requests with it; `ticket com
 `active/`; the inventory of D-204 (1) and the decisions settled under D-183 in `ticket.md`; gate 3312/3312, tools
 800/800; review `PASS` in round 1, four notes, accepted or an open point). Adrian (about 18:30): away until the
 morning; tickets until about 23:00–00:00, then a night run until 08:00 with enough `ready` tickets to keep the work
-going (his ask for the night's first start, D-024).
+going (his ask for the night's first start, D-024). R-177 done (a continued reviewer resumes its parent's review with
+its candidate, criteria and carried IDs, so its end gives a verdict; one `carriedJudgments` carries a `met` of a scoped
+judgment from the ticket's previous review over a delta outside its scope, recorded as `carried` and answered in
+`review.answers`; `AC-tests` asked every time, `taste.md` → T-06 amended; gate 3332/3332, tools 800/800; review
+`PASS` in round 1, four notes accepted; Open point 3 to R-178 by a note).
 
 Next (for `limen-rebuild-91`, which goes on with stage 7 under the rebuild prompt's stage 5):
 1. First acts, with no push (D-228 (1)): `node adrian-rebuild/tools/handover.mjs close-previous`, `node
