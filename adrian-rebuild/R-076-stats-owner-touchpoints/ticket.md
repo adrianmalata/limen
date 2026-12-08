@@ -2,8 +2,8 @@
 czasu czekania na niego, choć od R-068, R-178 i R-180 rekordy to trzymają. Zmiana: sekcja pytań w `limen stats` (rodzaj,
 przyczyna, odpowiedź ze źródeł / od właściciela / rozstrzygnięta / otwarta, mediana czasu do odpowiedzi), dwie brakujące
 części czasu realizacji (sprawdzenia i czekanie na właściciela), linia przebiegów kryteriów, oraz cztery notatki
-(`UserMessage` w komentarzu, zmiana nazwy jednego `coordinatorLines`, limit czasu poza tabelą tras). Stan: ready na noc
-7/8.12, tryb delegated. -->
+(`UserMessage` w komentarzu, zmiana nazwy jednego `coordinatorLines`, limit czasu poza tabelą tras). Stan: zrobiony w
+nocy 7/8.12 (delegated); Decisions (1)–(4) to ustawienia nocne do potwierdzenia rano. -->
 
 # R-076 Owner touchpoints and questions in `limen stats`
 

@@ -13,7 +13,7 @@
 import { join } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError, refused } from "../outcome.ts";
-import { coordinatorQuestions } from "../owner/questions.ts";
+import { coordinatorQuestions, type QuestionEntry } from "../owner/questions.ts";
 import { limitCount, limitsFile } from "../project/limits.ts";
 import { jobRole } from "../runtime/roles.ts";
 import { TICKET_FOLDER_NAME } from "../spec/ticket-number.ts";
@@ -36,6 +36,19 @@ const RECORDS: JobReader = { jobs: jobFolders, record: readRecord };
 /** The number of the ticket whose path under `spec/` is `path`, from its folder's name; undefined when it has none. */
 export function ticketNumberOf(path: string): string | undefined {
 	return TICKET_FOLDER_NAME.exec(path.split("/").at(-2) ?? "")?.[1];
+}
+
+/**
+ * The number of the ticket the question `entry` is about: a job's question its job's ticket, which its record names, a
+ * coordinator's the ticket `limen ask --ticket` named (R-145 Decision (4)); undefined for none. `limen decide
+ * --answers` scopes an answer by it (R-180) and `limen stats` counts a question for its ticket by it (R-076).
+ */
+export function questionTicket(entry: QuestionEntry): string | undefined {
+	if (entry.job === undefined) {
+		return entry.question.ticket;
+	}
+	const { ticket } = entry.job.record;
+	return ticket === undefined ? undefined : ticketNumberOf(ticket);
 }
 
 /**

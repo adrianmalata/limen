@@ -4,8 +4,9 @@ import type { Success } from "../outcome.ts";
 import type { Parsed } from "../parser.ts";
 
 /**
- * `limen stats`: this project's jobs by route and role, its lands, with `--sessions <dir>` the coordinator's sessions
- * of that folder, from the caller's folder, then the failures by kind and what was not read (D-073, D-098).
+ * `limen stats`: this project's jobs by route and role, its lands, its questions to the owner and its criteria runs,
+ * with `--sessions <dir>` the coordinator's sessions of that folder, from the caller's folder, then the failures by kind
+ * and what was not read (D-073, D-098, R-076).
  */
 export async function statsCommand(values: Parsed, cwd: string): Promise<Success> {
 	const sessions = values.get("sessions");

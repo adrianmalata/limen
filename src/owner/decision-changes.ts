@@ -16,7 +16,7 @@ import { lstat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { DECISION_ID, type OwnerAnswer, QUESTION_ID } from "../job/record.ts";
-import { ticketNumberOf } from "../job/rounds.ts";
+import { questionTicket } from "../job/rounds.ts";
 import { ownerWords, readSessionFile } from "../job/usage.ts";
 import { withLock } from "../lock.ts";
 import { type Operation, runOperation, type StateView, stateChanged, stepFailure } from "../operation.ts";
@@ -231,15 +231,6 @@ function checkedForm(input: DecideInput, today: string): FlagForm {
 		supersedes: input.supersedes === undefined ? undefined : entryId("--supersedes", input.supersedes),
 		answers: input.answers === undefined ? undefined : questionId(input.answers),
 	};
-}
-
-/** The number of the ticket the question `entry` is about: a job's question its job's ticket, a coordinator's its own. */
-function questionTicket(entry: QuestionEntry): string | undefined {
-	if (entry.job === undefined) {
-		return entry.question.ticket;
-	}
-	const { ticket } = entry.job.record;
-	return ticket === undefined ? undefined : ticketNumberOf(ticket);
 }
 
 /**

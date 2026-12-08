@@ -2,18 +2,22 @@
 // A-002) but its folders that never ran, and each job's own transcripts, counted by route and role (jobs, done, failed,
 // run time, the four token classes and their API-equivalent cost); then the lands, each a job with a `landed` marker
 // with the jobs its `parent` chain reaches and the reviewers of its branch, with their tokens, cost and lead time per
-// land (M-06, M-07); with `--sessions`, the coordinator's sessions in that folder, their tokens, cost and turns, the
-// cache read per turn and per land (M-03) and the cache write of the turn after each land (M-04); then the failed jobs
-// by kind, then what it did not read. A cost prices each entry at the rates of the seat's price file
+// land (M-06, M-07), whose parts hold its jobs' criteria runs and its wait for the owner; then the questions to the
+// owner (T-05 (6), T-40, M-08), per kind and by cause, and per landed ticket; then Limen's criteria runs by outcome
+// (R-159); with `--sessions`, the coordinator's sessions in that folder, their tokens, cost and turns, the cache read
+// per turn and per land (M-03) and the cache write of the turn after each land (M-04); then the failed jobs by kind,
+// then what it did not read. A cost prices each entry at the rates of the seat's price file
 // (src/project/model-prices.ts, R-129), and an entry it cannot price makes its sum `unknown`, never 0, with the reason
-// on `Not read`. It reads the records through src/job/record.ts and every transcript through src/job/usage.ts, never
-// Git or the prose of `log` or `result` (T-37 (1), D-057 (4)), and it writes nothing and waits for nothing (T-04). A
-// part the records do not hold is named `unknown`, or `—` where it would be a number, never guessed, so a null role and
-// a null failure kind get their own row and count, and each folder, record, transcript line, run time, lead time and
-// part of one it could not read is counted on the last line (z. 10). A migrated record is history that it reads like
-// any other (D-057 (4)), and so is the record of a scout that ran (T-33).
-import { join } from "node:path";
+// on `Not read`. It reads the records through src/job/record.ts, the questions through src/owner/questions.ts and every
+// transcript through src/job/usage.ts, never Git or the prose of `log` or `result` (T-37 (1), D-057 (4)), and it writes
+// nothing and waits for nothing (T-04). A part the records do not hold is named `unknown`, or `—` where it would be a
+// number, never guessed, so a null role and a null failure kind get their own row and count, and each folder, record,
+// transcript line, run time, lead time and part of one it could not read is counted on the last line (z. 10). A
+// migrated record is history that it reads like any other (D-057 (4)), and so is the record of a scout that ran (T-33).
+import { basename, join } from "node:path";
 import { LimenError, usageError } from "../outcome.ts";
+import { projectQuestions, type QuestionEntry } from "../owner/questions.ts";
+import { WIDTH } from "../parser.ts";
 import { limenRoot } from "../project/git.ts";
 import {
 	type Cost,
@@ -29,17 +33,24 @@ import { localDay } from "../spec/lanes.ts";
 import { everRan, isTerminal } from "./job.ts";
 import {
 	archivedJobs,
+	type CriteriaRun,
 	FAILURE_KINDS,
 	isDayOnly,
 	type JobRecord,
 	jobFolderNames,
 	jobFolders,
 	type Landed,
+	QUESTION_KINDS,
+	type Question,
+	type QuestionKind,
 	type Route,
+	RUN_OUTCOMES,
 	readRecord,
 	waitOf,
 } from "./record.ts";
+import { questionTicket, ticketNumberOf } from "./rounds.ts";
 import { simpleCommands } from "./session-commands.ts";
+import type { JobReader } from "./unlanded.ts";
 import {
 	isTurn,
 	readOwnEntries,
@@ -72,15 +83,31 @@ const HEADERS = [
 	"output",
 	"cost",
 ];
-/** The parts of a lead time in the order of their line, each with its name there; the total is the lead time. */
+/**
+ * The parts of a lead time in the order of their lines, each with its name there; the total is the lead time, and the
+ * parts are no split of it, since a review or a run may overlap a wait for the owner (R-076 Decision (3)).
+ */
 const LEAD_PARTS = [
 	["total", "lead time"],
 	["queue", "queue"],
 	["runs", "job runs"],
 	["review", "review"],
+	["checks", "checks"],
+	["owner", "owner wait"],
 ] as const;
 /** The columns of text, aligned left; the numbers after them are aligned right. */
 const TEXT_COLUMNS = 2;
+/**
+ * Where a question stands (D-242 (5), R-076 Decision (1)): answered with a quote from the published copy (`limen
+ * answer`), answered by the owner (`limen decide --answers`), an escalation resolved through the owner channel, or none
+ * of them, open.
+ */
+const QUESTION_STANDINGS = ["from sources", "by the owner", "resolved", "open"] as const;
+type QuestionStanding = (typeof QUESTION_STANDINGS)[number];
+/** The columns of the questions' table: the kind, then the counts, then the median time to an answer. */
+const QUESTION_HEADERS = ["kind", "asked", ...QUESTION_STANDINGS, "median time to an answer"];
+/** The cause of an escalation, which the coordinator asks once a ticket used its review rounds (A-015 L3, D-242 (5)). */
+const ROUND_LIMIT = "round limit";
 /** The place of each failure kind of A-016 (1) in its list, which orders kinds of an equal count. */
 const KIND_ORDER: ReadonlyMap<string, number> = new Map(FAILURE_KINDS.map((kind, place) => [kind, place]));
 
@@ -116,6 +143,10 @@ type Skipped = {
 	/** The lines of each job's transcripts that do not parse, by the job's id, in the order of the folders. */
 	readonly transcripts: Map<string, number>;
 	runTimes: number;
+	/** The criteria runs that ended with no time, as a run whose runner never started it. */
+	checkTimes: number;
+	/** The questions answered or resolved whose time to it the records cannot give. */
+	answerTimes: number;
 	/** The lands by `limen ticket done`, which have no lead time. */
 	noLeadTime: number;
 	/** Of the other lands, by each part of the lead time, those whose part the records cannot give. */
@@ -127,22 +158,31 @@ type Skipped = {
 };
 
 /**
- * A land (D-098 (1)): a job with a `landed` marker, its marker, and its jobs: the landed job first, then each job its
- * `parent` chain reaches, then the reviewers of its branch.
+ * A land (D-098 (1)): a job with a `landed` marker, its marker, its jobs: the landed job first, then each job its
+ * `parent` chain reaches, then the reviewers of its branch; and the questions to the owner that belong to it
+ * (`questionLand`).
  */
-export type Land = { readonly job: JobRecord; readonly landed: Landed; readonly jobs: readonly JobRecord[] };
+export type Land = {
+	readonly job: JobRecord;
+	readonly landed: Landed;
+	readonly jobs: readonly JobRecord[];
+	readonly questions: readonly Question[];
+};
 /**
  * A land's lead time and its parts (M-06), in milliseconds, each undefined where the records cannot give it (D-057
  * (4)): from the first queue entry or start of its jobs to its land; the queue waits of its jobs; the run parts of its
- * jobs but the reviewers; the reviewers' run parts. M-06 is a split, so a job's run part is its run time less its own
- * queue wait: a job waits in the start queue in the state `running` (src/runtime/wrapper.ts), and the jobs table's run
- * time holds that wait, which `queue` counts.
+ * jobs but the reviewers; the reviewers' run parts; the times of its jobs' criteria runs; and the time to an answer of
+ * its questions, its wait for the owner (R-076 Decision (3)). A job's run part is its run time less its own queue wait:
+ * a job waits in the start queue in the state `running` (src/runtime/wrapper.ts), and the jobs table's run time holds
+ * that wait, which `queue` counts.
  */
 export type LeadTime = {
 	readonly total: number | undefined;
 	readonly queue: number | undefined;
 	readonly runs: number | undefined;
 	readonly review: number | undefined;
+	readonly checks: number | undefined;
+	readonly owner: number | undefined;
 };
 /** The first and the last time of the coordinator sessions' entries that carry a usage, in milliseconds. */
 type Span = { readonly first: number; readonly last: number };
@@ -171,9 +211,16 @@ export async function projectStatistics(cwd: string, sessions?: string, prices =
 	const coordinator = sessions === undefined ? undefined : readCoordinator(sessions, list);
 	const { jobs, skipped } = await readProjectJobs(root, list);
 	const records = jobs.map((job) => job.record);
-	const lands = landsOf(records);
+	const questions = await projectQuestions(root, readerOf(records));
+	const lands = landsOf(records, questions);
 	const times = lands.flatMap((land) => leadTimeOf(land) ?? []);
 	skipped.runTimes = records.filter((record) => isTerminal(record.state) && runTime(record) === undefined).length;
+	skipped.checkTimes = records
+		.flatMap(ownRuns)
+		.filter((run) => run.outcome !== "pending" && runDuration(run) === undefined).length;
+	skipped.answerTimes = questions.filter(
+		({ question }) => questionStanding(question) !== "open" && answerTime(question) === undefined,
+	).length;
 	skipped.noLeadTime = lands.length - times.length;
 	skipped.unknownParts = unknownPartsOf(times);
 	if (coordinator !== undefined) {
@@ -186,10 +233,22 @@ export async function projectStatistics(cwd: string, sessions?: string, prices =
 		heading(records),
 		...table(rowsOf(jobs)),
 		...landLines(lands, byId),
-		...coordinatorLines(coordinator, lands),
+		...touchpointLines(questions, lands),
+		...criteriaRunLines(records),
+		...coordinatorSessionLines(coordinator, lands),
 		failedLine(records),
 		...notReadLine(skipped, unpriced),
 	].join("\n");
+}
+
+/**
+ * The reads `projectQuestions` makes, over the records `records` that the count read, so a question counts from the
+ * same records as its jobs, an archived job's included (gate 2 §2): each record's id as its folder, and the record of a
+ * folder by its name. An archived job's entry then names a folder of `.limen/jobs/`, which this count never reads.
+ */
+function readerOf(records: readonly JobRecord[]): JobReader {
+	const byId = new Map(records.map((record) => [record.id, record]));
+	return { jobs: async () => [...byId.keys()], record: async (jobDir) => byId.get(basename(jobDir)) };
 }
 
 /**
@@ -214,8 +273,10 @@ async function readProjectJobs(
 		damaged: 0,
 		transcripts: new Map(),
 		runTimes: 0,
+		checkTimes: 0,
+		answerTimes: 0,
 		noLeadTime: 0,
-		unknownParts: { total: 0, queue: 0, runs: 0, review: 0 },
+		unknownParts: { total: 0, queue: 0, runs: 0, review: 0, checks: 0, owner: 0 },
 		outsideSessions: 0,
 		sessionLines: 0,
 	};
@@ -277,17 +338,27 @@ function finishedRun(record: JobRecord): number | undefined {
 	return isTerminal(record.state) ? runTime(record) : undefined;
 }
 
+/** A land while `landsOf` builds it, its jobs and its questions still growing. */
+type Building = {
+	readonly job: JobRecord;
+	readonly landed: Landed;
+	readonly jobs: JobRecord[];
+	readonly questions: Question[];
+};
+
 /**
  * The lands of `records` (D-098 (1)), in the order they landed: each job with a `landed` marker, the jobs its `parent`
- * chain reaches, and the reviewers of its branch, from the records alone, never from Git. A job belongs to at most one
- * land: a chain stops at a job another land holds or that landed itself, so a parent that two lands reach belongs to
- * the first; a reviewer of a branch that several lands share belongs to the first of them that landed after its start,
- * else to the last.
+ * chain reaches, the reviewers of its branch, and the questions of `questions` that belong to it (`questionLand`), from
+ * the records and the question files alone, never from Git. A job belongs to at most one land: a chain stops at a job
+ * another land holds or that landed itself, so a parent that two lands reach belongs to the first; a reviewer of a
+ * branch that several lands share belongs to the first of them that landed after its start, else to the last.
  */
-export function landsOf(records: readonly JobRecord[]): Land[] {
+export function landsOf(records: readonly JobRecord[], questions: readonly QuestionEntry[]): Land[] {
 	const byId = new Map(records.map((record) => [record.id, record]));
 	const lands = records
-		.flatMap((job) => (job.landed === undefined ? [] : [{ job, landed: job.landed, jobs: [job] }]))
+		.flatMap((job): Building[] =>
+			job.landed === undefined ? [] : [{ job, landed: job.landed, jobs: [job], questions: [] }],
+		)
 		.sort((a, b) => order(a.landed.at, b.landed.at) || order(a.job.id, b.job.id));
 	const taken = new Set(lands.map(({ job }) => job.id));
 	for (const land of lands) {
@@ -303,11 +374,32 @@ export function landsOf(records: readonly JobRecord[]): Land[] {
 		const start = Date.parse(reviewer.startedAt ?? "");
 		(own.find((land) => start <= Date.parse(land.landed.at)) ?? own.at(-1))?.jobs.push(reviewer);
 	}
+	for (const entry of questions) {
+		questionLand(entry, lands)?.questions.push(entry.question);
+	}
 	return lands;
 }
 /** Whether two jobs work on the same branch of the same repository. */
 function sameBranch(a: JobRecord, b: JobRecord): boolean {
 	return a.branch !== null && a.branch === b.branch && a.repo === b.repo;
+}
+/**
+ * The land of `lands` that the question `entry` belongs to (D-242 (5)): the land of the job that asked it, else, by its
+ * ticket (`questionTicket`), the first land of that ticket that landed after it was asked, else that ticket's last
+ * land, as a reviewer's; none for a question of no ticket or of a ticket that did not land.
+ */
+function questionLand<T extends Land>(entry: QuestionEntry, lands: readonly T[]): T | undefined {
+	const asker = entry.job?.id;
+	const own = asker === undefined ? undefined : lands.find((land) => land.jobs.some((job) => job.id === asker));
+	const ticket = questionTicket(entry);
+	const ofTicket = ticket === undefined ? [] : lands.filter((land) => landTicket(land) === ticket);
+	const asked = Date.parse(entry.question.asked);
+	return own ?? ofTicket.find((land) => asked <= Date.parse(land.landed.at)) ?? ofTicket.at(-1);
+}
+/** The number of the ticket of `land`: that of the first of its jobs, the landed job first, whose record names one. */
+function landTicket(land: Land): string | undefined {
+	const path = land.jobs.find((record) => record.ticket !== undefined)?.ticket;
+	return path === undefined ? undefined : ticketNumberOf(path);
 }
 
 /**
@@ -329,7 +421,42 @@ export function leadTimeOf(land: Land): LeadTime | undefined {
 		queue: sum(land.jobs.map(queueTime)),
 		runs: sum(land.jobs.filter((record) => !reviewer(record)).map(runPart)),
 		review: sum(land.jobs.filter(reviewer).map(runPart)),
+		checks: sum(land.jobs.map(checkTime)),
+		owner: ownerWait(land),
 	};
+}
+/**
+ * The time of a job's own criteria runs (R-159), a run a continuation copied from its parent left to the parent
+ * (`ownRuns`); undefined when a run has no time, and for a migrated record, which holds no criteria run whether it ran
+ * any or not (D-057 (4)).
+ */
+function checkTime(record: JobRecord): number | undefined {
+	return record.migrated === undefined ? sum(ownRuns(record).map(runDuration)) : undefined;
+}
+/** The criteria runs of `record` that its own runner ran, never one a continuation copied from its parent (R-159). */
+function ownRuns(record: JobRecord): CriteriaRun[] {
+	return (record.criteriaRuns ?? []).filter((run) => run.copiedFrom === undefined);
+}
+/** The time from a criteria run's start to its end; undefined while it has either not. */
+function runDuration(run: CriteriaRun): number | undefined {
+	return run.startedAt === null || run.endedAt === null
+		? undefined
+		: elapsed(Date.parse(run.endedAt) - Date.parse(run.startedAt));
+}
+/**
+ * A land's wait for the owner: the sum of its questions' times to an answer (`answerTime`); undefined when one has
+ * none, and for a land with a migrated record, whose questions no record holds (D-057 (4)).
+ */
+function ownerWait(land: Land): number | undefined {
+	return land.jobs.some((record) => record.migrated !== undefined) ? undefined : sum(land.questions.map(answerTime));
+}
+/**
+ * The time from a question's asking to its answer, or to an escalation's resolution (R-076 Decision (1)); undefined
+ * while it is open, and when the later time comes first.
+ */
+function answerTime(question: Question): number | undefined {
+	const end = question.answer?.at ?? question.resolved?.at;
+	return end === undefined ? undefined : elapsed(Date.parse(end) - Date.parse(question.asked));
 }
 /**
  * A finished job's run part of a lead time: its run time less its own queue wait, which the part `queue` counts;
@@ -343,7 +470,14 @@ function runPart(record: JobRecord): number | undefined {
 /** Of the lead times `times`, by each part, the number whose part the records cannot give. */
 function unknownPartsOf(times: readonly LeadTime[]): Record<keyof LeadTime, number> {
 	const unknown = (part: keyof LeadTime) => times.filter((time) => time[part] === undefined).length;
-	return { total: unknown("total"), queue: unknown("queue"), runs: unknown("runs"), review: unknown("review") };
+	return {
+		total: unknown("total"),
+		queue: unknown("queue"),
+		runs: unknown("runs"),
+		review: unknown("review"),
+		checks: unknown("checks"),
+		owner: unknown("owner"),
+	};
 }
 /** The earliest of a job's start and its entry into the start queue; undefined when its record holds neither. */
 function startOf(record: JobRecord): number | undefined {
@@ -501,7 +635,10 @@ function order(a: string, b: string): number {
 	return a < b ? -1 : Number(a > b);
 }
 
-/** The route as `<provider>/<model> <thinking>`, each part the record does not hold named. */
+/**
+ * The route as `<provider>/<model> <thinking>`, each part the record does not hold named. Its time limit is no part of
+ * it, so a change of the limit adds no row; `limen show` gives a job's limit (R-076 Decision (2)).
+ */
 function routeText(route: Route): string {
 	return `${named(route.provider)}/${named(route.model)} ${named(route.thinking)}`;
 }
@@ -538,10 +675,37 @@ function table(rows: readonly Row[]): string[] {
 			costText(row.cost),
 		]),
 	];
-	const widths = HEADERS.map((_, column) => Math.max(...lines.map((line) => line[column]?.length ?? 0)));
-	const cell = (text: string, column: number) =>
-		column < TEXT_COLUMNS ? text.padEnd(widths[column] ?? 0) : text.padStart(widths[column] ?? 0);
+	return aligned(lines, TEXT_COLUMNS);
+}
+/**
+ * The cells of `lines`, the first one's headers, as columns two spaces apart after two spaces, each as wide as its
+ * widest cell: the first `text` columns aligned left, the numbers after them right.
+ */
+function aligned(lines: readonly (readonly string[])[], text: number): string[] {
+	const [headers = []] = lines;
+	const widths = headers.map((_, column) => Math.max(...lines.map((line) => line[column]?.length ?? 0)));
+	const cell = (value: string, column: number) =>
+		column < text ? value.padEnd(widths[column] ?? 0) : value.padStart(widths[column] ?? 0);
 	return lines.map((line) => `  ${line.map(cell).join("  ")}`);
+}
+/**
+ * `items` after `head`, joined by ` · `, in lines of at most `WIDTH` (T-10): the first item goes on the first line, and
+ * an item that would pass the width starts a new line, indented by two spaces.
+ */
+function wrappedItems(head: string, items: readonly string[]): string[] {
+	const lines: string[] = [];
+	let line = head;
+	for (const [index, item] of items.entries()) {
+		if (index === 0) {
+			line = `${line}${item}`;
+		} else if (line.length + " · ".length + item.length > WIDTH) {
+			lines.push(line);
+			line = `  ${item}`;
+		} else {
+			line = `${line} · ${item}`;
+		}
+	}
+	return [...lines, line];
 }
 /** Hours and minutes, as `29 h 40`. */
 function runTimeText(ms: number): string {
@@ -571,10 +735,11 @@ function unitText(tokens: number, size: number, unit: string): string {
 }
 
 /**
- * The two lines of the lands (D-098 (4), variant A): their number and the days of the first and the last, then per
- * land, the total over the lands divided by their number, the jobs and the tokens by class of their jobs' own
- * transcripts (M-07) and their cost, the coordinator's not added (D-098 (5) (e)); then the median of each lead time
- * part over the lands that have it (M-06). One line `Lands: none` when there is no land.
+ * The lines of the lands (D-098 (4), variant A): their number and the days of the first and the last, then per land,
+ * the total over the lands divided by their number, the jobs and the tokens by class of their jobs' own transcripts
+ * (M-07) and their cost, the coordinator's not added (D-098 (5) (e)); then the median lead time, and on the lines after
+ * it the median of each of its parts over the lands that have it (M-06), within `WIDTH` (T-10). One line `Lands: none`
+ * when there is no land.
  */
 function landLines(lands: readonly Land[], byId: ReadonlyMap<string, Job>): string[] {
 	if (lands.length === 0) {
@@ -593,15 +758,116 @@ function landLines(lands: readonly Land[], byId: ReadonlyMap<string, Job>): stri
 	const cost = sumCosts(jobs.flatMap((job) => byId.get(job.id)?.cost ?? []));
 	const per = (tokens: number) => tokenText(Math.round(tokens / lands.length));
 	const times = lands.flatMap((land) => leadTimeOf(land) ?? []);
-	const part = (pick: (time: LeadTime) => number | undefined) =>
-		durationText(median(times.flatMap((time) => pick(time) ?? [])));
+	const part = (key: keyof LeadTime) => durationText(median(times.flatMap((time) => time[key] ?? [])));
+	const parts = LEAD_PARTS.filter(([key]) => key !== "total").map(([key, name]) => `${name} ${part(key)}`);
 	return [
 		`Lands (${lands.length}, ${days[0]} to ${days.at(-1)}), per land: jobs ${tenthsText(jobs.length, lands.length)}` +
 			` · input ${per(total.input)} · cache write ${per(total.cacheWrite)} · cache read ${per(total.cacheRead)}` +
 			` · output ${per(total.output)} · cost ${costText({ ...cost, dollars: cost.dollars / lands.length })}`,
-		`Lead time per land (median): ${part((time) => time.total)} · queue ${part((time) => time.queue)}` +
-			` · job runs ${part((time) => time.runs)} · review ${part((time) => time.review)}`,
+		`Lead time per land (median): ${part("total")}`,
+		...wrappedItems("  ", parts),
 	];
+}
+
+/**
+ * The questions to the owner (T-05 (6), T-40, M-08): their number and the days of the first and the last asked; a
+ * table of each kind, with how many were asked, answered from the sources, answered by the owner, resolved and open,
+ * and the median time to an answer of those answered or resolved (R-076 Decision (1)); their count by cause; then the
+ * questions per landed ticket, and those of no ticket apart. One line `Questions: none` when there is none.
+ */
+function touchpointLines(entries: readonly QuestionEntry[], lands: readonly Land[]): string[] {
+	if (entries.length === 0) {
+		return ["Questions: none"];
+	}
+	const questions = entries.map(({ question }) => question);
+	const days = questions.map((question) => question.asked.slice(0, 10)).sort();
+	const rows = QUESTION_KINDS.map((kind) =>
+		kindRow(
+			kind,
+			questions.filter((question) => question.kind === kind),
+		),
+	);
+	return [
+		`Questions (${entries.length}, ${days[0]} to ${days.at(-1)})`,
+		...aligned([QUESTION_HEADERS, ...rows], 1),
+		...wrappedItems("Questions by cause: ", causeItems(entries)),
+		...perTicketLines(entries, lands),
+	];
+}
+/** The row of the questions' table of `kind`, whose questions are `questions`. */
+function kindRow(kind: QuestionKind, questions: readonly Question[]): string[] {
+	const standings = questions.map(questionStanding);
+	const counts = QUESTION_STANDINGS.map((standing) => String(standings.filter((each) => each === standing).length));
+	const time = median(questions.flatMap((question) => answerTime(question) ?? []));
+	return [kind, String(questions.length), ...counts, durationText(time)];
+}
+/**
+ * Where `question` stands: answered from the sources or by the owner, as its answer's shape says (R-180), resolved by
+ * the owner channel, or open, with neither.
+ */
+function questionStanding(question: Question): QuestionStanding {
+	if (question.answer !== undefined) {
+		return "decision" in question.answer ? "by the owner" : "from sources";
+	}
+	return question.resolved === undefined ? "open" : "resolved";
+}
+/** `<cause> <n>` for each cause of `entries` (`causeOf`), the most frequent first and, at an equal count, by name. */
+function causeItems(entries: readonly QuestionEntry[]): string[] {
+	const causes = new Map<string, number>();
+	for (const entry of entries) {
+		const cause = causeOf(entry);
+		causes.set(cause, (causes.get(cause) ?? 0) + 1);
+	}
+	return [...causes].sort(([a, m], [b, n]) => n - m || order(a, b)).map(([cause, n]) => `${cause} ${n}`);
+}
+/**
+ * The cause of a question (T-40, D-242 (5)): the round limit for an escalation, else its asker, the role of the job
+ * that asked it, `unknown` for a record that holds none, or the coordinator.
+ */
+function causeOf({ question, job }: QuestionEntry): string {
+	if (question.kind === "escalation") {
+		return ROUND_LIMIT;
+	}
+	return job === undefined ? "coordinator" : named(job.record.role);
+}
+/**
+ * The questions per landed ticket (M-08): those of the tickets of `lands` (`questionTicket`) over the number of those
+ * tickets, all of them and per kind, `—` with no landed ticket; then the questions of no ticket, counted apart, when
+ * there are some (R-145).
+ */
+function perTicketLines(entries: readonly QuestionEntry[], lands: readonly Land[]): string[] {
+	const landed = new Set(lands.flatMap((land) => landTicket(land) ?? []));
+	const ofLanded = entries.filter((entry) => landed.has(questionTicket(entry) ?? ""));
+	const per = (count: number) => (landed.size ? tenthsText(count, landed.size) : NONE);
+	const kinds = QUESTION_KINDS.map(
+		(kind) => `${kind} ${per(ofLanded.filter(({ question }) => question.kind === kind).length)}`,
+	);
+	const none = entries.filter((entry) => questionTicket(entry) === undefined).length;
+	return [
+		...wrappedItems(`Questions per landed ticket (${counted(landed.size, "ticket")}): `, [
+			per(ofLanded.length),
+			...kinds,
+		]),
+		...(none ? [`Questions of no ticket: ${none}`] : []),
+	];
+}
+
+/**
+ * The criteria runs of `records` (R-159, R-076 Decision (4)): each job's own runs, never a continuation's copy, by
+ * outcome in the order of `RUN_OUTCOMES`, and the median time of those with one; one line `Criteria runs: none` when no
+ * job has a run.
+ */
+function criteriaRunLines(records: readonly JobRecord[]): string[] {
+	const runs = records.flatMap(ownRuns);
+	if (runs.length === 0) {
+		return ["Criteria runs: none"];
+	}
+	const outcomes = RUN_OUTCOMES.flatMap((outcome) => {
+		const count = runs.filter((run) => run.outcome === outcome).length;
+		return count ? [`${outcome} ${count}`] : [];
+	});
+	const time = durationText(median(runs.flatMap((run) => runDuration(run) ?? [])));
+	return wrappedItems(`Criteria runs (${runs.length}): `, [...outcomes, `median time ${time}`]);
 }
 
 /**
@@ -610,7 +876,7 @@ function landLines(lands: readonly Land[], byId: ReadonlyMap<string, Job>): stri
  * time lies within the span (M-03, D-098 (2)), and the median and the largest cache write of the turn after a land
  * (M-04).
  */
-function coordinatorLines(coordinator: Coordinator | undefined, lands: readonly Land[]): string[] {
+function coordinatorSessionLines(coordinator: Coordinator | undefined, lands: readonly Land[]): string[] {
 	if (coordinator === undefined) {
 		return [];
 	}
@@ -681,14 +947,15 @@ function failedLine(records: readonly JobRecord[]): string {
  * `Not read: …`, each thing the count left out with its number: the folders of `.limen/unmigrated/` with no pointer,
  * since a second `limen migrate` has nothing to do with them (D-073); a folder with no record and a record that does
  * not parse with `limen status --all`, which lists both; the lines of a job's transcripts that do not parse, with the
- * job; the run times its transitions do not give; the lead time of the lands by `limen ticket done`, then of the
- * other lands each part of the lead time whose median leaves them out; with `--sessions`, the lands outside the
- * coordinator sessions' span and the lines of those sessions that do not parse (D-098 (4)); then the cost of the
+ * job; the run times its transitions do not give; the times of the criteria runs that ended without one, and the times
+ * to an answer of the questions answered or resolved without one; the lead time of the lands by `limen ticket done`,
+ * then of the other lands each part of the lead time whose median leaves them out; with `--sessions`, the lands outside
+ * the coordinator sessions' span and the lines of those sessions that do not parse (D-098 (4)); then the cost of the
  * entries of `unpriced`, the jobs' and the coordinator's, that the price file cannot price, by reason, which makes
  * each sum they belong to `unknown` (R-129). No line when nothing was left out.
  */
 function notReadLine(skipped: Skipped, unpriced: Cost): string[] {
-	const { unmigrated, noRecord, damaged, transcripts, runTimes } = skipped;
+	const { unmigrated, noRecord, damaged, transcripts, runTimes, checkTimes, answerTimes } = skipped;
 	const { noLeadTime, unknownParts, outsideSessions, sessionLines } = skipped;
 	const parts = [
 		unmigrated ? `${counted(unmigrated, "folder")} in .limen/unmigrated/` : "",
@@ -698,6 +965,8 @@ function notReadLine(skipped: Skipped, unpriced: Cost): string[] {
 			: "",
 		...[...transcripts].map(([id, lines]) => `${counted(lines, "transcript line")} of ${id}`),
 		runTimes ? `the run time of ${counted(runTimes, "finished job")}` : "",
+		checkTimes ? `the time of ${counted(checkTimes, "criteria run")}` : "",
+		answerTimes ? `the time to an answer of ${counted(answerTimes, "question")}` : "",
 		noLeadTime ? `the lead time of ${counted(noLeadTime, "land")} by limen ticket done` : "",
 		...LEAD_PARTS.map(([part, name]) =>
 			unknownParts[part] ? `the ${name} of ${counted(unknownParts[part], "land")}` : "",

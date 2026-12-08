@@ -435,7 +435,8 @@ zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. 
 escalate` jako pytanie rodzaju `escalation`, zamykane tylko akcją kanału właściciela `round` albo `abandon` przez krok
 sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2); R-180 zrobiony (`limen decide
 --answers Q-NNN` zapisuje odpowiedź właściciela i zamyka pytanie; operacja w nowym `decision-changes.ts`); R-074 i R-076
-dostały `ticket.md` i są gotowe; R-074 zrobiony (odpowiedź właściciela otwiera ticket zapisu decyzji w `docs/`). -->
+dostały `ticket.md` i są gotowe; R-074 zrobiony (odpowiedź właściciela otwiera ticket zapisu decyzji w `docs/`); R-076 zrobiony (pytania do
+właściciela i czekanie na niego w `limen stats`). -->
 
 
 
@@ -3871,7 +3872,7 @@ Columns:
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | done |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
-| R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | ready |
+| R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | done |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
@@ -5800,6 +5801,13 @@ to `state-log.md`.
   `fails-before.mjs` 8 of 54 at HEAD; review round 1 `PASS` with seven notes, none fixed by a round: **night default**
   Decision (5), a refusal of `ticket commit` after the record keeps exit 1 (a step after the record whose `next`
   continues it, not `stepFailure`'s internal exit 5); six to `outcome.md` → Open points 5–9 or accepted.
+- R-076 `done` (commit `R-076:`), started at `0ee364e8`: `limen stats` counts the questions to the owner by kind, cause
+  and standing with the median time to an answer and the touchpoints per landed ticket, the lead-time parts `checks`
+  and `owner wait`, and the criteria runs; its four notes done. Gate 3450/3450, tools 800/800; `fails-before.mjs` 23
+  of 43 at HEAD; review round 1 `PASS` with seven notes, none fixed by a round; three need code of `limen stats` (an
+  abandoned job's question counted `open`; a question after its ticket's last land; a damaged question file ends the
+  count) and go to R-138, which changes `limen stats` next (`outcome.md` → Open points 1, 3, 5; D-092): the day
+  session adds them to R-138's notes when it makes R-138 `ready`.
 
 Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
 morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około

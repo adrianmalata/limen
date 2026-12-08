@@ -68,9 +68,9 @@ export type SessionEntry = {
 export type SessionFile = { readonly entries: readonly SessionEntry[]; readonly unread: readonly BadData[] };
 
 /**
- * A Pi message as the rule of an owner message reads it (pi-ai's `Message`, `types.d.ts:377-381`): its role, and its
- * content, a string or parts, of which a text part carries its text. A hook's event message (src/runtime/pi-api.ts)
- * and the message of a session file's `message` entry both have this shape.
+ * A Pi message as the rule of an owner message reads it: its role, and its content, a string or parts, of which a text
+ * part carries its text, as an owner message has them (pi-ai 1.5.1's `UserMessage`, `dist/types.d.ts:377-381`). A
+ * hook's event message (src/runtime/pi-api.ts) and the message of a session file's `message` entry both have this shape.
  */
 export type PiWords = { readonly role: string; readonly content?: string | readonly CallPart[] | undefined };
 

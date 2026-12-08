@@ -1,12 +1,12 @@
-// `limen stats` on records and sessions written by hand: the jobs by route and role, the lands with their tokens,
-// cost and lead time, the coordinator sessions of `--sessions`, the failures by kind and what it did not read (D-073,
-// D-098, R-129).
+// `limen stats` on records, question files and sessions written by hand: the jobs by route and role, the lands with
+// their tokens, cost and lead time, the questions to the owner, the criteria runs, the coordinator sessions of
+// `--sessions`, the failures by kind and what it did not read (D-073, D-098, R-129, R-076).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import type { JobRecord } from "../../src/job/record.ts";
+import type { JobRecord, Question } from "../../src/job/record.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { limen, type Plant, plant, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -180,6 +180,8 @@ test("limen stats: the jobs by route and role, the failures by kind and what was
 		"  unknown/openai-codex/gpt-6-astra:high unknown  unknown      1     0       0    0 h 10      0            0           0       0   $0.00",
 		"  unknown/openai-codex/gpt-6-astra:high unknown  worker       2     1       1    1 h 30    950            0           0     120   $0.01",
 		"Lands: none",
+		"Questions: none",
+		"Criteria runs: none",
 		"Failed by kind: quota 1 · timeout 1 · unknown 1",
 		"Not read: 1 folder in .limen/unmigrated/ · 1 folder with no record (limen status --all) · 1 record that does not parse (limen status --all) · 1 transcript line of 2026-11-05-reviewer-4d5e6f7a · the run time of 1 finished job",
 		"",
@@ -201,6 +203,8 @@ test("T-33: limen stats reads a historical scout record as a row of its role", a
 		"  route                                          role   jobs  done  failed  run time  input  cache write  cache read  output   cost",
 		"  unknown/openai-codex/gpt-6-astra:high unknown  scout     1     1       0    0 h 20      0            0           0       0  $0.00",
 		"Lands: none",
+		"Questions: none",
+		"Criteria runs: none",
 		"Failed by kind: none",
 		"",
 	]);
@@ -223,6 +227,8 @@ test("limen stats counts a job of the job archive as a record of its route and r
 		"  route                           role    jobs  done  failed  run time  input  cache write  cache read  output   cost",
 		"  anthropic/claude-opus-5-5 high  worker     2     2       0    1 h 00   1.0k            0           0    2.0k  $0.04",
 		"Lands: none",
+		"Questions: none",
+		"Criteria runs: none",
 		"Failed by kind: none",
 		"",
 	]);
@@ -271,13 +277,15 @@ test("limen stats counts after a daily prune archived a record that never starte
 	assert.deepEqual([before.status, after.status, outputText(after)], [0, 0, outputText(before)], after.stderr);
 });
 
-test("limen stats on a project with no records prints a heading of 0 records, no rows, no land and no failure", async (t) => {
+test("limen stats on a project with no records prints a heading of 0 records, no rows, no land, no question, no criteria run and no failure", async (t) => {
 	const p = await project(t);
 	const run = limen(p, ["stats"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(outputText(run).split("\n"), [
 		"Jobs by route and role (0 records)",
 		"Lands: none",
+		"Questions: none",
+		"Criteria runs: none",
 		"Failed by kind: none",
 		"",
 	]);
@@ -481,16 +489,23 @@ const LAND_TABLE = [
 	"  unknown/openai-codex/gpt-6-astra:high unknown  worker       1     1       0    1 h 20   0.1M            0           0    5.0k   $0.58",
 ];
 /**
- * The two lines about the lands of `lands` (D-098 (4), variant A). The cost per land: the five jobs of the three lands,
- * 3.4 + 7.4 + 1.48 + 0.82 + 0.58, divided by 3.
+ * The lines about the lands of `lands` (D-098 (4), variant A), then the lines of no question and no criteria run. The
+ * cost per land: the five jobs of the three lands, 3.4 + 7.4 + 1.48 + 0.82 + 0.58, divided by 3. The one land with a
+ * whole lead time ran no criteria and asked no question, so its checks and owner wait are 0.
  */
 const LAND_LINES = [
 	"Lands (3, 2026-10-09 to 2026-11-04), per land: jobs 2.0 · input 0.1M · cache write 0.3M · cache read 6.0M · output 33k · cost $4.56",
-	"Lead time per land (median): 3 h 00 · queue 0 h 10 · job runs 1 h 20 · review 0 h 45",
+	"Lead time per land (median): 3 h 00",
+	"  queue 0 h 10 · job runs 1 h 20 · review 0 h 45 · checks 0 h 00 · owner wait 0 h 00",
+	"Questions: none",
+	"Criteria runs: none",
 ];
-/** What `Not read` names of the lands of `lands`: the `ticket done` land, and the migrated land's queue and run parts. */
+/**
+ * What `Not read` names of the lands of `lands`: the `ticket done` land, and the migrated land's queue and run parts,
+ * its checks and its owner wait, which a migrated record does not hold.
+ */
 const LANDS_NOT_READ =
-	"the lead time of 1 land by limen ticket done · the queue of 1 land · the job runs of 1 land · the review of 1 land";
+	"the lead time of 1 land by limen ticket done · the queue of 1 land · the job runs of 1 land · the review of 1 land · the checks of 1 land · the owner wait of 1 land";
 
 // The coordinator's cost at OPUS_RATES: its seven turns and its compaction, at the model of the turn before it, 2.284.
 test("limen stats: the lands of the records and the coordinator's sessions, with their tokens, lead time, turns and turns after a land", async (t) => {
@@ -527,13 +542,129 @@ test("limen stats without --sessions prints the lands of the records and no coor
 	]);
 });
 
-/** The lines of `limen stats` on the project `p` that start with the lead time line or `Not read`. */
+/** Writes the coordinator's question `fields` as its file in `.limen/questions/` of `p`, as `limen ask` writes it. */
+async function askedFile(p: Plant, fields: Question): Promise<void> {
+	const folder = join(p.root, ".limen", "questions");
+	await mkdir(folder, { recursive: true });
+	await writeFile(join(folder, `${fields.id}.json`), `${JSON.stringify(fields, null, 2)}\n`);
+}
+
+/**
+ * A land of the ticket F001 with a question of each kind about the project: its worker asked a decision and ended
+ * `needs-decision`, answered from the sources in 30 minutes; its continuation ran the criteria for 10 minutes and
+ * landed, reviewed for 30; the coordinator's request about F001 the owner answered in 30 minutes; the coordinator's
+ * escalation of F002, resolved with one more round in an hour; and the coordinator's decision about no ticket, open.
+ */
+async function asked(p: Plant): Promise<void> {
+	const ticket = "spec/features/active/F001-demo/ticket.md";
+	const first = "2026-11-02-worker-1a2b3c4d";
+	await writeRecord(jobs(p, first), {
+		role: "worker",
+		route: HIGH,
+		ticket,
+		...branchOf(first),
+		state: "needs-decision",
+		startedAt: "2026-11-02T10:00:00.000Z",
+		finishedAt: "2026-11-02T11:00:00.000Z",
+		transitions: [
+			{ from: null, to: "starting", at: "2026-11-02T10:00:00.000Z" },
+			{ from: "starting", to: "running", at: "2026-11-02T10:00:05.000Z" },
+			{ from: "running", to: "needs-decision", at: "2026-11-02T11:00:00.000Z" },
+		],
+		question: {
+			id: "Q-001",
+			kind: "decision",
+			asked: "2026-11-02T10:50:00.000Z",
+			question: "Export dates in UTC or in local time?",
+			answer: { source: "spec/vision.md:3", quote: "dates in UTC", commit: SHA, at: "2026-11-02T11:20:00.000Z" },
+		},
+	});
+	await writeRecord(jobs(p, "2026-11-02-worker-2b3c4d5e"), {
+		role: "worker",
+		route: HIGH,
+		ticket,
+		...branchOf(first),
+		parent: first,
+		...ran("done", ["2026-11-02T11:30:00.000Z", "2026-11-02T11:30:05.000Z", "2026-11-02T12:30:00.000Z"]),
+		criteriaRuns: [
+			{
+				tip: "b".repeat(40),
+				startedAt: "2026-11-02T12:30:00.000Z",
+				endedAt: "2026-11-02T12:40:00.000Z",
+				outcome: "passed",
+				reason: null,
+				results: [],
+				runner: { unit: "limen-run-2b3c4d5e.scope", starts: 1, at: "2026-11-02T12:30:00.000Z" },
+			},
+		],
+		landed: { sha: SHA, at: "2026-11-02T14:00:00.000Z" },
+	});
+	await writeRecord(jobs(p, "2026-11-02-reviewer-3c4d5e6f"), {
+		role: "reviewer",
+		route: XHIGH,
+		...branchOf(first),
+		...ran("done", ["2026-11-02T12:45:00.000Z", "2026-11-02T12:45:02.000Z", "2026-11-02T13:15:00.000Z"]),
+	});
+	const owner = { decision: "D-001", quote: "write the dates in UTC", at: "2026-11-02T13:50:00.000Z" };
+	await askedFile(p, {
+		id: "Q-002",
+		kind: "request",
+		asked: "2026-11-02T13:20:00.000Z",
+		question: "Which time zone do the exports use?",
+		ticket: "F001",
+		need: "the time zone",
+		without: "the export waits",
+		answer: owner,
+	});
+	await askedFile(p, {
+		id: "Q-003",
+		kind: "escalation",
+		asked: "2026-11-03T09:00:00.000Z",
+		question: "F002 used all its review rounds",
+		ticket: "F002",
+		resolved: { by: "round", at: "2026-11-03T10:00:00.000Z" },
+	});
+	await askedFile(p, {
+		id: "Q-004",
+		kind: "decision",
+		asked: "2026-11-03T11:00:00.000Z",
+		question: "Keep the old export format?",
+		options: ["keep it", "drop it"],
+	});
+}
+
+// T-05 (6), T-40, M-06, M-08: the questions, the lead time with its six parts and the criteria runs, from the records.
+test("limen stats on a project with a question of each kind prints the questions section and the lead time with its six parts", async (t) => {
+	const p = await project(t);
+	await asked(p);
+	const run = limen(p, ["stats"]);
+	assert.equal(run.status, 0, run.stderr);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(lines.slice(lines.findIndex((line) => line.startsWith("Lands ("))), [
+		"Lands (1, 2026-11-02 to 2026-11-02), per land: jobs 3.0 · input 0 · cache write 0 · cache read 0 · output 0 · cost $0.00",
+		"Lead time per land (median): 4 h 00",
+		"  queue 0 h 00 · job runs 2 h 00 · review 0 h 30 · checks 0 h 10 · owner wait 1 h 00",
+		"Questions (4, 2026-11-02 to 2026-11-03)",
+		"  kind        asked  from sources  by the owner  resolved  open  median time to an answer",
+		"  decision        2             1             0         0     1                    0 h 30",
+		"  request         1             0             1         0     0                    0 h 30",
+		"  escalation      1             0             0         1     0                    1 h 00",
+		"Questions by cause: coordinator 2 · round limit 1 · worker 1",
+		"Questions per landed ticket (1 ticket): 2.0 · decision 1.0 · request 1.0 · escalation 0.0",
+		"Questions of no ticket: 1",
+		"Criteria runs (1): passed 1 · median time 0 h 10",
+		"Failed by kind: none",
+		"",
+	]);
+});
+
+/** The lines of `limen stats` on the project `p`: the lead time line and the line of its parts after it, and `Not read`. */
 function leadTimeLines(p: Plant): string[] {
 	const run = limen(p, ["stats"]);
 	assert.equal(run.status, 0, run.stderr);
-	return outputText(run)
-		.split("\n")
-		.filter((line) => line.startsWith("Lead time per land") || line.startsWith("Not read:"));
+	const lines = outputText(run).split("\n");
+	const at = lines.findIndex((line) => line.startsWith("Lead time per land"));
+	return [...(at === -1 ? [] : lines.slice(at, at + 2)), ...lines.filter((line) => line.startsWith("Not read:"))];
 }
 
 // D-098 (5) (d): `limen ticket done` marks a migrated record with the ticket's day at midnight too (src/job/landing.ts),
@@ -548,7 +679,8 @@ test("limen stats gives no lead time to a migrated record that limen ticket done
 		landed: { sha: SHA, at: "2026-10-10T00:00:00.000Z" },
 	});
 	assert.deepEqual(leadTimeLines(p), [
-		"Lead time per land (median): — · queue — · job runs — · review —",
+		"Lead time per land (median): —",
+		"  queue — · job runs — · review — · checks — · owner wait —",
 		"Not read: the lead time of 1 land by limen ticket done",
 	]);
 });
@@ -571,8 +703,9 @@ test("limen stats prints — for each lead time part no land has, and names on N
 		...old("done", "2026-10-09T09:30:00.000Z", "2026-10-09T09:55:00.000Z"),
 	});
 	assert.deepEqual(leadTimeLines(p), [
-		"Lead time per land (median): — · queue — · job runs — · review —",
-		"Not read: the run time of 1 finished job · the lead time of 1 land · the queue of 1 land · the job runs of 1 land · the review of 1 land",
+		"Lead time per land (median): —",
+		"  queue — · job runs — · review — · checks — · owner wait —",
+		"Not read: the run time of 1 finished job · the lead time of 1 land · the queue of 1 land · the job runs of 1 land · the review of 1 land · the checks of 1 land · the owner wait of 1 land",
 	]);
 });
 
@@ -682,6 +815,8 @@ test("limen stats with sessions but no land prints Lands: none and no cache read
 	assert.deepEqual(outputText(run).split("\n"), [
 		"Jobs by route and role (0 records)",
 		"Lands: none",
+		"Questions: none",
+		"Criteria runs: none",
 		"Coordinator (1 session, 1 turn, 2026-11-02 to 2026-11-02): input 10 · cache write 30 · cache read 1.0k · output 20 · cost $0.00",
 		"Coordinator cache read: 1.0k per turn · — per land · first turn after a land: none found",
 		"Failed by kind: none",
