@@ -440,7 +440,8 @@ właściciela i czekanie na niego w `limen stats`); R-181 zrobiony (spawn worker
 zrobiony (zadanie joba budowane przez kod z ticketu); R-183 dostał `ticket.md`; noc skończona po 08:00 (`end-time`). 8.12 w
 dzień R-183, R-179, R-185 i R-186 zrobione; wieczorem R-187, R-188 i R-190 dostały `ticket.md` i są gotowe (merge landu
 przez `git merge-tree` i compare-and-swap, bramka bez narzędzi z domu konta z krokiem seata 7.11, czas kolejki i limit
-w `limen show`). -->
+w `limen show`); D-245: noc do 08:00 z tymi trzema ticketami, a w kroku seata 7.11 root dostaje Node 26 zamiast
+24. -->
 
 
 
@@ -3355,6 +3356,15 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (8); a failed `appendEntry` is reported, never dropped (17); the owner register's cut updates the golden only (18);
   step 7.2 also asks for one screenshot of a footer and a block entry (19); `## Engine facts` gains the entry renderer
   as E-24 from the vendored Pi 1.5.1 (2). Check: `## Tickets` rows R-073 and R-189–R-191; each ticket's `## Decisions`.
+- 2026-12-08 D-245 (Adrian, to `limen-rebuild-96`, about 21:00: "zgodnie z rekomendacją, do 8:00", to the two
+  questions of the evening): (1) the night of 2026-12-08 to 09 runs R-187, R-188 and R-190 until 08:00 (D-011, D-054
+  (1)); R-189 and R-191 get their `ticket.md` by day. (2) R-188's seat step 7.11, option (a): root installs Node 26 in
+  place of 24 at `/usr/bin/node` and `/usr/local/bin/node`, with its npm, as phase 4 of `docs/seat/agent-setup.md`
+  installs 24, so one Node of root's runs Limen, Pi and every project's toolchain, and the agents' `~/.local/node` runs
+  no gate; then Adrian's `land-owner` drops the `~/.local/node` prefix from synchronizer's `gateCommand`. Rejected:
+  (b) root stays on 24 and synchronizer accepts Node 24 in its `engines` (a project ticket, and two Nodes on the
+  seat). The `## System requirements` row of Node says root 26 from step 7.11. Check: R-188 → `## Decisions`;
+  `## Deployment` 7.11.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3516,7 +3526,7 @@ check it, and a missing tool or another version exits with code 4 naming both ve
 
 | Requirement | Version or check | Declared and checked by | Installed by |
 |---|---|---|---|
-| Node.js | ≥ 24 (root 24, agents' account 26 on the seat) | R-020 | the seat |
+| Node.js | ≥ 24 (root 24, 26 from step 7.11 by D-245; agents' account 26 on the seat, which runs no gate after R-188) | R-020 | the seat |
 | git | supports `git worktree list --porcelain -z` (git ≥ 2.36), checked as a feature (note R-020) | R-020 | the seat |
 | tar, ps and the other tools R-020 finds in use | present | R-020 | the seat |
 | Pi (`@earendil-works/pi-coding-agent`) | 1.5.1 | R-020; another version refused at coordinator start and spawn by R-049 | root, seat script (5.3) |
@@ -5571,10 +5581,12 @@ The window, in order; each block is one run as root and one output that Adrian p
 - **7.10** After a `limen decide` of project scope, the coordinator's next turn holds the active decisions as one
   Limen custom message in its session file, not in the system prompt, and a job spawned on a ticket with an entry of
   that ticket's scope has it; after the entry's `--until` date passes, the next turn's list lacks it (R-179).
-- **7.11** Before 7.0 (R-188): synchronizer's toolchain becomes root's as R-188 → `## Decisions` → Seat step settles
-  it (recommended: root's Node 26 in place of 24, as phase 4 of `docs/seat/agent-setup.md` installs 24), then the
-  owner's `land-owner` drops the `~/.local/node` prefix from synchronizer's `gateCommand`; after 7.0, one synchronizer
-  run's `AC-gate` passes on root's Node, and a gate command that names the account's home records `AC-gate not run`.
+- **7.11** Before 7.0 (R-188, D-245 (2)): root installs Node 26 in place of 24 at `/usr/bin/node` and
+  `/usr/local/bin/node`, with its npm, as phase 4 of `docs/seat/agent-setup.md` installs 24, each file checked
+  against the release's `SHASUMS256.txt` before it runs (gate 5.7 writes the paste-ready commands with the version);
+  then Adrian's `land-owner` drops the `~/.local/node` prefix from synchronizer's `gateCommand`; after 7.0, one
+  synchronizer run's `AC-gate` passes on root's Node, and a gate command that names the account's home records
+  `AC-gate not run`. After the step, the session sets phase 4 to the version and checksums root installed.
 
 ### After stage 8 (a0.8.0)
 
@@ -5848,17 +5860,24 @@ the section to `state-log.md`.
   the same account); (2) the rule (no command of a criteria run that sets `PATH` or names the account's home runs)
   covers the Checks too; its seat step is the new 7.11 in `## Deployment`, whose choice of root's Node goes to Adrian.
   R-190 (1) every duration in `formatDuration`'s form, whole hours as `3h`. Stage 7: 28 of 33 `done`, 3 `ready`.
+- D-245 (Adrian, about 21:00, "zgodnie z rekomendacją, do 8:00"): the night until 08:00 with R-187, R-188 and R-190;
+  step 7.11 option (a), root's Node 26 in place of 24 (R-188 → `## Decisions`, `## System requirements`); R-188
+  Decision (3): phase 4 of `docs/seat/agent-setup.md` gets the version and checksums after 7.11.
+- Night preflight before this entry's commit (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → 44/44; `node
+  --test adrian-rebuild/tools/test-handover.mjs` → 28/28; `night.mjs` last changed at `18253438`; a new `claude -p`
+  session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no `night.mjs` running; after the
+  commit: `check.mjs` exit 0, push, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, then `nohup node
+  adrian-rebuild/tools/night.mjs --until 08:00`. While its `.night/lock` is held, `limen-rebuild-96` only reads.
 
-Next (for `limen-rebuild-96` and the session after it, in the evening of 2026-12-08, D-167):
-1. Adrian was asked at about 20:50: the night with R-187, R-188 and R-190 (D-024's preflight, then `night.mjs` with
-   his `--until`), and R-188's seat step (root's Node 26 in place of 24, recommended, or synchronizer on Node 24): the
-   answer goes to R-188 → `## Decisions` and step 7.11. Then R-189 and R-191 (`pair`, `Run` `night` once their
-   `ticket.md` holds D-244's answers; the Notes of R-073 and R-138 in `## Tickets`; `evidence/inventories/R-073.md`):
-   their `ticket.md` while no night runs. Gate 5.7 and the tag a0.7.0 come after the last of stage 7.
+Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `limen-rebuild-96` starts, D-227):
+1. Settle the night's questions in `.night/questions.md` that fail the question threshold (D-183, D-186), resume a
+   `blocked` ticket; then the `ticket.md` of R-189 and R-191 (`pair`, `Run` `night` once each holds D-244's answers,
+   D-054 (3); the Notes of R-073 and R-138 in `## Tickets`; `evidence/inventories/R-073.md`) and their work. Gate 5.7
+   and the tag a0.7.0 come after the last of stage 7; gate 5.7 writes step 7.11 paste-ready with Node 26's version.
 2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
    `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
    (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
-3. Listed to Adrian for overturning: R-187 Decisions (1)–(5), R-188 Decisions (1)–(2), R-190 Decisions (1)–(3) (this
+3. Listed to Adrian for overturning: R-187 Decisions (1)–(5), R-188 Decisions (1)–(3), R-190 Decisions (1)–(3) (this
    entry); R-186 Decisions (4) (only the registered coordinator may use `--done`) and (5);
    R-185 Decisions (5) and (6) (the hook's shutdown waits for its Herdr calls, killed at 2 s; a land run again after its
    merge reads no condition); R-179's note 1 accepted under gate 2 §2's accepted risk of the same account.

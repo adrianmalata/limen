@@ -3,7 +3,7 @@ zadeklarowanym PATH folderów roota, ale komenda może sama dopisać do PATH Nod
 synchronizer 7.12), a ten plik może podmienić każdy job, poza swoim diffem, więc zaliczona bramka da się sfałszować.
 Zmiana: jedna reguła w kodzie: komenda przebiegu kryteriów, która zmienia PATH albo nazywa dom konta, nie jest
 uruchamiana, a przebieg zapisuje powód (land wtedy odmawia); dokumentacja i krok seata, który daje rootowi narzędzia
-projektu. Stan: ready, tryb delegated; wybór Node roota w kroku seata czeka na Adriana. -->
+projektu (krok 7.11: Node 26 roota zamiast 24, D-245). Stan: ready, tryb delegated. -->
 
 # R-188 A project's gate runs only root's tools
 
@@ -60,10 +60,9 @@ Rules: A-025, G2, T-28, T-01 (loud: a skipped command records why), T-03 (no sil
 2. `src/job/criteria-runs.ts` (or a small module beside it): one function that returns the reason a command of a
    criteria run must not run, or undefined; `gateOf` gives that reason as the gate's `missing`, and `eachResult` gives
    it as a Check's `notRun` before its scope starts. The account's home is the `HOME` of `criteriaEnvironment`.
-3. `docs/jobs.md` (Criteria runs), `docs/setup.md` where it describes `gateCommand`, and `docs/seat/agent-setup.md`
-   phase 4 when the seat step's answer in `## Decisions` changes root's Node: a criteria run runs each command on the
-   declared PATH of root's folders and refuses one that changes `PATH` or names the account's home; the project's
-   toolchain is root's (words replace words, T-09).
+3. `docs/jobs.md` (Criteria runs) and `docs/setup.md` where it describes `gateCommand`: a criteria run runs each command
+   on the declared PATH of root's folders and refuses one that changes `PATH` or names the account's home; the
+   project's toolchain is root's (words replace words, T-09).
 
 ## Out of scope
 
@@ -72,6 +71,8 @@ Rules: A-025, G2, T-28, T-01 (loud: a skipped command records why), T-03 (no sil
   dependency at every run; Decision (1).
 - `limen spawn --prepare`'s command: not a criteria run.
 - Changing a project's gate command: the owner's, through the owner channel's `land-owner`.
+- Phase 4 of `docs/seat/agent-setup.md` (root's Node): it pins a version and its checksums, which no session here can
+  read; the session sets them after step 7.11 (Decision (3)).
 
 ## Acceptance
 
@@ -110,8 +111,12 @@ None in the code: no format on disk changes. On the seat, synchronizer's gate co
   criteria run, the ticket's Checks as well as the gate, since a gate refused for `~/.local/node` would otherwise move
   the same prefix into the Checks; a command it refuses records why and the run goes on (T-01), so land refuses through
   `RUN_NOT_PASSED`.
-- Seat step (asked to Adrian on 2026-12-08, the answer goes here): which root-owned Node runs synchronizer's toolchain
-  so its gate needs no prefix: (a, recommended) root installs Node 26 in place of 24 at `/usr/bin/node` and
-  `/usr/local/bin/node` with its npm, as phase 4 installs 24, so one Node of root's runs Limen, Pi and every project's
-  toolchain; (b) root's Node stays 24 and synchronizer accepts Node 24 in its `engines` (the project's own ticket). In
-  both, Adrian's `land-owner` then drops the `~/.local/node` prefix from synchronizer's `gateCommand`.
+- 2026-12-08 (Adrian, D-245 (2): "zgodnie z rekomendacją"): the seat step is 7.11, option (a): root installs Node 26 in
+  place of 24 at `/usr/bin/node` and `/usr/local/bin/node`, with its npm, as phase 4 of `docs/seat/agent-setup.md`
+  installs 24, so one Node of root's runs Limen, Pi and every project's toolchain; then Adrian's `land-owner` drops the
+  `~/.local/node` prefix from synchronizer's `gateCommand`. Rejected: (b) root stays on 24 and synchronizer accepts
+  Node 24 in its `engines`.
+- 2026-12-08 (settled by `limen-rebuild-96` under D-183, Adrian's to overturn): (3) this ticket leaves phase 4 of
+  `docs/seat/agent-setup.md` as it is: the phase pins Node's version and its checksums, which neither the implementer
+  nor the main session can read without the network; gate 5.7 writes step 7.11 with the version, each file checked
+  against the release's `SHASUMS256.txt`, and after the step the session sets phase 4 to what root installed.
