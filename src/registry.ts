@@ -762,10 +762,12 @@ const OWNER: readonly Entry[] = [
 				about: "the open question this decision answers; its scope and end default to its ticket",
 			},
 		],
-		ids: ["question"],
+		// R-180: the question `--answers` closes; R-074: the ticket it opens to record the answer in docs/.
+		ids: ["question", "ticket"],
 		// Only the registered coordinator decides, asked first (gate 2 §2); then the form and the values, which are usage
 		// errors, the question it answers, the current session, the quote, the ticket a scope names and the entry it ends
-		// (src/owner/decision-changes.ts); a refused decision writes nothing.
+		// (src/owner/decision-changes.ts); a refused decision writes nothing. The ticket `--answers` opens afterwards fails
+		// with the failures of `ticket new` and `ticket commit`, declared there, once the decision is recorded (R-074).
 		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
 			"BAD_DECISION_ID",
 			"BAD_QUESTION_ID",

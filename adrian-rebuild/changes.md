@@ -10,7 +10,7 @@ R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-1
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184, R-071, R-178, R-180. -->
+R-145, R-177, R-184, R-071, R-178, R-180, R-074. -->
 
 # Changes
 
@@ -1342,3 +1342,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-08, M-05)
 - Commit: R-180
 - Rollback: git revert $(git log --format=%H --grep='^R-180:' adrian-rebuild --)
+
+## 2026-12-08 R-074 An answered question opens the ticket that records it in `docs/`
+- What: `src/owner/decision-changes.ts` (after the owner's answer, `decide --answers` opens a `planned/` ticket "Record decision Q-NNN in docs/" with its Outcome and criteria, through `ticket new`'s writer and `ticket commit`'s operation, after both locks; a failure after the record keeps its class and names `limen ticket commit FNNN` or null; a cut run reuses only an active entry; `decideOperation` exported for the race test), `src/spec/ticket-folders.ts` (`writeNewTicket`, the one writer, with an optional whole body), `src/commands/decide.ts`, `src/registry.ts`, `docs/commands.md`, `docs/jobs.md`; tests in `test/cli/decide.test.ts`, `test/cli/answer.test.ts`, `test/registry.test.ts`
+- Why: T-05 (4), D-239, D-242 (4), R-180 review notes 1 and 2, T-25, T-37, T-38
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-074.gate` → exit 0 (3438/3438, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-074.fails test/cli/decide.test.ts test/cli/answer.test.ts` → exit 0 (8 of 54 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-08)
+- Commit: R-074
+- Rollback: git revert $(git log --format=%H --grep='^R-074:' adrian-rebuild --)

@@ -3,7 +3,7 @@ nic nie otwiera ticketu, który zapisze decyzję w `docs/`, więc decyzja żyje 
 odpowiedzi `decide --answers` otwiera przez operacje `ticket new` i `ticket commit` (commit Limena na `main`) ticket
 `planned/` "Record decision Q-NNN in docs/" z kryteriami (Judgment: `docs/` opisuje decyzję; Check: rejestr
 `docs/decisions.md` zawiera Q-NNN); do tego dwie uwagi recenzji R-180 (ponowny przebieg bierze tylko wpis aktywny, test
-wyścigu). Stan: ready na noc 7/8.12, tryb delegated. -->
+wyścigu). Stan: zrobiony w nocy 7/8.12 (delegated); Decisions (1)–(5) to ustawienia nocne do potwierdzenia rano. -->
 
 # R-074 An answered question opens the ticket that records it in `docs/`
 
@@ -135,3 +135,11 @@ other ticket.
   names.
   (4) R-180's review notes 1 and 2 are fixed here (D-092): only an active entry is reused by a cut run, and a race
   test covers `closeQuestion`'s re-read.
+- 2026-12-08, review round 1 (`review.md`; PASS with seven notes; settled by the night run under D-183, a night default
+  for Adrian to confirm):
+  (5) A failure of the ticket's steps after the record keeps its own class and code, a refusal of `ticket commit`
+  included (exit 1), as Change 3 says: the ticket is a step after the record whose `next` continues it (T-38 (3)), and
+  a refusal there names a condition the coordinator mends before that `next` (a ticket check, the board), while
+  `stepFailure`, which `ticket done`'s marker step uses, would make it `REFUSED_AFTER_VALIDATE` (internal, exit 5),
+  naming nothing to mend; T-38 (1) governs validate, which still refuses before any write; the codes are `ticket
+  commit`'s and declared there.

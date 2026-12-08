@@ -1,7 +1,8 @@
 // The ticket folders under spec/features/ (T-26 (2)): `limen ticket new` writes one in `planned/` with the next free
 // number, its front matter through the one writer (src/spec/front-matter.ts), with `--estimate` its estimate (D-204
 // (1)), with `--survey` the criteria of a survey ticket through the one writer of a criterion (src/spec/acceptance.ts,
-// T-34 (2)), and `limen ticket done` closes active ones as `limen land` does, with an `outcome.md` of its title and
+// T-34 (2)); the same writer writes whole the ticket `limen decide --answers` opens (src/owner/decision-changes.ts,
+// R-074). `limen ticket done` closes active ones as `limen land` does, with an `outcome.md` of its title and
 // landed date (src/spec/ticket-outcome.ts, R-065 Change 6). `limen ticket start` moves a planned ticket to `active/`
 // (src/spec/ticket-moves.ts, R-065). `--touches` names map places, which the Picture module checks against its map
 // only while it is on (src/spec/map-check.ts, A-048).
@@ -154,12 +155,32 @@ function newFields(request: NewTicket, opened: string): readonly (readonly [stri
 }
 
 /**
- * Writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket start`
- * moves it to `active/` (R-065 Change 9); a survey ticket's `## Acceptance` holds its two criteria (T-34 (2)), a
- * ticket of a milestone its `milestone:` (T-23), and a ticket with an estimate its `estimate:` (D-204 (1)). Its success
- * names it in `ids.ticket` and its path in the text.
+ * What Limen writes whole in a new ticket, in place of its template (R-074): the text of its `## Outcome` and, by its
+ * number, the criteria of its `## Acceptance`, the ticket's only sections. Such a ticket is committed with no edit, and
+ * T-22's count refuses the template's placeholder items of `## Scope` and `## Out of scope` in every new ticket.
+ */
+export type WholeTicket = { readonly outcome: string; readonly criteria: (code: string) => readonly Criterion[] };
+/** A ticket the writer wrote: its number, and its file's path from the project's root. */
+export type WrittenTicket = { readonly code: string; readonly path: string };
+
+/**
+ * `limen ticket new`: writes the ticket of `request` (`writeNewTicket`); its success names it in `ids.ticket` and its
+ * path in the text.
  */
 export async function newTicket(request: NewTicket, cwd: string): Promise<Success> {
+	const written = await writeNewTicket(request, cwd);
+	return newTicketSuccess(written.path, written.code, request.survey);
+}
+
+/**
+ * The one writer of a new ticket (T-25 (1)), of `limen ticket new` and of the ticket `limen decide --answers` opens
+ * (R-074): it writes a ticket in `planned/` with the next free number, where every ticket starts, since `limen ticket
+ * start` moves it to `active/` (R-065 Change 9). Its text is the project's template from its `## Outcome`, the title as
+ * that section's first sentence, or, with `whole`, the sections Limen writes whole; a survey ticket's `## Acceptance`
+ * holds its two criteria (T-34 (2)), a ticket of a milestone its `milestone:` (T-23), and a ticket with an estimate its
+ * `estimate:` (D-204 (1)).
+ */
+export async function writeNewTicket(request: NewTicket, cwd: string, whole?: WholeTicket): Promise<WrittenTicket> {
 	const { title, touches, milestone, survey } = request;
 	checkEstimate(request.estimate);
 	const lane = "planned";
@@ -190,7 +211,23 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 	const now = new Date();
 	const opened = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 	const normalizedTitle = title.trim();
-	const outcome = /[.!?]$/.test(normalizedTitle) ? normalizedTitle : `${normalizedTitle}.`;
+	const body = whole === undefined ? await templateBody(base, normalizedTitle, survey) : wholeBody(whole);
+	const front = frontMatterText(newFields(request, opened));
+	return withNextTicketCode(root, plant, async (code) => {
+		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
+		mkdirSync(join(base, lane), { recursive: true });
+		mkdirSync(join(root, dirname(path)));
+		atomicWriteSync(join(root, path), `${front}\n# ${code} · ${normalizedTitle}\n\n${body(code)}`, { exclusive: true });
+		return { code, path };
+	});
+}
+
+/**
+ * The body of a ticket from the project's template below `base`, or Limen's own when the project has none, by the
+ * ticket's number: the template from its `## Outcome`, whose first sentence is `title`, with a survey ticket's criteria
+ * when `survey` says so.
+ */
+async function templateBody(base: string, title: string, survey: boolean): Promise<(code: string) => string> {
 	const template = await readFile(join(base, "_template", "ticket.md"), "utf8").catch(
 		(error: NodeJS.ErrnoException) => {
 			if (error.code !== "ENOENT") {
@@ -206,16 +243,14 @@ export async function newTicket(request: NewTicket, cwd: string): Promise<Succes
 	if (start < 0) {
 		throw new Error("ticket template needs an ## Outcome section");
 	}
-	const front = frontMatterText(newFields(request, opened));
-	const written = await withNextTicketCode(root, plant, async (code) => {
-		const path = join("spec", "features", lane, `${code}-${slug}`, "ticket.md");
-		const text = `${front}\n# ${code} · ${normalizedTitle}\n\n${template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`)}`;
-		mkdirSync(join(base, lane), { recursive: true });
-		mkdirSync(join(root, dirname(path)));
-		atomicWriteSync(join(root, path), survey ? withCriteria(text, surveyCriteria(code)) : text, { exclusive: true });
-		return { path, code };
-	});
-	return newTicketSuccess(written.path, written.code, survey);
+	const outcome = /[.!?]$/.test(title) ? title : `${title}.`;
+	const text = template.slice(start).replace("## Outcome\n", `## Outcome\n\n${outcome}\n`);
+	return (code) => (survey ? withCriteria(text, surveyCriteria(code)) : text);
+}
+
+/** The body of a ticket Limen writes whole, by its number: its `## Outcome`, then its `## Acceptance` (`withCriteria`). */
+function wholeBody(whole: WholeTicket): (code: string) => string {
+	return (code) => withCriteria(`## Outcome\n\n${whole.outcome}\n`, whole.criteria(code));
 }
 
 /**

@@ -1,18 +1,34 @@
 // `limen decide` (src/owner/decision-changes.ts): the registered coordinator records an owner decision whose quote
 // stands in an owner message of its current Pi session, with a scope and a lifetime; an entry is never rewritten, a
-// later one supersedes or revokes it, `--answers` closes the question the decision answers (T-05 (3), R-180), and a
-// refused decision writes nothing (A-034, T-16, T-42, R-072).
+// later one supersedes or revokes it, `--answers` closes the question the decision answers (T-05 (3), R-180) and opens
+// the ticket that records it in docs/ (T-05 (4), R-074), and a refused decision writes nothing (A-034, T-16, T-42,
+// R-072).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import type { JobRecord, Question } from "../../src/job/record.ts";
+import { withLock } from "../../src/lock.ts";
+import { validated } from "../../src/operation.ts";
+import { EXIT_CODES, failureOf } from "../../src/outcome.ts";
+import { openEntry, writeAnswer } from "../../src/owner/question-changes.ts";
 import { limenCommand } from "../../src/parser.ts";
 import { coordinatorId, coordinatorSessions } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { jobDir, jobRecord, limen, type Plant, plant, registerThisProcess, TICKET, writeRecord } from "../plant.ts";
+import {
+	git,
+	installHook,
+	jobDir,
+	jobRecord,
+	limen,
+	type Plant,
+	plant,
+	registerThisProcess,
+	TICKET,
+	writeRecord,
+} from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** The coordinator's current Pi session, which the registration lists. */
@@ -544,6 +560,22 @@ function ownerAnswer(answer: unknown): unknown {
 	return typeof answer === "object" && answer !== null ? { ...answer, at: "" } : answer;
 }
 
+/** The ticket the owner's answer to Q-001 opens, with the plant's next free number (T-05 (4), R-074). */
+const RECORDING = "spec/features/planned/F002-record-decision-q-001-in-docs/ticket.md";
+/** The line of `limen decide --answers` that names the ticket it opened, committed at HEAD of the plant `p`. */
+function opened(p: Plant): string {
+	const commit = git(p.root, "rev-parse", "--short", "HEAD");
+	return `F002 is opened to record D-001 in docs/: ${RECORDING}, committed in ${commit}.`;
+}
+
+/** The lines of the section `heading` of a ticket's `text` up to the next section, blank lines left out. */
+function section(text: string, heading: string): string[] {
+	const lines = text.split("\n");
+	const start = lines.indexOf(`## ${heading}`);
+	const end = lines.findIndex((line, index) => index > start && line.startsWith("## "));
+	return lines.slice(start + 1, end < 0 ? undefined : end).filter((line) => line.trim() !== "");
+}
+
 // T-05 (3): before R-180 a decision the owner gave in the conversation closed no question, so the asking job waited.
 test("limen decide: --answers of a job's question after the job ended records the decision for the job's ticket until ticket-done, closes the question with it, and next continues the job", async (t) => {
 	const c = await coordinated(t);
@@ -559,11 +591,12 @@ test("limen decide: --answers of a job's question after the job ended records th
 				class: "ok",
 				code: null,
 				next: limenCommand("continue", { positionals: [JOB, task] }),
-				ids: { question: "Q-001" },
+				ids: { question: "Q-001", ticket: "F002" },
 			},
 			[
 				"D-001 is recorded: Export dates in UTC. (ticket:F001, until ticket-done)",
 				"Q-001 is closed by D-001.",
+				opened(c.p),
 				`Job ${JOB} asked it; the next command continues the job with the answer.`,
 				"",
 			].join("\n"),
@@ -591,8 +624,8 @@ test("limen decide: --answers of the coordinator's question about F001 records t
 	assert.deepEqual(
 		[readOutcome(run), outputText(run), [scope, until], ownerAnswer(JSON.parse(readFileSync(file, "utf8")).answer)],
 		[
-			{ class: "ok", code: null, next: null, ids: { question: "Q-001" } },
-			"D-001 is recorded: Export dates in UTC. (ticket:F001, until ticket-done)\nQ-001 is closed by D-001.\n",
+			{ class: "ok", code: null, next: null, ids: { question: "Q-001", ticket: "F002" } },
+			`D-001 is recorded: Export dates in UTC. (ticket:F001, until ticket-done)\nQ-001 is closed by D-001.\n${opened(c.p)}\n`,
 			["ticket:F001", "ticket-done"],
 			{ decision: "D-001", quote: "Daty eksportujemy zawsze w UTC", at: "" },
 		],
@@ -658,6 +691,204 @@ test("limen decide: a cut run whose entry supersedes D-001 is completed when run
 			existsSync(join(c.p.root, ".limen", "decisions", "D-003.json")),
 		],
 		[{ decision: "D-002", quote: "Daty eksportujemy zawsze w UTC", at: "" }, false],
+	);
+});
+
+// R-180's review, note 1: an entry revoked after its run was cut holds no more, so it answers no question.
+test("limen decide: a run again after a cut run whose entry was revoked since writes a new entry and closes the question with it, not with the revoked one", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	await planted(c.p, {
+		id: "D-001",
+		quote: "Daty eksportujemy zawsze w UTC",
+		decision: "Export dates in UTC.",
+		scope: "ticket:F001",
+		until: "ticket-done",
+		answers: "Q-001",
+	});
+	await planted(c.p, { id: "D-002", quote: "Reszta bez zmian", revokes: "D-001" });
+	const run = decide(c, ANSWERS);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			outputText(run).split("\n")[1],
+			ownerAnswer(jobRecord(c.p, JOB)?.question?.answer),
+			existsSync(join(c.p.root, ".limen", "decisions", "D-003.json")),
+		],
+		["Q-001 is closed by D-003.", { decision: "D-003", quote: "Daty eksportujemy zawsze w UTC", at: "" }, true],
+	);
+	assert.equal(written(c.p, "D-003").answers, "Q-001");
+});
+
+// T-05 (4): before R-074 the owner's answer lived only in `.limen/`, and nothing opened the work that records it in
+// docs/; its criteria are written up front, so the job that works it needs no read of `.limen/`.
+test("T-05: decide --answers opens and commits a planned ticket whose Outcome names the decision, the question and its text, and whose criteria ask docs/ and the register for it", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const run = decide(c, ANSWERS);
+	assert.equal(run.status, 0, run.stderr);
+	const text = git(c.p.root, "show", `HEAD:${RECORDING}`);
+	assert.deepEqual(
+		[
+			git(c.p.root, "log", "-1", "--format=%B"),
+			text.split("\n").find((line) => line.startsWith("# ")),
+			section(text, "Outcome"),
+			section(text, "Acceptance"),
+			git(c.p.root, "status", "--porcelain", "--untracked-files=all"),
+		],
+		[
+			"Ticket F002: Record decision Q-001 in docs/\n\nLimen-Command: ticket commit F002",
+			"# F002 · Record decision Q-001 in docs/",
+			[
+				"docs/ describes decision D-001, the owner's answer to question Q-001, and the decision register docs/decisions.md names Q-001. Question: `Export dates in UTC or in local time?` Decision: `Export dates in UTC.`",
+			],
+			[
+				"- AC-1 Judgment: docs/ describes decision D-001, the owner's answer to Q-001.",
+				"- AC-2 Check: `grep -qw Q-001 docs/decisions.md`",
+			],
+			"",
+		],
+	);
+});
+
+// T-22's patterns skip inline code, so the Outcome's quotes of the record, each a code span whose backticks outrun the
+// ones inside it, refuse no commit for a ticket number or a branch the owner's words name.
+test("limen decide: --answers of a question whose words name a ticket, a branch and a backtick commits its ticket, the question and the decision quoted as code spans", async (t) => {
+	const c = await coordinated(t);
+	await askedFile(c.p, {
+		...REQUEST,
+		ticket: "F001",
+		question: "Does F001 keep the dates of limen/export-utc in UTC?",
+	});
+	const decision = "F001 exports dates with `toISOString`, in UTC.";
+	const run = decide(c, ["--answers", "Q-001", "--quote", "Daty eksportujemy zawsze w UTC", decision]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[git(c.p.root, "log", "-1", "--format=%s"), section(git(c.p.root, "show", `HEAD:${RECORDING}`), "Outcome")],
+		[
+			"Ticket F002: Record decision Q-001 in docs/",
+			[
+				"docs/ describes decision D-001, the owner's answer to question Q-001, and the decision register docs/decisions.md names Q-001. Question: `Does F001 keep the dates of limen/export-utc in UTC?` Decision: ``F001 exports dates with `toISOString`, in UTC.``",
+			],
+		],
+	);
+});
+
+// D-242 (4): the decision and the answer are written before the ticket's steps, so a commit that fails leaves them,
+// and next is the call of identifiers that commits the ticket written already.
+test("HOOK_REJECTED: decide --answers whose ticket commit the project's hook refuses keeps the decision and the answer, leaves the ticket uncommitted, exits 4, and its next commits the ticket", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const head = git(c.p.root, "rev-parse", "HEAD");
+	await installHook(c.p, "pre-commit", "echo 'lint: the ticket is not formatted'\nexit 1");
+	const run = decide(c, ANSWERS);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).startsWith("D-001 is recorded and Q-001 is closed by it; ticket F002, which records it in docs/"),
+			ownerAnswer(jobRecord(c.p, JOB)?.question?.answer),
+			git(c.p.root, "rev-parse", "HEAD"),
+			git(c.p.root, "status", "--porcelain", "--untracked-files=all"),
+		],
+		[
+			4,
+			{ class: "environment", code: "HOOK_REJECTED", next: "limen ticket commit F002" },
+			true,
+			{ decision: "D-001", quote: "Daty eksportujemy zawsze w UTC", at: "" },
+			head,
+			`?? ${RECORDING}`,
+		],
+		run.stderr,
+	);
+	await installHook(c.p, "pre-commit", "exit 0");
+	const next = limen(c.p, ["ticket", "commit", "F002"]);
+	assert.deepEqual(
+		[next.status, git(c.p.root, "log", "-1", "--format=%s")],
+		[0, "Ticket F002: Record decision Q-001 in docs/"],
+		next.stderr,
+	);
+});
+
+// R-074 Change 3: before the ticket's file exists no command of identifiers opens it with its criteria, so next is
+// null and the message says what was not done.
+test("decide --answers while the ticket-number lock stays held past its wait keeps the decision and the answer, opens no ticket, exits 3 with no next, and says so", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const head = git(c.p.root, "rev-parse", "HEAD");
+	const env = { PI_SESSION_FILE: c.file, LIMEN_LOCK_WAIT_MS: "100" };
+	const run = await withLock({ file: join(c.p.root, ".limen", "ticket-number") }, async () =>
+		limen(c.p, ["decide", ...ANSWERS], { env }),
+	);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).startsWith(
+				"D-001 is recorded and Q-001 is closed by it; the ticket that records it in docs/ was not opened",
+			),
+			ownerAnswer(jobRecord(c.p, JOB)?.question?.answer),
+			git(c.p.root, "rev-parse", "HEAD"),
+			git(c.p.root, "status", "--porcelain", "--untracked-files=all"),
+		],
+		[
+			3,
+			{ class: "transient", code: "LOCK_TIMEOUT", next: null },
+			true,
+			{ decision: "D-001", quote: "Daty eksportujemy zawsze w UTC", at: "" },
+			head,
+			"",
+		],
+		run.stderr,
+	);
+});
+
+// R-180's review, note 2, T-38's Check (a race test): apply reads the question again under the questions lock, so one
+// another command closed after validate ends the run before its first write. The decisions folder exists, so its lock
+// leaves no folder behind.
+test("STATE_CHANGED: decide --answers of a question another command closed between validate and apply exits 3, and writes no entry, no answer and no ticket", async (t) => {
+	// Imported here, so that the file's other tests run on a tree that has no such export, and fail by what they check.
+	const { decideOperation } = await import("../../src/owner/decision-changes.ts");
+	const c = await coordinated(t);
+	withEnvironment(t, { PI_SESSION_FILE: c.file });
+	const file = await askedFile(c.p, { ...REQUEST, ticket: "F001" });
+	await planted(c.p, {
+		id: "D-001",
+		quote: "w UTC",
+		decision: "Export dates in UTC.",
+		scope: "project",
+		until: "revoked",
+	});
+	const input = {
+		quote: "Daty eksportujemy zawsze w UTC",
+		decision: "Export dates in UTC.",
+		scope: undefined,
+		until: undefined,
+		supersedes: undefined,
+		revokes: undefined,
+		answers: "Q-001",
+	};
+	const again = limenCommand("decide", { positionals: ["Export dates in UTC."], flags: ANSWERS.slice(0, 4) });
+	const checked = await validated(decideOperation(input, c.p.root, again));
+	const quoted = {
+		source: "docs/decisions.md:2",
+		quote: "UTC",
+		commit: "0".repeat(40),
+		at: "2026-12-08T09:00:00.000Z",
+	};
+	await writeAnswer(await openEntry(c.p.root, "Q-001"), quoted);
+	const changed = snapshot(c.p.root);
+	const failure = await checked.apply().then(
+		() => undefined,
+		(error: unknown) => failureOf(error),
+	);
+	assert.deepEqual(
+		[
+			failure && [EXIT_CODES[failure.class], failure.code, failure.next],
+			snapshot(c.p.root),
+			JSON.parse(readFileSync(file, "utf8")).answer,
+		],
+		[[3, "STATE_CHANGED", again], changed, quoted],
 	);
 });
 

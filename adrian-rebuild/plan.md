@@ -435,7 +435,7 @@ zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. 
 escalate` jako pytanie rodzaju `escalation`, zamykane tylko akcją kanału właściciela `round` albo `abandon` przez krok
 sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2); R-180 zrobiony (`limen decide
 --answers Q-NNN` zapisuje odpowiedź właściciela i zamyka pytanie; operacja w nowym `decision-changes.ts`); R-074 i R-076
-dostały `ticket.md` i są gotowe. -->
+dostały `ticket.md` i są gotowe; R-074 zrobiony (odpowiedź właściciela otwiera ticket zapisu decyzji w `docs/`). -->
 
 
 
@@ -3869,7 +3869,7 @@ Columns:
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | done |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
-| R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | ready |
+| R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | done |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | ready |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
@@ -5793,6 +5793,13 @@ to `state-log.md`.
   once the file exists, else null; the decision's text in the ticket's Outcome); R-076 from D-241, D-242 (5) and its
   four notes (Decisions (1)–(4): an escalation's time to its resolution, the time limit out of the route table, the
   lead-time parts `checks` and `owner`, the criteria runs line), all night defaults.
+- R-074 `done` (commit `R-074:`), started at `b2f3e972`: `decide --answers` opens and commits "Record decision Q-NNN in
+  docs/" after the record, through `ticket new`'s writer (now `writeNewTicket`, with an optional whole body: the
+  template's `## Scope` placeholders fail the ticket check, so the ticket holds `## Outcome` and `## Acceptance` alone,
+  its texts in code spans) and `ticket commit`'s operation; R-180's two notes fixed. Gate 3438/3438, tools 800/800;
+  `fails-before.mjs` 8 of 54 at HEAD; review round 1 `PASS` with seven notes, none fixed by a round: **night default**
+  Decision (5), a refusal of `ticket commit` after the record keeps exit 1 (a step after the record whose `next`
+  continues it, not `stepFailure`'s internal exit 5); six to `outcome.md` → Open points 5–9 or accepted.
 
 Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
 morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około

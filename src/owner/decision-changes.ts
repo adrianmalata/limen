@@ -5,10 +5,13 @@
 // With `--answers Q-NNN` the decision is the owner's answer to that question (T-05 (3), R-180): the entry names the
 // question, its scope and end default to the question's ticket, and the question closes with an answer that names the
 // entry, through the rule of an answerable question and the one writer of an answer of src/owner/question-changes.ts
-// (T-25). The entry and the answer are two writes: an entry that answers an open question is what a run cut between
-// them left, and the same command run again completes it (T-38 (3)). Every refusal comes before the first write. The
-// operation has a module of its own, so that `limen status`, which reads the entries, reaches no write (T-04, R-180
-// Decision (7)).
+// (T-25). The entry and the answer are two writes: an active entry that answers an open question is what a run cut
+// between them left, and the same command run again completes it (T-38 (3)); one revoked, superseded or expired since
+// answers nothing, so the run again writes a new entry (R-074). Every refusal comes before the first write. Once both
+// locks are released, the owner's answer opens the ticket that records it in `docs/`, through the writer of `limen
+// ticket new` and the operation of `limen ticket commit` (T-05 (4), D-242 (4), R-074), so a failure of either leaves
+// the decision recorded and the question closed. The operation has a module of its own, so that `limen status`, which
+// reads the entries, reaches no write (T-04, R-180 Decision (7)).
 import { lstat } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
@@ -16,12 +19,15 @@ import { DECISION_ID, type OwnerAnswer, QUESTION_ID } from "../job/record.ts";
 import { ticketNumberOf } from "../job/rounds.ts";
 import { ownerWords, readSessionFile } from "../job/usage.ts";
 import { withLock } from "../lock.ts";
-import { runOperation, type StateView, stateChanged } from "../operation.ts";
-import { isRefusal, LimenError, refused, usageError } from "../outcome.ts";
+import { type Operation, runOperation, type StateView, stateChanged, stepFailure } from "../operation.ts";
+import { failureOf, isRefusal, LimenError, refused, usageError } from "../outcome.ts";
+import { limenCommand } from "../parser.ts";
 import { limenRoot } from "../project/git.ts";
 import { type Registration, registeredCoordinator, registrationFile } from "../runtime/coordinator-registration.ts";
 import { coordinatorId, coordinatorSessions } from "../runtime/coordinator-session.ts";
 import { localDay, openTicketRefusal } from "../spec/lanes.ts";
+import { type WholeTicket, type WrittenTicket, writeNewTicket } from "../spec/ticket-folders.ts";
+import { ticketCommitOperation } from "../spec/ticket-moves.ts";
 import { missingPath } from "../system-error.ts";
 import {
 	DAY,
@@ -76,10 +82,23 @@ type FlagForm = Form | (Omit<DecisionForm, "scope"> & { readonly scope: undefine
 /** What decide's validate found: the project, the entry's form, the quote and the session it stands in. */
 type DecidePlan = { readonly root: string; readonly form: Form; readonly quote: string; readonly session: string };
 /**
- * What `limen decide` did: the entry it wrote, or the one a cut run wrote, and, with `--answers`, the question that
- * entry closed (R-180).
+ * What decide's apply wrote: the entry, or the one a cut run wrote, and, with `--answers`, the question that entry
+ * closed (R-180).
  */
-export type Decided = { readonly entry: DecisionEntry; readonly answered: DecidedAnswer | undefined };
+type Recorded = { readonly entry: DecisionEntry; readonly answered: DecidedAnswer | undefined };
+/** The ticket `decide --answers` opened to record the answer in `docs/`: its number, its file, and its commit (R-074). */
+export type OpenedTicket = WrittenTicket & { readonly commit: string | undefined };
+/**
+ * What `limen decide` did: the entry it wrote, or the one a cut run wrote, and, with `--answers`, the question that
+ * entry closed (R-180) and the ticket that records the answer in `docs/` (R-074).
+ */
+export type Decided = {
+	readonly entry: DecisionEntry;
+	readonly answered: (DecidedAnswer & { readonly ticket: OpenedTicket }) | undefined;
+};
+
+/** The decision register that the Check of the ticket of an owner's answer reads (T-05 (4), D-242 (4)). */
+const REGISTER = "docs/decisions.md";
 
 /** `value` of `flag` as an entry id, or BAD_DECISION_ID, a usage error. */
 function entryId(flag: string, value: string): string {
@@ -350,19 +369,27 @@ async function activeTarget(root: string, id: string): Promise<string> {
 	return state.kind;
 }
 
-/** The decision among `entries` that answers the question `id`: the one a run cut before the answer wrote. */
-function answering(entries: readonly DecisionEntry[], id: string): Decision | undefined {
-	return entries.filter(isDecision).find((entry) => entry.answers === id);
+/**
+ * The active decision among `entries` of the project at `root` that answers the question `id`: the one a run cut
+ * before the answer wrote. One revoked, superseded or expired since holds no more, so it answers nothing, and the run
+ * again writes a new entry (R-074, R-180's review note 1).
+ */
+function answering(root: string, entries: readonly DecisionEntry[], id: string): Decision | undefined {
+	const today = todayIn(root);
+	return entries
+		.filter(isDecision)
+		.find((entry) => entry.answers === id && decisionState(entry, entries, today).kind === "active");
 }
 
 /**
  * Holds, for apply's re-check, that the entry `form` revokes or supersedes is active (`activeTarget`); not when an
- * entry among `entries` answers the question `form` answers already, since that entry, a cut run's, superseded the
- * target and apply takes it as it is (R-180 Decision (6)).
+ * active entry among `entries` answers the question `form` answers already, since that entry, a cut run's, superseded
+ * the target and apply takes it as it is (R-180 Decision (6)).
  */
 async function holdTarget(view: StateView, root: string, form: Form, entries: readonly DecisionEntry[]): Promise<void> {
 	const target = form.kind === "revoke" ? form.revokes : form.supersedes;
-	const cut = form.kind === "decision" && form.answers !== undefined && answering(entries, form.answers) !== undefined;
+	const cut =
+		form.kind === "decision" && form.answers !== undefined && answering(root, entries, form.answers) !== undefined;
 	if (target !== undefined && !cut) {
 		await view.hold(`decision ${target}`, () => activeTarget(root, target));
 	}
@@ -417,15 +444,15 @@ async function written<T extends DecisionEntry>(root: string, made: (id: string)
  * The apply of a decision `form` that answers the question `id` (R-180 Change 4), under the decisions lock that apply
  * holds: it takes the questions lock, before either write (R-180 Decision (6)), and reads the question again, so one
  * that another command closed since validate ends the run in STATE_CHANGED, with `again` in `next`, before its first
- * write. Then the entry that answers the question already, a cut run's, is taken as it is, or else the new entry is
- * written; then the question takes the owner's answer that names the entry and quotes its words (`writeAnswer`).
+ * write. Then the active entry that answers the question already, a cut run's, is taken as it is, or else the new entry
+ * is written; then the question takes the owner's answer that names the entry and quotes its words (`writeAnswer`).
  */
-async function closeQuestion(plan: DecidePlan, form: DecisionForm, id: string, again: string): Promise<Decided> {
+async function closeQuestion(plan: DecidePlan, form: DecisionForm, id: string, again: string): Promise<Recorded> {
 	return withLock({ folder: questionsFolder(plan.root) }, async () => {
 		const question = await openEntry(plan.root, id).catch((error: unknown) => {
 			throw isRefusal(error) ? stateChanged(`question ${id}`, again) : error;
 		});
-		const earlier = answering(await projectDecisions(plan.root), id);
+		const earlier = answering(plan.root, await projectDecisions(plan.root), id);
 		const entry = earlier ?? (await written(plan.root, (next) => newDecision(next, form, plan)));
 		const answer: OwnerAnswer = { decision: entry.id, quote: entry.quote, at: new Date().toISOString() };
 		await writeAnswer(question, answer);
@@ -434,15 +461,28 @@ async function closeQuestion(plan: DecidePlan, form: DecisionForm, id: string, a
 }
 
 /**
- * `limen decide` (A-034, T-26 (1), T-38): validate checks that the registered coordinator runs it, the entry's form and
+ * `limen decide` (A-034, T-26 (1), T-38): it records the entry (`decideOperation`), and, with `--answers`, once the
+ * operation's locks are released, opens the ticket that records the owner's answer in `docs/` (`openRecordingTicket`,
+ * T-05 (4), R-074). `again` is the command line.
+ */
+export async function decideOwner(input: DecideInput, cwd: string, again: string): Promise<Decided> {
+	const { entry, answered } = await runOperation(decideOperation(input, cwd, again));
+	if (answered === undefined) {
+		return { entry, answered };
+	}
+	return { entry, answered: { ...answered, ticket: await openRecordingTicket(answered, cwd) } };
+}
+
+/**
+ * The operation of `limen decide` (T-38): validate checks that the registered coordinator runs it, the entry's form and
  * values, the entries of the project, with `--answers` that the question is open and answerable (`openEntry`, R-180
  * Decision (2)) and the scope its ticket gives, that the quote stands in an owner message of the coordinator's current
  * session, that a ticket's scope names an open ticket, and that an entry it supersedes or revokes is active; apply
  * numbers the entry under the folder's lock and writes it once, and with `--answers` closes the question with it
  * (`closeQuestion`). `again` is the command line, the `next` of STATE_CHANGED.
  */
-export async function decideOwner(input: DecideInput, cwd: string, again: string): Promise<Decided> {
-	return runOperation<DecidePlan, Decided>({
+export function decideOperation(input: DecideInput, cwd: string, again: string): Operation<DecidePlan, Recorded> {
+	return {
 		again,
 		validate: async (view: StateView) => {
 			const root = limenRoot(cwd);
@@ -471,6 +511,80 @@ export async function decideOwner(input: DecideInput, cwd: string, again: string
 			}
 			return { entry: await written(plan.root, (id) => newEntry(id, plan)), answered: undefined };
 		},
+	};
+}
+
+/**
+ * `text` as one inline code span whose backtick run is longer than any run inside it, padded with a space where it
+ * starts or ends with a backtick: the Outcome quotes the record's words as they are, and T-22's patterns, which skip
+ * inline code, read none of them, so a ticket number or a branch the owner's words name refuses no commit.
+ */
+function codeSpan(text: string): string {
+	const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+	const fence = "`".repeat(longest + 1);
+	const padded = text.startsWith("`") || text.endsWith("`") ? ` ${text} ` : text;
+	return `${fence}${padded}${fence}`;
+}
+
+/**
+ * The sections of the ticket that records the owner's answer `answered` in `docs/` (T-05 (4), D-242 (4), R-074
+ * Decision (3)): its Outcome names the entry's id, the question and the decision's text on one line, so the job that
+ * works it needs no read of `.limen/`; its criteria are written up front, a Judgment that `docs/` describes the
+ * decision and a Check that the decision register names the question.
+ */
+function recordingTicket(answered: DecidedAnswer): WholeTicket {
+	const { question, entry } = answered;
+	const asked = codeSpan(oneLine(question.question));
+	const outcome = `docs/ describes decision ${entry.id}, the owner's answer to question ${question.id}, and the decision register ${REGISTER} names ${question.id}. Question: ${asked} Decision: ${codeSpan(oneLine(entry.decision))}`;
+	const judgment = `docs/ describes decision ${entry.id}, the owner's answer to ${question.id}.`;
+	return {
+		outcome,
+		criteria: () => [
+			{ id: "AC-1", kind: "judgment", text: judgment },
+			{ id: "AC-2", kind: "check", text: `grep -qw ${question.id} ${REGISTER}` },
+		],
+	};
+}
+
+/**
+ * Opens the ticket that records the owner's answer `answered` in `docs/` (T-05 (4), D-242 (4)), once decide's locks
+ * are released: the writer of `limen ticket new` writes it in `planned/` with its criteria, and the operation of `limen
+ * ticket commit` commits it through the project's hooks, as `Ticket FNNN: Record decision Q-NNN in docs/`. The decision
+ * and the answer are written already, so a failure of either step says so (`notOpened`): before the ticket's file
+ * exists no command of identifiers opens it with its criteria, so `next` is null; after, it is that ticket's commit.
+ */
+async function openRecordingTicket(answered: DecidedAnswer, cwd: string): Promise<OpenedTicket> {
+	const title = `Record decision ${answered.question.id} in docs/`;
+	const request = { title, touches: [], milestone: undefined, survey: false, estimate: undefined };
+	const written = await writeNewTicket(request, cwd, recordingTicket(answered)).catch((error: unknown) => {
+		const by = `${limenCommand("ticket new", { positionals: [title] })}, its Outcome and criteria, then limen ticket commit`;
+		throw notOpened(answered, `the ticket that records it in docs/ was not opened, so open it with ${by}`, error, null);
+	});
+	const commit = limenCommand("ticket commit", { positionals: [written.code] });
+	const committing = { root: () => limenRoot(cwd), code: written.code, again: commit };
+	const committed = await runOperation(ticketCommitOperation(committing)).catch((error: unknown) => {
+		const what = `ticket ${written.code}, which records it in docs/, is written in ${written.path} but not committed`;
+		throw notOpened(answered, what, error, commit);
+	});
+	return { ...written, commit: committed.commit };
+}
+
+/**
+ * The failure `error` of a step of the ticket that records `answered`, which comes after the decision and the answer
+ * were written: it keeps its class and code, a refusal's too, since the ticket's own command refused before it wrote
+ * anything, and a plain `Error` is the environment's (`stepFailure`, T-38 (3)); its message says first that the
+ * decision is recorded and the question closed, then `what` of the ticket, and `next` is the call that commits the
+ * ticket, or null (D-046 (1)).
+ */
+function notOpened(answered: DecidedAnswer, what: string, error: unknown, next: string | null): LimenError {
+	const failure = failureOf(isRefusal(error) ? error : stepFailure(error));
+	const { entry, question } = answered;
+	return new LimenError({
+		class: failure.class,
+		code: failure.code,
+		message: `${entry.id} is recorded and ${question.id} is closed by it; ${what}: ${failure.message}`,
+		next,
+		cause: error,
 	});
 }
 
@@ -481,4 +595,10 @@ export function recordedLine(entry: DecisionEntry): string {
 	}
 	const supersedes = entry.supersedes === undefined ? "" : `; it supersedes ${entry.supersedes}`;
 	return `${entry.id} is recorded: ${oneLine(entry.decision)} (${entry.scope}, until ${entry.until})${supersedes}`;
+}
+
+/** The line `limen decide --answers` prints of the ticket `ticket` it opened to record the entry `entry` in `docs/`. */
+export function openedLine(entry: DecisionEntry, ticket: OpenedTicket): string {
+	const commit = ticket.commit === undefined ? "" : `, committed in ${ticket.commit}`;
+	return `${ticket.code} is opened to record ${entry.id} in docs/: ${ticket.path}${commit}.`;
 }

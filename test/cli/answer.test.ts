@@ -1,5 +1,6 @@
 // `limen answer` (src/owner/question-changes.ts): the registered coordinator closes a question with a quote that stands
-// verbatim at `path:line` of the published copy; it starts nothing, and a refused answer writes nothing (T-05 (2),
+// verbatim at `path:line` of the published copy; it starts nothing and opens no ticket (D-239), and a refused answer
+// writes nothing (T-05 (2),
 // R-068), a source that a symbolic link of the copy leads to among them (R-169), an escalation, which only the owner
 // channel closes (R-178), and a question the owner's decision answered (R-180).
 import assert from "node:assert/strict";
@@ -97,6 +98,25 @@ test("limen answer: a job's question is closed with its quote, and next continue
 			].join("\n"),
 			{ source: SOURCE, quote: QUOTE, commit: sha, at: "" },
 		],
+	);
+});
+
+// D-239: the coordinator's answer from sources already stands quoted in a file on main, so, unlike the owner's answer
+// of `decide --answers`, it opens no ticket that would record it again.
+test("limen answer: an answer opens no ticket, so HEAD, the tree and spec/ stay as they were", async (t) => {
+	const p = await coordinated(t);
+	await askingJob(p, "needs-decision");
+	const head = git(p.root, "rev-parse", "HEAD");
+	const run = answer(p);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).ids,
+			git(p.root, "rev-parse", "HEAD"),
+			git(p.root, "status", "--porcelain", "--untracked-files=all"),
+		],
+		[0, { question: "Q-007" }, head, ""],
+		run.stderr,
 	);
 });
 

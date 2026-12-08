@@ -68,8 +68,8 @@ const IDS = {
 	answer: ["question"],
 	// R-178: the escalation is a question of its own kind, Q-NNN too.
 	escalate: ["question"],
-	// R-180: `--answers` names the question the decision closes.
-	decide: ["question"],
+	// R-180: `--answers` names the question the decision closes; R-074: and the ticket that records it in docs/.
+	decide: ["question", "ticket"],
 };
 const TICKET_IDS = {
 	"ticket new": ["ticket"],
