@@ -257,8 +257,9 @@ function runsText(record: JobRecord, jobDir: string): string {
 }
 /**
  * The question the job asked the owner (T-05 (1), R-068): its rendered block, when it was asked, and its answer once
- * `limen answer` closed it; "" for a job that asked none. `limen show` is the command the wake's `Question:` line points
- * to, since the wake carries no text the job wrote (A-008).
+ * `limen answer` closed it with a quote from main, or `limen decide --answers` with the owner's decision, which it names
+ * (R-180); "" for a job that asked none. `limen show` is the command the wake's `Question:` line points to, since the
+ * wake carries no text the job wrote (A-008).
  */
 function questionText(record: JobRecord): string {
 	const { question } = record;
@@ -266,11 +267,15 @@ function questionText(record: JobRecord): string {
 		return "";
 	}
 	const { answer } = question;
-	const state =
-		answer === undefined
-			? `Asked at ${question.asked}; open.`
-			: `Asked at ${question.asked}; answered at ${answer.at}: ${answer.source} says ${JSON.stringify(answer.quote)}.`;
-	return [...questionBlock(question), state].join("\n");
+	if (answer === undefined) {
+		return [...questionBlock(question), `Asked at ${question.asked}; open.`].join("\n");
+	}
+	const quote = JSON.stringify(answer.quote);
+	const by =
+		"decision" in answer
+			? `the owner's decision ${answer.decision}, quoting ${quote}`
+			: `${answer.source} says ${quote}`;
+	return [...questionBlock(question), `Asked at ${question.asked}; answered at ${answer.at}: ${by}.`].join("\n");
 }
 /**
  * A review's verdict as its record holds it (R-064 Decision 8): the wake's verdict line, one line per answer with its

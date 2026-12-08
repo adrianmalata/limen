@@ -2,7 +2,7 @@
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
 // published copy's commit (R-063), the runs of its criteria at its tip with a reason the wake leaves out (R-159,
 // R-162), a review's verdict, answers and findings (R-064) and its filing (R-070), the question it asked the owner
-// (R-068), its review round (R-069), and the cost of its turns (R-129);
+// (R-068) and the owner's decision that answered it (R-180), its review round (R-069), and the cost of its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -317,26 +317,25 @@ test("the detail of a job whose record holds a review round shows the round on i
 	);
 });
 
+/** A worker's question to the owner, as `limen ask` writes it into the record. */
+const QUESTION = {
+	id: "Q-007",
+	kind: "decision",
+	asked: "2026-12-04T09:00:00.000Z",
+	question: "Export dates in UTC or in local time?",
+	know: "the ticket names no time zone",
+	options: ["UTC", "local time"],
+	recommend: "a",
+	because: "the files are compared across machines",
+	committed: "the export",
+	blocked: "the date format",
+} as const;
+
 // T-05 (1), A-008: the wake names the question's number only, so `limen show` is the command that prints the question.
 test("T-05: the detail of a job that asked the owner shows its question's block, when it was asked and whether it is open", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	await finished(jobDir(p, READ), SCOPE_READINGS, {
-		state: "needs-decision",
-		role: "worker",
-		question: {
-			id: "Q-007",
-			kind: "decision",
-			asked: "2026-12-04T09:00:00.000Z",
-			question: "Export dates in UTC or in local time?",
-			know: "the ticket names no time zone",
-			options: ["UTC", "local time"],
-			recommend: "a",
-			because: "the files are compared across machines",
-			committed: "the export",
-			blocked: "the date format",
-		},
-	});
+	await finished(jobDir(p, READ), SCOPE_READINGS, { state: "needs-decision", role: "worker", question: QUESTION });
 	const run = limen(p, ["show", READ]);
 	const lines = run.stdout.split("\n");
 	const at = lines.indexOf("  question:");
@@ -353,6 +352,27 @@ test("T-05: the detail of a job that asked the owner shows its question's block,
 				"    Blocked: the date format",
 				"    Asked at 2026-12-04T09:00:00.000Z; open.",
 			],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+// T-05 (3), R-180 Change 7: an owner's answer holds no source, so the detail names the decision entry that records it.
+test("the detail of a job whose question the owner's decision answered names that decision and quotes the owner's words", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const answer = { decision: "D-003", quote: "Daty eksportujemy zawsze w UTC", at: "2026-12-04T10:00:00.000Z" };
+	await finished(jobDir(p, READ), SCOPE_READINGS, {
+		state: "needs-decision",
+		role: "worker",
+		question: { ...QUESTION, answer },
+	});
+	const run = limen(p, ["show", READ]);
+	assert.deepEqual(
+		[run.status, run.stdout.split("\n").find((line) => line.includes("Asked at"))],
+		[
+			0,
+			`    Asked at 2026-12-04T09:00:00.000Z; answered at 2026-12-04T10:00:00.000Z: the owner's decision D-003, quoting "Daty eksportujemy zawsze w UTC".`,
 		],
 		`${run.stdout}${run.stderr}`,
 	);

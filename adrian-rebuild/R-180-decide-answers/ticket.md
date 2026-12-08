@@ -2,7 +2,8 @@
 zapisu, bo `limen answer` przyjmuje tylko cytat z pliku na `main`, a `limen decide` nie zamyka pytania. Zmiana: `limen
 decide --answers Q-NNN --quote … "<decyzja>"` zapisuje wpis decyzji z polem `answers` (ten sam test cytatu co R-072) i
 zamyka pytanie odpowiedzią własnego kształtu `{ decision, quote, at }`; odmawia pytania zamkniętego i eskalacji (`next`
-null, akcje kanału właściciela na stderr, R-178 Decision (9)). Stan: ready na noc 7/8.12, tryb delegated. -->
+null, akcje kanału właściciela na stderr, R-178 Decision (9)). Stan: zrobiony w nocy 7/8.12 (delegated); Decisions
+(1)–(7) to ustawienia nocne do potwierdzenia rano (klasy wyjścia, moduł `decision-changes.ts`). -->
 
 # R-180 `limen decide --answers Q-NNN` records the owner's answer to a question
 
@@ -177,3 +178,33 @@ for every format change (`## Stages` → conventions).
   command run again writes (T-38 (3)); its text is the first run's, and the command says which entry closed it.
   (4) With `--answers`, `--scope` and `--until` default as D-242 (1) says; `--until ticket-done` with `--scope project`
   stays `BAD_UNTIL`, and `--scope project` needs a day or `revoked`, as R-072 made it.
+- 2026-12-08 (settled by the night run under D-183 and D-186 on the first implementer's `BLOCKED`, before any edit;
+  night defaults, for Adrian to confirm in the morning):
+  (5) T-02 settles the two `DECISION_FORM` cases of `--answers`: `--answers` with `--revokes` is decided by the flags
+  alone, so it is a usage error, exit 2, raised in `checkedForm` before any state is read, as R-072's `DECISION_FORM`
+  is (fact 1); a question with no ticket and no `--scope` is decided by the question's record, so it is a refusal,
+  exit 1, naming `--scope`, as D-242 (1) says. One code with two classes by its origin has a precedent in
+  `ROLE_UNKNOWN` (`src/runtime/roles.ts`). This replaces Change 1's "each refusal exits 1" for the `--revokes` case.
+  (6) The first implementer's plans are accepted as technical choices (D-183): a run cut after its entry's write, whose
+  entry supersedes another, finishes too: when an entry already answers the open question, the active-target check of
+  `--supersedes` is skipped and that entry is used as it is (Decision (3)); the decisions lock is taken first and the
+  questions lock inside it, before either write, and under the questions lock the question is read again, so one that
+  another command closed meanwhile ends in `STATE_CHANGED` with nothing written; the change of `templates/manual.md`
+  regenerates `test/runtime/context-message/owner-facing-coordinator.md` (`node --test test/rewrite-references.ts`),
+  which Change does not name.
+- 2026-12-08 (settled by the night run under D-183, a file's place, on the second implementer's `BLOCKED`, before any
+  edit; a night default, for Adrian to confirm in the morning):
+  (7) `limen status` is a read command and imports `src/owner/decisions.ts` (`src/project/summary.ts` →
+  `decisionLines`), and T-04's check (`test/structure.test.ts`, "no read command's handler reaches a state-transition
+  function through its imports", with an empty `MIXED_COMMAND_FILES` that may only shrink) fails once that module
+  reaches `writeMarker` through `src/owner/question-changes.ts`. So `limen decide`'s operation moves into a new
+  `src/owner/decision-changes.ts`, as `src/owner/questions.ts` (reads) and `src/owner/question-changes.ts` (writes)
+  are split: `DecideInput`, `checkedForm`, `currentSession`, `checkQuote`, `checkTicket`, `activeTarget`,
+  `nextDecisionId`, `newEntry`, `decideOwner` and `recordedLine` move there; the reads `limen status` uses (the entry
+  types, `DECISION_FIELDS` and `entryOf` with `answers`, `projectDecisions`, `decisionState`, `decisionLines`) stay in
+  `src/owner/decisions.ts`; `src/commands/decide.ts` imports the operation from the new module, which imports
+  `openEntry` and the answer's writer from `src/owner/question-changes.ts` (Change 4, Decision (2)). Rejected: the
+  answer's writer passed in by the command (logic in the command file, T-26) and a second operation for `--answers`
+  (one command, two operations, the form rules split). `test/registry.test.ts`'s `IDS` gains `decide: ["question"]`
+  (Changes 5 and 6). The manual's sentence replaces words of its own section, since the coordinator's budget has no
+  room (fact 5).

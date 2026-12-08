@@ -1,15 +1,18 @@
-// `limen decide` (src/owner/decisions.ts): the registered coordinator records an owner decision whose quote stands in
-// an owner message of its current Pi session, with a scope and a lifetime; an entry is never rewritten, a later one
-// supersedes or revokes it, and a refused decision writes nothing (A-034, T-16, T-42, R-072).
+// `limen decide` (src/owner/decision-changes.ts): the registered coordinator records an owner decision whose quote
+// stands in an owner message of its current Pi session, with a scope and a lifetime; an entry is never rewritten, a
+// later one supersedes or revokes it, `--answers` closes the question the decision answers (T-05 (3), R-180), and a
+// refused decision writes nothing (A-034, T-16, T-42, R-072).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import test, { type TestContext } from "node:test";
+import type { JobRecord, Question } from "../../src/job/record.ts";
+import { limenCommand } from "../../src/parser.ts";
 import { coordinatorId, coordinatorSessions } from "../../src/runtime/coordinator-session.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { limen, type Plant, plant, registerThisProcess } from "../plant.ts";
+import { jobDir, jobRecord, limen, type Plant, plant, registerThisProcess, TICKET, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 /** The coordinator's current Pi session, which the registration lists. */
@@ -481,4 +484,305 @@ test("TICKET_CLOSED: a ticket scope that names a ticket in done/ exits 1 and wri
 		"ticket-done",
 	]);
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(c.p.root)], [1, "TICKET_CLOSED", before]);
+});
+
+/** The worker that asked `QUESTION` about the plant's ticket F001 (`TICKET`). */
+const JOB = "2026-12-07-f001-export-5e6f7a8b";
+/** A worker's question, as `limen ask` writes it into its record. */
+const QUESTION: Question = {
+	id: "Q-001",
+	kind: "decision",
+	asked: "2026-12-07T08:00:00.000Z",
+	question: "Export dates in UTC or in local time?",
+	know: "the ticket names no time zone",
+	options: ["UTC", "local time"],
+	recommend: "a",
+	because: "the files are compared across machines",
+	committed: "the export",
+	blocked: "the date format",
+};
+
+/** The job that asked `QUESTION`, planted in `state` with the record's `fields`. */
+async function askingJob(
+	p: Plant,
+	state: "needs-decision" | "running",
+	fields: Partial<JobRecord> = {},
+): Promise<void> {
+	await writeRecord(jobDir(p, JOB), {
+		state,
+		role: "worker",
+		label: "export · F001",
+		ticket: TICKET,
+		question: QUESTION,
+		...fields,
+	});
+}
+
+/** The coordinator's question `fields` as its file in `.limen/questions/`, as `limen ask` writes it; the file's path. */
+async function askedFile(p: Plant, fields: Record<string, unknown>): Promise<string> {
+	const folder = join(p.root, ".limen", "questions");
+	await mkdir(folder, { recursive: true });
+	const file = join(folder, `${fields.id}.json`);
+	await writeFile(file, `${JSON.stringify(fields, null, 2)}\n`);
+	return file;
+}
+
+/** The coordinator's request Q-001, about no ticket. */
+const REQUEST = {
+	id: "Q-001",
+	kind: "request",
+	asked: "2026-12-07T08:00:00.000Z",
+	question: "Which time zone do the exports use?",
+	need: "the time zone of the exports",
+	without: "the export waits",
+};
+
+/** The owner's answer to Q-001 that `limen decide --answers` records first, from the owner's first message. */
+const ANSWERS = ["--answers", "Q-001", "--quote", "Daty eksportujemy zawsze w UTC", "Export dates in UTC."];
+/** The answer the question's record holds, without its time, which a test cannot know. */
+function ownerAnswer(answer: unknown): unknown {
+	return typeof answer === "object" && answer !== null ? { ...answer, at: "" } : answer;
+}
+
+// T-05 (3): before R-180 a decision the owner gave in the conversation closed no question, so the asking job waited.
+test("limen decide: --answers of a job's question after the job ended records the decision for the job's ticket until ticket-done, closes the question with it, and next continues the job", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const run = decide(c, ANSWERS);
+	assert.equal(run.status, 0, run.stderr);
+	const task =
+		'Your question Q-001 is answered by the owner. Question: Export dates in UTC or in local time? Answer: decision D-001: "Export dates in UTC.". Continue the work with this answer.';
+	assert.deepEqual(
+		[readOutcome(run), outputText(run), written(c.p, "D-001"), ownerAnswer(jobRecord(c.p, JOB)?.question?.answer)],
+		[
+			{
+				class: "ok",
+				code: null,
+				next: limenCommand("continue", { positionals: [JOB, task] }),
+				ids: { question: "Q-001" },
+			},
+			[
+				"D-001 is recorded: Export dates in UTC. (ticket:F001, until ticket-done)",
+				"Q-001 is closed by D-001.",
+				`Job ${JOB} asked it; the next command continues the job with the answer.`,
+				"",
+			].join("\n"),
+			{
+				id: "D-001",
+				quote: "Daty eksportujemy zawsze w UTC",
+				decision: "Export dates in UTC.",
+				scope: "ticket:F001",
+				until: "ticket-done",
+				answers: "Q-001",
+				session: SESSION,
+			},
+			{ decision: "D-001", quote: "Daty eksportujemy zawsze w UTC", at: "" },
+		],
+	);
+});
+
+// D-242 (1): the coordinator's question names its ticket, so its answer defaults to that ticket too; no job waits.
+test("limen decide: --answers of the coordinator's question about F001 records the decision for F001 until ticket-done, closes the question in its file, and next is null", async (t) => {
+	const c = await coordinated(t);
+	const file = await askedFile(c.p, { ...REQUEST, ticket: "F001" });
+	const run = decide(c, ANSWERS);
+	assert.equal(run.status, 0, run.stderr);
+	const { scope, until } = written(c.p, "D-001");
+	assert.deepEqual(
+		[readOutcome(run), outputText(run), [scope, until], ownerAnswer(JSON.parse(readFileSync(file, "utf8")).answer)],
+		[
+			{ class: "ok", code: null, next: null, ids: { question: "Q-001" } },
+			"D-001 is recorded: Export dates in UTC. (ticket:F001, until ticket-done)\nQ-001 is closed by D-001.\n",
+			["ticket:F001", "ticket-done"],
+			{ decision: "D-001", quote: "Daty eksportujemy zawsze w UTC", at: "" },
+		],
+	);
+});
+
+// D-242 (1): "either given to widen".
+test("limen decide: --answers with --scope project --until 2099-12-31 records the answer for the whole project through that day", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const run = decide(c, [...ANSWERS, "--scope", "project", "--until", "2099-12-31"]);
+	assert.equal(run.status, 0, run.stderr);
+	const { scope, until, answers } = written(c.p, "D-001");
+	assert.deepEqual(
+		[[scope, until, answers], jobRecord(c.p, JOB)?.question?.answer?.quote],
+		[["project", "2099-12-31", "Q-001"], "Daty eksportujemy zawsze w UTC"],
+	);
+});
+
+// T-38 (3): the entry and the question's answer are two writes, so the same command run again finishes a cut run.
+test("limen decide: a run cut after its entry's write and before the answer is completed by the same command run again, with that entry and no second one", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	await planted(c.p, {
+		id: "D-001",
+		quote: "Daty eksportujemy zawsze w UTC",
+		decision: "Export dates in UTC.",
+		scope: "ticket:F001",
+		until: "ticket-done",
+		answers: "Q-001",
+	});
+	const run = decide(c, ANSWERS);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			outputText(run).split("\n")[1],
+			ownerAnswer(jobRecord(c.p, JOB)?.question?.answer),
+			existsSync(join(c.p.root, ".limen", "decisions", "D-002.json")),
+		],
+		["Q-001 is closed by D-001.", { decision: "D-001", quote: "Daty eksportujemy zawsze w UTC", at: "" }, false],
+	);
+});
+
+// R-180 Decision (6): the cut run's entry superseded its target already, so the run again does not check that target.
+test("limen decide: a cut run whose entry supersedes D-001 is completed when run again, though D-001 is superseded by then", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const decision = { quote: "Daty eksportujemy zawsze w UTC", decision: "Export dates in UTC." };
+	await planted(c.p, { id: "D-001", ...decision, scope: "project", until: "revoked" });
+	await planted(c.p, {
+		id: "D-002",
+		...decision,
+		scope: "ticket:F001",
+		until: "ticket-done",
+		supersedes: "D-001",
+		answers: "Q-001",
+	});
+	const run = decide(c, [...ANSWERS, "--supersedes", "D-001"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(
+		[
+			ownerAnswer(jobRecord(c.p, JOB)?.question?.answer),
+			existsSync(join(c.p.root, ".limen", "decisions", "D-003.json")),
+		],
+		[{ decision: "D-002", quote: "Daty eksportujemy zawsze w UTC", at: "" }, false],
+	);
+});
+
+// R-180 Decision (5): the question's record, not the flags, says that it is about no ticket, so this is a refusal.
+test("DECISION_FORM: --answers of the coordinator's question about no ticket and no --scope exits 1, names --scope and writes nothing", async (t) => {
+	const c = await coordinated(t);
+	await askedFile(c.p, REQUEST);
+	const before = snapshot(c.p.root);
+	const run = decide(c, ANSWERS);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).includes("--scope"), snapshot(c.p.root)],
+		[1, "DECISION_FORM", true, before],
+	);
+});
+
+// R-180 Decision (5): the flags alone decide these forms, so each is a usage error before any state is read.
+test("DECISION_FORM: --answers with --revokes, and --answers with --scope project and no --until, exit 2 and write nothing", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	await planted(c.p, {
+		id: "D-001",
+		quote: "w UTC",
+		decision: "Export dates in UTC.",
+		scope: "project",
+		until: "revoked",
+	});
+	const before = snapshot(c.p.root);
+	const runs = [
+		decide(c, ["--answers", "Q-001", "--quote", "w UTC", "--revokes", "D-001"]),
+		decide(c, [...ANSWERS, "--scope", "project"]),
+	];
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run).code]), snapshot(c.p.root)],
+		[
+			[
+				[2, "DECISION_FORM"],
+				[2, "DECISION_FORM"],
+			],
+			before,
+		],
+	);
+});
+
+test("QUESTION_CLOSED: --answers of a question that a quote from main answered exits 1 and writes nothing", async (t) => {
+	const c = await coordinated(t);
+	const answer = {
+		source: "docs/decisions.md:2",
+		quote: "UTC",
+		commit: "0".repeat(40),
+		at: "2026-12-07T09:30:00.000Z",
+	};
+	await askingJob(c.p, "needs-decision", { question: { ...QUESTION, answer } });
+	const before = snapshot(c.p.root);
+	const run = decide(c, ANSWERS);
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(c.p.root)], [1, "QUESTION_CLOSED", before]);
+});
+
+/** The coordinator's open escalation Q-003 of the plant's ticket F001, as `limen escalate` writes its file (R-178). */
+const ESCALATION = {
+	id: "Q-003",
+	kind: "escalation",
+	asked: "2026-12-07T10:00:00.000Z",
+	question: "F001 used its 3 review rounds: one more round, or abandon?",
+	ticket: "F001",
+	problem: "the export fails on DST days",
+	tried: "two repairs of the date code",
+	why: "the fixture holds no DST day",
+	alternatives: "split the ticket",
+};
+
+// T-05 3a, R-178 Decision (9): only the owner channel's action closes an escalation; the owner runs it, so the text
+// names both actions and next is null (T-37).
+test("QUESTION_ESCALATION: --answers of an open escalation exits 1 with next null, names the owner channel's round and abandon of it, and writes nothing", async (t) => {
+	const c = await coordinated(t);
+	await askedFile(c.p, ESCALATION);
+	const before = snapshot(c.p.root);
+	const run = decide(c, ["--answers", "Q-003", "--quote", "Daty eksportujemy zawsze w UTC", "Export dates in UTC."]);
+	const project = basename(c.p.root);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes(`round ${project} Q-003`),
+			outputText(run).includes(`abandon ${project} Q-003`),
+			snapshot(c.p.root),
+		],
+		[1, { class: "refused", code: "QUESTION_ESCALATION", next: null }, true, true, before],
+	);
+});
+
+// R-068 Change 5: only the asking job's end puts its question in needs-decision, so a running job's waits.
+test("JOB_NOT_FINISHED: --answers of the question of a job that still runs exits 1 and writes nothing", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "running");
+	const before = snapshot(c.p.root);
+	const run = decide(c, ANSWERS);
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(c.p.root)], [1, "JOB_NOT_FINISHED", before]);
+});
+
+test("QUESTION_NOT_FOUND: --answers of a number no question holds exits 1, names limen status and writes nothing", async (t) => {
+	const c = await coordinated(t);
+	const before = snapshot(c.p.root);
+	const run = decide(c, ANSWERS);
+	assert.deepEqual(
+		[run.status, readOutcome(run), snapshot(c.p.root)],
+		[1, { class: "refused", code: "QUESTION_NOT_FOUND", next: "limen status" }, before],
+	);
+});
+
+// T-16: the owner's answer rests on the owner's words as the other decisions do.
+test("QUOTE_NOT_FOUND: --answers whose quote stands in no owner message exits 1, writes nothing, and the question stays open", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const before = snapshot(c.p.root);
+	const run = decide(c, ["--answers", "Q-001", "--quote", "Export dates in local time", "Export dates in local time."]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, snapshot(c.p.root), jobRecord(c.p, JOB)?.question?.answer],
+		[1, "QUOTE_NOT_FOUND", before, undefined],
+	);
+});
+
+test("BAD_QUESTION_ID: --answers with a word that is no question number exits 2 and writes nothing", async (t) => {
+	const c = await coordinated(t);
+	await askingJob(c.p, "needs-decision");
+	const before = snapshot(c.p.root);
+	const run = decide(c, ["--answers", "Q-1", "--quote", "Daty eksportujemy zawsze w UTC", "Export dates in UTC."]);
+	assert.deepEqual([run.status, readOutcome(run).code, snapshot(c.p.root)], [2, "BAD_QUESTION_ID", before]);
 });

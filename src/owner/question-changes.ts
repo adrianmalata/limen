@@ -11,7 +11,9 @@
 // migrate`, which opens a request for the question each open ticket's older front matter held, with that ticket's
 // number, no asker to check and no question twice (R-075), and `limen escalate` (src/owner/escalation.ts, R-178). An
 // escalation no answer closes: `limen answer` refuses it, and only the seat sweep's escalation step resolves it, on the
-// owner channel's record (T-05 3a). The reads and the rendering are src/owner/questions.ts's.
+// owner channel's record (T-05 3a). `limen decide --answers` closes a question with the owner's decision
+// (src/owner/decision-changes.ts, R-180) through the same rule of an answerable question, `openEntry`, and the same
+// writer of an answer, `writeAnswer` (T-25). The reads and the rendering are src/owner/questions.ts's.
 import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { transport } from "../config.ts";
@@ -20,9 +22,11 @@ import {
 	ASK_TEXTS,
 	archivedJobs,
 	jobFolderNames,
+	type OwnerAnswer,
 	type Question,
 	type QuestionAnswer,
 	type QuestionKind,
+	type QuotedAnswer,
 	type Resolution,
 	readRecord,
 	transition,
@@ -41,6 +45,7 @@ import { copiedText, copiedTree } from "../project/published-copy.ts";
 import { registeredCoordinator } from "../runtime/coordinator-registration.ts";
 import { jobOfScope, ownJobScope } from "../runtime/launcher.ts";
 import { openTicketRefusal } from "../spec/lanes.ts";
+import type { Decision } from "./decisions.ts";
 import {
 	coordinatorQuestion,
 	escalationActions,
@@ -95,12 +100,16 @@ type Asker = { readonly root: string } & (
 );
 /** What `limen ask` recorded: the question, and the job that asked it, if a job did. */
 export type Asked = { readonly question: Question; readonly job: string | undefined };
-/** What `limen answer` closed: the question, its answer, and the job that asked it, if a job did. */
-export type Answered = {
+/** A closed question: the question, the answer of shape `A` that closed it, and the job that asked it, if a job did. */
+type Closed<A extends QuestionAnswer> = {
 	readonly question: Question;
-	readonly answer: QuestionAnswer;
+	readonly answer: A;
 	readonly job: string | undefined;
 };
+/** What `limen answer` closed, with a quote that stands on main (T-05 (2)). */
+export type Answered = Closed<QuotedAnswer>;
+/** What `limen decide --answers` closed, with the owner's answer and the decision entry it names (T-05 (3), R-180). */
+export type DecidedAnswer = Closed<OwnerAnswer> & { readonly entry: Decision };
 
 /**
  * A request `limen migrate` opens for an older ticket's question (R-075): its parts, when it was asked, and the number
@@ -406,13 +415,13 @@ function checkRule(root: string, rule: string): void {
 /** What `limen answer` was given: the question's number, the source `path:line` and the quote. */
 export type AnswerInput = { readonly id: string; readonly source: string; readonly quote: string };
 /** What answer's validate found: the project, the open question, and the answer it writes. */
-type AnswerPlan = { readonly root: string; readonly entry: QuestionEntry; readonly answer: Omit<QuestionAnswer, "at"> };
+type AnswerPlan = { readonly root: string; readonly entry: QuestionEntry; readonly answer: Omit<QuotedAnswer, "at"> };
 
 /**
  * `limen answer` (T-05 (2), T-26 (1), T-38): validate checks that the registered coordinator runs it, that the
  * question is open and its job has ended, and that the quote stands verbatim in line `line` of `path` in the published
- * copy; apply writes the answer under the questions lock, into the job's finished record (`writeMarker`) or the
- * coordinator's file. It starts nothing: for a job's question the caller's `next` continues the job (`answerNext`).
+ * copy; apply writes the answer under the questions lock (`writeAnswer`). It starts nothing: for a job's question the
+ * caller's `next` continues the job (`answerNext`).
  */
 export async function answerQuestion(input: AnswerInput, cwd: string, again: string): Promise<Answered> {
 	return runOperation<AnswerPlan, Answered>({
@@ -427,10 +436,10 @@ export async function answerQuestion(input: AnswerInput, cwd: string, again: str
 				throw usageError("BAD_QUESTION_ID", `${JSON.stringify(input.id)} is no question number such as Q-007`);
 			}
 			const source = sourceOf(input.source);
-			const entry = await openEntry(root, view, input.id);
+			const entry = await openEntry(root, input.id, view);
 			await view.hold(
 				`question ${input.id}`,
-				async () => (await openEntry(root, view, input.id)).job?.record.state ?? "the coordinator's",
+				async () => (await openEntry(root, input.id, view)).job?.record.state ?? "the coordinator's",
 			);
 			const commit = await view.hold(`the quote at ${input.source}`, () =>
 				quotedCommit(root, source, input.quote, input.id),
@@ -439,15 +448,24 @@ export async function answerQuestion(input: AnswerInput, cwd: string, again: str
 		},
 		lock: ({ root }) => ({ folder: questionsFolder(root) }),
 		apply: async ({ entry, answer: quoted }) => {
-			const answer: QuestionAnswer = { ...quoted, at: new Date().toISOString() };
-			if (entry.job !== undefined) {
-				await writeMarker(entry.job.jobDir, { answered: answer });
-			} else if (entry.file !== undefined) {
-				await atomicWrite(entry.file, questionText({ ...entry.question, answer }));
-			}
+			const answer: QuotedAnswer = { ...quoted, at: new Date().toISOString() };
+			await writeAnswer(entry, answer);
 			return { question: entry.question, answer, job: entry.job?.id };
 		},
 	});
+}
+
+/**
+ * Writes `answer` into the open question `entry` (T-25 (1)): a job's into its finished record by the marker `answered`
+ * (`writeMarker`), a coordinator's into its file. The one writer of an answer, which `limen answer` and `limen decide
+ * --answers` call under the questions lock, after `openEntry` found the question open (R-180 Decision (2)).
+ */
+export async function writeAnswer(entry: QuestionEntry, answer: QuestionAnswer): Promise<void> {
+	if (entry.job !== undefined) {
+		await writeMarker(entry.job.jobDir, { answered: answer });
+	} else if (entry.file !== undefined) {
+		await atomicWrite(entry.file, questionText({ ...entry.question, answer }));
+	}
 }
 
 /** The `path:line` of `source`, or BAD_SOURCE (a usage error) for another form or a path out of the tree. */
@@ -464,13 +482,15 @@ function sourceOf(source: string): { readonly path: string; readonly line: numbe
 }
 
 /**
- * The open question `id` of the project at `root`, as `view` reads the records: QUESTION_NOT_FOUND when no record or
- * file holds it, QUESTION_CLOSED once it has an answer, the owner resolved it or its job was abandoned,
- * QUESTION_ESCALATION for an escalation, which only the owner channel's action closes (T-05 3a, R-178 Decision (9)),
- * and JOB_NOT_FINISHED while the job that asked it still runs, since only its end puts it in `needs-decision`.
+ * The open question `id` of the project at `root`, as `reader` reads the records, the records as they are when none is
+ * given: the one rule of a question that takes an answer, by a quote or by the owner's decision (T-25, R-180 Decision
+ * (2)). QUESTION_NOT_FOUND when no record or file holds it, QUESTION_CLOSED once it has an answer, which it names, the
+ * owner resolved it or its job was abandoned, QUESTION_ESCALATION for an escalation, which only the owner channel's
+ * action closes (T-05 3a, R-178 Decision (9)), and JOB_NOT_FINISHED while the job that asked it still runs, since only
+ * its end puts it in `needs-decision`.
  */
-async function openEntry(root: string, view: StateView, id: string): Promise<QuestionEntry> {
-	const entry = (await projectQuestions(root, view)).find(({ question }) => question.id === id);
+export async function openEntry(root: string, id: string, reader?: JobReader): Promise<QuestionEntry> {
+	const entry = (await projectQuestions(root, reader)).find(({ question }) => question.id === id);
 	if (entry === undefined) {
 		throw refused(
 			"QUESTION_NOT_FOUND",
@@ -480,7 +500,8 @@ async function openEntry(root: string, view: StateView, id: string): Promise<Que
 	}
 	const { answer } = entry.question;
 	if (answer !== undefined) {
-		throw refused("QUESTION_CLOSED", `${id} is closed: ${answer.source} answered it at ${answer.at}`);
+		const by = "decision" in answer ? `the owner's decision ${answer.decision}` : answer.source;
+		throw refused("QUESTION_CLOSED", `${id} is closed: ${by} answered it at ${answer.at}`);
 	}
 	if (entry.job?.record.abandoned !== undefined) {
 		throw refused("QUESTION_CLOSED", `${id} is closed: limen abandon gave up on job ${entry.job.id}, which asked it`);
@@ -539,13 +560,18 @@ function quotedCommit(
 
 /**
  * The `next` of an answer to a job's question (T-07, R-068 Change 5): `limen continue <id> "<task>"`, its task built by
- * code from the question, the source and the quote; null for the coordinator's question, which no job waits for.
+ * code from the records (D-046 (1)): the question, and the source and the quote of an answer from main, or the id and
+ * the text of the owner's decision (R-180 Change 5); null for the coordinator's question, which no job waits for.
  */
-export function answerNext(answered: Answered): string | null {
-	const { question, answer, job } = answered;
+export function answerNext(closed: Answered | DecidedAnswer): string | null {
+	const { question, job } = closed;
 	if (job === undefined) {
 		return null;
 	}
-	const task = `Your question ${question.id} is answered from main. Question: ${oneLine(question.question)} Answer: ${answer.source} says "${oneLine(answer.quote)}". Continue the work with this answer.`;
-	return limenCommand("continue", { positionals: [job, task] });
+	const asked = `Your question ${question.id} is answered`;
+	const answer =
+		"entry" in closed
+			? `${asked} by the owner. Question: ${oneLine(question.question)} Answer: decision ${closed.entry.id}: "${oneLine(closed.entry.decision)}".`
+			: `${asked} from main. Question: ${oneLine(question.question)} Answer: ${closed.answer.source} says "${oneLine(closed.answer.quote)}".`;
+	return limenCommand("continue", { positionals: [job, `${answer} Continue the work with this answer.`] });
 }

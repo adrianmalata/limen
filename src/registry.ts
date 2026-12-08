@@ -755,20 +755,32 @@ const OWNER: readonly Entry[] = [
 			},
 			{ flag: "supersedes", value: "D-NNN", about: "an active entry this decision replaces" },
 			{ flag: "revokes", value: "D-NNN", about: "an active entry to end; it takes no decision, --scope or --until" },
+			// T-05 (3), R-180: the owner's answer to a question is a decision that closes it.
+			{
+				flag: "answers",
+				value: "Q-NNN",
+				about: "the open question this decision answers; its scope and end default to its ticket",
+			},
 		],
-		ids: [],
+		ids: ["question"],
 		// Only the registered coordinator decides, asked first (gate 2 §2); then the form and the values, which are usage
-		// errors, the current session, the quote, the ticket a scope names and the entry it ends (src/owner/decisions.ts);
-		// a refused decision writes nothing.
+		// errors, the question it answers, the current session, the quote, the ticket a scope names and the entry it ends
+		// (src/owner/decision-changes.ts); a refused decision writes nothing.
 		refuses: refusals(IN_PROJECT, COORDINATOR_ONLY, [
 			"BAD_DECISION_ID",
+			"BAD_QUESTION_ID",
 			"BAD_SCOPE",
 			"BAD_UNTIL",
 			"DECISION_FORM",
 			"DECISION_NOT_ACTIVE",
 			"DECISION_NOT_FOUND",
+			"JOB_NOT_FINISHED",
 			"NO_SESSION_FILE",
 			"NO_TICKET",
+			"QUESTION_CLOSED",
+			// T-05 3a, R-178 Decision (9): the owner's answer closes no escalation; only the owner channel's action does.
+			"QUESTION_ESCALATION",
+			"QUESTION_NOT_FOUND",
 			"QUOTE_NOT_FOUND",
 			"SESSION_NOT_REGISTERED",
 			"TICKET_CLOSED",

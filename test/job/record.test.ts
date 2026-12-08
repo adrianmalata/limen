@@ -1,14 +1,15 @@
 // src/job/record.ts: the job's record.json, its reads, the one function that writes it, a failure's kind, the reset
-// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), a question's
-// ticket (R-145), the criteria runs with their writer after the job's end (R-159), a review's carried judgments
-// (R-177), the markers `landed` and `abandoned` and a land's steps with their one writer, and the job archive's
-// listing.
+// time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), quoted or the
+// owner's (R-180), a question's ticket (R-145), the criteria runs with their writer after the job's end (R-159), a
+// review's carried judgments (R-177), the markers `landed` and `abandoned` and a land's steps with their one writer,
+// and the job archive's listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { parseJson } from "../../src/boundary.ts";
 import {
 	advisorySource,
 	archivedJobs,
@@ -18,6 +19,7 @@ import {
 	type JobRecord,
 	jobFolders,
 	limitReset,
+	questionOf,
 	readRecord,
 	readRecordSync,
 	recordRefusal,
@@ -693,6 +695,62 @@ test("writeMarker writes the answer of a finished record's question once, and th
 		[written, again.question?.answer, await readFile(join(dir, "record.json"), "utf8")],
 		[before && { ...before, question: { ...QUESTION, answer: ANSWER } }, ANSWER, text],
 	);
+});
+
+/** The owner's answer `limen decide --answers` writes into the question (R-180): its decision entry and the words. */
+const OWNER_ANSWER = {
+	decision: "D-003",
+	quote: "Daty eksportujemy zawsze w UTC",
+	at: "2026-12-04T10:00:00.000Z",
+} as const;
+
+// T-05 (3), R-180 Change 2: a question takes a quote from main or the owner's decision, and its readers tell them apart
+// by `decision`.
+test("a record's question reads back with a quoted answer and with the owner's answer", async (t) => {
+	const read = async (answer: typeof ANSWER | typeof OWNER_ANSWER) =>
+		(await readRecord(await recorded(t, { ...DONE, state: "needs-decision", question: { ...QUESTION, answer } })))
+			?.question?.answer;
+	assert.deepEqual([await read(ANSWER), await read(OWNER_ANSWER)], [ANSWER, OWNER_ANSWER]);
+});
+
+// R-180 Change 2: a coordinator's question file holds its answer with the same validator as a record's question.
+test("a coordinator's question file reads back with a quoted answer and with the owner's answer", () => {
+	const read = (answer: typeof ANSWER | typeof OWNER_ANSWER) =>
+		parseJson("Q-001.json", JSON.stringify({ ...QUESTION, answer }), questionOf);
+	assert.deepEqual(
+		[read(ANSWER), read(OWNER_ANSWER)],
+		[
+			{ ...QUESTION, answer: ANSWER },
+			{ ...QUESTION, answer: OWNER_ANSWER },
+		],
+	);
+});
+
+/** Each answer of no shape, with what is wrong and the field its error names. */
+const BAD_ANSWERS: ReadonlyArray<readonly [string, unknown, string]> = [
+	["both a decision and a source", { ...OWNER_ANSWER, source: ANSWER.source }, "question.answer.source"],
+	["neither a decision nor a source", { quote: ANSWER.quote, at: ANSWER.at }, "question.answer.source"],
+	["a decision that is no entry id", { ...OWNER_ANSWER, decision: "D-3" }, "question.answer.decision"],
+];
+
+for (const [what, answer, field] of BAD_ANSWERS) {
+	test(`BAD_DATA: an answer with ${what} gives a typed error that names the field`, async (t) => {
+		const dir = await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION });
+		const record = JSON.parse(await readFile(join(dir, "record.json"), "utf8"));
+		await writeFile(join(dir, "record.json"), JSON.stringify({ ...record, question: { ...QUESTION, answer } }));
+		const error = await thrown(() => readRecord(dir));
+		assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", field]);
+	});
+}
+
+// R-180 Change 2: an owner's answer is told apart from another by its decision and quote, never by its time, so the
+// command run again writes nothing.
+test("writeMarker writes the owner's answer of a finished record's question once, and the same answer again changes nothing", async (t) => {
+	const dir = await recorded(t, { ...DONE, state: "needs-decision", question: QUESTION });
+	await writeMarker(dir, { answered: OWNER_ANSWER });
+	const text = await readFile(join(dir, "record.json"), "utf8");
+	const again = await writeMarker(dir, { answered: { ...OWNER_ANSWER, at: "2026-12-04T11:00:00.000Z" } });
+	assert.deepEqual([again.question?.answer, await readFile(join(dir, "record.json"), "utf8")], [OWNER_ANSWER, text]);
 });
 
 test("MARKER_DIFFERS: writeMarker refuses another answer of an answered question, and the first one stays", async (t) => {

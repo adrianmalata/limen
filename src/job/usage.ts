@@ -10,7 +10,7 @@
 // file and the line, and the other lines still count (z. 10). `limen show` and `limen stats` read it, and so does the
 // bridge contract on the seat, which takes the messages of a session's first model call (seat/bridge-contract.ts).
 // It holds the one rule of an owner message, `ownerText` (T-16, A-034 revision 4), which the wake hook, this reader
-// and the quote check of `limen decide` (src/owner/decisions.ts) call.
+// and the quote check of `limen decide` (src/owner/decision-changes.ts) call.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {

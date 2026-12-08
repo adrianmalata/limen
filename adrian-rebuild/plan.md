@@ -433,7 +433,9 @@ noc. `limen-rebuild-93`: R-071 zrobiony (moduł warunków land z rekordów, sze�
 tylko w `spec/` dla land i spawnu recenzji; recenzja FAIL w rundzie 1, PASS w rundzie 2); dalej R-178 w dzień, jeśli
 zdąży, i start nocy do 08:00; noc uruchomiona o 22:05 zamiast R-178 w dzień. Noc 7/8.12: R-178 zrobiony (`limen
 escalate` jako pytanie rodzaju `escalation`, zamykane tylko akcją kanału właściciela `round` albo `abandon` przez krok
-sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2). -->
+sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2); R-180 zrobiony (`limen decide
+--answers Q-NNN` zapisuje odpowiedź właściciela i zamyka pytanie; operacja w nowym `decision-changes.ts`); R-074 i R-076
+dostały `ticket.md` i są gotowe. -->
 
 
 
@@ -3821,7 +3823,7 @@ Columns:
 | R-177 | A re-review keeps its candidate and criteria, and a `met` outside a scope carries over | 7 | A-015, T-06, D-235 | R-069 | M | delegated | night | — | — | — | done |
 | R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | done |
 | R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
-| R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | ready |
+| R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | done |
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | ready |
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready (D-242) |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready (D-242) |
@@ -3867,9 +3869,9 @@ Columns:
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | done |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
 | R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10 | R-068, R-072, R-180 | L | pair | day-after | — | pi | 7.2 | planned |
-| R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | ready (D-242) |
+| R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | ready |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
-| R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | ready (D-241, D-242) |
+| R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | ready |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
@@ -5775,6 +5777,22 @@ to `state-log.md`.
   round 2 `PASS` with one note to `outcome.md` → Open points 5. Gate 3410/3410, tools 800/800; `fails-before.mjs` 31 of
   95 at HEAD. R-180 now gets its `ticket.md` from D-242 at this commit; its refusal of `decide --answers` on an
   escalation takes R-178 Decision (9)'s form (`next` null, the owner-channel commands on stderr).
+- R-180 `done` (commit `R-180:`), its `ticket.md` written by the night at `6dee0215` from D-242 (1) (Decisions (1)–(4),
+  night defaults). Two implementers stopped at `BLOCKED` before any edit, both settled under D-183 and D-186 as
+  **night defaults for Adrian to confirm**: Decision (5), T-02 sets the exit classes (`--answers` with `--revokes` a
+  usage error, exit 2; a question with no ticket and no `--scope` a refusal, exit 1); Decision (7), the operation of
+  `limen decide` moves to a new `src/owner/decision-changes.ts`, since `limen status` reads `src/owner/decisions.ts`
+  and T-04's check fails once that module reaches `writeMarker`. Between the two, `compare --git` voided the second
+  run's start only through the main session's own 14-line entry in `ticket.md` after the snapshot, with no edit of the
+  implementer's (`git diff --stat`): D-240's class, so a new snapshot was taken and the protocol went on; the main
+  session now runs `compare --git` before it writes a `BLOCKED`'s answer. Gate 3431/3431, tools 800/800;
+  `fails-before.mjs` 19 of 155 at HEAD; review round 1 `PASS` with three notes: two (a cut run reuses an entry whatever
+  its state; no race test of `closeQuestion`'s re-read) go to R-074, which rewrites that apply (D-092), one accepted.
+- With R-180 done, R-074 and R-076 get their `ticket.md` at this commit and are `ready`: R-074 from D-242 (4) and
+  R-180's two notes (Decisions (1)–(4): `ticket new`'s writer then `ticket commit`; `next` `limen ticket commit FNNN`
+  once the file exists, else null; the decision's text in the ticket's Outcome); R-076 from D-241, D-242 (5) and its
+  four notes (Decisions (1)–(4): an escalation's time to its resolution, the time limit out of the route table, the
+  lead-time parts `checks` and `owner`, the criteria runs line), all night defaults.
 
 Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
 morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około

@@ -1,7 +1,7 @@
 // `limen answer` (src/owner/question-changes.ts): the registered coordinator closes a question with a quote that stands
 // verbatim at `path:line` of the published copy; it starts nothing, and a refused answer writes nothing (T-05 (2),
-// R-068), a source that a symbolic link of the copy leads to among them (R-169), and an escalation, which only the
-// owner channel closes (R-178).
+// R-068), a source that a symbolic link of the copy leads to among them (R-169), an escalation, which only the owner
+// channel closes (R-178), and a question the owner's decision answered (R-180).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
@@ -219,6 +219,25 @@ test("QUESTION_CLOSED: an answer of an answered question exits 1, names the firs
 	const run = answer(p);
 	assert.deepEqual(
 		[run.status, readOutcome(run).code, outputText(run).includes("docs/decisions.md:1 answered it"), snapshot(p.root)],
+		[1, "QUESTION_CLOSED", true, before],
+		run.stderr,
+	);
+});
+
+// R-180 Change 7: an owner's answer holds no source, so the refusal names the decision entry that answered.
+test("QUESTION_CLOSED: an answer of a question the owner's decision answered exits 1, names that decision and writes nothing", async (t) => {
+	const p = await coordinated(t);
+	const first = { decision: "D-002", quote: "Daty eksportujemy zawsze w UTC", at: "2026-12-04T10:00:00.000Z" };
+	await askingJob(p, "needs-decision", { question: { ...QUESTION, answer: first } });
+	const before = snapshot(p.root);
+	const run = answer(p);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run).code,
+			outputText(run).includes("the owner's decision D-002 answered it"),
+			snapshot(p.root),
+		],
 		[1, "QUESTION_CLOSED", true, before],
 		run.stderr,
 	);

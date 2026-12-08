@@ -80,15 +80,30 @@ export type QuestionResolved = { readonly by: Resolution; readonly at: string };
 /** A question's number in its project, from Q-001 (R-068 Change 3); the outcome's `ids.question` takes the same form. */
 export const QUESTION_ID = /^Q-\d{3,}$/;
 /**
- * The answer that closes a question (T-05 (2)): the `path:line` of the published copy its quote stands at, the quote,
- * the commit of the copy it stood in, and when.
+ * An owner decision's entry id in its project, from D-001 (R-072), as the entries name each other and an owner's answer
+ * names the entry that records it (R-180).
  */
-export type QuestionAnswer = {
+export const DECISION_ID = /^D-\d{3,}$/;
+/**
+ * The answer of `limen answer` (T-05 (2)): the `path:line` of the published copy its quote stands at, the quote, the
+ * commit of the copy it stood in, and when.
+ */
+export type QuotedAnswer = {
 	readonly source: string;
 	readonly quote: string;
 	readonly commit: string;
 	readonly at: string;
 };
+/**
+ * The owner's answer of `limen decide --answers` (T-05 (3), R-180): the id of the decision entry that records it, the
+ * owner's words that entry quotes, and when.
+ */
+export type OwnerAnswer = { readonly decision: string; readonly quote: string; readonly at: string };
+/**
+ * The answer that closes a question: a quote from main, or the owner's decision; its readers tell them apart by
+ * `decision`, so the record says who answered. A file written before R-180 holds only the quoted one.
+ */
+export type QuestionAnswer = QuotedAnswer | OwnerAnswer;
 /**
  * A question to the owner (T-05, T-15, R-068): its number, its kind, when it was asked, and each part its asker gave,
  * by the name of its flag of `limen ask`. A decision holds what is known, 2–3 options, a recommendation and its reason;
@@ -1119,7 +1134,7 @@ function landStep(
 }
 /**
  * The record the answer `answer` of its question makes of `current`, or undefined when its question holds that answer
- * already (the same source, quote and commit); MARKER_DIFFERS for another answer, MARKER_OUT_OF_ORDER for no question.
+ * already (`answerKey`); MARKER_DIFFERS for another answer, MARKER_OUT_OF_ORDER for no question.
  */
 function answeredRecord(current: JobRecord, answer: QuestionAnswer): JobRecord | undefined {
 	const { question } = current;
@@ -1131,9 +1146,14 @@ function answeredRecord(current: JobRecord, answer: QuestionAnswer): JobRecord |
 	}
 	return { ...current, question: { ...question, answer } };
 }
-/** What tells two answers apart: the source, the quote and the copy's commit; never the time. */
+/**
+ * What tells two answers apart, each by its own fields and never by the time: a quoted answer's source, quote and copy's
+ * commit; an owner's answer's decision entry and quote (R-180).
+ */
 function answerKey(answer: QuestionAnswer): string {
-	return JSON.stringify([answer.source, answer.quote, answer.commit]);
+	return JSON.stringify(
+		"decision" in answer ? [answer.decision, answer.quote] : [answer.source, answer.quote, answer.commit],
+	);
 }
 /** Nothing to write when a record holds the marker `kind` with the key it is given; MARKER_DIFFERS when another. */
 function same(current: JobRecord, kind: string, held: string, given: string): undefined {
@@ -2049,7 +2069,9 @@ const QUESTION_FIELDS = [
 	"answer",
 	"resolved",
 ] as const;
-const ANSWER_FIELDS = ["source", "quote", "commit", "at"] as const;
+/** The fields of a quoted answer and of an owner's answer (R-180 Change 2). */
+const QUOTED_FIELDS = ["source", "quote", "commit", "at"] as const;
+const OWNER_FIELDS = ["decision", "quote", "at"] as const;
 /** The validator of an escalation's resolution (R-178 Change 2): the owner's action and when the sweep applied it. */
 function questionResolvedOf(value: unknown, field: string): QuestionResolved {
 	const fields = object(["by", "at"])(value, field);
@@ -2058,9 +2080,21 @@ function questionResolvedOf(value: unknown, field: string): QuestionResolved {
 		at: isoTime(fields.get("at"), at(field, "at")),
 	};
 }
-/** The validator of a question's answer. */
+/**
+ * The validator of a question's answer: the owner's when it holds `decision`, else the quoted one (R-180 Change 2), so a
+ * field of the other shape, or a missing one, is BAD_DATA.
+ */
 function questionAnswerOf(value: unknown, field: string): QuestionAnswer {
-	const fields = object(ANSWER_FIELDS)(value, field);
+	if (object()(value, field).has("decision")) {
+		const owner = object(OWNER_FIELDS)(value, field);
+		const entry = matching(DECISION_ID, "a decision entry id, D- and three or more digits");
+		return {
+			decision: entry(owner.get("decision"), at(field, "decision")),
+			quote: string(owner.get("quote"), at(field, "quote")),
+			at: isoTime(owner.get("at"), at(field, "at")),
+		};
+	}
+	const fields = object(QUOTED_FIELDS)(value, field);
 	return {
 		source: string(fields.get("source"), at(field, "source")),
 		quote: string(fields.get("quote"), at(field, "quote")),
