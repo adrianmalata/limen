@@ -3,7 +3,8 @@ więc krok hold, który przesunie `main` po ostatnim sprawdzeniu, może wrócić
 budowany bez dotykania checkoutu (`git merge-tree --write-tree`, git 2.38 jako sprawdzana cecha), a `main` przesuwa
 jedyny mover (`moveMain`) od HEAD trzymanego przez validate, metodą compare-and-swap; `closeFailure` mówi, że nic nie
 zapisało tylko zamknięcie; land, który nic nie zamyka, zapisuje sam board własnym commitem; polecenia, które piszą
-board, odmawiają w zakresie joba. Stan: ready, tryb delegated. -->
+board, odmawiają w zakresie joba. Stan: done, tryb delegated; poprawka F1 z rundy 1 (plik ignorowany na ścieżce
+merge'a odrzucany już w validate, decyzja (6)), recenzja zamknięta w rundzie 2. -->
 
 # R-187 Land's merge moves the target by compare-and-swap
 
@@ -194,3 +195,13 @@ made by a land stays a covered commit of `main`.
   `Limen-Command: land <id>` (coverage rule (2)). (5) The refusal is `BOARD_IN_JOB` for the six commands that write the
   board (D-243 (13) names three; its reason, T-23, covers `renumber`, `done` and `spec fix` too), `next` null, since the
   job's way is `git commit` of its ticket files.
+- 2026-12-08 (night run, review round 1 note 1, settled under D-183 from T-38, T-01 and priority 1; a night default for
+  Adrian to confirm): (6) F1: land's validate refuses, among the paths its merge changes, every file `moveMain` would
+  refuse (`uncommittedOnMove`, `src/project/main-move.ts`: a file the worktree changes, one the index lacks, ignored or
+  not, and one the index changes), with UNCOMMITTED_OVERLAP naming each file, so a branch that commits a path the
+  target's checkout holds as an ignored file ends in that refusal before any work (exit 1, nothing written, the file
+  kept), not in a STATE_CHANGED that says the file changed and that no run again mends. Validate holds that read, as it
+  holds `git status` today. `moveMain` and its listing stay as they are: the two-way read-tree refuses to overwrite an
+  untracked file too, and an ignored file may hold work or a secret, so `git merge`'s silent overwrite does not come
+  back. A test in `test/cli/land-refusals.test.ts`, failing on the round-1 tree: such a land exits 1 with
+  UNCOMMITTED_OVERLAP naming the file, leaves HEAD, the index and the checkout as they were, and keeps the file.

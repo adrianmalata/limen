@@ -1,9 +1,10 @@
 // `limen land`'s refusals before its merge, each a code of its own that leaves the project's snapshot as it was
 // (T-38 (1), (4), R-103), the conditions its job's records hold of the commit it merges (R-071) and the test-line cap
-// of the published copy's limits file among them (R-137, T-11); a merge git stops, which is git's failure; and the lands
-// that pass by fast-forward, by merge beside another session's uncommitted file, and of a branch that changes files
-// that are no owner files.
+// of the published copy's limits file among them (R-137, T-11); a merge that conflicts, which is the environment's
+// failure and leaves the checkout as it was (R-187); and the lands that pass by fast-forward, by merge beside another
+// session's uncommitted file, and of a branch that changes files that are no owner files.
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
@@ -218,6 +219,41 @@ test("UNCOMMITTED_OVERLAP: land whose merge would change a file with uncommitted
 	assert.deepEqual(
 		[run.status, readOutcome(run), after, await readFile(join(p.root, file), "utf8")],
 		[1, { class: "refused", code: "UNCOMMITTED_OVERLAP", next: `limen land ${id}` }, before, "another session\n"],
+		run.stderr,
+	);
+});
+
+// R-187 Decisions (6): git status skips an ignored file, which the move of the target would refuse to overwrite; before
+// the fix such a land passed its checks and every run of it ended in STATE_CHANGED, though nothing had changed.
+test("UNCOMMITTED_OVERLAP: land of a branch that commits a path the checkout holds as an ignored file exits 1, names the file, keeps it, and leaves HEAD, the index and the checkout as they were", async (t) => {
+	const p = await fresh(t);
+	const id = await done(p, t.signal, "say nothing to commit");
+	await amend(p, id, { "build/out.txt": "the job's build output\n" });
+	// The job's worktree shares the repository's info/exclude, so the file is ignored only after the job committed it.
+	await writeFile(join(p.root, ".git", "info", "exclude"), "build/\n");
+	await writeFiles(p.root, { "build/out.txt": "another session's build output\n" });
+	await landable(p, id);
+	const index = git(p.root, "ls-files", "--stage");
+	const { run, before, after } = refusedLand(p, [id]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			outputText(run).includes("build/out.txt"),
+			after,
+			git(p.root, "ls-files", "--stage"),
+			await readFile(join(p.root, "build/out.txt"), "utf8"),
+			jobRecord(p, id)?.landed,
+		],
+		[
+			1,
+			{ class: "refused", code: "UNCOMMITTED_OVERLAP", next: `limen land ${id}` },
+			true,
+			before,
+			index,
+			"another session's build output\n",
+			undefined,
+		],
 		run.stderr,
 	);
 });
@@ -855,36 +891,65 @@ test("BOARD_DIFFERS: land while main's board misses a ticket committed without i
 	);
 });
 
-// T-38 (1), (3): a merge git stops is land's first write, which no check before it decides, so it is git's failure.
-test("MERGE_FAILED: a land that conflicts beside an uncommitted file exits 4 with the land in next, aborts the merge and leaves the checkout as it was", async (t) => {
-	const p = await fresh(t);
-	const id = await done(p, t.signal, "say nothing to commit");
-	await amend(p, id, { "README.md": "the job's readme\n" });
-	await writeFile(join(p.root, "README.md"), "main's readme\n");
-	git(p.root, "commit", "-q", "-am", "main edits the readme");
-	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
+/**
+ * A done job, landable, whose branch and main each change `README.md` and add `notes.txt` with other words, so that
+ * their merge conflicts in both.
+ */
+async function conflictingJob(p: Plant, signal: AbortSignal): Promise<string> {
+	const id = await done(p, signal, "say nothing to commit");
+	await amend(p, id, { "README.md": "the job's readme\n", "notes.txt": "the job's notes\n" });
+	await writeFiles(p.root, { "README.md": "main's readme\n", "notes.txt": "main's notes\n" });
+	git(p.root, "add", "README.md", "notes.txt");
+	git(p.root, "commit", "-q", "-m", "main edits the readme and adds notes");
 	await landable(p, id);
-	const [head, status] = [git(p.root, "rev-parse", "HEAD"), git(p.root, "status", "--porcelain")];
-	const run = limen(p, ["land", id]);
-	assert.deepEqual(
-		[
+	return id;
+}
+
+/**
+ * The land of the conflicting job `id` (`conflictingJob`) and what it must leave as it was: its exit code and outcome,
+ * whether its text names both conflicted paths, the snapshot, the index's entries, no `MERGE_HEAD`, and no marker.
+ */
+function conflictedLand(p: Plant, id: string): { readonly found: unknown; readonly expected: unknown } {
+	const index = git(p.root, "ls-files", "--stage");
+	const { run, before, after } = refusedLand(p, [id]);
+	return {
+		found: [
 			run.status,
 			readOutcome(run),
-			git(p.root, "rev-parse", "HEAD"),
-			git(p.root, "status", "--porcelain"),
-			await readFile(join(p.root, "README.md"), "utf8"),
+			outputText(run).includes("conflicts in README.md, notes.txt"),
+			after,
+			git(p.root, "ls-files", "--stage"),
+			existsSync(join(p.root, ".git", "MERGE_HEAD")),
 			jobRecord(p, id)?.landed,
 		],
-		[
+		expected: [
 			4,
 			{ class: "environment", code: "MERGE_FAILED", next: `limen land ${id}` },
-			head,
-			status,
-			"main's readme\n",
+			true,
+			before,
+			index,
+			false,
 			undefined,
 		],
-		run.stderr,
-	);
+	};
+}
+
+// T-38 (1), (3), R-187 Change 3: a merge that conflicts is land's failure after its checks, which no check decides, so
+// it is the environment's; before R-187 git merge stopped in the checkout and left it there half merged.
+test("MERGE_FAILED: a land that conflicts exits 4 with the land in next, names each conflicted path, and leaves HEAD, the index and the checkout as they were, with no MERGE_HEAD", async (t) => {
+	const p = await fresh(t);
+	const id = await conflictingJob(p, t.signal);
+	const { found, expected } = conflictedLand(p, id);
+	assert.deepEqual(found, expected);
+});
+
+// Before R-187 land aborted git merge's stop only beside another session's files, whose next commit would take it.
+test("MERGE_FAILED: a land that conflicts beside an uncommitted file exits 4, names each conflicted path, keeps the file, and leaves HEAD, the index and the checkout as they were", async (t) => {
+	const p = await fresh(t);
+	const id = await conflictingJob(p, t.signal);
+	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
+	const { found, expected } = conflictedLand(p, id);
+	assert.deepEqual([found, await readFile(join(p.root, "draft.txt"), "utf8")], [expected, "another session drafts\n"]);
 });
 
 test("limen land: a done job fast-forwards with no question, a landed branch is deleted, and a merge lands beside an uncommitted file and closes its ticket", async (t) => {

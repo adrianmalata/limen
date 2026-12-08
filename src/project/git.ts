@@ -342,25 +342,31 @@ export function currentBranch(cwd: string): string {
 	return requireGit(cwd, ["symbolic-ref", "--short", "HEAD"]).stdout.trim();
 }
 /**
- * Merges the commit `commit`, the tip of `branch` that land's checks read, into the checkout, never what the branch
- * names by then, so a commit added to the branch after the checks stays out (R-055, Decision 9). A merge commit keeps
- * the message git writes for the branch, `Merge branch '<branch>'` (`git fmt-merge-msg --no-log`, Decision 12 (1)).
- * A merge git stops, as on a conflict, is git's failure (MERGE_FAILED, exit 4), with git's own words: it is land's
- * first write, which no check before it can decide, so it is no refusal (T-38 (1), (3); R-103). The merge names `by`,
- * the Limen command that makes it, to the hook on `main` (`mainMoveEnvironment`, src/project/main-guard.ts).
+ * The merge of the commit `commit`, the tip of `branch`, as the message of its merge commit: the one git writes for the
+ * branch, `Merge branch '<branch>'` (`git fmt-merge-msg --no-log`, R-055 Decision 12 (1)), whole, ending in a newline.
  */
-export function mergeCommit(cwd: string, commit: string, branch: string, by: MainMover): string {
+export function mergeMessage(cwd: string, commit: string, branch: string): string {
 	requireGit(cwd, ["check-ref-format", "--branch", branch]);
-	const message = requireGit(cwd, ["fmt-merge-msg", "--no-log"], `${commit}\t\tbranch '${branch}' of .\n`).stdout;
-	const result = git(cwd, ["merge", "--no-edit", "-m", message.trimEnd(), commit], undefined, mainMoveEnvironment(by));
-	if (result.status !== 0) {
-		throw environmentError("MERGE_FAILED", result.stderr.trim() || result.stdout.trim() || "git merge failed");
-	}
-	return result.stdout.trimEnd();
+	return requireGit(cwd, ["fmt-merge-msg", "--no-log"], `${commit}\t\tbranch '${branch}' of .\n`).stdout;
 }
-/** Abort a merge that stopped half way; with no merge in progress it does nothing. */
-export function abortMerge(cwd: string): void {
-	git(cwd, ["merge", "--abort"]);
+/** What `mergeTree` made: the merged tree, or the paths that conflict, sorted, each once. */
+export type MergeTree =
+	| { readonly kind: "merged"; readonly tree: string }
+	| { readonly kind: "conflicted"; readonly paths: readonly string[] };
+/**
+ * The merge of the commits `ours` and `theirs` in the repository at `cwd`, the one `git merge` makes, file content
+ * included, but with no index, no worktree and no hook (`git merge-tree --write-tree`, git 2.38; R-187 Decision (1)):
+ * its tree, written to the object store alone, or the paths that conflict. Any other failure of git is the
+ * environment's, with git's words.
+ */
+export function mergeTree(cwd: string, ours: string, theirs: string): MergeTree {
+	const result = git(cwd, ["merge-tree", "--write-tree", "--no-messages", "-z", "--name-only", ours, theirs]);
+	// Exit 0 is a clean merge and exit 1 one that conflicts; with -z the tree id comes first, then each conflicted path.
+	if (result.status !== 0 && result.status !== 1) {
+		throw environmentError("GIT_FAILED", result.stderr.trim() || result.stdout.trim() || "git merge-tree failed");
+	}
+	const [tree = "", ...paths] = result.stdout.split("\0").filter(Boolean);
+	return result.status === 0 ? { kind: "merged", tree } : { kind: "conflicted", paths: [...new Set(paths)].sort() };
 }
 /** The words of a `git status` that lists every uncommitted path, each untracked file on its own, refreshing no index. */
 const STATUS = ["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"] as const;

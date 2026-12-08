@@ -1,11 +1,13 @@
 // The one mover of the agents' `main` (T-22 (1), T-25 (1), R-135 Change 4): the seat sweep's hold step
-// (src/runtime/hold-step.ts), `limen replay` (src/project/replaying.ts) and the seat sweep's owner step
-// (src/runtime/owner-step.ts) move `main` only through it. HEAD must be `main` with no merge in progress, since the move
-// takes the branch HEAD names (`notOnMain`, R-134 Decision 7). Before anything moves, it names every path the move
-// changes that holds work the move would take: a file the worktree changes, one Git does not track, or one the index
-// changes against the tip, so a change staged alone is refused before the move too, as `git reset --keep` refuses it
-// (R-134 Open point 6, R-135 Decision 9). Then `main` moves by compare-and-swap, so a commit made on it meanwhile is
-// never dropped, and the checkout follows by the two-way read-tree that keeps every other uncommitted file.
+// (src/runtime/hold-step.ts), `limen replay` (src/project/replaying.ts), the seat sweep's owner step
+// (src/runtime/owner-step.ts) and the merge of `limen land` (src/job/landing.ts, R-187) move `main` only through it.
+// HEAD must be `main` with no merge in progress, since the move takes the branch HEAD names (`notOnMain`, R-134
+// Decision 7); land moves the checked-out branch its checks read, its target. Before anything moves, it names every
+// path the move changes that holds work the move would take: a file the worktree changes, one Git does not track, or
+// one the index changes against the tip, so a change staged alone is refused before the move too, as `git reset
+// --keep` refuses it (R-134 Open point 6, R-135 Decision 9). Then `main` moves by compare-and-swap, so a commit made on
+// it meanwhile is never dropped, and the checkout follows by the two-way read-tree that keeps every other uncommitted
+// file.
 import type { MainMover } from "../config.ts";
 import { environmentError, failureOf, type LimenError } from "../outcome.ts";
 import {

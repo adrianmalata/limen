@@ -3,23 +3,26 @@
 // --survey writes a survey ticket's criteria (R-157), and done closes a ticket with its board and its outcome.md in one commit, marks its landed jobs and closes their Herdr
 // tabs, or refuses before anything moves (T-38), and run again goes on with the markers an earlier close owes; start,
 // drop and commit each make one commit of the ticket, or move its folder in a workspace with no Git, or refuse with
-// nothing changed (R-065); and a ticket's estimate, which new writes and which commit and check keep fixed once a
-// commit holds the ticket (R-145).
+// nothing changed (R-065); a ticket's estimate, which new writes and which commit and check keep fixed once a commit
+// holds the ticket (R-145); and every command that writes the board refuses inside a job's scope (R-187).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import { dayOnlyTime } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import type { Output } from "../../src/outcome.ts";
 import { judgeCommits } from "../../src/project/coverage-rule.ts";
 import { repositoryReader } from "../../src/project/git.ts";
+import { jobScope } from "../../src/runtime/launcher.ts";
 import { localDay, stayedLine } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
 	commitWithBoard,
+	fakeCgroup,
 	git,
 	herdrFake,
 	installHook,
@@ -1751,6 +1754,34 @@ test("BOARD_NOT_GENERATED: ticket start with an older board written by hand exit
 		[run.status, readOutcome(run), outputText(run).includes("no command writes over its prose"), snapshot(p.root)],
 		[1, { class: "refused", code: "BOARD_NOT_GENERATED", next: "limen migrate" }, true, before],
 		run.stderr,
+	);
+});
+
+// T-23, R-165 open point 4, D-243 (13): a job that ran a command that writes the board committed the board on its own
+// branch, which land refuses (BRANCH_CHANGES_BOARD); only Limen's commands on main write it.
+test("BOARD_IN_JOB: ticket start, drop, renumber, commit and done and spec fix in a job's scope each exit 1 naming the scope before any write, and leave the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const scope = jobScope("2026-12-08-worker-1a2b3c4d");
+	const commands = [
+		["ticket", "start", "F002"],
+		["ticket", "drop", "F001", "the owner chose another way"],
+		["ticket", "renumber", "F002", "F003"],
+		["ticket", "commit", "F002"],
+		["ticket", "done", "F001"],
+		["spec", "fix"],
+	];
+	const runs = commands.map((words) => {
+		const before = snapshot(p.root);
+		const run = limen(p, words, { env: { LIMEN_CGROUP: fakeCgroup(scope) } });
+		const same = isDeepStrictEqual(snapshot(p.root), before);
+		return [words.join(" "), run.status, readOutcome(run), outputText(run).includes(scope), same];
+	});
+	const refused = { class: "refused", code: "BOARD_IN_JOB", next: null };
+	assert.deepEqual(
+		runs,
+		commands.map((words) => [words.join(" "), 1, refused, true, true]),
 	);
 });
 

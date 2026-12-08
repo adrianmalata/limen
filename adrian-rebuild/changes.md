@@ -1422,3 +1422,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11)
 - Commit: R-186
 - Rollback: git revert $(git log --format=%H --grep='^R-186:' adrian-rebuild --) (an older release refuses a record with `doneBy`: before the revert is deployed, no job may hold a declared done that is not yet finished)
+
+## 2026-12-08 R-187 Land's merge moves the target by compare-and-swap
+- What: `src/project/git.ts` (`mergeTree` by `git merge-tree --write-tree`, `mergeMessage`; `mergeCommit` and `abortMerge` out), `src/job/landing.ts` (the target's HEAD a held fact; the merge built outside the checkout and moved by `moveMain` from that HEAD, the `landed` marker in its `afterMove`; MERGE_FAILED naming the conflicted paths with nothing written; validate refuses every file the mover would, ignored ones included (F1); `closeFailure` and `boardFailure` say the merge is written; a land that closes nothing commits a stale board as `Board: after the land of job <id>`; `LandInjection` `beforeMove` and `closeChecked`), `src/spec/lanes.ts` (`boardCommand`, BOARD_IN_JOB), `src/spec/ticket-moves.ts`, `src/spec/ticket-folders.ts`, `src/spec/spec-fix.ts`, `src/registry.ts` (BOARD_IN_JOB for the six commands), `src/platform/requirements.ts` (the `merge-tree` probe, git 2.38), `src/project/main-move.ts` (header), `docs/commands.md`, `docs/setup.md`; tests in `test/job/landing.test.ts`, `test/cli/land.test.ts`, `test/cli/land-refusals.test.ts`, `test/cli/ticket.test.ts`, `test/platform/requirements.test.ts`, `test/cli/init.test.ts`, `test/project/git.test.ts`, `test/plant.ts`; `plan.md` → `## System requirements` (git)
+- Why: A-021, T-38, T-23, T-25, T-01, D-243 (5), (12)–(14); R-134 OP 2, R-165 OP 2 and 4, R-140 OP 3 (b), R-156 OP 2 (D-243)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-187.gate` → exit 0 (3574/3574, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-187.fails test/job/landing.test.ts test/cli/land.test.ts test/cli/land-refusals.test.ts test/cli/ticket.test.ts` → exit 0 (9 of 191 fail at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-187
+- Rollback: git revert $(git log --format=%H --grep='^R-187:' adrian-rebuild --)

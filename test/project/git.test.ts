@@ -1,8 +1,8 @@
 // src/project/git.ts: the central git runner (a git that cannot start is an environment failure that names git, a
 // working folder that does not exist one that names the folder, with no fallback git, and any other spawn error goes up
 // as it is), the primitives of the closing commit: the branch's compare-and-swap, the checkout's two-way read-tree and
-// the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256 repositories (R-065), and the
-// checkout's changed files among the paths of a move.
+// the hook run (R-037), the index's catch-up of a ticket commit in SHA-1 and SHA-256 repositories (R-065), the
+// checkout's changed files among the paths of a move, and land's merge of two commits outside the checkout (R-187).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -19,6 +19,7 @@ import {
 	headCommit,
 	indexFollows,
 	isGitRepository,
+	mergeTree,
 	moveHead,
 	runHook,
 } from "../../src/project/git.ts";
@@ -55,6 +56,53 @@ function execGit(root: string, args: readonly string[], input: string): string {
 		env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
 	}).trim();
 }
+
+/** A commit on top of `parent` whose tree holds `files` alone, made without moving HEAD or touching the checkout. */
+function commitOf(root: string, parent: string, files: Readonly<Record<string, string>>): string {
+	const entries = Object.entries(files).map(
+		([path, text]) => `100644 blob ${execGit(root, ["hash-object", "-w", "--stdin"], text)}\t${path}\n`,
+	);
+	return git(root, "commit-tree", execGit(root, ["mktree"], entries.join("")), "-p", parent, "-m", "commit");
+}
+
+/** What a merge must leave as it was: HEAD, the index's entries and the checkout's status. */
+function checkoutState(root: string): readonly string[] {
+	return [headCommit(root), git(root, "ls-files", "--stage"), git(root, "status", "--porcelain")];
+}
+
+/** The lines of a file the two sides of a merge change, at its top and at its bottom. */
+const LINES = ["one", "two", "three", "four", "five", "six", "seven"];
+
+// R-187 Decision (1): land's merge is git merge's own; a read-tree in a temporary index merges no file's content, so it
+// leaves a file that both sides changed unmerged, though their hunks lie apart.
+test("the merge of two commits that change one file in hunks apart is a tree that holds both changes, and HEAD, the index and the checkout stay as they were", async (t) => {
+	const root = await project(t);
+	const base = commitOf(root, headCommit(root), { "notes.txt": `${LINES.join("\n")}\n` });
+	const ours = commitOf(root, base, { "notes.txt": `${["ONE", ...LINES.slice(1)].join("\n")}\n` });
+	const theirs = commitOf(root, base, { "notes.txt": `${[...LINES.slice(0, -1), "SEVEN"].join("\n")}\n` });
+	const before = checkoutState(root);
+	const merge = mergeTree(root, ours, theirs);
+	assert.deepEqual(
+		[
+			merge.kind,
+			merge.kind === "merged" ? git(root, "cat-file", "-p", `${merge.tree}:notes.txt`) : merge,
+			checkoutState(root),
+		],
+		["merged", ["ONE", ...LINES.slice(1, -1), "SEVEN"].join("\n"), before],
+	);
+});
+
+test("the merge of two commits that change the same lines of two files names both conflicted paths, sorted, and HEAD, the index and the checkout stay as they were", async (t) => {
+	const root = await project(t);
+	const base = commitOf(root, headCommit(root), { "b.txt": "b\n", "a.txt": "a\n", "c.txt": "c\n" });
+	const ours = commitOf(root, base, { "b.txt": "ours\n", "a.txt": "ours\n", "c.txt": "c\n" });
+	const theirs = commitOf(root, base, { "b.txt": "theirs\n", "a.txt": "theirs\n", "c.txt": "C\n" });
+	const before = checkoutState(root);
+	assert.deepEqual(
+		[mergeTree(root, ours, theirs), checkoutState(root)],
+		[{ kind: "conflicted", paths: ["a.txt", "b.txt"] }, before],
+	);
+});
 
 test("the compare-and-swap of HEAD leaves a branch that moved where it is and moves one still at the expected commit", async (t) => {
 	const root = await project(t);

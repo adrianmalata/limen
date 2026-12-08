@@ -26,12 +26,23 @@ export const NODE_MAJOR = 24;
 /** The terminal multiplexer of the seat; Limen uses it only inside a Herdr pane. */
 export const HERDR = { version: "0.9.3" } as const;
 /**
- * The call by which Limen reads a repository's worktrees (`listWorktrees` in src/project/git.ts). git 2.36 added
- * `-z`; git is declared by this feature, not by a version number, so a shim that provides it passes too.
+ * The calls git is declared by, not a version number, so a shim that provides them passes too: the one by which Limen
+ * reads a repository's worktrees (`listWorktrees` in src/project/git.ts), whose `-z` git 2.36 added, and the one by
+ * which land builds its merge outside the checkout (`mergeTree`), which git 2.38 added (R-187 Decision (1)). Each names
+ * what Limen does with it, which its failure says.
  */
+const WORKTREES = { words: "git worktree list --porcelain -z", use: "Limen reads worktrees with" } as const;
+const MERGES = { words: "git merge-tree --write-tree", use: "limen land builds its merge with" } as const;
 const GIT_FEATURE = ["worktree", "list", "--porcelain", "-z"] as const;
+/** The identity of the probe's commits, so no configuration of the account is needed to make them. */
+const PROBE_IDENTITY = {
+	GIT_AUTHOR_NAME: "Limen probe",
+	GIT_AUTHOR_EMAIL: "probe@limen.invalid",
+	GIT_COMMITTER_NAME: "Limen probe",
+	GIT_COMMITTER_EMAIL: "probe@limen.invalid",
+} as const;
 const GIT_PROBE_TIMEOUT_MS = 10_000;
-const NEWER_GIT = "Install git 2.36 or newer.";
+const NEWER_GIT = "Install git 2.38 or newer.";
 
 /** One declared tool and its probe, which returns the failure or undefined when the tool is there. */
 export type Requirement = { readonly tool: string; readonly probe: () => LimenError | undefined };
@@ -128,31 +139,65 @@ function bridgeFailure(): LimenError | undefined {
 	return versionFailure(BRIDGE, engineInstall().bridge, "MISSING_TOOL");
 }
 
+/** One call of the git probe: the feature whose failure it names, its words, and what it reads on its standard input. */
+type ProbeCall = {
+	readonly feature: typeof WORKTREES | typeof MERGES;
+	readonly args: readonly string[];
+	readonly input?: string;
+};
+
 /**
- * The git on PATH runs `git worktree list --porcelain -z` in a new empty bare repository of the temporary folder, named
- * with `--git-dir`, so `safe.bareRepository=explicit` does not refuse it as it refuses one found from `-C`.
+ * The git on PATH, in a new empty bare repository of the temporary folder named with `--git-dir`, so
+ * `safe.bareRepository=explicit` does not refuse it as it refuses one found from `-C`: `git worktree list --porcelain
+ * -z`, then two commits of the empty tree, the second on the first, made with `commit-tree` and the probe's identity,
+ * and `git merge-tree --write-tree` of the two. Each call takes the output of the ones before it.
  */
 function gitFailure(): LimenError | undefined {
 	const repository = mkdtempSync(join(tmpdir(), "limen-git-probe-"));
+	const at = `--git-dir=${repository}`;
+	const calls: ReadonlyArray<(outputs: readonly string[]) => ProbeCall> = [
+		() => ({ feature: WORKTREES, args: ["init", "-q", "--bare", "--template=", repository] }),
+		() => ({ feature: WORKTREES, args: [at, ...GIT_FEATURE] }),
+		() => ({ feature: MERGES, args: [at, "mktree"], input: "" }),
+		([, , tree = ""]) => ({ feature: MERGES, args: [at, "commit-tree", tree, "-m", "base"] }),
+		([, , tree = "", base = ""]) => ({ feature: MERGES, args: [at, "commit-tree", tree, "-p", base, "-m", "side"] }),
+		([, , , base = "", side = ""]) => ({ feature: MERGES, args: [at, "merge-tree", "--write-tree", base, side] }),
+	];
 	try {
-		for (const args of [
-			["init", "-q", "--bare", "--template=", repository],
-			[`--git-dir=${repository}`, ...GIT_FEATURE],
-		]) {
-			const result = spawnSync("git", args, { encoding: "utf8", timeout: GIT_PROBE_TIMEOUT_MS });
-			if (result.error) {
-				return gitStartFailure(result.error);
+		const outputs: string[] = [];
+		for (const call of calls) {
+			const output = probeGit(call(outputs));
+			if (output instanceof LimenError) {
+				return output;
 			}
-			if (result.status !== 0) {
-				const said = result.stderr.trim().split("\n", 1)[0] || `exit code ${result.status}`;
-				const message = `git does not run "git ${GIT_FEATURE.join(" ")}", which Limen reads worktrees with: ${said}. ${NEWER_GIT}`;
-				return new LimenError({ class: "environment", code: "MISSING_FEATURE", message, next: null });
-			}
+			outputs.push(output);
 		}
 		return;
 	} finally {
 		rmSync(repository, { recursive: true, force: true });
 	}
+}
+
+/**
+ * The trimmed output of the probe's call `call`, or its failure: a git that cannot start (`gitStartFailure`), or one
+ * that fails the call, MISSING_FEATURE naming the feature the call serves, what Limen does with it, and git's words.
+ */
+function probeGit(call: ProbeCall): string | LimenError {
+	const result = spawnSync("git", call.args, {
+		encoding: "utf8",
+		timeout: GIT_PROBE_TIMEOUT_MS,
+		env: { ...process.env, ...PROBE_IDENTITY },
+		...(call.input === undefined ? {} : { input: call.input }),
+	});
+	if (result.error) {
+		return gitStartFailure(result.error);
+	}
+	if (result.status !== 0) {
+		const said = result.stderr.trim().split("\n", 1)[0] || `exit code ${result.status}`;
+		const message = `git does not run "${call.feature.words}", which ${call.feature.use}: ${said}. ${NEWER_GIT}`;
+		return new LimenError({ class: "environment", code: "MISSING_FEATURE", message, next: null });
+	}
+	return result.stdout.trim();
 }
 
 /** Herdr counts only inside a Herdr pane, where Limen opens tabs with it; its binary is found as Limen finds it. */

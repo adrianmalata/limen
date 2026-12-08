@@ -8,7 +8,7 @@ import { finalLine, LimenError } from "../../src/outcome.ts";
 import { BRIDGE, ENGINE_SETUP, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import { NODE_MAJOR, nodeFailure, REQUIREMENTS } from "../../src/platform/requirements.ts";
 import { withEnvironment } from "../environment.ts";
-import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi, installedAs } from "../plant.ts";
+import { engineInstallRoot, failingSystemdRun, fakeSystemd, folderWithPi, installedAs, oldGit } from "../plant.ts";
 
 // bin/limen checks Node before it can load src/, so it holds its own copy of the number; package.json holds a third.
 test("bin/limen and package.json require the Node major that the adapter declares", async () => {
@@ -150,6 +150,25 @@ function probeOf(tool: string): () => LimenError | undefined {
 	assert.ok(probe, `the requirements declare ${tool}`);
 	return probe;
 }
+
+// R-187 Decision (1): land builds its merge with git merge-tree --write-tree, which git 2.38 added, and the probe reads
+// the feature, not a version number.
+test("MISSING_FEATURE: the git probe refuses a git that lacks git merge-tree --write-tree with an environment error that names it and git 2.38", async (t) => {
+	const made = await folder(t);
+	const path = process.env.PATH ?? "";
+	await oldGit(join(made, "old-git"), "--write-tree", path);
+	withEnvironment(t, { PATH: `${join(made, "old-git")}:${path}` });
+	const failed = probeOf("git")();
+	assert.deepEqual(
+		[
+			failed instanceof LimenError && [failed.class, failed.code],
+			failed?.message.includes('git does not run "git merge-tree --write-tree"'),
+			failed?.message.includes("git 2.38"),
+		],
+		[["environment", "MISSING_FEATURE"], true, true],
+		failed?.message ?? "the probe found no failure",
+	);
+});
 
 // T-32 (3): limen init and the coordinator's start refuse another version of Pi or the bridge with exit 4, naming both.
 test("ENGINE_VERSION: the pi and bridge probes refuse another version of Pi or the bridge in root's install, naming both versions and the seat step's command", async (t) => {

@@ -7,8 +7,9 @@
 // number takes too, in the same commit with the same trailer, before its job exists (src/job/spawning.ts, R-181). `limen
 // ticket commit` commits a planned or active ticket's folder after an edit, with the generated board (T-23), once the
 // one check of a ticket passes on the text it commits (src/spec/ticket-check.ts), its estimate as HEAD holds it
-// (R-145), through a temporary index, so the rest of the checkout stays untouched (T-22 (1)); each refuses first while
-// the board has an uncommitted edit or is an older one a person wrote (`boardRefusal`). A ticket in `done/` or
+// (R-145), through a temporary index, so the rest of the checkout stays untouched (T-22 (1)); each command refuses first
+// inside a job's scope (`boardCommand`, R-187), then while the board has an uncommitted edit or is an older one a person
+// wrote (`boardRefusal`). A ticket in `done/` or
 // `dropped/` changes only by Limen's own commits, and one moved to another lane by hand, or made by hand in `active/`,
 // is no ticket commit, so the start stays the one way to `active/` and writes `started`, and it takes a planned ticket
 // moved there by hand from where the folder is (R-065 Decisions (10) 1, R-145 Decision (5)). Each commit names its
@@ -40,6 +41,7 @@ import {
 import { hasCode } from "../system-error.ts";
 import { BOARD } from "./board.ts";
 import {
+	boardCommand,
 	boardRefusal,
 	busyRefusal,
 	type CommitStep,
@@ -351,7 +353,9 @@ function missingRefusal(
  * its success names it in `ids.ticket`, or says that it is started already.
  */
 export async function startTicket(code: string, cwd: string, out: CommandText, again: string): Promise<Success> {
-	const moved = await runOperation(startOperation({ root: () => limenRoot(cwd), code, again }));
+	const moved = await runOperation(
+		boardCommand("ticket start", startOperation({ root: () => limenRoot(cwd), code, again })),
+	);
 	return movedResult(moved, code, out, { done: "started", already: "started already" });
 }
 
@@ -371,7 +375,9 @@ export async function dropTicket(
 	if (why === "") {
 		throw usageError("BAD_ARGUMENT", "ticket drop takes why the work stops, in words", "limen ticket drop --help");
 	}
-	const moved = await runOperation(dropOperation({ root: () => limenRoot(cwd), code, again }, why));
+	const moved = await runOperation(
+		boardCommand("ticket drop", dropOperation({ root: () => limenRoot(cwd), code, again }, why)),
+	);
 	return movedResult(moved, code, out, { done: "dropped", already: "dropped already" });
 }
 
@@ -634,7 +640,9 @@ function heldAtHead(root: string, head: string, atHead: readonly Pick<TicketFold
  * commit and the warnings of its check; its success names it in `ids.ticket`, or says that there is nothing to commit.
  */
 export async function commitTicket(code: string, cwd: string, out: CommandText, again: string): Promise<Success> {
-	const committed = await runOperation(ticketCommitOperation({ root: () => limenRoot(cwd), code, again }));
+	const committed = await runOperation(
+		boardCommand("ticket commit", ticketCommitOperation({ root: () => limenRoot(cwd), code, again })),
+	);
 	for (const warning of committed.warnings) {
 		out.line(warning);
 	}
@@ -818,7 +826,7 @@ export async function renumberTicket(
 	again: string,
 ): Promise<Success> {
 	const { plan, commit, stayed } = await runOperation(
-		renumberOperation({ root: () => limenRoot(cwd), code, again }, to),
+		boardCommand("ticket renumber", renumberOperation({ root: () => limenRoot(cwd), code, again }, to)),
 	);
 	if (plan.kind === "same") {
 		out.line(`${plan.from} has that number already: ${plan.folder}`);

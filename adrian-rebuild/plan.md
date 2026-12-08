@@ -3527,7 +3527,7 @@ check it, and a missing tool or another version exits with code 4 naming both ve
 | Requirement | Version or check | Declared and checked by | Installed by |
 |---|---|---|---|
 | Node.js | ≥ 24 (root 24, 26 from step 7.11 by D-245; agents' account 26 on the seat, which runs no gate after R-188) | R-020 | the seat |
-| git | supports `git worktree list --porcelain -z` (git ≥ 2.36), checked as a feature (note R-020) | R-020 | the seat |
+| git | supports `git worktree list --porcelain -z` (git ≥ 2.36) and, from R-187, `git merge-tree --write-tree` (git ≥ 2.38), each checked as a feature (note R-020) | R-020; R-187 | the seat |
 | tar, ps and the other tools R-020 finds in use | present | R-020 | the seat |
 | Pi (`@earendil-works/pi-coding-agent`) | 1.5.1 | R-020; another version refused at coordinator start and spawn by R-049 | root, seat script (5.3) |
 | Claude bridge (`@vanillagreen/pi-claude-bridge`) | 5.0.3 | R-020; R-049 | root, seat script (5.3) |
@@ -3886,7 +3886,7 @@ Columns:
 | R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
 | R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | done |
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | — | — | — | done |
-| R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | ready |
+| R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | done |
 | R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | 7.11 | ready |
 | R-189 | Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates | 7 | T-10, T-18, A-085, D-244 | R-073 | M | pair | day-after | — | — | — | planned |
 | R-190 | `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds | 7 | T-10, D-107, D-244 | — | S | delegated | night | — | — | — | ready |
@@ -5846,28 +5846,19 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-96` (2026-12-08): `close-previous` closed `limen-rebuild-95`; `log-previous` moved 1 paragraph of
-the section to `state-log.md`.
-- R-187, R-188 and R-190 `ready`: their `ticket.md` written from D-243 (5), (6), (12)–(15), D-244 (0), (13), the
-  inventories and the code at `81fc3ac1`, each with readings settled under D-183 in its `## Decisions`. R-187 (1) the
-  merge is built with `git merge-tree --write-tree`, not D-243 (12)'s `read-tree --aggressive`, which merges no file
-  content, so a land that `git merge` resolves today (one file changed on both sides, hunks apart) would refuse with
-  MERGE_FAILED and cost a round; git 2.38 becomes the probed feature (the laptop's git is 2.56.1, the seat's agents'
-  git passed step 6.7's 2.46 check); the compare-and-swap through `moveMain` from a held target HEAD stays; (2) no
-  project hook on the merge commit, as on the owner step's (R-135 Decision 7); (4) the board-only commit `Board: after
-  the land of job <id>` with `Limen-Command: land <id>`; (5) `BOARD_IN_JOB` for the six commands that write the
-  board. R-188 (1) the gate keeps the account's `HOME` (npm's and Maven's caches under gate 2 §2's accepted risk of
-  the same account); (2) the rule (no command of a criteria run that sets `PATH` or names the account's home runs)
-  covers the Checks too; its seat step is the new 7.11 in `## Deployment`, whose choice of root's Node goes to Adrian.
-  R-190 (1) every duration in `formatDuration`'s form, whole hours as `3h`. Stage 7: 28 of 33 `done`, 3 `ready`.
-- D-245 (Adrian, about 21:00, "zgodnie z rekomendacją, do 8:00"): the night until 08:00 with R-187, R-188 and R-190;
-  step 7.11 option (a), root's Node 26 in place of 24 (R-188 → `## Decisions`, `## System requirements`); R-188
-  Decision (3): phase 4 of `docs/seat/agent-setup.md` gets the version and checksums after 7.11.
-- Night preflight before this entry's commit (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → 44/44; `node
-  --test adrian-rebuild/tools/test-handover.mjs` → 28/28; `night.mjs` last changed at `18253438`; a new `claude -p`
-  session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no `night.mjs` running; after the
-  commit: `check.mjs` exit 0, push, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, then `nohup node
-  adrian-rebuild/tools/night.mjs --until 08:00`. While its `.night/lock` is held, `limen-rebuild-96` only reads.
+Night run (2026-12-08/09, until 08:00, started 21:08 by `night.mjs`): `log-previous` moved 1 paragraph of the section
+to `state-log.md`.
+- R-187 `done` (commit `R-187:`), started at `260c8506` (its facts of `81fc3ac1` hold: since then only `## State`
+  commits). Land builds its merge with `git merge-tree --write-tree` outside the checkout and moves the target by
+  `moveMain` from the HEAD validate holds; a conflict is MERGE_FAILED with nothing written; a land that closes nothing
+  commits a stale board (`Board: after the land of job <id>`); the six board writers refuse with BOARD_IN_JOB in a
+  job's scope; git 2.38 is probed (`## System requirements`). Review round 1 `PASS` with three notes: note 1 (an
+  ignored file on a path the branch commits passed validate and then failed every run of the move with an untrue
+  STATE_CHANGED) fixed by fix round 1 as **night default** Decision (6) (validate refuses every file `moveMain` would,
+  UNCOMMITTED_OVERLAP), two accepted. Round 2: the first reply rejected by `review-verdict.mjs` (line 1 "FAIL is not
+  warranted; verdict follows."), the review run again with the line-1 rule in its prompt, `PASS` with four notes; the
+  nine notes of both replies accepted, one rejected (T-25 (1)), the rest in `outcome.md` → Open points. Gate
+  3574/3574, tools 800/800; `fails-before.mjs` 9 of 191 at HEAD.
 
 Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `limen-rebuild-96` starts, D-227):
 1. Settle the night's questions in `.night/questions.md` that fail the question threshold (D-183, D-186), resume a
@@ -5877,8 +5868,8 @@ Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `l
 2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
    `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
    (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
-3. Listed to Adrian for overturning: R-187 Decisions (1)–(5), R-188 Decisions (1)–(3), R-190 Decisions (1)–(3) (this
-   entry); R-186 Decisions (4) (only the registered coordinator may use `--done`) and (5);
+3. Listed to Adrian for overturning: R-187 Decisions (1)–(5) and the night's (6), R-188 Decisions (1)–(3), R-190
+   Decisions (1)–(3) (`limen-rebuild-96`'s entry, `state-log.md`); R-186 Decisions (4) (only the registered coordinator may use `--done`) and (5);
    R-185 Decisions (5) and (6) (the hook's shutdown waits for its Herdr calls, killed at 2 s; a land run again after its
    merge reads no condition); R-179's note 1 accepted under gate 2 §2's accepted risk of the same account.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project

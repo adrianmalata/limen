@@ -70,6 +70,15 @@ test("MISSING_FEATURE: limen init refuses with exit code 4 and names git worktre
 	assert.deepEqual([run.status, run.code, named, run.wrote], [4, "MISSING_FEATURE", true, false], run.text);
 });
 
+// R-187 Decision (1): land builds its merge with git merge-tree --write-tree, which git 2.38 added.
+test("MISSING_FEATURE: limen init refuses with exit code 4 and names git merge-tree --write-tree and git 2.38 when git lacks it", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const run = await initFresh(p, { PATH: await pathWithOldGit(p, "--write-tree") });
+	const named = run.text.includes("git merge-tree --write-tree") && run.text.includes("git 2.38");
+	assert.deepEqual([run.status, run.code, named, run.wrote], [4, "MISSING_FEATURE", true, false], run.text);
+});
+
 test("MISSING_TOOL: limen init refuses with exit code 4 and names ps when ps is not on PATH", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());

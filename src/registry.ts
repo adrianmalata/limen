@@ -208,6 +208,12 @@ const TICKET_FOUND = ["NO_TICKET", "TICKET_CLOSED"];
  * board written by hand (R-066 Change 2).
  */
 const BOARD_WRITE = ["BOARD_NOT_GENERATED", "TICKETS_UNCOMMITTED"];
+/**
+ * `boardCommand` of src/spec/lanes.ts: a ticket command or `limen spec fix` run inside a job's scope, since only Limen's
+ * commands on the project's main write the board (BOARD_IN_JOB, T-23, R-187), and the refusals of `BOARD_WRITE`; a
+ * worker's spawn, which starts its ticket, takes `BOARD_WRITE` alone.
+ */
+const BOARD_COMMAND = [...BOARD_WRITE, "BOARD_IN_JOB"];
 
 const JOB: Positional = {
 	positional: "job",
@@ -1056,7 +1062,7 @@ const TICKETS: readonly Entry[] = [
 		// Its folder or the board with uncommitted changes, and a front matter that does not parse, refuse before it
 		// moves (R-065 Change 2); a folder moved to active/ by hand is checked as a ticket commit checks it (Decisions
 		// (10) 1); an older board written by hand refuses (R-066 Change 2).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, ["TICKET_CHECK_FAILED"]),
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_COMMAND, ["TICKET_CHECK_FAILED"]),
 		example: "limen ticket start F012",
 		// The folder moves in a commit whose files are those it held; a run again on a started ticket changes nothing.
 		irreversible: true,
@@ -1074,7 +1080,7 @@ const TICKETS: readonly Entry[] = [
 		],
 		ids: ["ticket"],
 		// An outcome.md its folder holds already refuses, since the drop writes its own (R-065 Change 6).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, ["OUTCOME_EXISTS", "TICKET_CHECK_FAILED"]),
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_COMMAND, ["OUTCOME_EXISTS", "TICKET_CHECK_FAILED"]),
 		example: 'limen ticket drop F012 "the owner chose another way"',
 		// The folder moves in a commit whose files are those it held; a run again on a dropped ticket changes nothing.
 		irreversible: true,
@@ -1090,7 +1096,11 @@ const TICKETS: readonly Entry[] = [
 		ids: ["ticket"],
 		// A-045, R-166: only a planned ticket moves, since a job finds an active one by its folder's name; a number a
 		// folder, an archive row, a branch or a job names refuses with the next free one (Decision (5)).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, ["NUMBER_TAKEN", "TICKET_CHECK_FAILED", "TICKET_STARTED"]),
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_COMMAND, [
+			"NUMBER_TAKEN",
+			"TICKET_CHECK_FAILED",
+			"TICKET_STARTED",
+		]),
 		example: "limen ticket renumber F012 F031",
 		// The folder moves in a commit whose files are those it held; a run again on a renumbered ticket changes nothing.
 		irreversible: true,
@@ -1108,7 +1118,7 @@ const TICKETS: readonly Entry[] = [
 		// made by hand in active/, is no ticket commit, since `ticket start` is the one move to active/ (R-065 Decisions
 		// (9) 4, R-145 Change 5); an estimate other than HEAD's fails its check (R-145 Change 4); its commit carries the
 		// board, so the board's refusals are its own too (R-066 Change 2).
-		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_WRITE, [
+		refuses: refusals(IN_PROJECT, TICKET_FOUND, BOARD_COMMAND, [
 			"NOT_A_REPOSITORY",
 			"TICKET_CHECK_FAILED",
 			"TICKET_MOVED",
@@ -1152,7 +1162,7 @@ const TICKETS: readonly Entry[] = [
 		ids: [],
 		// A ticket whose front matter does not parse is no ticket it rewrites (R-061 Decision 14), and an outcome.md its
 		// folder holds already refuses, since the close writes its own (R-065 Change 6).
-		refuses: refusals(IN_PROJECT, BOARD_WRITE, [
+		refuses: refusals(IN_PROJECT, BOARD_COMMAND, [
 			"BAD_DATE",
 			"NO_ACTIVE_TICKET",
 			"OUTCOME_EXISTS",
@@ -1175,7 +1185,7 @@ const SPEC: readonly Entry[] = [
 		schema: [],
 		ids: [],
 		// It writes the board, so it refuses an uncommitted edit of it and an older board written by hand (R-066 Change 3).
-		refuses: refusals(IN_PROJECT, BOARD_WRITE),
+		refuses: refusals(IN_PROJECT, BOARD_COMMAND),
 		example: "limen spec fix",
 		// Its commit changes the board alone, whose earlier text the commit's parent keeps; a run again on a matching
 		// board commits nothing (A-045).

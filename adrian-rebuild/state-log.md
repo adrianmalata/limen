@@ -8196,3 +8196,47 @@ Next (for `limen-rebuild-96`, in the evening of 2026-12-08, handed over by `lime
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-96` is `limen-rebuild-97`.
+
+`limen-rebuild-96` (2026-12-08): `close-previous` closed `limen-rebuild-95`; `log-previous` moved 1 paragraph of
+the section to `state-log.md`.
+- R-187, R-188 and R-190 `ready`: their `ticket.md` written from D-243 (5), (6), (12)–(15), D-244 (0), (13), the
+  inventories and the code at `81fc3ac1`, each with readings settled under D-183 in its `## Decisions`. R-187 (1) the
+  merge is built with `git merge-tree --write-tree`, not D-243 (12)'s `read-tree --aggressive`, which merges no file
+  content, so a land that `git merge` resolves today (one file changed on both sides, hunks apart) would refuse with
+  MERGE_FAILED and cost a round; git 2.38 becomes the probed feature (the laptop's git is 2.56.1, the seat's agents'
+  git passed step 6.7's 2.46 check); the compare-and-swap through `moveMain` from a held target HEAD stays; (2) no
+  project hook on the merge commit, as on the owner step's (R-135 Decision 7); (4) the board-only commit `Board: after
+  the land of job <id>` with `Limen-Command: land <id>`; (5) `BOARD_IN_JOB` for the six commands that write the
+  board. R-188 (1) the gate keeps the account's `HOME` (npm's and Maven's caches under gate 2 §2's accepted risk of
+  the same account); (2) the rule (no command of a criteria run that sets `PATH` or names the account's home runs)
+  covers the Checks too; its seat step is the new 7.11 in `## Deployment`, whose choice of root's Node goes to Adrian.
+  R-190 (1) every duration in `formatDuration`'s form, whole hours as `3h`. Stage 7: 28 of 33 `done`, 3 `ready`.
+- D-245 (Adrian, about 21:00, "zgodnie z rekomendacją, do 8:00"): the night until 08:00 with R-187, R-188 and R-190;
+  step 7.11 option (a), root's Node 26 in place of 24 (R-188 → `## Decisions`, `## System requirements`); R-188
+  Decision (3): phase 4 of `docs/seat/agent-setup.md` gets the version and checksums after 7.11.
+- Night preflight before this entry's commit (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → 44/44; `node
+  --test adrian-rebuild/tools/test-handover.mjs` → 28/28; `night.mjs` last changed at `18253438`; a new `claude -p`
+  session listed `rebuild-implementer` and `rebuild-reviewer`; no `.night/lock` and no `night.mjs` running; after the
+  commit: `check.mjs` exit 0, push, `HEAD` equal to `origin/adrian-rebuild`, a clean tree, then `nohup node
+  adrian-rebuild/tools/night.mjs --until 08:00`. While its `.night/lock` is held, `limen-rebuild-96` only reads.
+
+Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `limen-rebuild-96` starts, D-227):
+1. Settle the night's questions in `.night/questions.md` that fail the question threshold (D-183, D-186), resume a
+   `blocked` ticket; then the `ticket.md` of R-189 and R-191 (`pair`, `Run` `night` once each holds D-244's answers,
+   D-054 (3); the Notes of R-073 and R-138 in `## Tickets`; `evidence/inventories/R-073.md`) and their work. Gate 5.7
+   and the tag a0.7.0 come after the last of stage 7; gate 5.7 writes step 7.11 paste-ready with Node 26's version.
+2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
+   `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
+   (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
+3. Listed to Adrian for overturning: R-187 Decisions (1)–(5), R-188 Decisions (1)–(3), R-190 Decisions (1)–(3) (this
+   entry); R-186 Decisions (4) (only the registered coordinator may use `--done`) and (5);
+   R-185 Decisions (5) and (6) (the hook's shutdown waits for its Herdr calls, killed at 2 s; a land run again after its
+   merge reads no condition); R-179's note 1 accepted under gate 2 §2's accepted risk of the same account.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
+   seat idles (the entry of `limen-rebuild-95`, `state-log.md`).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-96` is `limen-rebuild-97`.

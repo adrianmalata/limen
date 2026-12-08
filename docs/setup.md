@@ -7,7 +7,7 @@ Install Limen, define the project, and ask an agent to do the work.
 ## Requirements
 
 - **Operating system:** Linux. Limen supports no other operating system.
-- **Tools:** Node.js 24 or later; Git with `git worktree list --porcelain -z` (Git 2.36 or later); `tar`; `ps`; `gh`, the GitHub CLI, with which the seat sweep reads the check runs of the published `main` (log in with `gh auth login`).
+- **Tools:** Node.js 24 or later; Git with `git worktree list --porcelain -z` and `git merge-tree --write-tree`, with which `limen land` builds its merge outside the checkout (Git 2.38 or later); `tar`; `ps`; `gh`, the GitHub CLI, with which the seat sweep reads the check runs of the published `main` (log in with `gh auth login`).
 - **systemd:** a running systemd user instance for the account, so that `systemd-run --user --scope true` exits 0: every job runs in its own user scope. On a server, root keeps the instance running with lingering (`loginctl enable-linger <account>`).
 - **Engine:** Pi 1.5.1, with the bridge `@vanillagreen/pi-claude-bridge` 5.0.3 for Claude models and Claude Code, all three installed by root in `/opt/limen-engine` (see [Package fallbacks](#package-fallbacks)). Claude Code has no declared version: root's install takes its latest each time root runs it. A `pi` on `PATH` does not count: no job runs it.
 - **Herdr:** 0.9.3, needed only when you run Limen inside a Herdr pane.

@@ -10,7 +10,9 @@
 // board generated from its own tree (src/spec/board.ts, T-23), and each such command refuses before it writes while the
 // board has an uncommitted edit or is an older one a person wrote (`boardRefusal`, T-01, T-38), but `limen migrate`,
 // which converts an older one, and the filing, a step after a job's end that changes the board only when HEAD's is
-// stale and fails, to be tried again, when the checkout cannot follow.
+// stale and fails, to be tried again, when the checkout cannot follow. The ticket commands and `limen spec fix` refuse
+// first inside a job's scope, since only Limen's commands on the project's `main` write the board (`boardCommand`, T-23,
+// R-187); land, which writes the board after a merge that closes nothing, takes `commitOnHead` too.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -46,6 +48,7 @@ import {
 	storeBlob,
 	treeFiles,
 } from "../project/git.ts";
+import { ownJobScope } from "../runtime/launcher.ts";
 import { BOARD, generateBoard, isGeneratedBoard, treeBoard } from "./board.ts";
 import { frontMatterText, parseFrontMatter } from "./front-matter.ts";
 import { archiveRows } from "./series.ts";
@@ -107,6 +110,33 @@ export function boardRefusal(root: string, again: string): Refusal | undefined {
 		`${BOARD} holds no header of the generated board, so it is an older board written by hand, and no command writes over its prose; limen migrate converts it`,
 		"limen migrate",
 	);
+}
+
+/**
+ * The operation `operation` of the command `limen <command>`, one that writes the board, whose validate refuses first
+ * inside the scope of a job (`ownJobScope`, BOARD_IN_JOB, T-23, R-187 Change 6): its commit would go on the job's
+ * branch, which land refuses (BRANCH_CHANGES_BOARD), since only Limen's commands on the project's `main` write the
+ * board; a job commits its ticket files with `git commit`, and its land writes the board. `limen ticket start`, `drop`,
+ * `renumber`, `commit` and `done` and `limen spec fix` take it; a worker's spawn, which starts its ticket with the
+ * start's own operation, does not (R-181).
+ */
+export function boardCommand<Plan, Applied>(
+	command: string,
+	operation: Operation<Plan, Applied>,
+): Operation<Plan, Applied> {
+	return {
+		...operation,
+		validate: async (view) => {
+			const scope = ownJobScope();
+			if (scope === undefined) {
+				return operation.validate(view);
+			}
+			return refused(
+				"BOARD_IN_JOB",
+				`limen ${command} runs in the scope ${scope} of a job, and only Limen's commands on the project's main write ${BOARD}; a job commits its ticket files with git commit, and its land writes the board`,
+			);
+		},
+	};
 }
 
 /**

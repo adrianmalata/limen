@@ -1,8 +1,9 @@
 // src/commands/land.ts: `limen land` through the CLI, its steps `merged`, `closed` and `cleaned` in the job's record
 // and a run again that goes on from the first one not recorded (A-021, R-103), the worktree with unlanded work that it
-// keeps (A-001), the `landed` marker it writes (A-002), the close of the ticket the job's record names, which refuses or
-// fails, the land of a survey's notes with no review (T-34 (2), R-071), the job's Herdr tabs it closes, and no
-// test-line cap without the limits file's testLineCap (T-11).
+// keeps (A-001), the `landed` marker it writes (A-002), the merge git merge would make, built outside the checkout
+// (R-187), the close of the ticket the job's record names, which refuses or fails, the board's commit of a land that
+// closes nothing (R-187), the land of a survey's notes with no review (T-34 (2), R-071), the job's Herdr tabs it closes,
+// and no test-line cap without the limits file's testLineCap (T-11).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
@@ -128,7 +129,8 @@ test("land writes the landed marker with the commit its merge left on the target
 });
 
 // R-055, Decision 1: the owner channel covers what a land brought from its marker's from, the target's HEAD before it.
-test("a fast-forward land writes from, the target's HEAD before its merge, beside the merged commit", async (t) => {
+// R-187 Change 1: the target moves to the branch's tip itself, with no merge commit, and the close follows it.
+test("a fast-forward land moves the target to the branch's tip with no merge commit and writes from, the target's HEAD before its merge, beside it", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = spawnJob(p, "commit");
@@ -138,7 +140,11 @@ test("a fast-forward land writes from, the target's HEAD before its merge, besid
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const landed = jobRecord(p, id)?.landed;
-	assert.deepEqual([landed?.sha, landed?.from], [tip, before], JSON.stringify(landed));
+	assert.deepEqual(
+		[landed?.sha, landed?.from, git(p.root, "rev-parse", "HEAD~1")],
+		[tip, before, tip],
+		JSON.stringify(landed),
+	);
 });
 
 /** A done job landed by a merge commit after a commit on the target: its branch, the target's HEAD before, its marker. */
@@ -176,47 +182,37 @@ test("a merge land's merge commit keeps git's message for the branch", async (t)
 	assert.equal(git(p.root, "log", "-1", "--format=%s", landed.sha), `Merge branch '${branch}'`, JSON.stringify(landed));
 });
 
-const HAND_SUBJECT = "a commit on the target while land merges";
+/** The lines of a file that a job's branch and the target change, the branch at its top and the target at its bottom. */
+const LINES = ["one", "two", "three", "four", "five", "six", "seven"];
 
-/**
- * The plant's PATH with a git first that, at the first `git merge` of a run, commits a file on the checked-out branch
- * of its folder before it merges, as a hand commit made on the target after land read its HEAD and before its merge.
- */
-async function pathWithCommitBeforeMerge(p: Plant): Promise<string> {
-	const real = p.env.PATH?.split(":")
-		.map((folder) => join(folder, "git"))
-		.find((path) => existsSync(path));
-	assert.ok(real, `no git on ${p.env.PATH}`);
-	const folder = join(p.parent, "git-commit-before-merge");
-	const committed = join(folder, "committed");
-	await mkdir(folder);
-	const script = [
-		"#!/bin/sh",
-		`if [ "$1" = merge ] && [ ! -e '${committed}' ]; then`,
-		`\t: > '${committed}'`,
-		"\tprintf 'by hand\\n' > hand.txt",
-		`\t'${real}' add hand.txt && '${real}' commit -q -m '${HAND_SUBJECT}' || exit 1`,
-		"fi",
-		`exec '${real}' "$@"`,
-	];
-	await writeFile(join(folder, "git"), `${script.join("\n")}\n`, { mode: 0o755 });
-	return `${folder}:${p.env.PATH}`;
-}
-
-// R-055, Decision 14 (F1): a from read before git merge let a commit made on the target in between ride on the land.
-// A land covers the commits its marker's sha reaches and its from does not (rule (1), src/project/coverage-rule.ts).
-test("a commit made on the target between land's read of HEAD and its merge is not covered by the land's marker", async (t) => {
+// R-187 Decision (1): land's merge is git merge's own merge, built outside the checkout; a read-tree in a temporary
+// index merges no file's content, so it would leave this file unmerged though the two hunks lie apart.
+test("a land of a branch that changes a file in a hunk apart from the target's change lands a merge commit whose tree holds both changes", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
+	await writeFile(join(p.root, "notes.txt"), `${LINES.join("\n")}\n`);
+	git(p.root, "add", "notes.txt");
+	git(p.root, "commit", "-q", "-m", "a file both sides change");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
-	const brought = git(p.root, "rev-list", jobRecord(p, id)?.branch ?? "", "^HEAD").split("\n");
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	await writeFile(join(worktree, "notes.txt"), `${["ONE", ...LINES.slice(1)].join("\n")}\n`);
+	git(worktree, "commit", "-q", "-am", "the job changes the top");
+	await writeFile(join(p.root, "notes.txt"), `${[...LINES.slice(0, -1), "SEVEN"].join("\n")}\n`);
+	git(p.root, "commit", "-q", "-am", "the target changes the bottom");
 	await landable(p, id);
-	const run = limen(p, ["land", id], { env: { PATH: await pathWithCommitBeforeMerge(p) } });
-	assert.equal(run.status, 0, run.stderr);
-	const landed = jobRecord(p, id)?.landed;
-	const covered = git(p.root, "rev-list", landed?.sha ?? "", `^${landed?.from ?? landed?.sha}`).split("\n");
-	assert.deepEqual(covered.sort(), [landed?.sha ?? "", ...brought].sort(), JSON.stringify(landed));
+	const run = limen(p, ["land", id]);
+	const sha = jobRecord(p, id)?.landed?.sha ?? "";
+	assert.deepEqual(
+		[
+			run.status,
+			sha === "" ? [] : git(p.root, "rev-list", "--parents", "--max-count=1", sha).split(" ").length,
+			sha === "" ? "" : git(p.root, "show", `${sha}:notes.txt`),
+		],
+		[0, 3, ["ONE", ...LINES.slice(1, -1), "SEVEN"].join("\n")],
+		run.stderr,
+	);
 });
 
 // R-055, Decision 14 (F1): when git merge makes no commit, the first parent of the target's HEAD, a merge made by hand,
@@ -545,6 +541,91 @@ test("land keeps the merge, the closed ticket and every commit of the job's bran
 			existsSync(join(p.root, TICKET)),
 		],
 		[[], "", done, false],
+	);
+});
+
+/** A planned ticket's text numbered `code` that passes the strict check of a ticket a branch adds. */
+const plannedText = (code: string, title: string) =>
+	`---\nopened: 2026-12-08\n---\n\n# ${code} · ${title}\n\n## Outcome\n\nIt runs.\n\n## Acceptance\n\n- AC-1 Judgment: It holds.\n`;
+
+/** Commits a planned ticket F002 on the branch of the done job `id`, in its worktree, and makes the job landable. */
+async function branchAddsTicket(p: Plant, id: string): Promise<void> {
+	const worktree = jobRecord(p, id)?.worktree ?? "";
+	const path = "spec/features/planned/F002-later-work/ticket.md";
+	await mkdir(join(worktree, dirname(path)), { recursive: true });
+	await writeFile(join(worktree, path), plannedText("F002", "Later work"));
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-q", "-m", "F002: a ticket the job files");
+	await landable(p, id);
+}
+
+/**
+ * What follows the merge of the land of the job `id` on the target: HEAD's message, the paths HEAD changes, its parent,
+ * the closed step's commit, and the exit code of `limen ticket check` of a branch at HEAD, which checks main's board
+ * first (A-072).
+ */
+function afterMerge(p: Plant, id: string): readonly unknown[] {
+	git(p.root, "branch", "after-land", "HEAD");
+	return [
+		git(p.root, "log", "-1", "--format=%B"),
+		git(p.root, "show", "--name-only", "--format=", "HEAD"),
+		git(p.root, "rev-parse", "HEAD~1"),
+		jobRecord(p, id)?.land?.closed?.sha,
+		limen(p, ["ticket", "check", "after-land"]).status,
+	];
+}
+
+/** What `afterMerge` reads after a land whose merge `merge` changed the board: the board's commit after it. */
+function boardCommitAfter(p: Plant, id: string, merge: string | undefined): readonly unknown[] {
+	const head = git(p.root, "rev-parse", "HEAD");
+	return [`Board: after the land of job ${id}\n\nLimen-Command: land ${id}`, "spec/build.md", merge, head, 0];
+}
+
+// R-165 open point 2, D-243 (14): a land that closes nothing made no closing commit, so a branch that added a ticket
+// left main's board stale, and the next land or ticket check refused with limen spec fix.
+test("a land with --keep-open of a branch that adds a ticket ends with a commit after the merge that writes only the board, with the land's trailer, recorded as the closed step, and ticket check passes", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	await branchAddsTicket(p, id);
+	const run = limen(p, ["land", id, "--keep-open"]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(afterMerge(p, id), boardCommitAfter(p, id, jobRecord(p, id)?.landed?.sha), run.stdout);
+});
+
+test("a land of a job whose record names no ticket, of a branch that adds a ticket, ends with a commit after the merge that writes only the board, recorded as the closed step", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	// A worker's record names its ticket since R-181, so the record of a job from before a0.6.0 is planted: one with none.
+	const {
+		ticket: _ticket,
+		criteria: _criteria,
+		criteriaCommit: _commit,
+		criteriaRuns: _runs,
+		round: _round,
+		...older
+	} = jobRecord(p, id) ?? emptyRecord(id);
+	await writeRecord(jobDir(p, id), older);
+	await branchAddsTicket(p, id);
+	const run = limen(p, ["land", id]);
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(afterMerge(p, id), boardCommitAfter(p, id, jobRecord(p, id)?.landed?.sha), run.stdout);
+});
+
+test("a land with --keep-open whose merge leaves the board as its ticket folders generate it makes no commit after the merge and records no closing commit", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	await landable(p, id);
+	const run = limen(p, ["land", id, "--keep-open"]);
+	assert.deepEqual(
+		[run.status, git(p.root, "rev-parse", "HEAD"), jobRecord(p, id)?.land?.closed?.sha],
+		[0, jobRecord(p, id)?.landed?.sha, null],
+		run.stderr,
 	);
 });
 

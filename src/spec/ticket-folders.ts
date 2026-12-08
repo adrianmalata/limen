@@ -3,7 +3,8 @@
 // (1)), with `--survey` the criteria of a survey ticket through the one writer of a criterion (src/spec/acceptance.ts,
 // T-34 (2)); the same writer writes whole the ticket `limen decide --answers` opens (src/owner/decision-changes.ts,
 // R-074). `limen ticket done` closes active ones as `limen land` does, with an `outcome.md` of its title and
-// landed date (src/spec/ticket-outcome.ts, R-065 Change 6). `limen ticket start` moves a planned ticket to `active/`
+// landed date (src/spec/ticket-outcome.ts, R-065 Change 6), and refuses first inside a job's scope, as every command
+// that writes the board does (`boardCommand`, R-187). `limen ticket start` moves a planned ticket to `active/`
 // (src/spec/ticket-moves.ts, R-065). `--touches` names map places, which the Picture module checks against its map
 // only while it is on (src/spec/map-check.ts, A-048).
 import { mkdirSync } from "node:fs";
@@ -32,6 +33,7 @@ import { readOptional } from "../project/inherit.ts";
 import { type Criterion, criterionLine, surveyCriteria } from "./acceptance.ts";
 import { type FrontMatterValue, frontMatterText } from "./front-matter.ts";
 import {
+	boardCommand,
 	closeOperation,
 	localDay,
 	stayedLine,
@@ -256,7 +258,7 @@ export async function closeDoneTickets(
 	out: CommandText,
 	again: string | null = null,
 ): Promise<void> {
-	const closed = await runOperation(ticketDoneOperation(codes, on, cwd, again));
+	const closed = await runOperation(boardCommand("ticket done", ticketDoneOperation(codes, on, cwd, again)));
 	for (const path of closed.moved) {
 		out.line(`closed ${path}${closed.commit ? ` in ${closed.commit}` : ""}`);
 	}

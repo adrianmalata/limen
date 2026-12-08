@@ -4,15 +4,16 @@
 // it (D-182 (2)), the way every ticket command commits (`commitOnHead`, src/spec/lanes.ts); in a workspace with no Git
 // it writes the board in place. A board that matches already is no work: it says so and makes no commit, so a clean
 // check never acts (A-045); its "differs" is the board check of `limen ticket check` and land (`boardDiffers`, A-072).
-// A board with an uncommitted edit, or an older one a person wrote, refuses before anything is written
-// (`boardRefusal`, T-01, T-38). It normalises nothing beyond the board (R-066 Decision (4)).
+// A run inside a job's scope (`boardCommand`, T-23, R-187), a board with an uncommitted edit, or an older one a person
+// wrote, refuses before anything is written (`boardRefusal`, T-01, T-38). It normalises nothing beyond the board (R-066
+// Decision (4)).
 import { join } from "node:path";
 import { type Operation, runOperation } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import { hasCommit, headCommit, isGitRepository, limenRoot } from "../project/git.ts";
 import { BOARD, boardDiffers } from "./board.ts";
-import { boardRefusal, commitBehind, commitOnHead, writeBoardInPlace } from "./lanes.ts";
+import { boardCommand, boardRefusal, commitBehind, commitOnHead, writeBoardInPlace } from "./lanes.ts";
 
 /** The command line of `limen spec fix`, the `next` of its refusals and failures. */
 const AGAIN = "limen spec fix";
@@ -81,7 +82,7 @@ async function planFix(root: string): Promise<FixPlan> {
 
 /** `limen spec fix`: runs the fix and says what it did, with its commit's first digits. */
 export async function fixSpec(cwd: string, out: CommandText): Promise<Success> {
-	const fixed = await runOperation(specFixOperation(cwd));
+	const fixed = await runOperation(boardCommand("spec fix", specFixOperation(cwd)));
 	if (!fixed.written) {
 		out.line(`${BOARD}: already matches spec/features/`);
 	} else if (fixed.commit === undefined) {

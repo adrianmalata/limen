@@ -1858,24 +1858,35 @@ export async function pathWithout(plant: Plant, tool: string): Promise<string> {
 }
 
 /**
- * A PATH whose `git` refuses `-z` as git before 2.36 does (exit 129) and passes every other call to the plant's git,
- * under the plant's own PATH, so a git shim on that PATH never finds this one again.
+ * A PATH whose `git` refuses `option` as a git older than the one that added it does and passes every other call to the
+ * plant's git (`oldGit`): `-z`, which `git worktree list` takes since git 2.36, or `--write-tree`, which `git
+ * merge-tree` takes since git 2.38 (R-187).
  */
-export async function pathWithOldGit(plant: Plant): Promise<string> {
-	const folder = join(plant.parent, "old-git");
+export async function pathWithOldGit(plant: Plant, option = "-z"): Promise<string> {
+	const folder = join(plant.parent, `old-git${option}`);
+	await oldGit(folder, option, plant.env.PATH ?? "");
+	return `${folder}:${plant.env.PATH}`;
+}
+
+/**
+ * Makes the new folder `folder` hold a `git` that refuses each call with the argument `option` as a git that lacks it
+ * does (exit 129) and passes every other call to the git that `path` finds, under that PATH, so a git shim on it never
+ * finds this one again.
+ */
+export async function oldGit(folder: string, option: string, path: string): Promise<void> {
 	await mkdir(folder);
+	const unknown = option.startsWith("--") ? `option '${option.slice(2)}'` : `switch '${option.slice(1)}'`;
 	const script = [
 		"#!/bin/sh",
 		'for arg in "$@"; do',
-		'\tif [ "$arg" = -z ]; then',
-		"\t\techo \"error: unknown switch 'z'\" >&2",
+		`\tif [ "$arg" = ${option} ]; then`,
+		`\t\techo "error: unknown ${unknown}" >&2`,
 		"\t\texit 129",
 		"\tfi",
 		"done",
-		`PATH='${plant.env.PATH}' exec git "$@"`,
+		`PATH='${path}' exec git "$@"`,
 	].join("\n");
 	await writeFile(join(folder, "git"), `${script}\n`, { mode: 0o755 });
-	return `${folder}:${plant.env.PATH}`;
 }
 
 /**
