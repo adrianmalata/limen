@@ -26,6 +26,7 @@ import type { Criterion } from "../../src/spec/acceptance.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	BRIDGED,
+	commitWithBoard,
 	copiedSha,
 	damagedArchive,
 	editRecord,
@@ -36,6 +37,7 @@ import {
 	jobRecord,
 	jobState,
 	limen,
+	lockReleased,
 	moduleRequest,
 	type Plant,
 	plant,
@@ -52,6 +54,7 @@ import {
 	TICKET,
 	until,
 	waitJob,
+	workspaceTicket,
 	writeLimits,
 	writeRecord,
 	writeRoutes,
@@ -389,6 +392,7 @@ test("JOB_AGENT_FOLDER: continue exits 4 naming a missing job agent folder and l
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
+	await lockReleased(p, parent, t.signal);
 	const root = await engineInstallRoot(p.parent, "engine-without-agent-folder", ["agent"]);
 	const missing = engineInstallAt(root).agentFolder;
 	const before = snapshot(p.root);
@@ -404,6 +408,7 @@ test("NO_PUBLISHED_COPY: continue with no published copy exits 4 naming the copy
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
+	await lockReleased(p, parent, t.signal);
 	const copies = join(p.parent, "no-copies");
 	await mkdir(copies);
 	const before = snapshot(p.root);
@@ -529,6 +534,7 @@ test("REMOVED: continue --label exits 2, names the removal, and leaves the snaps
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
+	await lockReleased(p, parent, t.signal);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "--label", "my label", "say next"]);
 	assert.deepEqual(
@@ -725,6 +731,7 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	await repository(api);
 	await switchModules(workspace, ["workspace"]);
 	await writeRoutes(workspace);
+	await workspaceTicket(p, workspace);
 	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches, its routes and
 	// the files its job's message reads (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
@@ -732,6 +739,7 @@ test("MODULE_OFF: a continuation of a workspace job after the workspace module w
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const parent = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, parent, { cwd: workspace }), "done");
+	await lockReleased(p, parent, t.signal, { cwd: workspace });
 	await switchModules(workspace, []);
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	const before = snapshot(api, ["../.limen", "../spec"]);
@@ -750,6 +758,7 @@ test("LIVE_CONTINUATION: a second continuation of an ordinary job while its firs
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
+	await lockReleased(p, parent, t.signal);
 	// The first continuation runs on the parent's worktree, owned by this test's process, which writes nothing.
 	const first = "2026-11-24-first-1a2b3c4d";
 	await writeRecord(jobDir(p, first), {
@@ -777,6 +786,7 @@ test("MAX_JOBS: continue while maxJobs jobs run exits 1, names the job that hold
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
+	await lockReleased(p, parent, t.signal);
 	await writeLimits(p.root, { maxJobs: 1 });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	// The job that holds the slot runs on a worktree of its own; no process of it writes.
@@ -805,7 +815,7 @@ test("a continuation takes its parent's unlanded work: a worker spawn starts whi
 	await writeFile(join(jobRecord(p, parent)?.worktree ?? "", "wip.txt"), "half-done edit\n");
 	const child = startedJob(limen(p, ["continue", parent, "block"]));
 	await until(jobDir(p, child), () => existsSync(join(jobDir(p, child), "fake-blocked-1")), t.signal);
-	const beside = limen(p, ["spawn", "say beside"]);
+	const beside = limen(p, ["spawn", "worker", "F001", "--note", "say beside"]);
 	assert.equal(beside.status, 0, beside.stderr);
 	await release(jobDir(p, child), t.signal);
 	assert.deepEqual([waitJob(p, startedJob(beside)), waitJob(p, child)], ["done", "done"]);
@@ -837,6 +847,7 @@ test("BAD_DATA: a continuation whose project holds a damaged coordinator registr
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "say first");
 	assert.equal(waitJob(p, parent), "done");
+	await lockReleased(p, parent, t.signal);
 	await damagedRegistration(p);
 	const env = { LIMEN_LOCK_WAIT_MS: "100" };
 	const { before, run, after } = await withLock({ file: join(p.root, ".limen", "jobs") }, async () => {
@@ -944,17 +955,19 @@ async function commitTicket(p: Plant, path: string, criterion: string): Promise<
 
 // R-063 Decision 7, review round 1, F2: a continuation reads its parent's ticket, not its path, so a ticket that a
 // commit on main moved from planned/ to active/ since the spawn is found by its folder's name in the copy's open lanes.
+// Since R-181 a worker's spawn moves a planned ticket itself and records it in active/, so the parent's record names
+// the planned path as a record from before R-181 named it, from its task's pointer.
 test("a continuation of a job whose ticket moved from planned/ to active/ on main reads it in active/ and records that path", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const planned = "spec/features/planned/F002-moves/ticket.md";
 	const active = "spec/features/active/F002-moves/ticket.md";
 	await commitTicket(p, planned, "Planned wording.");
+	await commitWithBoard(p.root, "the board with the planned ticket");
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const parent = spawnJob(p, `say first\nTicket: ${planned}`);
 	assert.equal(waitJob(p, parent), "done");
-	git(p.root, "mv", dirname(planned), dirname(active));
-	git(p.root, "commit", "-qm", "the ticket starts");
+	await editRecord(jobDir(p, parent), () => ({ ticket: planned }));
 	await commitTicket(p, active, "Active wording.");
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
 	const run = limen(p, ["continue", parent, "say next"]);

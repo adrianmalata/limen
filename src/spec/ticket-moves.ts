@@ -3,7 +3,8 @@
 // a planned ticket to `active/` with its `started` date, and `limen ticket drop` a planned or active one to its month
 // in `dropped/` with its `dropped` date and its generated `outcome.md` (src/spec/ticket-outcome.ts); each moves the
 // folder with the generated board in one commit, or in place in a workspace with no Git, as the close does
-// (`LaneMove`). `startOperation` is the one move from `planned/` to `active/`, which R-067's spawn takes. `limen
+// (`LaneMove`). `startOperation` is the one move from `planned/` to `active/`, which a worker's spawn by its ticket's
+// number takes too, in the same commit with the same trailer, before its job exists (src/job/spawning.ts, R-181). `limen
 // ticket commit` commits a planned or active ticket's folder after an edit, with the generated board (T-23), once the
 // one check of a ticket passes on the text it commits (src/spec/ticket-check.ts), its estimate as HEAD holds it
 // (R-145), through a temporary index, so the rest of the checkout stays untouched (T-22 (1)); each refuses first while
@@ -307,6 +308,20 @@ async function openTicket(root: string, found: TicketFolder, again: string): Pro
 /** The folders of the ticket number `code`, in any case, in the lanes of the checkout at `root`, in the lanes' order. */
 function ticketFolders(root: string, code: string): readonly TicketFolder[] {
 	return laneFolders(root).filter((folder) => folder.code.toUpperCase() === code.toUpperCase());
+}
+
+/**
+ * The open folder of the ticket number `code` in the checkout at `root`, in `planned/` or `active/`; a closed one
+ * refuses with TICKET_CLOSED and none with NO_TICKET, as a start does (`missingRefusal`). A reviewer's spawn by the
+ * number reads it, which moves no ticket (R-181).
+ */
+export function openTicketFolder(root: string, code: string): TicketFolder {
+	const found = ticketFolders(root, code);
+	const open = found.find(({ lane }) => OPEN.includes(lane));
+	if (open === undefined) {
+		throw missingRefusal(root, code, found);
+	}
+	return open;
 }
 
 /**

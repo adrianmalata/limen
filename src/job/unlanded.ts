@@ -6,7 +6,8 @@
 // group carries nothing while the group holds it. A review job's branch is its candidate's, so it carries only its
 // worktree. The work is resolved once it lands, once a newer job takes the worktree (`limen continue`), or once the
 // record holds the `abandoned` marker that `limen abandon` writes when its branch `limen/abandon/<id>` holds the whole
-// worktree (R-030, Decision 2; R-031): a branch of that name without the marker resolves nothing. Every read is a read:
+// worktree (R-030, Decision 2; R-031): a branch of that name without the marker resolves nothing. A ticket's spawn takes
+// the newest such job of its ticket as its candidate (`newestWork`, R-181). Every read is a read:
 // `git status` runs without optional locks, so it refreshes no index (T-04).
 import { existsSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
@@ -73,7 +74,7 @@ export type Work = {
 	 */
 	readonly branch: string | undefined;
 	readonly commits: number;
-	/** The ticket the job's task named, its `Ticket:` path, which its record holds (R-063); none for a task with none. */
+	/** The ticket its record holds (R-063), which a ticket's spawn takes from its number (R-181); none for no ticket. */
 	readonly ticket: string | undefined;
 };
 
@@ -100,8 +101,8 @@ export function unlandedSummary(work: Work): string {
 }
 
 /**
- * A worker spawn with `--branch`: its repository, the branch, and the worktree it reuses, the one that has the branch
- * checked out, when there is one.
+ * A worker spawn on a branch, its `--branch` or its ticket's candidate's (R-181): its repository, the branch, and the
+ * worktree it reuses, the one that has the branch checked out, when there is one.
  */
 export type Takeover = { readonly repository: string; readonly branch: string; readonly reuses: string | undefined };
 
@@ -151,6 +152,28 @@ export async function jobStanding(root: string, id: string, reader: JobReader = 
 	}
 	const [standing] = await standingsOf(project, [entry], worktreeChanges);
 	return standing ?? { kind: "unfinished", state: undefined };
+}
+
+/**
+ * The work of the newest finished job of the project at `root` whose record `holds` takes and whose unlanded work no
+ * landing, continuation or abandon resolved, the later start, then the later id; undefined when no such job holds any.
+ * A ticket's spawn takes its candidate from it: the branch a reviewer reviews and a worker takes over (R-181).
+ */
+export async function newestWork(
+	root: string,
+	holds: (record: JobRecord) => boolean,
+	reader: JobReader = RECORDS,
+): Promise<Work | undefined> {
+	const project = await projectJobs(root, reader);
+	const entries = project.entries.filter((entry) => holds(entry.record));
+	const standings = await standingsOf(project, entries, worktreeChanges);
+	const held = entries.filter((_, index) => {
+		const standing = standings[index];
+		return standing?.kind === "finished" && !standing.abandoned && hasWork(standing.work);
+	});
+	const newest = held.sort((left, right) => order(right).localeCompare(order(left)))[0];
+	const standing = newest === undefined ? undefined : standings[entries.indexOf(newest)];
+	return standing?.kind === "finished" ? standing.work : undefined;
 }
 
 /**

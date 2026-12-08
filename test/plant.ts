@@ -7,14 +7,16 @@
 // call (`GH`), crontab and atq (`scheduleFakes`), an empty process tree for the seat sweep's report, with the writer
 // of a process into such a tree (`treeProcess`), a fetch sink that records every request a Limen process makes, a
 // seat with its start queue for the queue's tests (`queueSeat`), this process's identity as a job's live owner
-// (`own`), the folder of an in-process test's copies (`testCopyRoot`), and the records that make a done job
-// landable, a passed run and a reviewer's PASS at its tip (`landable`).
+// (`own`), the folder of an in-process test's copies (`testCopyRoot`), the records that make a done job
+// landable, a passed run and a reviewer's PASS at its tip (`landable`), and the words of a spawn of a worker or a
+// reviewer by its ticket's number, the plant's own F001 unless the script names another, with the test's script as its
+// lead (`spawnWords`, R-181).
 // Scenarios wait on file events and FIFOs; nothing here sleeps, and only a process's exit, which raises no file event,
 // is read again on a short interval (`waitJob`, and cleanup's listing of the plant's processes).
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from "node:fs";
 import {
 	chmod,
 	cp,
@@ -51,6 +53,7 @@ import {
 } from "../src/job/record.ts";
 import { ticketNumberOf, ticketRounds } from "../src/job/rounds.ts";
 import { reviewVerdict } from "../src/job/verdict.ts";
+import { lockPath } from "../src/lock.ts";
 import { ownerRequest } from "../src/owner/request.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
 import { UNIT_FILES_SHOW } from "../src/platform/linux.ts";
@@ -1040,15 +1043,101 @@ export function start(plant: Plant, args: readonly string[], options: RunOptions
 }
 
 /**
- * `limen spawn [flags] <task>`, on the route of its role in the plant's routes file (`writeRoutes`); returns the job id
+ * `limen spawn` of a job that runs the fake engine's script `task`, as the call `limen spawn [flags] <task>` asked it
+ * before R-181 (`spawnWords`), on the route of its role in the plant's routes file (`writeRoutes`); returns the job id
  * or throws with the CLI output.
  */
 export function spawnJob(plant: Plant, task: string, flags: readonly string[] = [], options: RunOptions = {}): string {
-	const run = limen(plant, ["spawn", ...flags, task], options);
+	const run = limen(plant, ["spawn", ...spawnWords(plant, task, flags, options)], options);
 	if (run.status !== 0) {
 		throw new Error(`spawn failed (${run.status}): ${run.stdout}${run.stderr}`);
 	}
 	return startedJob(run);
+}
+
+/** The plant's own ticket, whose job a spawn of a worker or a reviewer is when nothing names another. */
+export const PLANT_TICKET = "F001";
+/** The most words of a `--note` (T-07); a longer script goes into a file the note names (`script <path>`). */
+const NOTE_WORDS = 120;
+
+/**
+ * The words after `limen spawn` of a job that runs the script `task`, from the flags `flags` of the form before R-181:
+ * a role that takes a task, `--role <role>`, takes the script as its task words, and so does a group member's spawn,
+ * whose environment `options.env` names its group, as a worker or with `--review` as a reviewer. Any other is a
+ * worker's, or with `--review` a reviewer's, of a ticket by its number (R-181): the one the script's `Ticket:` line
+ * names, else the one of the job whose branch `--branch` names, else the plant's `PLANT_TICKET`; its script, its
+ * `Ticket:` lines left out, is its `--note`, which the fake engine runs as its task's lines, and a script over the note's
+ * words goes into a file of the plant that the note names, `script <path>`. A reviewer reviews its ticket's newest
+ * finished worker with unlanded work, so its `--branch` goes.
+ */
+export function spawnWords(plant: Plant, task: string, flags: readonly string[], options: RunOptions = {}): string[] {
+	const words = [...flags];
+	const at = words.indexOf("--role");
+	const role = at === -1 ? undefined : words.splice(at, 2)[1];
+	const reviewAt = words.indexOf("--review");
+	const review = reviewAt !== -1 || role === "reviewer";
+	if (reviewAt !== -1) {
+		words.splice(reviewAt, 1);
+	}
+	if (role !== undefined && role !== "worker" && role !== "reviewer") {
+		return [role, ...words, task];
+	}
+	const ticketRole = review ? "reviewer" : "worker";
+	if (options.env?.LIMEN_GROUP_ID !== undefined) {
+		return [ticketRole, ...words, task];
+	}
+	const branchAt = words.indexOf("--branch");
+	const branch = branchAt === -1 ? undefined : words[branchAt + 1];
+	if (review && branchAt !== -1) {
+		words.splice(branchAt, 2);
+	}
+	const named = ticketPointersOf(task)[0];
+	const code =
+		(named === undefined ? undefined : ticketNumberOf(named)) ??
+		(branch === undefined ? undefined : branchTicket(join(options.cwd ?? plant.root, ".limen", "jobs"), branch)) ??
+		PLANT_TICKET;
+	const script = task
+		.split("\n")
+		.filter((line) => !line.startsWith("Ticket: "))
+		.join("\n")
+		.trim();
+	return [ticketRole, code, ...words, ...noteWords(plant, script)];
+}
+
+/**
+ * Writes the plant's ticket into the workspace `workspace` as its own: a worker's job there is its ticket's (R-181),
+ * and the workspace's copy, which the test's `republish` writes after it, holds it.
+ */
+export async function workspaceTicket(plant: Plant, workspace: string): Promise<void> {
+	await mkdir(join(workspace, dirname(TICKET)), { recursive: true });
+	await writeFile(join(workspace, TICKET), await readFile(join(plant.root, TICKET), "utf8"));
+}
+
+/** The `Ticket:` paths that `task` names, in order. */
+function ticketPointersOf(task: string): string[] {
+	return [...task.matchAll(/\bTicket:\s+(\S+)/g)].flatMap(([, path]) => (path ? [path.replace(/[.,;]+$/, "")] : []));
+}
+
+/** The ticket number of the newest writing job of the jobs folder `jobs` whose record names `branch`, if any. */
+function branchTicket(jobs: string, branch: string): string | undefined {
+	const records = (existsSync(jobs) ? readdirSync(jobs) : [])
+		.map((id) => readRecordSync(join(jobs, id)))
+		.filter((record) => record !== undefined && record.branch === branch && record.role !== "reviewer");
+	const ticket = records.at(-1)?.ticket;
+	return ticket === undefined ? undefined : ticketNumberOf(ticket);
+}
+
+/** The `--note` of the script `script`: none for no script, and a file of the plant's for one over the note's words. */
+function noteWords(plant: Plant, script: string): string[] {
+	if (script === "") {
+		return [];
+	}
+	if (script.split(/\s+/).length <= NOTE_WORDS) {
+		return ["--note", script];
+	}
+	const file = join(plant.parent, `script-${randomBytes(4).toString("hex")}.txt`);
+	writeFileSync(file, `${script}\n`);
+	return ["--note", `script ${file}`];
 }
 
 /** The id of the job a run of the CLI started, from `ids.job` of its final line; throws with the output without it. */
@@ -1062,7 +1151,8 @@ export function startedJob(run: Run): string {
 
 /**
  * Blocks until the job's record is terminal and the wrapper it names has exited, then returns the state, so the caller
- * acts on a job no process owns any more (see `WAITER`). The job folder is under
+ * acts on a job no process owns any more (see `WAITER`), but for the release of the job's lock by the runner of its
+ * criteria, which a snapshot waits for with `lockReleased`. The job folder is under
  * `options.cwd` when given, as for a job of a workspace or of another checkout, otherwise under the plant root;
  * `options.env` plays no part. A child node process watches the folder, so the caller needs no `await` and nothing
  * sleeps; the wait ends with an error after `WAIT_MS`.
@@ -1082,6 +1172,20 @@ export function waitJob(plant: Plant, id: string, options: RunOptions = {}): str
 		throw new Error(`waiting for job ${id} failed: ${run.stderr}`);
 	}
 	return run.stdout;
+}
+
+/**
+ * Resolves once no process holds the lock of job `id`'s folder, bounded by the test whose `signal` it is given, as
+ * `until` is. Limen's runner of a done job's criteria (R-159) writes the run's outcome under that lock and releases it
+ * after, so `waitJob`, which returns once it reads the outcome, can return while the lock is still in place; a test that
+ * compares snapshots of the plant after a done job of a ticket, every plant worker since R-181, waits here first (T-38
+ * (4), test/snapshot.ts). `landable` is no such wait: it writes nothing to the job's folder once that run passed. The
+ * job folder is under `options.cwd` when given, as for `waitJob`.
+ */
+export function lockReleased(plant: Plant, id: string, signal: AbortSignal, options: RunOptions = {}): Promise<void> {
+	const dir = join(options.cwd ?? plant.root, ".limen", "jobs", id);
+	const lock = lockPath({ folder: dir });
+	return until(dir, () => !existsSync(lock), signal);
 }
 
 export function jobDir(plant: Plant, id: string): string {

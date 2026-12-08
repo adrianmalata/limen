@@ -12,6 +12,7 @@ import {
 	jobDir,
 	jobRecord,
 	limen,
+	lockReleased,
 	nestedJob,
 	type Plant,
 	plant,
@@ -530,6 +531,7 @@ test("ABANDON_BRANCH_LACKS_WORK: abandon of a job with no worktree whose limen/a
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const job = doneJob(p);
+	await lockReleased(p, job.id, t.signal);
 	git(p.root, "worktree", "remove", job.worktree);
 	git(p.root, "branch", `limen/abandon/${job.id}`, "HEAD");
 	const { run, before, after } = refusedAbandon(p, job.id);
@@ -546,6 +548,7 @@ test("NO_UNLANDED_WORK: abandon of a done job with a clean worktree and no commi
 	t.after(() => p.cleanup());
 	const id = spawnJob(p, "say nothing to keep");
 	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
 	const { run, before, after } = refusedAbandon(p, id);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after],
@@ -604,7 +607,7 @@ test("migrated finished jobs with unlanded work are listed, block a worker spawn
 		`    limen continue ${stopped} "instruction"`,
 		`    limen abandon ${stopped}`,
 	]);
-	const refused = limen(p, ["spawn", "say hi"]);
+	const refused = limen(p, ["spawn", "worker", "F001", "--note", "say hi"]);
 	assert.deepEqual([refused.status, readOutcome(refused).code], [1, "UNLANDED_WORK"], refused.stderr);
 	for (const id of [failed, stopped]) {
 		const abandoned = limen(p, ["abandon", id]);

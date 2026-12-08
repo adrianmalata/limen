@@ -21,6 +21,7 @@ import {
 	type Plant,
 	plant,
 	scopeCalls,
+	spawnWords,
 	startedJob,
 	until,
 	writeRecord,
@@ -98,13 +99,11 @@ after(() => p.cleanup().finally(() => socket.close()));
 test("in Herdr a spawn with no mode flag runs detached under its route's time limit; queued and ended, it prompts no pane and records no origin", async (t) => {
 	const reading = join(p.parent, "start-reading.json");
 	await writeFile(reading, '{"cpuIdle":90,"memoryFree":10}');
-	const run = limen(p, ["spawn", `flagless\nsay ${FINAL.line.repeat(12)}`], { env });
-	// D-061 (3): the queued line is the first line of spawn's text, which no early id line comes before any more.
-	assert.match(
-		run.stdout,
-		/^queued flagless · worker: CPU 90% idle \(gate 25%\), memory 10% free \(gate 20%\), 0 ahead\n/,
-	);
+	const run = limen(p, ["spawn", ...spawnWords(p, `flagless\nsay ${FINAL.line.repeat(12)}`, [])], { env });
 	const id = startedJob(run);
+	// D-061 (3): the queued line is the first line of spawn's text, which no early id line comes before any more.
+	const queued = `queued ${jobRecord(p, id)?.label}: CPU 90% idle (gate 25%), memory 10% free (gate 20%), 0 ahead\n`;
+	assert.ok(run.stdout.startsWith(queued), run.stdout);
 	await writeFile(reading, "{}");
 	// The wait keeps this process's event loop free, where `waitJob` would block it until the wrapper exits.
 	await until(jobDir(p, id), () => jobState(p, id) === "done", t.signal);
@@ -129,7 +128,7 @@ test("in Herdr a spawn with no mode flag runs detached under its route's time li
 // A-029: the job's end starts the tab's closer and then ends the job's systemd user scope; the closer runs in a scope
 // of its own, so it still closes the tab.
 test("a job's end closes its Herdr tab from a systemd user scope of its own", async (t) => {
-	const run = limen(p, ["spawn", "say closed"], { env });
+	const run = limen(p, ["spawn", ...spawnWords(p, "say closed", [])], { env });
 	const id = startedJob(run);
 	await until(jobDir(p, id), () => jobState(p, id) === "done", t.signal);
 	const tab = jobFile(p, id, "herdr/tab");

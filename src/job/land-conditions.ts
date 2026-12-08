@@ -20,7 +20,7 @@ import { failedRunText } from "./criteria-output.ts";
 import { repositoryOf } from "./criteria-runs.ts";
 import { isTerminal } from "./job.ts";
 import { type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
-import { countedRecord } from "./rounds.ts";
+import { countedRecord, ticketNumberOf } from "./rounds.ts";
 import { branchChange, countsAsPassed, onlySpec, outsideSpec } from "./spec-only.ts";
 import type { JobReader } from "./unlanded.ts";
 import { criteriaLineWithReason } from "./wake-text.ts";
@@ -366,13 +366,15 @@ function judgmentRefusal(at: At, review: Held | undefined, spec: boolean): Refus
 }
 
 /**
- * The spawn of a review of the tip of the land at `at`, in today's form of a review's spawn, pinned to that commit by
- * `--head`, so a branch that moves before it starts refuses it (R-181 changes the form with spawn's other callers).
+ * The spawn of a reviewer of the tip of the land at `at`, by its ticket's number (R-181), which reviews the branch of
+ * the ticket's newest finished worker with unlanded work, pinned to the tip by `--head`, so a branch that moves before
+ * it starts refuses it; null for a job of no ticket, since only a ticket's number names a reviewer's spawn.
  */
-function reviewOfTip(at: At): string {
+function reviewOfTip(at: At): string | null {
+	const code = at.record.ticket === undefined ? undefined : ticketNumberOf(at.record.ticket);
+	if (code === undefined) {
+		return null;
+	}
 	const repo = at.record.repo ? ["--repo", at.record.repo] : [];
-	return limenCommand("spawn", {
-		flags: ["--review", "--branch", at.branch, "--head", at.tip, ...repo],
-		positionals: [`Review job ${at.id} at its tip ${short(at.tip)}.`],
-	});
+	return limenCommand("spawn", { positionals: ["reviewer", code], flags: ["--head", at.tip, ...repo] });
 }

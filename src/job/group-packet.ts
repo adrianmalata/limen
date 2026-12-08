@@ -51,7 +51,7 @@ export async function memberPacket(run: GroupRun, team: string, member: GroupMem
 	if (member.role === "coordinator") {
 		lines.push(
 			run.workersPerTeam
-				? `Worker allowance: ${run.workersPerTeam}. Launch each worker with limen spawn; it runs on your team's route, ${routeName(route)}.`
+				? `Worker allowance: ${run.workersPerTeam}. Launch each worker with limen spawn worker "task"; it runs on your team's route, ${routeName(route)}.`
 				: "Worker allowance: none. Do the work yourself.",
 		);
 		if (run.teamExtensions && run.workersPerTeam) {

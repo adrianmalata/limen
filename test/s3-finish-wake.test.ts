@@ -27,6 +27,7 @@ import {
 	release,
 	republish,
 	spawnJob,
+	spawnWords,
 	startedJob,
 	until,
 	waitJob,
@@ -148,11 +149,14 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	// A reviewer's time limit is the reviewer's route's in the routes file, which no flag changes (A-059, R-152).
 	await writeRoutes(p.root, { reviewer: { timeout: "3s" } });
 	await republish(p.root, p.env.LIMEN_COPY_ROOT);
-	const ids = {
-		stopped: job("block", "b stopped"),
-		timeout: job("block", "b timeout", ["--role", "reviewer"]),
-		stall: job("idle", "b stall", ["--prepare", "sleep 30"]),
-	};
+	// A reviewer reviews its ticket's newest finished worker with unlanded work (R-181): the candidate, which ends while
+	// the other two workers run, so neither takes its work over; it is abandoned at the end, since the next tests'
+	// workers would take its work over.
+	const [stopped, stall] = [job("block", "b stopped"), job("idle", "b stall", ["--prepare", "sleep 30"])];
+	const candidate = job("commit", "b candidate");
+	assert.equal(waitJob(p, candidate), "done");
+	const ids = { stopped, timeout: job("block", "b timeout", ["--role", "reviewer"]), stall };
+	t.after(() => assert.equal(limen(p, ["abandon", candidate]).status, 0));
 	await until(jobDir(p, ids.stopped), () => existsSync(join(jobDir(p, ids.stopped), "fake-blocked-1")), t.signal);
 	assert.equal(limen(p, ["stop", ids.stopped, "test stop"]).status, 0);
 	const states = Object.fromEntries(Object.entries(ids).map(([name, id]) => [name, waitJob(p, id)]));
@@ -162,14 +166,15 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 		[jobRecord(p, ids.timeout)?.failure?.kind, jobRecord(p, ids.stall)?.failure?.kind],
 		["timeout", "stall"],
 	);
-	// D-121: the wrapper takes the steer's text from the job's record.role; a reviewer's differs from the commit text of
-	// a record with no role, so a wrapper that dropped the role fails here. The fake's job makes no tool call before its
-	// timeout, and the hook delivers an entry only at a tool result or a turn's end (R-149), so the notice stays in the
-	// job's inbox, once.
+	// D-121: the wrapper takes the steer's text from the job's record.role; a reviewer's, which reviews a candidate whose
+	// task lists the judgments since R-181, differs from the commit text of a record with no role, so a wrapper that
+	// dropped the role fails here. The fake's job makes no tool call before its timeout, and the hook delivers an entry
+	// only at a tool result or a turn's end (R-149), so the notice stays in the job's inbox, once.
 	const inbox = join(jobDir(p, ids.timeout), "steer", "inbox");
+	const text = "1 min left before the timeout: write your verdict and the judgments now.";
 	assert.deepEqual(
 		readdirSync(inbox).map((name) => readFileSync(join(inbox, name), "utf8")),
-		['{"from":"limen-deadline","text":"1 min left before the timeout: write your verdict now."}\n'],
+		[`${JSON.stringify({ from: "limen-deadline", text })}\n`],
 	);
 	assert.match(
 		jobFile(p, ids.stall, "log"),
@@ -179,7 +184,7 @@ test("stop, timeout and a stalled tool each end a job once and wake its session 
 	for (const id of [ids.timeout, ids.stall]) {
 		assert.equal(jobFile(p, id, "log").match(/\] (?:done|failed|stopped):/g)?.length, 1, id);
 	}
-	await delivered(Object.values(ids), t.signal);
+	await delivered([candidate, ...Object.values(ids)], t.signal);
 	wokeOnce(ids, [coord]);
 });
 
@@ -263,12 +268,12 @@ test("a held gate starts its queued jobs by priority, then by queue time, and a 
 	writeFileSync(startReading(), HELD);
 	const [dead = "", stopped = ""] = ["q dead", "q stopped"].map((label) => job("say no", label, ["--priority", "1"]));
 	const early = job("say early", "q early");
-	const run = limen(p, ["spawn", ...ROUTE, "late\nsay late"], { env: { PI_SESSION_ID: "coord" } });
-	assert.match(
-		outputText(run),
-		/^queued late · worker: CPU 10% idle \(gate 25%\), memory 80% free \(gate 20%\), 3 ahead\n\S+\nEnd your turn; Limen wakes you when the job ends\.\n$/,
-	);
+	const run = limen(p, ["spawn", ...spawnWords(p, "late\nsay late", ROUTE)], { env: { PI_SESSION_ID: "coord" } });
 	const later = startedJob(run);
+	assert.equal(
+		outputText(run),
+		`queued ${jobRecord(p, later)?.label}: CPU 10% idle (gate 25%), memory 80% free (gate 20%), 3 ahead\n${later}\nEnd your turn; Limen wakes you when the job ends.\n`,
+	);
 	const urgent = job("say urgent", "q urgent", ["--priority", "1"]);
 	process.kill(jobRecord(p, dead)?.identity?.pid ?? 0, "SIGKILL");
 	const stop = limen(p, ["stop", stopped, "not needed"]);

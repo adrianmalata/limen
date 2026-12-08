@@ -378,22 +378,24 @@ export function asksHelp(command: Command, args: readonly string[]): boolean {
 
 /**
  * The `next` of the refusal of `old` when `words` follow its name: its fixed command, the one it builds from the words
- * as this parser reads them, written as a shell reads it back, or null (D-046 (1)).
+ * as this parser reads them and from `removed`, the value a removed flag took, written as a shell reads it back, or
+ * null (D-046 (1)).
  */
-export function oldNext(old: OldName, words: readonly string[]): string | null {
+export function oldNext(old: OldName, words: readonly string[], removed?: string): string | null {
 	const { next } = old;
 	if (next === null || typeof next === "string") {
 		return next;
 	}
-	const command = next.of(tryParse({ name: old.name, schema: next.words }, words));
+	const command = next.of(tryParse({ name: old.name, schema: next.words }, words), removed);
 	return limenCommand(command.name, command);
 }
 
 /**
  * The refusal of a removed flag of a command, the word `args[index]`, or `undefined`; the command's other words, from
  * which a `next` such as the group id of `group status` is built, leave out the flag and, for one that took a value
- * apart from it, the word after it. The parser refuses with it when the flag stands as a flag, so a value that looks
- * like it, as in `--task-file --tab`, still reads as a value.
+ * apart from it, the word after it, which the `next` gets apart, as spawn's `--role` gives its role (R-181). The
+ * parser refuses with it when the flag stands as a flag, so a value that looks like it, as in `--task-file --tab`,
+ * still reads as a value.
  */
 function removedFlagRefusal(
 	command: string,
@@ -402,9 +404,12 @@ function removedFlagRefusal(
 	index: number,
 ): LimenError | undefined {
 	const old = OLD_FLAGS.find((entry) => entry.command === command && entry.name === flag);
-	const valued = old?.value === true && !(args[index] ?? "").includes("=");
+	const word = args[index] ?? "";
+	const inline = word.includes("=") ? word.slice(word.indexOf("=") + 1) : undefined;
+	const valued = old?.value === true && inline === undefined;
 	const words = args.filter((_, at) => at !== index && !(valued && at === index + 1));
-	return old && removedRefusal(removedFlag(command, flag) ?? flag, oldNext(old, words), "argument");
+	const removed = inline ?? (valued ? args[index + 1] : undefined);
+	return old && removedRefusal(removedFlag(command, flag) ?? flag, oldNext(old, words, removed), "argument");
 }
 
 /** The named thing of `named` whose name the first words are, the longest when a name and a longer one both are. */

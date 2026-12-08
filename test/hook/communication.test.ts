@@ -767,11 +767,23 @@ test("A-077: a coordinator's turn cue with no variable line is its audience line
 	assert.equal(cueText(await sessionStart(project)), await expectedCue([OWNER_AUDIENCE]));
 });
 
-test("A-077: a job's turn cue is its audience line, the ticket line of its task and the frame's anchor", async (t) => {
+// R-181: a job's ticket is its record's, which its spawn takes from the ticket's number, so a task that names no
+// ticket still gets the line; before R-181 the line read the task's first `Ticket:` pointer.
+test("A-077: a job's turn cue is its audience line, the ticket line of its record and the frame's anchor, though its task names no ticket", async (t) => {
 	const { project, home, job } = await fixture(t);
-	await writeFile(join(job, "task.md"), `Implement the ticket.\n\nTicket: ${TICKET}\n`);
+	await writeRecord(job, { state: "running", role: "worker", ticket: TICKET });
 	environment(t, jobSession(project, home));
 	assert.equal(cueText(await sessionStart(project)), await expectedCue([AGENT_AUDIENCE, `Ticket: ${TICKET}`]));
+});
+
+// R-181: the record holds no ticket, as a job of a group or of the GitHub module, so a `Ticket:` line of the task's
+// text makes none.
+test("a job whose record holds no ticket gets no ticket line in its turn cue, though its task names one", async (t) => {
+	const { project, home, job } = await fixture(t);
+	await writeFile(join(job, "task.md"), `Implement the ticket.\n\nTicket: ${TICKET}\n`);
+	await writeRecord(job, { state: "running", role: "worker" });
+	environment(t, jobSession(project, home));
+	assert.equal(cueText(await sessionStart(project)), await expectedCue([AGENT_AUDIENCE]));
 });
 
 // D-134 (2): the line states the fact alone; what to do after a failed turn is the owner register's.

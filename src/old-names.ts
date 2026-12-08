@@ -3,6 +3,7 @@
 // This module holds the table and its lines; the shared parser (src/parser.ts) reads the words that name a removed
 // command or flag and builds the refusal from them (D-044), so this module imports nothing from it.
 import { LimenError } from "./outcome.ts";
+import { ticketNumbersIn } from "./spec/ticket-number.ts";
 
 /**
  * A word of a removed command's old form: a positional, one word or, last, the text of the remaining words; a switch;
@@ -23,10 +24,13 @@ export type NextCommand = {
 	readonly flags?: readonly string[];
 	readonly positionals?: readonly string[];
 };
-/** A `next` built from the words after a removed name, as the shared parser reads them by `words`. */
+/**
+ * A `next` built from the words after a removed name, as the shared parser reads them by `words`; `removed` is the
+ * value a removed flag took, which its words leave out, when it took one.
+ */
 export type NextOf = {
 	readonly words: readonly OldWord[];
-	readonly of: (values: OldValues | undefined) => NextCommand;
+	readonly of: (values: OldValues | undefined, removed?: string) => NextCommand;
 };
 
 /**
@@ -299,6 +303,50 @@ const LABEL = {
 		"Limen builds a job's label from its record, <title> · <role> r<round> · FNNN; run the command again without --label",
 	next: null,
 } as const;
+/**
+ * The words of `limen spawn` before R-181 beside a removed role flag: its task and the flags it took, the other role
+ * flag among them, so the refusal of either builds its `next` from them (`spawnNext`).
+ */
+const OLD_SPAWN_WORDS: readonly OldWord[] = [
+	{ positional: "task", type: "text", optional: true, about: "the task" },
+	{ flag: "role", value: "role", about: "the job's role" },
+	{ flag: "review", about: "a reviewer" },
+	{ flag: "branch", value: "branch", about: "the branch the job works on" },
+	{ flag: "repo", value: "repo", about: "the child repository of a workspace" },
+	{ flag: "base", value: "commit", about: "where a review's range starts" },
+	{ flag: "head", value: "commit", about: "where a review's range ends" },
+	{ flag: "task-file", value: "file", about: "the task's file" },
+	{ flag: "prepare", value: "command", about: "the command before the engine starts" },
+	{ flag: "priority", value: "1|2|3", about: "the place in the start queue" },
+	{ flag: "extension", value: "path", about: "a Pi extension" },
+	{ flag: "detached", about: "detached" },
+];
+/** The flags of the old spawn that a module role's spawn keeps as they were given. */
+const KEPT_SPAWN_FLAGS = ["branch", "repo", "task-file", "prepare", "priority", "extension"] as const;
+/**
+ * The spawn that replaces an old spawn of `role` read as `values` (R-181, T-18): a worker or a reviewer by the one
+ * ticket number its task named, a reviewer with its `--base` and `--head`; a module role with its task and its flags;
+ * the help when the words do not parse or name no one ticket.
+ */
+function spawnNext(role: string | undefined, values: OldValues | undefined): NextCommand {
+	const help = { name: "spawn", flags: ["--help"] };
+	if (values === undefined || role === undefined || role === "") {
+		return help;
+	}
+	const flagWords = (names: readonly string[]) =>
+		names.flatMap((name) => values.list(name).flatMap((value) => [`--${name}`, value]));
+	if (role !== "worker" && role !== "reviewer") {
+		return { name: "spawn", positionals: [role, ...values.list("task")], flags: flagWords(KEPT_SPAWN_FLAGS) };
+	}
+	const numbers = [...new Set(ticketNumbersIn(values.list("task").join(" ")))];
+	const [number] = numbers;
+	if (numbers.length !== 1 || number === undefined) {
+		return help;
+	}
+	return { name: "spawn", positionals: [role, number], flags: role === "reviewer" ? flagWords(["base", "head"]) : [] };
+}
+/** The removal of spawn's role flags (R-181): the role is spawn's first word, and a ticket's job takes its number. */
+const ROLE_FLAG = { feature: "jobs spawned by their ticket's number", ticket: "R-181" } as const;
 /** The route flags of a job: every command that took them took these four. */
 const ROUTE_FLAGS = ["--engine", "--provider", "--model", "--thinking"] as const;
 /** Each command that took the route flags, with `--timeout` where it took that too. */
@@ -320,11 +368,31 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 	{ ...LABEL, command: "spawn" },
 	{ ...LABEL, command: "continue" },
 	{
+		...ROLE_FLAG,
+		command: "spawn",
+		name: "--role",
+		value: true,
+		instead:
+			"the role is spawn's first word: limen spawn worker F012 or limen spawn reviewer F012 by the ticket's number, and a module's role with its task, limen spawn researcher \"task\"",
+		next: {
+			words: OLD_SPAWN_WORDS,
+			of: (values, role) => spawnNext(values?.has("review") ? "reviewer" : role?.trim(), values),
+		},
+	},
+	{
+		...ROLE_FLAG,
+		command: "spawn",
+		name: "--review",
+		instead:
+			"a reviewer is spawn's first word with its ticket's number, limen spawn reviewer F012, which reviews the branch of the ticket's newest finished worker with unlanded work",
+		next: { words: OLD_SPAWN_WORDS, of: (values) => spawnNext("reviewer", values) },
+	},
+	{
 		command: "continue",
 		name: "--review",
 		feature: "reviews in a continued session",
 		ticket: "R-006",
-		instead: "a re-review is a new review job: limen spawn --review",
+		instead: "a re-review is a new review job: limen spawn reviewer FNNN",
 		next: null,
 	},
 	{

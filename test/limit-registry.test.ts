@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
-import { LIMITS, limitTable } from "../src/limit-registry.ts";
+import { LIMITS, limitTable, type Proof } from "../src/limit-registry.ts";
 import { importsOf } from "./imports.ts";
 
 const PACKAGE = fileURLToPath(new URL("..", import.meta.url));
@@ -52,12 +52,18 @@ function testTitles(path: string): string[] {
 	return [...packageFile(path).matchAll(/\btest\(\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((found) => found[2] ?? "");
 }
 
+/** Each test a limit names: its one, or each of its places' own. */
+const proofsOf = (proof: Proof | readonly Proof[]): readonly Proof[] => ("file" in proof ? [proof] : proof);
+
 // T-10 Check: "a test per registry limit (exit code 1 with a message)".
 test("T-10: every limit names a test file that holds a test whose title holds the limit's fragment", () => {
-	const missing = LIMITS.filter(
-		({ test: proof }) =>
-			!existsSync(join(PACKAGE, proof.file)) || !testTitles(proof.file).some((title) => title.includes(proof.title)),
-	).map(({ id, test: proof }) => `${id}: ${proof.file}: ${proof.title}`);
+	const missing = LIMITS.flatMap(({ id, test: proof }) =>
+		proofsOf(proof)
+			.filter(
+				({ file, title }) => !existsSync(join(PACKAGE, file)) || !testTitles(file).some((one) => one.includes(title)),
+			)
+			.map(({ file, title }) => `${id}: ${file}: ${title}`),
+	);
 	assert.deepEqual(missing, []);
 });
 

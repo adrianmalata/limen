@@ -9,16 +9,20 @@ Use this guide to start, inspect, review, and recover coding jobs.
 ## How work runs
 
 1. Tell the coordinator the outcome that you want.
-2. The coordinator writes the ticket with `limen ticket new`, and moves it to `active/` with `limen ticket start` when its work begins. When the work lands, `limen land` moves the ticket to `done/` with its generated `outcome.md` and regenerates the board, `spec/build.md`, in the same commit; `limen ticket drop` moves one that stops to `dropped/`.
+2. The coordinator writes the ticket with `limen ticket new`. The first worker's spawn, `limen spawn worker FNNN`, moves it to `active/` in the commit `limen ticket start` makes, before the job exists. When the work lands, `limen land` moves the ticket to `done/` with its generated `outcome.md` and regenerates the board, `spec/build.md`, in the same commit; `limen ticket drop` moves one that stops to `dropped/`.
 3. The coordinator commits each edit of the ticket with `limen ticket commit`. A spawn takes the ticket from the published copy of `main`, so it refuses until the owner channel has published the ticket's last commit, and says to run it again then.
-4. The coordinator starts a job.
+4. The coordinator starts a job of the ticket by its number: `limen spawn worker FNNN`, or `limen spawn reviewer FNNN` for a review.
 5. Stay in that conversation. A wake comes when a job ends.
 
 Speak only when something looks wrong, or when the coordinator asks you. The coordinator asks about product ambiguity, a real tradeoff, credentials, or a merge.
 
 ### Requests
 
-A good request names the outcome and the first artifact. It does not describe the whole repository. The coordinator changes the request into a short spawn with a `Ticket:` pointer. It does not paste the ticket into the prompt.
+A good request names the outcome and the first artifact. It does not describe the whole repository. The coordinator writes the request into the ticket and spawns its job by the ticket's number, with at most a short lead in `--note`.
+
+### How a job gets its ticket
+
+A worker's or a reviewer's job is its ticket's: `limen spawn worker FNNN` and `limen spawn reviewer FNNN` take the ticket's number, never task text, and `--task-file` or task words in its place exit 2 with `TICKET_ROLE_TASK`, whose `next` is the spawn by the one number the words named. The spawn finds the ticket's open folder: a number with no ticket exits 1 with `NO_TICKET`, and a closed one with `TICKET_CLOSED`. A worker's spawn of a ticket in `planned/` starts it first, in the commit `limen ticket start` makes, with its trailer, and the job starts from that commit. The job's task names the ticket, `Ticket: spec/features/active/FNNN-slug/ticket.md`, and holds the coordinator's lead under the heading `## Lead from the coordinator (a lead, not a fact)` when `--note` gives one, 1 to 120 words, else exit 1 with `BAD_NOTE`. The job's record holds the ticket in `ticket`, which its turn cue's `Ticket:` line, its label, its round and land read. A reviewer reviews the branch and tip of the ticket's newest finished worker with unlanded work; with none it exits 1 with `NO_CANDIDATE`, whose `next` is `limen status --ticket FNNN`, and it takes no `--branch` (`TICKET_BRANCH`, exit 2). A worker spawned while such a worker exists works on that worker's branch and worktree and takes its work over, as a repair, unless that worker waits for the owner's answer (`needs-decision`). A module's role, `researcher`, `judge` or `quality`, and a group's member take task words or `--task-file` as before, `limen spawn researcher "task"`; a GitHub job and a group's team job spawn through their own code.
 
 ### Ticket front matter
 
@@ -90,7 +94,7 @@ When a job whose record names a ticket ends `done` and its role writes (a worker
 
 `limen land` merges a change outside `spec/` only on a PASS at the tip it merges ([Land and clean up](commands.md#land-and-clean-up), its conditions), so before such a land the coordinator starts a new reviewer on the candidate. The reviewer gives a verdict. The reviewer does not change the branch: its engine gets Pi's `read` and `bash` tools and Limen's `finish`, no `edit` or `write`, and a review that changes its worktree ends `failed` with `read-only-violation`.
 
-A review of the branch of a job whose record names a ticket starts only once Limen's run of the ticket's criteria at the candidate, the branch's tip, passed ([Criteria runs](#criteria-runs)), or is `not run` only because the change touches only `spec/`, with every other result passed, as land takes it; a branch no job's record names, as a GitHub pull request's, and a job whose task named no ticket have no run to wait for, and every refusal comes before the spawn writes anything. The rule holds for every reviewer spawn that names the branch, a `--role reviewer` one without `--review` too, whose candidate is then the branch's tip. `CRITERIA_FAILED`: the run at the candidate failed, and the refusal names each failed ID with its command, its exit code, its signal or `timed out after <m> min`, and the tail the record holds, with the cut marked, and its `next` continues the job with an instruction that names the failed IDs. `CRITERIA_PENDING`: the run at the candidate has not ended, and its `next` is the same spawn, to run once the job's wake, held until the run ends, has come. `CRITERIA_NOT_RUN`: the job holds no run at the candidate, as after a commit past its `done` end, for a job that ended `failed`, `stopped` or `needs-decision`, and for one that ended before Limen ran a ticket's criteria, or its run there is `not run` for another reason, with that reason; its `next` is `limen show <id>`, and `limen continue <id> "…"` ends the job `done` at its tip, which Limen then runs.
+A review of the branch of a job whose record names a ticket starts only once Limen's run of the ticket's criteria at the candidate, the branch's tip, passed ([Criteria runs](#criteria-runs)), or is `not run` only because the change touches only `spec/`, with every other result passed, as land takes it; a branch no job's record names, as a GitHub pull request's, and a job whose record names no ticket have no run to wait for, and every refusal comes before the spawn writes anything. `CRITERIA_FAILED`: the run at the candidate failed, and the refusal names each failed ID with its command, its exit code, its signal or `timed out after <m> min`, and the tail the record holds, with the cut marked, and its `next` continues the job with an instruction that names the failed IDs. `CRITERIA_PENDING`: the run at the candidate has not ended, and its `next` is the same spawn, to run once the job's wake, held until the run ends, has come. `CRITERIA_NOT_RUN`: the job holds no run at the candidate, as after a commit past its `done` end, for a job that ended `failed`, `stopped` or `needs-decision`, and for one that ended before Limen ran a ticket's criteria, or its run there is `not run` for another reason, with that reason; its `next` is `limen show <id>`, and `limen continue <id> "…"` ends the job `done` at its tip, which Limen then runs.
 
 **Review rounds.** Limen counts the rounds of each ticket from the job records of its number, in any lane and in the job archive: each review with a verdict, `PASS` or `FAIL`, and each failed run of the ticket's criteria at a job's tip is one; a review with no verdict, a run that passed, is pending or is not run, a run a continuation copied from its parent, a job that ended on the subscription limit, a timeout, a stall or an error with neither, and a question to the owner are none. Each job of a ticket records its `round`, the count when its spawn or continue started it plus one, so a first worker is round 1, a review after it round 1, and a repair after one counted round round 2. A ticket's round limit is `maxReviewRounds`, 3 when the published limits file sets none ([Limits file](setup.md#limits-file)), plus one for each escalation of the ticket that the owner resolved with one more round, which Limen reads from the question files, so no command of the coordinator or of a job raises it. Once the count reaches that limit, a review of the ticket's candidate, a worker spawn naming the ticket and `limen continue` of its job exit 1 with `ROUNDS_SPENT` before they write anything, its message naming `limen escalate <FNNN> --problem <text> --tried <text> --why <text> --alternatives <text>` with the ticket's number and its `next` null, since the four parts are the coordinator's to write: the coordinator reports the ticket to the owner with `limen escalate`, and only the owner channel's `round` gives it one more round, after which the coordinator continues the job with the filed review's findings, or its `abandon` drops it ([Questions for the owner](commands.md#questions-for-the-owner)). The seat sweep's resume after the subscription limit still goes on ([Start and continue jobs](commands.md#start-and-continue-jobs)): a limit is no round, so the resume records its parent's `round` and reads no record of the ticket's other jobs, and neither a round another job counted while it waited nor a record of the archive that does not read moves or stops it. Every other count reads the job archive too, and a record that does not read may be a round of the ticket, so a record of `.limen/jobs/` or of the archive that does not read ends that review, worker spawn or continue with `BAD_DATA` (exit 4) before it writes anything; the message names the record and the step, `move the job folder <dir> out of .limen/, then run the command again`. A review or a continue reads the live records in an earlier check too, the job it reviews or the jobs on its worktree, so a damaged live record ends it there with that check's `BAD_DATA`, which names the record alone.
 
@@ -105,11 +109,8 @@ A decision the owner gives in the conversation with the coordinator, such as "ex
 These commands are the harness. The coordinator types them. This list helps you recognize a job ID, a wake, or a recovery step. It is not a daily script.
 
 ```bash
-# Start a worker, on the worker's route of .agents/limen/routes.json; Limen names it from its ticket
-limen spawn \
-  'Implement F001: sign-in survives a restart. Start with the failing session test. One commit. Ticket: spec/features/active/F001-auth/ticket.md'
-
-# Ticket pointers accept whitespace after Ticket: and strip closing sentence punctuation.
+# Start a worker of the ticket, on the worker's route of .agents/limen/routes.json; Limen names it from its ticket
+limen spawn worker F001 --note 'Start with the failing session test. One commit.'
 
 # Inspect
 limen status
@@ -118,14 +119,13 @@ limen status --ticket F001
 limen show <id|token>
 git diff HEAD...<branch>
 
-# Review, on the reviewer's route
-limen spawn --review --detached --branch limen/<job-id> \
-  'Review the F001 candidate against spec/features/active/F001-auth/ticket.md. Name the commit reviewed.'
+# Review the ticket's newest finished worker, on the reviewer's route
+limen spawn reviewer F001
 
 # Correct, stop, repair, or continue
 limen steer <id> "stay on the session test; do not widen"
 limen stop <id> "reason"
-limen spawn --branch limen/<job-id> 'Focused resume instruction'
+limen spawn worker F001 --note 'Fix the blocking findings in main:<path>.'
 limen continue <id> 'Follow-up instruction'
 
 # Land
@@ -136,7 +136,7 @@ limen land <id>
 
 - **Job ID:** The final line of `spawn` carries the durable job ID in `ids.job` ([the final line](commands.md#exit-codes-and-the-final-line)). Spawn prints its text when it ends, the ID after its start line; a spawn killed during setup prints no ID, and `limen status` lists the job its record names.
 - **Labels:** Limen builds a job's label from its record, with no flag: `<ticket title> · <role> r<round> · FNNN`, such as `Sessions survive · worker r1 · F001`, then `Sessions survive · review r1 · F001` and `Sessions survive · repair r2 · F001`, the title cut at a word with `…` so that the whole is at most 40 characters; a job of no ticket is its task's first line and its role ([Start and continue jobs](commands.md#start-and-continue-jobs)). `limen status --ticket FNNN` lists a ticket's jobs by the ticket their record names, never by a label's text.
-- **Labels that name a lead:** A title such as `Fix the lead-in paragraph` gives a label like any other. Lead ownership comes from the coordinator pane, not the label; `--role coordinator` and `--role lead` remain refused.
+- **Labels that name a lead:** A title such as `Fix the lead-in paragraph` gives a label like any other. Lead ownership comes from the coordinator pane, not the label; `limen spawn coordinator` and `limen spawn lead` remain refused.
 - **Group labels:** Team jobs read `team-2 coordinator · F773`, so jobs on the same feature remain distinct.
 
 ### Steer, stop, and resume

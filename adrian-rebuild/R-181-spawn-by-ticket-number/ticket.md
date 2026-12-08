@@ -2,7 +2,8 @@
 tekście, a spawn przyjmuje zadanie bez ticketu albo z kilkoma. Zmiana: `limen spawn <role> <FNNN>` dla ról worker i
 reviewer, ticket z `planned/` przenoszony operacją `ticket start`, dokładnie jeden ticket na job, wolny tekst zadania i
 `--task-file` odrzucane dla tych ról (exit 2 z `next`), `--note` do 120 słów (przeniesione z R-182), a ticket joba
-czytany z rekordu, nie z tekstu zadania. Stan: ready na noc 7/8.12, tryb delegated. -->
+czytany z rekordu, nie z tekstu zadania. Stan: zrobiony w nocy 7/8.12 (delegated; bramka padła raz na teście, który
+nie czekał na blokadę przebiegu kryteriów, poprawione przez świeżego implementera). -->
 
 # R-181 A ticket's job is spawned by its number
 
@@ -154,3 +155,13 @@ with the new form in `next`, tested on the plant (T-18). Records are unchanged: 
   job could take no lead before R-182's template, and the tests' fake engine, which runs the task as its script (fact
   7), takes its script through it; R-182 keeps its place in the template ("Lead from the coordinator (a lead, not a
   fact)"), which R-181 already writes as the note's heading.
+- 2026-12-08, the main session's gate after the first implementer's `DONE` (protocol step 4; the night run):
+  `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-181.gate` → exit 1, 3462 tests, 3461 pass,
+  1 fail: `test/cli/land-refusals.test.ts` "BAD_NOTE: land --note of more than 120 words exits 1 before its merge,
+  counts them, and leaves the snapshot identical": status, outcome and text as expected, but the snapshot taken before
+  the land holds `.limen/jobs/<the worker>/.lock` and the one after it does not. The change makes every plant worker a
+  job of F001, so its end starts a criteria run whose lock clears while the test runs (the first implementer's open
+  point: "Tests that compare snapshots after a finished job now wait for that run's lock to clear first"); this test
+  takes its snapshot right after `done(…)` without that wait. Fix: the test waits as the others do (or through
+  `landable`, as the test above it), and every other test that snapshots after `done(…)` is checked for the same wait;
+  no change of the land's code.

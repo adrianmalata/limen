@@ -436,7 +436,8 @@ escalate` jako pytanie rodzaju `escalation`, zamykane tylko akcją kanału wła�
 sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2); R-180 zrobiony (`limen decide
 --answers Q-NNN` zapisuje odpowiedź właściciela i zamyka pytanie; operacja w nowym `decision-changes.ts`); R-074 i R-076
 dostały `ticket.md` i są gotowe; R-074 zrobiony (odpowiedź właściciela otwiera ticket zapisu decyzji w `docs/`); R-076 zrobiony (pytania do
-właściciela i czekanie na niego w `limen stats`). -->
+właściciela i czekanie na niego w `limen stats`); R-181 zrobiony (spawn workera i recenzenta po numerze ticketu); R-182
+dostał `ticket.md`. -->
 
 
 
@@ -3825,8 +3826,8 @@ Columns:
 | R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | done |
 | R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
 | R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | done |
-| R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | ready |
-| R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready (D-242) |
+| R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | done |
+| R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready (D-242) |
 | R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
 | R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready |
@@ -5808,6 +5809,20 @@ to `state-log.md`.
   abandoned job's question counted `open`; a question after its ticket's last land; a damaged question file ends the
   count) and go to R-138, which changes `limen stats` next (`outcome.md` → Open points 1, 3, 5; D-092): the day
   session adds them to R-138's notes when it makes R-138 `ready`.
+- R-181 `done` (commit `R-181:`), started at `31d99ed9` with its facts of `d982cc3a` (the tickets since changed
+  `src/registry.ts`, `test/plant.ts`, `test/cli/spawn.test.ts`, the manual and docs; the implementer read them at HEAD).
+  `limen spawn worker|reviewer FNNN`, the `planned/` start by `ticket start`'s operation, the record's ticket from the
+  number, a reviewer of the ticket's newest finished worker with unlanded work, a worker's takeover as a repair; every
+  plant worker is now F001's, so its end starts a criteria run. The gate failed once after `DONE` (3461/3462: a land
+  test snapshotted the worker's folder while that run held its lock); the output went to `ticket.md` → Decisions and a
+  fresh implementer made every such test wait for the lock (`lockReleased`); gate 3462/3462, tools 800/800;
+  `fails-before.mjs` 3 of 84 at HEAD (the spawn file at load). Review round 1 `PASS` with six notes: two for R-182
+  (`SpawnRequest.role` dead; two templates with removed forms), and **for the day**: `docs/seat/agent-setup.md:221` and
+  `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2, so the next
+  deployment's smoke step needs a ticket or a module role (`outcome.md` → Open points 1).
+- With R-181 done, R-182 gets its `ticket.md` at this commit from D-242 (2), T-07, its note and R-181's two notes, and
+  is `ready` (Decisions (1)–(4), night defaults: a reviewer's task keeps R-064 Decision 9's block in place of a
+  `## Criteria` section; literal headings; `NO_SEAM`, exit 1, `next` null).
 
 Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
 morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około

@@ -120,7 +120,7 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `github-fragment-characters` | 1,600 characters | `src/integrations/github-outbound.ts` `terminalComment` | a terminal GitHub comment in a private repository carries at most this much of the job's result or log (T-10) | none |
 | `github-log-lines` | 10 lines | `src/integrations/github-outbound.ts` `evidenceOf` | a terminal GitHub comment of a job that wrote no result takes this many last lines of its log (T-10) | none |
 | `job-token-characters` | 8 characters | `src/job/id.ts` `TOKEN_FORM`; `src/job/reference.ts` `problemOf`; `src/job/job.ts` `jobToken` | a job command takes a job's full id or the token of this many hex characters that ends it (T-20) | none |
-| `note-words` | 120 words | `src/job/landing.ts` `checkNote` | land --note refuses a longer note for the closed ticket's outcome.md (T-07) | none |
+| `note-words` | 120 words | `src/job/spawning.ts` `leadSection`; `src/job/landing.ts` `checkNote` | spawn --note refuses a longer lead for the job's task, and land --note a longer note for the closed ticket's outcome.md (T-07) | none |
 | `open-decisions` | 2 questions | `src/owner/questions.ts` `holdOpenDecisions` | a worker spawn refuses while this many questions of kind decision are open (T-05) | `maxOpenDecisions` |
 | `review-rounds` | 3 rounds | `src/job/rounds.ts` `requireRoundLeft` | a review, a repair or a continue of a ticket refuses once its reviews with a verdict and failed runs of its checks count this many, plus each one more round the owner gave (A-015) | `maxReviewRounds` |
 | `ticket-words` | 500 words | `src/spec/ticket-rules.ts` `lengthProblems` | a ticket check refuses a longer body, without its front matter, fenced code and ## Acceptance (T-22) | none |
@@ -202,7 +202,7 @@ The project's `.agents/limen/routes.json` gives each role its route: the provide
 }
 ```
 
-- `coordinator` is the project's coordinator, which its start tool runs ([Start a coordinator in a Herdr pane](#start-a-coordinator-in-a-herdr-pane)); `worker` and `reviewer` are the jobs of `limen spawn` and `spawn --review`, and their routes run the GitHub module's `github work` and `github review` too; `researcher`, `judge` and `quality` are the roles of the research and quality modules. A group's teams and their members take no route from the file: each team runs the route its `--team` names ([Groups](groups.md)).
+- `coordinator` is the project's coordinator, which its start tool runs ([Start a coordinator in a Herdr pane](#start-a-coordinator-in-a-herdr-pane)); `worker` and `reviewer` are the jobs of `limen spawn worker FNNN` and `limen spawn reviewer FNNN`, and their routes run the GitHub module's `github work` and `github review` too; `researcher`, `judge` and `quality` are the roles of the research and quality modules. A group's teams and their members take no route from the file: each team runs the route its `--team` names ([Groups](groups.md)).
 - Each field is one word, and a job role's `timeout` takes the `--timeout` form. A start reads only its own role's entry: while the copy's file is missing, is no JSON object, or lacks the role or one of its fields, or a field holds another form, the start refuses with `ROUTE_MISSING` (exit 4), and the coordinator's start with `COORDINATOR_ROUTE` (exit 4), before anything is written, each naming the copy's file, the role and the field and the owner channel's `land-owner`; a start's `next` is the ready `limen ask --kind request` for that entry or field, which the coordinator asks the owner with, and the coordinator's start's is null. There is no default route and no fallback model.
 - A key that is no role and a field a role does not have, such as `engine` (Pi is the only engine), are ignored, and the coordinator's context message names each, one line each, under `## Ignored routes (.agents/limen/routes.json)`.
 - No flag and no environment variable sets a route: `--engine`, `--provider`, `--model`, `--thinking` and `--timeout` exit 2 with `REMOVED` ([Routes](commands.md#start-and-continue-jobs)), and `LIMEN_WORKER_MODEL` is no longer read. A continuation, and the seat sweep's resume after the subscription limit, runs on its parent's recorded route and time limit; a record that lacks a part takes it from the role's entry here. The job's record keeps the route each job ran on, with its time limit, and `limen stats` counts the jobs by route.
@@ -280,7 +280,7 @@ A job's provider, model and reasoning level are its role's in the routes file ([
 For a Pi worker, pass each selected path explicitly; the job runs on the worker's route of the routes file:
 
 ```text
-limen spawn --extension /path/to/trusted-entry.ts "instruction"
+limen spawn worker FNNN --extension /path/to/trusted-entry.ts
 ```
 
 `--extension` accepts local files and package directories. Limen does not install or import them; Pi loads them. A directory can expose several extensions and other package resources, so prefer the exact entry file when that is the intended selection. Ambient extensions stay disabled. See [command details](commands.md#start-and-continue-jobs) for path rules and continuation replacement.
@@ -311,13 +311,13 @@ The engine runs as a job's does: Pi's CLI file of root's install on the Node tha
 
 ### Start a worker
 
-For an ordinary worker:
+For an ordinary worker, by its ticket's number, with an optional lead of at most 120 words:
 
 ```bash
-limen spawn 'Implement FNNN: <outcome>. Ticket: spec/features/active/FNNN-slug/ticket.md'
+limen spawn worker FNNN --note '<a lead: where to start>'
 ```
 
-Limen names the job from its ticket's title, its role and its round, such as `Sessions survive · worker r1 · FNNN` ([Start and continue jobs](commands.md#start-and-continue-jobs)).
+Limen writes the job's task from the ticket, moves a planned ticket to `active/` first, and names the job from its ticket's title, its role and its round, such as `Sessions survive · worker r1 · FNNN` ([Start and continue jobs](commands.md#start-and-continue-jobs)).
 
 This job is detached, also in Herdr: a log-tail tab, the worker's route and time limit of the routes file ([Routes file](#routes-file)), a tool-call cap, and its own systemd user scope, whose every process ends with the job. To correct a running job, use `limen steer`; to give a finished one more work, use `limen continue`, which runs on the job's recorded route.
 

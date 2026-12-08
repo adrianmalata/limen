@@ -198,6 +198,16 @@ const JOB_LIMIT = ["MAX_JOBS"];
  * published copy, or its `## Acceptance` is missing or untyped there (A-031 (1), (2), R-063, R-065).
  */
 const TICKET_CRITERIA = ["ACCEPTANCE_INVALID", "TICKET_NOT_PUBLISHED"];
+/**
+ * `ticketFolders` and `openTicket` of src/spec/ticket-moves.ts: a number with no ticket folder, or with one in done/ or
+ * dropped/, which changes only by Limen's own commits.
+ */
+const TICKET_FOUND = ["NO_TICKET", "TICKET_CLOSED"];
+/**
+ * `boardRefusal` of src/spec/lanes.ts: a command that writes the board refuses an uncommitted edit of it and an older
+ * board written by hand (R-066 Change 2).
+ */
+const BOARD_WRITE = ["BOARD_NOT_GENERATED", "TICKETS_UNCOMMITTED"];
 
 const JOB: Positional = {
 	positional: "job",
@@ -218,6 +228,8 @@ const ROUTE_REMOVED: readonly Removed[] = [
 const TIMEOUT_REMOVED: Removed = { removed: "timeout" };
 /** The label flag a cut removed: Limen builds a job's label from its record (T-24, R-067). */
 const LABEL_REMOVED: Removed = { removed: "label" };
+/** The role flags a cut removed: the role is spawn's first word, and a worker's or reviewer's ticket its number (R-181). */
+const ROLE_REMOVED: readonly Removed[] = [{ removed: "role" }, { removed: "review" }];
 const DETACHED: Flag = { flag: "detached", about: "accepted, and changes nothing: every job runs detached" };
 const EXTENSION: Flag = {
 	flag: "extension",
@@ -251,42 +263,47 @@ const SPAWN: Entry = {
 	object: "job",
 	kind: "change",
 	visibility: "public",
-	summary: "start a job in its own worktree; the task points to its ticket",
+	summary: "start a worker or a reviewer of a ticket by its number, or a module role's job with its task",
 	abbreviated: true,
 	schema: [
 		{
-			positional: "task",
+			positional: "role",
+			type: "word",
+			about: "the job's role: worker or reviewer, or a module's role; templates/<role>.md of the package",
+		},
+		{
+			positional: "subject",
 			type: "text",
+			shown: "FNNN|task",
+			optional: true,
 			replacedBy: "task-file",
 			dropsDashes: true,
-			about: "what the job does: a short instruction that names its ticket",
+			about: "a worker's or a reviewer's ticket number, which Limen writes the task from; else the task",
+		},
+		{
+			flag: "note",
+			value: "text",
+			about: `the coordinator's lead in the job's task, at most ${limitValue("note-words")} words`,
 		},
 		{
 			flag: "branch",
 			value: "branch",
 			dashValue: true,
-			about: "work on this branch, not a new limen/<id>; a review reads it",
+			about: "a worker works on this branch, not its ticket's unlanded one or a new limen/<id>",
 		},
 		{ flag: "repo", value: "repo", dashValue: true, about: "the child repository a workspace job works in" },
-		{
-			flag: "role",
-			value: "role",
-			dashValue: true,
-			about: "use templates/<role>.md of the package",
-		},
-		{ flag: "review", about: "start a reviewer job that reads --branch" },
-		{ flag: "base", value: "commit", dashValue: true, about: "with --review: the commit the reviewed range starts at" },
+		{ flag: "base", value: "commit", dashValue: true, about: "a reviewer: the commit the reviewed range starts at" },
 		{
 			flag: "head",
 			value: "commit",
 			dashValue: true,
-			about: "with --review: where the range ends; refuses if the branch moved",
+			about: "a reviewer: where the range ends; refuses if the branch moved",
 		},
 		{
 			flag: "task-file",
 			value: "file",
 			dashValue: true,
-			about: "the task from this file, or stdin with -, in place of the task words",
+			about: "a module role's task from this file, or stdin with -, in place of the task words",
 		},
 		{
 			flag: "prepare",
@@ -304,56 +321,76 @@ const SPAWN: Entry = {
 		DETACHED,
 		{ removed: "tab" },
 		LABEL_REMOVED,
+		...ROLE_REMOVED,
 		...ROUTE_REMOVED,
 		TIMEOUT_REMOVED,
 	],
 	ids: ["job"],
 	// A spawn from a group member's environment launches into its group (`spawnGroup`), so the group's codes are its own.
-	refuses: refusals(GROUP_RUN, MEMBER_SLOT, EXTENSIONS, MODULE_SWITCH, JOB_LIMIT, TICKET_CRITERIA, [
-		"BAD_BRANCH",
-		"BAD_COMMIT",
-		"BAD_PRIORITY",
-		"BAD_REPO",
-		"BAD_ROLE",
-		"BAD_TASK_FILE",
-		"BRANCH_IN_PRIMARY",
-		"BRANCH_LIVE_JOB",
-		"BRANCH_MISSING",
-		// A review of a ticket's job whose criteria run at the candidate did not pass (A-031 (7), R-162).
-		"CRITERIA_FAILED",
-		"CRITERIA_NOT_RUN",
-		"CRITERIA_PENDING",
-		"GROUP_CONTEXT",
-		"GROUP_EXTENSIONS",
-		"GROUP_LAUNCH_FLAGS",
-		"GROUP_NO_ROUTE",
-		"GROUP_REVIEW_BRANCH",
-		"GROUP_ROSTER",
-		"GROUP_WORKER_SPAWN",
-		// A worker spawn while maxOpenDecisions questions of kind decision are open (T-05 (5), R-068).
-		"MAX_OPEN_DECISIONS",
-		"NO_COMMIT",
-		"NO_TASK",
-		"NOT_A_PROJECT",
-		"PIN_WITHOUT_REVIEW",
-		"REPO_OUTSIDE_WORKSPACE",
-		"REPO_REQUIRED",
-		"REVIEW_HEAD_MOVED",
-		"REVIEW_NEEDS_BRANCH",
-		"REVIEW_WITH_ROLE",
-		"ROLE_UNKNOWN",
-		// A review or a worker of a ticket that used its review rounds (A-015 L3, R-069).
-		"ROUNDS_SPENT",
-		"SEVERAL_TICKETS",
-		"SPAWN_LEAD_ROLE",
-		// Task words beside --task-file, which named only the label that Limen builds now (T-24, R-067).
-		"TASK_TWICE",
-		// The one check of a ticket, on the published text its criteria come from (R-065 Decision 7 (b)).
-		"TICKET_CHECK_FAILED",
-		"TICKET_NOT_AT_BASE",
-		"UNLANDED_WORK",
-	]),
-	example: 'limen spawn "Implement F012. Ticket: spec/features/active/F012-demo/ticket.md"',
+	// A worker's spawn by its ticket's number validates the ticket's start with its own (R-181), so the start's codes are
+	// its own too.
+	refuses: refusals(
+		GROUP_RUN,
+		MEMBER_SLOT,
+		EXTENSIONS,
+		MODULE_SWITCH,
+		JOB_LIMIT,
+		TICKET_CRITERIA,
+		TICKET_FOUND,
+		BOARD_WRITE,
+		[
+			"BAD_BRANCH",
+			"BAD_COMMIT",
+			// A --note of no word or of more than note-words words (T-07, R-181).
+			"BAD_NOTE",
+			"BAD_PRIORITY",
+			"BAD_REPO",
+			"BAD_TASK_FILE",
+			"BRANCH_IN_PRIMARY",
+			"BRANCH_LIVE_JOB",
+			"BRANCH_MISSING",
+			// A review of a ticket's job whose criteria run at the candidate did not pass (A-031 (7), R-162).
+			"CRITERIA_FAILED",
+			"CRITERIA_NOT_RUN",
+			"CRITERIA_PENDING",
+			"GROUP_CONTEXT",
+			"GROUP_EXTENSIONS",
+			"GROUP_LAUNCH_FLAGS",
+			"GROUP_NO_ROUTE",
+			"GROUP_REVIEW_BRANCH",
+			"GROUP_ROSTER",
+			"GROUP_WORKER_SPAWN",
+			// A worker spawn while maxOpenDecisions questions of kind decision are open (T-05 (5), R-068).
+			"MAX_OPEN_DECISIONS",
+			// A reviewer of a ticket with no finished worker whose unlanded work it could read (R-181 Decision (2)).
+			"NO_CANDIDATE",
+			"NO_COMMIT",
+			"NO_TASK",
+			"NOT_A_PROJECT",
+			"PIN_WITHOUT_REVIEW",
+			"REPO_OUTSIDE_WORKSPACE",
+			"REPO_REQUIRED",
+			"REVIEW_HEAD_MOVED",
+			"REVIEW_NEEDS_BRANCH",
+			"ROLE_UNKNOWN",
+			// A review or a worker of a ticket that used its review rounds (A-015 L3, R-069).
+			"ROUNDS_SPENT",
+			// A task of a role that takes one, or of a group's member, that names two tickets (R-063).
+			"SEVERAL_TICKETS",
+			"SPAWN_LEAD_ROLE",
+			// Task words beside --task-file, which named only the label that Limen builds now (T-24, R-067).
+			"TASK_TWICE",
+			// A reviewer of a ticket with --branch: Limen finds the branch it reviews (R-181).
+			"TICKET_BRANCH",
+			// The one check of a ticket, on the published text its criteria come from (R-065 Decision 7 (b)).
+			"TICKET_CHECK_FAILED",
+			"TICKET_NOT_AT_BASE",
+			// A worker's or a reviewer's task words or task file in place of its ticket's number (T-07, R-181).
+			"TICKET_ROLE_TASK",
+			"UNLANDED_WORK",
+		],
+	),
+	example: "limen spawn worker F012",
 	handler: spawnCommand,
 };
 
@@ -946,16 +983,6 @@ const PROJECT: readonly Entry[] = [
 
 /** A ticket command's one ticket, by its number. */
 const ONE_TICKET: Positional = { positional: "ticket", type: "ticket", about: "the ticket's number" };
-/**
- * `ticketFolders` and `openTicket` of src/spec/ticket-moves.ts: a number with no ticket folder, or with one in done/ or
- * dropped/, which changes only by Limen's own commits.
- */
-const TICKET_FOUND = ["NO_TICKET", "TICKET_CLOSED"];
-/**
- * `boardRefusal` of src/spec/lanes.ts: a command that writes the board refuses an uncommitted edit of it and an older
- * board written by hand (R-066 Change 2).
- */
-const BOARD_WRITE = ["BOARD_NOT_GENERATED", "TICKETS_UNCOMMITTED"];
 
 const TICKETS: readonly Entry[] = [
 	{

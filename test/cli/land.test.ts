@@ -9,7 +9,7 @@ import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { worktreeGuard } from "../../src/job/creation.ts";
-import type { Landed } from "../../src/job/record.ts";
+import { emptyRecord, type Landed } from "../../src/job/record.ts";
 import { lockPath, withLock } from "../../src/lock.ts";
 import { doneFolder, localDay } from "../../src/spec/lanes.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -22,6 +22,7 @@ import {
 	jobRecord,
 	landable,
 	limen,
+	lockReleased,
 	nestedJob,
 	type Plant,
 	plant,
@@ -270,12 +271,13 @@ test("land run again after a new commit on the target exits 0 and keeps the land
 	assert.equal(waitJob(p, id), "done");
 	await writeFile(join(jobRecord(p, id)?.worktree ?? "", "notes.txt"), "a note the job left\n");
 	await landable(p, id);
-	assert.equal(limen(p, ["land", id]).status, 0);
+	// The job is its ticket's (R-181), which the land keeps open, so its merge is the target's last commit.
+	assert.equal(limen(p, ["land", id, "--keep-open"]).status, 0);
 	const first = jobRecord(p, id)?.landed;
 	// R-031, review round 2, G3: without this the test passed when the first land wrote no marker at all.
 	assert.equal(first?.sha, git(p.root, "rev-parse", "HEAD"), "the first land wrote its merge as the marker");
 	git(p.root, "commit", "-q", "--allow-empty", "-m", "later work on the target");
-	const again = limen(p, ["land", id]);
+	const again = limen(p, ["land", id, "--keep-open"]);
 	assert.deepEqual([again.status, jobRecord(p, id)?.landed], [0, first], again.stderr);
 });
 
@@ -420,8 +422,15 @@ test("a land of a job whose ticket's title names another ticket closes only the 
 test("a land of a job whose record names no ticket closes none, though its label names the plant's ticket", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
-	const id = spawnJob(p, "F001 demo work\ncommit");
+	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
+	// A worker's record names its ticket since R-181, so the record of a job from before a0.6.0 is planted: one with none.
+	const { ticket, criteria, criteriaCommit, criteriaRuns, round, ...older } = jobRecord(p, id) ?? emptyRecord(id);
+	assert.deepEqual(
+		[ticket, criteria?.length, criteriaCommit === undefined, criteriaRuns?.length, round],
+		[TICKET, 1, false, 1, 1],
+	);
+	await writeRecord(jobDir(p, id), older);
 	await landable(p, id);
 	const run = limen(p, ["land", id]);
 	const record = jobRecord(p, id);
@@ -527,6 +536,7 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket folder has uncommitted cha
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	await writeFile(join(p.root, dirname(TICKET), "notes.md"), "a note in progress\n");
 	const before = snapshot(p.root);
@@ -548,6 +558,7 @@ test("TICKETS_UNCOMMITTED: land of a job whose ticket's destination folder holds
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
+	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	// R-037, review round 2, G5: the folder comes from the close's own day and destination, for the day now and an
 	// hour later, so the land meets a file there even when a month ends between the two.

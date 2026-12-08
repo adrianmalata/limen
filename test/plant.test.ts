@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { type Identity, startOrder } from "../src/job/record.ts";
+import { emptyRecord, type Identity, startOrder } from "../src/job/record.ts";
 import { platform } from "../src/platform/platform.ts";
 import { TESTS_JUDGMENT } from "../src/spec/acceptance.ts";
 import { outputText } from "./final-line.ts";
@@ -251,9 +251,21 @@ async function doneJob(
 	return { p, id, tip: git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "") };
 }
 
+/**
+ * Writes the record of the done job `id` of `p` again without its ticket, criteria, run and round, as a record from
+ * before a0.6.0 holds none: a worker's job is its ticket's since R-181.
+ */
+async function ticketless(p: Plant, id: string): Promise<void> {
+	const { ticket, criteria, criteriaCommit, criteriaRuns, round, ...older } = jobRecord(p, id) ?? emptyRecord(id);
+	const held = [ticket, criteria?.length, criteriaCommit === undefined, criteriaRuns?.length, round];
+	assert.deepEqual(held, [TICKET, 1, false, 1, 1], `job ${id} is the plant ticket's, with its run`);
+	await writeRecord(jobDir(p, id), older);
+}
+
 // D-243: R-071's land reads the run of the newest writing record at the tip it holds.
 test("landable: a done job of no ticket gains a passed run at its branch's tip with no result, read through the record module", async (t) => {
 	const { p, id, tip } = await doneJob(t, "commit");
+	await ticketless(p, id);
 	await landable(p, id);
 	const runs = jobRecord(p, id)?.criteriaRuns ?? [];
 	assert.deepEqual(
@@ -265,6 +277,7 @@ test("landable: a done job of no ticket gains a passed run at its branch's tip w
 // D-243: R-071's land reads the newest reviewer record on the branch, which must hold a PASS at the held tip.
 test("landable: its reviewer is done on the job's branch, started after the job, with a PASS at the tip that answers every judgment met", async (t) => {
 	const { p, id, tip } = await doneJob(t, "commit");
+	await ticketless(p, id);
 	const reviewer = await landable(p, id);
 	const [job, review] = [jobRecord(p, id), jobRecord(p, reviewer)];
 	assert.ok(job && review, `job ${id} and reviewer ${reviewer} hold records`);

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { landJob } from "../../src/job/landing.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
 import { withEnvironment } from "../environment.ts";
-import { editRecord, git, jobDir, jobRecord, landable, plant, spawnJob, waitJob } from "../plant.ts";
+import { editRecord, git, jobDir, jobRecord, landable, lockReleased, plant, spawnJob, waitJob } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 // AC-10 within D-061 (3): the note comes once, with the question, so the wrapper holds no copy of it for the end.
@@ -20,6 +20,7 @@ test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note,
 	withEnvironment(t, { LIMEN_COPY_ROOT: p.env.LIMEN_COPY_ROOT ?? "" });
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
 	const held: string[] = [];

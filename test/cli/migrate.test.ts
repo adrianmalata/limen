@@ -1635,7 +1635,7 @@ test("NOT_MIGRATED: a spawn in a project not yet migrated refuses with exit 4 an
 	await oldFolder(p, "2026-11-11-old-1a2b3c4d", { state: "done\n", "task.md": "x\n", log: "" });
 	const below = () => readdirSync(join(p.root, ".limen"), { recursive: true }).map(String).sort();
 	const [beside, before] = [readdirSync(p.parent).sort(), below()];
-	const run = limen(p, ["spawn", "do the thing"]);
+	const run = limen(p, ["spawn", "worker", "F001", "--note", "do the thing"]);
 	assert.equal(run.status, 4, run.stdout);
 	assert.deepEqual(readOutcome(run), { class: "environment", code: "NOT_MIGRATED", next: "limen migrate --dry-run" });
 	assert.deepEqual(below(), before, "nothing written below the project's .limen");

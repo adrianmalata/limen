@@ -70,8 +70,12 @@ async function fixture() {
 		LIMEN_GROUP_ID: run.id,
 		LIMEN_TEAM_ID: team,
 	});
-	const launch = (group: GroupRun, team: string, ...extra: string[]) =>
-		run(["spawn", "candidate", mode, ...extra], { env: member(group, team) });
+	// A group's member gives its worker or its reviewer task words, a reviewer's with --review before R-181 (Decision (4)).
+	const launch = (group: GroupRun, team: string, ...extra: string[]) => {
+		const role = extra.includes("--review") ? "reviewer" : "worker";
+		const flags = extra.filter((word) => word !== "--review");
+		return run(["spawn", role, "candidate", mode, ...flags], { env: member(group, team) });
+	};
 	const resume = (id: string, ...extra: string[]) => run(["continue", id, "follow-up", mode, ...extra]);
 	const checkJob = async (id: string, selected: string[]) => {
 		assert.equal(waitJob(p, id), "done");

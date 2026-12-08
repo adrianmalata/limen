@@ -148,18 +148,18 @@ test("an abbreviated usage line ends with … only when it hides a flag", () => 
 });
 
 // `--help` asks for help only where it stands as a flag of its own: not as a flag's value, and not after `--`. D-044:
-// spawn's own refusal of a missing candidate branch, exit 1, shows that the parser gave it the command of --prepare; a
-// parser refusal exits 2. Since R-067 removed --label, --prepare is a flag that takes a value starting with `--`.
-test("a --help that is the value of a flag asks for no help, so spawn runs with it as its --prepare and refuses the missing branch itself", async (t) => {
+// spawn's own refusal of a reviewer with no candidate, exit 1, shows that the parser gave it the command of --prepare;
+// a parser refusal exits 2. Since R-067 removed --label, --prepare is a flag that takes a value starting with `--`.
+test("a --help that is the value of a flag asks for no help, so spawn runs with it as its --prepare and refuses the reviewer with no candidate itself", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = inPlant(p, ["spawn", "--review", "--branch", "gone", "--prepare", "--help", "x"]);
+	const run = inPlant(p, ["spawn", "reviewer", "F001", "--prepare", "--help"]);
 	assert.deepEqual(
-		[run.status, readOutcome(run).code, run.stdout.includes('limen spawn "task"'), snapshot(p.root)],
-		[1, "BRANCH_MISSING", false, before],
+		[run.status, readOutcome(run).code, run.stdout.includes("limen spawn <role>"), snapshot(p.root)],
+		[1, "NO_CANDIDATE", false, before],
 	);
-	assert.match(outputText(run), /candidate branch gone does not exist/);
+	assert.match(outputText(run), /ticket F001 has no finished worker/);
 });
 
 test("a --help after a lone -- asks for no help, so it reads as a positional", () => {

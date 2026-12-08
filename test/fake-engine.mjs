@@ -26,6 +26,8 @@
 //   · reload · new (Pi's /reload and /new: `session_shutdown`, the extensions loaded again, `session_start`; a reload
 //     while a run is active is refused, and a new aborts that run first)
 //   · /<command> <args> (runs a command a hook registered, as a user typing it)
+//   · script <path> (the lines of the file <path> in its place: a test's script over a `--note`'s 120 words, R-181)
+// A line whose first word is none of these, such as a task's `Ticket:` line or a section's heading, does nothing.
 // The task's run is Pi's first prompt: it is prepared at the start (`before_agent_start`), as Pi's prompt prepares it,
 // and makes its first model call at the first `tool`, `edit`, `write`, `untracked` or `limen` word, each such word one
 // call that ends in that tool call, or after the last word. Until that call the session is idle, so the words before it
@@ -830,7 +832,11 @@ let reply = "fake engine done";
 let stopReason;
 let errorMessage;
 let code = 0;
-for (const line of task.split("\n")) {
+// A `script <path>` line stands for the lines of that file: a test's script over a note's 120 words (test/plant.ts).
+const lines = task
+	.split("\n")
+	.flatMap((line) => (line.startsWith("script ") ? readFileSync(line.slice(7).trim(), "utf8").split("\n") : [line]));
+for (const line of lines) {
 	const [word = "", ...rest] = line.trim().split(" ");
 	const value = rest.join(" ").replaceAll("\\n", "\n"); // a `\n` in say or finish text is a line break
 	if (word === "commit") {

@@ -6,10 +6,8 @@ import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/re
 import { callWords, runsLimen, simpleCommands } from "../src/job/session-commands.ts";
 import { environmentError } from "../src/outcome.ts";
 import { tryParse } from "../src/parser.ts";
-import { readOptional } from "../src/project/inherit.ts";
 import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
 import { moduleTitle } from "../src/project/modules.ts";
-import { ticketPointers } from "../src/project/planning.ts";
 import { REGISTRY } from "../src/registry.ts";
 import {
 	boundLines,
@@ -538,22 +536,22 @@ function turnCue(root: string, job: boolean, lastTouch: string | undefined, fail
 	return tagPair(CUE_TYPE, lines);
 }
 
-/** The cue's line on the ticket the job's task names; "" when it names none. */
+/** The cue's line on the job's ticket; "" for a job of no ticket. */
 function ticketLine(root: string): string {
 	const ticket = jobTicket(root);
 	return ticket ? `Ticket: ${ticket}` : "";
 }
 
-function jobTicket(cwd: string): string {
+/**
+ * The ticket the record of the session's job in the project at `root` holds, which its spawn takes from the ticket's
+ * number, never from its task's text (R-181); "" for a job of no ticket or no record.
+ */
+function jobTicket(root: string): string {
 	const id = transport("LIMEN_JOB_ID")?.trim();
 	if (!id) {
 		return "";
 	}
-	const task = readOptional(join(cwd, ".limen/jobs", id, "task.md"));
-	if (task === undefined) {
-		return "";
-	}
-	return ticketPointers(task)[0]?.path ?? "";
+	return readRecordSync(join(root, ".limen/jobs", id))?.ticket ?? "";
 }
 
 /**

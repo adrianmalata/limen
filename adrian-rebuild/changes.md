@@ -10,7 +10,7 @@ R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-1
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076. -->
+R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181. -->
 
 # Changes
 
@@ -1358,3 +1358,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-06, M-08)
 - Commit: R-076
 - Rollback: git revert $(git log --format=%H --grep='^R-076:' adrian-rebuild --)
+
+## 2026-12-08 R-181 A ticket's job is spawned by its number
+- What: `src/job/spawning.ts` (`limen spawn worker|reviewer FNNN`: a `planned/` ticket started by `ticket start`'s operation, the record's ticket from the number, a reviewer of the ticket's newest finished worker with unlanded work, a worker taking that work over as a repair; free task text and `--task-file` refused for those roles; `--note` of 1 to 120 words), `src/registry.ts`, `src/commands/spawn.ts`, `src/parser.ts` and `src/old-names.ts` (`--role` and `--review` refused with the new form), `hook/communication.ts` (the cue's `Ticket:` from the record), `src/job/unlanded.ts`, `src/job/criteria.ts`, `src/job/rounds.ts`, `src/job/land-conditions.ts`, `src/job/steer-delivery.ts`, `src/job/group-packet.ts`, `src/spec/ticket-moves.ts`, `src/limit-registry.ts`, `templates/manual.md`, `templates/modules/research/manual.md`, `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`; `test/plant.ts` (`spawnWords`, `workspaceTicket`, `lockReleased`), `test/fake-engine.mjs` and 27 test files
+- Why: T-07, A-073, D-238 (2), R-063 Decision 4, R-068, T-24, T-37
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-181.gate` → exit 0 (3462/3462, tools 800/800, after one fix of a test that did not wait for the criteria run's lock); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-181.fails test/cli/spawn.test.ts test/hook/communication.test.ts` → exit 0 (3 of 84 fail at HEAD, the spawn file at load); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-05, M-08, M-01)
+- Commit: R-181
+- Rollback: git revert $(git log --format=%H --grep='^R-181:' adrian-rebuild --)

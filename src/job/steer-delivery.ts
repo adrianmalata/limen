@@ -38,7 +38,7 @@ async function deliver(target: { readonly id: string; readonly jobDir: string },
 	if (record?.role === "reviewer") {
 		throw refused(
 			"STEER_REVIEWER",
-			`${id} is a review job, which takes no steer, only Limen's notice before its timeout; for another focus, start a new review with another brief (limen spawn --review)`,
+			`${id} is a review job, which takes no steer, only Limen's notice before its timeout; for another focus, start a new review with another brief (limen spawn reviewer FNNN --note "brief")`,
 		);
 	}
 	if (record?.state !== "running") {

@@ -1,7 +1,8 @@
 // src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), two
 // spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
-// between (R-064), a review spawned from a coordinator session past the hook on main (A-101), in a plant in the OS
-// temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
+// between (R-064), a review spawned from a coordinator session past the hook on main (A-101), an in-process review of a
+// branch no record names (R-181), in a plant in the OS temporary folder, and the cause the wait for a wrapper's
+// handshake names (A-099).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -169,6 +170,37 @@ test("A-101: a review spawned from a coordinator session with the hook on main i
 	assert.deepEqual(
 		[mainGuardState(p.root).state, git(worktree, "rev-parse", "HEAD"), waitJob(p, id)],
 		["installed", candidate, "done"],
+	);
+});
+
+// R-064 Decision 1, R-162 Decision 3: a branch no job's record names, as a GitHub pull request's, gets Limen's fixed
+// judgments alone and has no run to wait for; since R-181 only an in-process caller reviews a branch by its name.
+test("an in-process review of a branch no job's record names, as a GitHub review's, starts and records AC-tests alone, no ticket and no commit", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const candidate = git(p.root, "commit-tree", "-p", "main", "-m", "the pull request's work", "main^{tree}");
+	git(p.root, "branch", "feature", candidate);
+	withEnvironment(t, {
+		...p.env,
+		PI_SESSION_ID: "",
+		HERDR_ENV: "",
+		HERDR_PANE_ID: "",
+		LIMEN_JOB: "",
+		LIMEN_JOB_ID: "",
+	});
+	const quiet = { line: () => undefined, diagnostic: () => undefined };
+	const request = { task: ["say reviewed"], review: true, branch: "feature" };
+	const checked = await checkedSpawn(request, p.root, quiet, { again: null });
+	const id = (await startChecked(checked)).ids?.job ?? "";
+	const record = jobRecord(p, id) ?? {};
+	assert.deepEqual(
+		[
+			waitJob(p, id),
+			jobRecord(p, id)?.criteria?.map(({ id: one }) => one),
+			"ticket" in record,
+			"criteriaCommit" in record,
+		],
+		["done", ["AC-tests"], false, false],
 	);
 });
 

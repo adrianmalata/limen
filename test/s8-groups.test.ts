@@ -144,10 +144,13 @@ test("launches queued behind a slow sibling wait past the old 10-second lock dea
 		{ mode: 0o755 },
 	);
 	git(p.root, "config", "core.hooksPath", hooks);
-	const slow = run(["spawn", ...ROUTE, "block"], as(roster.coordinator1, "team-1"));
+	// A group's member gives its worker task words (R-181 Decision (4)).
+	const slow = run(["spawn", "worker", ...ROUTE, "block"], as(roster.coordinator1, "team-1"));
 	await until(p.parent, () => existsSync(entered), t.signal);
 	// Team 2 has one worker slot and asks for it twice at once.
-	const racing = [0, 1].map(() => run(["spawn", ...ROUTE, "say team two"], as(roster.coordinator2, "team-2")));
+	const racing = [0, 1].map(() =>
+		run(["spawn", "worker", ...ROUTE, "say team two"], as(roster.coordinator2, "team-2")),
+	);
 	// The one real hold: past the 10 seconds after which a queued launch used to fail.
 	// regression: b62b837
 	await delay(12_000);

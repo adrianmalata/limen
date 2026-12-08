@@ -35,7 +35,7 @@ import {
 import { withEnvironment } from "./environment.ts";
 import { readOutcome } from "./final-line.ts";
 import { knownFilesBelow } from "./known-files.ts";
-import { jobDir, jobRecord, limen, type Plant, plant, spawnJob, waitJob, writeRecord } from "./plant.ts";
+import { jobDir, jobRecord, limen, lockReleased, type Plant, plant, spawnJob, waitJob, writeRecord } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -658,7 +658,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"BAD_GROUP_ID",
 	"BAD_PRIORITY",
 	"BAD_REPO",
-	"BAD_ROLE",
 	"BAD_ROOT",
 	"BAD_ROUND",
 	"BAD_TEAM",
@@ -704,7 +703,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"RECORD_GROUP_ID",
 	"REPO_OUTSIDE_WORKSPACE",
 	"REPO_REQUIRED",
-	"REVIEW_WITH_ROLE",
 	"TICKET_NOT_AT_BASE",
 ];
 
@@ -729,7 +727,7 @@ const WITHOUT_SNAPSHOT: readonly string[] = [
 	"test/cli/old-names.test.ts: REMOVED: every removed command and subcommand on the command line exits 2 and names what replaced it",
 	"test/cli/old-names.test.ts: REMOVED: every removed engine value of group start --team exits 2 and names what replaced it",
 	"test/cli/old-names.test.ts: REMOVED: every removed flag on the command line exits 2 and names what replaced it",
-	"test/cli/old-names.test.ts: REMOVED: every removed role of spawn --role exits 2 and names what replaced it",
+	"test/cli/old-names.test.ts: REMOVED: every removed role as spawn's first word exits 2 and names what replaced it",
 	"test/cli/old-names.test.ts: REMOVED: group status with a group id and the removed --json names group status with that id",
 	"test/cli/old-names.test.ts: REMOVED: limen jobs <ref> names limen show <ref>, and every other form of limen jobs names limen status --all",
 	"test/cli/old-names.test.ts: REMOVED: limen queue exits 2, says it was renamed and names limen seat queue",
@@ -860,6 +858,8 @@ async function readProject(t: TestContext): Promise<{ p: Plant; jobs: Jobs }> {
 	}
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
+	// The folders become read-only below, so the runner of its criteria releases the job's lock first.
+	await lockReleased(p, id, t.signal);
 	const record = jobRecord(p, id);
 	assert.ok(record?.branch, `job ${id} has a branch`);
 	const session = readdirSync(join(jobDir(p, id), "session"));

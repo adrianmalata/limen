@@ -2,12 +2,14 @@
 // the exact task bytes and an engine environment built from the allow-list, which its --prepare command gets too,
 // without the caller's Herdr pane, Pi session, token or git credential helper; reading a running job leaves its index
 // alone; a workspace job works in one child repository; each refusal leaves the shared snapshot identical (T-38 (4)).
+// A worker's job is its ticket's, spawned by the ticket's number with the script as its lead (R-181).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { chmod, chown, mkdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, type TestContext, test } from "node:test";
 import { ENVIRONMENT } from "../src/config.ts";
+import { LEAD_HEADING } from "../src/job/spawning.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../src/platform/engine-install.ts";
 import { readOutcome } from "./final-line.ts";
 import {
@@ -25,6 +27,7 @@ import {
 	jobFile,
 	jobRecord,
 	limen,
+	lockReleased,
 	type Plant,
 	plant,
 	release,
@@ -35,10 +38,13 @@ import {
 	switchModules,
 	TICKET,
 	waitJob,
+	workspaceTicket,
 	writeRoutes,
 } from "./plant.ts";
 import { snapshot } from "./snapshot.ts";
 
+// The tests share one plant, and some compare its snapshots, so a job that ends done before such a test is waited for
+// until the runner of its criteria, every worker's since R-181, released the job's lock (`lockReleased`).
 let p: Plant;
 before(async () => {
 	p = await plant();
@@ -46,6 +52,8 @@ before(async () => {
 after(() => p.cleanup());
 
 const json = (path: string) => JSON.parse(readFileSync(path, "utf8"));
+/** A worker spawn of the plant's ticket whose job would only say a word, for the checks that refuse it first. */
+const NEVER = ["spawn", "worker", "F001", "--note", "say never"];
 
 /**
  * A home folder below the plant that holds a bridge where `pi install` put it, in the account's own Pi folder, which
@@ -61,10 +69,9 @@ async function homeWithBridge(): Promise<string> {
 // check (before R-092) changed the snapshot. R-127: a job runs Pi and the bridge only from root's install, so a working
 // pi on PATH and a bridge in the account's home meet neither check.
 test("each spawn refusal exits with its class's code, names its cause and its own code, and leaves the snapshot identical", async (context) => {
-	const draft = "spec/features/active/F002-draft/ticket.md";
-	await mkdir(join(p.root, "spec/features/active/F002-draft"));
-	context.after(() => rm(join(p.root, "spec/features/active/F002-draft"), { recursive: true }));
-	await writeFile(join(p.root, draft), "# F002 · Not committed yet\n");
+	// A branch from the plant's first commit, before its ticket: a worker on it would start from a base without F001.
+	git(p.root, "branch", "before-ticket", "HEAD~1");
+	context.after(() => git(p.root, "branch", "-D", "before-ticket"));
 	const [noCli, noBridge] = [
 		await engineInstallRoot(p.parent, "engine-without-cli", ["cli"]),
 		await engineInstallRoot(p.parent, "engine-without-bridge", ["bridge"]),
@@ -79,11 +86,16 @@ test("each spawn refusal exits with its class's code, names its cause and its ow
 	context.after(() => rm(shared, { recursive: true, force: true }));
 	const clean = snapshot(p.root);
 	const refusals: ReadonlyArray<readonly [readonly string[], string, number, string, Record<string, string>?]> = [
-		[[`Implement F002. Ticket: ${draft}`], draft, 1, "TICKET_NOT_AT_BASE"],
-		[["--role", "coordinator", "work"], "coordinator", 1, "SPAWN_LEAD_ROLE"],
-		[["work"], engineInstallAt(noCli).piCli, 4, "ENGINE_MISSING", { LIMEN_ENGINE_DIR: noCli, PATH: withPi }],
-		[["--extension", "missing.ts", "work"], "missing.ts", 2, "BAD_EXTENSION"],
-		[["--extension", unsafe, "work"], `${shared} is writable by its group or by others (mode 777)`, 2, "BAD_EXTENSION"],
+		[["worker", "F001", "--branch", "before-ticket"], TICKET, 1, "TICKET_NOT_AT_BASE"],
+		[["coordinator", "work"], "coordinator", 1, "SPAWN_LEAD_ROLE"],
+		[["worker", "F001"], engineInstallAt(noCli).piCli, 4, "ENGINE_MISSING", { LIMEN_ENGINE_DIR: noCli, PATH: withPi }],
+		[["worker", "F001", "--extension", "missing.ts"], "missing.ts", 2, "BAD_EXTENSION"],
+		[
+			["worker", "F001", "--extension", unsafe],
+			`${shared} is writable by its group or by others (mode 777)`,
+			2,
+			"BAD_EXTENSION",
+		],
 	];
 	for (const [args, cause, status, code, env] of refusals) {
 		const run = limen(p, ["spawn", ...args], env ? { env } : {});
@@ -93,7 +105,7 @@ test("each spawn refusal exits with its class's code, names its cause and its ow
 	await onBridge(async () => {
 		const bridged = snapshot(p.root);
 		const env = { LIMEN_ENGINE_DIR: noBridge, PATH: withPi, HOME: await homeWithBridge() };
-		const run = limen(p, ["spawn", "work"], { env });
+		const run = limen(p, ["spawn", "worker", "F001"], { env });
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "BRIDGE_MISSING", bridged]);
 		assert.ok(run.stderr.includes(engineInstallAt(noBridge).bridge), run.stderr);
 	});
@@ -130,7 +142,7 @@ test("ENGINE_UNSAFE: spawn exits 4 on a Node that is not root's alone, naming it
 		return;
 	}
 	const [clean, jobs] = [snapshot(p.root), plantJobs()];
-	const run = limen(p, ["spawn", "say never"], { env: { LIMEN_NODE_TOP: "/" } });
+	const run = limen(p, ["spawn", "worker", "F001", "--note", "say never"], { env: { LIMEN_NODE_TOP: "/" } });
 	assert.deepEqual(
 		[
 			run.status,
@@ -145,9 +157,10 @@ test("ENGINE_UNSAFE: spawn exits 4 on a Node that is not root's alone, naming it
 	);
 });
 
-test("limen spawn: a detached job runs in its own worktree from the base with the exact task and a clean engine environment", async (t) => {
+test("limen spawn: a detached job runs in its own worktree from the base with its ticket's line and the exact lead as its task, and a clean engine environment", async (t) => {
 	const base = git(p.root, "rev-parse", "HEAD");
-	const task = `block\ncommit\nsay all done\n\nTicket: ${TICKET}  \n\t'quoted' $HOME \`tick\`\n`;
+	const note = `block\ncommit\nsay all done\n\n\t'quoted' $HOME \`tick\``;
+	const task = `Ticket: ${TICKET}\n\n${LEAD_HEADING}\n\n${note}\n`;
 	const caller = {
 		PI_SESSION_ID: "coord",
 		PI_SESSION_FILE: join(p.parent, "coord.jsonl"),
@@ -155,7 +168,7 @@ test("limen spawn: a detached job runs in its own worktree from the base with th
 		HERDR_PANE_ID: "p1",
 		LIMEN_JOB_ID: "2026-10-08-f001-coordinator-1a2b3c4d",
 	};
-	const id = spawnJob(p, task, ["--detached"], { env: caller });
+	const id = startedJob(limen(p, ["spawn", "worker", "F001", "--detached", "--note", note], { env: caller }));
 	const dir = jobDir(p, id);
 	const tree = jobRecord(p, id)?.worktree ?? "";
 	assert.deepEqual([git(tree, "branch", "--show-current"), git(tree, "rev-parse", "HEAD")], [`limen/${id}`, base]);
@@ -252,10 +265,11 @@ const LIMEN_NAMES = [
 
 // A-004 (T1): a coordinator's pane may hold a token for its own use; a job never sees it, nor LIMEN_COORDINATOR
 // (A-061).
-test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR starts an engine with only the list's names and Limen's, and its log names the dropped ones", () => {
+test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR starts an engine with only the list's names and Limen's, and its log names the dropped ones", async (t) => {
 	const caller = { DEMO_API_TOKEN: "dummy-not-a-secret", LIMEN_COORDINATOR: "1" };
 	const id = spawnJob(p, "say listed", [], { env: caller });
 	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
 	const names: string[] = json(join(jobDir(p, id), "fake-env.json"));
 	const dropped = jobFile(p, id, "log")
 		.split("\n")
@@ -272,9 +286,10 @@ test("A-004: a spawn from an environment with a token and LIMEN_COORDINATOR star
 
 // E-4: jiti's transpile cache of the `-e` extensions sits in the temporary folder; a shared one lets a job change the
 // code another process of the account loads.
-test("E-4: a spawned job's own temporary folder, tmp in its job folder, exists with mode 0700, which only the account opens", () => {
+test("E-4: a spawned job's own temporary folder, tmp in its job folder, exists with mode 0700, which only the account opens", async (t) => {
 	const id = spawnJob(p, "say temporary");
 	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
 	assert.equal(statSync(join(jobDir(p, id), "tmp")).mode & 0o777, 0o700);
 });
 
@@ -364,7 +379,7 @@ test("JOB_AGENT_FOLDER: spawn exits 4 naming a job agent folder that is missing,
 	for (const [env, causeOf] of cases) {
 		const folder = engineInstallAt(env.LIMEN_ENGINE_DIR ?? p.env.LIMEN_ENGINE_DIR ?? "").agentFolder;
 		const cause = causeOf(folder);
-		const run = limen(p, ["spawn", "say never"], { env });
+		const run = limen(p, NEVER, { env });
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
 		assert.ok(run.stderr.includes(`job agent folder ${folder} ${cause}`), `${cause}: ${run.stderr}`);
 	}
@@ -400,7 +415,7 @@ async function refusesBridged(cases: ReadonlyArray<readonly [Record<string, stri
 		const clean = snapshot(p.root);
 		for (const [env, cause] of cases) {
 			const folder = engineInstallAt(env.LIMEN_ENGINE_DIR ?? "").agentFolder;
-			const run = limen(p, ["spawn", "say never"], { env });
+			const run = limen(p, NEVER, { env });
 			assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "JOB_AGENT_FOLDER", clean], cause);
 			assert.ok(
 				run.stderr.includes(`job agent folder ${folder} `) && run.stderr.includes(cause),
@@ -474,7 +489,7 @@ test("ENGINE_VERSION: spawn exits 4 when root's install holds another version of
 	/** A spawn with the install root `root`, which must refuse naming the version `found` and the one `supported`. */
 	const refusesVersion = (root: string, found: string, supported: string) => {
 		const clean = snapshot(p.root);
-		const run = limen(p, ["spawn", "say never"], { env: { LIMEN_ENGINE_DIR: root } });
+		const run = limen(p, NEVER, { env: { LIMEN_ENGINE_DIR: root } });
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [4, "ENGINE_VERSION", clean], run.stderr);
 		assert.ok(run.stderr.includes(`is ${found}`) && run.stderr.includes(supported), run.stderr);
 	};
@@ -483,9 +498,10 @@ test("ENGINE_VERSION: spawn exits 4 when root's install holds another version of
 });
 
 // D-178 (4): a job names the Pi, the bridge and the Claude Code it ran, from their package.json files.
-test("a spawned job's record holds the versions of Pi, the bridge and Claude Code that root's install holds, read from their package.json files", () => {
+test("a spawned job's record holds the versions of Pi, the bridge and Claude Code that root's install holds, read from their package.json files", async (t) => {
 	const id = spawnJob(p, "say versions");
 	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
 	assert.equal(
 		jobRecord(p, id)?.versions,
 		`${PI.package} ${PI.version}\n${BRIDGE.package} ${BRIDGE.version}\n${CLAUDE_CODE.package} ${CLAUDE_CODE_VERSION}\n`,
@@ -532,7 +548,7 @@ test("BAD_EXTENSION: a spawn that selects a folder exits 2 naming a file below i
 	];
 	const clean = snapshot(p.root);
 	for (const [folder, cause] of cases) {
-		const run = limen(p, ["spawn", "--extension", folder, "say never"]);
+		const run = limen(p, [...NEVER, "--extension", folder]);
 		assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [2, "BAD_EXTENSION", clean], run.stderr);
 		assert.ok(run.stderr.includes(cause), `${cause}: ${run.stderr}`);
 	}
@@ -616,7 +632,7 @@ test("A-004: a job's git credential fill gets no password from a core.askPass pr
 
 test("a detached spawn says to end the turn, then ends with the golden final line, whose ids.job names its job folder", () => {
 	const before = new Set(readdirSync(join(p.root, ".limen/jobs")));
-	const run = limen(p, ["spawn", "say golden"]);
+	const run = limen(p, ["spawn", "worker", "F001", "--note", "say golden"]);
 	assert.equal(run.status, 0, run.stderr);
 	const made = readdirSync(join(p.root, ".limen/jobs")).filter((name) => !before.has(name));
 	assert.equal(made.length, 1, made.join(", "));
@@ -631,13 +647,13 @@ test("a detached spawn says to end the turn, then ends with the golden final lin
 // D-061 (3): the wrapper prints a command's text at its end, so spawn no longer prints the id before the worktree
 // exists; the text names the job once, after its start line, and the final line carries it in ids.job.
 test("a spawn prints no early id line: its id is one line of text, after the start line and before the sentence", () => {
-	const run = limen(p, ["spawn", "say once"]);
+	const run = limen(p, ["spawn", "worker", "F001", "--note", "say once"]);
 	assert.equal(run.status, 0, run.stderr);
 	const id = startedJob(run);
 	const lines = run.stdout.trimEnd().split("\n");
 	assert.deepEqual(
 		[lines.filter((line) => line === id).length, lines.at(-4), lines.at(-3)],
-		[1, "started say once · worker", id],
+		[1, `started ${jobRecord(p, id)?.label}`, id],
 	);
 	assert.equal(waitJob(p, id), "done");
 });
@@ -647,6 +663,7 @@ test("a workspace job works in one child repository", async () => {
 	await Promise.all(["api", "web"].map((name) => repository(join(workspace, name))));
 	await switchModules(workspace, ["workspace"]);
 	await writeRoutes(workspace);
+	await workspaceTicket(p, workspace);
 	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches, its routes and
 	// the files its job's message reads (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);

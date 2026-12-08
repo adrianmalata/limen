@@ -42,6 +42,7 @@ import {
 	republish,
 	SCOPE_READINGS,
 	spawnJob,
+	spawnWords,
 	start,
 	startedJob,
 	until,
@@ -202,7 +203,7 @@ test("a queued job's timeout counts from its engine's start, so a job that waite
 test("a wrapper that does not run in its job's systemd user scope ends the job failed and starts no engine", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", "say never"], {
+	const run = limen(p, ["spawn", ...spawnWords(p, "say never", [])], {
 		env: { PATH: await pathWithUnscopedRun(p) },
 	});
 	assert.equal(run.status, 0, run.stderr);
@@ -571,7 +572,7 @@ test("an exhausted job whose scope cannot be ended kills its process group after
 	const p = await plant();
 	t.after(() => p.cleanup());
 	await workerTimeout(p, "1s");
-	const run = limen(p, ["spawn", "deaf\nblock"], {
+	const run = limen(p, ["spawn", ...spawnWords(p, "deaf\nblock", [])], {
 		env: { PATH: await pathWithFailingScopeEnd(p), LIMEN_STOP_GRACE_MS: GRACE_MS },
 	});
 	assert.equal(run.status, 0, run.stderr);
@@ -801,7 +802,7 @@ test("a job whose scope's CPU time grows while its tool waits, as a background b
 	let idle = "";
 	let busyState = "";
 	try {
-		idle = startedJob(await start(p, ["spawn", "idle"]).done);
+		idle = startedJob(await start(p, ["spawn", ...spawnWords(p, "idle", [])]).done);
 		await until(jobDir(p, idle), () => isTerminal(jobState(p, idle)), t.signal);
 		busyState = jobState(p, busy);
 	} finally {

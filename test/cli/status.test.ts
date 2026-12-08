@@ -44,6 +44,7 @@ import {
 	TICKET,
 	until,
 	waitJob,
+	workspaceTicket,
 	writeRecord,
 	writeRoutes,
 } from "../plant.ts";
@@ -316,7 +317,8 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 	const run = limen(p, ["status"]);
 	await release(dir, t.signal);
 	assert.equal(run.status, 0, run.stderr);
-	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  noted · worker (${id})`)) ?? run.stdout;
+	const label = jobRecord(p, id)?.label;
+	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  ${label} (${id})`)) ?? run.stdout;
 	assert.ok(line.endsWith(" · advisory: tool stall observation uncertain: CPU or process identity unavailable"), line);
 });
 
@@ -413,7 +415,11 @@ test("limen status lists a done job whose older record holds open checks as a ca
 	const at = lines.indexOf("Candidates to inspect (1):");
 	assert.deepEqual(
 		[lines[at + 1], lines[at + 2], /open checks/i.test(run.stdout)],
-		[`  checked · worker (${id}) · ${jobRecord(p, id)?.branch}`, "Failed or stopped with unlanded commits (0):", false],
+		[
+			`  ${jobRecord(p, id)?.label} (${id}) · ${jobRecord(p, id)?.branch}`,
+			"Failed or stopped with unlanded commits (0):",
+			false,
+		],
 		run.stdout,
 	);
 });
@@ -726,6 +732,7 @@ test("limen status in a workspace lists the abandon branch of a workspace reposi
 	await repository(join(workspace, "api"));
 	await switchModules(workspace, ["workspace"]);
 	await writeRoutes(workspace);
+	await workspaceTicket(p, workspace);
 	// A workspace has no published main, so only the fixture gives it a copy, which holds its switches, its routes and
 	// the files its job's message reads (D-181 (3)).
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);

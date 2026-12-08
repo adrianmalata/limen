@@ -12,7 +12,18 @@ import { OLD_ENGINES, OLD_FLAGS, OLD_NAMES, OLD_ROLES } from "../../src/old-name
 import { LimenError } from "../../src/outcome.ts";
 import type { Module } from "../../src/project/modules.ts";
 import { checkNext, outputText, readOutcome } from "../final-line.ts";
-import { editRecord, engineEvents, jobDir, limen, type Plant, plant, spawnJob, TICKET, waitJob } from "../plant.ts";
+import {
+	editRecord,
+	engineEvents,
+	jobDir,
+	limen,
+	lockReleased,
+	type Plant,
+	plant,
+	spawnJob,
+	TICKET,
+	waitJob,
+} from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const WAKE = fileURLToPath(new URL("../../hook/wake.ts", import.meta.url));
@@ -39,7 +50,7 @@ const R006_REFUSALS = {
 	wait: "limen wait was removed with waiting on a job (R-006); the coordinator gets a wake when a job ends",
 	"ticket series": "limen ticket series was removed with ticket series (R-006); each project numbers its own tickets",
 	"continue --review":
-		"limen continue --review was removed with reviews in a continued session (R-006); a re-review is a new review job: limen spawn --review",
+		"limen continue --review was removed with reviews in a continued session (R-006); a re-review is a new review job: limen spawn reviewer FNNN",
 	"group status --json":
 		"limen group status --json was removed with the JSON group status (R-006); limen group status shows the run",
 };
@@ -74,10 +85,12 @@ const NO_JOB = "2026-11-18-none-1a2b3c4d";
 
 /**
  * Resolves once the job's record is terminal and its wrapper has exited, after the last change the wrapper makes to
- * the job's folder, so a snapshot of `.limen/` taken after it holds still.
+ * the job's folder, and once the runner of its criteria (R-159) released the job's lock (`lockReleased`), bounded by
+ * the test's `signal`, so a snapshot of `.limen/` taken after it holds still.
  */
-async function settled(p: Plant, id: string): Promise<void> {
+async function settled(p: Plant, id: string, signal: AbortSignal): Promise<void> {
 	waitJob(p, id);
+	await lockReleased(p, id, signal);
 }
 
 test("limen webhook test and limen webhook deliver refuse with one removal line and leave .limen/ unchanged", async (t) => {
@@ -130,7 +143,7 @@ test("spawn, continue and group start refuse --tab with one removal line and lea
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await settled(p, parent);
+	await settled(p, parent, t.signal);
 	// What a half-made start would leave (a job folder, a worktree, a branch, a group folder) changes the snapshot.
 	const before = snapshot(p.root);
 	const commands = {
@@ -154,7 +167,7 @@ test("spawn and continue refuse --label with one removal line, exit 2 and leave 
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await settled(p, parent);
+	await settled(p, parent, t.signal);
 	const before = snapshot(p.root);
 	const commands = {
 		spawn: ["spawn", "--label", "my label", "work"],
@@ -172,9 +185,9 @@ test("spawn and continue refuse --label with one removal line, exit 2 and leave 
 });
 
 test("spawn --task-file --tab reads --tab as the file's name, which names no file, not as the removed flag", async (t) => {
-	const p = await plant();
+	const p = await plant({ modules: ["research"] });
 	t.after(() => p.cleanup());
-	const run = limen(p, ["spawn", "--task-file", "--tab"]);
+	const run = limen(p, ["spawn", "researcher", "--task-file", "--tab"]);
 	assert.deepEqual([run.status, readOutcome(run).code], [2, "BAD_TASK_FILE"], run.stderr);
 });
 
@@ -241,7 +254,7 @@ test("limen continue --review refuses a finished job with one removal line and l
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await settled(p, parent);
+	await settled(p, parent, t.signal);
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "--review", "x"]);
 	assert.deepEqual([run.status !== 0, outputText(run)], [true, `${R006_REFUSALS["continue --review"]}\n`]);
@@ -338,11 +351,11 @@ test("resolvePreamble throws the removal line of the role picture although the p
 	assert.throws(() => resolvePreamble(root, "picture"), { message: R007_REFUSALS["role picture"] });
 });
 
-test("spawn --role picture refuses with the removal line and leaves no job, worktree or branch", async (t) => {
+test("spawn picture refuses with the removal line and leaves no job, worktree or branch", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", "--role", "picture", "work"]);
+	const run = limen(p, ["spawn", "picture", "work"]);
 	assert.deepEqual([run.status !== 0, outputText(run)], [true, `${R007_REFUSALS["role picture"]}\n`]);
 	assert.deepEqual(snapshot(p.root), before);
 });
@@ -352,7 +365,7 @@ test("continue refuses a job whose record names the role picture, and leaves .li
 	t.after(() => p.cleanup());
 	// No spawn starts a picture job any more, so a job recorded before the cut is planted: a finished one, renamed.
 	const parent = spawnJob(p, "commit");
-	await settled(p, parent);
+	await settled(p, parent, t.signal);
 	await editRecord(jobDir(p, parent), () => ({ role: "picture" }));
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "x"]);
@@ -377,11 +390,11 @@ test("resolvePreamble throws the removal line of the role scout although the pro
 	assert.throws(() => resolvePreamble(root, "scout"), { message: SCOUT_REFUSAL });
 });
 
-test("spawn --role scout refuses with the removal line and leaves no job, worktree or branch", async (t) => {
+test("spawn scout refuses with the removal line and leaves no job, worktree or branch", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
-	const run = limen(p, ["spawn", "--role", "scout", "work"]);
+	const run = limen(p, ["spawn", "scout", "work"]);
 	assert.deepEqual([run.status !== 0, outputText(run)], [true, `${SCOUT_REFUSAL}\n`]);
 	assert.deepEqual(snapshot(p.root), before);
 });
@@ -391,7 +404,7 @@ test("continue refuses a job whose record names the role scout, and leaves .lime
 	t.after(() => p.cleanup());
 	// No spawn starts a scout job any more, so a job recorded before the cut is planted: a finished one, renamed.
 	const parent = spawnJob(p, "commit");
-	await settled(p, parent);
+	await settled(p, parent, t.signal);
 	await editRecord(jobDir(p, parent), () => ({ role: "scout" }));
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "x"]);
@@ -483,6 +496,9 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	// R-165, A-045: the keeper's deterministic work is the board's fix, the command and the role alike.
 	keeper: ["limen spec fix", "limen spec fix"],
 	"role keeper": ["limen spec fix", "limen spec fix"],
+	// R-181: with no role and no ticket number in the words, next names spawn's help, which shows the new form.
+	"spawn --role": ["limen spawn --help", "limen spawn --help"],
+	"spawn --review": ["limen spawn --help", "limen spawn --help"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */
@@ -572,10 +588,38 @@ test("REMOVED: every removed engine value of group start --team exits 2 and name
 	);
 });
 
-test("REMOVED: every removed role of spawn --role exits 2 and names what replaced it", async (t) => {
+test("REMOVED: every removed role as spawn's first word exits 2 and names what replaced it", async (t) => {
 	await refusesAsRemoved(
 		t,
-		OLD_ROLES.map((old) => [["spawn", "--role", old.name, "work"], nextOf(`role ${old.name}`)] as const),
+		OLD_ROLES.map((old) => [["spawn", old.name, "work"], nextOf(`role ${old.name}`)] as const),
+	);
+});
+
+// T-18, R-181 Decision (1): the role is spawn's first word and a ticket's job takes its number, so --role and --review
+// refuse with the spawn they stand for in next: the role, then the one ticket number the old task named, a reviewer's
+// pins kept, or a module role's task words and flags.
+test("REMOVED: spawn --role and spawn --review exit 2, name the new form built from the old words in next, and leave the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const task = "Implement F001. Ticket: spec/features/active/F001-demo/ticket.md";
+	const forms: readonly Form[] = [
+		[["spawn", "--role", "worker", task], "limen spawn worker F001"],
+		[["spawn", "--role=worker", task], "limen spawn worker F001"],
+		[
+			["spawn", "--review", "--branch", "limen/x", "--head", "a1b2c3d4", task],
+			"limen spawn reviewer F001 --head a1b2c3d4",
+		],
+		[["spawn", "--role", "researcher", "--detached", "read the notes"], "limen spawn researcher 'read the notes'"],
+		[["spawn", "--review", "--branch", "limen/x", "say reviewed"], "limen spawn --help"],
+	];
+	const before = snapshot(p.root);
+	const refused = forms.map(([args]) => {
+		const run = limen(p, args);
+		return [args.join(" "), run.status, readOutcome(run)];
+	});
+	assert.deepEqual(
+		[refused, snapshot(p.root)],
+		[forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }]), before],
 	);
 });
 
@@ -761,7 +805,7 @@ test("REMOVED: continue of a job whose record names the role keeper exits 1 with
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const parent = spawnJob(p, "commit");
-	await settled(p, parent);
+	await settled(p, parent, t.signal);
 	await editRecord(jobDir(p, parent), () => ({ role: "keeper" }));
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", parent, "x"]);

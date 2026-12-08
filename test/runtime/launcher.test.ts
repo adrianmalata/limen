@@ -22,7 +22,7 @@ async function standIn(t: TestContext, body: string): Promise<string> {
 test("T-26: a run of this package's CLI returns the final line that ends its help text, and the text with it", () => {
 	const ran = runLimen(["--help"], { env: { PATH: process.env.PATH ?? "/usr/bin:/bin", NODE_NO_WARNINGS: "1" } });
 	assert.deepEqual(ran.outcome, { class: "ok", code: null, next: null });
-	assert.match(ran.output.stdout, /^ {2}limen spawn "task" /m);
+	assert.match(ran.output.stdout, /^ {2}limen spawn <role> /m);
 });
 
 test("T-26: a run of a CLI at another path reads its final line past the text before it", async (t) => {

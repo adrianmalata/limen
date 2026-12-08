@@ -1,7 +1,12 @@
 // The spawn of a job (T-26 (2)): `limen spawn`, group start and the GitHub jobs start one through
 // `startSpawn`, and continue shares its handshake and versions. A spawn is an operation of T-38 (src/operation.ts):
-// its validate makes every check, builds the job's context message (src/runtime/context-message.ts), reads the
-// criteria of the ticket its task names from the published copy (src/job/criteria.ts, R-063), or for a review those
+// its validate makes every check, builds the job's context message (src/runtime/context-message.ts), resolves a worker's
+// or a reviewer's ticket from the number its command line gives, never from task text, which those roles refuse: a
+// reviewer reviews the branch of the ticket's newest finished worker with unlanded work, a worker takes that branch over
+// as a repair, and a worker's validate holds the move of a planned ticket to `active/` (`startOperation`), which its
+// apply commits before the job exists, and its task names the ticket and the coordinator's lead, `--note` (T-07, A-073,
+// R-181); a role that takes a task, a group's member and an in-process caller give a task instead. It reads the
+// criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for a review those
 // of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met` it carries over
 // from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once Limen's run of a
 // ticket's criteria at the candidate passed (R-162), refuses a review or a worker of a ticket that used its review
@@ -19,9 +24,21 @@ import { basename, dirname, resolve } from "node:path";
 import type { WrapperValues } from "../config.ts";
 import { herdrBinary, openWatchTab } from "../integrations/herdr.ts";
 import { hunkBinary } from "../integrations/hunk.ts";
+import { limitValue } from "../limit-registry.ts";
+import { withLock } from "../lock.ts";
 import { type Checked, cleanedUp, type Operation, type StateView, stepFailure, validated } from "../operation.ts";
-import { type CommandText, environmentError, JOB_STARTED, refused, type Success, usageError } from "../outcome.ts";
+import {
+	type CommandText,
+	environmentError,
+	isRefusal,
+	JOB_STARTED,
+	type Refusal,
+	refused,
+	type Success,
+	usageError,
+} from "../outcome.ts";
 import { holdOpenDecisions } from "../owner/questions.ts";
+import { limenCommand } from "../parser.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstall, installedVersion, PI } from "../platform/engine-install.ts";
 import { type ProcessEnd, platform, type ScopedProcess } from "../platform/platform.ts";
 import {
@@ -52,6 +69,8 @@ import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/re
 import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { type Moved, type MovePlan, openTicketFolder, startOperation } from "../spec/ticket-moves.ts";
+import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
 import { codeOf, hasCode } from "../system-error.ts";
 import { askedOf, carriedJudgments, carriedLine } from "./carry-over.ts";
 import { createJob, spawnerLine } from "./creation.ts";
@@ -71,10 +90,10 @@ import { syncLifecycle } from "./group-events.ts";
 import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
-import { readRecord, transition } from "./record.ts";
+import { type JobRecord, readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
-import { requireRoundLeft, ticketNumberOf } from "./rounds.ts";
-import { type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } from "./unlanded.ts";
+import { countedRecord, requireRoundLeft, ticketNumberOf } from "./rounds.ts";
+import { newestWork, type Takeover, takesOver, unlandedSummary, unlandedWork, type Work } from "./unlanded.ts";
 import { ANSWER_FORM } from "./verdict.ts";
 
 /**
@@ -84,9 +103,14 @@ import { ANSWER_FORM } from "./verdict.ts";
  * gives, is the GitHub review's: `branch` does not exist yet, and the spawn makes it at that commit once the job's
  * record names it, before the worktree (`launchChecked`). `label`, which no flag gives either, is the one that the
  * GitHub module and a group's start build from their own data; every other spawn's label is built here (`spawnLabel`).
+ * `line` is the command line's: its role and the words after it, which name a worker's or a reviewer's ticket by its
+ * number, or a task for any other role and in a group (`askedSubject`, R-181); an in-process caller gives `task`, with
+ * `review` for a reviewer, instead. `note` is the coordinator's lead, which the task holds under `LEAD_HEADING` (T-07).
  */
 export type SpawnRequest = {
 	readonly task: readonly string[];
+	readonly line?: SpawnLine | undefined;
+	readonly note?: string | undefined;
 	readonly label?: string | undefined;
 	readonly branch?: string | undefined;
 	readonly branchAt?: string | undefined;
@@ -100,8 +124,14 @@ export type SpawnRequest = {
 	readonly priority?: string | undefined;
 	readonly extensions?: readonly string[] | undefined;
 };
+/** The words of `limen spawn` on the command line: its role, the first word, and the words after it. */
+export type SpawnLine = { readonly role: string; readonly words: readonly string[] };
 type SpawnOptions = {
 	task: string;
+	/** The ticket number a worker or a reviewer is spawned by (R-181); none for a spawn that takes a task. */
+	code?: string;
+	/** The coordinator's lead as its task's section (`leadSection`, T-07); none with no `--note`. */
+	lead?: string;
 	taskFile?: string;
 	branch?: string;
 	base?: string;
@@ -238,14 +268,19 @@ export type SpawnPlan = {
 	readonly candidate: string | undefined;
 	readonly branchAt: string | undefined;
 	/**
-	 * The ticket the task names with its criteria from the published copy, which apply records; none for no ticket. A
+	 * The ticket a worker's number names (R-181), or a task names, with its criteria from the published copy, which apply
+	 * records; none for no ticket. A
 	 * review's are the reviewed job's with the fixed judgments (R-064 Decision 1), which its task lists, and with the
 	 * `met` answers it carries over from its ticket's previous review, which its task names after them (R-177).
 	 */
 	readonly criteria: RecordedCriteria | undefined;
 	/** The review round of that ticket the job takes, which apply records (R-069); none for a job of no round. */
 	readonly ticketRound: number | undefined;
+	/** The move of a worker's planned ticket to `active/`, which apply commits before the job exists (R-181). */
+	readonly start: TicketStart | undefined;
 };
+/** A ticket's start that a worker's spawn holds: the operation of `limen ticket start` and the plan its validate made. */
+type TicketStart = { readonly operation: Operation<MovePlan, Moved>; readonly plan: MovePlan };
 /** What a job spawn's apply created: its id and folder, the branch its record names, the worktree to make, its slot. */
 export type SpawnedRecord = {
 	readonly id: string;
@@ -303,14 +338,13 @@ async function validateSpawn(
 	again: string | null,
 ): Promise<SpawnPlan> {
 	const group = await spawnGroup(cwd, coordinator);
-	const parsed = spawnOptions(request);
+	const parsed = spawnOptions(request, group);
 	await checkLaunchAuthority(parsed, group);
-	const loaded = await readSpawnTask(parsed.task, parsed.taskFile, cwd, out);
-	const options = { ...parsed, task: loaded.text };
-	const extensions = await launchExtensions(group, options.extensions, cwd);
-	const place = resolveSpawnPlace(cwd, group, options.repo);
+	const read = parsed.code === undefined ? await readSpawnTask(parsed.task, parsed.taskFile, cwd, out) : undefined;
+	const extensions = await launchExtensions(group, parsed.extensions, cwd);
+	const place = resolveSpawnPlace(cwd, group, parsed.repo);
 	const { root, repository } = place;
-	const role = options.review ? "reviewer" : (group?.role ?? options.role ?? "worker");
+	const role = parsed.review ? "reviewer" : (group?.role ?? parsed.role ?? "worker");
 	// A module's role, and a workspace repository, are ways into their modules (G1.10, R-044 Decisions 6 and 19 F5).
 	requireJobModules(place.root, { role, repo: place.repo });
 	// A role outside the role table, a removed one's line included, refuses before the routes file is read for it.
@@ -319,8 +353,8 @@ async function validateSpawn(
 	const route = spawnRoute(root, role, group);
 	const profile = engineProfile(route.engine);
 	preflightEngine(profile, route.model, route.provider);
-	const pinnedBase = options.base ? resolveCommit(repository, options.base, "--base") : undefined;
-	const pinnedHead = options.head ? resolveCommit(repository, options.head, "--head") : undefined;
+	const pinnedBase = parsed.base ? resolveCommit(repository, parsed.base, "--base") : undefined;
+	const pinnedHead = parsed.head ? resolveCommit(repository, parsed.head, "--head") : undefined;
 	// The message's project files come from the project's published copy, so a project with none refuses here with
 	// NO_PUBLISHED_COPY, before any write (A-011 (a), D-181 (3)).
 	const context = contextMessage(
@@ -332,29 +366,18 @@ async function validateSpawn(
 	await view.jobs(jobsRoot);
 	const spawner = await spawnerLine(root);
 	const branchAt = request.branchAt;
-	const worktree = await chooseWorktree(view, {
-		root: repository,
-		review: options.review,
-		jobsRoot,
-		branchAt,
-		...(place.repo ? { repo: place.repo } : {}),
-		...(options.branch ? { requestedBranch: options.branch } : {}),
-	});
-	const branch = options.branch ?? "";
-	// The base the ticket check reads is the one apply records and makes the worktree at; a moved base is a change.
-	const baseCommit = await view.hold(
-		`the base commit of a new job in ${repository}`,
-		() => branchAt ?? (worktree.kind === "add-new" ? spawnBaseCommit(repository) : branchCommit(repository, branch)),
-	);
-	if (pinnedHead && baseCommit !== pinnedHead) {
-		throw refused("REVIEW_HEAD_MOVED", `pinned review head moved before spawn: ${branch} is not at ${pinnedHead}`);
-	}
+	const ticket = parsed.code === undefined ? undefined : await spawnTicket(view, place, role, parsed.code, again);
+	const requested = parsed.branch ?? ticket?.branch;
+	const based = { place, review: parsed.review, jobsRoot, branchAt, requested, pinnedHead };
+	const { worktree, baseCommit } = await spawnBase(view, based);
+	const loaded = read ?? ticketTask(ticket?.path ?? "");
+	const options = { ...parsed, task: loaded.text, ...(requested ? { branch: requested } : {}) };
 	const task = spawnTaskText(loaded, options.repo, place);
-	const ticketInput = { place, role, branch: options.branch, baseCommit, review: options.review, task, again };
+	const ticketInput = { place, role, branch: requested, baseCommit, review: options.review, task, again, ticket };
 	const { criteria, title } = await taskCriteria(view, ticketInput);
 	const ticketRound = await spawnRound(view, root, role, criteria);
 	if (role === "worker") {
-		await checkWorkerSpawn(view, { root, repository, branch: options.branch, worktree, criteria });
+		await checkWorkerSpawn(view, { root, repository, branch: requested, worktree, criteria });
 	}
 	await checkMemberSlot(view, group);
 	// A job of any role takes a slot of the project's job limit: a review, a team's job and its members, and a GitHub
@@ -384,7 +407,132 @@ async function validateSpawn(
 		branchAt,
 		criteria,
 		ticketRound,
+		start: ticket?.start,
 	};
+}
+/**
+ * The worktree a spawn takes (`chooseWorktree`) on its `requested` branch, a new one with none, and the commit its work
+ * starts from: the base the ticket check reads is the one apply records and makes the worktree at, held, so a moved
+ * base is a change; a review pinned by `--head` to a commit its branch has left refuses with REVIEW_HEAD_MOVED.
+ */
+async function spawnBase(
+	view: StateView,
+	input: {
+		readonly place: SpawnPlace;
+		readonly review: boolean;
+		readonly jobsRoot: string;
+		readonly branchAt: string | undefined;
+		readonly requested: string | undefined;
+		readonly pinnedHead: string | undefined;
+	},
+): Promise<{ readonly worktree: WorktreeChoice; readonly baseCommit: string }> {
+	const { place, branchAt, requested, pinnedHead } = input;
+	const { repository } = place;
+	const worktree = await chooseWorktree(view, {
+		root: repository,
+		review: input.review,
+		jobsRoot: input.jobsRoot,
+		branchAt,
+		...(place.repo ? { repo: place.repo } : {}),
+		...(requested ? { requestedBranch: requested } : {}),
+	});
+	const branch = requested ?? "";
+	const baseCommit = await view.hold(
+		`the base commit of a new job in ${repository}`,
+		() => branchAt ?? (worktree.kind === "add-new" ? spawnBaseCommit(repository) : branchCommit(repository, branch)),
+	);
+	if (pinnedHead && baseCommit !== pinnedHead) {
+		throw refused("REVIEW_HEAD_MOVED", `pinned review head moved before spawn: ${branch} is not at ${pinnedHead}`);
+	}
+	return { worktree, baseCommit };
+}
+/** A worker's or a reviewer's ticket, resolved from the number its command line gives (`spawnTicket`, R-181). */
+type SpawnTicket = {
+	/** The ticket's path that its task and its record name: in `active/` for a worker, once its start moved it there. */
+	readonly path: string;
+	/** Its path as the checkout's HEAD and the published copy hold it now, at which its base and criteria are read. */
+	readonly read: string;
+	/** The branch of its newest finished worker with unlanded work: a reviewer's candidate, a worker's to take over. */
+	readonly branch: string | undefined;
+	/** The move of a planned ticket to `active/` that a worker's apply commits first. */
+	readonly start: TicketStart | undefined;
+};
+/**
+ * The ticket `code` of a spawn of `role` in the project of `place` (R-181): a worker's is the one `limen ticket start`
+ * would start, its start's validate held with the spawn's, so a planned one moves in the start's own commit before the
+ * job exists (T-38), and an active one stays; a reviewer's is its open one, which it never moves. With it comes the
+ * branch of its newest finished worker whose unlanded work nothing resolved (Decision (2)): the branch and tip a
+ * reviewer reviews, NO_CANDIDATE for none, and the branch a worker takes over, as a repair, unless that worker waits
+ * for the owner's answer, which a continuation brings (T-05 (5), R-068). `again` runs the spawn again.
+ */
+async function spawnTicket(
+	view: StateView,
+	place: SpawnPlace,
+	role: string,
+	code: string,
+	again: string | null,
+): Promise<SpawnTicket> {
+	const rerun = again ?? limenCommand("spawn", { positionals: [role, code] });
+	const folder =
+		role === "worker" ? await workerTicket(view, place.root, code, rerun) : reviewedTicket(place.root, code);
+	const work = await ticketWork(view, place.root, code);
+	if (role === "reviewer" && work?.branch === undefined) {
+		throw refused(
+			"NO_CANDIDATE",
+			`ticket ${code} has no finished worker whose unlanded work a review could read, so no reviewer of it starts; limen spawn worker ${code} starts one`,
+			limenCommand("status", { flags: ["--ticket", code] }),
+		);
+	}
+	const branch = role === "reviewer" || work?.state !== "needs-decision" ? work?.branch : undefined;
+	return { ...folder, branch };
+}
+/**
+ * The ticket `code` of a worker as `startOperation` validates its start in the checkout at `root`: NO_TICKET for none
+ * and TICKET_CLOSED for a closed one, as the start refuses them, and for a planned one the move its apply commits.
+ */
+async function workerTicket(
+	view: StateView,
+	root: string,
+	code: string,
+	again: string,
+): Promise<Omit<SpawnTicket, "branch">> {
+	const operation = startOperation({ root: () => root, code, again });
+	const plan = await operation.validate(view);
+	if (isRefusal(plan)) {
+		throw plan;
+	}
+	const { move, folder } = plan;
+	const start = move === undefined ? undefined : { operation, plan };
+	return { path: `${move?.to ?? folder}/ticket.md`, read: `${move?.from ?? folder}/ticket.md`, start };
+}
+/** The ticket `code` of a reviewer: its open folder in the checkout at `root` (`openTicketFolder`). */
+function reviewedTicket(root: string, code: string): Omit<SpawnTicket, "branch"> {
+	const path = `${openTicketFolder(root, code).path}/ticket.md`;
+	return { path, read: path, start: undefined };
+}
+/**
+ * The newest finished worker of the ticket `code` of the project at `root` whose unlanded work nothing resolved
+ * (`newestWork`): its id, its own branch and its state, held, so work that another job leaves or resolves before apply
+ * ends the spawn in STATE_CHANGED (T-38 (2)). It reads every record of the project, so one that does not read names
+ * the step that sets it aside, as a ticket's count of rounds does (`countedRecord`).
+ */
+function ticketWork(
+	view: StateView,
+	root: string,
+	code: string,
+): Promise<Pick<Work, "id" | "branch" | "state"> | undefined> {
+	const ofTicket = (record: JobRecord) =>
+		record.role === "worker" && record.ticket !== undefined && ticketNumberOf(record.ticket) === code;
+	const reader = { jobs: view.jobs, record: (jobDir: string) => countedRecord(view, jobDir) };
+	return view.hold(`the newest finished worker of ${code} with unlanded work in ${root}`, async () => {
+		const work = await newestWork(root, ofTicket, reader);
+		return work === undefined ? undefined : { id: work.id, branch: work.branch, state: work.state };
+	});
+}
+/** The task of a worker or a reviewer of the ticket at `path` (R-181), which R-182 builds out from the ticket. */
+function ticketTask(path: string): SpawnTask {
+	const text = `Ticket: ${path}\n`;
+	return { text, bytes: Buffer.from(text), raw: false };
 }
 /**
  * The review round a spawn's job of `role` takes, for a review or a worker whose criteria name a ticket (A-015 L3):
@@ -449,7 +597,7 @@ async function spawnGroup(cwd: string, coordinator: TeamLaunch | undefined): Pro
 }
 /**
  * The checks of a worker spawn alone: no unlanded work of a finished job (`checkNoUnlandedWork`), for the ticket its
- * criteria name, with the work of the job whose branch `--branch` takes over left out, and fewer open questions of
+ * criteria name, with the work of the job whose branch it takes over, `branch`, left out, and fewer open questions of
  * kind decision than `maxOpenDecisions` (T-05 (5), R-068).
  */
 async function checkWorkerSpawn(
@@ -470,14 +618,15 @@ async function checkWorkerSpawn(
 /**
  * A worker spawn refuses while a finished job of the project holds unlanded work that nothing resolved (A-001): the
  * refusal names each such job with what it holds and both commands that resolve it, and its `next` lists them all
- * (`limen status`), since only the coordinator or the owner chooses between continuing and abandoning. A spawn with
- * `--branch` on the own branch of such a job, the repair spawn of A-015 and A-035, takes over that job's work, as a
- * continuation does, when it reuses the job's worktree or the job's worktree is gone (`takesOver`): its record is then
- * the newest on both, so only the other jobs make it refuse. A job in `needs-decision` waits for the owner's answer,
- * so it refuses only a spawn for its own ticket, which a continuation with the answer takes on: a spawn whose task
- * names another ticket passes it (T-05 (5), R-068); the job's ticket is its task's `Ticket:` path, as its record
- * holds it (R-063), until R-181. Validate holds the fact, so work that a job leaves before apply ends the spawn in
- * STATE_CHANGED. A reviewer or team coordinator works on a candidate, so its spawn does not refuse.
+ * (`limen status`), since only the coordinator or the owner chooses between continuing and abandoning. A spawn on the
+ * own branch of such a job, its ticket's candidate's or `--branch`'s, the repair spawn of A-015 and A-035, takes over
+ * that job's work, as a continuation does, when it reuses the job's worktree or the job's worktree is gone
+ * (`takesOver`): its record is then the newest on both, so only the other jobs make it refuse. A job in
+ * `needs-decision` waits for the owner's answer, so it refuses only a spawn for its own ticket, which a continuation
+ * with the answer takes on: a spawn of another ticket passes it (T-05 (5), R-068); each job's ticket is the one its
+ * record holds (R-063), which a ticket's spawn takes from its number (R-181). Validate holds the fact, so work that a
+ * job leaves before apply ends the spawn in STATE_CHANGED. A reviewer or team coordinator works on a candidate, so its
+ * spawn does not refuse.
  */
 async function checkNoUnlandedWork(
 	view: StateView,
@@ -532,13 +681,15 @@ async function checkMemberSlot(view: StateView, group: SpawnGroup | undefined): 
 	});
 }
 /**
- * The apply of a spawn, under the jobs lock after the re-check (T-38 (2)): the jobs folder, the job's id, its member
- * slot, the folder of job worktrees, then the created record. It makes no branch, so a crash before the record leaves
- * none that no record names.
+ * The apply of a spawn, under the jobs lock after the re-check (T-38 (2)): a worker's planned ticket moved to
+ * `active/` first (`startedBase`), then the jobs folder, the job's id, its member slot, the folder of job worktrees,
+ * then the created record. It makes no branch, so a crash before the record leaves none that no record names; one
+ * after the move leaves the ticket started, and the same spawn run again starts its job.
  */
 async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 	const { options, group, place, jobsRoot } = plan;
 	const { root, repository } = place;
+	const baseCommit = await startedBase(plan);
 	await mkdir(jobsRoot, { recursive: true });
 	// The new token stays unique while the jobs lock is held, until the job's creation has made its folder (T-20 (1)).
 	const id = await newJobId(root, plan.label);
@@ -548,7 +699,7 @@ async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 	const branch = options.branch ?? `limen/${id}`;
 	const worktreeRoot = `${dirname(repository)}/.${basename(repository)}-limen-worktrees`;
 	await mkdir(worktreeRoot, { recursive: true });
-	const worktree = worktreePlan(plan.worktree, `${worktreeRoot}/${id}`, branch, plan.baseCommit);
+	const worktree = worktreePlan(plan.worktree, `${worktreeRoot}/${id}`, branch, baseCommit);
 	const jobDir = `${jobsRoot}/${id}`;
 	const taskBody = await jobTaskBody(plan, plan.candidate, member);
 	await createSpawnedJob(plan, {
@@ -557,12 +708,29 @@ async function createSpawn(plan: SpawnPlan): Promise<SpawnedRecord> {
 		taskBody,
 		branch,
 		worktree: worktree.path,
-		base: plan.base,
+		base: plan.start === undefined ? plan.base : baseCommit,
 		role: plan.role,
 		member,
 		candidate: plan.candidate,
 	});
 	return { id, jobDir, branch, worktree, member };
+}
+/**
+ * The base commit of a spawn's job: for a worker whose planned ticket moves, HEAD of its repository after the start's
+ * commit, read under the lock of the ticket lanes that the start takes, so the job's worktree holds the ticket in
+ * `active/` (R-181); the base its validate read for any other.
+ */
+async function startedBase(plan: SpawnPlan): Promise<string> {
+	const { start, place } = plan;
+	if (start === undefined) {
+		return plan.baseCommit;
+	}
+	const move = async () => {
+		const moved = await start.operation.apply(start.plan);
+		return moved.commit === undefined ? plan.baseCommit : spawnBaseCommit(place.repository);
+	};
+	const lock = start.operation.lock?.(start.plan);
+	return lock === undefined ? move() : withLock(lock, move);
 }
 /**
  * The steps after a spawn's apply: the job's record exists, so a failure to make the GitHub review's branch, the
@@ -693,10 +861,12 @@ type CriteriaInput = {
 	readonly role: string;
 	readonly branch: string | undefined;
 	readonly baseCommit: string;
-	/** Whether the job reviews `baseCommit` as its candidate (`--review`). */
+	/** Whether the job reviews `baseCommit` as its candidate: a reviewer's, or a GitHub review's. */
 	readonly review: boolean;
 	readonly task: string;
 	readonly again: string | null;
+	/** The ticket a worker or a reviewer is spawned by (R-181); none for a spawn that takes a task. */
+	readonly ticket: SpawnTicket | undefined;
 };
 /**
  * The tickets of a spawn's `task`: each pointer under `spec/` must be at the base commit, and the criteria of the one
@@ -708,10 +878,20 @@ type CriteriaInput = {
  * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED. A review of a candidate records
  * with them the `met` answers it carries over from its ticket's previous review (`withCarried`, R-177). With them comes
  * the title of their ticket, which the job's label shows (T-24, R-067): from the same text of the copy as a worker's
- * criteria, and for a review from the copy now (`copiedTitle`), since its criteria come from a record.
+ * criteria, and for a review from the copy now (`copiedTitle`), since its criteria come from a record. A worker spawned
+ * by its ticket's number reads that ticket where its base and the copy hold it now, and records it where its start
+ * puts it, never from task text (R-181); its task's pointer is that path, which a planned ticket's base lacks until the
+ * start's commit, so the base is checked for the ticket where the checkout's HEAD holds it.
  */
 async function taskCriteria(view: StateView, input: CriteriaInput): Promise<TaskCriteria> {
-	const { place, baseCommit, task } = input;
+	const { place, baseCommit, task, ticket } = input;
+	if (input.role !== "reviewer" && ticket !== undefined) {
+		if (place.workspace === undefined) {
+			assertTicketAtBase(place.repository, baseCommit, ticket.read);
+		}
+		const copied = copiedCriteria(place, ticket.read, input.again);
+		return { criteria: { ...copied.criteria, ticket: ticket.path }, title: copied.title };
+	}
 	assertTicketsAtBase(place.repository, baseCommit, task);
 	if (input.role === "reviewer") {
 		const { branch } = input;
@@ -720,8 +900,8 @@ async function taskCriteria(view: StateView, input: CriteriaInput): Promise<Task
 		const criteria = input.review ? await withCarried(view, place, held, baseCommit) : held;
 		return { criteria, title: criteria.ticket === undefined ? undefined : copiedTitle(place.root, criteria.ticket) };
 	}
-	const ticket = taskTicket(task);
-	return ticket === undefined ? { criteria: undefined, title: undefined } : copiedCriteria(place, ticket, input.again);
+	const named = taskTicket(task);
+	return named === undefined ? { criteria: undefined, title: undefined } : copiedCriteria(place, named, input.again);
 }
 /**
  * The criteria `criteria` of a review of the commit `candidate`, with the `met` answers it carries over from its
@@ -740,13 +920,24 @@ async function withCarried(
 }
 /** The criteria a spawn records, none for a job of no ticket, and their ticket's title, none with no ticket. */
 type TaskCriteria = { readonly criteria: RecordedCriteria | undefined; readonly title: string | undefined };
+/** A-073: each `Ticket:` pointer under `spec/` that `task` names must be at the base commit. */
 function assertTicketsAtBase(repository: string, baseCommit: string, task: string): void {
 	for (const { path } of ticketPointers(task)) {
-		if (path.startsWith("spec/") && !commitHasFile(repository, baseCommit, path)) {
-			throw refused("TICKET_NOT_AT_BASE", `ticket ${path} is missing from the base commit`);
+		if (path.startsWith("spec/")) {
+			assertTicketAtBase(repository, baseCommit, path);
 		}
 	}
 }
+/** TICKET_NOT_AT_BASE: the commit `baseCommit` of `repository` holds no file at the ticket's path `path`. */
+function assertTicketAtBase(repository: string, baseCommit: string, path: string): void {
+	if (!commitHasFile(repository, baseCommit, path)) {
+		throw refused("TICKET_NOT_AT_BASE", `ticket ${path} is missing from the base commit`);
+	}
+}
+/**
+ * The job's task as its creation writes it: the task, then the coordinator's lead (T-07), then a review's tail, each
+ * after a blank line; a group's member packet before them all.
+ */
 async function jobTaskBody(
 	plan: SpawnPlan,
 	candidate: string | undefined,
@@ -754,13 +945,12 @@ async function jobTaskBody(
 ): Promise<string | Uint8Array> {
 	const { task, loaded, group } = plan;
 	const review = candidate === undefined ? undefined : reviewTail(candidate, plan.criteria);
-	let taskBody: string | Uint8Array = `${task.trim()}\n`;
+	const tail = [plan.options.lead, review].filter((part) => part !== undefined).join("\n");
+	let taskBody: string | Uint8Array = tail === "" ? `${task.trim()}\n` : `${task.trim()}\n\n${tail}`;
 	if (loaded.raw) {
 		// A task file's bytes stay as they are, and a review's tail follows them after a blank line (R-064 Decision 12 (4)).
 		const gap = loaded.bytes.at(-1) === NEWLINE ? "\n" : "\n\n";
-		taskBody = review === undefined ? loaded.bytes : Buffer.concat([loaded.bytes, Buffer.from(`${gap}${review}`)]);
-	} else if (review !== undefined) {
-		taskBody = `${task.trim()}\n\n${review}`;
+		taskBody = tail === "" ? loaded.bytes : Buffer.concat([loaded.bytes, Buffer.from(`${gap}${tail}`)]);
 	}
 	if (group && member) {
 		taskBody = `${await memberPacket(group.run, group.team, member)}\n\n${taskBody}`;
@@ -963,29 +1153,42 @@ function executeWorktree(root: string, plan: WorktreePlan): string {
 }
 function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 	if (role === "coordinator" || role === "lead") {
-		return `refusing spawn --role coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the coordinator of the project, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only while the group module is on in ${switchPlace("group")}; reload that pane once the switch is published — never limen spawn a substitute lead job`;
+		return `refusing spawn coordinator/lead: managed team coordinators come only from limen group start; the owner-facing lead is the coordinator of the project, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded, which loads only while the group module is on in ${switchPlace("group")}; reload that pane once the switch is published — never limen spawn a substitute lead job`;
 	}
 }
 
+/** The roles whose job the command line names by its ticket's number (R-181); every other role takes a task. */
+const TICKET_ROLES: readonly string[] = ["worker", "reviewer"];
+/** A role's name: a lowercase word, so any other first word of `limen spawn` is a task of the form before R-181. */
+const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
+/** A ticket number alone, in any case, as the command line gives it (src/spec/ticket-number.ts). */
+const NUMBER = new RegExp(`^${TICKET_FORM}$`, "i");
+/** The longest coordinator's lead, `--note`, in words (T-07). */
+const NOTE_WORDS = limitValue("note-words");
+/** The heading of the coordinator's lead in a job's task (T-07), which R-182's template keeps. */
+export const LEAD_HEADING = "## Lead from the coordinator (a lead, not a fact)";
+
+/** What the words of a spawn ask: its role, a reviewer's mark, its task words, and a ticket role's number. */
+type Asked = {
+	readonly role: string | undefined;
+	readonly review: boolean;
+	readonly task: readonly string[];
+	readonly code: string | undefined;
+};
+
 /** The checked options of a spawn; a value that does not hold is a usage error, in validate. */
-function spawnOptions(request: SpawnRequest): SpawnOptions {
-	const role = request.role?.trim();
-	if (role !== undefined && !/^[a-z][a-z0-9-]*$/.test(role)) {
-		throw usageError("BAD_ROLE", "--role must be a lowercase name");
-	}
+function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): SpawnOptions {
+	const asked = askedSubject(request, group);
 	const priority = parsePriority(request.priority);
-	if (request.review && role) {
-		throw usageError("REVIEW_WITH_ROLE", "--role and --review cannot be combined");
-	}
-	// The drop of empty words and lone `--` words happens in the shared parser, on the command line only (`dropsDashes`
-	// of the task in src/registry.ts); an in-process caller of `startSpawn` passes a task without them.
-	const task = request.task;
-	checkTask(request, task);
+	checkTask(request, asked);
+	const lead = request.note === undefined ? undefined : leadSection(request.note);
 	const checked: SpawnOptions = {
-		task: request.taskFile ? "" : task.join(" "),
+		task: request.taskFile ? "" : asked.task.join(" "),
 		extensions: [...(request.extensions ?? [])],
-		review: request.review ?? false,
-		...(role ? { role } : {}),
+		review: asked.review,
+		...(asked.role ? { role: asked.role } : {}),
+		...(asked.code ? { code: asked.code } : {}),
+		...(lead ? { lead } : {}),
 		...(request.taskFile ? { taskFile: request.taskFile } : {}),
 		...(priority ? { priority } : {}),
 	};
@@ -998,20 +1201,92 @@ function spawnOptions(request: SpawnRequest): SpawnOptions {
 	return checked;
 }
 /**
- * Checks the task words `task` against the flags of `values`: a task is the words or the file of `--task-file`, never
- * both, since words beside the file named only the job's label, which Limen builds now (T-24, R-067).
+ * What the words of `request` ask (R-181, Decisions (1), (4), (5)). An in-process caller's task, role and reviewer's
+ * mark stand as given. On the command line the role is the first word: `reviewer` asks a review; a worker or a reviewer
+ * outside a group takes exactly one ticket number and no task words or task file, which refuse with TICKET_ROLE_TASK,
+ * since Limen writes its task from the ticket (T-07); any other role, and a group's member, whose jobs are its group's,
+ * take a task. A first word that is no role's name is the task of the form before R-181, a worker's, which refuses
+ * the same way. The parser drops empty words and lone `--` words from the words (`dropsDashes`, src/registry.ts).
  */
-function checkTask(values: SpawnRequest, task: readonly string[]): void {
-	if ((values.base || values.head) && !values.review) {
-		throw usageError("PIN_WITHOUT_REVIEW", "--base and --head require --review");
+function askedSubject(request: SpawnRequest, group: SpawnGroup | undefined): Asked {
+	const { line } = request;
+	if (line === undefined) {
+		return { role: request.role?.trim(), review: request.review ?? false, task: request.task, code: undefined };
 	}
-	if (values.taskFile && task.length) {
+	if (!ROLE_NAME.test(line.role)) {
+		throw ticketRoleTask("worker", [line.role, ...line.words], false);
+	}
+	const review = line.role === "reviewer";
+	const role = review ? undefined : line.role;
+	if (group !== undefined || !TICKET_ROLES.includes(line.role)) {
+		return { role, review, task: line.words, code: undefined };
+	}
+	const [word, ...more] = line.words;
+	if (request.taskFile !== undefined || word === undefined || more.length > 0 || !NUMBER.test(word)) {
+		throw ticketRoleTask(line.role, line.words, request.taskFile !== undefined);
+	}
+	if (review && request.branch !== undefined) {
+		const pins = [...(request.base ? ["--base", request.base] : []), ...(request.head ? ["--head", request.head] : [])];
+		throw usageError(
+			"TICKET_BRANCH",
+			`a reviewer of ${word.toUpperCase()} reviews the branch of its newest finished worker with unlanded work, which Limen finds, so spawn takes no --branch for it; --head pins its tip`,
+			limenCommand("spawn", { positionals: ["reviewer", word.toUpperCase()], flags: pins }),
+		);
+	}
+	return { role, review, task: [], code: word.toUpperCase() };
+}
+/**
+ * TICKET_ROLE_TASK: a worker or a reviewer of `role` given the task words `words`, or a task file when `file`, in place
+ * of one ticket number (R-181, T-18): its `next` is the same role with the one number the words name, else the help.
+ */
+function ticketRoleTask(role: string, words: readonly string[], file: boolean): Refusal {
+	const numbers = [...new Set(ticketNumbersIn(words.join(" ")))];
+	const [number] = numbers;
+	const next =
+		numbers.length === 1 && number !== undefined
+			? limenCommand("spawn", { positionals: [role, number] })
+			: "limen spawn --help";
+	const given = file ? "a task file" : words.length === 0 ? "no ticket number" : JSON.stringify(words.join(" "));
+	return usageError(
+		"TICKET_ROLE_TASK",
+		`a ${role} takes one ticket number, as in limen spawn ${role} F012, not ${given}: Limen writes its task from the ticket, and --note gives a lead of at most ${NOTE_WORDS} words`,
+		next,
+	);
+}
+/**
+ * The coordinator's lead `note` as a section of the job's task (T-07): its heading, then the note. A note of no word
+ * or of more than `NOTE_WORDS` words refuses with BAD_NOTE, before anything is read.
+ */
+function leadSection(note: string): string {
+	const text = note.trim();
+	const words = text === "" ? 0 : text.split(/\s+/).length;
+	if (words === 0 || words > NOTE_WORDS) {
+		throw refused(
+			"BAD_NOTE",
+			`spawn --note takes 1 to ${NOTE_WORDS} words for the job's lead, and this note has ${words} words; shorten it`,
+		);
+	}
+	return `${LEAD_HEADING}\n\n${text}\n`;
+}
+/**
+ * Checks what `request` asks, `asked`, against its flags: `--base` and `--head` pin a reviewer's candidate; a task is
+ * the words or the file of `--task-file`, never both, since words beside the file named only the job's label, which
+ * Limen builds now (T-24, R-067); a ticket's number stands in for a task.
+ */
+function checkTask(request: SpawnRequest, asked: Asked): void {
+	if ((request.base || request.head) && !asked.review) {
+		throw usageError("PIN_WITHOUT_REVIEW", "--base and --head pin a reviewer's candidate: limen spawn reviewer F012");
+	}
+	if (asked.code !== undefined) {
+		return;
+	}
+	if (request.taskFile && asked.task.length) {
 		throw usageError(
 			"TASK_TWICE",
 			"--task-file gives the job's task, so spawn takes no task words beside it; Limen builds the job's label from its record, so give the file alone",
 		);
 	}
-	if (!values.taskFile && !task.join(" ").trim()) {
+	if (!request.taskFile && !asked.task.join(" ").trim()) {
 		throw usageError("NO_TASK", "spawn requires task text");
 	}
 }

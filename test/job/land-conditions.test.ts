@@ -162,9 +162,12 @@ async function codeOf(at: LandPlace): Promise<unknown> {
 	return read === "met" ? read : { code: read.code, next: read.next };
 }
 
-/** The review of the tip `tip` that a refusal names in `next`: today's spawn of a review, pinned to the tip. */
+/**
+ * The review of the tip `tip` that a refusal names in `next`: the spawn of a reviewer of the job's ticket, the plant's
+ * F001, by its number, pinned to the tip (R-181).
+ */
 function reviewOfTip(tip: string): string {
-	return `limen spawn 'Review job ${WORK} at its tip ${tip.slice(0, 12)}.' --review --branch ${BRANCH} --head ${tip}`;
+	return `limen spawn reviewer F001 --head ${tip}`;
 }
 
 // A-012, A-013 V3, A-031 (7): the conditions of a change outside spec/ hold with a passed run and a PASS at the tip.
@@ -452,11 +455,12 @@ test("land's conditions are met for a job with no recorded ticket and no run by 
 });
 
 // D-243 (7), A-013 V2: A-013 holds for a job with no recorded ticket, so its change outside spec/ needs a review.
-test("land's conditions refuse a job with no recorded ticket and no review as NO_REVIEW", async (t) => {
+// R-181: only a ticket's number names a reviewer's spawn, so the refusal of a job with no ticket names none in next.
+test("land's conditions refuse a job with no recorded ticket and no review as NO_REVIEW, with no reviewer's spawn in next", async (t) => {
 	const p = await project(t);
 	const tip = await commitOnBranch(p, { "src/import.ts": "export const rows = 1;\n" });
 	const record = await job(p, WORK, { role: "worker" });
-	assert.deepEqual(await codeOf(place(p, record, tip)), { code: "NO_REVIEW", next: reviewOfTip(tip) });
+	assert.deepEqual(await codeOf(place(p, record, tip)), { code: "NO_REVIEW", next: null });
 });
 
 // D-243 (8): the run read is the newest writing record's on the branch, as a review's spawn reads it, so the land of a

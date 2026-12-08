@@ -44,8 +44,11 @@ type DurationUnit = keyof typeof DURATION_MS;
 /** Where a limit is enforced: a file of src/, hook/ or seat/, and the function or the constant there that applies it. */
 type Place = { readonly path: string; readonly at: string };
 /** The test that shows a limit's refusal, cut, stop or warning: its file and a fragment of its title. */
-type Proof = { readonly file: string; readonly title: string };
-/** A limit without its id, which is its key in `ENTRIES`. */
+export type Proof = { readonly file: string; readonly title: string };
+/**
+ * A limit without its id, which is its key in `ENTRIES`. Its `test` is one, or one per place for a limit whose places
+ * refuse in commands of their own, as `note-words` in spawn and land (R-181).
+ */
 type LimitFields = {
 	readonly value: number;
 	readonly unit: Unit;
@@ -53,7 +56,7 @@ type LimitFields = {
 	readonly reason: string;
 	readonly source: string;
 	readonly ownerKey?: string;
-	readonly test: Proof;
+	readonly test: Proof | readonly [Proof, ...Proof[]];
 };
 /** One limit of the registry: its id, which a template's `<!-- limit: <id> -->` mark names, and its fields. */
 export type Limit = LimitFields & { readonly id: string };
@@ -391,10 +394,17 @@ const ENTRIES = {
 	"note-words": {
 		value: 120,
 		unit: "words",
-		enforcedAt: [{ path: "src/job/landing.ts", at: "checkNote" }],
-		reason: "land --note refuses a longer note for the closed ticket's outcome.md",
+		enforcedAt: [
+			{ path: "src/job/spawning.ts", at: "leadSection" },
+			{ path: "src/job/landing.ts", at: "checkNote" },
+		],
+		reason:
+			"spawn --note refuses a longer lead for the job's task, and land --note a longer note for the closed ticket's outcome.md",
 		source: "T-07",
-		test: { file: "test/cli/land-refusals.test.ts", title: "BAD_NOTE: land --note of more than 120 words exits 1" },
+		test: [
+			{ file: "test/cli/spawn.test.ts", title: "BAD_NOTE: spawn --note of no word or of 121 words exits 1" },
+			{ file: "test/cli/land-refusals.test.ts", title: "BAD_NOTE: land --note of more than 120 words exits 1" },
+		],
 	},
 	"open-decisions": {
 		value: 2,

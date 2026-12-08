@@ -1,4 +1,5 @@
-// The criteria a job records (A-031 (2), R-063): those of the one ticket its task names, read from the project's
+// The criteria a job records (A-031 (2), R-063): those of its one ticket, which a worker's spawn names by its number
+// (R-181) and any other's task names, read from the project's
 // published copy of main, never from its checkout or the job's worktree, so the job's branch cannot change what the
 // job is checked against, with the commit of that copy beside them (Decisions 4, 6 and 13); and what changed since a
 // parent's, which a continuation names (Decision 7). A continuation finds its parent's ticket by its folder's name
@@ -67,7 +68,8 @@ const REVIEW_FILES = "review-*.md";
  * The ticket that `task` names: its one `Ticket:` path under `spec/`, the pointers whose files the spawn finds at its
  * base commit, a path named twice counted once (Decision 4); undefined when it names none, so its job records no
  * criteria (Decision 5). A task that names more than one refuses with SEVERAL_TICKETS, naming them, since a record
- * holds the criteria of one ticket. A-073's "exactly one" for worker and repair spawns is R-181's.
+ * holds the criteria of one ticket. Since R-181 a worker's and a reviewer's ticket comes from its number, exactly one
+ * (A-073), so this reads only the task of a role that takes one, of a group's member and of an in-process caller.
  */
 export function taskTicket(task: string): string | undefined {
 	const paths = ticketPointers(task).map(({ path }) => path);
