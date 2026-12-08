@@ -3865,7 +3865,7 @@ Columns:
 | R-176 | Each step of a coordinator's and a job's start is timed on the seat | 7 | A-107, D-234 | — | M | delegated | night | — | pi | 7.9 | done |
 | R-177 | A re-review keeps its candidate and criteria, and a `met` outside a scope carries over | 7 | A-015, T-06, D-235 | R-069 | M | delegated | night | — | — | — | done |
 | R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | done |
-| R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | ready |
+| R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | done |
 | R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | done |
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | done |
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | done |
@@ -5827,51 +5827,17 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-94` (2026-12-08): `close-previous` closed `limen-rebuild-93`; `log-previous` moved 1 paragraph of
+`limen-rebuild-95` (2026-12-08): `close-previous` closed `limen-rebuild-94`; `log-previous` moved 1 paragraph of
 the section to `state-log.md`.
-- The night defaults of the night of 2026-12-07/08 (R-178, R-180, R-074, R-076, R-182, R-183) were listed to Adrian
-  one line each, with the seat-check command of Next 4 paste-ready; none overturned so far.
-- R-073: a read-only inventory at `f44bf694` (`rebuild-reviewer`, effort `high`, D-161, D-177),
-  `evidence/inventories/R-073.md`; its variants sheet of 15 choices went to Adrian with a push (D-054 (3), D-228 (2)),
-  answered at about 09:55 "wszystko zgodnie z rekomendacjami": D-244 records the answers (1)–(15), the split settled
-  under D-183 with the sheet (R-073 M `pair`; R-189 M `pair` after R-073; R-190 S `delegated`; R-191 S `pair` after
-  R-073; D-220 (5)'s trial moves to R-077) and the technical points (16); `## Engine facts` gains E-24 (Pi's entry
-  renderer, from the vendored source).
-- R-183 `done` (commit `R-183:`), started at `f44bf694`: the task of a repair and of a re-review holds
-  `## Prior findings` with `main:<path>` of the branch's filed review, read by one reader (`src/job/prior-findings.ts`);
-  `FINDINGS_NOT_FILED` and `FINDINGS_NOT_ON_MAIN`; `limen continue` after a filed FAIL gets the line; a `planned/`
-  ticket's `--seam` is checked at the start's commit. Gate 3482/3482, tools 800/800; `fails-before.mjs` 8 of 192 at
-  HEAD; review round 1 `PASS` with five notes: note 3 (the path twice in `REVIEW_FAILED`'s and `REVIEW_GIVEN`'s
-  instruction) to R-185's Decisions (4) (D-092), the rest to `outcome.md` → Open points or accepted.
-- R-073 `done` (commit `R-073:`), its `ticket.md` from D-244 and the inventory at `5f02304b`, `Run` `night` by D-054 (3):
-  one renderer `ownerParts` (`src/project/owner-view.ts`) heads `limen status` and is the footer, a `limen-footer` chat
-  entry the communication hook appends after a coordinator run with the `limen-question` block entries, each only when
-  its text changed; `limen ask` and `limen escalate` print one line; the owner register's closing overview out. The
-  gate failed once after `DONE` (tools 795/800: the stub engine API of `tools/role-context.mjs` lacked
-  `registerEntryRenderer`); recorded in `ticket.md` → Decisions (5) with Change 9, a fresh implementer fixed it; gate
-  3502/3502, tools 800/800; `fails-before.mjs` 6 of 30 at HEAD. The implementer settled small forms under D-183 (a
-  queued job with no position, a job of no ticket, a resolved escalation with no block; `outcome.md` → Deviations 2),
-  listed to Adrian. Review round 1 `PASS` with six notes: "footer" for Pi's bar in `docs/herdr-status.md` and
-  `docs/remote.md` fixed by the main session (D-053 (2)); notes for R-189, R-191 and R-085 (`## Tickets` → Notes of
-  R-073, D-092); two accepted. Step 7.2 gains the screenshot (D-244 (16)).
-- With R-073 done, R-138 and R-179 get their `ticket.md` at this commit and are `ready`: R-138 from D-193 and R-076's
-  open points 1, 3 and 5 (Decisions (1)–(6), settled under D-183: `SIGNAL_MIN` 3, rounds at the limit, the cost by ISO
-  week, a standing `abandoned`); R-179 from D-237 (2) and A-034 (Decisions (1)–(4): the list by the digest's text
-  comparison, `Owner decisions: none active.` once it empties, `## Owner decisions` in a job's task, the handoff item
-  out).
-- R-138 `done` (commit `R-138:`), started at `1f73fbe9`: `limen stats --signals` shows five signals computed by code from
-  3 events (`signal-events`; a failure kind on a route, tickets at their round limit, delivered steers by origin,
-  questions by cause, the cost per landed ticket by ISO week over `signal-weeks` = 8), and R-076's open points 1, 3
-  and 5 (the standing `abandoned`, no land for a question after its ticket's last land, a damaged question file on
-  `Not read`). The implementer stopped once at `BLOCKED` before any edit: the ticket's fact 4 (written by this
-  session) named an envelope file that delivery does not keep; settled under D-183 as Decisions (7) (the origin from
-  the prefix of `delivered/<NNNN>/text`, `ORIGIN_PREFIX` shared) and (8), fact 4 corrected, a new `snapshot --git`,
-  the agent resumed. Gate 3519/3519, tools 800/800; `fails-before.mjs` 17 of 58 at HEAD; review round 1 `PASS` with
-  six notes: note 1 to R-189 (`## Tickets` → Notes of R-138, D-092), notes 2 and 3 to `outcome.md` → Open points 4
-  and 5, three accepted.
-- R-186 gets its `ticket.md` at this commit and is `ready` (Decisions (1)–(3), settled under D-183: an optional
-  record field `doneBy: "coordinator"` beside `stopRequested`, so its row's `Mig.` becomes `—` by D-079; the wake's
-  `Done by: coordinator (<reason>)`); its Rollback names the reverse step, since the older parser refuses the field.
+- R-179 `done` (commit `R-179:`), started at `c64bb9b4`: a coordinator's run gets the active owner decisions as a
+  hidden `limen-decisions` message after the board digest, by the digest's text comparison (`Owner decisions: none
+  active.` after an earlier list); a ticket's worker and reviewer task holds `## Owner decisions` with the ticket's
+  active entries, held by the spawn (T-38 (2)); one reader `activeDecisions` (`src/owner/decisions.ts`); the handoff
+  reminder names no decisions. Gate 3534/3534, tools 800/800; `fails-before.mjs` 15 of 138 at HEAD; review round 1
+  `PASS` with five notes: note 1 (a forged `.limen/decisions/` entry now reaches the models) accepted under gate 2
+  §2's accepted risk of the same account and named in `docs/jobs.md` and `outcome.md` → Open point 4; note 2 (a damaged
+  entry refuses every ticket spawn) fixed in `docs/jobs.md` by the main session (D-053 (2)); three accepted. Stage 7:
+  26 of 33 `done`.
 
 Next (for `limen-rebuild-95`, by day on 2026-12-08, handed over by `limen-rebuild-94` at about 13:30, D-167):
 1. Protocol order by day (D-054 (1), D-011): R-179, R-185 and R-186 (`ready`), then R-187, R-188 and R-190 (their

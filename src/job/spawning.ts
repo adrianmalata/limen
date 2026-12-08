@@ -5,9 +5,10 @@
 // reviewer reviews the branch of the ticket's newest finished worker with unlanded work, a worker takes that branch over
 // as a repair, and a worker's validate holds the move of a planned ticket to `active/` (`startOperation`), which its
 // apply commits before the job exists (A-073, R-181); code alone builds its task from the ticket's sections as the
-// published copy holds them and the criteria its record holds (`ticketTask`, T-07, R-182), with a repair's or a
-// re-review's prior findings, the file Limen filed on main for the branch's newest review, which a spawn waits for
-// (src/job/prior-findings.ts, A-035, R-183), and the coordinator adds only a seam, `--seam`, which the commit the job
+// published copy holds them and the criteria its record holds (`ticketTask`, T-07, R-182), with the ticket's active
+// owner decisions (src/owner/decisions.ts, A-034, R-179) and a repair's or a re-review's prior findings, the file Limen
+// filed on main for the branch's newest review, which a spawn waits for (src/job/prior-findings.ts, A-035, R-183), and
+// the coordinator adds only a seam, `--seam`, which the commit the job
 // starts from must hold, and a lead, `--note`; a role that takes a task, a group's member and an in-process caller give
 // a task instead, which the seam and the lead follow too. It reads the
 // criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for a review those
@@ -41,6 +42,7 @@ import {
 	type Success,
 	usageError,
 } from "../outcome.ts";
+import { activeDecisions, decisionLine } from "../owner/decisions.ts";
 import { holdOpenDecisions } from "../owner/questions.ts";
 import { limenCommand } from "../parser.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstall, installedVersion, PI } from "../platform/engine-install.ts";
@@ -576,7 +578,8 @@ async function spawnTask(view: StateView, input: TaskInput): Promise<BuiltTask> 
 	const asked = input.role === "reviewer" ? undefined : found.criteria?.criteria;
 	const survey = asked !== undefined && isSurvey(input.code ?? "", asked);
 	const findings = await spawnFindings(view, input);
-	const built = ticketTask({ path: named, text: found.text, criteria: asked, survey, findings });
+	const decisions = await spawnDecisions(view, input);
+	const built = ticketTask({ path: named, text: found.text, criteria: asked, survey, findings, decisions });
 	const text = place.workspace === undefined ? built : repositoryTask(input.repo ?? "", built);
 	return { ...found, loaded: { text, bytes: Buffer.from(text), raw: false }, task: text };
 }
@@ -593,6 +596,8 @@ type TicketTask = {
 	readonly survey: boolean;
 	/** A repair's or a re-review's prior findings, `main:<path>` (`spawnFindings`, R-183); none for a first job. */
 	readonly findings: string | undefined;
+	/** The whole line of each active owner decision of the ticket (`spawnDecisions`, R-179); none when it has none. */
+	readonly decisions: readonly string[];
 };
 /** The heading of the ticket's path in a job's task (T-07, D-242 (2)). */
 const TICKET_HEADING = "## Ticket";
@@ -600,6 +605,8 @@ const TICKET_HEADING = "## Ticket";
 const TICKET_SECTIONS: readonly string[] = ["Outcome", "Scope", "Out of scope"];
 /** The heading of the criteria in a worker's task (T-07, D-242 (2)). */
 const CRITERIA_HEADING = "## Criteria";
+/** The heading of the ticket's active owner decisions in its job's task (T-07, A-034, R-179). */
+const DECISIONS_HEADING = "## Owner decisions";
 /** The heading of a repair's or a re-review's prior findings in its task (T-07, R-183 Decision (1)). */
 const FINDINGS_HEADING = `## ${PRIOR_FINDINGS}`;
 
@@ -609,20 +616,39 @@ const FINDINGS_HEADING = `## ${PRIOR_FINDINGS}`;
  * text in the published copy, the text its criteria come from, verbatim; then a worker's criteria as its record holds
  * them, each line as the ticket writes it (`criterionLine`, T-25 (1)), and who answers them (A-044): Limen runs the
  * Checks, and the reviewer judges the Judgments, or for a survey ticket the coordinator reads the notes, since no review
- * judges them (D-224 (2)); then a repair's or a re-review's prior findings, the filed review's `main:<path>` (A-035,
- * R-183 Decision (1)). A section the ticket lacks or leaves empty is left out, never an empty heading, so the owner's
- * decisions for the ticket are no empty slot here but a section of their own, R-179's (D-237 (2)). A reviewer's task
- * has no criteria of its own: R-064 Decision 9's block after it lists the Judgments it answers (R-182 Decision (1)).
+ * judges them (D-224 (2)); then the ticket's active owner decisions, a list item each (A-034, R-179); then a repair's or
+ * a re-review's prior findings, the filed review's `main:<path>` (A-035, R-183 Decision (1)). A section the ticket
+ * lacks or leaves empty, and the owner decisions of a ticket with none, are left out, never an empty heading. A
+ * reviewer's task has no criteria of its own: R-064 Decision 9's block after it lists the Judgments it answers (R-182
+ * Decision (1)).
  */
-function ticketTask({ path, text, criteria, survey, findings }: TicketTask): string {
+function ticketTask({ path, text, criteria, survey, findings, decisions }: TicketTask): string {
 	const lines = (text ?? "").split("\n");
 	const sections = TICKET_SECTIONS.flatMap((name) => {
 		const body = sectionBody(lines, name);
 		return body === undefined ? [] : [`## ${name}\n\n${body}`];
 	});
 	const asked = criteria === undefined ? [] : [criteriaSection(criteria, survey)];
+	const owner =
+		decisions.length === 0 ? [] : [`${DECISIONS_HEADING}\n\n${decisions.map((line) => `- ${line}`).join("\n")}`];
 	const prior = findings === undefined ? [] : [`${FINDINGS_HEADING}\n\n${findings}`];
-	return `${[`${TICKET_HEADING}\n\n${path}`, ...sections, ...asked, ...prior].join("\n\n")}\n`;
+	return `${[`${TICKET_HEADING}\n\n${path}`, ...sections, ...asked, ...owner, ...prior].join("\n\n")}\n`;
+}
+
+/**
+ * The whole line of each active owner decision of the ticket of a worker or a reviewer, `input` (`activeDecisions`,
+ * A-034, R-179): held, so a `limen decide` that changes them before apply ends the spawn in STATE_CHANGED, and the task
+ * holds the decisions in force when the job is created (T-38 (2)); none for a spawn that takes a task. A decision of
+ * the project's scope stays out, since A-034 gives a job its ticket's decisions only (R-179 Out of scope).
+ */
+function spawnDecisions(view: StateView, input: TaskInput): Promise<readonly string[]> {
+	const { code, place } = input;
+	if (code === undefined) {
+		return Promise.resolve([]);
+	}
+	return view.hold(`the active owner decisions of ${code}`, async () =>
+		(await activeDecisions(place.root, `ticket:${code}`)).map(decisionLine),
+	);
 }
 
 /**

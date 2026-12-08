@@ -6,6 +6,7 @@ import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/re
 import { callWords, runsLimen, simpleCommands } from "../src/job/session-commands.ts";
 import { ownerText } from "../src/job/usage.ts";
 import { environmentError } from "../src/outcome.ts";
+import { activeDecisions, decisionLine } from "../src/owner/decisions.ts";
 import { ownerBlocks, wrapped } from "../src/owner/questions.ts";
 import { tryParse } from "../src/parser.ts";
 import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
@@ -67,6 +68,10 @@ const CUE_TYPE = "limen-turn-cue";
 const NOTICE_TYPE = "limen-notice";
 /** The custom type and tag pair of the coordinator's board digest (A-037, T-23). */
 const BOARD_TYPE = "limen-board";
+/** The custom type and tag pair of the coordinator's list of the owner's active decisions (A-034, R-179). */
+const DECISIONS_TYPE = "limen-decisions";
+/** The list's one line once no decision is active after an earlier list (R-179 Decision (2)). */
+const NO_DECISIONS = "Owner decisions: none active.";
 /** The custom type of the footer's chat entry (T-15 (5), D-244 (16)): a `limen-*` custom entry, which no model gets. */
 const FOOTER_TYPE = "limen-footer";
 /** The custom type of the chat entry of a question's block (T-15 (2)-(4), D-244 (8)). */
@@ -120,16 +125,18 @@ const TICKET_NEW = REGISTRY.find((entry) => entry.name === "ticket new");
  * model's context, always the bytes the session holds (A-037). The per-turn note is a short cue that repeats no
  * register section: its audience line carries the language that the registers' rule names (T-13), then come the lines
  * that apply and the frame's anchor (A-077). After the cue a run gets the notice of the files changed since the
- * context message was built, and in the coordinator the board digest last, each only when the context the model holds
- * lacks it (A-037, D-120). A tool result, the one message of a role of its own (E-1), carries the text of the guidance
- * that applies to what the call wrote, each section once until a compaction or a new session start (A-041): the
- * styleguide after a code edit, the specs register after an edit under spec/, with the specs file of each module that
- * is on, and the vision once a planned ticket is written (H-12). The anchor and a package text's reminder come without
- * the text's source comments, which are for its maintainers (T-09). Every project file these read, the board's
- * included, comes from the project's published copy, never from the checkout a job can write, and a handler that finds
- * no copy throws NO_PUBLISHED_COPY, which Pi reports as an extension error (A-011 (a), D-181 (3), R-133). A Bash call
- * that makes a timer, a crontab entry or an at job is refused in every session (`refuseTimers`, T-42). After each run
- * of the coordinator, and of no job, the owner's chat gets the question blocks and the footer (`ownerEntries`, T-15).
+ * context message was built, and in the coordinator the board digest, then the list of the owner's active decisions
+ * last, each only when the context the model holds lacks it (A-037, A-034, D-120). A tool result, the one message of a
+ * role of its own (E-1), carries the text of the guidance that applies to what the call wrote, each section once until
+ * a compaction or a new session start (A-041): the styleguide after a code edit, the specs register after an edit under
+ * spec/, with the specs file of each module that is on, and the vision once a planned ticket is written (H-12). The
+ * anchor and a package text's reminder come without the text's source comments, which are for its maintainers (T-09).
+ * Every project file these read, the board's included, comes from the project's published copy, never from the
+ * checkout a job can write, and a handler that finds no copy throws NO_PUBLISHED_COPY, which Pi reports as an extension
+ * error (A-011 (a), D-181 (3), R-133); the owner's decisions are records of the project's `.limen/`, read where
+ * `limen status` reads them (src/owner/decisions.ts). A Bash call that makes a timer, a crontab entry or an at job is
+ * refused in every session (`refuseTimers`, T-42). After each run of the coordinator, and of no job, the owner's chat
+ * gets the question blocks and the footer (`ownerEntries`, T-15).
  */
 export default function limenCommunication(
 	pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry" | "registerEntryRenderer">,
@@ -152,24 +159,7 @@ export default function limenCommunication(
 			return { message: { customType: CUE_TYPE, content: cue, display: false } };
 		}),
 	);
-	// Pi collects each handler's message in the order the handlers were registered, after the run's prompt, so the
-	// prompt ends with the cue, then the notice, then the digest (D-120). Neither keeps state of its own: what the model
-	// was told is what the session's compaction-aware context holds, so a `/reload` repeats nothing and a compaction
-	// repeats what it summarised.
-	pi.on(
-		"before_agent_start",
-		recorded((raw: unknown, rawContext: unknown) => {
-			piEvent("before_agent_start", raw);
-			return changeNotice(piContext("before_agent_start", rawContext, ["cwd", "sessionManager"]));
-		}),
-	);
-	pi.on(
-		"before_agent_start",
-		recorded((raw: unknown, rawContext: unknown) => {
-			piEvent("before_agent_start", raw);
-			return boardDigest(piContext("before_agent_start", rawContext, ["cwd", "sessionManager"]));
-		}),
-	);
+	afterCue(pi);
 	pi.on(
 		"message_end",
 		recorded((raw: unknown) => {
@@ -215,6 +205,25 @@ export default function limenCommunication(
 	refuseTimers(pi);
 	if (transport("LIMEN_JOB") !== "1") {
 		ownerEntries(pi);
+	}
+}
+
+/**
+ * The messages a run gets after its cue, each from a `before_agent_start` handler of its own: Pi collects each
+ * handler's message in the order the handlers were registered, after the run's prompt, so the prompt ends with the cue,
+ * then the notice, then the board digest, then the owner's decisions (D-120). None keeps state of its own: what the
+ * model was told is what the session's compaction-aware context holds, so a `/reload` repeats nothing and a compaction
+ * repeats what it summarised.
+ */
+function afterCue(pi: Pick<PiApi, "on">): void {
+	for (const message of [changeNotice, boardDigest, decisionList]) {
+		pi.on(
+			"before_agent_start",
+			recorded((raw: unknown, rawContext: unknown) => {
+				piEvent("before_agent_start", raw);
+				return message(piContext("before_agent_start", rawContext, ["cwd", "sessionManager"]));
+			}),
+		);
 	}
 }
 
@@ -638,6 +647,30 @@ function digestText(root: string): string {
 		.filter(Boolean)
 		.join("\n\n");
 	return boundText(body, BOARD_FILE, "Board digest");
+}
+
+/**
+ * The coordinator's list of the owner's active decisions (A-034, T-42 (2), R-179): the whole line of each active entry
+ * (`decisionLine`) under a header that counts them, in its tag pair, returned with the run when the context holds no
+ * list or its last one has another text (T-15's text comparison, D-120), so a session's first run gets it, an unchanged
+ * list sends nothing, each change sends the new one, and after a compaction that summarised it, it comes again. Once no
+ * decision is active, a context that holds an earlier list gets one line that says so, so the model does not keep a
+ * list that ended (R-179 Decision (2)); a context that holds none gets nothing. None in a job, whose task holds its
+ * ticket's decisions from its spawn (src/job/spawning.ts).
+ */
+async function decisionList(context: Pick<PiContext, "cwd" | "sessionManager">): Promise<PiStartResult | undefined> {
+	if (transport("LIMEN_JOB") === "1") {
+		return undefined;
+	}
+	const active = await activeDecisions(sessionRoot(context.cwd));
+	const last = piContextEntries("before_agent_start", context).findLast((entry) => isCustom(entry, DECISIONS_TYPE));
+	if (active.length === 0 && last === undefined) {
+		return undefined;
+	}
+	const header = `Owner decisions (${active.length} active):`;
+	const lines = active.length === 0 ? [NO_DECISIONS] : [header, ...active.map(decisionLine)];
+	const content = tagPair(DECISIONS_TYPE, lines);
+	return last !== undefined && contentText(last) === content ? undefined : withRun(DECISIONS_TYPE, content);
 }
 
 /**

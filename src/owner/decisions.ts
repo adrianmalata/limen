@@ -8,7 +8,8 @@
 // decision. An entry's state is derived, never stored: `revoked by` or `superseded by` the later entry that names it,
 // `expired` once its day has passed or its ticket is in `done/` or `dropped/`, else `active`. The one writer of an
 // entry, `limen decide`, lives in src/owner/decision-changes.ts, so this module only reads, and a read command reaches
-// no write through it (T-04, R-180 Decision (7)); `limen status` lists the active entries and counts the others here.
+// no write through it (T-04, R-180 Decision (7)); `limen status` lists the active entries and counts the others here,
+// and the coordinator's runs and a ticket's job tasks get the active ones through `activeDecisions` (T-25, R-179).
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { at, isoTime, matching, object, optional, parseJson, refusedValue, string } from "../boundary.ts";
@@ -179,6 +180,41 @@ export function todayIn(root: string): Today {
 }
 
 /**
+ * The decisions among `entries` that are active on `today` (`decisionState`), by number, with `scope` only those of
+ * that scope: the one rule of an active decision, which `activeDecisions` applies to a read of the entries and
+ * `decisionLines` to the read whose other decisions it counts, so that its list and its count agree.
+ */
+function activeAmong(entries: readonly DecisionEntry[], today: Today, scope?: string): Decision[] {
+	return entries
+		.filter(isDecision)
+		.filter((decision) => scope === undefined || decision.scope === scope)
+		.filter((decision) => decisionState(decision, entries, today).kind === "active");
+}
+
+/**
+ * The active decisions of the project at `root`, by number, with `scope`, `project` or `ticket:FNNN`, only those of
+ * that scope (A-034): the one reader of them (T-25 (1)), from which the coordinator's runs get their list
+ * (hook/communication.ts) and the task of a ticket's job gets that ticket's decisions (src/job/spawning.ts, R-179). It
+ * reads only, and waits for no lock, as `projectDecisions` (T-04).
+ */
+export async function activeDecisions(root: string, scope?: string): Promise<Decision[]> {
+	return activeAmong(await projectDecisions(root), todayIn(root), scope);
+}
+
+/** A decision's line with `text` as its decision: `D-NNN <text> (<scope>, until <until>)`, the one form of both views. */
+function lineWith(decision: Decision, text: string): string {
+	return `${decision.id} ${text} (${decision.scope}, until ${decision.until})`;
+}
+
+/**
+ * A decision's whole line for a model, `D-NNN <decision> (<scope>, until <until>)`, on one line and never cut, since
+ * the model reads the decision's text, not a view of 100 characters (R-179 Change 2).
+ */
+export function decisionLine(decision: Decision): string {
+	return lineWith(decision, oneLine(decision.decision));
+}
+
+/**
  * `text` in at most `room` characters: whole, or cut at its last space that leaves room for a visible `…` (T-10, the
  * label's rule of T-24); a word longer than the room is cut inside, never between the two halves of a letter.
  */
@@ -193,11 +229,14 @@ function fitted(text: string, room: number): string {
 	return `${(last >= 0xd800 && last <= 0xdbff ? kept.slice(0, -1) : kept).trimEnd()}…`;
 }
 
-/** An active decision's line of `limen status`: `D-NNN <decision> (<scope>, until <until>)`, within `WIDTH` (T-10). */
+/**
+ * An active decision's line of `limen status`: `D-NNN <decision> (<scope>, until <until>)` after two spaces, its
+ * decision fitted to the room the rest of the line leaves within `WIDTH` (T-10).
+ */
 function activeLine(decision: Decision): string {
-	const head = `  ${decision.id} `;
-	const tail = ` (${decision.scope}, until ${decision.until})`;
-	return `${head}${fitted(oneLine(decision.decision), WIDTH - head.length - tail.length)}${tail}`;
+	const indent = "  ";
+	const room = WIDTH - indent.length - lineWith(decision, "").length;
+	return `${indent}${lineWith(decision, fitted(oneLine(decision.decision), room))}`;
 }
 
 /**
@@ -211,8 +250,7 @@ export async function decisionLines(root: string): Promise<string[]> {
 	if (decisions.length === 0) {
 		return [];
 	}
-	const today = todayIn(root);
-	const active = decisions.filter((decision) => decisionState(decision, entries, today).kind === "active");
+	const active = activeAmong(entries, todayIn(root));
 	return [
 		`Owner decisions (${active.length} active; whole entries in .limen/decisions/):`,
 		...active.map(activeLine),

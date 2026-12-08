@@ -273,7 +273,9 @@ test("a run gets a limen-handoff-reminder at 30 % and at 40 %, none below 30 % a
 	assert.deepEqual(await reminders(loadHook(), root, [25, 30, 35, 40, 45]), [[], REMINDED, [], REMINDED, []]);
 });
 
-test("the reminder asks for the handoff tool at a clean point with the owner's decisions and one line to the owner", async (t) => {
+// A-034, R-179 Decision (4): `limen decide` records each owner decision when the owner gives it, so no handoff note
+// carries one.
+test("the reminder asks for the handoff tool at a clean point and one line to the owner, and names no owner decision", async (t) => {
 	const root = await coordinator(t);
 	const [message] = await run(loadHook(), root, 33);
 	const content = String(Reflect.get(Object(message), "content"));
@@ -282,12 +284,21 @@ test("the reminder asks for the handoff tool at a clean point with the owner's d
 			content.includes("33%"),
 			content.includes("handoff tool"),
 			content.includes("clean point"),
-			content.includes("decisions the owner gave"),
+			/decision/i.test(content),
 			content.includes("one line"),
 		],
-		[true, true, true, true, true],
+		[true, true, true, false, true],
 		content,
 	);
+});
+
+// A-034, R-179 Decision (4): the model writes the note from the tool's description, so it names no owner decision either.
+test("the handoff tool's description and its note's description name no owner decision", async (t) => {
+	await coordinator(t);
+	const tool = loadHook().tools.get("handoff");
+	assert.ok(tool, "the hook registers the handoff tool");
+	const described = JSON.stringify([tool.description, tool.parameters]);
+	assert.deepEqual([described.includes("What is finished"), /decision/i.test(described)], [true, false], described);
 });
 
 test("a new session reminds again from the limit", async (t) => {

@@ -10,7 +10,7 @@ R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-1
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182. -->
+R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179. -->
 
 # Changes
 
@@ -1398,3 +1398,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, M-08)
 - Commit: R-138
 - Rollback: git revert $(git log --format=%H --grep='^R-138:' adrian-rebuild --)
+
+## 2026-12-08 R-179 Active owner decisions reach the coordinator each run and a ticket's jobs
+- What: `src/owner/decisions.ts` (`activeDecisions`, the one reader of the active entries by scope; `decisionLine`, the whole line for a model), `hook/communication.ts` (the `limen-decisions` message of a coordinator's run by the digest's text comparison, after the digest; `Owner decisions: none active.` after an earlier list), `src/job/spawning.ts` (`## Owner decisions` in a ticket's worker and reviewer task, held by the spawn), `hook/handoff.ts` (the decisions item out of the reminder and the note), `templates/manual.md`, `docs/jobs.md`, `docs/commands.md`, `docs/setup.md`, `docs/seat/README.md`; tests in `test/hook/communication.test.ts`, `test/job/spawning.test.ts`, `test/hook/handoff.test.ts`, the coordinator's context-message golden
+- Why: A-034, T-42, D-237 (2), T-15, T-25, T-07
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-179.gate` → exit 0 (3534/3534, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-179.fails test/hook/communication.test.ts test/job/spawning.test.ts test/hook/handoff.test.ts` → exit 0 (15 of 138 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-02, M-08, M-01; seat step 7.10)
+- Commit: R-179
+- Rollback: git revert $(git log --format=%H --grep='^R-179:' adrian-rebuild --)

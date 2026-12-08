@@ -2,12 +2,12 @@
 // spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
 // between (R-064), a review spawned from a coordinator session past the hook on main (A-101), an in-process review of a
 // branch no record names (R-181), the task Limen builds from a ticket for its worker and its reviewer (T-07, R-182), with
-// the filed findings of a repair and a re-review (A-035, R-183), in a plant in the OS temporary folder, and the cause
-// the wait for a wrapper's handshake names (A-099).
+// the filed findings of a repair and a re-review (A-035, R-183) and the ticket's active owner decisions (A-034, R-179),
+// in a plant in the OS temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -419,6 +419,74 @@ test("a reviewer's task holds its ticket's path, Outcome, Scope and Out of scope
 	);
 });
 
+/**
+ * Writes the owner decisions of `p` that the tasks below read, as `limen decide` writes them (R-072): D-001 active for
+ * the ticket F002 until it is done; D-002 of F002 expired on 2026-01-01; D-003 of F002 revoked by D-004; D-005 of the
+ * ticket F009; and D-006 of the project.
+ */
+async function ownerDecisions(p: Plant): Promise<void> {
+	const folder = join(p.root, ".limen", "decisions");
+	await mkdir(folder, { recursive: true });
+	const entries = [
+		{ id: "D-001", decision: "Print the version without a leading v.", scope: "ticket:F002", until: "ticket-done" },
+		{ id: "D-002", decision: "Print the version in bold.", scope: "ticket:F002", until: "2026-01-01" },
+		{ id: "D-003", decision: "Print the version twice.", scope: "ticket:F002", until: "revoked" },
+		{ id: "D-004", revokes: "D-003" },
+		{ id: "D-005", decision: "Keep the old flag.", scope: "ticket:F009", until: "ticket-done" },
+		{ id: "D-006", decision: "Export dates in UTC.", scope: "project", until: "revoked" },
+	];
+	const recorded = { quote: "w", session: "019af0c2-7b3a-7000-8000-00000000c0de", at: "2026-12-01T09:00:00.000Z" };
+	for (const fields of entries) {
+		const entry = { ...fields, ...recorded };
+		await writeFile(join(folder, `${fields.id}.json`), `${JSON.stringify(entry)}\n`);
+	}
+}
+
+/** The section of the owner decisions that `ownerDecisions` leaves active for the ticket F002 (A-034). */
+const OWNER_DECISIONS = [
+	"## Owner decisions",
+	"",
+	"- D-001 Print the version without a leading v. (ticket:F002, until ticket-done)",
+];
+
+// A-034, T-07, R-179 Decision (3): the ticket's jobs get its active owner decisions in the task code writes at the
+// spawn, after the record's criteria, before the seam and the lead; a project's decisions and those of another ticket
+// stay out (R-179 Out of scope).
+test("A-034: a worker's task holds ## Owner decisions with its ticket's active entries, after its criteria and before its seam and lead", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	await ownerDecisions(p);
+	const line = { role: "worker", words: ["F002"] };
+	const task = await spawnedTask(t, p, { line, task: [], note: "say led", seam: "README.md" });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			SECTIONED,
+			"",
+			...SECTIONS,
+			"",
+			"## Criteria",
+			"",
+			"- AC-1 Check: `true`",
+			"- AC-2 Judgment: The line names the version.",
+			"",
+			"Limen will run the Checks. The reviewer will judge the Judgments.",
+			"",
+			...OWNER_DECISIONS,
+			"",
+			"## Seam",
+			"",
+			"README.md",
+			"",
+			LEAD,
+			"",
+			"say led",
+		].join("\n"),
+	);
+});
+
 /** The file Limen filed on main for the first review of the ticket F002 (R-070), which `filedFail` writes. */
 const FILED = "spec/features/active/F002-sections/review-1.md";
 
@@ -518,6 +586,64 @@ test("A-035: a re-review's task holds ## Prior findings with main:<path> of the 
 			"AC-tests: No existing test was removed or weakened unless the ticket requires it.",
 		].join("\n"),
 	);
+});
+
+// A-034: a reviewer is one of the ticket's jobs too, so its task holds the ticket's active decisions, before the earlier
+// findings that bound its review, its lead and its candidate.
+test("A-034: a re-review's task holds ## Owner decisions with its ticket's active entries, after its ticket's sections and before its prior findings", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	const worker = await spawnedJob(t, p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
+	await filedFail(p, worker);
+	await ownerDecisions(p);
+	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
+	const task = await spawnedTask(t, p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			SECTIONED,
+			"",
+			...SECTIONS,
+			"",
+			...OWNER_DECISIONS,
+			"",
+			"## Prior findings",
+			"",
+			`main:${FILED}`,
+			"",
+			LEAD,
+			"",
+			"say reviewed",
+			"",
+			`Candidate commit: ${candidate}.`,
+			"",
+			"Answer each criterion on a line of its own: <ID>: met | not met | unknown: <evidence>.",
+			"AC-2: The line names the version.",
+			"AC-tests: No existing test was removed or weakened unless the ticket requires it.",
+		].join("\n"),
+	);
+});
+
+// T-38 (2), R-179: the ticket's active decisions are a fact the spawn's validate holds, so a `limen decide` between its
+// checks and its writes ends it before its first write, rather than give the job a task without the new entry.
+test("A-034: a worker spawn whose ticket's owner decisions change between its checks and its writes ends in STATE_CHANGED and writes nothing", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	const quiet = { line: () => undefined, diagnostic: () => undefined };
+	const again = "limen spawn worker F002";
+	const checked = await checkedSpawn({ line: { role: "worker", words: ["F002"] }, task: [] }, p.root, quiet, { again });
+	await ownerDecisions(p);
+	await assert.rejects(startChecked(checked), {
+		class: "transient",
+		code: "STATE_CHANGED",
+		message:
+			"the active owner decisions of F002 changed since the command checked it, so it wrote nothing; run it again",
+		next: again,
+	});
+	const jobs = join(p.root, ".limen", "jobs");
+	assert.deepEqual(existsSync(jobs) ? readdirSync(jobs) : [], []);
 });
 
 /**

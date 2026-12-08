@@ -101,8 +101,7 @@ function registerTool(pi: Pick<PiApi, "registerTool">, state: HandoffState): voi
 			properties: {
 				note: {
 					type: "string",
-					description:
-						"What is finished, what runs and which job has it, what waits on the owner, the decisions the owner gave in this conversation that no file holds yet, and the next step",
+					description: "What is finished, what runs and which job has it, what waits on the owner, and the next step",
 				},
 			},
 			required: ["note"],
@@ -128,11 +127,14 @@ function registerTool(pi: Pick<PiApi, "registerTool">, state: HandoffState): voi
 	});
 }
 
-/** The reminder of a run at `percent`, past `threshold`, the limit being `limit` (A-034; Decision 4 until R-072). */
+/**
+ * The reminder of a run at `percent`, past `threshold`, the limit being `limit` (A-034). Its note names no owner
+ * decision, since `limen decide` records each one when the owner gives it (R-179 Decision (4)).
+ */
 function reminder(percent: number, threshold: number, limit: number): string {
 	return [
 		`The context is at ${Math.round(percent)}% of the window, past the handoff threshold of ${threshold}% (the limit ${limit}%, handoffPercent in ${PLANT_LIMITS}, then every ${STEP} points).`,
-		"At the next clean point (the board and the tickets true, no edit half done), call the handoff tool with a note of what is finished, what runs and which job has it, what waits on the owner, the decisions the owner gave in this conversation that no file holds yet, and the next step.",
+		"At the next clean point (the board and the tickets true, no edit half done), call the handoff tool with a note of what is finished, what runs and which job has it, what waits on the owner, and the next step.",
 		"Then tell the owner in one line that the work moves to a new session, and end the turn.",
 	].join("\n");
 }

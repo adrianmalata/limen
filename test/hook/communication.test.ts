@@ -1,6 +1,6 @@
 // hook/communication.ts: the context message it sends, the start times it appends before it, the turn cue it returns,
-// the reminders in a tool result, each with its project files from the published copy (R-133), and the timer guard's
-// block of a tool call.
+// the coordinator's list of the owner's active decisions (R-179), the reminders in a tool result, each with its project
+// files from the published copy (R-133), and the timer guard's block of a tool call.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { existsSync, mkdtempSync } from "node:fs";
@@ -1408,6 +1408,193 @@ test("a coordinator's cue holds no line on the board's length, however long the 
 	assert.equal(cueText(await sessionStart(project)), await expectedCue([OWNER_AUDIENCE]));
 });
 
+/** The Pi session each owner decision of these tests names, as `limen decide` records it (synthetic). */
+const DECISION_SESSION = "019af0c2-7b3a-7000-8000-00000000c0de";
+
+/**
+ * Writes the owner decision `fields` into `.limen/decisions/` of `project`, as `limen decide` writes one (R-072): a
+ * decision with its text, scope and end, or a revoke that names the decision it ends.
+ */
+async function decide(project: string, fields: Readonly<Record<string, string>>): Promise<void> {
+	const folder = join(project, ".limen", "decisions");
+	await mkdir(folder, { recursive: true });
+	const entry = { ...fields, quote: "the owner's words", session: DECISION_SESSION, at: "2026-12-01T09:00:00.000Z" };
+	await writeFile(join(folder, `${fields.id}.json`), `${JSON.stringify(entry)}\n`);
+}
+
+/** The coordinator's `limen-decisions` message that lists the active entries' `lines`, in its tag pair. */
+function decisionsMessage(lines: readonly string[]): string {
+	const body = lines.length
+		? [`Owner decisions (${lines.length} active):`, ...lines]
+		: ["Owner decisions: none active."];
+	return ["<limen-decisions>", ...body, "</limen-decisions>"].join("\n");
+}
+
+/** The line of the decision D-001 that `coordinatorWithDecision` writes, active through 2099-12-31. */
+const D001 = "D-001 Export dates in UTC. (project, until 2099-12-31)";
+
+/**
+ * A coordinator's hook in a project whose one owner decision is D-001 (`D001`), and its session's context, which holds
+ * the context message of the bytes `bytes`, built now.
+ */
+async function coordinatorWithDecision(t: TestContext) {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	await decide(project, { id: "D-001", decision: "Export dates in UTC.", scope: "project", until: "2099-12-31" });
+	const bytes = coordinatorMessage(project);
+	const entries: object[] = [held(bytes)];
+	return { hook: loadHook(), project, bytes, entries };
+}
+
+// A-034, T-42 (2), R-179 Change 2: the coordinator holds the owner's active decisions in its context, never in the system
+// prompt, each line whole, since the model reads the decision's text and no view of 100 characters.
+test("A-034: a coordinator's run returns a hidden limen-decisions message that lists each active owner decision whole, and no other", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const long =
+		"Keep every exported file in the old CSV layout, with the same column order and the same header names, until the partner confirms the new layout.";
+	await decide(project, {
+		id: "D-001",
+		decision: "Export dates in local time.",
+		scope: "project",
+		until: "2026-01-01",
+	});
+	await decide(project, { id: "D-002", decision: "Export dates in UTC.", scope: "project", until: "2099-12-31" });
+	await decide(project, { id: "D-003", decision: "Review F001 twice.", scope: "ticket:F001", until: "revoked" });
+	await decide(project, { id: "D-004", revokes: "D-003" });
+	await decide(project, { id: "D-005", decision: long, scope: "ticket:F001", until: "ticket-done" });
+	const zone = "Export dates in UTC, with the zone.";
+	await decide(project, { id: "D-006", decision: zone, scope: "project", until: "revoked", supersedes: "D-002" });
+	const messages = await runIn(loadHook(), project, [held(coordinatorMessage(project))]);
+	assert.deepEqual(
+		[messages.map(({ customType, display }) => [customType, display]), messages.at(-1)?.content],
+		[
+			[
+				["limen-turn-cue", false],
+				["limen-decisions", false],
+			],
+			[
+				"<limen-decisions>",
+				"Owner decisions (2 active):",
+				`D-005 ${long} (ticket:F001, until ticket-done)`,
+				`D-006 ${zone} (project, until revoked)`,
+				"</limen-decisions>",
+			].join("\n"),
+		],
+	);
+});
+
+// T-15's text comparison, R-179 Decision (1): an unchanged list adds tokens and no information.
+test("A-034: a coordinator's next run with the same active decisions returns no limen-decisions message", async (t) => {
+	const { hook, project, entries } = await coordinatorWithDecision(t);
+	const first = await runIn(hook, project, entries);
+	const second = await runIn(hook, project, entries);
+	assert.deepEqual([typesOf(first), typesOf(second)], [["limen-turn-cue", "limen-decisions"], ["limen-turn-cue"]]);
+});
+
+/** The line of the decision D-002 that `CHANGES` starts from, active until its ticket F005 closes. */
+const D002 = "D-002 Review F005 with two reviewers. (ticket:F005, until ticket-done)";
+/** The line of D-001 in `CHANGES`, which holds through the last day of 2026 on the seat's local calendar. */
+const D001_YEAR = "D-001 Export dates in UTC. (project, until 2026-12-31)";
+/**
+ * Each change of the active decisions after a first run, with the lines active after it: a new entry, a revoke, the
+ * day of D-001 passed on the seat's local calendar, and the ticket of D-002 closed in `done/`.
+ */
+const CHANGES: readonly (readonly [string, (project: string, t: TestContext) => Promise<void>, readonly string[]])[] = [
+	[
+		"a new entry",
+		(project) => decide(project, { id: "D-003", decision: "Keep the old API.", scope: "project", until: "revoked" }),
+		[D001_YEAR, D002, "D-003 Keep the old API. (project, until revoked)"],
+	],
+	["a revoke", (project) => decide(project, { id: "D-003", revokes: "D-001" }), [D002]],
+	[
+		"a day passed",
+		async (_project, t) => {
+			t.mock.timers.setTime(new Date(2027, 0, 1, 9).getTime());
+		},
+		[D002],
+	],
+	[
+		"a ticket closed",
+		async (project) => {
+			await mkdir(join(project, "spec", "features", "done", "2026-12", "F005-review"), { recursive: true });
+		},
+		[D001_YEAR],
+	],
+];
+
+for (const [change, make, active] of CHANGES) {
+	// R-179 Decision (1): every change of the list sends it anew, so the coordinator holds the current list on every turn.
+	test(`A-034: after ${change} the coordinator's next run returns the new list of active decisions`, async (t) => {
+		const { project, home } = await fixture(t);
+		environment(t, coordinatorSession(home));
+		t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 31, 9).getTime() });
+		await decide(project, { id: "D-001", decision: "Export dates in UTC.", scope: "project", until: "2026-12-31" });
+		const review = "Review F005 with two reviewers.";
+		await decide(project, { id: "D-002", decision: review, scope: "ticket:F005", until: "ticket-done" });
+		const hook = loadHook();
+		const entries: object[] = [held(coordinatorMessage(project))];
+		const first = await runIn(hook, project, entries);
+		await make(project, t);
+		const next = await runIn(hook, project, entries);
+		assert.deepEqual(
+			[first.at(-1)?.content, typesOf(next), next.at(-1)?.content],
+			[decisionsMessage([D001_YEAR, D002]), ["limen-turn-cue", "limen-decisions"], decisionsMessage(active)],
+		);
+	});
+}
+
+// R-179 Decision (2): the model learns that the decisions it holds expired, rather than keeping the last list.
+test("A-034: once no decision is active, a coordinator whose context holds an earlier list gets Owner decisions: none active.", async (t) => {
+	const { hook, project, entries } = await coordinatorWithDecision(t);
+	await runIn(hook, project, entries);
+	await decide(project, { id: "D-002", revokes: "D-001" });
+	const messages = await runIn(hook, project, entries);
+	assert.deepEqual(
+		[typesOf(messages), messages.at(-1)?.content],
+		[["limen-turn-cue", "limen-decisions"], "<limen-decisions>\nOwner decisions: none active.\n</limen-decisions>"],
+	);
+});
+
+test("a coordinator's run in a project with no owner decision and no list in its context returns no limen-decisions message", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	assert.deepEqual(typesOf(await runIn(loadHook(), project, [held(coordinatorMessage(project))])), ["limen-turn-cue"]);
+});
+
+// A-051, z. 4: what a compaction summarised is gone from the context the model holds, so the list comes again.
+test("A-034: after a compaction that summarised the list the coordinator's next run returns it again", async (t) => {
+	const { hook, project, bytes, entries } = await coordinatorWithDecision(t);
+	await runIn(hook, project, entries);
+	entries.splice(0, entries.length, COMPACTION, held(bytes));
+	const again = await runIn(hook, project, entries);
+	assert.deepEqual(
+		[typesOf(again), again.at(-1)?.content],
+		[["limen-turn-cue", "limen-decisions"], decisionsMessage([D001])],
+	);
+});
+
+// A-034: a job gets its ticket's decisions in its task, written at its spawn (R-179 Decision (3)), so no run of it gets
+// the coordinator's list.
+test("A-034: a job's run in a project with active owner decisions returns no limen-decisions message", async (t) => {
+	const { project, home } = await fixture(t);
+	await decide(project, { id: "D-001", decision: "Export dates in UTC.", scope: "project", until: "2099-12-31" });
+	await decide(project, { id: "D-002", decision: "Review F001 twice.", scope: "ticket:F001", until: "ticket-done" });
+	environment(t, jobSession(project, home));
+	assert.deepEqual(typesOf(await runIn(loadHook(), project, [held(workerMessage(project))])), ["limen-turn-cue"]);
+});
+
+// D-120: the handlers' messages end the run's prompt in their order, so the list follows the board digest.
+test("A-034: a coordinator's run with a board and an active decision returns the cue, the board digest, then the list", async (t) => {
+	const { hook, project, entries } = await coordinatorWithBoard(t);
+	await decide(project, { id: "D-001", decision: "Export dates in UTC.", scope: "project", until: "2099-12-31" });
+	const messages = await runIn(hook, project, entries);
+	assert.deepEqual(
+		[typesOf(messages), messages.at(-1)?.content],
+		[["limen-turn-cue", "limen-board", "limen-decisions"], decisionsMessage([D001])],
+	);
+});
+
 /** The project's styleguide, a part of every role's context message. */
 const STYLE = ".agents/limen/styleguide.md";
 /** The notice of a changed styleguide (T-18's words, D-142 V-7 (a)), in its tag pair. */
@@ -1480,7 +1667,8 @@ async function failureCode(run: () => unknown): Promise<string> {
 
 // D-181 (3): a hook that meets no copy throws, which Pi reports as an extension error, instead of leaving a part out.
 // R-066 Change 7: the coordinator's cue read the published board only to count its lines; with that line gone it reads no
-// project file, so it runs, and every handler that reads one fails.
+// project file, so it runs, and every handler that reads one fails. The list of the owner's decisions reads the records
+// of `.limen/`, no file of the copy, so it runs too (R-179).
 test("NO_PUBLISHED_COPY: with no published copy a coordinator's session_start and each before_agent_start handler that reads a project file fail with it", async (t) => {
 	const { project, home } = await fixture(t);
 	const empty = await mkdtemp(join(tmpdir(), "limen-context-tools-no-copies-"));
@@ -1503,7 +1691,7 @@ test("NO_PUBLISHED_COPY: with no published copy a coordinator's session_start an
 			),
 		)),
 	];
-	assert.deepEqual(codes, ["NO_PUBLISHED_COPY", "ran", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY"]);
+	assert.deepEqual(codes, ["NO_PUBLISHED_COPY", "ran", "NO_PUBLISHED_COPY", "NO_PUBLISHED_COPY", "ran"]);
 });
 
 // A-037, A-011 (a): the notice compares the frozen message with the published copy, so a checkout edit is no change.
