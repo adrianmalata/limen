@@ -5,9 +5,11 @@
 // reviewer reviews the branch of the ticket's newest finished worker with unlanded work, a worker takes that branch over
 // as a repair, and a worker's validate holds the move of a planned ticket to `active/` (`startOperation`), which its
 // apply commits before the job exists (A-073, R-181); code alone builds its task from the ticket's sections as the
-// published copy holds them and the criteria its record holds (`ticketTask`, T-07, R-182), and the coordinator adds only
-// a seam, `--seam`, which its base commit must hold, and a lead, `--note`; a role that takes a task, a group's member and
-// an in-process caller give a task instead, which the seam and the lead follow too. It reads the
+// published copy holds them and the criteria its record holds (`ticketTask`, T-07, R-182), with a repair's or a
+// re-review's prior findings, the file Limen filed on main for the branch's newest review, which a spawn waits for
+// (src/job/prior-findings.ts, A-035, R-183), and the coordinator adds only a seam, `--seam`, which the commit the job
+// starts from must hold, and a lead, `--note`; a role that takes a task, a group's member and an in-process caller give
+// a task instead, which the seam and the lead follow too. It reads the
 // criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for a review those
 // of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met` it carries over
 // from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once Limen's run of a
@@ -56,6 +58,7 @@ import {
 	repoRoot,
 	resolveCommit,
 	spawnBaseCommit,
+	treeFiles,
 	workspaceRepository,
 	workspaceRoot,
 	worktreeForBranch,
@@ -95,6 +98,7 @@ import { syncLifecycle } from "./group-events.ts";
 import { memberPacket } from "./group-packet.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
+import { PRIOR_FINDINGS, priorFindings } from "./prior-findings.ts";
 import { type JobRecord, readRecord, transition } from "./record.ts";
 import { jobsLock, newJobId } from "./reference.ts";
 import { countedRecord, requireRoundLeft, ticketNumberOf } from "./rounds.ts";
@@ -381,7 +385,9 @@ async function validateSpawn(
 	const requested = parsed.branch ?? ticket?.branch;
 	const based = { place, review: parsed.review, jobsRoot, branchAt, requested, pinnedHead };
 	const { worktree, baseCommit } = await spawnBase(view, based);
-	const seam = parsed.seam === undefined ? undefined : seamSection(place.repository, baseCommit, parsed.seam);
+	// A planned ticket's worker starts from its start's commit, which holds the ticket's folder in active/ (R-182 note 3).
+	const start = { commit: baseCommit, move: place.workspace === undefined ? ticket?.start?.plan.move : undefined };
+	const seam = parsed.seam === undefined ? undefined : seamSection(place.repository, start, parsed.seam);
 	const asked = { place, role, code: parsed.code, branch: requested, baseCommit, review: parsed.review, again, ticket };
 	const { loaded, task, criteria, title } = await spawnTask(view, { ...asked, read, repo: parsed.repo });
 	const options = { ...parsed, task: loaded.text, ...(requested ? { branch: requested } : {}) };
@@ -569,7 +575,8 @@ async function spawnTask(view: StateView, input: TaskInput): Promise<BuiltTask> 
 	const named = place.workspace === undefined ? path : `${place.root}/${path}`;
 	const asked = input.role === "reviewer" ? undefined : found.criteria?.criteria;
 	const survey = asked !== undefined && isSurvey(input.code ?? "", asked);
-	const built = ticketTask({ path: named, text: found.text, criteria: asked, survey });
+	const findings = await spawnFindings(view, input);
+	const built = ticketTask({ path: named, text: found.text, criteria: asked, survey, findings });
 	const text = place.workspace === undefined ? built : repositoryTask(input.repo ?? "", built);
 	return { ...found, loaded: { text, bytes: Buffer.from(text), raw: false }, task: text };
 }
@@ -584,6 +591,8 @@ type TicketTask = {
 	readonly criteria: readonly Criterion[] | undefined;
 	/** Whether they are a survey ticket's (`isSurvey`), whose notes no review judges (D-224 (2)). */
 	readonly survey: boolean;
+	/** A repair's or a re-review's prior findings, `main:<path>` (`spawnFindings`, R-183); none for a first job. */
+	readonly findings: string | undefined;
 };
 /** The heading of the ticket's path in a job's task (T-07, D-242 (2)). */
 const TICKET_HEADING = "## Ticket";
@@ -591,6 +600,8 @@ const TICKET_HEADING = "## Ticket";
 const TICKET_SECTIONS: readonly string[] = ["Outcome", "Scope", "Out of scope"];
 /** The heading of the criteria in a worker's task (T-07, D-242 (2)). */
 const CRITERIA_HEADING = "## Criteria";
+/** The heading of a repair's or a re-review's prior findings in its task (T-07, R-183 Decision (1)). */
+const FINDINGS_HEADING = `## ${PRIOR_FINDINGS}`;
 
 /**
  * The task of a worker or a reviewer of a ticket, which code alone builds (T-07, D-242 (2), R-182), its headings
@@ -598,18 +609,35 @@ const CRITERIA_HEADING = "## Criteria";
  * text in the published copy, the text its criteria come from, verbatim; then a worker's criteria as its record holds
  * them, each line as the ticket writes it (`criterionLine`, T-25 (1)), and who answers them (A-044): Limen runs the
  * Checks, and the reviewer judges the Judgments, or for a survey ticket the coordinator reads the notes, since no review
- * judges them (D-224 (2)). A section the ticket lacks or leaves empty is left out, never an empty heading, so the owner's
+ * judges them (D-224 (2)); then a repair's or a re-review's prior findings, the filed review's `main:<path>` (A-035,
+ * R-183 Decision (1)). A section the ticket lacks or leaves empty is left out, never an empty heading, so the owner's
  * decisions for the ticket are no empty slot here but a section of their own, R-179's (D-237 (2)). A reviewer's task
  * has no criteria of its own: R-064 Decision 9's block after it lists the Judgments it answers (R-182 Decision (1)).
  */
-function ticketTask({ path, text, criteria, survey }: TicketTask): string {
+function ticketTask({ path, text, criteria, survey, findings }: TicketTask): string {
 	const lines = (text ?? "").split("\n");
 	const sections = TICKET_SECTIONS.flatMap((name) => {
 		const body = sectionBody(lines, name);
 		return body === undefined ? [] : [`## ${name}\n\n${body}`];
 	});
 	const asked = criteria === undefined ? [] : [criteriaSection(criteria, survey)];
-	return `${[`${TICKET_HEADING}\n\n${path}`, ...sections, ...asked].join("\n\n")}\n`;
+	const prior = findings === undefined ? [] : [`${FINDINGS_HEADING}\n\n${findings}`];
+	return `${[`${TICKET_HEADING}\n\n${path}`, ...sections, ...asked, ...prior].join("\n\n")}\n`;
+}
+
+/**
+ * The prior findings that the task of a ticket's worker or reviewer, `input`, names for the branch it takes over or
+ * reviews (`priorFindings`, A-035, R-183): held, so a review that ends or is filed before apply ends the spawn in
+ * STATE_CHANGED (T-38 (2)); none for a spawn that takes a task or a worker on a new branch.
+ */
+function spawnFindings(view: StateView, input: TaskInput): Promise<string | undefined> {
+	const { code, branch, place, role } = input;
+	if (code === undefined || branch === undefined) {
+		return Promise.resolve(undefined);
+	}
+	const at = { root: place.root, code, repo: place.repo, branch };
+	const kind = role === "reviewer" ? "re-review" : "repair";
+	return view.hold(`the filed findings of the newest review of ${branch}`, () => priorFindings(view, at, kind));
 }
 
 /** The lines of the section `name` of a ticket's `lines`, its blank lines around them left out; none for none. */
@@ -1383,20 +1411,66 @@ function leadSection(note: string): string {
 	return `${LEAD_HEADING}\n\n${text}\n`;
 }
 /**
- * The coordinator's seam `seam` as a section of the job's task (T-07): its heading, then the path, a file or a folder
- * relative to the root of `repository`, which the commit `commit`, the job's base, must hold. A path it lacks, or none,
- * refuses with NO_SEAM, naming the path and the commit, in validate, before any write; its `next` is null, since only
- * another path mends it (R-182 Decision (3)).
+ * The commit a job starts from, as validate can read it: the base `commit`, and for a worker whose planned ticket its
+ * start moves to `active/`, `move`, the start's folders, from and to, since the start's commit is made only in apply.
  */
-function seamSection(repository: string, commit: string, seam: string): string {
+type StartCommit = {
+	readonly commit: string;
+	readonly move: { readonly from: string; readonly to: string } | undefined;
+};
+
+/**
+ * The coordinator's seam `seam` as a section of the job's task (T-07): its heading, then the path, a file or a folder
+ * relative to the root of `repository`, which the commit the job starts from, `start`, must hold (`startHolds`). A path
+ * it lacks, or none, refuses with NO_SEAM, naming the path and the commit, in validate, before any write; its `next` is
+ * null, since only another path mends it (R-182 Decision (3)).
+ */
+function seamSection(repository: string, start: StartCommit, seam: string): string {
 	const path = seam.trim();
-	if (path === "" || !commitHasPath(repository, commit, path)) {
+	if (path === "" || !startHolds(repository, start, path)) {
+		const { commit, move } = start;
+		const at =
+			move === undefined
+				? `the job's base commit ${commit}`
+				: `the commit the job starts from, ${commit} with its ticket's start moving ${move.from} to ${move.to}`;
 		throw refused(
 			"NO_SEAM",
-			`spawn --seam ${JSON.stringify(path)} names no file or folder at the job's base commit ${commit} of ${repository}; name a path that commit holds, from the repository's root`,
+			`spawn --seam ${JSON.stringify(path)} names no file or folder at ${at} of ${repository}; name a path that commit holds, from the repository's root`,
 		);
 	}
 	return `${SEAM_HEADING}\n\n${path}\n`;
+}
+
+/**
+ * Whether the commit a job starts from, `start`, holds `path`, a file or a folder of `repository`, which is not empty.
+ * With no move it is the base commit's own path. A planned ticket's start makes its commit only in apply, so its paths
+ * are the base's with the ticket's folder moved (R-182 review round 1, note 3): a path in the folder's new place is held
+ * when the same path in its old place is, one in its old place is gone, a folder above its new place holds it, and a
+ * folder above its old place is held while another file of the base keeps it.
+ */
+function startHolds(repository: string, { commit, move }: StartCommit, path: string): boolean {
+	if (move === undefined) {
+		return commitHasPath(repository, commit, path);
+	}
+	const { from, to } = move;
+	if (within(path, to)) {
+		return commitHasPath(repository, commit, `${from}${path.slice(to.length)}`);
+	}
+	if (within(path, from)) {
+		return false;
+	}
+	if (within(to, path)) {
+		return true;
+	}
+	if (within(from, path)) {
+		return treeFiles(repository, commit, path).some((file) => !within(file.path, from));
+	}
+	return commitHasPath(repository, commit, path);
+}
+
+/** Whether `path` is the folder `folder` or lies below it. */
+function within(path: string, folder: string): boolean {
+	return path === folder || path.startsWith(`${folder}/`);
 }
 /**
  * Checks what `request` asks, `asked`, against its flags: `--base` and `--head` pin a reviewer's candidate; a task is

@@ -84,8 +84,11 @@ function scopeOf(criterion: Criterion): Scoped[] {
 		: [];
 }
 
-/** The newest of `records` that is a reviewer's with a verdict, PASS or FAIL (`startOrder`); undefined for none. */
-function newestReview(records: readonly JobRecord[]): JobRecord | undefined {
+/**
+ * The newest of `records` that is a reviewer's with a verdict, PASS or FAIL (`startOrder`); undefined for none. The prior
+ * findings of a repair and a re-review are its filing on a branch's records (src/job/prior-findings.ts, R-183).
+ */
+export function newestReview(records: readonly JobRecord[]): JobRecord | undefined {
 	let newest: JobRecord | undefined;
 	for (const record of records) {
 		const reviewed = record.role === "reviewer" && (record.review?.verdict ?? null) !== null;

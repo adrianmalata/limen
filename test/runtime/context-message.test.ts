@@ -1,7 +1,8 @@
 // src/runtime/context-message.ts: each role's exact message against its reference file, its marker, its glossary, the
 // registers of its audience and a job's shared part, the package as the only source of Limen's texts, the project's
 // AGENTS.md only with an isolated bridge and its CLAUDE.md only for such a coordinator, what it never holds, the line
-// bound of a project file's part, each role's token budget, that it is built from files alone (T-36), the module parts
+// bound of a project file's part, each role's token budget, the manual's step 6 with no findings path written by hand
+// (A-035), that it is built from files alone (T-36), the module parts
 // it holds only for the modules switched on (G1.10, A-040), the paths whose part changed since a message was built
 // (A-037), and that each project file's part comes from the published copy, never the checkout (A-011 (a), R-133).
 import assert from "node:assert/strict";
@@ -285,6 +286,18 @@ test("T-07: the coordinator's message, with every module on, holds no job shapes
 		["Every job has a shape", "A good handoff carries", "The review handoff carries"].filter((text) =>
 			message.includes(text),
 		),
+		[],
+	);
+});
+
+// A-035, R-183: code names a repair's and a re-review's findings in their task from the filed review's record, so the
+// manual's step 6, which the budget test below bounds, asks the coordinator to write no findings path by hand.
+test("A-035: the coordinator's message, with every module on, names no findings path for the coordinator to write by hand", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	const message = contextMessage(root, COORDINATOR);
+	assert.deepEqual(
+		["main:<path>", "Prior findings:", "Fix the blocking findings in"].filter((text) => message.includes(text)),
 		[],
 	);
 });

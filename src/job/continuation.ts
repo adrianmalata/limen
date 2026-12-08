@@ -6,10 +6,11 @@
 // of its parent's ticket read from the published copy again (R-063), or a reviewer's its parent's own with its
 // candidate, since it resumes the same review (R-177), with the ticket's review round, refused once the ticket used
 // its rounds unless it is the resume after the subscription limit, which keeps its parent's round (src/job/rounds.ts,
-// R-069); a reviewer that gave its verdict is not continued (R-178). Its label is built from its own record as a
-// spawn's, its ticket's title, its role and
-// its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24, R-067); the resume is such a
-// continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
+// R-069); a reviewer that gave its verdict is not continued (R-178). Its task is the coordinator's instruction, and for a
+// ticket's writing job after a filed FAIL the line that names the filed review on main comes first
+// (src/job/prior-findings.ts, R-183). Its label is built from its own record as a spawn's, its ticket's title, its role
+// and its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24, R-067); the resume is such
+// a continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -57,6 +58,7 @@ import { syncLifecycle } from "./group-events.ts";
 import { isTerminal } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
+import { filedOnMain, findingsLine } from "./prior-findings.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
 import { type JobReference, jobsLock, newJobId, referenceWord, resolveJob } from "./reference.ts";
@@ -258,6 +260,8 @@ type ContinuePlan = {
 	readonly continued: ContinuedTicket;
 	/** The review round of the parent's ticket the continuation takes, which apply records (R-069); none for no ticket. */
 	readonly ticketRound: number | undefined;
+	/** The continuation's task: the coordinator's instruction, after a filed FAIL with its findings' line first (R-183). */
+	readonly task: string;
 };
 /** What continue's apply created: the job's id and folder, and its place in a group. */
 type ContinuedRecord = { readonly id: string; readonly jobDir: string; readonly group: ContinuationGroup | undefined };
@@ -296,6 +300,7 @@ async function validateContinue(
 	const continued = continuedTicket(root, parent.record, role, again);
 	const { criteria } = continued;
 	const ticketRound = await continuationRound(view, root, criteria?.ticket, options.quotaAttempt, parent.record);
+	const task = await continuationTask(view, root, parent, role, options);
 	const label = options.label ?? continuationLabel(parent, role, continued, ticketRound);
 	// A role a cut removed refuses here with its line, also for a parent whose context message the continuation carries,
 	// before the routes file is read for it.
@@ -346,7 +351,33 @@ async function validateContinue(
 		repository,
 		continued,
 		ticketRound,
+		task,
 	};
+}
+/**
+ * The task of a continuation of `parent`, of `role`, with `options`: the coordinator's instruction, before which a
+ * continuation of a ticket's writing job whose branch's newest review with a verdict is a filed FAIL holds the line that
+ * names that review's file on main (`findingsLine`), so the job goes on with the reviewer's findings as its brief (T-05
+ * 3a, D-242 (3), R-183), held, so a review that ends or is filed before apply ends it in STATE_CHANGED (T-38 (2)). A
+ * reviewer's continuation resumes its own review, and the seat sweep's resume after the subscription limit goes on with
+ * the run the limit cut, whose session holds its brief, so neither holds the line; nor does a job of no ticket.
+ */
+async function continuationTask(
+	view: StateView,
+	root: string,
+	parent: ParentJob,
+	role: string,
+	{ instruction, quotaAttempt }: Pick<ContinueOptions, "instruction" | "quotaAttempt">,
+): Promise<string> {
+	const { ticket } = parent.record;
+	const code = ticket === undefined ? undefined : ticketNumberOf(ticket);
+	if (role === "reviewer" || quotaAttempt !== undefined || code === undefined) {
+		return instruction;
+	}
+	const at = { root, code, repo: parent.record.repo ?? undefined, branch: parent.branch };
+	const read = () => findingsLine(view, at);
+	const line = await view.hold(`the filed findings of the newest review of ${parent.branch}`, read);
+	return line === undefined ? instruction : `${line}\n\n${instruction}`;
 }
 /**
  * What a continuation of the job whose record is `record`, of `role`, takes of its ticket. A reviewer's resumes the
@@ -467,7 +498,7 @@ async function createContinue(plan: ContinuePlan): Promise<ContinuedRecord> {
 		jobDir,
 		parent,
 		repository: plan.repository,
-		task: plan.options.instruction,
+		task: plan.task,
 		context: plan.context,
 		spawner: plan.spawner,
 		label: plan.label,
@@ -615,7 +646,8 @@ async function reviewGiven(view: StateView, root: string, id: string, record: Jo
 					limenCommand("land", { positionals: [reviewed.id] }),
 				);
 	}
-	const findings = filing?.outcome === "filed" ? `in main:${filing.path}` : `that limen show ${id} --result prints`;
+	const filed = filedOnMain(filing);
+	const findings = filed === undefined ? `that limen show ${id} --result prints` : `in ${filed}`;
 	const instruction = `Address the blocking findings of review ${id} ${findings}.`;
 	return reviewed === undefined
 		? refused("REVIEW_GIVEN", `${given}; ${unnamed}, so spawn the repair of its findings`, null)

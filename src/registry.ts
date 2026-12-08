@@ -358,6 +358,10 @@ const SPAWN: Entry = {
 			"CRITERIA_FAILED",
 			"CRITERIA_NOT_RUN",
 			"CRITERIA_PENDING",
+			// A repair or a re-review whose branch's newest review Limen has not filed on main (A-035, R-183).
+			"FINDINGS_NOT_FILED",
+			// A repair or a re-review whose branch's filed review main's HEAD does not hold (A-073, R-183).
+			"FINDINGS_NOT_ON_MAIN",
 			"GROUP_CONTEXT",
 			"GROUP_EXTENSIONS",
 			"GROUP_LAUNCH_FLAGS",

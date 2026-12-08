@@ -6,7 +6,7 @@
 // reviewer's, which keeps its parent's candidate, criteria and carried judgments and gives a verdict (R-177), unless it
 // gave one already (R-178), and the review rounds of that ticket: the refusal once they are spent, the quota resume that
 // goes on, the round it records (R-069), and the label it records, built from its own record or its parent's, and the
-// refused --label (R-067).
+// refused --label (R-067); the filed findings of a FAIL before the instruction of a worker's continuation (R-183).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { appendFile, mkdir, writeFile } from "node:fs/promises";
@@ -45,6 +45,7 @@ import {
 	release,
 	repository,
 	republish,
+	reviewToFile,
 	roundsEscalation,
 	setAsideMessage,
 	spawnJob,
@@ -110,6 +111,47 @@ test("a continuation of a ticket's worker has the coordinator's instruction as i
 		[waitJob(p, id), readFileSync(join(jobDir(p, id), "task.md"), "utf8"), jobRecord(p, id)?.ticket],
 		["done", "say next\n", TICKET],
 	);
+});
+
+/** The file of the first review of the plant's ticket F001 that a filing names on main (R-070). */
+const FILED_REVIEW = "spec/features/active/F001-demo/review-1.md";
+
+/**
+ * Writes a reviewer of the plant's ticket that ended done with `verdict` on the branch of the worker `worker` of `p`,
+ * its review filed as `FILED_REVIEW`, as its end and its filing write it (`reviewToFile`).
+ */
+async function filedReviewOf(p: Plant, worker: string, verdict: "PASS" | "FAIL"): Promise<void> {
+	const at = "2026-12-08T10:00:00.000Z";
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at };
+	const filing = { outcome: "filed", path: FILED_REVIEW, commit: "0".repeat(40), runner, endedAt: at } as const;
+	const branch = jobRecord(p, worker)?.branch ?? "";
+	await reviewToFile(p, "2026-12-08-review-0f1e2d3c", { verdict, fields: { branch, filing } });
+}
+
+// T-05 3a, D-242 (3): after a FAIL the writing job goes on with the reviewer's findings as its brief, so code names the
+// filed review before the coordinator's instruction, as a repair's task names it (R-183).
+test("a continuation of a ticket's worker after a filed FAIL of its branch has the Prior findings line with main:<path> before the coordinator's instruction", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "commit");
+	assert.equal(waitJob(p, parent), "done");
+	await filedReviewOf(p, parent, "FAIL");
+	const id = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.deepEqual(
+		[waitJob(p, id), readFileSync(join(jobDir(p, id), "task.md"), "utf8")],
+		["done", `Prior findings: main:${FILED_REVIEW}\n\nsay next\n`],
+	);
+});
+
+// D-242 (3): a PASS holds no blocking finding, so the continuation's task is the coordinator's instruction alone.
+test("a continuation of a ticket's worker after a filed PASS of its branch has the coordinator's instruction alone", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "commit");
+	assert.equal(waitJob(p, parent), "done");
+	await filedReviewOf(p, parent, "PASS");
+	const id = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.deepEqual([waitJob(p, id), readFileSync(join(jobDir(p, id), "task.md"), "utf8")], ["done", "say next\n"]);
 });
 
 /** The provider, the model and the reasoning level that the engine of the job `id` was started with. */

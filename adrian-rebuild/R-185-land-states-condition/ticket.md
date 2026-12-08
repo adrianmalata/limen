@@ -2,7 +2,7 @@
 wake, toast i powiadomienie Herdr gotowego joba mówią „land it”, zamiast podać warunek, który od R-071 liczy kod.
 Zmiana: land bez pytania i bez `--yes` (stara flaga exit 2 z `next`), bez `LAND_CANCELLED` i `BOARD_NOT_GENERATED`;
 podsumowanie z T-19; wake, toast, Herdr i `limen show` podają „conditions met” albo „blocked” z kodem; linie
-`Checks:`, `Verdict:`, `Rounds:` w `outcome.md` zamykanego ticketu; zdania manuala o land. Stan: ready na noc 7/8.12,
+`Checks:`, `Verdict:`, `Rounds:` w `outcome.md` zamykanego ticketu; zdania manuala o land; od 8.12 także instrukcja `next` REVIEW_FAILED i REVIEW_GIVEN bez ścieżki (uwaga recenzji R-183). Stan: ready,
 tryb delegated. -->
 
 # R-185 Land asks nothing and states its condition
@@ -173,3 +173,9 @@ disk changes. A coordinator's prompt that still says `--yes` gets the refusal an
   `limen show`, whose output arrives as a tool result (z. 15), prints the full reading. (2) The line names the writing
   job whose land it reads, since a reviewer's wake reads its candidate's land. (3) The outcome lines come from the
   records land read for its decision, so the closed ticket says what let it land.
+- 2026-12-08 (R-183's review, round 1, note 3, given here under D-092 by `limen-rebuild-94`, since this ticket rewrites
+  land's condition texts in `src/job/land-conditions.ts` next): (4) the instruction in the `next` of land's
+  `REVIEW_FAILED` (`src/job/land-conditions.ts`) and of continue's `REVIEW_GIVEN` (`src/job/continuation.ts`) drops
+  `main:<path>` ("Address the blocking findings of review <id>." in place of "… in main:<path>."), since R-183 the
+  continuation's task names the filed review on its own `Prior findings: main:<path>` line, so the task named the file
+  twice (T-09); the tests that assert the old instruction follow.

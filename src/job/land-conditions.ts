@@ -19,6 +19,7 @@ import { changedPaths, holdsCommit } from "../project/git.ts";
 import { failedRunText } from "./criteria-output.ts";
 import { repositoryOf } from "./criteria-runs.ts";
 import { isTerminal } from "./job.ts";
+import { filedOnMain } from "./prior-findings.ts";
 import { type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
 import { countedRecord, ticketNumberOf } from "./rounds.ts";
 import { branchChange, countsAsPassed, onlySpec, outsideSpec } from "./spec-only.ts";
@@ -305,9 +306,9 @@ function movedSince(since: readonly string[] | undefined): string {
 
 /**
  * REVIEW_FAILED for the newest review `review`, a FAIL: at the tip, its findings are fixed by a continuation of the
- * writing job, which names the review's file on main once Limen filed it (R-070), else `limen show` prints them; at
- * an older commit, the branch moved since, so a review of the tip is due, and so it is for a FAIL whose record names no
- * commit.
+ * writing job, which names the review's file on main once Limen filed it (R-070, `filedOnMain`), else `limen show`
+ * prints them; at an older commit, the branch moved since, so a review of the tip is due, and so it is for a FAIL whose
+ * record names no commit.
  */
 function failedRefusal(at: At, review: Held): Refusal {
 	const candidate = candidateOf(review);
@@ -322,14 +323,14 @@ function failedRefusal(at: At, review: Held): Refusal {
 			reviewOfTip(at),
 		);
 	}
-	const { filing } = review.record;
+	const findings = filedOnMain(review.record.filing);
 	const writer = at.writer.id;
-	if (filing?.outcome === "filed") {
+	if (findings !== undefined) {
 		return refused(
 			"REVIEW_FAILED",
-			`${head}; fix its blocking findings, filed as main:${filing.path}, in a continuation of job ${writer}, then review the new tip`,
+			`${head}; fix its blocking findings, filed as ${findings}, in a continuation of job ${writer}, then review the new tip`,
 			limenCommand("continue", {
-				positionals: [writer, `Fix the blocking findings in main:${filing.path}, then commit.`],
+				positionals: [writer, `Fix the blocking findings in ${findings}, then commit.`],
 			}),
 		);
 	}

@@ -1374,3 +1374,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-11, M-05, M-02, M-01)
 - Commit: R-182
 - Rollback: git revert $(git log --format=%H --grep='^R-182:' adrian-rebuild --)
+
+## 2026-12-08 R-183 Repair and re-review tasks name the filed findings
+- What: `src/job/prior-findings.ts` (new: the one reader of a branch's newest review with a verdict, `filedOnMain`, `FINDINGS_NOT_FILED` and `FINDINGS_NOT_ON_MAIN`), `src/job/spawning.ts` (`## Prior findings` in a repair's and a re-review's task, the refusals in validate, `--seam` of a `planned/` ticket's worker at the start's commit), `src/job/continuation.ts` (the `Prior findings:` line after a filed FAIL), `src/job/carry-over.ts` (`newestReview` exported), `src/job/land-conditions.ts` (`REVIEW_FAILED` through `filedOnMain`), `src/registry.ts`, `templates/manual.md` (step 6 names no findings path), `templates/reviewer.md`, `docs/jobs.md`, `docs/commands.md`; tests in `test/job/spawning.test.ts`, `test/cli/spawn.test.ts`, `test/cli/continue.test.ts`, `test/runtime/context-message.test.ts` and its three references
+- Why: A-035, A-073, D-236 (1), D-238 (4), D-242 (3), R-182 review note 3, T-05 3a, T-25, T-37
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-183.gate` → exit 0 (3482/3482, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-183.fails test/job/spawning.test.ts test/cli/spawn.test.ts test/cli/continue.test.ts` → exit 0 (8 of 192 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, M-05, M-02, M-01)
+- Commit: R-183
+- Rollback: git revert $(git log --format=%H --grep='^R-183:' adrian-rebuild --)

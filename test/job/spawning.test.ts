@@ -1,8 +1,9 @@
 // src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), two
 // spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
 // between (R-064), a review spawned from a coordinator session past the hook on main (A-101), an in-process review of a
-// branch no record names (R-181), the task Limen builds from a ticket for its worker and its reviewer (T-07, R-182), in
-// a plant in the OS temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
+// branch no record names (R-181), the task Limen builds from a ticket for its worker and its reviewer (T-07, R-182), with
+// the filed findings of a repair and a re-review (A-035, R-183), in a plant in the OS temporary folder, and the cause
+// the wait for a wrapper's handshake names (A-099).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -404,6 +405,107 @@ test("a reviewer's task holds its ticket's path, Outcome, Scope and Out of scope
 			SECTIONED,
 			"",
 			...SECTIONS,
+			"",
+			LEAD,
+			"",
+			"say reviewed",
+			"",
+			`Candidate commit: ${candidate}.`,
+			"",
+			"Answer each criterion on a line of its own: <ID>: met | not met | unknown: <evidence>.",
+			"AC-2: The line names the version.",
+			"AC-tests: No existing test was removed or weakened unless the ticket requires it.",
+		].join("\n"),
+	);
+});
+
+/** The file Limen filed on main for the first review of the ticket F002 (R-070), which `filedFail` writes. */
+const FILED = "spec/features/active/F002-sections/review-1.md";
+
+/**
+ * Writes a reviewer of the ticket F002 that ended done with a FAIL at the tip of the branch of the worker `worker` of
+ * `p`, its review filed on main as `FILED` in a commit of `p`'s checkout, as Limen's filing commits it (R-070); the
+ * record is written by hand, as the reviewer's end and its filing write it.
+ */
+async function filedFail(p: Plant, worker: string): Promise<void> {
+	const branch = jobRecord(p, worker)?.branch ?? "";
+	const candidate = git(p.root, "rev-parse", branch);
+	await writeFile(join(p.root, FILED), "# Review 1 of F002\n");
+	git(p.root, "add", FILED);
+	git(p.root, "commit", "-qm", "Review F002: FAIL by a reviewer\n\nLimen-Command: file-review F002");
+	const at = new Date().toISOString();
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at };
+	await writeRecord(jobDir(p, "2026-12-08-review-0f1e2d3c"), {
+		state: "done",
+		role: "reviewer",
+		ticket: SECTIONED,
+		branch,
+		candidate,
+		round: 1,
+		startedAt: at,
+		finishedAt: at,
+		review: { verdict: "FAIL", sha: candidate.slice(0, 12), reason: null, answers: [], findings: [] },
+		filing: { outcome: "filed", path: FILED, commit: git(p.root, "rev-parse", "HEAD"), runner, endedAt: at },
+	});
+}
+
+// A-035, D-242 (3), R-183 Decision (1): a repair takes over the reviewed branch, so code names in its task the file
+// Limen filed on main for the branch's newest review, after the ticket's sections and criteria, before the lead.
+test("A-035: a repair's task holds ## Prior findings with main:<path> of the filed review of the branch it takes over, after its criteria and before its lead", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	const line = { role: "worker", words: ["F002"] };
+	const worker = await spawnedJob(t, p, { line, task: [], note: "commit" });
+	await filedFail(p, worker);
+	const task = await spawnedTask(t, p, { line, task: [], note: "say repaired" });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			SECTIONED,
+			"",
+			...SECTIONS,
+			"",
+			"## Criteria",
+			"",
+			"- AC-1 Check: `true`",
+			"- AC-2 Judgment: The line names the version.",
+			"",
+			"Limen will run the Checks. The reviewer will judge the Judgments.",
+			"",
+			"## Prior findings",
+			"",
+			`main:${FILED}`,
+			"",
+			LEAD,
+			"",
+			"say repaired",
+		].join("\n"),
+	);
+});
+
+// A-035, D-242 (3), R-183 Decision (1): a re-review is bounded by the earlier findings (T-06), so code names them in its
+// task after the ticket's sections, before its lead and its candidate.
+test("A-035: a re-review's task holds ## Prior findings with main:<path> of the branch's filed review, after its ticket's sections and before its lead and candidate", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	const worker = await spawnedJob(t, p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
+	await filedFail(p, worker);
+	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
+	const task = await spawnedTask(t, p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			SECTIONED,
+			"",
+			...SECTIONS,
+			"",
+			"## Prior findings",
+			"",
+			`main:${FILED}`,
 			"",
 			LEAD,
 			"",

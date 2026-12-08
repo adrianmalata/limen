@@ -17,7 +17,8 @@
 // reviewer's job by its ticket's number: a planned ticket moved by the start's commit, the candidate a reviewer reviews
 // and a worker takes over, the coordinator's lead, and the task words, task file and --branch those roles refuse, while
 // a module's role and a group's member keep their task words (R-181); the seam the base commit must hold, and the
-// ticket's sections the task takes from the published copy (T-07, R-182).
+// ticket's sections the task takes from the published copy (T-07, R-182), a planned ticket's seam checked at the commit
+// its start makes, and the filed review a repair and a re-review wait for, which main must hold (A-035, A-073, R-183).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -26,7 +27,7 @@ import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTerminal } from "../../src/job/job.ts";
-import { writeCriteriaRun } from "../../src/job/record.ts";
+import { type Filing, writeCriteriaRun } from "../../src/job/record.ts";
 import { ticketNumberOf } from "../../src/job/rounds.ts";
 import { LEAD_HEADING } from "../../src/job/spawning.ts";
 import type { Answer } from "../../src/job/verdict.ts";
@@ -50,6 +51,7 @@ import {
 	jobFile,
 	jobRecord,
 	jobState,
+	LOST_FILER,
 	limen,
 	lockReleased,
 	moduleRequest,
@@ -60,6 +62,7 @@ import {
 	release,
 	repository,
 	republish,
+	reviewToFile,
 	roundsEscalation,
 	setAsideMessage,
 	spawnJob,
@@ -972,6 +975,125 @@ test("a worker's --seam of a folder its base commit holds stands in its task und
 	assert.deepEqual(
 		[waitJob(p, id), jobFile(p, id, "task.md")],
 		["done", [PLANT_TASK, "", "## Seam", "", "spec/features", "", LEAD_HEADING, "", "say seamed"].join("\n")],
+	);
+});
+
+// R-182 review round 1, note 3 (D-092): a planned ticket's worker starts from the commit its start makes, which holds
+// the ticket's folder in active/, so its seam is checked there and a path in that folder stands in its task.
+test("a worker of a planned ticket whose --seam names the ticket's folder under active/, where its start moves it, starts with that seam in its task", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const seam = dirname(PLANNED.replace("/planned/", "/active/"));
+	const id = startedJob(limen(p, ["spawn", "worker", "F012", "--seam", seam, "--note", "say seamed"]));
+	assert.deepEqual([waitJob(p, id), jobFile(p, id, "task.md").includes(`\n## Seam\n\n${seam}\n\n`)], ["done", true]);
+});
+
+// R-182 review round 1, note 3 (D-092): the commit a planned ticket's worker starts from holds the ticket's folder in
+// active/ alone, so a seam in its folder under planned/ names a path the job never sees.
+test("NO_SEAM: a worker of a planned ticket whose --seam names the ticket under planned/, which its start moves away, exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await plannedTicket(p);
+	const { run, before, after } = refusedSpawn(p, ["--seam", PLANNED], ["worker", "F012"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run).includes(PLANNED), after, jobFolders(p)],
+		[1, { class: "refused", code: "NO_SEAM", next: null }, true, before, []],
+		run.stderr,
+	);
+});
+
+/** The file of the first review of the plant's ticket F001 that a filing names on main (R-070). */
+const REVIEW_FILE = "spec/features/active/F001-demo/review-1.md";
+/** The job of the review of a branch that `branchReview` writes. */
+const BRANCH_REVIEW = "2026-12-08-review-0f1e2d3c";
+
+/**
+ * Writes a reviewer of the plant's ticket that ended done with a FAIL at the tip of the branch of the worker `worker` of
+ * `p`, whose filing is `filing`, as its end and its filing write it (`reviewToFile`).
+ */
+async function branchReview(p: Plant, worker: string, filing: Filing): Promise<void> {
+	const branch = jobRecord(p, worker)?.branch ?? "";
+	const candidate = git(p.root, "rev-parse", branch);
+	await reviewToFile(p, BRANCH_REVIEW, { verdict: "FAIL", fields: { branch, candidate, filing } });
+}
+
+/** A runner of a review's filing, as its record names it (R-070). */
+const FILING_RUNNER = { unit: LOST_FILER, starts: 1, at: "2026-12-08T10:00:00.000Z" } as const;
+
+/** The spawns of a repair and a re-review of the plant's ticket, each run in `p`, with the snapshots before and after. */
+function repairAndReview(p: Plant) {
+	const before = snapshot(p.root);
+	const runs = ["worker", "reviewer"].map((role) => limen(p, ["spawn", role, "F001"]));
+	return { runs, before, after: snapshot(p.root) };
+}
+
+// D-242 (3), R-183 Decision (2): a repair and a re-review name the filed review in their task, so while Limen's runner
+// has not filed it they wait; the sweep that starts a lost runner again is the step that files it (R-070).
+test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review's filing is pending exits 1, names the review and the sweep in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = await candidateWorker(p, t.signal);
+	await branchReview(p, worker, { outcome: "pending", reason: null, runner: FILING_RUNNER });
+	const { runs, before, after } = repairAndReview(p);
+	const refusal = { class: "refused", code: "FINDINGS_NOT_FILED", next: "limen seat sweep" };
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run), outputText(run).includes(BRANCH_REVIEW)]), after],
+		[
+			[
+				[1, refusal, true],
+				[1, refusal, true],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
+// R-183 Decision (2), T-37: a review whose filing ended not filed has no file to name, and no Limen command files it
+// now, so the refusal gives the reason and a null next.
+test("FINDINGS_NOT_FILED: a repair or a re-review of a branch whose newest review is not filed exits 1 with the reason and a null next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = await candidateWorker(p, t.signal);
+	const reason = "a pre-commit hook refused the file";
+	const endedAt = "2026-12-08T10:02:00.000Z";
+	await branchReview(p, worker, { outcome: "not filed", reason, runner: FILING_RUNNER, endedAt });
+	const { runs, before, after } = repairAndReview(p);
+	const refusal = { class: "refused", code: "FINDINGS_NOT_FILED", next: null };
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run), outputText(run).includes(reason)]), after],
+		[
+			[
+				[1, refusal, true],
+				[1, refusal, true],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
+	);
+});
+
+// A-073, D-242 (3): a task names a filed review as main:<path>, which `git show` reads only while main's HEAD holds it.
+test("FINDINGS_NOT_ON_MAIN: a repair or a re-review of a branch whose filed review main's HEAD does not hold exits 1, names the path, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const worker = await candidateWorker(p, t.signal);
+	const commit = git(p.root, "rev-parse", "main");
+	const endedAt = "2026-12-08T10:01:00.000Z";
+	await branchReview(p, worker, { outcome: "filed", path: REVIEW_FILE, commit, runner: FILING_RUNNER, endedAt });
+	const { runs, before, after } = repairAndReview(p);
+	const refusal = { class: "refused", code: "FINDINGS_NOT_ON_MAIN", next: null };
+	assert.deepEqual(
+		[runs.map((run) => [run.status, readOutcome(run), outputText(run).includes(REVIEW_FILE)]), after],
+		[
+			[
+				[1, refusal, true],
+				[1, refusal, true],
+			],
+			before,
+		],
+		runs.map((run) => run.stderr).join("\n"),
 	);
 });
 
