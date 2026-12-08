@@ -549,6 +549,7 @@ async function registeredHandlers(files: readonly string[]): Promise<Map<string,
 				found.set(`${name} command ${command}`, entry.handler),
 			sendMessage() {},
 			sendUserMessage() {},
+			registerEntryRenderer() {},
 			events: {
 				on: (channel: string, listener: unknown) => {
 					found.set(`${name} bus ${channel}`, listener);

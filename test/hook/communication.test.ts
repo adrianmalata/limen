@@ -12,8 +12,10 @@ import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenCommunication from "../../hook/communication.ts";
 import { LimenError } from "../../src/outcome.ts";
+import { ownerParts } from "../../src/project/owner-view.ts";
 import { contextMessage, markdownSection } from "../../src/runtime/context-message.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
+import type { PiEntryRenderer } from "../../src/runtime/pi-api.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { startTimes } from "../../src/runtime/start-times.ts";
 import { inTemporaryProject } from "../environment.ts";
@@ -120,16 +122,18 @@ const PROMPT = { type: "before_agent_start", prompt: "Hello.", systemPrompt: "Ba
 
 /**
  * A fresh copy of the hook on a fake `pi`: the messages it sent, the entries it appended, both kinds of call in their
- * order as `message <type>` and `entry <type>`, its handlers of each event in the order it registered them, a call of
- * the one handler of an event, and a run's start, which calls every `before_agent_start` handler in that order and
- * gives what each returned, as Pi collects them (core/extensions/runner.js:1137-1153). `append`, when given, is the
- * fake's `appendEntry` instead of the one that keeps each entry.
+ * order as `message <type>` and `entry <type>`, the entry renderer it registered for each custom type, its handlers of
+ * each event in the order it registered them, a call of the one handler of an event, and a run's start, which calls
+ * every `before_agent_start` handler in that order and gives what each returned, as Pi collects them
+ * (core/extensions/runner.js:1137-1153). `append`, when given, is the fake's `appendEntry` instead of the one that
+ * keeps each entry.
  */
 function loadHook(append?: AppendEntry) {
 	const handlers = new Map<string, unknown[]>();
 	const sent: Sent[] = [];
 	const entries: Entry[] = [];
 	const calls: string[] = [];
+	const renderers = new Map<string, PiEntryRenderer>();
 	limenCommunication({
 		on: (name: string, handler: unknown) => handlers.set(name, [...(handlers.get(name) ?? []), handler]),
 		sendMessage: (message, options) => {
@@ -142,6 +146,9 @@ function loadHook(append?: AppendEntry) {
 				calls.push(`entry ${customType}`);
 				entries.push({ customType, data });
 			}),
+		registerEntryRenderer: (customType, renderer) => {
+			renderers.set(customType, renderer);
+		},
 	});
 	const fire = (name: string, event: unknown, context: unknown): unknown => {
 		const [handler, ...more] = handlers.get(name) ?? [];
@@ -158,7 +165,7 @@ function loadHook(append?: AppendEntry) {
 		);
 	const start = (context: unknown, event: unknown = PROMPT): Promise<unknown[]> =>
 		fireEach("before_agent_start", event, context);
-	return { handlers, sent, entries, calls, fire, fireEach, start };
+	return { handlers, sent, entries, calls, renderers, fire, fireEach, start };
 }
 
 /** The messages a run's `before_agent_start` handlers returned, in their order: each result's `message`. */
@@ -176,13 +183,18 @@ function messagesOf(results: readonly unknown[]): Message[] {
 }
 
 /**
- * A session's context in `cwd` whose compaction-aware entries are those `entries` holds when Pi asks, and whose model
- * registry gives `models`, no model by default.
+ * A session's context in `cwd` whose compaction-aware entries are those `entries` holds when Pi asks, whose model
+ * registry gives `models`, no model by default, and whose branch holds the entries `branch` gives, none by default.
  */
-function sessionContext(cwd: string, entries: () => readonly object[], models: () => readonly object[] = () => []) {
+function sessionContext(
+	cwd: string,
+	entries: () => readonly object[],
+	models: () => readonly object[] = () => [],
+	branch: () => readonly object[] = () => [],
+) {
 	return {
 		cwd,
-		sessionManager: { getSessionId: () => "session-1", buildContextEntries: entries },
+		sessionManager: { getSessionId: () => "session-1", buildContextEntries: entries, getBranch: branch },
 		modelRegistry: { getAll: models },
 	};
 }
@@ -601,7 +613,7 @@ async function startedHook(t: TestContext) {
 test("E-13: a session_compact between agent_end and agent_settled that summarised the message sends it again with triggerTurn false", async (t) => {
 	const { hook, context, bytes } = await startedHook(t);
 	hook.fire("agent_start", PAYLOADS.agent_start, context);
-	hook.fire("agent_end", PAYLOADS.agent_end, context);
+	await hook.fireEach("agent_end", PAYLOADS.agent_end, context);
 	hook.fire("session_compact", compact("threshold"), context);
 	assert.deepEqual(
 		hook.sent.map(({ content, options }) => [content, options]),
@@ -613,7 +625,7 @@ test("E-13: a session_compact between agent_end and agent_settled that summarise
 test("E-13: a session_compact after the run settled, as a manual /compact, sends the message again with no options", async (t) => {
 	const { hook, context, bytes } = await startedHook(t);
 	hook.fire("agent_start", PAYLOADS.agent_start, context);
-	hook.fire("agent_end", PAYLOADS.agent_end, context);
+	await hook.fireEach("agent_end", PAYLOADS.agent_end, context);
 	hook.fire("agent_settled", PAYLOADS.agent_settled, context);
 	hook.fire("session_compact", compact("manual"), context);
 	assert.deepEqual(
@@ -626,7 +638,7 @@ test("E-13: a session_compact after the run settled, as a manual /compact, sends
 test("E-13: a session_compact after agent_end that Pi retries sends the message again with no options", async (t) => {
 	const { hook, context, bytes } = await startedHook(t);
 	hook.fire("agent_start", PAYLOADS.agent_start, context);
-	hook.fire("agent_end", PAYLOADS.agent_end, context);
+	await hook.fireEach("agent_end", PAYLOADS.agent_end, context);
 	hook.fire("session_compact", compact("overflow", true), context);
 	assert.deepEqual(
 		hook.sent.map(({ content, options }) => [content, options]),
@@ -639,7 +651,7 @@ test("E-13: a session_compact after agent_end that Pi retries sends the message 
 test("E-13: a session_compact in a later agent loop of the run, after its agent_start, sends the message again with no options", async (t) => {
 	const { hook, context, bytes } = await startedHook(t);
 	hook.fire("agent_start", PAYLOADS.agent_start, context);
-	hook.fire("agent_end", PAYLOADS.agent_end, context);
+	await hook.fireEach("agent_end", PAYLOADS.agent_end, context);
 	hook.fire("agent_start", PAYLOADS.agent_start, context);
 	hook.fire("session_compact", compact("threshold"), context);
 	assert.deepEqual(
@@ -1647,4 +1659,324 @@ test("BAD_DATA: a tool_call of bash whose command is no string is refused, namin
 		async () => loadHook().fire("tool_call", payload, context),
 		(error) => error instanceof LimenError && error.code === "BAD_DATA" && error.message.includes("input.command"),
 	);
+});
+
+/** An entry of a session's branch as Pi 1.5.1 keeps it (`core/session-manager.d.ts`), its id from `n`. */
+const branchEntry = (n: number, at: string, fields: Readonly<Record<string, unknown>>) => ({
+	id: `b${n}`,
+	parentId: n === 0 ? null : `b${n - 1}`,
+	timestamp: at,
+	...fields,
+});
+/** The owner's message at `at`: an entry of type message whose message is of role user (T-16). */
+const ownerAt = (n: number, at: string) =>
+	branchEntry(n, at, { type: "message", message: { role: "user", content: "Ship it.", timestamp: Date.parse(at) } });
+/** A footer entry the hook appended, with `text`. */
+const footerAt = (n: number, text: string) =>
+	branchEntry(n, "2026-12-08T09:05:00.000Z", { type: "custom", customType: "limen-footer", data: { text } });
+/** A block entry of the question `id` the hook appended, with `text`. */
+const blockAt = (n: number, id: string, text: string) =>
+	branchEntry(n, "2026-12-08T09:05:00.000Z", { type: "custom", customType: "limen-question", data: { id, text } });
+/** The time of the owner's last message in the branches of the footer's tests. */
+const OWNER_AT = "2026-12-08T09:00:00.000Z";
+
+/** Writes the coordinator's question file of `question` in the project at `root`. */
+async function questionFile(root: string, question: Readonly<Record<string, unknown>>): Promise<void> {
+	await mkdir(join(root, ".limen", "questions"), { recursive: true });
+	await writeFile(join(root, ".limen", "questions", `${question.id}.json`), `${JSON.stringify(question)}\n`);
+}
+
+/** The coordinator's open request Q-004, whose block the branches of the footer's tests hold already. */
+const Q004 = {
+	id: "Q-004",
+	kind: "request",
+	asked: "2026-12-06T08:00:00.000Z",
+	question: "Do you give a deploy key?",
+	need: "a deploy key",
+	without: "the deploy stays manual",
+} as const;
+const Q004_BLOCK = [
+	"Q-004 (request)",
+	"I need: a deploy key",
+	"Without it I do now: the deploy stays manual",
+	"Question: Do you give a deploy key?",
+].join("\n");
+/** The coordinator's decision Q-003 before the owner's answer, as its block entry holds it. */
+const Q003 = {
+	id: "Q-003",
+	kind: "decision",
+	asked: "2026-12-08T08:00:00.000Z",
+	question: "Keep the old report?",
+	rule: "docs/rules.md#reports",
+	know: "two users read it",
+	options: ["keep it", "drop it"],
+	recommend: "a",
+	because: "it costs nothing",
+} as const;
+const Q003_BLOCK = [
+	"Q-003 (decision): Keep the old report?",
+	"Per docs/rules.md#reports you decide.",
+	"What I know: two users read it",
+	"Options: a) keep it; b) drop it",
+	"I recommend a, because it costs nothing",
+].join("\n");
+
+/**
+ * A coordinator's hook in the project of `fixture`, which holds the coordinator's new request Q-001, a worker's open
+ * decision Q-002 of F002, the decision Q-003 that the owner answered after his last message, and the open request
+ * Q-004; the hook and the project.
+ */
+async function footerProject(t: TestContext) {
+	const { project, home, job } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	await questionFile(project, {
+		id: "Q-001",
+		kind: "request",
+		asked: "2026-12-08T09:01:00.000Z",
+		question: "Do you give a GitHub token?",
+		need: "a GitHub token with read access",
+		without: "the poller stays off",
+	});
+	const decision = {
+		id: "Q-002",
+		kind: "decision",
+		asked: "2026-12-08T09:02:00.000Z",
+		question: "Export dates in UTC or in local time?",
+		know: "the ticket names no time zone",
+		options: ["UTC", "local time"],
+		recommend: "a",
+		because: "the files are compared across machines",
+		committed: "the export",
+		blocked: "the date format",
+	} as const;
+	const ticket = "spec/features/active/F002-zone/ticket.md";
+	await writeRecord(job, { state: "needs-decision", role: "worker", ticket, question: decision });
+	const answer = { decision: "D-001", quote: "keep it", at: "2026-12-08T09:30:00.000Z" };
+	await questionFile(project, { ...Q003, answer });
+	await questionFile(project, Q004);
+	return { hook: loadHook(), project };
+}
+
+// T-15 (5), T-16: the footer follows each coordinator run, its Done window from the owner's last message, rendered by
+// the function of limen status's head (T-15's check, T-37 (3)).
+test("T-15: a coordinator's agent_end appends a limen-footer entry whose text is the owner parts since the owner's last message", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const hook = loadHook();
+	const branch = [ownerAt(0, OWNER_AT)];
+	await hook.fireEach(
+		"agent_end",
+		PAYLOADS.agent_end,
+		sessionContext(
+			project,
+			() => [],
+			undefined,
+			() => branch,
+		),
+	);
+	const text = (await ownerParts(project, { since: Date.parse(OWNER_AT) })).join("\n");
+	assert.deepEqual(hook.entries, [{ customType: "limen-footer", data: { text } }]);
+});
+
+// T-15's footer channel: a text comparison with the newest footer of the session's branch, as the board digest's with
+// the context (A-037), so a reload or a resume, whose branch holds the footer, repeats nothing.
+test("T-15: an agent_end appends no footer while the branch's newest footer entry holds its text, and one when an older entry alone does", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const text = (await ownerParts(project, { since: Date.parse(OWNER_AT) })).join("\n");
+	const appended = async (branch: readonly object[]) => {
+		const hook = loadHook();
+		await hook.fireEach(
+			"agent_end",
+			PAYLOADS.agent_end,
+			sessionContext(
+				project,
+				() => [],
+				undefined,
+				() => branch,
+			),
+		);
+		return hook.entries.length;
+	};
+	const owner = ownerAt(0, OWNER_AT);
+	assert.deepEqual(
+		[
+			await appended([owner, footerAt(1, "Done: nothing"), footerAt(2, text)]),
+			await appended([owner, footerAt(1, text), footerAt(2, "Done: nothing")]),
+		],
+		[0, 1],
+	);
+});
+
+// T-15 (2)-(4), D-244 (8): the owner sees each block the hook draws, so the coordinator never retypes one: a new
+// question of the coordinator, a worker's, and an answered one with its answer line, each before the footer (T-16).
+test("D-244: an agent_end appends the block of a coordinator's new question, a worker's and an answered one's, before the footer, and none the branch holds", async (t) => {
+	const { hook, project } = await footerProject(t);
+	const branch = [ownerAt(0, OWNER_AT), blockAt(1, "Q-003", Q003_BLOCK), blockAt(2, "Q-004", Q004_BLOCK)];
+	await hook.fireEach(
+		"agent_end",
+		PAYLOADS.agent_end,
+		sessionContext(
+			project,
+			() => [],
+			undefined,
+			() => branch,
+		),
+	);
+	const footer = (await ownerParts(project, { since: Date.parse(OWNER_AT) })).join("\n");
+	assert.deepEqual(hook.entries, [
+		{
+			customType: "limen-question",
+			data: {
+				id: "Q-001",
+				text: [
+					"Q-001 (request)",
+					"I need: a GitHub token with read access",
+					"Without it I do now: the poller stays off",
+					"Question: Do you give a GitHub token?",
+				].join("\n"),
+			},
+		},
+		{
+			customType: "limen-question",
+			data: {
+				id: "Q-002",
+				text: [
+					"Q-002 (decision): Export dates in UTC or in local time?",
+					"What I know: the ticket names no time zone",
+					"Options: a) UTC; b) local time",
+					"I recommend a, because the files are compared across machines",
+					"Committed: the export",
+					"Blocked: the date format",
+				].join("\n"),
+			},
+		},
+		{
+			customType: "limen-question",
+			data: {
+				id: "Q-003",
+				text: [
+					Q003_BLOCK,
+					'Asked at 2026-12-08T08:00:00.000Z; answered at 2026-12-08T09:30:00.000Z: the owner\'s decision D-001, quoting "keep it".',
+				].join("\n"),
+			},
+		},
+		{ customType: "limen-footer", data: { text: footer } },
+	]);
+});
+
+/** A custom entry of `customType` as Pi gives it to an entry renderer, with `data`. */
+const customEntry = (customType: string, data: unknown) =>
+	branchEntry(0, "2026-12-08T09:05:00.000Z", { type: "custom", customType, data });
+
+// T-15, E-24: Pi draws a custom entry only through a renderer registered for its type, and a custom entry stays out of
+// the model's context.
+test("T-15: a coordinator's hook registers an entry renderer for limen-footer and limen-question that draws the entry's text, wrapped to the width", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const { renderers } = loadHook();
+	const draw = (customType: string, text: string, width: number) =>
+		renderers
+			.get(customType)?.(customEntry(customType, { id: "Q-001", text }), { expanded: false }, {})
+			?.render(width);
+	assert.deepEqual(
+		[
+			[...renderers.keys()].sort(),
+			draw("limen-footer", "Done: nothing\nIn progress: nothing", 80),
+			draw("limen-question", "Q-001 (request)\nI need: a GitHub token with read access", 24),
+		],
+		[
+			["limen-footer", "limen-question"],
+			["Done: nothing", "In progress: nothing"],
+			["Q-001 (request)", "I need: a GitHub token", "    with read access"],
+		],
+	);
+});
+
+// T-32 (4): the renderer reads the entry through the adapter's guard, so an entry of another shape is refused, which
+// Pi draws in the entry's place.
+test("BAD_DATA: the footer's entry renderer refuses an entry whose data holds no text, naming the field", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const render = loadHook().renderers.get("limen-footer");
+	assert.throws(
+		() => render?.(customEntry("limen-footer", { lines: ["Done: nothing"] }), { expanded: false }, {}),
+		(error) => error instanceof LimenError && error.code === "BAD_DATA" && error.message.includes("entry.data.text"),
+	);
+});
+
+// T-32 (4): the hook reads its own entries of the branch through the adapter's guard, so a footer entry of another
+// shape is refused at agent_end and kept where limen status names it. Outside a job the refusal is kept in the
+// working directory's project.
+test("BAD_DATA: an agent_end whose branch holds a limen-footer entry with no text is refused, naming the entry's field", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const project = await inTemporaryProject(t, "limen-footer-guard-");
+	await publish(project);
+	const branch = [ownerAt(0, OWNER_AT), footerAt(1, "Done: nothing"), customEntry("limen-footer", {})];
+	await assert.rejects(
+		async () =>
+			loadHook().fireEach(
+				"agent_end",
+				PAYLOADS.agent_end,
+				sessionContext(
+					project,
+					() => [],
+					undefined,
+					() => branch,
+				),
+			),
+		(error) =>
+			error instanceof LimenError &&
+			error.code === "BAD_DATA" &&
+			error.message.includes("context.sessionManager.getBranch().2.data.text"),
+	);
+});
+
+// T-01, D-244 (16): the footer is a side channel of the run, so its failure is kept where limen status names it, in the
+// refusal file of the coordinator's process, and never ends the run.
+test("T-01: a coordinator's agent_end whose appendEntry throws keeps the failure in the process's refusal file", async (t) => {
+	const { home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	const project = await inTemporaryProject(t, "limen-footer-coordinator-");
+	await publish(project);
+	const branch = [ownerAt(0, OWNER_AT)];
+	await loadHook(FULL).fireEach(
+		"agent_end",
+		PAYLOADS.agent_end,
+		sessionContext(
+			project,
+			() => [],
+			undefined,
+			() => branch,
+		),
+	);
+	const folder = join(project, ".limen", "refusals");
+	const [name = ""] = await readdir(folder);
+	const kept = JSON.parse(await readFile(join(folder, name), "utf8"));
+	assert.deepEqual(
+		[kept.event, kept.field, kept.message],
+		["agent_end", "pi.appendEntry", "the question blocks and the footer were not appended: the session file is full"],
+	);
+});
+
+// D-244 (16): the footer and the blocks are the owner's, so a job, which no owner reads, registers no renderer and
+// appends nothing after its runs.
+test("a job's session registers no entry renderer and appends no entry after agent_end", async (t) => {
+	const { project, home, job } = await fixture(t);
+	environment(t, jobSession(project, home));
+	await writeRecord(job, { state: "running" });
+	const hook = loadHook();
+	const branch = [ownerAt(0, OWNER_AT)];
+	await hook.fireEach(
+		"agent_end",
+		PAYLOADS.agent_end,
+		sessionContext(
+			project,
+			() => [],
+			undefined,
+			() => branch,
+		),
+	);
+	assert.deepEqual([hook.renderers.size, hook.entries], [0, []]);
 });

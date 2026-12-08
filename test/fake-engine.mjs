@@ -218,6 +218,8 @@ const context = {
 		getSessionName: () => "fake",
 		// Pi's `ReadonlySessionManager.buildContextEntries` (`core/session-manager.d.ts:323`), of the session open now.
 		buildContextEntries: () => session.buildContextEntries(),
+		// Pi's `getBranch` (`core/session-manager.d.ts:318`): the fake's session is one branch, its entries in their order.
+		getBranch: () => [...session.entries],
 	},
 	// Pi's model registry (`core/model-registry.d.ts:27`), whose catalog the communication hook prices from (R-129).
 	// The fake's turns name the route `fake/fake` or the one of its flags, which no catalog prices, so it holds none.
@@ -389,6 +391,8 @@ const api = {
 	appendEntry: (customType, data) => {
 		session.add({ type: "custom", customType, data });
 	},
+	// Pi's `registerEntryRenderer` (`core/extensions/types.d.ts:1298-1299`): the fake draws no chat, so it keeps none.
+	registerEntryRenderer: () => {},
 	events: {
 		on: (channel, listener) => {
 			listeners.set(channel, [...(listeners.get(channel) ?? []), listener]);

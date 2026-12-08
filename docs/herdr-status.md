@@ -58,11 +58,11 @@ names and activity follow, with useful words before the feature number:
 `team-2 coordinator · F773 tool`, or `session repair · F012 done`.
 Legacy feature-first group labels use the same word order in the display.
 Details stop after three jobs in each group, but counts include all RUNNING jobs.
-The footer shows the same job line. A warning such as `1 of 14 needs attention`
+The status line shows the same job line. A warning such as `1 of 14 needs attention`
 counts only dead jobs, not every running job.
 
-The footer, `limen status`, and the reaper use the wrapper's PID, start time and
-boot id to judge its owner. When the owner is gone, the footer and `limen status`
+The status line, `limen status`, and the reaper use the wrapper's PID, start time and
+boot id to judge its owner. When the owner is gone, the status line and `limen status`
 show it and change nothing; the reaper of `limen seat sweep`, which its timer runs
 every minute, ends the job's scope before it records the job as failed.
 

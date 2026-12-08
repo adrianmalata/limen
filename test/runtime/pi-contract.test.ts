@@ -123,7 +123,9 @@ export interface CustomMessageEntry {
 	display: boolean;
 	timestamp: string;
 }
-export type SessionEntry = SessionMessageEntry | CustomMessageEntry;
+export interface CustomEntry<T = unknown> { type: "custom"; id: string; timestamp: string; customType: string; data?: T }
+export type SessionEntry = SessionMessageEntry | CustomMessageEntry | CustomEntry;
+export type EntryRenderer<T = unknown> = (entry: CustomEntry<T>, options: { expanded: boolean }, theme: Theme) => Component | undefined;
 export interface ExtensionUIContext {
 	notify(message: string, type?: "info" | "warning" | "error"): void;
 	setStatus(key: string, text: string | undefined): void;
@@ -183,6 +185,7 @@ export interface ExtensionAPI {
 	sendMessage(message: Pick<CustomMessage, "customType" | "content" | "display" | "details">, options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" }): void;
 	sendUserMessage(content: string | (TextContent | ImageContent)[], options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean }): void;
 	appendEntry<T = unknown>(customType: string, data?: T): void;
+	registerEntryRenderer<T = unknown>(customType: string, renderer: EntryRenderer<T>): void;
 	getCommands(): SlashCommandInfo[];
 	events: EventBus;
 }
@@ -548,6 +551,29 @@ test("the contract fails Pi types whose API lacks appendEntry, and names it", as
 	const diagnostics = await piContract(types);
 	assert.ok(
 		diagnostics.some((line) => line.includes("ExtensionAPI.appendEntry checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-073, E-24: the communication hook draws the footer and the question blocks through an entry renderer it registers.
+test("the contract fails Pi types whose API lacks registerEntryRenderer, and names it", async (t) => {
+	const types = await fixture(t, { change: (text) => text.replace(/\tregisterEntryRenderer<.*\n/, "") });
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("ExtensionAPI.registerEntryRenderer checks nothing")),
+		diagnostics.join("\n\n"),
+	);
+});
+
+// R-073: the hook reads the text of its own custom entries from their data, in the renderer and in the session's branch.
+test("the contract fails Pi types whose custom entry lacks its data, and names the field", async (t) => {
+	const types = await fixture(t, {
+		change: (text) => text.replace("customType: string; data?: T }", "customType: string }"),
+	});
+	const diagnostics = await piContract(types);
+	assert.ok(
+		diagnostics.some((line) => line.includes("getBranch().data checks nothing")) &&
+			diagnostics.some((line) => line.includes("EntryRenderer's entry.data checks nothing")),
 		diagnostics.join("\n\n"),
 	);
 });

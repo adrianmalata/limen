@@ -19,11 +19,11 @@ import {
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
 
-/** How often the footer reads `usage.json`, which the seat's usage timer writes every 2 minutes (D-165). */
+/** How often the status line reads `usage.json`, which the seat's usage timer writes every 2 minutes (D-165). */
 export const USAGE_READ_MS = 5_000;
-/** How often the footer reads Pi's values again and draws, so that `Czas` counts the seconds. */
+/** How often the status line reads Pi's values again and draws, so that `Czas` counts the seconds. */
 const CLOCK_MS = 1_000;
-/** The place a refusal of a value the footer reads names (T-32 (4)). */
+/** The place a refusal of a value the status line reads names (T-32 (4)); `footer` is the word of Pi's `setFooter`. */
 const PLACE = "footer statusline";
 /** What ends a line cut to the terminal's width. */
 const DOTS = "...";
@@ -43,10 +43,10 @@ const WARSAW = new Intl.DateTimeFormat("pl-PL", {
 
 /** What `readUsage` gives: a reading, no file (undefined), or the typed error of a file that does not read. */
 type UsageRead = UsageReading | LimenError | undefined;
-/** The failures the footer names in a warning, each once while it lasts: a refresh that stopped, and usage.json. */
+/** The failures the status line names in a warning, each once while it lasts: a stopped refresh, and usage.json. */
 type Failure = "refresh" | "usage";
 
-/** What the footer draws from Pi, read through the adapter's guards. */
+/** What the status line draws from Pi, read through the adapter's guards. */
 type PiView = {
 	readonly model: PiCurrentModel | undefined;
 	readonly level: string | undefined;
@@ -57,15 +57,17 @@ type PiView = {
 };
 
 /**
- * The owner's Polish status line, as a footer of the coordinator's session (A-047): only a coordinator loads it, since
+ * The owner's Polish status line, which Pi's `setFooter` sets in the coordinator's session (A-047): only a coordinator
+ * loads it, since
  * only the coordinator's set holds it (src/runtime/hook-set.ts), and a job's factory returns before it registers a
  * handler. Its first line is the seat's old line without the cost (D-178 (5)): the model and its thinking level, the
  * session's time, the context's share of the window, and the 5-hour limit with its reset and the 7-day limit, which
  * come from the seat's `usage.json` alone (D-165): it reads no login and sends no request, and a reading that is
  * missing, does not read or does not hold by the quota resume's age rule shows each limit as `?`; a file that does not
  * read is also named in one warning until it reads again (T-01). A second line holds the status texts that the
- * session's hooks set, as Pi's own footer shows them, when any is set (D-178 (6)). Pi draws the footer from its
- * terminal's timers, where an error would end the terminal UI and reach no record, so the footer reads Pi's values
+ * session's hooks set, as Pi's own status line shows them, when any is set (D-178 (6)). Pi draws the status line from
+ * its terminal's timers, where an error would end the terminal UI and reach no record, so the status line reads Pi's
+ * values
  * through the adapter's guards when it is made, inside `session_start`, and then every second in a recorded function,
  * which writes a refusal where `limen status` reads it (T-32 (4)); the drawing reads only what those reads kept.
  */
@@ -87,7 +89,7 @@ export default function limenStatusline(pi: Pick<PiApi, "on">): void {
 }
 
 /**
- * The footer of one session: Pi's values and `read` at once, then Pi's values every second and `usage.json` every
+ * The status line of one session: Pi's values and `read` at once, then Pi's values every second and `usage.json` every
  * `USAGE_READ_MS`. A refresh that fails stops its timer and is noted once, and the line keeps what it last read; the
  * limits of a reading turn to `?` by its age as the line is drawn. A `usage.json` that does not read is no reading
  * and is noted once, until it reads again, as `readUsage`'s contract asks (T-01); a missing one is no reading yet.
@@ -146,7 +148,7 @@ function statusFooter(rawContext: unknown, ui: Pick<PiUi, "notify">, parts: PiFo
 	return {
 		render: (width) => statusLines(view, held, Date.now(), width, theme),
 		invalidate() {
-			// The footer keeps no cache: each draw builds its lines from what the reads kept.
+			// The status line keeps no cache: each draw builds its lines from what the reads kept.
 		},
 		dispose() {
 			disposed = true;
@@ -157,7 +159,7 @@ function statusFooter(rawContext: unknown, ui: Pick<PiUi, "notify">, parts: PiFo
 	};
 }
 
-/** Pi's values that the footer draws, each through the adapter's guards, which throw BAD_DATA on a wrong shape. */
+/** Pi's values that the status line draws, each through the adapter's guards, which throw BAD_DATA on a wrong shape. */
 function piView(rawContext: unknown, footerData: PiFooterData): PiView {
 	const context = piContext(PLACE, rawContext, ["model", "thinkingLevel", "getContextUsage", "sessionManager"]);
 	return {
@@ -169,7 +171,7 @@ function piView(rawContext: unknown, footerData: PiFooterData): PiView {
 	};
 }
 
-/** The footer's lines at `width` and the epoch time `now`: the first always, the statuses' only when any is set. */
+/** The status line's lines at `width` and the epoch time `now`: the first always, the statuses' only when any is set. */
 function statusLines(
 	view: PiView,
 	reading: UsageReading | undefined,
@@ -224,7 +226,7 @@ function elapsed(ms: number): string {
 }
 
 /**
- * The statuses' line as Pi's own footer makes it (`modes/interactive/components/footer.js:253-260`): sorted by key,
+ * The statuses' line as Pi's own status line makes it (`modes/interactive/components/footer.js:253-260`): sorted by key,
  * each text on one line with its runs of spaces made one, joined by a space.
  */
 function statusText(statuses: ReadonlyMap<string, string>): string {

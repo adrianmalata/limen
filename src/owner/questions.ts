@@ -3,10 +3,11 @@
 // is open until its answer, or until `limen abandon` gave up on the job that asked it; an escalation, the coordinator's
 // question of a ticket that used its review rounds, is open until the owner channel's action resolved it, or until its
 // ticket left `planned/` and `active/` (R-178 Decision (4)). `limen status`, `limen show`, the alerts and the spawn limit
-// `maxOpenDecisions` read the open ones here, and a ticket's round limit the escalations the owner resolved with one more
-// round (src/job/rounds.ts). The alerts' account lists no lane of `spec/`, so the alerts take the rule without its lane
-// check (Decision (10)). This module only reads, so a read command reaches no write through it (T-04), and it renders a
-// question with T-15's labels in literal English.
+// `maxOpenDecisions` read the open ones here, the owner parts their waiting lines (src/project/owner-view.ts) and the
+// communication hook the blocks it shows the owner as chat entries (R-073), and a ticket's round limit the escalations
+// the owner resolved with one more round (src/job/rounds.ts). The alerts' account lists no lane of `spec/`, so the
+// alerts take the rule without its lane check (Decision (10)). This module only reads, so a read command reaches no
+// write through it (T-04), and it renders a question with T-15's labels in literal English.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseJson, refusedValue } from "../boundary.ts";
@@ -211,6 +212,15 @@ export function questionBlock(question: Question): string[] {
 	return [`${question.id} (${question.kind}): ${oneLine(question.question)}`, ...partLines(question)];
 }
 
+/**
+ * What `limen ask` and `limen escalate` print to the coordinator for its question `id` (D-244 (7)): the communication
+ * hook shows the block to the owner as a chat entry after the reply, and the coordinator gave its parts in the call, so
+ * a retyped block would cost tokens and could change the text (T-15).
+ */
+export function recordedLine(id: string): string {
+	return `Question ${id} is recorded; the owner sees its block after your reply, so do not write it again.`;
+}
+
 /** The line of an escalation that names the owner channel's two actions on it, for the project at `root`. */
 export function ownerChannelLine(root: string, id: string): string {
 	const [round, abandon] = escalationActions(root, id);
@@ -218,31 +228,87 @@ export function ownerChannelLine(root: string, id: string): string {
 }
 
 /**
- * `text` laid out in lines of at most `WIDTH` (T-10), each after `indent`, the later ones after `indent` and four
- * spaces. A word longer than a line, such as a URL or a path, goes on in the next line, cut between two letters.
+ * The line of `limen show` and of an answered question's block entry that says when `question` was asked and whether
+ * it is open, or when and by what it was answered: the owner's decision that `limen decide --answers` recorded
+ * (R-180), or the quote of `limen answer` with its source (R-068).
  */
-function wrapped(text: string, indent: string): string[] {
-	const later = `${indent}    `;
+export function questionState(question: Question): string {
+	const { answer } = question;
+	if (answer === undefined) {
+		return `Asked at ${question.asked}; open.`;
+	}
+	const quote = JSON.stringify(answer.quote);
+	const by =
+		"decision" in answer
+			? `the owner's decision ${answer.decision}, quoting ${quote}`
+			: `${answer.source} says ${quote}`;
+	return `Asked at ${question.asked}; answered at ${answer.at}: ${by}.`;
+}
+
+/** A question's block as the communication hook shows it in a chat entry: the question's number and its text. */
+export type OwnerBlock = { readonly id: string; readonly text: string };
+
+/**
+ * The block of each question of the project at `root` that the owner is to see in a chat entry (T-15 (2)-(4), D-244
+ * (8)), by number: of every open question, a worker's and the coordinator's alike, its rendered block, an escalation's
+ * with the owner channel's two actions (T-05 3a); of every question answered at `since` or later, its block with the
+ * line of its answer (`questionState`). An escalation that the owner resolved gets none, since the owner channel's
+ * action was the owner's own.
+ */
+export async function ownerBlocks(root: string, since: number): Promise<OwnerBlock[]> {
+	const entries = await projectQuestions(root);
+	const escalated = entries.some(({ question }) => question.kind === "escalation");
+	const tickets = escalated ? openTicketNumbers(root) : undefined;
+	return entries.flatMap((entry): OwnerBlock[] => {
+		const { question } = entry;
+		if (isOpen(entry, tickets)) {
+			const channel = question.kind === "escalation" ? [ownerChannelLine(root, question.id)] : [];
+			return [{ id: question.id, text: [...questionBlock(question), ...channel].join("\n") }];
+		}
+		const answered = question.answer !== undefined && Date.parse(question.answer.at) >= since;
+		return answered
+			? [{ id: question.id, text: [...questionBlock(question), questionState(question)].join("\n") }]
+			: [];
+	});
+}
+
+/**
+ * `text` laid out in lines of at most `width`, `WIDTH` when none is given (T-10), each after `indent`, the later ones
+ * after `indent` and four spaces, or after none when that leaves no room in a line. A word longer than a line, such as
+ * a URL or a path, goes on in the next line, cut between two letters.
+ */
+export function wrapped(text: string, indent: string, width: number = WIDTH): string[] {
+	const deeper = `${indent}    `;
+	const later = deeper.length < width - 1 ? deeper : "";
 	const lines: string[] = [];
 	let line = "";
 	for (const word of text.split(" ")) {
 		if (line === "") {
 			line = `${indent}${word}`;
-		} else if (line.length + 1 + word.length > WIDTH) {
+		} else if (line.length + 1 + word.length > width) {
 			lines.push(line);
 			line = `${later}${word}`;
 		} else {
 			line = `${line} ${word}`;
 		}
-		while (line.length > WIDTH) {
-			// A letter of two UTF-16 units (a high surrogate before its pair) stays whole.
-			const unit = line.charCodeAt(WIDTH - 1);
-			const cut = unit >= 0xd800 && unit <= 0xdbff ? WIDTH - 1 : WIDTH;
+		while (line.length > width) {
+			// A letter of two UTF-16 units (a high surrogate before its pair) stays whole, unless it is the line's first.
+			const unit = line.charCodeAt(width - 1);
+			const cut = unit >= 0xd800 && unit <= 0xdbff && width > 1 ? width - 1 : width;
 			lines.push(line.slice(0, cut));
 			line = `${later}${line.slice(cut)}`;
 		}
 	}
 	return [...lines, line];
+}
+
+/**
+ * The waiting line of the open question `question` (T-21 (2)): "waiting for owner since <date>: <question> (Q-NNN)",
+ * with the ticket it waits on after its number when `ticket` names one (D-244 (14)).
+ */
+export function waitingLine(question: Question, ticket?: string): string {
+	const ids = ticket === undefined ? question.id : `${question.id}, ${ticket}`;
+	return `waiting for owner since ${question.asked.slice(0, 10)}: ${oneLine(question.question)} (${ids})`;
 }
 
 /**
@@ -256,10 +322,7 @@ export async function questionLines(root: string): Promise<string[]> {
 		return [];
 	}
 	const lines = open.flatMap(({ question, job }) => [
-		...wrapped(
-			`waiting for owner since ${question.asked.slice(0, 10)}: ${oneLine(question.question)} (${question.id})`,
-			"  ",
-		),
+		...wrapped(waitingLine(question), "  "),
 		`    ${question.kind} · ${job === undefined ? "the coordinator" : `job ${job.id} · ${job.record.state}`}`,
 		...[
 			...partLines(question),

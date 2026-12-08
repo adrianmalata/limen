@@ -33,7 +33,7 @@ Do not: SSHFS the worktrees; run a coordinator on the laptop against a different
 ## Daily loop
 
 1. **Direct agents** — Tailscale up, attach with `herdr --remote you@seat-name` (optional `--session` if the seat is not the default). The coordinator runs *there*. Spawn only on the seat; every job runs detached, and inside Herdr it gets a tab that follows its log. Close the window; jobs keep running. No Limen command needs the laptop awake.
-2. **Judge** — wake, `limen status`, or `limen open`. Job files on the seat are truth; the footer can lag.
+2. **Judge** — wake, `limen status`, or `limen open`. Job files on the seat are truth; the status line can lag.
 3. **See the product**
    - Usual: preview bound to localhost on the seat, published with `tailscale serve` — open that HTTPS URL. No pull.
    - Local feel (simulator, GPU, your browser profile): `git fetch` the **branch** into a disposable laptop clone and run the app. That clone is a viewer, not a Limen root.
@@ -78,7 +78,7 @@ Limen reads process identity from `/proc/<pid>/stat` start ticks; `limen stop` u
 
 ## Traps (will bite on day one)
 
-- **A wake is not an alert.** Footer, toast, and the `limen-wake` custom message fire in the coordinator session *on the seat*. You are not looking at it. The alerts send one ntfy line for each failed job (a job the subscription limit stopped, with a known reset, only once its resume is 15 minutes overdue or Limen's 3 resumes are used up), each long start-queue wait and each project whose wakes wait for a coordinator that does not run, among their other events: `<project> failed:<kind> <job id>`, `<project> queue <job id>` or `<project> no-coordinator <job id>`, with the details in `limen status`. Moshi (`pair --store file` + linger) rings for agents that need you. `host setup` is SSH/Mosh onto the box, not the hook. `LIMEN_NOTIFY` does not exist.
+- **A wake is not an alert.** The status line, the toast, and the `limen-wake` custom message fire in the coordinator session *on the seat*. You are not looking at it. The alerts send one ntfy line for each failed job (a job the subscription limit stopped, with a known reset, only once its resume is 15 minutes overdue or Limen's 3 resumes are used up), each long start-queue wait and each project whose wakes wait for a coordinator that does not run, among their other events: `<project> failed:<kind> <job id>`, `<project> queue <job id>` or `<project> no-coordinator <job id>`, with the details in `limen status`. Moshi (`pair --store file` + linger) rings for agents that need you. `host setup` is SSH/Mosh onto the box, not the hook. `LIMEN_NOTIFY` does not exist.
 - **Every job is detached.** Inside Herdr a job gets a tab that follows its log, and nobody types into it: correct a running job with `limen steer`, and give a finished one more work with `limen continue`. The GitHub doorbell starts its jobs the same way.
 - **Herdr `done` is unseen idle**, not process exit. On a seat you attach twice a day, so almost every coordinator tab reads `done`. A job's state comes from its wrapper, never from Herdr's state word.
 - **A laptop clone is not a Limen root.** Attach; do not `limen spawn` from it. That is a second cabinet.

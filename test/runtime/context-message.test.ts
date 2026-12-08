@@ -302,6 +302,18 @@ test("A-035: the coordinator's message, with every module on, names no findings 
 	);
 });
 
+// T-15 note 1, T-16: code appends the footer after each coordinator reply, so the owner register, which the budget test
+// below bounds, asks the model for no overview of its own (R-073).
+test("T-15: the coordinator's message, with every module on, asks for no closing overview", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	const message = contextMessage(root, COORDINATOR);
+	assert.deepEqual(
+		["Closing overview", "short overview", "what is waiting on the owner"].filter((text) => message.includes(text)),
+		[],
+	);
+});
+
 /** The heading of each register's part, by the register's name (A-038). */
 const REGISTER_HEADINGS = {
 	agent: "\n\n## Agent register (limen/templates/registers/agent.md)\n",

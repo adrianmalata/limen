@@ -1,7 +1,9 @@
 // The one declaration of the Pi API that Limen's hooks use (T-32 (1)): the members of `pi` they call, the payload of
-// each event whose fields they read, the fields of the context, and what a footer that a hook sets reads. A handler,
-// and a footer's factory, gets Pi's values unchecked and reads them only through a guard here, which returns the value
-// itself or throws BAD_DATA naming the place and the field (T-27 (2), D-055 (2)). Pi reports a handler's error as an
+// each event whose fields they read, the fields of the context, what the status line that a hook sets through Pi's
+// `setFooter` reads, and what an entry renderer that draws the footer or a question's block reads (R-073). A handler,
+// the status line's factory and an entry renderer get Pi's values unchecked and read them only through a guard here,
+// which returns the value itself or throws BAD_DATA naming the place and the field (T-27 (2), D-055 (2)). Pi reports a
+// handler's error as an
 // extension error, except at `tool_call`, where it rethrows the error and blocks the tool call, and in a tool, whose
 // error becomes an error tool result; both reach only the model. So every hook registers each handler, tool and
 // command through `recorded`, which writes a guard's refusal where Limen reads it before the error reaches Pi
@@ -147,31 +149,47 @@ export type PiUi = {
 	notify(message: string, level: "info" | "warning"): void;
 	setStatus(key: string, text: string | undefined): void;
 };
-/** The terminal UI as a footer uses it (pi-tui `TUI`): a request to draw again. */
+/** The terminal UI as the status line uses it (pi-tui `TUI`): a request to draw again. */
 export type PiTui = { requestRender(): void };
-/** The theme as a footer uses it (`modes/interactive/theme/theme.d.ts:69`): text in Pi's dim colour. */
+/** The theme as the status line uses it (`modes/interactive/theme/theme.d.ts:69`): text in Pi's dim colour. */
 export type PiTheme = { fg(color: "dim", text: string): string };
 /**
- * What only a footer gets (`core/footer-data-provider.d.ts:38`): the status text that each hook set with `setStatus`,
- * by its key, which Pi's own footer shows on a line of its own.
+ * What only the status line gets from Pi (`core/footer-data-provider.d.ts:38`): the status text that each hook set
+ * with `setStatus`, by its key, which Pi's own status line shows on a line of its own.
  */
 export type PiFooterData = { getExtensionStatuses(): ReadonlyMap<string, string> };
-/** The three values Pi gives a footer's factory, as `piFooterParts` checks them. */
+/** The three values Pi gives the status line's factory, as `piFooterParts` checks them. */
 export type PiFooterParts = { readonly tui: PiTui; readonly theme: PiTheme; readonly footerData: PiFooterData };
-/** A footer as Pi draws it (pi-tui `Component`, with `dispose`): its lines at a width, a cache reset, its end. */
+/** The status line as Pi draws it (pi-tui `Component`, with `dispose`): its lines at a width, a cache reset, its end. */
 export type PiFooter = { render(width: number): string[]; invalidate(): void; dispose(): void };
 /**
- * What makes a footer: Pi calls it at once, inside `setFooter`, with its terminal UI, its theme and the footer's data
- * (`core/extensions/types.d.ts:122-124`), which arrive unchecked, so the factory reads them only through
+ * What makes the status line: Pi calls it at once, inside `setFooter`, with its terminal UI, its theme and the status
+ * line's data (`core/extensions/types.d.ts:122-124`), which arrive unchecked, so the factory reads them only through
  * `piFooterParts`.
  */
 export type PiFooterFactory = (tui: unknown, theme: unknown, footerData: unknown) => PiFooter;
 /**
- * The context's UI as a hook sets its footer (`core/extensions/types.d.ts:122`). Pi's UI has it in every mode, a no-op
- * where no terminal draws, but only the status line sets one, so it stands apart from `PiUi`, and the hooks that only
- * notify or set a status do not check it.
+ * The context's UI as a hook sets the status line through Pi's `setFooter` (`core/extensions/types.d.ts:122`). Pi's UI
+ * has it in every mode, a no-op where no terminal draws, but only the status line sets one, so it stands apart from
+ * `PiUi`, and the hooks that only notify or set a status do not check it.
  */
 export type PiFooterUi = { setFooter(factory: PiFooterFactory | undefined): void };
+/** What an entry renderer gives Pi to draw in the chat (pi-tui `Component`): its lines at a width, a cache reset. */
+export type PiComponent = { render(width: number): string[]; invalidate(): void };
+/**
+ * What draws the custom entries of one type in the chat (`EntryRenderer`, `core/extensions/types.d.ts:1212`): Pi calls
+ * it synchronously with the entry, the render options and its theme, which arrive unchecked, so a renderer reads the
+ * entry only through `piEntryData`; what it throws, Pi draws in the entry's place
+ * (`modes/interactive/components/custom-entry.js:41-48`). Pi draws nothing for an entry whose renderer gives none.
+ */
+export type PiEntryRenderer = (entry: unknown, options: unknown, theme: unknown) => PiComponent | undefined;
+/** A custom entry as an entry renderer gets it (`CustomEntry`, `core/session-manager.d.ts:81-85`). */
+export type PiCustomEntry = { readonly customType: string; readonly data?: unknown };
+/**
+ * The data a hook keeps in a custom entry it draws (R-073): the entry's text, and of a question's block entry the
+ * question's number, as `piEntryData` reads it.
+ */
+export type PiEntryData = { readonly text: string; readonly id?: string };
 /**
  * The members of the context's session manager that a hook calls: the session's id, and the active, compaction-aware
  * entries, by which a hook tells whether a message it sent is still in the model's context.
@@ -179,6 +197,17 @@ export type PiFooterUi = { setFooter(factory: PiFooterFactory | undefined): void
 export type PiSessionManager = { getSessionId(): string; buildContextEntries(): readonly PiContextEntry[] };
 /** An entry of the session's branch as a hook reads it: when Pi wrote it (`core/session-manager.d.ts:17-22`). */
 export type PiBranchEntry = { readonly timestamp: string };
+/**
+ * An entry of the session's branch as the communication hook reads every one (R-073): when Pi wrote it and its type, of
+ * a message entry its message, which the rule of an owner message reads (T-16), and of a custom entry its custom type
+ * and its data (`core/session-manager.d.ts:17-85`).
+ */
+export type PiSessionEntry = PiBranchEntry & {
+	readonly type: string;
+	readonly message?: PiMessage;
+	readonly customType?: string;
+	readonly data?: unknown;
+};
 /**
  * The session manager as the status line reads the session's branch, its first entry to the current one
  * (`core/session-manager.d.ts:318`); apart from `PiSessionManager`, so the hooks that read the session's id and its
@@ -212,7 +241,7 @@ export type PiModelCost = PiCostRates & { readonly tiers?: readonly PiCostTier[]
 export type PiModel = { readonly provider: string; readonly id: string; readonly cost: PiModelCost };
 /** The context's model registry (`core/model-registry.d.ts:27`): every model Pi knows, its catalog's included. */
 export type PiModelRegistry = { getAll(): readonly PiModel[] };
-/** The fields of the context that a hook reads, in a handler, a command, a tool or a footer. */
+/** The fields of the context that a hook reads, in a handler, a command, a tool or the status line. */
 export type PiContext = {
 	readonly cwd: string;
 	isIdle(): boolean;
@@ -321,6 +350,11 @@ export interface PiApi {
 	 * (A-107).
 	 */
 	appendEntry(customType: string, data?: unknown): void;
+	/**
+	 * Registers `renderer` to draw the custom entries of `customType` in the chat, which stay out of the model's context
+	 * (`core/extensions/types.d.ts:1298-1299`, E-24): the footer and the question blocks (R-073).
+	 */
+	registerEntryRenderer(customType: string, renderer: PiEntryRenderer): void;
 	registerTool(tool: PiTool): void;
 	registerCommand(name: string, command: PiCommand): void;
 	getCommands(): readonly PiSlashCommand[];
@@ -332,14 +366,16 @@ export type PiCommandRunner = Pick<PiApi, "getCommands" | "sendUserMessage">;
 
 /**
  * Where a guarded value comes from: an event, a channel of the event bus, the call of a command or a tool that a hook
- * registered, or a footer that a hook set.
+ * registered, the status line that a hook set through Pi's `setFooter`, or the entries of a type that a hook's renderer
+ * draws.
  */
 export type PiPlace =
 	| PiEventName
 	| typeof RATE_LIMIT_EVENT
 	| `command ${string}`
 	| `tool ${string}`
-	| `footer ${string}`;
+	| `footer ${string}`
+	| `entry ${string}`;
 
 /** The first part of a value that is wrong: where it is, what was expected there, and what was found. */
 type Refusal = { readonly field: string; readonly expected: string; readonly got: unknown };
@@ -545,7 +581,7 @@ const CONTEXT: { readonly [K in keyof PiContext]-?: Check } = {
 	getContextUsage: callable,
 };
 
-/** The checks of what a footer reads: the UI's setter, the three values its factory gets, the session's branch. */
+/** The checks of what the status line reads: the UI's setter, the three values its factory gets, the session's branch. */
 const FOOTER_UI = shape<PiFooterUi>({ setFooter: callable });
 const TUI = shape<PiTui>({ requestRender: callable });
 const THEME = shape<PiTheme>({ fg: callable });
@@ -590,6 +626,23 @@ function headOf(check: Check): Check {
 /** A branch as `piBranchStart` reads it: empty, or a first entry with its time and any entries after it. */
 type BranchHead = readonly [] | readonly [PiBranchEntry, ...unknown[]];
 const BRANCH_HEAD = headOf(shape<PiBranchEntry>({ timestamp: time }));
+
+/** An entry of the branch as far as every one is read: its time and its type. */
+const entryBase = shape<Pick<PiSessionEntry, "timestamp" | "type">>({ timestamp: time, type: text });
+const messageEntry = shape<Pick<PiSessionEntry, "message">>({ message });
+const customEntry = shape<Pick<PiSessionEntry, "customType">>({ customType: text });
+/** An entry of the branch: its time and type, and a message entry's message or a custom entry's custom type. */
+const sessionEntry: Check = (value, field) => {
+	const kind = partType(value);
+	const refused = entryBase(value, field);
+	if (refused !== undefined || (kind !== "message" && kind !== "custom")) {
+		return refused;
+	}
+	return (kind === "message" ? messageEntry : customEntry)(value, field);
+};
+const SESSION_ENTRIES = listOf(sessionEntry);
+/** A custom entry a hook draws: its data holds the entry's text, and a question's number when it is a block's. */
+const ENTRY_DATA = shape<{ readonly data: PiEntryData }>({ data: shape<PiEntryData>({ text, id: maybe(text) }) });
 
 /** A rate: a finite number of at least 0, in dollars per million tokens. */
 const rate: Check = (value, field) =>
@@ -728,7 +781,7 @@ function assertFooterUi(place: PiPlace, ui: PiUi): asserts ui is PiUi & PiFooter
 	refuse(place, FOOTER_UI(ui, "context.ui"));
 }
 
-/** The context's UI itself, as a hook sets its footer, when its `setFooter` is a function; else BAD_DATA names it. */
+/** The context's UI itself, as a hook sets the status line, when its `setFooter` is a function; else BAD_DATA names it. */
 export function piFooterUi(place: PiPlace, context: Pick<PiContext, "ui">): PiUi & PiFooterUi {
 	const { ui } = context;
 	assertFooterUi(place, ui);
@@ -748,8 +801,8 @@ function assertFooterData(place: PiPlace, value: unknown): asserts value is PiFo
 }
 
 /**
- * The three values Pi gives a footer's factory, each itself, when the terminal UI can draw again, the theme colours
- * text and the footer's data gives the statuses; otherwise BAD_DATA names the value and its member.
+ * The three values Pi gives the status line's factory, each itself, when the terminal UI can draw again, the theme
+ * colours text and the status line's data gives the statuses; otherwise BAD_DATA names the value and its member.
  */
 export function piFooterParts(place: PiPlace, tui: unknown, theme: unknown, footerData: unknown): PiFooterParts {
 	assertTui(place, tui);
@@ -812,6 +865,46 @@ export function piBranchStart(place: PiPlace, context: Pick<PiContext, "sessionM
 	assertBranchHead(place, branch);
 	const [first] = branch;
 	return first === undefined ? undefined : Date.parse(first.timestamp);
+}
+
+function assertSessionEntries(place: PiPlace, value: unknown): asserts value is readonly PiSessionEntry[] {
+	refuse(place, SESSION_ENTRIES(value, "context.sessionManager.getBranch()"));
+}
+
+/**
+ * Every entry of the session's branch, its first to the current one, which `context.sessionManager.getBranch()` gives,
+ * when each has its time and its type, a message entry its message and a custom entry its custom type (R-073);
+ * otherwise BAD_DATA names a session manager without `getBranch`, a branch that is no list, or the entry by its index
+ * and the field.
+ */
+export function piSessionEntries(
+	place: PiPlace,
+	context: Pick<PiContext, "sessionManager">,
+): readonly PiSessionEntry[] {
+	const manager = context.sessionManager;
+	assertSessionBranch(place, manager);
+	const branch: unknown = manager.getBranch();
+	assertSessionEntries(place, branch);
+	return branch;
+}
+
+function assertEntryData(
+	place: PiPlace,
+	value: unknown,
+	field: string,
+): asserts value is { readonly data: PiEntryData } {
+	refuse(place, ENTRY_DATA(value, field));
+}
+
+/**
+ * The data of `entry`, a custom entry that a hook appended to draw it, found at `field`, itself, when it holds the
+ * entry's text and, if any, a question's number as strings; otherwise BAD_DATA names the field (R-073). An entry
+ * renderer reads the entry Pi gives it only through this guard, and the communication hook reads its own entries of
+ * the session's branch through it.
+ */
+export function piEntryData(place: PiPlace, entry: unknown, field: string): PiEntryData {
+	assertEntryData(place, entry, field);
+	return entry.data;
 }
 
 function assertSessionFile(

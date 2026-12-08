@@ -4,7 +4,7 @@ import type { Stats } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
-import { oneLine, questionBlock } from "../owner/questions.ts";
+import { oneLine, questionBlock, questionState } from "../owner/questions.ts";
 import { liveDiffstat, workspaceRepository } from "../project/git.ts";
 import { costOfEntries, costText, readPriceList, unpricedText } from "../project/model-prices.ts";
 import { type OwnerState, ownerState, startingJob } from "../runtime/liveness.ts";
@@ -263,19 +263,7 @@ function runsText(record: JobRecord, jobDir: string): string {
  */
 function questionText(record: JobRecord): string {
 	const { question } = record;
-	if (question === undefined) {
-		return "";
-	}
-	const { answer } = question;
-	if (answer === undefined) {
-		return [...questionBlock(question), `Asked at ${question.asked}; open.`].join("\n");
-	}
-	const quote = JSON.stringify(answer.quote);
-	const by =
-		"decision" in answer
-			? `the owner's decision ${answer.decision}, quoting ${quote}`
-			: `${answer.source} says ${quote}`;
-	return [...questionBlock(question), `Asked at ${question.asked}; answered at ${answer.at}: ${by}.`].join("\n");
+	return question === undefined ? "" : [...questionBlock(question), questionState(question)].join("\n");
 }
 /**
  * A review's verdict as its record holds it (R-064 Decision 8): the wake's verdict line, one line per answer with its

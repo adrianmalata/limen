@@ -80,6 +80,7 @@ test("a coordinator whose working directory holds the group module on loads grou
 		on: (name: string, handler: unknown) => communication.set(name, handler),
 		sendMessage: (message) => sent.push(message.content),
 		appendEntry() {},
+		registerEntryRenderer() {},
 	});
 	const start = communication.get("session_start");
 	assert.ok(typeof start === "function");

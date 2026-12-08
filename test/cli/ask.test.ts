@@ -102,25 +102,23 @@ async function plantedJob(p: Plant, id: string, fields: Partial<JobRecord> = {})
 
 const JOB = "2026-12-04-f001-export-1a2b3c4d";
 
-test("limen ask: the coordinator's request is Q-001, and its block is the output", async (t) => {
+/** What a coordinator's question prints: the coordinator gave its parts, and the hook shows its block (D-244 (7)). */
+const RECORDED = "Question Q-001 is recorded; the owner sees its block after your reply, so do not write it again.\n";
+
+// T-15, D-244 (7): the hook shows the block as a chat entry, so the coordinator reads one line and retypes nothing.
+test("limen ask: the coordinator's request is Q-001, and its output is the one line that the owner sees its block", async (t) => {
 	const p = await coordinated(t);
 	const run = limen(p, REQUEST);
 	assert.equal(run.status, 0, run.stderr);
-	assert.deepEqual(readOutcome(run), { class: "ok", code: null, next: null, ids: { question: "Q-001" } });
-	assert.equal(
-		outputText(run),
-		[
-			"Q-001 (request)",
-			"I need: a GitHub token with read access",
-			"Without it I do now: the poller stays off",
-			"Question: Do you give the token?",
-			"",
-		].join("\n"),
+	const file = JSON.parse(readFileSync(join(p.root, ".limen", "questions", "Q-001.json"), "utf8"));
+	assert.deepEqual(
+		[readOutcome(run), outputText(run), file.need],
+		[{ class: "ok", code: null, next: null, ids: { question: "Q-001" } }, RECORDED, "a GitHub token with read access"],
 	);
 });
 
 // T-15 (2), (3): the coordinator's decision names why the owner decides, and its file under .limen/ keeps every part.
-test("T-15: the coordinator's decision with a rule of the published copy is a file of its own, and its block names the rule", async (t) => {
+test("T-15: the coordinator's decision with a rule of the published copy is a file of its own that keeps every part, and its output is the one line", async (t) => {
 	const p = await coordinated(t);
 	const run = limen(p, DECISION);
 	assert.equal(run.status, 0, run.stderr);
@@ -128,14 +126,7 @@ test("T-15: the coordinator's decision with a rule of the published copy is a fi
 	assert.deepEqual(
 		[outputText(run), { ...file, asked: "" }],
 		[
-			[
-				"Q-001 (decision): Export dates in UTC or in local time?",
-				"Per spec/features/active/F001-demo/ticket.md#outcome you decide.",
-				"What I know: the ticket names no time zone",
-				"Options: a) UTC: the same file on every machine; b) local time: matches the screen",
-				"I recommend a, because the files are compared across machines",
-				"",
-			].join("\n"),
+			RECORDED,
 			{
 				id: "Q-001",
 				kind: "decision",

@@ -11,8 +11,10 @@
    `before_agent_start` hooka `communication` (od R-110 po nim idą powiadomienie o zmianach i skrót tablicy, których
    M-01 nie liczy); dla starszego refa, jak dotąd,
    prompt systemowy, cue i dodatki raz na sesję z hooków z atrapą API silnika; teksty notatki zadania (sprawdzenie
-   przed `finish`, dopisek do steera) tylko dla refa z `src/job/task-note.ts`, czyli sprzed R-042. Fikstura działa
-   w trybie testowym (`LIMEN_TEST_MODE=1`). Stan: działa; test w tools/test-context-size.mjs. */
+   przed `finish`, dopisek do steera) tylko dla refa z `src/job/task-note.ts`, czyli sprzed R-042. Atrapa API silnika
+   ma od R-073 także `registerEntryRenderer`, który woła hook koordynatora, więc mierzy ref z rendererami wpisów czatu
+   i bez nich. Fikstura działa w trybie testowym (`LIMEN_TEST_MODE=1`). Stan: działa; test
+   w tools/test-context-size.mjs. */
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -194,6 +196,8 @@ async function install(pkg, hook) {
 		sendMessage: () => undefined,
 		sendUserMessage: () => undefined,
 		appendEntry: () => undefined,
+		// Pi's `registerEntryRenderer`, which the communication hook calls from R-073 on; the stub draws no chat.
+		registerEntryRenderer: () => undefined,
 	};
 	const module = await import(pathToFileURL(join(pkg, "hook", hook)).href);
 	await module.default(api);

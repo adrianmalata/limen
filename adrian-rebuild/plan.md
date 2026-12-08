@@ -3865,7 +3865,7 @@ Columns:
 | R-176 | Each step of a coordinator's and a job's start is timed on the seat | 7 | A-107, D-234 | — | M | delegated | night | — | pi | 7.9 | done |
 | R-177 | A re-review keeps its candidate and criteria, and a `met` outside a scope carries over | 7 | A-015, T-06, D-235 | R-069 | M | delegated | night | — | — | — | done |
 | R-178 | `limen escalate` and the owner's resolution | 7 | A-015, T-05, D-235 | R-069, R-068 | M | delegated | night | — | — | — | done |
-| R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
+| R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | ready |
 | R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | done |
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | done |
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | done |
@@ -3914,11 +3914,11 @@ Columns:
 | R-070 | Limen files a review's verdict on `main` | 7 | A-035, D-236 | R-064, R-065 | M | delegated | night | — | — | — | done |
 | R-071 | `limen land` passes only on code-checked conditions | 7 | A-012, A-032, G3, T-40, §7, D-243 | R-063, R-064, R-069, R-070, R-159, R-162, R-177, R-184 | M | delegated | night | — | — | 7.5 | done |
 | R-072 | `limen decide`: owner decisions with a checked quote, a scope and a lifetime | 7 | A-034, T-05, T-42, D-237 | R-068 | M | delegated | night | — | pi | 7.3 | done |
-| R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10, D-244 | R-068, R-072, R-180 | M | pair | day-after | — | pi | 7.2 | planned |
+| R-073 | The footer and `limen status` share one renderer; question blocks are chat entries | 7 | T-15, T-16, T-10, D-244 | R-068, R-072, R-180 | M | pair | night | — | pi | 7.2 | done |
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | done |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | done |
-| R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | planned |
+| R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | ready |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
@@ -4877,6 +4877,19 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-185: the module's 13-line header restates D-243's readings (2)–(8) rather than giving the local reason and a
     pointer (T-30 (1)); R-185, which makes the wake state the module's reading, shortens it.
 
+- Notes of R-073 (review round 1 notes 2, 4 and 5, `outcome.md` → Open points 1 and 2; D-092's destination, placed by
+  `limen-rebuild-94`):
+  - R-189: `limen status` now throws from its head when `ownerParts` (`src/project/owner-view.ts`) throws, as
+    `commitsNotIn` does through `requireGit` for a published commit the local repository lacks, where before the copy
+    line reported the copy's problem and the rest of the status printed; R-189, which rewrites the status lines, makes
+    the head report a part it cannot read and go on (T-01), with a test. The head ignores `--ticket` and keeps the
+    7-day window under `--all`; the status's own "Open questions" part keeps the waiting line without the ticket,
+    `(Q-NNN)` below the head's `(Q-NNN, FNNN)`: R-189 gives both the head's form (D-244 (14)).
+  - R-191: no hook test puts a wake (a `limen-*` custom message) in the session branch to show that it does not reset
+    the footer's Done window (T-16's Check); R-191, which changes the communication hook next, adds it.
+  - R-085: the comments reflowed by R-073 in `hook/statusline.ts` and `src/runtime/pi-api.ts` have ragged line breaks,
+    and the `PiFooter*` type names and the place `footer statusline` keep Pi's word; R-085, which renames T-18's
+    words, rewraps the comments with the rename.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -5530,7 +5543,8 @@ The window, in order; each block is one run as root and one output that Adrian p
   (item 10; T-21; R-075 Decision (2)). Each such request carries its pair's old day, so the next alerts run rings
   `<project> escalation Q-NNN` once per request in both projects, which is expected.
 - **7.2** A footer entry does not reach the model: the next turn's input tokens do not grow by the footer's size (item
-  12; T-15; R-073; M-12).
+  12; T-15; R-073; M-12); Adrian takes one screenshot of a footer and a question block entry in the coordinator's chat
+  (D-244 (16)).
 - **7.3** `limen decide --quote` accepts a quote from Adrian's last message and refuses one from a wake (R-072).
 - **7.4** Job tabs in Herdr carry the label built by code, `<title> · worker r1 · FNNN · running`, at most 40
   characters before ` · running`; after a spawn, the coordinator's tab is `<project folder> · 1 running`, even if it
@@ -5825,12 +5839,27 @@ the section to `state-log.md`.
   ticket's `--seam` is checked at the start's commit. Gate 3482/3482, tools 800/800; `fails-before.mjs` 8 of 192 at
   HEAD; review round 1 `PASS` with five notes: note 3 (the path twice in `REVIEW_FAILED`'s and `REVIEW_GIVEN`'s
   instruction) to R-185's Decisions (4) (D-092), the rest to `outcome.md` → Open points or accepted.
+- R-073 `done` (commit `R-073:`), its `ticket.md` from D-244 and the inventory at `5f02304b`, `Run` `night` by D-054 (3):
+  one renderer `ownerParts` (`src/project/owner-view.ts`) heads `limen status` and is the footer, a `limen-footer` chat
+  entry the communication hook appends after a coordinator run with the `limen-question` block entries, each only when
+  its text changed; `limen ask` and `limen escalate` print one line; the owner register's closing overview out. The
+  gate failed once after `DONE` (tools 795/800: the stub engine API of `tools/role-context.mjs` lacked
+  `registerEntryRenderer`); recorded in `ticket.md` → Decisions (5) with Change 9, a fresh implementer fixed it; gate
+  3502/3502, tools 800/800; `fails-before.mjs` 6 of 30 at HEAD. The implementer settled small forms under D-183 (a
+  queued job with no position, a job of no ticket, a resolved escalation with no block; `outcome.md` → Deviations 2),
+  listed to Adrian. Review round 1 `PASS` with six notes: "footer" for Pi's bar in `docs/herdr-status.md` and
+  `docs/remote.md` fixed by the main session (D-053 (2)); notes for R-189, R-191 and R-085 (`## Tickets` → Notes of
+  R-073, D-092); two accepted. Step 7.2 gains the screenshot (D-244 (16)).
+- With R-073 done, R-138 and R-179 get their `ticket.md` at this commit and are `ready`: R-138 from D-193 and R-076's
+  open points 1, 3 and 5 (Decisions (1)–(6), settled under D-183: `SIGNAL_MIN` 3, rounds at the limit, the cost by ISO
+  week, a standing `abandoned`); R-179 from D-237 (2) and A-034 (Decisions (1)–(4): the list by the digest's text
+  comparison, `Owner decisions: none active.` once it empties, `## Owner decisions` in a job's task, the handoff item
+  out).
 
 Next (for `limen-rebuild-94` or the session after it, on 2026-12-08):
-1. Protocol order by day (D-054 (1), D-011): R-073 first, its `ticket.md` from D-244 and `evidence/inventories/R-073.md`,
-   then `Run` `night` and `rebuild-implementer` (D-054 (3)); then R-138 (its `ticket.md` from D-193 and R-076's
-   `outcome.md` → Open points 1, 3 and 5, D-092), R-179, R-185 (`ready`), R-186, R-187, R-188 and R-190 (their
-   `ticket.md` from D-243 and D-244 and the notes that name them), then R-189 and R-191 once R-073 is `done`.
+1. Protocol order by day (D-054 (1), D-011): R-138 and R-179 (`ready`), R-185 (`ready`), then R-186, R-187, R-188 and
+   R-190 (their `ticket.md` from D-243 and D-244 and the notes that name them), then R-189 and R-191 (`pair`, their
+   `ticket.md` from D-244 and the Notes of R-073, `Run` `night` by D-054 (3)).
 2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
    `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
    (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.

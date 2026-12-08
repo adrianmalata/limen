@@ -8,10 +8,12 @@
 // neither `any` nor `never`; the assignments still compare every member with the adapter (R-047 Decision 11). A
 // catalog model's cost is typed through @earendil-works/pi-schema, which the vendor copy does not hold either, so there
 // it is `any`: the contract requires the field, and checks its fields wherever its type resolves (R-129), while the
-// adapter's guard `piModels` checks them at run time. The terminal UI that a footer's factory gets (`PiTui` against
-// `TUI`) and the component it returns (`PiFooter` against `Component`) are typed through @earendil-works/pi-tui, which
-// the vendor copy does not hold, so there both are `any` and neither is checked: seat step 5.18, which shows the footer
-// drawn, is their check (R-125). The theme and the footer's data, Pi's own types, are always checked.
+// adapter's guard `piModels` checks them at run time. The terminal UI that the status line's factory gets (`PiTui`
+// against `TUI`) and the component it returns (`PiFooter` against `Component`) are typed through @earendil-works/pi-tui,
+// which the vendor copy does not hold, so there both are `any` and neither is checked: seat step 5.18, which shows the
+// status line drawn, is their check (R-125). So is the component an entry renderer returns (`PiComponent`), whose check
+// is seat step 7.2, a footer and a question's block drawn in the chat (R-073). The theme and the status line's data,
+// Pi's own types, and the custom entry a renderer gets are always checked.
 import { existsSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -28,7 +30,7 @@ const TYPE_ROOTS = fileURLToPath(new URL("../../node_modules/@types", import.met
 
 /** The contract file. Its diagnostics name the line, so each check is one statement. */
 const CONTRACT = `import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ExtensionEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import type { PiApi, PiBranchEntry, PiCommandContext, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiNewSession, PiNewSessionResult, PiReplacedContext, PiSessionBranch, PiSessionFile, PiSlashCommand, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
+import type { PiApi, PiBranchEntry, PiCommandContext, PiContext, PiContextEntry, PiContextUsage, PiCostTier, PiCurrentModel, PiCustomEntry, PiEvents, PiFooterData, PiFooterUi, PiMessage, PiMessagePart, PiModel, PiModelCost, PiModelRegistry, PiNewSession, PiNewSessionResult, PiReplacedContext, PiSessionBranch, PiSessionEntry, PiSessionFile, PiSlashCommand, PiTheme, PiToolResultPatch, PiTui } from "ADAPTER";
 
 declare const unrelated: unique symbol;
 /** True when T checks nothing: any (also a type whose package did not resolve) or never. */
@@ -97,6 +99,13 @@ type SlashCommand = Element<ReturnType<Field<ExtensionAPI, "getCommands">>>;
 declare const newSessionResult: NewSessionResult;
 declare const replaced: Replaced;
 declare const slashCommand: SlashCommand;
+/**
+ * What the footer and the question blocks read (R-073): the entry an entry renderer gets, which Pi's generic renderer
+ * types for the entry's data of \`unknown\`, and an entry of the session's branch, every one of whose kinds the hook takes.
+ */
+type RendererEntry = Args<Args<Field<ExtensionAPI, "registerEntryRenderer">>[1]>[0];
+declare const rendererEntry: RendererEntry;
+declare const branchEntry: BranchEntry;
 
 // Each type the contract compares checks something: Pi's API and context, each event the adapter reads, each field
 // of them that the adapter declares, the fields of a message and of its parts (D-146 (1): the bridge view reads a tool
@@ -136,6 +145,10 @@ export const newSessionFields: None<Unchecked<PiNewSession, NewSessionOptions, "
 export const newSessionResultFields: None<Unchecked<PiNewSessionResult, NewSessionResult, "newSession().">> = "none";
 export const replacedFields: None<Unchecked<PiReplacedContext, Replaced, "ReplacedSessionContext.">> = "none";
 export const slashCommandFields: None<Unchecked<PiSlashCommand, SlashCommand, "SlashCommandInfo.">> = "none";
+// What the footer and the question blocks read (R-073): a custom entry's type and data, in the renderer's argument and
+// in the session's branch, and every field of an entry of the branch.
+export const rendererEntryFields: None<Unchecked<PiCustomEntry, RendererEntry, "EntryRenderer's entry.">> = "none";
+export const sessionEntryFields: None<Unchecked<PiSessionEntry, BranchEntry, "getBranch().">> = "none";
 
 // Pi's own values fit the adapter's declarations, and the result a hook returns fits Pi's.
 export const apiFits: PiApi = api;
@@ -152,6 +165,8 @@ export const commandContextFits: PiCommandContext = commandContext;
 export const newSessionResultFits: PiNewSessionResult = newSessionResult;
 export const replacedFits: PiReplacedContext = replaced;
 export const slashCommandFits: PiSlashCommand = slashCommand;
+export const rendererEntryFits: PiCustomEntry = rendererEntry;
+export const sessionEntryFits: PiSessionEntry = branchEntry;
 `;
 
 /**

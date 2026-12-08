@@ -24,11 +24,15 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { JobRecord } from "../../src/job/record.ts";
+import { limitMilliseconds } from "../../src/limit-registry.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { ownerParts } from "../../src/project/owner-view.ts";
 import { COPY_FOLDER, copyLayout } from "../../src/project/published-copy.ts";
 import { localDay } from "../../src/spec/lanes.ts";
+import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
+	commitWithBoard,
 	editRecord,
 	git,
 	jobDir,
@@ -359,7 +363,7 @@ test("limen status: --all prints the summary without the 7-day window and under 
 	const lines = outputText(run).split("\n");
 	const rows = (id: string) => lines.filter((line) => line.includes(` · id ${id} · `)).length;
 	assert.deepEqual(
-		[lines[0]?.startsWith("Plant "), lines.some((line) => line.startsWith("Older:")), lines.includes("Jobs (2):")],
+		[lines[0]?.startsWith("Project "), lines.some((line) => line.startsWith("Older:")), lines.includes("Jobs (2):")],
 		[true, false, true],
 	);
 	assert.deepEqual([rows(old), rows(recent)], [1, 1]);
@@ -1291,4 +1295,60 @@ test("BAD_ARGUMENT: limen status --ticket with a word that is no ticket number e
 		[run.status, readOutcome(run).code, outputText(run).split("\n")[0], snapshot(p.root)],
 		[2, "BAD_ARGUMENT", 'limen status: --ticket takes a ticket number such as F012, not "12"', before],
 	);
+});
+
+/**
+ * Closes the plant's ticket F001 as `limen ticket done` does, in one commit that moves its folder to its month of
+ * `done/` with its outcome and names the command in its trailer; the path of the outcome.
+ */
+async function closedByHand(p: Plant): Promise<string> {
+	const folder = `spec/features/done/${new Date().toISOString().slice(0, 7)}/F001-demo`;
+	mkdirSync(join(p.root, folder), { recursive: true });
+	git(p.root, "mv", "spec/features/active/F001-demo/ticket.md", `${folder}/ticket.md`);
+	writeFileSync(join(p.root, folder, "outcome.md"), "# F001 · demo\n\nLanded: today\n");
+	await commitWithBoard(p.root, "Close F001: done by hand\n\nLimen-Command: ticket done F001\n");
+	return `${folder}/outcome.md`;
+}
+
+// T-18 (3), T-15's check, T-37 (3), D-244 (6) and (15): limen status opens with the project and the footer's own parts,
+// rendered over its status-days window by the one function the footer takes, then its own parts as before.
+test("T-15: limen status opens with Project <root> and the owner parts of status-days by the footer's function, then Running", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const outcome = await closedByHand(p);
+	mkdirSync(join(p.root, ".limen", "questions"), { recursive: true });
+	const request = {
+		id: "Q-001",
+		kind: "request",
+		asked: "2026-12-05T08:00:00.000Z",
+		question: "Do you give a GitHub token?",
+		need: "a GitHub token with read access",
+		without: "the poller stays off",
+	};
+	writeFileSync(join(p.root, ".limen", "questions", "Q-001.json"), `${JSON.stringify(request)}\n`);
+	const run = limen(p, ["status"]);
+	assert.equal(run.status, 0, run.stderr);
+	withEnvironment(t, { LIMEN_COPY_ROOT: copiesOf(p) });
+	const now = Date.now();
+	const parts = await ownerParts(p.root, { since: now - limitMilliseconds("status-days"), now });
+	assert.deepEqual(
+		[run.stdout.split("\n").slice(0, parts.length + 2), parts.includes(`    ${outcome}`)],
+		[[`Project ${p.root}`, ...parts, "Running (0):"], true],
+		run.stdout,
+	);
+});
+
+// T-18: plant → project, in the coordinator part's line too (D-244 (15)).
+test("limen status says none found (not proof of an idle project) when Herdr lists no agent of the project", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const herdr = join(p.parent, "herdr-empty", "herdr");
+	mkdirSync(join(p.parent, "herdr-empty"));
+	writeFileSync(herdr, `#!/bin/sh\necho '{"result":{"agents":[],"tabs":[]}}'\n`, { mode: 0o755 });
+	const run = limen(p, ["status"], { env: { LIMEN_HERDR: herdr } });
+	assert.equal(run.status, 0, run.stderr);
+	assert.deepEqual(block(run.stdout, "Coordinator tabs:"), [
+		"Coordinator tabs:",
+		"  none found (not proof of an idle project)",
+	]);
 });

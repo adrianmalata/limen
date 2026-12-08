@@ -224,9 +224,10 @@ const ENTRIES = {
 			{ path: "seat/alerts.ts", at: "alertLine" },
 			{ path: "src/platform/systemd-units.ts", at: "renderUnit" },
 			{ path: "src/spec/board.ts", at: "BOARD_WIDTH" },
+			{ path: "src/project/owner-view.ts", at: "OWNER_WIDTH" },
 		],
 		reason:
-			"a line of a view Limen generates (the help, limen status, outcome.md, an alert, a unit, the board) is at most this wide",
+			"a line of a view Limen generates (the help, limen status, the footer, outcome.md, an alert, a unit, the board) is at most this wide",
 		source: "T-10",
 		test: {
 			file: "test/help.test.ts",

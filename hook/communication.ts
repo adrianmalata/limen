@@ -4,10 +4,13 @@ import { transport } from "../src/config.ts";
 import { coordinatorProject, writeCoordinatorRefusal } from "../src/integrations/coordinator-refusals.ts";
 import { type JobRecord, readRecordSync, recordSideFailure } from "../src/job/record.ts";
 import { callWords, runsLimen, simpleCommands } from "../src/job/session-commands.ts";
+import { ownerText } from "../src/job/usage.ts";
 import { environmentError } from "../src/outcome.ts";
+import { ownerBlocks, wrapped } from "../src/owner/questions.ts";
 import { tryParse } from "../src/parser.ts";
 import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
 import { moduleTitle } from "../src/project/modules.ts";
+import { ownerParts } from "../src/project/owner-view.ts";
 import { REGISTRY } from "../src/registry.ts";
 import {
 	boundLines,
@@ -35,17 +38,21 @@ import { sessionRoot } from "../src/runtime/hook-set.ts";
 import { timerRefusal } from "../src/runtime/mistake-guard.ts";
 import {
 	type PiApi,
+	type PiComponent,
 	type PiContext,
 	type PiContextEntry,
 	type PiCustomMessage,
 	type PiPart,
+	type PiSessionEntry,
 	type PiStartResult,
 	type PiToolResultEvent,
 	piBashInput,
 	piContext,
 	piContextEntries,
+	piEntryData,
 	piEvent,
 	piModels,
+	piSessionEntries,
 	recorded,
 } from "../src/runtime/pi-api.ts";
 import { jobAudience } from "../src/runtime/roles.ts";
@@ -60,6 +67,10 @@ const CUE_TYPE = "limen-turn-cue";
 const NOTICE_TYPE = "limen-notice";
 /** The custom type and tag pair of the coordinator's board digest (A-037, T-23). */
 const BOARD_TYPE = "limen-board";
+/** The custom type of the footer's chat entry (T-15 (5), D-244 (16)): a `limen-*` custom entry, which no model gets. */
+const FOOTER_TYPE = "limen-footer";
+/** The custom type of the chat entry of a question's block (T-15 (2)-(4), D-244 (8)). */
+const QUESTION_TYPE = "limen-question";
 /** The end of a notice's line after `changed <path>` (T-18, D-142 V-7 (a)). */
 const NOTICE_END = "; the next session gets the new text";
 /**
@@ -117,9 +128,12 @@ const TICKET_NEW = REGISTRY.find((entry) => entry.name === "ticket new");
  * the text's source comments, which are for its maintainers (T-09). Every project file these read, the board's
  * included, comes from the project's published copy, never from the checkout a job can write, and a handler that finds
  * no copy throws NO_PUBLISHED_COPY, which Pi reports as an extension error (A-011 (a), D-181 (3), R-133). A Bash call
- * that makes a timer, a crontab entry or an at job is refused in every session (`refuseTimers`, T-42).
+ * that makes a timer, a crontab entry or an at job is refused in every session (`refuseTimers`, T-42). After each run
+ * of the coordinator, and of no job, the owner's chat gets the question blocks and the footer (`ownerEntries`, T-15).
  */
-export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">): void {
+export default function limenCommunication(
+	pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry" | "registerEntryRenderer">,
+): void {
 	markHookStart("communication");
 	let lastTouch: string | undefined;
 	let lastFailure: string | undefined;
@@ -199,6 +213,111 @@ export default function limenCommunication(pi: Pick<PiApi, "on" | "sendMessage" 
 		}),
 	);
 	refuseTimers(pi);
+	if (transport("LIMEN_JOB") !== "1") {
+		ownerEntries(pi);
+	}
+}
+
+/**
+ * The owner's chat entries of a coordinator's session (T-15, T-16, D-244): after each `agent_end` of a run, first the
+ * block of each question the owner is to see (`ownerBlocks`) whose text differs from the newest block entry of its
+ * Q-NNN in the session's branch, then the footer, the owner parts since the owner's last message (`ownerText`), else
+ * since the session's start, when its text differs from the newest footer entry of the branch. Both compare with the
+ * branch, never with a variable of the hook, so a reload or a resume, whose branch holds the entries, repeats nothing,
+ * and the order after a reply is the model's prose, the blocks, the footer. Pi keeps a custom entry out of the model's
+ * context and draws it through the renderer registered for its type (E-24), so the coordinator never retypes a block.
+ * The appends are a side channel of the run (T-01): a failure is kept in the refusal file of the coordinator's process,
+ * which `limen status` names, while a guard's refusal of the branch is kept as `recorded` keeps one (T-32 (4)).
+ */
+function ownerEntries(pi: Pick<PiApi, "on" | "appendEntry" | "registerEntryRenderer">): void {
+	for (const customType of [QUESTION_TYPE, FOOTER_TYPE]) {
+		pi.registerEntryRenderer(customType, (entry) =>
+			textComponent(piEntryData(`entry ${customType}`, entry, "entry").text),
+		);
+	}
+	pi.on(
+		"agent_end",
+		recorded(async (_raw: unknown, rawContext: unknown) => {
+			const context = piContext("agent_end", rawContext, ["cwd", "sessionManager"]);
+			const held = heldEntries(piSessionEntries("agent_end", context));
+			const failures: ChannelFailure[] = [];
+			await appendOwnerEntries(pi, sessionRoot(context.cwd), held).catch((error: unknown) => {
+				failures.push(channelFailure(FOOTER, error));
+			});
+			return failures.length === 0 ? undefined : keepFailures(context.cwd, failures, "agent_end");
+		}),
+	);
+}
+
+/**
+ * What the session's branch holds of the owner's entries: the start of the footer's Done window, and the text of the
+ * newest footer entry and of each question's newest block entry, by its number.
+ */
+type HeldEntries = {
+	readonly since: number;
+	readonly footer: string | undefined;
+	readonly blocks: ReadonlyMap<string, string>;
+};
+
+/**
+ * What `branch`, the session's branch from its first entry, holds of the owner's entries (`HeldEntries`). The Done window
+ * starts at the owner's last message, by the one rule of an owner message (T-16), else at the branch's first entry, the
+ * session's start, else now. Each footer or block entry is read through the adapter's guard, which names it by its
+ * index (T-32 (4)).
+ */
+function heldEntries(branch: readonly PiSessionEntry[]): HeldEntries {
+	let owner: string | undefined;
+	let footer: string | undefined;
+	const blocks = new Map<string, string>();
+	for (const [index, entry] of branch.entries()) {
+		if (entry.type === "message" && entry.message !== undefined && ownerText(entry.message) !== undefined) {
+			owner = entry.timestamp;
+		}
+		if (entry.type === "custom" && (entry.customType === FOOTER_TYPE || entry.customType === QUESTION_TYPE)) {
+			const data = piEntryData("agent_end", entry, `context.sessionManager.getBranch().${index}`);
+			if (entry.customType === FOOTER_TYPE) {
+				footer = data.text;
+			} else if (data.id !== undefined) {
+				blocks.set(data.id, data.text);
+			}
+		}
+	}
+	const since = Date.parse(owner ?? branch[0]?.timestamp ?? "");
+	return { since: Number.isFinite(since) ? since : Date.now(), footer, blocks };
+}
+
+/**
+ * Appends to the session the block entry of each question of the project at `root` that the owner is to see since
+ * `held.since` and whose text the branch's newest block of its number does not hold, then the footer when the branch's
+ * newest footer holds another text.
+ */
+async function appendOwnerEntries(pi: Pick<PiApi, "appendEntry">, root: string, held: HeldEntries): Promise<void> {
+	for (const block of await ownerBlocks(root, held.since)) {
+		if (held.blocks.get(block.id) !== block.text) {
+			pi.appendEntry(QUESTION_TYPE, { id: block.id, text: block.text });
+		}
+	}
+	const footer = (await ownerParts(root, { since: held.since })).join("\n");
+	if (footer !== held.footer) {
+		pi.appendEntry(FOOTER_TYPE, { text: footer });
+	}
+}
+
+/**
+ * What draws `text` in the chat: each of its lines within the width Pi gives, the rest of a longer line on the next
+ * ones, 4 spaces deeper than its own indent (`wrapped`), so no line passes the chat's edge.
+ */
+function textComponent(text: string): PiComponent {
+	return {
+		render: (width) =>
+			text.split("\n").flatMap((line) => {
+				const indent = /^ */.exec(line)?.[0] ?? "";
+				return wrapped(line.slice(indent.length), indent, Math.max(1, width));
+			}),
+		invalidate() {
+			// Each draw builds its lines from the entry's text, so there is no cache to reset.
+		},
+	};
 }
 
 /**
@@ -242,7 +361,7 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">, f
 			forget();
 			const { reason } = piEvent("session_start", raw);
 			const context = piContext("session_start", rawContext, ["cwd", "sessionManager"]);
-			const failures: StartFailure[] = [];
+			const failures: ChannelFailure[] = [];
 			if (reason === "startup") {
 				sideWork(failures, START_TIMES, () => pi.appendEntry(START_TIMES_TYPE, startTimes()));
 			}
@@ -252,7 +371,7 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">, f
 				pi.sendMessage(frozen);
 			}
 			sideWork(failures, PRICES, () => capturePrices(rawContext));
-			return failures.length === 0 ? undefined : keepFailures(context.cwd, failures);
+			return failures.length === 0 ? undefined : keepFailures(context.cwd, failures, "session_start");
 		}),
 	);
 	pi.on(
@@ -299,42 +418,56 @@ function deliverContext(pi: Pick<PiApi, "on" | "sendMessage" | "appendEntry">, f
 const PRICED_PROVIDER = "anthropic";
 
 /**
- * A side channel of a session's start (T-01): the name a job's record and log give its failure, the field a
- * coordinator's refusal file names, what its failure's message says was lost, and the code of the error that goes on to
- * Pi when its failure cannot be kept.
+ * A side channel of a session's start or of a run's end (T-01): the name a job's record and log give its failure, the
+ * field a coordinator's refusal file names, what its failure's message says was lost, and the code of the error that
+ * goes on to Pi when its failure cannot be kept.
  */
-type StartChannel = {
+type SideChannel = {
 	readonly channel: string;
 	readonly field: string;
 	readonly lost: string;
 	readonly code: string;
 };
 /** The price capture (`capturePrices`, R-129). */
-const PRICES: StartChannel = {
+const PRICES: SideChannel = {
 	channel: "prices",
 	field: "context.modelRegistry",
 	lost: "the model prices were not recorded",
 	code: "PRICES_NOT_RECORDED",
 };
 /** The entry of the start's times (src/runtime/start-times.ts, A-107). */
-const START_TIMES: StartChannel = {
+const START_TIMES: SideChannel = {
 	channel: "start-times",
 	field: "pi.appendEntry",
 	lost: "the start times were not recorded",
 	code: "START_TIMES_NOT_RECORDED",
 };
-/** The failure of a side channel at a session's start, with the message `limen status` shows. */
-type StartFailure = { readonly channel: StartChannel; readonly message: string };
+/** The question blocks and the footer of a coordinator's run (`ownerEntries`, R-073). */
+const FOOTER: SideChannel = {
+	channel: "footer",
+	field: "pi.appendEntry",
+	lost: "the question blocks and the footer were not appended",
+	code: "FOOTER_NOT_APPENDED",
+};
+/** The failure of a side channel, with the message `limen status` shows. */
+type ChannelFailure = { readonly channel: SideChannel; readonly message: string };
+/** The event whose handler ran a side channel, which a coordinator's refusal file names. */
+type SideEvent = "session_start" | "agent_end";
+
+/** The failure of the side channel `channel` from what its work threw, `error`. */
+function channelFailure(channel: SideChannel, error: unknown): ChannelFailure {
+	return { channel, message: `${channel.lost}: ${error instanceof Error ? error.message : String(error)}` };
+}
 
 /**
  * Runs `work`, the work of the side channel `channel`, and adds its failure to `failures` instead of throwing it, a
  * guard's refusal included, which as a refusal would end a job `failed` (T-01, T-32 (4)).
  */
-function sideWork(failures: StartFailure[], channel: StartChannel, work: () => void): void {
+function sideWork(failures: ChannelFailure[], channel: SideChannel, work: () => void): void {
 	try {
 		work();
 	} catch (error) {
-		failures.push({ channel, message: `${channel.lost}: ${error instanceof Error ? error.message : String(error)}` });
+		failures.push(channelFailure(channel, error));
 	}
 }
 
@@ -355,23 +488,23 @@ function capturePrices(rawContext: unknown): void {
  * such place, or whose keeping fails, goes on to Pi as a new error, which Pi reports in the session's chat and which
  * the session outlives; never as a guard's refusal, which in a job would end it `failed`.
  */
-async function keepFailures(cwd: string, failures: readonly StartFailure[]): Promise<void> {
+async function keepFailures(cwd: string, failures: readonly ChannelFailure[], event: SideEvent): Promise<void> {
 	for (const failure of failures) {
-		await keptFailure(cwd, failure).catch((cause: unknown) => {
+		await keptFailure(cwd, failure, event).catch((cause: unknown) => {
 			const reason = cause instanceof Error ? cause.message : String(cause);
 			throw environmentError(failure.channel.code, `${failure.message}; the failure could not be kept: ${reason}`);
 		});
 	}
 }
 
-/** Writes `failure` where `limen status` names it, or rejects with why it cannot. */
-async function keptFailure(cwd: string, { channel, message }: StartFailure): Promise<void> {
+/** Writes `failure` of the handler of `event` where `limen status` names it, or rejects with why it cannot. */
+async function keptFailure(cwd: string, { channel, message }: ChannelFailure, event: SideEvent): Promise<void> {
 	const at = new Date().toISOString();
 	if (transport("LIMEN_JOB") !== "1") {
 		if (coordinatorProject(cwd) === undefined) {
 			throw environmentError(channel.code, `${cwd} is in no project of Limen`);
 		}
-		await writeCoordinatorRefusal(cwd, { event: "session_start", field: channel.field, message, at });
+		await writeCoordinatorRefusal(cwd, { event, field: channel.field, message, at });
 		return;
 	}
 	const [root, id] = [transport("LIMEN_CONTEXT_ROOT"), transport("LIMEN_JOB_ID")];
@@ -474,7 +607,7 @@ function sessionRecord(root: string): JobRecord | undefined {
  * The coordinator's board digest (A-037, T-23): the Now and Next of the board in their tag pair, returned with the run
  * when the context holds no digest or its last one has another text (T-15's text comparison), so a session's first run
  * gets it, an unchanged board sends nothing, and after a compaction that summarised it, it comes again. None in a job,
- * and none for a project whose board holds neither section. Its text is today's, until R-073 gives it `limen status`'s
+ * and none for a project whose board holds neither section. Its text is today's, until R-191 gives it `limen status`'s
  * function (T-37 (3)).
  */
 function boardDigest(context: Pick<PiContext, "cwd" | "sessionManager">): PiStartResult | undefined {

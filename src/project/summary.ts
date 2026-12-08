@@ -1,4 +1,6 @@
-// The summary of this project (`limen status`): what runs, what landed, what waits for a decision, in the last 7 days,
+// The summary of this project (`limen status`): first the project's root and the owner parts, what landed, what runs
+// and what waits for the owner, rendered over the last 7 days by the function the footer takes (src/project/owner-view.ts,
+// T-18 (3), T-15, D-244 (6)); then what runs, what waits for a decision,
 // each open question to the owner with its parts (T-21 (2), T-05 (3), R-068), each active owner decision and the count
 // of those no longer active (A-034, R-072), every finished job whose unlanded work
 // blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
@@ -33,6 +35,7 @@ import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository
 import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
 import { FOREIGN_STEP, mainGuardState } from "./main-guard.ts";
+import { ownerParts } from "./owner-view.ts";
 import { copyLayout, type MissingCopy, missingCopy } from "./published-copy.ts";
 import { heldBranches } from "./replaying.ts";
 
@@ -108,7 +111,8 @@ type Scan = {
 /**
  * The summary of the project at `cwd`, as text for people: what runs, what landed, what waits for a decision, in the
  * last 7 days. With `all` it reports every record, and under the summary one row for each job of the project (D-038);
- * with `ticket` its parts that list jobs hold only that ticket's (`StatusFilter`).
+ * with `ticket` its parts that list jobs hold only that ticket's (`StatusFilter`). The owner parts at its head are the
+ * footer's, so neither filter changes them.
  */
 export async function projectStatus(cwd: string, { all, ticket }: StatusFilter): Promise<string> {
 	const root = existsSync(`${resolve(cwd)}/.limen/jobs`) ? resolve(cwd) : limenRoot(cwd);
@@ -143,7 +147,8 @@ export async function projectStatus(cwd: string, { all, ticket }: StatusFilter):
 	const workspace = workspaceRoot(root) !== undefined;
 	const coordinators = coordinatorLines(root, workspace, scan.workerTabs, scan.worktrees);
 	return [
-		`Plant ${root}`,
+		`Project ${root}`,
+		...(await ownerParts(root, { since: scan.now - RECENT_MS, now: scan.now })),
 		`Running (${scan.running.length}):`,
 		...(scan.running.length ? scan.running : ["  none"]),
 		`Candidates to inspect (${ready.length}):`,
@@ -617,21 +622,21 @@ function coordinatorLines(
 		if (!Array.isArray(agents)) {
 			return ["  unknown (Herdr's agent list holds no list of agents)"];
 		}
-		const plant = realpathSync(root);
+		const project = realpathSync(root);
 		const relevant = agents.filter((agent) => {
 			if (!agent.cwd || !agent.tab_id || workers.has(agent.tab_id) || worktrees.has(agent.cwd)) {
 				return false;
 			}
 			let path: string;
 			try {
-				path = relative(plant, realpathSync(agent.cwd));
+				path = relative(project, realpathSync(agent.cwd));
 			} catch {
 				return false;
 			}
 			return path === "" || (workspace && path !== ".." && !path.startsWith("../") && !path.startsWith(".limen"));
 		});
 		if (!relevant.length) {
-			return ["  none found (not proof of an idle plant)"];
+			return ["  none found (not proof of an idle project)"];
 		}
 		const tabs = listTabs(bin, []);
 		return relevant.map((agent) => {
@@ -639,7 +644,7 @@ function coordinatorLines(
 			const subject = tabs ? ((tab && tabLabel(tab)) ?? "unlabeled tab") : "tab label unknown";
 			const handle = agent.name ? `handle ${agent.name}` : "no handle";
 			const ready = agent.interactive_ready === false ? " (not interactive)" : "";
-			const where = agent.cwd && realpathSync(agent.cwd) !== plant ? ` · ${agent.cwd}` : "";
+			const where = agent.cwd && realpathSync(agent.cwd) !== project ? ` · ${agent.cwd}` : "";
 			return `  ${subject} · ${handle} · ${agent.agent_status ?? "unknown"}${ready} · ${agent.tab_id}${agent.pane_id ? ` ${agent.pane_id}` : ""}${where}`;
 		});
 	} catch {

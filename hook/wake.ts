@@ -360,7 +360,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		try {
 			appendFileSync(
 				join(limenDir, "log"),
-				`[limen ${new Date().toISOString()}] coordinator footer disabled: ${reason}; wake delivery remains active\n`,
+				`[limen ${new Date().toISOString()}] coordinator status line disabled: ${reason}; wake delivery remains active\n`,
 			);
 		} catch {
 			// Delivery and the liveness stamp remain the durable signals when this note cannot be written.
@@ -555,7 +555,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			activeDeliveries.delete(claim);
 		},
 	});
-	/** Notifies `text` in the session's chat; a chat that cannot take it turns the footer off and the wakes go on. */
+	/** Notifies `text` in the session's chat; a chat that cannot take it turns the status line off and the wakes go on. */
 	const toast = (text: string) => {
 		try {
 			session?.ui.notify(text, "info");

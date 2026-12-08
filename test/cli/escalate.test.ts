@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -52,12 +52,12 @@ function questionFile(p: Plant, id: string): Record<string, unknown> {
 }
 
 // A-015 L3: "limen escalate, which checks in code that four parts are present and non-empty … and stores it with the
-// ticket"; T-05 3a: it creates a question Q-NNN of kind escalation.
-test("limen escalate: the escalation of a ticket at its round limit is Q-001 of kind escalation with the ticket and the four parts, and names the owner channel's two actions", async (t) => {
+// ticket"; T-05 3a: it creates a question Q-NNN of kind escalation. D-244 (7): the hook shows its block with the owner
+// channel's two actions as a chat entry, so the coordinator reads one line.
+test("limen escalate: the escalation of a ticket at its round limit is Q-001 of kind escalation with the ticket and the four parts, and prints the one line that the owner sees its block", async (t) => {
 	const p = await coordinated(t);
 	const run = escalate(p);
 	assert.equal(run.status, 0, run.stderr);
-	const project = basename(p.root);
 	assert.deepEqual(
 		[readOutcome(run), { ...questionFile(p, "Q-001"), asked: "" }, outputText(run)],
 		[
@@ -73,16 +73,7 @@ test("limen escalate: the escalation of a ticket at its round limit is Q-001 of 
 				why: "the fixture holds no DST day",
 				alternatives: "split the ticket: a DST fixture first",
 			},
-			[
-				"Q-001 (escalation): F012 used its 3 review rounds: one more round, or abandon?",
-				"Problem: the export fails on DST days",
-				"Tried: two repairs of the date code",
-				"Why it failed: the fixture holds no DST day",
-				"Alternatives: split the ticket: a DST fixture first",
-				`Owner channel: round ${project} Q-001 gives one more round; abandon ${project} Q-001 drops the ticket`,
-				"Only the owner closes Q-001, through the owner channel; Limen wakes you once the owner chose.",
-				"",
-			].join("\n"),
+			"Question Q-001 is recorded; the owner sees its block after your reply, so do not write it again.\n",
 		],
 	);
 });
