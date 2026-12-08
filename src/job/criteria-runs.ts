@@ -9,7 +9,8 @@
 // the allow-list with a TMPDIR of the run's own (Decision 6), its output in a file of the job folder whose counted tail
 // goes to the record (src/job/criteria-output.ts, Decision 8). The gate does not run for a branch whose change since
 // its merge base with `main` touches only `spec/`, whose reason the run records (R-157, D-224 (3)), by the rule land's
-// conditions read too (src/job/spec-only.ts, R-071). A failing ID does
+// conditions read too (src/job/spec-only.ts, R-071). No command that sets PATH or names the account's home runs, so a
+// run uses only root's tools (A-025, R-188), and the run records why instead (`commandRefusal`). A failing ID does
 // not stop the run. It records each result as it comes and the run's outcome at its end through the record's writer
 // after a job's end, then removes the worktree. The seat sweep starts a run whose runner is gone once more, and records
 // a second loss once it has removed what that runner left (Decision 9). No output reaches a wake or an alert: `limen
@@ -256,7 +257,8 @@ async function atTip(plan: RunPlan, reasons: string[]): Promise<CriterionResult[
 /**
  * The ticket's Checks of `plan` in the order of their IDs' numbers, then the gate (Decision 5), each run to its end and
  * its result written before the next starts, so `limen show` sees each as it comes; an ID with no result, the gate
- * when the setting gives none (Decision 1) or the change touches only `spec/` (R-157), adds its reason instead.
+ * when the setting gives none (Decision 1) or the change touches only `spec/` (R-157), or any command that sets PATH or
+ * names the account's home (R-188), adds its reason instead.
  */
 async function eachResult(plan: RunPlan, place: Place, reasons: string[]): Promise<CriterionResult[]> {
 	const route = engineRoute(plan.record.route.provider ?? undefined, plan.record.route.model ?? undefined);
@@ -317,9 +319,79 @@ function gateOf(plan: RunPlan): { readonly command: string } | { readonly missin
 	}
 }
 
+/** The words that end the reason of each command a run refuses (`commandRefusal`). */
+const ROOT_TOOLS = "a criteria run runs only root's tools, on the declared PATH of root's folders";
+/** An assignment of PATH, alone or after `export` or `env`; a longer name that ends in PATH, as MANPATH, is not one. */
+const SETS_PATH = /(?<!\w)PATH\+?=/;
+/**
+ * The account's home by its variable, `$HOME` or `${HOME…}`, anywhere in the command: sh expands it inside double
+ * quotes, and an inner `sh -c` inside single quotes.
+ */
+const HOME_VARIABLE = /\$\{?HOME(?!\w)/;
+/** The characters after which sh expands an unquoted `~`: a word's start, and the `=` or `:` of an assignment. */
+const TILDE_AFTER = " \t\n;&|()<>`=:";
+/** A character of a file name, which goes on from a path that only starts with the home's text. */
+const NAME_CHARACTER = /^[\w.-]$/;
+
+/**
+ * Why the command `command` of a criteria run must not run, or undefined (A-025, R-188): it sets PATH, or names the
+ * account's home, `home`, the HOME of the run's environment, by `~`, `$HOME` or its path, so it could run a tool of the
+ * account's, a file any job of the account can replace outside its diff, and its pass would rest on code no review read.
+ * It reads the command's text, not what the shell runs: a script the command runs is in the job's diff or the owner's.
+ */
+function commandRefusal(command: string, home: string | undefined): string | undefined {
+	const folder = home?.replace(/\/+$/, "") ?? "";
+	const homes = [
+		expandsTilde(command) ? "~" : undefined,
+		HOME_VARIABLE.test(command) ? "$HOME" : undefined,
+		folder !== "" && namesFolder(command, folder) ? folder : undefined,
+	].filter((form) => form !== undefined);
+	const does = [
+		SETS_PATH.test(command) ? "sets PATH" : undefined,
+		homes.length > 0 ? `names the account's home (${homes.join(", ")})` : undefined,
+	].filter((what) => what !== undefined);
+	return does.length > 0 ? `the command ${does.join(" and ")}; ${ROOT_TOOLS}` : undefined;
+}
+
+/**
+ * Whether `command` holds a `~` that sh expands to a home folder: outside quotes, not after a backslash, and at a word's
+ * start or after `=` or `:`, so `'~'`, `"~"` and `a~b` stay as written.
+ */
+function expandsTilde(command: string): boolean {
+	let quote: string | undefined;
+	for (let at = 0; at < command.length; at += 1) {
+		const character = command[at] ?? "";
+		if (quote === "'") {
+			quote = character === "'" ? undefined : quote;
+		} else if (character === "\\") {
+			at += 1;
+		} else if (quote === '"') {
+			quote = character === '"' ? undefined : quote;
+		} else if (character === "'" || character === '"') {
+			quote = character;
+		} else if (character === "~" && (at === 0 || TILDE_AFTER.includes(command[at - 1] ?? ""))) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Whether `command` names the folder `folder` or a path below it, not a longer name that only starts with its text. */
+function namesFolder(command: string, folder: string): boolean {
+	for (let at = command.indexOf(folder); at !== -1; at = command.indexOf(folder, at + 1)) {
+		const before = command[at - 1] ?? "";
+		const after = command[at + folder.length] ?? "";
+		if (!NAME_CHARACTER.test(before) && !NAME_CHARACTER.test(after)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 /**
  * Runs one command of the run of `plan` in `place` with `env`, its output in its file, to its end or its time limit;
- * its result, or why it has none when its scope did not start.
+ * its result, or why it has none: the command is refused before its scope starts (`commandRefusal`), or its scope did
+ * not start.
  */
 async function runOne(
 	plan: RunPlan,
@@ -327,6 +399,10 @@ async function runOne(
 	env: NodeJS.ProcessEnv,
 	planned: Planned,
 ): Promise<CriterionResult | { readonly notRun: string }> {
+	const refusal = commandRefusal(planned.command, env.HOME);
+	if (refusal !== undefined) {
+		return { notRun: `${planned.id} not run: ${refusal}` };
+	}
 	const output = openOutput(plan.jobDir, plan.run.tip, planned.id);
 	try {
 		const began = Date.now();

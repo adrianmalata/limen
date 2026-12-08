@@ -1430,3 +1430,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-187
 - Rollback: git revert $(git log --format=%H --grep='^R-187:' adrian-rebuild --)
+
+## 2026-12-09 R-188 A project's gate runs only root's tools
+- What: `src/job/criteria-runs.ts` (`commandRefusal`, called by `runOne` before a command's output and scope: a Check or the gate that sets `PATH` or names the account's home records `<ID> not run: <reason>`, and the run goes on), `docs/jobs.md` (Criteria runs), `docs/setup.md` (`gateCommand`); tests in `test/job/criteria-runs.test.ts`, `test/cli/land-refusals.test.ts` (`RUN_NOT_PASSED`)
+- Why: A-025, G2, T-28, T-01, D-243 (6), (15), D-245 (2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-188.gate` → exit 0 (3578/3578, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-188.fails test/job/criteria-runs.test.ts` → exit 0 (2 of 15 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-188
+- Rollback: git revert $(git log --format=%H --grep='^R-188:' adrian-rebuild --) (seat step 7.11 needs no reverse step)

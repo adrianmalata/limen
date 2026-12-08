@@ -1,7 +1,8 @@
 // src/job/criteria-runs.ts: Limen's own run of a done job's Check criteria and of the project's gate command at the
 // job's tip (A-031 (3), (6), (7), R-159): each ID in a scope of its own outside the job's, in a worktree of its own at
 // the tip, with its time limit, an environment built from the allow-list and its output in a file of the job folder,
-// and the results in the record; no gate for a branch that touches only spec/ since its merge base with main (R-157).
+// and the results in the record; no gate for a branch that touches only spec/ since its merge base with main (R-157),
+// and no command that sets PATH or names the account's home (R-188).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -190,6 +191,69 @@ test("a run whose project's limits file sets no gateCommand runs each Check and 
 		run.reason ?? "",
 		/^AC-gate not run: \S+\/\.agents\/limen\/limits\.json sets no gateCommand; the owner sets gateCommand, /,
 	);
+});
+
+/** The words that end the reason of every command a criteria run refuses to run (R-188). */
+const ROOT_TOOLS = "a criteria run runs only root's tools, on the declared PATH of root's folders";
+
+// A-025, R-188: synchronizer's gate put the agents' account's own Node first on its PATH, a file any job of the account
+// can replace outside its diff, so a passed AC-gate could be forged unseen by review.
+test("a run whose gate command sets PATH from the account's home runs each Check and records AC-gate not run, naming what the command does and that a run uses only root's tools", async (t) => {
+	const p = await fresh(t);
+	await writeLimits(p.root, { gateCommand: 'PATH="$HOME/.local/node/bin:$PATH" true' });
+	await checkedTicket(p, ["- AC-1 Check: `true`"]);
+	const id = doneWorker(p);
+	const reason = `AC-gate not run: the command sets PATH and names the account's home ($HOME); ${ROOT_TOOLS}`;
+	assert.deepEqual(runSummary(p, id), ["not run", reason, [["AC-1", 0]]]);
+});
+
+// R-188 Decision (2): a gate refused for its PATH would move the same prefix into the Checks, so the rule covers each
+// command of the run; a refused one records why and the run goes on (T-01).
+test("each Check that sets PATH or names the account's home records <ID> not run with what it does, and the run goes on with the next Check and the gate", async (t) => {
+	const p = await fresh(t);
+	const home = p.env.HOME;
+	assert.ok(home);
+	await checkedTicket(p, [
+		"- AC-1 Check: `PATH=/usr/bin:/bin true`",
+		"- AC-2 Check: `export PATH=/usr/bin:/bin`",
+		"- AC-3 Check: `env PATH=/usr/bin:/bin true`",
+		"- AC-4 Check: `test -d ~/`",
+		"- AC-5 Check: `test -d $HOME`",
+		`- AC-6 Check: \`test -d "\${HOME}"\``,
+		`- AC-7 Check: \`test -d ${home}/\``,
+		"- AC-8 Check: `true`",
+	]);
+	const id = doneWorker(p);
+	const sets = `the command sets PATH; ${ROOT_TOOLS}`;
+	const names = (as: string) => `the command names the account's home (${as}); ${ROOT_TOOLS}`;
+	const refused = [sets, sets, sets, names("~"), names("$HOME"), names("$HOME"), names(home)];
+	assert.deepEqual(runSummary(p, id), [
+		"not run",
+		refused.map((why, at) => `AC-${at + 1} not run: ${why}`).join("; "),
+		[
+			["AC-8", 0],
+			["AC-gate", 0],
+		],
+	]);
+});
+
+// R-188 Change 1: sh expands no `~` inside quotes or inside a word, and a variable whose name only ends in PATH is not
+// the PATH the shell finds programs on, so the rule leaves each of them alone.
+test("a Check with ~ inside quotes or inside a word, or that sets a variable whose name ends in PATH, runs", async (t) => {
+	const p = await fresh(t);
+	await checkedTicket(p, [
+		"- AC-1 Check: `echo '~/' \"~/\"`",
+		"- AC-2 Check: `echo a~b`",
+		"- AC-3 Check: `MANPATH=/usr/share/man true`",
+	]);
+	const id = doneWorker(p);
+	const ran = [
+		["AC-1", 0],
+		["AC-2", 0],
+		["AC-3", 0],
+		["AC-gate", 0],
+	];
+	assert.deepEqual(runSummary(p, id), ["passed", null, ran]);
 });
 
 /** The names of the environment a run's AC-1 printed with `env`, one per line, sorted, and its TMPDIR's value. */

@@ -772,6 +772,33 @@ test("RUN_NOT_PASSED: land of a job of a ticket whose run at the tip failed exit
 	);
 });
 
+// A-025, R-188: a criteria run runs no gate command that sets PATH, so the job's run is not run and no land merges it.
+test("RUN_NOT_PASSED: land of a job whose run recorded AC-gate not run for a gate command that sets PATH exits 1, names the reason, and leaves the snapshot identical", async (t) => {
+	const p = await fresh(t);
+	await writeLimits(p.root, { gateCommand: "PATH=/usr/bin:/bin true" });
+	git(p.root, "commit", "-qam", "a gate command that sets PATH");
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const id = await done(p, t.signal);
+	const tip = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "");
+	const { run, before, after } = refusedLand(p, [id]);
+	const short = tip.slice(0, 12);
+	const reason = "the command sets PATH; a criteria run runs only root's tools, on the declared PATH of root's folders";
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "RUN_NOT_PASSED", next: `limen show ${id}` },
+			[
+				`land refused: Limen's run of the criteria of job ${id} at ${short}, the commit this land merges, is not run, and land merges only a tip whose run passed; limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs:`,
+				`Criteria at ${short}: not run: AC-gate not run: ${reason}`,
+				"",
+			].join("\n"),
+			before,
+		],
+		run.stderr,
+	);
+});
+
 // D-243 (4), A-031 (4): a PASS whose answers leave a Judgment of the landed job's criteria without met, as a review of
 // other criteria gives, is no PASS of that Judgment.
 test("JUDGMENT_NOT_MET: land whose PASS answers no met for a Judgment of the job's criteria exits 1, names it and the review of the tip, and leaves the snapshot identical", async (t) => {

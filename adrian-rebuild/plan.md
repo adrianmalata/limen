@@ -3887,7 +3887,7 @@ Columns:
 | R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | done |
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | — | — | — | done |
 | R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | done |
-| R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | 7.11 | ready |
+| R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | 7.11 | done |
 | R-189 | Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates | 7 | T-10, T-18, A-085, D-244 | R-073 | M | pair | day-after | — | — | — | planned |
 | R-190 | `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds | 7 | T-10, D-107, D-244 | — | S | delegated | night | — | — | — | ready |
 | R-191 | The board digest comes from the status renderer | 7 | T-37, A-037, D-244 | R-073 | S | pair | day-after | — | — | — | planned |
@@ -5859,6 +5859,12 @@ to `state-log.md`.
   warranted; verdict follows."), the review run again with the line-1 rule in its prompt, `PASS` with four notes; the
   nine notes of both replies accepted, one rejected (T-25 (1)), the rest in `outcome.md` → Open points. Gate
   3574/3574, tools 800/800; `fails-before.mjs` 9 of 191 at HEAD.
+- R-188 `done` (commit `R-188:`), started at `95ee780c`: a criteria run records `<ID> not run: <reason>` for a Check
+  or a gate command that sets `PATH` or names the account's home and goes on, so land refuses with `RUN_NOT_PASSED`;
+  one call site in `runOne`. Gate 3578/3578, tools 800/800; `fails-before.mjs` 2 of 15 at HEAD. Review round 1 `PASS`
+  with three notes: note 2 (`docs/jobs.md` promised to refuse every `~` the shell expands, the code refuses it outside
+  quotes at a word's start or after `=` or `:`) fixed by the main session in the docs' words (D-053 (2)), two
+  accepted. After the deployment of the tag with R-188, synchronizer's gate records `AC-gate not run` until step 7.11.
 
 Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `limen-rebuild-96` starts, D-227):
 1. Settle the night's questions in `.night/questions.md` that fail the question threshold (D-183, D-186), resume a

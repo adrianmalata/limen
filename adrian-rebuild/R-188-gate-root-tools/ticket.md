@@ -3,7 +3,7 @@ zadeklarowanym PATH folderów roota, ale komenda może sama dopisać do PATH Nod
 synchronizer 7.12), a ten plik może podmienić każdy job, poza swoim diffem, więc zaliczona bramka da się sfałszować.
 Zmiana: jedna reguła w kodzie: komenda przebiegu kryteriów, która zmienia PATH albo nazywa dom konta, nie jest
 uruchamiana, a przebieg zapisuje powód (land wtedy odmawia); dokumentacja i krok seata, który daje rootowi narzędzia
-projektu (krok 7.11: Node 26 roota zamiast 24, D-245). Stan: ready, tryb delegated. -->
+projektu (krok 7.11: Node 26 roota zamiast 24, D-245). Stan: done, tryb delegated; recenzja PASS w rundzie 1. -->
 
 # R-188 A project's gate runs only root's tools
 
