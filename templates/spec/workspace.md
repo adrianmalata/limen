@@ -1,6 +1,6 @@
 # Workspace
 
-> Human-owned map for a non-Git Limen coordinator. List adjacent repositories and their purpose. Limen never parses this file: choose the target explicitly with `limen spawn --repo <directory>`.
+> Human-owned map for a non-Git Limen coordinator. List adjacent repositories and their purpose. Limen never parses this file: choose the target explicitly with `limen spawn worker FNNN --repo <directory>`.
 
 ## Repositories
 

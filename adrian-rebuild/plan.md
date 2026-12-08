@@ -437,7 +437,7 @@ sweepa; BLOCKED o `next` rozstrzygnięty według T-37; recenzja PASS w rundzie 2
 --answers Q-NNN` zapisuje odpowiedź właściciela i zamyka pytanie; operacja w nowym `decision-changes.ts`); R-074 i R-076
 dostały `ticket.md` i są gotowe; R-074 zrobiony (odpowiedź właściciela otwiera ticket zapisu decyzji w `docs/`); R-076 zrobiony (pytania do
 właściciela i czekanie na niego w `limen stats`); R-181 zrobiony (spawn workera i recenzenta po numerze ticketu); R-182
-dostał `ticket.md`. -->
+zrobiony (zadanie joba budowane przez kod z ticketu); R-183 dostał `ticket.md`; noc skończona po 08:00 (`end-time`). -->
 
 
 
@@ -3827,8 +3827,8 @@ Columns:
 | R-179 | Active owner decisions reach the coordinator each run and a ticket's jobs | 7 | A-034, T-42, D-237 | R-072 | M | delegated | night | — | pi | 7.10 | planned |
 | R-180 | `limen decide --answers Q-NNN` records the owner's answer to a question | 7 | T-05, A-034, D-237 | R-072, R-178 | S | delegated | night | — | — | — | done |
 | R-181 | A ticket's job is spawned by its number | 7 | T-07, A-073, D-238 | R-063, R-065 | M | delegated | night | yes | — | — | done |
-| R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | ready |
-| R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready (D-242) |
+| R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | done |
+| R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | ready |
 | R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
 | R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready |
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | yes | — | — | planned |
@@ -5823,21 +5823,29 @@ to `state-log.md`.
 - With R-181 done, R-182 gets its `ticket.md` at this commit from D-242 (2), T-07, its note and R-181's two notes, and
   is `ready` (Decisions (1)–(4), night defaults: a reviewer's task keeps R-064 Decision 9's block in place of a
   `## Criteria` section; literal headings; `NO_SEAM`, exit 1, `next` null).
+- R-182 `done` (commit `R-182:`), started at `dee76912` at about 06:55: a ticket's job gets a task built by code
+  (`## Ticket`, `## Outcome`, `## Scope`, `## Out of scope` from the published copy, a worker's `## Criteria` with who
+  answers them, `## Seam`, the lead); the manual's "Tasks" section out, the coordinator's budget lowered to its new
+  size 8156. Gate 3472/3472, tools 800/800; `fails-before.mjs` 5 of 15 at HEAD (the spawn file at load); review round
+  1 `PASS` with four notes: `docs/jobs.md`'s order of a reviewer's task fixed by the main session (D-053 (2)), a seam
+  in a `planned/` ticket's folder to R-183, the rest accepted or in `outcome.md` → Open points.
+- With R-182 done at about 08:10, after the night's end time, R-183 gets its `ticket.md` at this commit from D-242 (3)
+  and R-182's note (Decisions (1)–(3), night defaults: a `## Prior findings` section; `FINDINGS_NOT_FILED` and
+  `FINDINGS_NOT_ON_MAIN`, exit 1) and is `ready`; no ticket starts after 08:00 (the rebuild prompt's night mode), so
+  the night ends with the reason `end-time`.
 
-Next (for the night of 2026-12-07/08 until 08:00, then the day session of 2026-12-08; Adrian is away until the
-morning, his words at about 18:30: "działaj sam, a potem możesz puścić przebieg nocny do 8:00 … rób tickety do około
-23:00-00:00, a potem przebieg nocny ma mieć na tyle ticketów ready, żeby pracować do 8:00", his ask for the night's
-start, D-024):
-1. The night (started by `limen-rebuild-93` at about 22:05, `--until 08:00`), its first act `node
-   adrian-rebuild/tools/handover.mjs log-previous`: the `ready` tickets in protocol order (`## Agents`, step 1): R-178
-   → R-180 → R-074 and R-076; R-181 → R-182 → R-183; R-185. A ticket `ready (D-242)` gets its `ticket.md` from D-242
-   once its dependencies are `done`. R-179 (API `pi`), R-073 (pair), R-138 and R-186–R-188 stay for the day.
-2. If the night ends before 08:00 with a ticket that can be made `ready`, the day session follows the protocol's
-   "After a night" (D-227): it makes it `ready`, commits, pushes, repeats D-024's preflight and starts `night.mjs`
-   again with `--until 08:00`.
-3. The morning of 2026-12-08 (D-227): the night's questions under D-183 and D-186; then R-186, R-187, R-188 and, once
-   R-076 is done, R-138 made `ready` for the next night; R-179 by day; R-073's variants sheet once R-180 is done (D-054
-   (3)).
+Next (for the day session of 2026-12-08, after the night of 2026-12-07/08, which ended with `end-time` after R-182;
+D-227's "After a night"):
+1. The night wrote no `.night/questions.md` entry: every `BLOCKED` and note passed D-183 and D-186 and was settled from
+   the sources. List its **night defaults** to Adrian, one line each, his to overturn: R-178 Decisions (9)–(11) and its
+   round 1 fixes; R-180 Decisions (1)–(7); R-074 Decisions (1)–(5); R-076 Decisions (1)–(4); R-182 Decisions (1)–(4);
+   R-183 Decisions (1)–(3) (each in its `ticket.md` → `## Decisions`).
+2. The `ready` tickets left: R-183 (S) and R-185 (M), both for a night or by day in protocol order. By day: R-186,
+   R-187, R-188; R-138 made `ready` for a night, with R-076's `outcome.md` → Open points 1, 3 and 5 added to its notes
+   (D-092); R-179 by day; R-073's variants sheet now that R-180 is done (D-054 (3)).
+3. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
+   `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
+   (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
 4. On the seat, after the first daily prune since 2026-12-06 23:25 UTC (the sweep's daily steps), Adrian as root runs
    `node /opt/limen/adrian-rebuild/tools/seat-check.mjs reboot`; its three 5.0 lines should pass (before the `Tools:`
    commit is deployed, the two wake lines of synchronizer and ledger still fail, as D-234 (3) says). One plain message,

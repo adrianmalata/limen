@@ -177,6 +177,25 @@ A throwaway plant for one test file.
 
 - AC-1 Judgment: The plant holds this one ticket.
 `;
+/**
+ * The task Limen builds for a worker of the plant's ticket before a seam and a lead (T-07, R-182): its path, its
+ * Outcome, its criteria and who answers them, from the text above.
+ */
+export const PLANT_TASK = [
+	"## Ticket",
+	"",
+	TICKET,
+	"",
+	"## Outcome",
+	"",
+	"A throwaway plant for one test file.",
+	"",
+	"## Criteria",
+	"",
+	"- AC-1 Judgment: The plant holds this one ticket.",
+	"",
+	"The reviewer will judge the Judgments.",
+].join("\n");
 const node = (kind: string, id: string, parent: string) => `---
 schema: architecture-map/1
 kind: ${kind}

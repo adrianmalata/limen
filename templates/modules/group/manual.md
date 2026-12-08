@@ -1,5 +1,5 @@
 <!-- source: G1.2, removed by R-077 (G1.2) -->
-A group starts only from this pane, with `limen group start`; a job cannot start one. Never spawn a coordinator or "group lead" job, and never use `spawn --role coordinator`.
+A group starts only from this pane, with `limen group start`; a job cannot start one. Never spawn a coordinator or "group lead" job, and never use `limen spawn coordinator`.
 
 When the owner asks for a group, teams, several models on one task, or draft and critique rounds, use `limen group start`; do not rebuild it from spawn and continue. Each `--team ENGINE:PROVIDER/MODEL:THINKING` is one agent on its own route. Limen runs the rounds, hands each round every team's results, and tells you the result once, at the end. "A Sol and two Opus, draft, critique, final":
 

@@ -16,7 +16,8 @@
 // names the job's tab and its id, and the refused --label and task words beside --task-file (R-067); a worker's and a
 // reviewer's job by its ticket's number: a planned ticket moved by the start's commit, the candidate a reviewer reviews
 // and a worker takes over, the coordinator's lead, and the task words, task file and --branch those roles refuse, while
-// a module's role and a group's member keep their task words (R-181).
+// a module's role and a group's member keep their task words (R-181); the seam the base commit must hold, and the
+// ticket's sections the task takes from the published copy (T-07, R-182).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -52,6 +53,7 @@ import {
 	limen,
 	lockReleased,
 	moduleRequest,
+	PLANT_TASK,
 	type Plant,
 	pathWithFailingScope,
 	plant,
@@ -931,14 +933,57 @@ test("TICKET_BRANCH: a reviewer spawn of a ticket with --branch exits 2, names t
 });
 
 // T-07, R-181 Decision (5): the coordinator's lead stands in the task under its heading, as many words as the limit.
-test("a worker's --note of 120 words stands in its task under the lead's heading, after the ticket's line", async (t) => {
+test("a worker's --note of 120 words stands in its task under the lead's heading, after the ticket's criteria", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const note = `say led\n${Array.from({ length: 118 }, () => "word").join(" ")}`;
 	const id = startedJob(limen(p, ["spawn", "worker", "F001", "--note", note]));
 	assert.deepEqual(
 		[waitJob(p, id), jobFile(p, id, "task.md"), jobFile(p, id, "result")],
-		["done", [`Ticket: ${TICKET}`, "", LEAD_HEADING, "", note].join("\n"), "led"],
+		["done", [PLANT_TASK, "", LEAD_HEADING, "", note].join("\n"), "led"],
+	);
+});
+
+// T-07, R-182 Decision (3): a seam is a path the job's base commit holds, so one it lacks refuses before any write, and
+// names the path and that commit; only other words mend it, so `next` is null.
+test("NO_SEAM: spawn --seam of a path the base commit lacks exits 1, names the path and the commit, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const base = git(p.root, "rev-parse", "main");
+	const { run, before, after } = refusedSpawn(p, ["--seam", "src/missing.ts"]);
+	assert.deepEqual(
+		[
+			run.status,
+			readOutcome(run),
+			["src/missing.ts", base].every((part) => outputText(run).includes(part)),
+			after,
+			jobFolders(p),
+		],
+		[1, { class: "refused", code: "NO_SEAM", next: null }, true, before, []],
+		run.stderr,
+	);
+});
+
+// T-07: a seam the base commit holds, a folder as well as a file, stands in the task under its heading, before the lead.
+test("a worker's --seam of a folder its base commit holds stands in its task under the seam's heading, before the lead", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = startedJob(limen(p, ["spawn", "worker", "F001", "--seam", "spec/features", "--note", "say seamed"]));
+	assert.deepEqual(
+		[waitJob(p, id), jobFile(p, id, "task.md")],
+		["done", [PLANT_TASK, "", "## Seam", "", "spec/features", "", LEAD_HEADING, "", "say seamed"].join("\n")],
+	);
+});
+
+// T-07: a job has one seam, so a second is a usage error, as every value flag given twice is.
+test("BAD_ARGUMENT: spawn with --seam given twice exits 2 and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const { run, before, after } = refusedSpawn(p, ["--seam", "README.md", "--seam", "spec"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, outputText(run).split("\n")[0], after],
+		[2, "BAD_ARGUMENT", "limen spawn: --seam given twice", before],
+		run.stderr,
 	);
 });
 
@@ -1340,6 +1385,8 @@ async function commitTicket(p: Plant, path: string, acceptance: readonly string[
 }
 
 const TYPED = "spec/features/active/F002-typed/ticket.md";
+/** The sections a review's task carries of a ticket that `commitTicket` wrote at `TYPED`: its path and its Outcome. */
+const TYPED_SECTIONS = ["## Ticket", "", TYPED, "", "## Outcome", "", "It works."];
 
 // A-031 (2), R-063 Decision 13: the record holds what the job is checked against, so the job's branch cannot change it.
 test("a worker spawned by its ticket's number records the ticket, its criteria and the commit of the published copy they come from", async (t) => {
@@ -1375,6 +1422,24 @@ test("the criteria a spawn records are the published copy's, not those of the ti
 	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
 	assert.equal(waitJob(p, id), "done");
 	assert.deepEqual(jobRecord(p, id)?.criteria, [{ id: "AC-1", kind: "judgment", text: "Published." }]);
+});
+
+// T-07, A-031 (2): a task's sections come from the published copy, the one its criteria come from, so an edit of the
+// ticket in the checkout after the spawn's base commit does not reach the task.
+test("a worker's task holds its ticket's Outcome as the published copy holds it, not as the checkout holds it since", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await commitTicket(p, TYPED, ["- AC-1 Judgment: It holds."]);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+	const text = await readFile(join(p.root, TYPED), "utf8");
+	await writeFile(join(p.root, TYPED), text.replace("It works.", "It changed in the checkout."));
+	const id = spawnJob(p, `say done\nTicket: ${TYPED}`);
+	const task = jobFile(p, id, "task.md");
+	assert.deepEqual(
+		[waitJob(p, id), task.includes("\n\n## Outcome\n\nIt works.\n\n"), task.includes("changed in the checkout")],
+		["done", true, false],
+		task,
+	);
 });
 
 // T-22 (2), R-065 Change 8 (Decisions 7 (a) and 8): the ticket's last commit on main must be in the published copy, so
@@ -1786,7 +1851,7 @@ test("a review's task lists each asked judgment and no Check, under the answer l
 	assert.equal(
 		jobFile(p, review, "task.md"),
 		[
-			`Ticket: ${TYPED}`,
+			...TYPED_SECTIONS,
 			"",
 			LEAD_HEADING,
 			"",
@@ -2167,7 +2232,7 @@ test("T-06: a review carries a met of a scoped judgment from the ticket's previo
 		[jobFile(p, review, "task.md"), jobRecord(p, review)?.carried],
 		[
 			[
-				`Ticket: ${TYPED}`,
+				...TYPED_SECTIONS,
 				"",
 				LEAD_HEADING,
 				"",

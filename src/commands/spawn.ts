@@ -17,6 +17,7 @@ export const spawnCommand = operationHandler(function spawnCommand(
 		{
 			line: { role: values.get("role") ?? "", words: values.list("subject") },
 			task: [],
+			seam: values.get("seam"),
 			note: values.get("note"),
 			branch: values.get("branch"),
 			repo: values.get("repo"),

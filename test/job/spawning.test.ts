@@ -1,18 +1,24 @@
 // src/job/spawning.ts: the versions a spawn records, those of the engine read from root's install (D-178 (4)), two
 // spawns of one project whose checks both ran before either wrote (A-014), a review whose branch gained a newer job in
 // between (R-064), a review spawned from a coordinator session past the hook on main (A-101), an in-process review of a
-// branch no record names (R-181), in a plant in the OS temporary folder, and the cause the wait for a wrapper's
-// handshake names (A-099).
+// branch no record names (R-181), the task Limen builds from a ticket for its worker and its reviewer (T-07, R-182), in
+// a plant in the OS temporary folder, and the cause the wait for a wrapper's handshake names (A-099).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdirSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { readRecord } from "../../src/job/record.ts";
-import { capturedVersions, checkedSpawn, startChecked, waitForHandshake } from "../../src/job/spawning.ts";
+import {
+	capturedVersions,
+	checkedSpawn,
+	type SpawnRequest,
+	startChecked,
+	waitForHandshake,
+} from "../../src/job/spawning.ts";
 import { BRIDGE, CLAUDE_CODE, engineInstallAt, PI } from "../../src/platform/engine-install.ts";
 import type { ProcessEnd, ScopedProcess } from "../../src/platform/platform.ts";
 import { mainGuardState } from "../../src/project/main-guard.ts";
@@ -23,7 +29,10 @@ import {
 	fakeSystemd,
 	git,
 	jobDir,
+	jobFile,
 	jobRecord,
+	lockReleased,
+	type Plant,
 	plant,
 	release,
 	republish,
@@ -201,6 +210,211 @@ test("an in-process review of a branch no job's record names, as a GitHub review
 			"criteriaCommit" in record,
 		],
 		["done", ["AC-tests"], false, false],
+	);
+});
+
+/** The ticket F002 with every section a job's task carries, in `active/`, which `sectionedTicket` writes. */
+const SECTIONED = "spec/features/active/F002-sections/ticket.md";
+/** Its sections from `## Outcome` to `## Out of scope`, as the ticket writes them and the task carries them (T-07). */
+const SECTIONS = [
+	"## Outcome",
+	"",
+	"The demo prints its version.",
+	"",
+	"## Scope",
+	"",
+	"- The version comes from package.json.",
+	"- The command prints one line.",
+	"- Its test covers the line.",
+	"",
+	"## Out of scope",
+	"",
+	"- A version flag of other commands.",
+	"- A changelog.",
+];
+
+/**
+ * Writes the ticket at `path` of `p`'s checkout, its number `code`, whose body after its title is `body` and whose
+ * `## Acceptance` holds `criteria`, commits it on main and publishes it, as the owner channel publishes main.
+ */
+async function publishedTicket(
+	p: Plant,
+	path: string,
+	body: readonly string[],
+	criteria: readonly string[],
+): Promise<void> {
+	const code = /\/(F\d+)-/.exec(path)?.[1] ?? "";
+	const text = ["---", "opened: 2026-12-08", "---", "", `# ${code} · A ticket of the task's test`, "", ...body];
+	await mkdir(join(p.root, dirname(path)), { recursive: true });
+	await writeFile(join(p.root, path), [...text, "", "## Acceptance", "", ...criteria, ""].join("\n"));
+	git(p.root, "add", path);
+	git(p.root, "commit", "-qm", `the ticket ${code}`);
+	await republish(p.root, p.env.LIMEN_COPY_ROOT);
+}
+
+/** Writes and publishes the ticket F002 with every section, a Check that passes and a Judgment (`SECTIONED`). */
+function sectionedTicket(p: Plant): Promise<void> {
+	return publishedTicket(p, SECTIONED, SECTIONS, [
+		"- AC-1 Check: `true`",
+		"- AC-2 Judgment: The line names the version.",
+	]);
+}
+
+/**
+ * A new plant for the test `t`, removed after it, whose environment this process takes for the test, with none of a
+ * coordinator's routes, so an in-process spawn's job wakes the origin of a plain shell.
+ */
+async function plainPlant(t: TestContext): Promise<Plant> {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	withEnvironment(t, {
+		...p.env,
+		PI_SESSION_ID: "",
+		HERDR_ENV: "",
+		HERDR_PANE_ID: "",
+		HERDR_TAB_ID: "",
+		LIMEN_JOB: "",
+		LIMEN_JOB_ID: "",
+		LIMEN_GROUP_ID: "",
+	});
+	return p;
+}
+
+/**
+ * Spawns `request` in-process in the plant `p` of `plainPlant` and returns the job's id once the job ended done and the
+ * runner of its criteria released its lock, a wait bounded by the test `t`.
+ */
+async function spawnedJob(t: TestContext, p: Plant, request: SpawnRequest): Promise<string> {
+	const quiet = { line: () => undefined, diagnostic: () => undefined };
+	const words = request.line === undefined ? [] : [request.line.role, ...request.line.words];
+	const checked = await checkedSpawn(request, p.root, quiet, { again: ["limen spawn", ...words].join(" ") });
+	const id = (await startChecked(checked)).ids?.job ?? "";
+	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
+	return id;
+}
+
+/** The task of the job that `request` spawns in `p` (`spawnedJob`), as its folder holds it, trimmed. */
+async function spawnedTask(t: TestContext, p: Plant, request: SpawnRequest): Promise<string> {
+	return jobFile(p, await spawnedJob(t, p, request), "task.md");
+}
+
+/** The heading of the coordinator's lead in a job's task (T-07, R-181 Decision (5)). */
+const LEAD = "## Lead from the coordinator (a lead, not a fact)";
+
+// T-07, A-051, D-242 (2): code alone builds a ticket's task, each heading literal, in T-07's order: the ticket's path, its
+// sections as the published copy holds them, the record's criteria with who answers them (A-044), the checked seam and
+// the coordinator's lead.
+test("T-07: a worker's task is the template of its ticket: its path, Outcome, Scope and Out of scope, the record's criteria with who answers them, the seam and the lead", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	const line = { role: "worker", words: ["F002"] };
+	const task = await spawnedTask(t, p, { line, task: [], note: "say led", seam: "README.md" });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			SECTIONED,
+			"",
+			...SECTIONS,
+			"",
+			"## Criteria",
+			"",
+			"- AC-1 Check: `true`",
+			"- AC-2 Judgment: The line names the version.",
+			"",
+			"Limen will run the Checks. The reviewer will judge the Judgments.",
+			"",
+			"## Seam",
+			"",
+			"README.md",
+			"",
+			LEAD,
+			"",
+			"say led",
+		].join("\n"),
+	);
+});
+
+// D-242 (2), R-067's point 14: a section the ticket lacks or leaves empty has no heading in the task, and a ticket of
+// Judgments alone gets no sentence on Checks.
+test("a worker's task leaves out a section its ticket lacks or leaves empty, and names only who answers the kinds of its criteria", async (t) => {
+	const p = await plainPlant(t);
+	const path = "spec/features/active/F003-gaps/ticket.md";
+	await publishedTicket(
+		p,
+		path,
+		["## Outcome", "", "It holds.", "", "## Out of scope", ""],
+		["- AC-1 Judgment: Held."],
+	);
+	const task = await spawnedTask(t, p, { line: { role: "worker", words: ["F003"] }, task: [] });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			path,
+			"",
+			"## Outcome",
+			"",
+			"It holds.",
+			"",
+			"## Criteria",
+			"",
+			"- AC-1 Judgment: Held.",
+			"",
+			"The reviewer will judge the Judgments.",
+		].join("\n"),
+	);
+});
+
+// D-224 (2), A-044: no review judges a survey ticket's AC-2, since its change touches only spec/, so its task says who
+// reads the notes in place of the reviewer.
+test("a survey ticket's worker task ends its criteria with the coordinator, who reads the notes, in place of the reviewer", async (t) => {
+	const p = await plainPlant(t);
+	const path = "spec/features/active/F004-survey/ticket.md";
+	const survey = [
+		"- AC-1 Check: `test -s spec/features/*/F004-*/notes.md`",
+		"- AC-2 Judgment: The notes answer the ticket's questions.",
+	];
+	await publishedTicket(p, path, ["## Outcome", "", "Which module holds the version?"], survey);
+	const task = await spawnedTask(t, p, { line: { role: "worker", words: ["F004"] }, task: [] });
+	assert.ok(
+		task.endsWith(
+			["## Criteria", "", ...survey, "", "Limen will run the Checks. The coordinator reads the notes."].join("\n"),
+		),
+		task,
+	);
+});
+
+// T-07, R-064 Decision 9, R-182 Decision (1): a reviewer's task carries the ticket's sections, then the block that lists
+// the Judgments it answers, so it has no section of criteria of its own; Limen runs the Checks.
+test("a reviewer's task holds its ticket's path, Outcome, Scope and Out of scope, then its candidate and the Judgments it answers, and no Criteria section", async (t) => {
+	const p = await plainPlant(t);
+	await sectionedTicket(p);
+	const worker = await spawnedJob(t, p, { line: { role: "worker", words: ["F002"] }, task: [], note: "commit" });
+	const candidate = git(p.root, "rev-parse", jobRecord(p, worker)?.branch ?? "");
+	const task = await spawnedTask(t, p, { line: { role: "reviewer", words: ["F002"] }, task: [], note: "say reviewed" });
+	assert.equal(
+		task,
+		[
+			"## Ticket",
+			"",
+			SECTIONED,
+			"",
+			...SECTIONS,
+			"",
+			LEAD,
+			"",
+			"say reviewed",
+			"",
+			`Candidate commit: ${candidate}.`,
+			"",
+			"Answer each criterion on a line of its own: <ID>: met | not met | unknown: <evidence>.",
+			"AC-2: The line names the version.",
+			"AC-tests: No existing test was removed or weakened unless the ticket requires it.",
+		].join("\n"),
 	);
 });
 

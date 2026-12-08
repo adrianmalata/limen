@@ -281,6 +281,11 @@ const SPAWN: Entry = {
 			about: "a worker's or a reviewer's ticket number, which Limen writes the task from; else the task",
 		},
 		{
+			flag: "seam",
+			value: "path",
+			about: "the file or folder the job starts at, which its base commit must hold",
+		},
+		{
 			flag: "note",
 			value: "text",
 			about: `the coordinator's lead in the job's task, at most ${limitValue("note-words")} words`,
@@ -365,6 +370,8 @@ const SPAWN: Entry = {
 			// A reviewer of a ticket with no finished worker whose unlanded work it could read (R-181 Decision (2)).
 			"NO_CANDIDATE",
 			"NO_COMMIT",
+			// A --seam of a path the job's base commit does not hold (T-07, R-182).
+			"NO_SEAM",
 			"NO_TASK",
 			"NOT_A_PROJECT",
 			"PIN_WITHOUT_REVIEW",

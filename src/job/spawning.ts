@@ -4,8 +4,10 @@
 // or a reviewer's ticket from the number its command line gives, never from task text, which those roles refuse: a
 // reviewer reviews the branch of the ticket's newest finished worker with unlanded work, a worker takes that branch over
 // as a repair, and a worker's validate holds the move of a planned ticket to `active/` (`startOperation`), which its
-// apply commits before the job exists, and its task names the ticket and the coordinator's lead, `--note` (T-07, A-073,
-// R-181); a role that takes a task, a group's member and an in-process caller give a task instead. It reads the
+// apply commits before the job exists (A-073, R-181); code alone builds its task from the ticket's sections as the
+// published copy holds them and the criteria its record holds (`ticketTask`, T-07, R-182), and the coordinator adds only
+// a seam, `--seam`, which its base commit must hold, and a lead, `--note`; a role that takes a task, a group's member and
+// an in-process caller give a task instead, which the seam and the lead follow too. It reads the
 // criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for a review those
 // of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met` it carries over
 // from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once Limen's run of a
@@ -48,6 +50,7 @@ import {
 	branchCommit,
 	branchExists,
 	commitHasFile,
+	commitHasPath,
 	createBranch,
 	isBranchName,
 	repoRoot,
@@ -69,12 +72,14 @@ import { holdsProcesses, KILL_WAIT_MS, waitForProcessGroup } from "../runtime/re
 import { jobAudience, requireJobModules, resolvePreamble } from "../runtime/roles.ts";
 import { DEFAULT_PRIORITY, parsePriority, queuedLine } from "../runtime/start-queue.ts";
 import { normalizeWorkerExtensions } from "../runtime/worker-extensions.ts";
+import { type Criterion, criterionLine, isSurvey } from "../spec/acceptance.ts";
+import { sectionNamed } from "../spec/sections.ts";
 import { type Moved, type MovePlan, openTicketFolder, startOperation } from "../spec/ticket-moves.ts";
 import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
 import { codeOf, hasCode } from "../system-error.ts";
 import { askedOf, carriedJudgments, carriedLine } from "./carry-over.ts";
 import { createJob, spawnerLine } from "./creation.ts";
-import { copiedCriteria, copiedTitle, type RecordedCriteria, reviewCriteria, taskTicket } from "./criteria.ts";
+import { copiedCriteria, type RecordedCriteria, reviewCriteria, taskTicket, ticketInCopy } from "./criteria.ts";
 import { finalizeJob } from "./finalize.ts";
 import type { GroupMember, GroupRun } from "./group-cabinet.ts";
 import {
@@ -105,17 +110,19 @@ import { ANSWER_FORM } from "./verdict.ts";
  * GitHub module and a group's start build from their own data; every other spawn's label is built here (`spawnLabel`).
  * `line` is the command line's: its role and the words after it, which name a worker's or a reviewer's ticket by its
  * number, or a task for any other role and in a group (`askedSubject`, R-181); an in-process caller gives `task`, with
- * `review` for a reviewer, instead. `note` is the coordinator's lead, which the task holds under `LEAD_HEADING` (T-07).
+ * `review` for a reviewer, instead, and its role is its group's or else a worker's or a reviewer's. `seam` is the path
+ * the coordinator names for the job to start at, which the task holds under `SEAM_HEADING` once its base commit is
+ * found to hold it, and `note` the coordinator's lead, which the task holds under `LEAD_HEADING` (T-07).
  */
 export type SpawnRequest = {
 	readonly task: readonly string[];
 	readonly line?: SpawnLine | undefined;
+	readonly seam?: string | undefined;
 	readonly note?: string | undefined;
 	readonly label?: string | undefined;
 	readonly branch?: string | undefined;
 	readonly branchAt?: string | undefined;
 	readonly repo?: string | undefined;
-	readonly role?: string | undefined;
 	readonly review?: boolean | undefined;
 	readonly base?: string | undefined;
 	readonly head?: string | undefined;
@@ -130,6 +137,8 @@ type SpawnOptions = {
 	task: string;
 	/** The ticket number a worker or a reviewer is spawned by (R-181); none for a spawn that takes a task. */
 	code?: string;
+	/** The path `--seam` names, as given, which validate checks at the job's base commit (`seamSection`, T-07). */
+	seam?: string;
 	/** The coordinator's lead as its task's section (`leadSection`, T-07); none with no `--note`. */
 	lead?: string;
 	taskFile?: string;
@@ -254,6 +263,8 @@ export type SpawnPlan = {
 	readonly extensions: readonly string[];
 	readonly place: SpawnPlace;
 	readonly task: string;
+	/** The coordinator's seam as its task's section (`seamSection`, T-07), checked at `baseCommit`; none with no `--seam`. */
+	readonly seam: string | undefined;
 	readonly role: string;
 	/** The job's context message, which apply saves as `context.md` when it creates the job. */
 	readonly context: string;
@@ -370,11 +381,10 @@ async function validateSpawn(
 	const requested = parsed.branch ?? ticket?.branch;
 	const based = { place, review: parsed.review, jobsRoot, branchAt, requested, pinnedHead };
 	const { worktree, baseCommit } = await spawnBase(view, based);
-	const loaded = read ?? ticketTask(ticket?.path ?? "");
+	const seam = parsed.seam === undefined ? undefined : seamSection(place.repository, baseCommit, parsed.seam);
+	const asked = { place, role, code: parsed.code, branch: requested, baseCommit, review: parsed.review, again, ticket };
+	const { loaded, task, criteria, title } = await spawnTask(view, { ...asked, read, repo: parsed.repo });
 	const options = { ...parsed, task: loaded.text, ...(requested ? { branch: requested } : {}) };
-	const task = spawnTaskText(loaded, options.repo, place);
-	const ticketInput = { place, role, branch: requested, baseCommit, review: options.review, task, again, ticket };
-	const { criteria, title } = await taskCriteria(view, ticketInput);
 	const ticketRound = await spawnRound(view, root, role, criteria);
 	if (role === "worker") {
 		await checkWorkerSpawn(view, { root, repository, branch: requested, worktree, criteria });
@@ -396,6 +406,7 @@ async function validateSpawn(
 		extensions,
 		place,
 		task,
+		seam,
 		role,
 		context,
 		spawner,
@@ -529,10 +540,97 @@ function ticketWork(
 		return work === undefined ? undefined : { id: work.id, branch: work.branch, state: work.state };
 	});
 }
-/** The task of a worker or a reviewer of the ticket at `path` (R-181), which R-182 builds out from the ticket. */
-function ticketTask(path: string): SpawnTask {
-	const text = `Ticket: ${path}\n`;
-	return { text, bytes: Buffer.from(text), raw: false };
+/** What a spawn's task is made from: what `spawnTask` reads its criteria by, and the task its caller gave, if any. */
+type TaskInput = Omit<CriteriaInput, "task"> & {
+	/** The ticket number of a worker or a reviewer (R-181); none for a spawn that takes a task. */
+	readonly code: string | undefined;
+	/** The task its caller gave, as read (`readSpawnTask`); none for a worker or a reviewer of a ticket's number. */
+	readonly read: SpawnTask | undefined;
+	/** The child repository of a workspace spawn, `--repo`. */
+	readonly repo: string | undefined;
+};
+/** A spawn's task as read or built, its text as the job gets it, and the criteria and title `taskCriteria` read. */
+type BuiltTask = TaskCriteria & { readonly loaded: SpawnTask; readonly task: string };
+
+/**
+ * The task of a spawn (T-07): a task its caller gave, a workspace's pointers made absolute under a line that names its
+ * repository (`spawnTaskText`), or for a worker or a reviewer of a ticket's number the template code builds from the
+ * ticket (`ticketTask`), after its criteria are read, whose path a workspace's job gets absolute under the same line;
+ * with its criteria and its ticket's title (`taskCriteria`).
+ */
+async function spawnTask(view: StateView, input: TaskInput): Promise<BuiltTask> {
+	const { place, read } = input;
+	const given = read === undefined ? undefined : spawnTaskText(read, input.repo, place);
+	const found = await taskCriteria(view, { ...input, task: given ?? "" });
+	if (read !== undefined && given !== undefined) {
+		return { ...found, loaded: read, task: given };
+	}
+	const path = input.ticket?.path ?? "";
+	const named = place.workspace === undefined ? path : `${place.root}/${path}`;
+	const asked = input.role === "reviewer" ? undefined : found.criteria?.criteria;
+	const survey = asked !== undefined && isSurvey(input.code ?? "", asked);
+	const built = ticketTask({ path: named, text: found.text, criteria: asked, survey });
+	const text = place.workspace === undefined ? built : repositoryTask(input.repo ?? "", built);
+	return { ...found, loaded: { text, bytes: Buffer.from(text), raw: false }, task: text };
+}
+
+/** What a ticket's task is built from (`ticketTask`). */
+type TicketTask = {
+	/** The ticket's path that the task names, which a workspace's job gets absolute. */
+	readonly path: string;
+	/** The ticket's text in the published copy, which its criteria come from (R-063); none when the copy holds none. */
+	readonly text: string | undefined;
+	/** The criteria the job's record holds, a worker's; none for a reviewer, whose block lists what it answers. */
+	readonly criteria: readonly Criterion[] | undefined;
+	/** Whether they are a survey ticket's (`isSurvey`), whose notes no review judges (D-224 (2)). */
+	readonly survey: boolean;
+};
+/** The heading of the ticket's path in a job's task (T-07, D-242 (2)). */
+const TICKET_HEADING = "## Ticket";
+/** The sections of a ticket that a job's task carries, verbatim and in this order, each under its own heading (T-07). */
+const TICKET_SECTIONS: readonly string[] = ["Outcome", "Scope", "Out of scope"];
+/** The heading of the criteria in a worker's task (T-07, D-242 (2)). */
+const CRITERIA_HEADING = "## Criteria";
+
+/**
+ * The task of a worker or a reviewer of a ticket, which code alone builds (T-07, D-242 (2), R-182), its headings
+ * literal, in T-07's order: the ticket's path; its Outcome, Scope and Out of scope, each its section of the ticket's
+ * text in the published copy, the text its criteria come from, verbatim; then a worker's criteria as its record holds
+ * them, each line as the ticket writes it (`criterionLine`, T-25 (1)), and who answers them (A-044): Limen runs the
+ * Checks, and the reviewer judges the Judgments, or for a survey ticket the coordinator reads the notes, since no review
+ * judges them (D-224 (2)). A section the ticket lacks or leaves empty is left out, never an empty heading, so the owner's
+ * decisions for the ticket are no empty slot here but a section of their own, R-179's (D-237 (2)). A reviewer's task
+ * has no criteria of its own: R-064 Decision 9's block after it lists the Judgments it answers (R-182 Decision (1)).
+ */
+function ticketTask({ path, text, criteria, survey }: TicketTask): string {
+	const lines = (text ?? "").split("\n");
+	const sections = TICKET_SECTIONS.flatMap((name) => {
+		const body = sectionBody(lines, name);
+		return body === undefined ? [] : [`## ${name}\n\n${body}`];
+	});
+	const asked = criteria === undefined ? [] : [criteriaSection(criteria, survey)];
+	return `${[`${TICKET_HEADING}\n\n${path}`, ...sections, ...asked].join("\n\n")}\n`;
+}
+
+/** The lines of the section `name` of a ticket's `lines`, its blank lines around them left out; none for none. */
+function sectionBody(lines: readonly string[], name: string): string | undefined {
+	const section = sectionNamed(lines, name);
+	const body = section === undefined ? [] : lines.slice(section.start + 1, section.end);
+	const first = body.findIndex((line) => line.trim() !== "");
+	const last = body.findLastIndex((line) => line.trim() !== "");
+	return first === -1 ? undefined : body.slice(first, last + 1).join("\n");
+}
+
+/**
+ * A worker's `## Criteria` (A-044): each of its criteria as the ticket writes it, then who answers them, Limen the
+ * Checks and the reviewer the Judgments, or the coordinator a survey ticket's notes in the reviewer's place.
+ */
+function criteriaSection(criteria: readonly Criterion[], survey: boolean): string {
+	const lines = criteria.map((criterion) => `- ${criterionLine(criterion)}`);
+	const checks = criteria.some((criterion) => criterion.kind === "check") ? ["Limen will run the Checks."] : [];
+	const judged = survey ? "The coordinator reads the notes." : "The reviewer will judge the Judgments.";
+	const judgments = criteria.some((criterion) => criterion.kind === "judgment") ? [judged] : [];
+	return `${CRITERIA_HEADING}\n\n${lines.join("\n")}\n\n${[...checks, ...judgments].join(" ")}`;
 }
 /**
  * The review round a spawn's job of `role` takes, for a review or a worker whose criteria name a ticket (A-015 L3):
@@ -878,19 +976,21 @@ type CriteriaInput = {
  * on the branch before apply, such as a continuation, ends the spawn in STATE_CHANGED. A review of a candidate records
  * with them the `met` answers it carries over from its ticket's previous review (`withCarried`, R-177). With them comes
  * the title of their ticket, which the job's label shows (T-24, R-067): from the same text of the copy as a worker's
- * criteria, and for a review from the copy now (`copiedTitle`), since its criteria come from a record. A worker spawned
+ * criteria, and for a review from the copy now (`ticketInCopy`), since its criteria come from a record. A worker spawned
  * by its ticket's number reads that ticket where its base and the copy hold it now, and records it where its start
- * puts it, never from task text (R-181); its task's pointer is that path, which a planned ticket's base lacks until the
- * start's commit, so the base is checked for the ticket where the checkout's HEAD holds it.
+ * puts it, never from task text (R-181); its task names that path, which a planned ticket's base lacks until the
+ * start's commit, so the base is checked for the ticket where the checkout's HEAD holds it, as a reviewer's is at its
+ * candidate. With them comes the text of the copy their ticket's title came from, whose sections the task of a worker
+ * or a reviewer of a ticket's number carries (T-07, R-182).
  */
 async function taskCriteria(view: StateView, input: CriteriaInput): Promise<TaskCriteria> {
 	const { place, baseCommit, task, ticket } = input;
+	if (ticket !== undefined && place.workspace === undefined) {
+		assertTicketAtBase(place.repository, baseCommit, ticket.read);
+	}
 	if (input.role !== "reviewer" && ticket !== undefined) {
-		if (place.workspace === undefined) {
-			assertTicketAtBase(place.repository, baseCommit, ticket.read);
-		}
 		const copied = copiedCriteria(place, ticket.read, input.again);
-		return { criteria: { ...copied.criteria, ticket: ticket.path }, title: copied.title };
+		return { criteria: { ...copied.criteria, ticket: ticket.path }, title: copied.title, text: copied.text };
 	}
 	assertTicketsAtBase(place.repository, baseCommit, task);
 	if (input.role === "reviewer") {
@@ -898,10 +998,11 @@ async function taskCriteria(view: StateView, input: CriteriaInput): Promise<Task
 		const read = () => reviewCriteria(view, place, branch, baseCommit, input.again);
 		const { criteria: held } = await view.hold(`the reviewed job of branch ${branch ?? "(none)"}`, read);
 		const criteria = input.review ? await withCarried(view, place, held, baseCommit) : held;
-		return { criteria, title: criteria.ticket === undefined ? undefined : copiedTitle(place.root, criteria.ticket) };
+		const inCopy = criteria.ticket === undefined ? undefined : ticketInCopy(place.root, criteria.ticket);
+		return { criteria, title: inCopy?.title, text: inCopy?.text };
 	}
 	const named = taskTicket(task);
-	return named === undefined ? { criteria: undefined, title: undefined } : copiedCriteria(place, named, input.again);
+	return named === undefined ? NO_CRITERIA : copiedCriteria(place, named, input.again);
 }
 /**
  * The criteria `criteria` of a review of the commit `candidate`, with the `met` answers it carries over from its
@@ -918,8 +1019,17 @@ async function withCarried(
 	const carried = await view.hold(`the judgments a review of ${candidate.slice(0, 12)} carries over`, read);
 	return carried.length === 0 ? criteria : { ...criteria, carried };
 }
-/** The criteria a spawn records, none for a job of no ticket, and their ticket's title, none with no ticket. */
-type TaskCriteria = { readonly criteria: RecordedCriteria | undefined; readonly title: string | undefined };
+/**
+ * The criteria a spawn records, none for a job of no ticket, their ticket's title and its text in the published copy,
+ * none with no ticket.
+ */
+type TaskCriteria = {
+	readonly criteria: RecordedCriteria | undefined;
+	readonly title: string | undefined;
+	readonly text: string | undefined;
+};
+/** What a spawn of no ticket records and reads of one. */
+const NO_CRITERIA: TaskCriteria = { criteria: undefined, title: undefined, text: undefined };
 /** A-073: each `Ticket:` pointer under `spec/` that `task` names must be at the base commit. */
 function assertTicketsAtBase(repository: string, baseCommit: string, task: string): void {
 	for (const { path } of ticketPointers(task)) {
@@ -935,8 +1045,8 @@ function assertTicketAtBase(repository: string, baseCommit: string, path: string
 	}
 }
 /**
- * The job's task as its creation writes it: the task, then the coordinator's lead (T-07), then a review's tail, each
- * after a blank line; a group's member packet before them all.
+ * The job's task as its creation writes it: the task, then the coordinator's seam and lead (T-07), then a review's
+ * tail, each after a blank line; a group's member packet before them all.
  */
 async function jobTaskBody(
 	plan: SpawnPlan,
@@ -945,7 +1055,7 @@ async function jobTaskBody(
 ): Promise<string | Uint8Array> {
 	const { task, loaded, group } = plan;
 	const review = candidate === undefined ? undefined : reviewTail(candidate, plan.criteria);
-	const tail = [plan.options.lead, review].filter((part) => part !== undefined).join("\n");
+	const tail = [plan.seam, plan.options.lead, review].filter((part) => part !== undefined).join("\n");
 	let taskBody: string | Uint8Array = tail === "" ? `${task.trim()}\n` : `${task.trim()}\n\n${tail}`;
 	if (loaded.raw) {
 		// A task file's bytes stay as they are, and a review's tail follows them after a blank line (R-064 Decision 12 (4)).
@@ -1167,6 +1277,8 @@ const NUMBER = new RegExp(`^${TICKET_FORM}$`, "i");
 const NOTE_WORDS = limitValue("note-words");
 /** The heading of the coordinator's lead in a job's task (T-07), which R-182's template keeps. */
 export const LEAD_HEADING = "## Lead from the coordinator (a lead, not a fact)";
+/** The heading of the coordinator's seam in a job's task (T-07, D-242 (2)). */
+const SEAM_HEADING = "## Seam";
 
 /** What the words of a spawn ask: its role, a reviewer's mark, its task words, and a ticket role's number. */
 type Asked = {
@@ -1188,6 +1300,7 @@ function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): Spa
 		review: asked.review,
 		...(asked.role ? { role: asked.role } : {}),
 		...(asked.code ? { code: asked.code } : {}),
+		...(request.seam === undefined ? {} : { seam: request.seam }),
 		...(lead ? { lead } : {}),
 		...(request.taskFile ? { taskFile: request.taskFile } : {}),
 		...(priority ? { priority } : {}),
@@ -1201,8 +1314,9 @@ function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): Spa
 	return checked;
 }
 /**
- * What the words of `request` ask (R-181, Decisions (1), (4), (5)). An in-process caller's task, role and reviewer's
- * mark stand as given. On the command line the role is the first word: `reviewer` asks a review; a worker or a reviewer
+ * What the words of `request` ask (R-181, Decisions (1), (4), (5)). An in-process caller's task and reviewer's mark
+ * stand as given, and it names no role: its job's is its group's, else a reviewer's or a worker's (`validateSpawn`). On
+ * the command line the role is the first word: `reviewer` asks a review; a worker or a reviewer
  * outside a group takes exactly one ticket number and no task words or task file, which refuse with TICKET_ROLE_TASK,
  * since Limen writes its task from the ticket (T-07); any other role, and a group's member, whose jobs are its group's,
  * take a task. A first word that is no role's name is the task of the form before R-181, a worker's, which refuses
@@ -1211,7 +1325,7 @@ function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): Spa
 function askedSubject(request: SpawnRequest, group: SpawnGroup | undefined): Asked {
 	const { line } = request;
 	if (line === undefined) {
-		return { role: request.role?.trim(), review: request.review ?? false, task: request.task, code: undefined };
+		return { role: undefined, review: request.review ?? false, task: request.task, code: undefined };
 	}
 	if (!ROLE_NAME.test(line.role)) {
 		throw ticketRoleTask("worker", [line.role, ...line.words], false);
@@ -1267,6 +1381,22 @@ function leadSection(note: string): string {
 		);
 	}
 	return `${LEAD_HEADING}\n\n${text}\n`;
+}
+/**
+ * The coordinator's seam `seam` as a section of the job's task (T-07): its heading, then the path, a file or a folder
+ * relative to the root of `repository`, which the commit `commit`, the job's base, must hold. A path it lacks, or none,
+ * refuses with NO_SEAM, naming the path and the commit, in validate, before any write; its `next` is null, since only
+ * another path mends it (R-182 Decision (3)).
+ */
+function seamSection(repository: string, commit: string, seam: string): string {
+	const path = seam.trim();
+	if (path === "" || !commitHasPath(repository, commit, path)) {
+		throw refused(
+			"NO_SEAM",
+			`spawn --seam ${JSON.stringify(path)} names no file or folder at the job's base commit ${commit} of ${repository}; name a path that commit holds, from the repository's root`,
+		);
+	}
+	return `${SEAM_HEADING}\n\n${path}\n`;
 }
 /**
  * Checks what `request` asks, `asked`, against its flags: `--base` and `--head` pin a reviewer's candidate; a task is
@@ -1390,7 +1520,11 @@ function workspaceTask(task: string, root: string, repo: string): string {
 			rewritten = rewritten.replace(pointer, pointer.replace(path, `${root}/${path}`));
 		}
 	}
-	return `Repository: ${repo}. Work only in this repository.\n\n${rewritten}`;
+	return repositoryTask(repo, rewritten);
+}
+/** The task `task` of a workspace's job under the line that names its one child repository, `repo`. */
+function repositoryTask(repo: string, task: string): string {
+	return `Repository: ${repo}. Work only in this repository.\n\n${task}`;
 }
 async function liveJobUsesBranch(view: StateView, jobsRoot: string, branch: string, repo?: string): Promise<boolean> {
 	for (const id of await view.jobs(jobsRoot)) {

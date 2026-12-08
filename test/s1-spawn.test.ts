@@ -28,6 +28,7 @@ import {
 	jobRecord,
 	limen,
 	lockReleased,
+	PLANT_TASK,
 	type Plant,
 	plant,
 	release,
@@ -157,10 +158,10 @@ test("ENGINE_UNSAFE: spawn exits 4 on a Node that is not root's alone, naming it
 	);
 });
 
-test("limen spawn: a detached job runs in its own worktree from the base with its ticket's line and the exact lead as its task, and a clean engine environment", async (t) => {
+test("limen spawn: a detached job runs in its own worktree from the base with its ticket's sections and the exact lead as its task, and a clean engine environment", async (t) => {
 	const base = git(p.root, "rev-parse", "HEAD");
 	const note = `block\ncommit\nsay all done\n\n\t'quoted' $HOME \`tick\``;
-	const task = `Ticket: ${TICKET}\n\n${LEAD_HEADING}\n\n${note}\n`;
+	const task = `${PLANT_TASK}\n\n${LEAD_HEADING}\n\n${note}\n`;
 	const caller = {
 		PI_SESSION_ID: "coord",
 		PI_SESSION_FILE: join(p.parent, "coord.jsonl"),

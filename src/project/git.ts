@@ -247,6 +247,13 @@ export function branchCommit(cwd: string, branch: string): string {
 export function commitHasFile(cwd: string, commit: string, path: string): boolean {
 	return git(cwd, ["cat-file", "-t", `${commit}:${path}`]).stdout.trim() === "blob";
 }
+/**
+ * Whether the commit `commit` of the repository at `cwd` holds `path`, relative to its root, as a file, a folder or a
+ * submodule; an empty path names the commit's whole tree, so a caller that wants an entry refuses it first.
+ */
+export function commitHasPath(cwd: string, commit: string, path: string): boolean {
+	return ["blob", "tree", "commit"].includes(git(cwd, ["cat-file", "-t", `${commit}:${path}`]).stdout.trim());
+}
 export function listWorktrees(cwd: string): readonly GitWorktree[] {
 	const fields = requireGit(cwd, ["worktree", "list", "--porcelain", "-z"]).stdout.split("\0");
 	const worktrees: GitWorktree[] = [];

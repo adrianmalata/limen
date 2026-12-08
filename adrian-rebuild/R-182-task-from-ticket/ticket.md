@@ -2,8 +2,8 @@
 linia `Ticket:` i ewentualnie notatka koordynatora, a T-07 chce zadania budowanego przez kod ze stałego szablonu.
 Zmiana: sekcje Ticket, Outcome, Scope i Out of scope z commita bazowego, Criteria z rekordu dosłownie ze zdaniem A-044
 (i wariantem ankiety), Seam (`--seam`, sprawdzany przy commicie bazowym) i Lead from the coordinator; test golden;
-sekcja "Tasks" podręcznika koordynatora wychodzi; do tego dwie uwagi recenzji R-181. Stan: ready na noc 7/8.12, tryb
-delegated. -->
+sekcja "Tasks" podręcznika koordynatora wychodzi; do tego dwie uwagi recenzji R-181. Stan: zrobiony w nocy 7/8.12
+(delegated); Decisions (1)–(4) to ustawienia nocne do potwierdzenia rano. -->
 
 # R-182 Limen builds a job's task from its ticket
 

@@ -10,9 +10,11 @@
 // so no filler stays (Decision 3). A refusal is a problem with its rule, `ticket.acceptance-<rule>`, its line in the
 // ticket's text and its fix; the parser goes on after a refused line, so each one is named. There is no count limit
 // (T-10: Acceptance excluded). Beside the grammar stand the two fixed judgments Limen adds to every review (A-031 (5)),
-// whose IDs no ticket can hold, the criteria a review asks, and the ID and the default time limit of the project's gate
-// command, which Limen runs after a ticket's Checks (A-031 (3), (6), R-159). Its quote of a refused fragment is the one that T-22's
-// rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader and the registry of limits.
+// whose IDs no ticket can hold, the criteria a review asks, the ID and the default time limit of the project's gate
+// command, which Limen runs after a ticket's Checks (A-031 (3), (6), R-159), and a survey ticket's criteria, which
+// `limen ticket new --survey` writes and a job's task reads (T-34 (2), R-157, R-182). Its quote of a refused fragment is
+// the one that T-22's rules quote by too (src/spec/ticket-rules.ts). It imports only the section reader and the registry
+// of limits.
 import { limitValue } from "../limit-registry.ts";
 import { sectionNamed } from "./sections.ts";
 
@@ -45,6 +47,32 @@ export const DOCS_JUDGMENT: Criterion = {
 };
 /** The IDs of the fixed judgments, which a reviewer's record alone may hold (R-064 Decision 12 (8)). */
 export const FIXED_IDS: readonly string[] = [TESTS_JUDGMENT.id, DOCS_JUDGMENT.id];
+
+/** The file a survey ticket's job writes in the ticket's folder, its answer (T-34 (2), D-215). */
+const SURVEY_NOTES = "notes.md";
+
+/**
+ * The criteria of the survey ticket numbered `code` (T-34 (2), D-224 (6)): a Check that its folder holds a non-empty
+ * notes file, by its number in any lane, since the folder moves from `planned/` to `active/` while a job runs and no
+ * variable names it, and `*` reaches no `done/<YYYY-MM>/`; no match, or two, fail in `sh`. Then a Judgment on the
+ * answers, with no scope, since a scope path holds no glob (R-063 Decision 1).
+ */
+export function surveyCriteria(code: string): readonly Criterion[] {
+	return [
+		{ id: "AC-1", kind: "check", text: `test -s spec/features/*/${code}-*/${SURVEY_NOTES}` },
+		{ id: "AC-2", kind: "judgment", text: "The notes answer the ticket's questions." },
+	];
+}
+
+/**
+ * Whether `criteria` are those of a survey ticket numbered `code`: they hold both criteria that `limen ticket new
+ * --survey` writes for it, each line as the grammar writes it, since a survey ticket has no other mark (T-34 (2),
+ * R-157 Decision (3)).
+ */
+export function isSurvey(code: string, criteria: readonly Criterion[]): boolean {
+	const lines = new Set(criteria.map(criterionLine));
+	return surveyCriteria(code).every((criterion) => lines.has(criterionLine(criterion)));
+}
 
 /**
  * The ID of the project's gate command in a criteria run, after the ticket's Checks (A-031 (6), R-159 Decision 8): it

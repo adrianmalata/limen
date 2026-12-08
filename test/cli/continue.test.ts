@@ -98,6 +98,20 @@ test("a continuation says to end the turn on its last text line and ends with a 
 	);
 });
 
+// D-242 (2), R-067's point 8: Limen builds a ticket's task at a spawn (T-07); a continuation goes on in the same session,
+// which holds that task, so its task is the coordinator's instruction alone, with no template.
+test("a continuation of a ticket's worker has the coordinator's instruction as its whole task, with none of the ticket's sections", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const parent = spawnJob(p, "say first");
+	assert.equal(waitJob(p, parent), "done");
+	const id = startedJob(limen(p, ["continue", parent, "say next"]));
+	assert.deepEqual(
+		[waitJob(p, id), readFileSync(join(jobDir(p, id), "task.md"), "utf8"), jobRecord(p, id)?.ticket],
+		["done", "say next\n", TICKET],
+	);
+});
+
 /** The provider, the model and the reasoning level that the engine of the job `id` was started with. */
 function engineRoute(p: Plant, id: string): readonly (string | undefined)[] {
 	const argv: string[] = JSON.parse(readFileSync(join(jobDir(p, id), "fake-argv.json"), "utf8"));

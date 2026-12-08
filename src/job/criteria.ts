@@ -12,8 +12,8 @@
 // Decision 5 (1)). A review's criteria come from the record of the job it reviews instead, with Limen's fixed
 // judgments after them (R-064 Decisions 1–3), and a review of a ticket's job refuses until Limen's run of its criteria
 // at the candidate passed, or skipped only the gate of a change of `spec/` alone, as land takes it (A-031 (7), (8),
-// R-162, R-071). The ticket's title, which the job's label shows, comes from the same text of the copy as the
-// criteria, read once at the job's creation (T-24, R-067).
+// R-162, R-071). The ticket's title, which the job's label shows, and the sections its task carries come from the same
+// text of the copy as the criteria, read once at the job's creation (T-24, R-067, T-07, R-182).
 import { basename, dirname } from "node:path";
 import { refused } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
@@ -45,10 +45,13 @@ export type TicketCriteria = {
 	readonly criteriaCommit: string;
 };
 /**
- * A ticket's criteria as a job's record keeps them, and the ticket's title, which the job's label shows (T-24, R-067),
- * both from one text of the published copy; the title is no field of the record but of its label.
+ * A ticket's criteria as a job's record keeps them, the ticket's title, which the job's label shows (T-24, R-067), and
+ * that text itself, whose sections a spawn's task carries (T-07, R-182), all from one text of the published copy; the
+ * title is no field of the record but of its label.
  */
-export type CopiedTicket = { readonly criteria: TicketCriteria; readonly title: string };
+export type CopiedTicket = { readonly criteria: TicketCriteria; readonly title: string; readonly text: string };
+/** A ticket's title and its text as the published copy holds them now (`ticketInCopy`); no text when it holds none. */
+export type TicketInCopy = { readonly title: string; readonly text: string | undefined };
 /**
  * The criteria a job's creation records: a ticket's (`TicketCriteria`), or a review's, whose ticket and commit are the
  * reviewed job's and stand only when that job recorded criteria (R-064 Decision 1), with the `met` answers it carries
@@ -276,15 +279,26 @@ export function continuedCriteria(root: string, ticket: string, again: string | 
  * it; the words of its folder's slug when the copy holds it in neither place, as for a ticket that landed since.
  */
 export function copiedTitle(root: string, ticket: string): string {
+	return ticketInCopy(root, ticket).title;
+}
+
+/**
+ * The title of `ticket` as `copiedTitle` reads it, with the text it comes from: a review's task carries that text's
+ * sections, since a review's criteria come from a record (T-07, R-182 Decision (1)); no text when the copy holds the
+ * ticket in neither place.
+ */
+export function ticketInCopy(root: string, ticket: string): TicketInCopy {
 	const tree = copiedTree(root);
 	const text = copiedText(tree, ticket);
 	const moved = text === undefined ? movedTicket(tree, ticket) : undefined;
-	return titleOf(ticket, text ?? (moved === undefined ? undefined : copiedText(tree, moved)));
+	const found = text ?? (moved === undefined ? undefined : copiedText(tree, moved));
+	return { title: titleOf(ticket, found), text: found };
 }
 
-/** The criteria of `ticket`, whose text in the copy's tree `tree` is `text`, and its title from the same text. */
+/** The criteria of `ticket`, whose text in the copy's tree `tree` is `text`, with its title and that text. */
 function copiedTicket(tree: CopiedTree, ticket: string, text: string | undefined, again: string | null): CopiedTicket {
-	return { criteria: treeCriteria(tree, ticket, text, again), title: titleOf(ticket, text) };
+	const criteria = treeCriteria(tree, ticket, text, again);
+	return { criteria, title: titleOf(ticket, text), text: text ?? "" };
 }
 
 /** The title of the ticket at `path` whose text is `text` (`ticketTitle`): the words of its folder's slug for none. */

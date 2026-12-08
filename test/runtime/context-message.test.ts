@@ -275,6 +275,20 @@ test("A-037: the coordinator's message holds no board digest: the board's Now an
 	assert.deepEqual([message.includes("now-marker"), message.includes("next-marker")], [false, false]);
 });
 
+// T-07, T-09: Limen builds a job's task from its ticket, so the manual's job shapes and hand-written handoff leave the
+// coordinator's message, which the budget test below bounds.
+test("T-07: the coordinator's message, with every module on, holds no job shapes and no hand-written handoff", async (t) => {
+	const root = await initProject(t);
+	await plantFile(root, ".agents/limen/limits.json", EVERY_MODULE);
+	const message = contextMessage(root, COORDINATOR);
+	assert.deepEqual(
+		["Every job has a shape", "A good handoff carries", "The review handoff carries"].filter((text) =>
+			message.includes(text),
+		),
+		[],
+	);
+});
+
 /** The heading of each register's part, by the register's name (A-038). */
 const REGISTER_HEADINGS = {
 	agent: "\n\n## Agent register (limen/templates/registers/agent.md)\n",
@@ -573,12 +587,12 @@ test("T-10: each kind of package part over 1,000 lines comes whole, with no noti
 /**
  * Each role's token budget (T-09, D-142 V-5 (a)): ≈tokens as M-01 counts them, the UTF-8 bytes of its context message
  * divided by 4 and rounded, with every module on in a project as limen init leaves it. Each equals that role's size at
- * R-114's commit, the coordinator's at R-067's, which took the manual's section on tabs and labels out, with no
- * headroom: a text that adds tokens removes as many, or records a raise in adrian-rebuild/plan.md → ## Decisions.
- * R-086 sets the final values (M-13).
+ * R-114's commit, the coordinator's at R-182's, which took the manual's section on job shapes and handoffs out, as
+ * R-067's took its section on tabs and labels, with no headroom: a text that adds tokens removes as many, or records a
+ * raise in adrian-rebuild/plan.md → ## Decisions. R-086 sets the final values (M-13).
  */
 const BUDGETS: Readonly<Record<(typeof ROLES)[number]["name"], number>> = {
-	coordinator: 8_516,
+	coordinator: 8_156,
 	worker: 2_804,
 	reviewer: 2_202,
 	judge: 1_451,

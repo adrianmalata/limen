@@ -29,7 +29,7 @@ import { limenCommand } from "../parser.ts";
 import { commandTrailer } from "../project/coverage-rule.ts";
 import { fileAtHead, hasCommit, isGitRepository, limenRoot, repoRoot, shortCommit } from "../project/git.ts";
 import { readOptional } from "../project/inherit.ts";
-import { type Criterion, criterionLine } from "./acceptance.ts";
+import { type Criterion, criterionLine, surveyCriteria } from "./acceptance.ts";
 import { type FrontMatterValue, frontMatterText } from "./front-matter.ts";
 import {
 	closeOperation,
@@ -58,22 +58,6 @@ export type NewTicket = {
 	readonly survey: boolean;
 	readonly estimate: string | undefined;
 };
-
-/** The file a survey ticket's job writes in the ticket's folder, its answer (T-34 (2), D-215). */
-const SURVEY_NOTES = "notes.md";
-
-/**
- * The criteria of the survey ticket numbered `code` (T-34 (2), D-224 (6)): a Check that its folder holds a non-empty
- * notes file, by its number in any lane, since the folder moves from `planned/` to `active/` while a job runs and no
- * variable names it, and `*` reaches no `done/<YYYY-MM>/`; no match, or two, fail in `sh`. Then a Judgment on the
- * answers, with no scope, since a scope path holds no glob (R-063 Decision 1).
- */
-function surveyCriteria(code: string): readonly Criterion[] {
-	return [
-		{ id: "AC-1", kind: "check", text: `test -s spec/features/*/${code}-*/${SURVEY_NOTES}` },
-		{ id: "AC-2", kind: "judgment", text: "The notes answer the ticket's questions." },
-	];
-}
 
 /**
  * `text` with its `## Acceptance` section holding `criteria` alone, each line written by `criterionLine` (T-25 (1)), in
