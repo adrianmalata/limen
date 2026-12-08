@@ -18,7 +18,7 @@ const RUNS = [
 	"limen --help",
 	"limen ticket --help",
 	"limen land --help",
-	"limen land 7a2f0b1c --yes",
+	"limen land 7a2f0b1c --keep-open",
 	"limen stop 1a2b3c4d 'not needed'",
 	"limen group status 'a b'",
 ];

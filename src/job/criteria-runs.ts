@@ -16,7 +16,7 @@
 // show` prints it (A-008, Decision 10).
 import { closeSync, existsSync } from "node:fs";
 import { chmod, mkdir, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 import { criteriaEnvironment, endedJobEnvironment, testKnob } from "../config.ts";
 import { runOperation, stepFailure } from "../operation.ts";
 import { type CommandText, environmentError, LimenError } from "../outcome.ts";
@@ -32,7 +32,7 @@ import { jobRole } from "../runtime/roles.ts";
 import { CHECK_TIMEOUT_MINUTES, type Criterion, GATE_ID } from "../spec/acceptance.ts";
 import { worktreeLock } from "./creation.ts";
 import { freshOutputFolder, openOutput, outputTail, ranMark, resultFailed } from "./criteria-output.ts";
-import { isTerminal } from "./job.ts";
+import { isTerminal, repositoryOf } from "./job.ts";
 import {
 	appendLimenLog,
 	type CriteriaRun,
@@ -81,11 +81,6 @@ type RunPlan = {
 /** The project root of the job folder `jobDir`, `<root>/.limen/jobs/<id>`. */
 export function projectOf(jobDir: string): string {
 	return dirname(dirname(dirname(jobDir)));
-}
-
-/** The repository the job of `record` works in: its workspace repository, else the project's root. */
-export function repositoryOf(root: string, record: JobRecord): string {
-	return record.repo ? resolve(root, record.repo) : root;
 }
 
 /** Whether a run has results that make it final for its tip (Decision 2): it passed or failed. */

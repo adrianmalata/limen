@@ -73,8 +73,8 @@ const COMMAND_LINES = [
 	'  limen steer <job> "text"                   send a correction to a running job',
 	'  limen stop <job> ["reason"]                stop a running job',
 	"  limen abandon <job>                        give up on a job and keep its work on a branch",
-	"  limen land <job> [--onto <branch>] [--yes] [--keep-open] [--note <text>]",
-	"                                             merge a done job onto this branch and close its ticket",
+	"  limen land <job> [--onto <branch>] [--keep-open] [--note <text>]",
+	"                                             merge a finished job; refuses until its conditions hold",
 	"  limen diff <job>                           the change a job made against its base",
 	"  limen show <job> [--result]                one job's record; --result prints its result",
 	"  limen open <job>                           open the job's log tab in Herdr",
@@ -166,14 +166,14 @@ const CLOSING = [
 	"Exit codes: 0 ok · 1 refused · 2 usage · 3 transient · 4 environment · 5 internal.",
 	"The last output line is JSON {class, code, next, ids?}.",
 ];
+// T-19, R-185: land's summary is the owner's wording, and --yes went with the question it skipped.
 const LAND = [
-	"limen land <job> [--onto <branch>] [--yes] [--keep-open] [--note <text>]",
-	"merge a done job onto this branch and close its ticket",
+	"limen land <job> [--onto <branch>] [--keep-open] [--note <text>]",
+	"merge a finished job; refuses until its conditions hold",
 	"kind: change",
 	"",
 	"  <job>              the job's full id or its 8-character token",
 	"  --onto <branch>    refuse unless <branch> is the checked-out branch",
-	"  --yes              do not ask for confirmation in a terminal",
 	"  --keep-open        keep the ticket active, because more slices remain",
 	"  --note <text>      at most 120 words the closed ticket's outcome.md ends with",
 	"",

@@ -1,19 +1,37 @@
-// src/job/landing.ts: in a terminal, `limen land` asks its question after the lines the owner reads to decide, and a
-// no refuses before the merge; a commit added to the job's branch after the checks is never merged, and a review that
-// fails the tip after them ends the land before its merge.
+// src/job/landing.ts: `limen land` asks nothing, in a terminal or out of it, and prints the lines of its checks before
+// its merge; a commit added to the job's branch after the checks is never merged, and a review that fails the tip after
+// them ends the land before its merge.
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "node:test";
-import { landJob } from "../../src/job/landing.ts";
+import { type TestContext, test } from "node:test";
+import { type LandRequest, landJob } from "../../src/job/landing.ts";
 import { type CommandText, LimenError } from "../../src/outcome.ts";
 import { withEnvironment } from "../environment.ts";
 import { editRecord, git, jobDir, jobRecord, landable, lockReleased, plant, spawnJob, waitJob } from "../plant.ts";
-import { snapshot } from "../snapshot.ts";
 
-// AC-10 within D-061 (3): the note comes once, with the question, so the wrapper holds no copy of it for the end.
-// R-103: the answer comes between the land's checks and its first write, and a no was an untyped refusal.
-test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note, and a no refuses with the snapshot identical", async (t) => {
+/** The request of `limen land <id>`, as the command builds it with no flag. */
+function request(id: string): LandRequest {
+	const again = `limen land ${id}`;
+	return { query: { word: id }, keepOpen: false, onto: undefined, note: undefined, again, withoutNote: again };
+}
+
+/** Makes this process's stdin a terminal for the test `t`, as a land run by hand in one sees it. */
+function inTerminal(t: TestContext): void {
+	const own = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+	Object.defineProperty(process.stdin, "isTTY", { value: true, configurable: true, writable: true });
+	t.after(() => {
+		if (own === undefined) {
+			Reflect.deleteProperty(process.stdin, "isTTY");
+		} else {
+			Object.defineProperty(process.stdin, "isTTY", own);
+		}
+	});
+}
+
+// A-012, R-185 Change 2: before R-185 land asked `Land <label> onto <target>? [y/N]` in a terminal, after the lines the
+// owner read to decide, and a no refused; code decides a land from its conditions, so land behaves the same anywhere.
+test("A-012: land in a terminal asks nothing: it prints the uncommitted-files line before its merge and lands", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	// This land runs in-process, so this process reads the plant's published copy, where its test-line cap is (R-137).
@@ -23,45 +41,20 @@ test("LAND_CANCELLED: in a terminal, land asks after the uncommitted-files note,
 	await lockReleased(p, id, t.signal);
 	await landable(p, id);
 	await writeFile(join(p.root, "draft.txt"), "another session drafts\n");
-	const held: string[] = [];
-	const out: CommandText = { line: (text) => held.push(text), diagnostic: (text) => held.push(text) };
-	const questions: string[] = [];
-	const ask = async (question: string): Promise<boolean> => {
-		questions.push(question);
-		return false;
-	};
-	const again = `limen land ${id}`;
-	const request = {
-		query: { word: id },
-		yes: false,
-		keepOpen: false,
-		onto: undefined,
-		note: undefined,
-		again,
-		withoutNote: again,
-	};
-	const before = snapshot(p.root);
-	const refused = await landJob(request, p.root, out, ask).then(
-		() => undefined,
-		(error: unknown) => error,
-	);
-	const label = jobRecord(p, id)?.label ?? "";
+	const lines: string[] = [];
+	const out: CommandText = { line: (text) => lines.push(text), diagnostic: (text) => lines.push(text) };
+	inTerminal(t);
+	await landJob(request(id), p.root, out);
 	const target = git(p.root, "branch", "--show-current");
+	const note = `land: 1 uncommitted file in ${p.root} stay untouched; none is in this merge`;
 	assert.deepEqual(
 		[
-			refused instanceof LimenError ? [refused.class, refused.code, refused.next] : refused,
-			questions,
-			held,
-			snapshot(p.root),
+			lines.indexOf(note) >= 0,
+			lines.indexOf(note) < lines.indexOf(`landed ${id} onto ${target}`),
+			jobRecord(p, id)?.landed?.sha,
 		],
-		[
-			["refused", "LAND_CANCELLED", null],
-			[
-				`land: 1 uncommitted file in ${p.root} stay untouched; none is in this merge\nLand ${label} onto ${target}? [y/N] `,
-			],
-			[],
-			before,
-		],
+		[true, true, git(p.root, "rev-parse", "HEAD~1")],
+		lines.join("\n"),
 	);
 });
 
@@ -77,23 +70,12 @@ test("a commit added to the job's branch after land's checks is not merged: the 
 	const worktree = jobRecord(p, id)?.worktree ?? "";
 	await landable(p, id);
 	const out: CommandText = { line: () => undefined, diagnostic: () => undefined };
-	// The answer comes between the checks and the land's lock, where a late writer in the worktree commits.
-	const ask = async (): Promise<boolean> => {
+	// Between the checks and the land's lock a late writer in the worktree commits.
+	const checked = async (): Promise<void> => {
 		git(worktree, "commit", "-q", "--allow-empty", "-m", "a commit after the checks");
-		return true;
-	};
-	const again = `limen land ${id}`;
-	const request = {
-		query: { word: id },
-		yes: false,
-		keepOpen: false,
-		onto: undefined,
-		note: undefined,
-		again,
-		withoutNote: again,
 	};
 	const before = git(p.root, "rev-parse", "HEAD");
-	const failed = await landJob(request, p.root, out, ask).then(
+	const failed = await landJob(request(id), p.root, out, { checked }).then(
 		() => undefined,
 		(error: unknown) => error,
 	);
@@ -118,8 +100,8 @@ test("a review that fails the tip after land's checks ends the land in STATE_CHA
 	assert.equal(waitJob(p, id), "done");
 	const reviewer = await landable(p, id);
 	const out: CommandText = { line: () => undefined, diagnostic: () => undefined };
-	// The answer comes between the checks and the land's lock, where the newest review's end turns it into a FAIL.
-	const ask = async (): Promise<boolean> => {
+	// Between the checks and the land's lock the newest review's end turns it into a FAIL.
+	const checked = async (): Promise<void> => {
 		await editRecord(jobDir(p, reviewer), (record) => ({
 			review: {
 				verdict: "FAIL",
@@ -129,20 +111,9 @@ test("a review that fails the tip after land's checks ends the land in STATE_CHA
 				findings: [{ weight: "blocking", certainty: "proven", text: "it breaks main", evidence: "README.md:1" }],
 			},
 		}));
-		return true;
-	};
-	const again = `limen land ${id}`;
-	const request = {
-		query: { word: id },
-		yes: false,
-		keepOpen: false,
-		onto: undefined,
-		note: undefined,
-		again,
-		withoutNote: again,
 	};
 	const before = git(p.root, "rev-parse", "HEAD");
-	const failed = await landJob(request, p.root, out, ask).then(
+	const failed = await landJob(request(id), p.root, out, { checked }).then(
 		() => undefined,
 		(error: unknown) => error,
 	);
@@ -152,6 +123,6 @@ test("a review that fails the tip after land's checks ends the land in STATE_CHA
 			git(p.root, "rev-parse", "HEAD"),
 			jobRecord(p, id)?.landed,
 		],
-		[["transient", "STATE_CHANGED", again], before, undefined],
+		[["transient", "STATE_CHANGED", `limen land ${id}`], before, undefined],
 	);
 });

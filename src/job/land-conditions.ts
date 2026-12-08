@@ -1,26 +1,17 @@
 // The one module of `limen land`'s conditions over the job records (T-25 (1), A-012, A-013, A-031 (7), R-071): land
 // decides from records and Git alone, never from a model's text, so the coordinator lands no change outside `spec/`
-// without a PASS at the commit it merges (G4). In the order a job's work meets them: the run of the ticket's Checks and
-// the gate at the tip passed, read from the newest writing record on the branch, as a review's spawn reads it (D-243
-// (8)), or is `not run` only because the change touches only `spec/` (D-243 (5)); the newest reviewer record on the
-// branch by `startOrder` governs whatever the change, so a FAIL, which nothing overrides, and a review with no verdict
-// refuse (D-243 (2)); unless the change touches only `spec/` (A-013 V2, D-224 (2)), a PASS at the tip, or at a commit
-// from which only `spec/` changed (D-243 (3), D-152); and that PASS answers `met`, asked or carried, for every Judgment
-// ID of the landed job's criteria (D-243 (4), T-06). A record of no ticket holds no run, so it needs none, but a run it
-// holds must pass (D-243 (7)). Neither the round count nor an escalation is read: spawn and continue stop a round past
-// the limit where it starts (D-243 (6), T-10). The reading is "met", or the first condition that is not, as the
-// refusal land throws, with the step that mends it in `next` (A-031 (8)). Land reads the records through its
-// validate's view and holds the reading (T-38); the wake reads them through the sync variant (R-185).
+// without a PASS at the commit it merges (G4). Which conditions it reads, in which order, and their exceptions are
+// D-243's readings (2)-(8). Land reads the records through its validate's view and holds the reading (T-38); a wake and
+// `limen show` read them with no wait to state the condition, never to decide (`branchLandSync`, A-012, D-243 (9)).
 import { join } from "node:path";
 import { shownField } from "../boundary.ts";
-import { type Refusal, refused } from "../outcome.ts";
+import { LimenError, type Refusal, refused } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
-import { changedPaths, holdsCommit } from "../project/git.ts";
+import { branchTip, changedPaths, holdsCommit } from "../project/git.ts";
 import { failedRunText } from "./criteria-output.ts";
-import { repositoryOf } from "./criteria-runs.ts";
-import { isTerminal } from "./job.ts";
+import { isTerminal, repositoryOf } from "./job.ts";
 import { filedOnMain } from "./prior-findings.ts";
-import { type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
+import { type CriteriaRun, type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
 import { countedRecord, ticketNumberOf } from "./rounds.ts";
 import { branchChange, countsAsPassed, onlySpec, outsideSpec } from "./spec-only.ts";
 import type { JobReader } from "./unlanded.ts";
@@ -40,14 +31,28 @@ export type LandPlace = {
 	readonly again: string;
 };
 
-/** What the conditions say of a land: met, or the first condition that is not, as the refusal land throws. */
-export type LandReading = { readonly met: true } | { readonly met: false; readonly refusal: Refusal };
+/**
+ * What a met reading read at the commit it merges, which the closed ticket's `outcome.md` names, so it says what let
+ * the land pass (A-070, D-243 (16)): the run at that commit of the newest writing record on the branch, none for a
+ * record of no ticket that holds none (D-243 (7)); and the PASS of the newest review on the branch by its job's id and
+ * the commit it read, none for a change that touches only `spec/`, which needs no review (A-013 V2).
+ */
+export type LandEvidence = {
+	readonly run: CriteriaRun | undefined;
+	readonly pass: { readonly id: string; readonly candidate: string | undefined } | undefined;
+};
+
+/**
+ * What the conditions say of a land: met, with what they read, or the first condition that is not, as the refusal land
+ * throws.
+ */
+export type LandReading =
+	| { readonly met: true; readonly evidence: LandEvidence }
+	| { readonly met: false; readonly refusal: Refusal };
 
 /** A record of the project with its job's id and folder. */
 type Held = { readonly id: string; readonly jobDir: string; readonly record: JobRecord };
 
-/** The reading that all conditions hold. */
-const MET: LandReading = { met: true };
 /** Why a land waits for a passed run, which each refusal of the run says after its own part. */
 const ONLY_PASSED = "land merges only a tip whose run passed";
 
@@ -70,39 +75,112 @@ export async function landReading(reader: JobReader, place: LandPlace): Promise<
 	return readingOf(records, place);
 }
 
-/** `landReading` for a caller that cannot wait, such as the wake's header, which reads each record through `read`. */
-export function landReadingSync(
-	place: LandPlace,
-	read: (jobDir: string) => JobRecord | undefined = readRecordSync,
-): LandReading {
-	const jobsRoot = join(place.root, ".limen", "jobs");
+/**
+ * The land a wake and `limen show` state for the done job of `record` in the project at `root` (A-012, D-243 (9)): the
+ * writing job whose land it is, and what blocks that land, none when its conditions hold.
+ */
+export type BranchLand = { readonly writer: string; readonly blocked: LimenError | undefined };
+
+/**
+ * The land of the branch of the done job of `record` in the project at `root`, read with no wait for a wake's header
+ * and `limen show`, each record read once (R-185 Risk): the land of the newest writing record on the branch, as land
+ * reads it, at the branch's tip, with `limen land <writer>` as its own call; undefined for a job that is not done or
+ * names no branch, and for a branch whose newest writing record is not done, is landed, or whose tip git does not give.
+ * A record of the project that does not read blocks the land with its BAD_DATA, as it ends land's own reading, and so
+ * does a failure of git's that would end the land (exit 4): the statement never throws them, so one bad record or
+ * repository stops no wake of the hook (the note of R-071).
+ */
+export function branchLandSync(root: string, record: JobRecord): BranchLand | undefined {
+	const { branch } = record;
+	if (record.state !== "done" || !branch) {
+		return undefined;
+	}
+	const jobsRoot = join(root, ".limen", "jobs");
+	const unread: LimenError[] = [];
 	const records = jobFoldersSync(jobsRoot).flatMap((id) => {
 		const jobDir = join(jobsRoot, id);
-		const record = read(jobDir);
-		return record === undefined ? [] : [{ id, jobDir, record }];
+		const read = readableRecordSync(jobDir, unread);
+		return read === undefined ? [] : [{ id, jobDir, record: read }];
 	});
-	return readingOf(records, place);
+	const repository = repositoryOf(root, record);
+	const writer = newest(writingRecords(onBranchOf(records, root, repository, branch)));
+	const tip = writer?.record.state === "done" && !writer.record.landed ? branchTip(repository, branch) : undefined;
+	if (writer === undefined || tip === undefined) {
+		return undefined;
+	}
+	const [failure] = unread;
+	if (failure !== undefined) {
+		return { writer: writer.id, blocked: failure };
+	}
+	const again = limenCommand("land", { positionals: [writer.id] });
+	const place = { root, id: writer.id, record: writer.record, branch, tip, again };
+	return { writer: writer.id, blocked: blockingOf(records, place) };
+}
+
+/** The record of `jobDir`, or undefined; one that does not read (BAD_DATA) is kept in `unread` and reads as none. */
+function readableRecordSync(jobDir: string, unread: LimenError[]): JobRecord | undefined {
+	try {
+		return readRecordSync(jobDir);
+	} catch (error) {
+		if (error instanceof LimenError && error.code === "BAD_DATA") {
+			unread.push(error);
+			return undefined;
+		}
+		throw error;
+	}
+}
+
+/**
+ * What blocks the land at `place`, from the project's `records`: the first condition that is not met, or a failure of
+ * git's while it reads them, which land would end in with exit 4 (class environment); undefined when every one holds.
+ */
+function blockingOf(records: readonly Held[], place: LandPlace): LimenError | undefined {
+	try {
+		const reading = readingOf(records, place);
+		return reading.met ? undefined : reading.refusal;
+	} catch (error) {
+		if (error instanceof LimenError && error.class === "environment") {
+			return error;
+		}
+		throw error;
+	}
+}
+
+/**
+ * The records of `records` on `branch` of `repository`, the job's repository in the project at `root`: those whose
+ * `branch` it is there; a review's is its candidate's (src/job/unlanded.ts).
+ */
+function onBranchOf(records: readonly Held[], root: string, repository: string, branch: string): Held[] {
+	return records.filter(({ record }) => record.branch === branch && repositoryOf(root, record) === repository);
+}
+
+/** The writing records of `records`: every one but a review's. */
+function writingRecords(records: readonly Held[]): Held[] {
+	return records.filter(({ record }) => record.role !== "reviewer");
 }
 
 /**
  * The reading of `place` from the project's `records`: the run of the newest writing record on the branch, then the
- * newest review on it, then that review's answers. The records on the branch are those whose `branch` it is in the job's
- * repository; a review's is its candidate's, so it is no writing record (src/job/unlanded.ts).
+ * newest review on it, then that review's answers, with what it read when every one holds.
  */
 function readingOf(records: readonly Held[], place: LandPlace): LandReading {
 	const repository = repositoryOf(place.root, place.record);
-	const onBranch = records.filter(
-		({ record }) => record.branch === place.branch && repositoryOf(place.root, record) === repository,
-	);
+	const onBranch = onBranchOf(records, place.root, repository, place.branch);
 	const own: Held = { id: place.id, jobDir: join(place.root, ".limen", "jobs", place.id), record: place.record };
-	const writer = newest(onBranch.filter(({ record }) => record.role !== "reviewer")) ?? own;
+	const writer = newest(writingRecords(onBranch)) ?? own;
 	const review = newest(onBranch.filter(({ record }) => record.role === "reviewer"));
 	const change = branchChange(repository, place.tip);
 	const spec = change !== undefined && onlySpec(change);
 	const at = { ...place, repository, writer };
 	const refusal =
 		runRefusal(at) ?? reviewRefusal(at, review, spec ? undefined : (change ?? [])) ?? judgmentRefusal(at, review, spec);
-	return refusal === undefined ? MET : { met: false, refusal };
+	if (refusal !== undefined) {
+		return { met: false, refusal };
+	}
+	const run = (writer.record.criteriaRuns ?? []).find((one) => one.tip === place.tip);
+	const passed = review?.record.review?.verdict === "PASS" ? review : undefined;
+	const pass = passed === undefined ? undefined : { id: passed.id, candidate: candidateOf(passed) };
+	return { met: true, evidence: { run, pass } };
 }
 
 /** The place of a reading with the job's repository and the newest writing record on its branch. */
@@ -306,9 +384,10 @@ function movedSince(since: readonly string[] | undefined): string {
 
 /**
  * REVIEW_FAILED for the newest review `review`, a FAIL: at the tip, its findings are fixed by a continuation of the
- * writing job, which names the review's file on main once Limen filed it (R-070, `filedOnMain`), else `limen show`
- * prints them; at an older commit, the branch moved since, so a review of the tip is due, and so it is for a FAIL whose
- * record names no commit.
+ * writing job once Limen filed the review on main (R-070, `filedOnMain`), whose task names that file on a line of
+ * its own (R-183), so the instruction names the review alone (R-185 Decision (4)), else `limen show` prints them; at
+ * an older commit, the branch moved since, so a review of the tip is due, and so it is for a FAIL whose record names no
+ * commit.
  */
 function failedRefusal(at: At, review: Held): Refusal {
 	const candidate = candidateOf(review);
@@ -329,9 +408,7 @@ function failedRefusal(at: At, review: Held): Refusal {
 		return refused(
 			"REVIEW_FAILED",
 			`${head}; fix its blocking findings, filed as ${findings}, in a continuation of job ${writer}, then review the new tip`,
-			limenCommand("continue", {
-				positionals: [writer, `Fix the blocking findings in ${findings}, then commit.`],
-			}),
+			limenCommand("continue", { positionals: [writer, `Address the blocking findings of review ${review.id}.`] }),
 		);
 	}
 	return refused(

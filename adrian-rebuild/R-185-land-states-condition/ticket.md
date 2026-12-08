@@ -179,3 +179,25 @@ disk changes. A coordinator's prompt that still says `--yes` gets the refusal an
   `main:<path>` ("Address the blocking findings of review <id>." in place of "… in main:<path>."), since R-183 the
   continuation's task names the filed review on its own `Prior findings: main:<path>` line, so the task named the file
   twice (T-09); the tests that assert the old instruction follow.
+- 2026-12-08 (the main session's gate after `DONE` failed, `limen-rebuild-95`; protocol step 4, D-220 (4): a fresh
+  implementer fixes it): (5) `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-185.gate` → exit 1,
+  3548 of 3549 pass, tools 800/800. The one failure is this ticket's new test, in its teardown, not in its assertions:
+  `test at test/hook/wake.test.ts:791:1` / `✖ A-012: the toast and the Herdr notification of a done job whose land is
+  blocked say done; blocked with the code (1022.892438ms)` / `[Error: ENOTEMPTY: directory not empty, rmdir
+  '…/limen-wake-land-blocked-oUlc4u/herdr'] { errno: -39, code: 'ENOTEMPTY', syscall: 'rmdir' }`. The test ends
+  as soon as the first wake and the first notification are seen, while the hook or the fake Herdr may still write in
+  the project's `herdr` folder, so the folder's removal races a write (the met test beside it uses the same shape and
+  passed this time). The fix makes both A-012 tests wait until nothing more writes before they end (the precedent of
+  the file's other tests that stop the coordinator or wait for its settle), with no change of what they assert; a
+  race in the code the tests run, if that is the cause, is fixed there and named in `outcome.md` → Deviations.
+- 2026-12-08 (review round 1, `PASS` with five notes, `review.md`; the fixes to make, settled by `limen-rebuild-95`
+  under D-183, by a fresh implementer, D-220 (4)): (6) F1 (note 1, and Deviation 1): a land run again after its merge
+  reads no land condition again: its `Checks:` and `Verdict:` say `UNKNOWN`'s words, since the run that merged read
+  them, and nothing read for the outcome lines (the conditions, the rounds) can stop the close of a land whose merge is
+  written: a read that fails there gives that line `unknown`, never a refusal, so a damaged record of another job no
+  longer keeps a merged land from closing its ticket (priority 1: the recovery path writes what it can), and a change
+  only in `spec/` is no longer misread after the merge, whose merge base is the tip itself; a test covers the run again
+  after the merge with a record that does not read. F2 (note 2): the shutdown's wait for the hook's Herdr calls has a
+  bound that holds even when a Herdr child ignores SIGTERM (as `execFile`'s `killSignal: "SIGKILL"` at the 2 s
+  timeout makes its callback fire), with a test whose fake Herdr ignores SIGTERM. F3 (note 4): the header comment of
+  `test/hook/wake.test.ts` wraps at 120 columns as the rest of the file. Notes 3 and 5 need no code (`review.md`).

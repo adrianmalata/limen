@@ -1114,8 +1114,9 @@ test("a continued reviewer whose done reply is in the form gives the verdict on 
 });
 
 // R-178 Decision (5), R-177 Open point 3: a second review of the same candidate would re-roll a verdict (A-013, z. 17),
-// so a reviewer that gave one is not continued; the work goes on in the job it reviewed, with its filed findings.
-test("REVIEW_GIVEN: continue of a reviewer whose record holds a FAIL exits 1, continues the job it reviewed with its filed findings in next, and leaves the snapshot identical", async (t) => {
+// so a reviewer that gave one is not continued; the work goes on in the job it reviewed, whose task names the filed
+// findings on a line of its own (R-183), so the instruction names the review alone (R-185 Decision (4)).
+test("REVIEW_GIVEN: continue of a reviewer whose record holds a filed FAIL exits 1, names the continue of the job it reviewed that addresses that review in next, and leaves the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const worker = spawnJob(p, `commit\nTicket: ${TICKET}`);
@@ -1130,7 +1131,7 @@ test("REVIEW_GIVEN: continue of a reviewer whose record holds a FAIL exits 1, co
 	}));
 	const before = snapshot(p.root);
 	const run = limen(p, ["continue", review, "say looked again"]);
-	const instruction = `Address the blocking findings of review ${review} in main:${path}.`;
+	const instruction = `Address the blocking findings of review ${review}.`;
 	assert.deepEqual(
 		[run.status, readOutcome(run), snapshot(p.root)],
 		[

@@ -454,6 +454,35 @@ export const OLD_FLAGS: readonly OldFlag[] = [
 			},
 		},
 	},
+	// R-185, A-012: land asks nothing, in a terminal or out of it, so the flag that skipped its question goes; the old
+	// words without it build the same land, and with no job the land's help.
+	{
+		command: "land",
+		name: "--yes",
+		feature: "a land that asks nothing",
+		ticket: "R-185",
+		instead: "land asks no question and refuses until its conditions hold; run the same land without --yes",
+		next: {
+			words: [
+				{ positional: "job", type: "word", about: "the job" },
+				{ flag: "onto", value: "branch", about: "the checked-out branch" },
+				{ flag: "keep-open", about: "keep the ticket active" },
+				{ flag: "note", value: "text", about: "the outcome's note" },
+			],
+			of: (values) => {
+				if (values === undefined) {
+					return { name: "land", flags: ["--help"] };
+				}
+				const [onto, note] = [values.get("onto"), values.get("note")];
+				const flags = [
+					...(onto === undefined ? [] : ["--onto", onto]),
+					...(values.has("keep-open") ? ["--keep-open"] : []),
+					...(note === undefined ? [] : ["--note", note]),
+				];
+				return { name: "land", positionals: values.list("job"), flags };
+			},
+		},
+	},
 	// R-066 Change 6, A-045: the board is generated whole, and `limen spec fix` commits it; `limen board` stays a read.
 	{
 		command: "board",

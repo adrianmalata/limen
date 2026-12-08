@@ -1,8 +1,9 @@
 // The `outcome.md` Limen writes into a ticket's folder in the one commit that closes or drops it (A-070, D-214 65.1
 // (a)): fact lines, one fact a line, from what the job's record holds now and what the command was given. A land
-// writes the title, its date with its merge and its job, the job's commits and the coordinator's note (`limen land
-// --note`); `limen ticket done` the title and its date; `limen ticket drop` the title, its date and why. R-063, R-064
-// and R-069 add `Checks:`, `Verdict:` and `Rounds:`. Every line is at most `OUTCOME_WIDTH` characters (T-10): a fact
+// writes the title, its date with its merge and its job, what its conditions read in the records, `Checks:` and
+// `Verdict:`, so the closed ticket says what let it land, the ticket's review rounds, `Rounds:` (A-070, D-243 (16)),
+// the job's commits and the coordinator's note (`limen land --note`); `limen ticket done` the title and its date;
+// `limen ticket drop` the title, its date and why. Every line is at most `OUTCOME_WIDTH` characters (T-10): a fact
 // that passes it goes on as many lines of its label as it needs, the commits split at a commit's end and the rest at a
 // word's, and only a heading or a commit whose subject alone passes the width is cut with "…", since the ticket keeps
 // its title and the commit's id keeps its whole subject findable (D-214 (5)). A generated file never takes the place of
@@ -10,6 +11,8 @@
 // each such file (`openOutcomes`).
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import type { LandEvidence } from "../job/land-conditions.ts";
+import type { CriteriaRun } from "../job/record.ts";
 import { limitValue } from "../limit-registry.ts";
 import { type Refusal, refused } from "../outcome.ts";
 import { laneFolders } from "./tickets.ts";
@@ -25,15 +28,26 @@ const CUT = "…";
 export type OutcomeTicket = { readonly code: string; readonly title: string };
 
 /**
- * What a land adds to the outcome of the tickets it closes: its merge's commit, its job's id, the job's commits as the
- * record holds them, one `git log --oneline` line each, and the coordinator's note, when `--note` gives one.
+ * What a land adds to the outcome of the tickets it closes: its merge's commit, its job's id, what its conditions read
+ * at the commit it merged (src/job/land-conditions.ts), the ticket's count of review rounds at the land
+ * (src/job/rounds.ts), the job's commits as the record holds them, one `git log --oneline` line each, and the
+ * coordinator's note, when `--note` gives one. `evidence` is undefined for a land run again after its merge, which
+ * reads no condition, and `rounds` for one whose count did not read the records (src/job/landing.ts, R-185 review
+ * round 1, F1).
  */
 export type LandFacts = {
 	readonly merge: string;
 	readonly job: string;
+	readonly evidence: LandEvidence | undefined;
+	readonly rounds: number | undefined;
 	readonly commits: readonly string[];
 	readonly note?: string | undefined;
 };
+
+/** What the `Checks:` and `Verdict:` lines say when the land cannot say what its run that merged read. */
+const UNKNOWN = "unknown; the run of this land that merged read it, and it stopped before the close";
+/** What the `Rounds:` line says when the land's count of the ticket's rounds did not read the records. */
+const ROUNDS_UNKNOWN = "unknown; a job record did not read when the land counted them";
 
 /**
  * The outcome of a ticket that landed on the day `day`: from a land, with `land`'s facts; from `limen ticket done`,
@@ -44,11 +58,40 @@ export function landedOutcome(ticket: OutcomeTicket, day: string, land?: LandFac
 		return outcomeText(ticket, [`Landed: ${day}`]);
 	}
 	const items = land.commits.map(commitItem);
+	const { evidence } = land;
 	return outcomeText(ticket, [
 		`Landed: ${day}, merge ${land.merge.slice(0, 12)}, job ${land.job}`,
+		...wordLines("Checks: ", evidence === undefined ? UNKNOWN : checksFact(evidence.run)),
+		...wordLines("Verdict: ", evidence === undefined ? UNKNOWN : verdictFact(evidence.pass)),
+		`Rounds: ${land.rounds ?? ROUNDS_UNKNOWN}`,
 		...(items.length > 0 ? joinedLines("Commits: ", items.map(fitted("Commits: "))) : []),
 		...(land.note === undefined ? [] : wordLines("Note: ", land.note)),
 	]);
+}
+
+/**
+ * The `Checks:` fact of `run`, the run at the commit the land merged: its outcome at that commit's first 12 characters,
+ * with the count of its IDs once it passed, or with the reason Limen recorded, such as the gate a change only in
+ * `spec/` skipped; `none` for a job with no run, as one of no ticket.
+ */
+function checksFact(run: CriteriaRun | undefined): string {
+	if (run === undefined) {
+		return "none";
+	}
+	const head = `${run.outcome} at ${run.tip.slice(0, 12)}`;
+	if (run.outcome === "passed") {
+		return `${head} (${run.results.length} of ${run.results.length})`;
+	}
+	return run.reason === null ? head : `${head}: ${run.reason}`;
+}
+
+/** The `Verdict:` fact of `pass`, the PASS that let the land pass, or none, as only a change in `spec/` alone has. */
+function verdictFact(pass: LandEvidence["pass"]): string {
+	if (pass === undefined) {
+		return "none; the change touches only spec/, which needs no review";
+	}
+	const at = pass.candidate === undefined ? "no recorded commit" : pass.candidate.slice(0, 12);
+	return `PASS at ${at}, review ${pass.id}`;
 }
 
 /** The outcome of a ticket that `limen ticket drop` dropped on the day `day`, with why. */

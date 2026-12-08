@@ -627,9 +627,9 @@ async function readParentJob(
  * review the same candidate again and count one more round, a re-roll of a verdict that A-013 and z. 17 rule out; a
  * reviewer that ended with no verdict continues. Its `next` is built from identifiers (D-046 (1)) for the job it
  * reviewed, the newest record on its branch (`newestOnBranch`): after a FAIL, the continue of that job with an
- * instruction that names the reviewer's id and its filed review's path, or, before the filing, the command that prints
- * its result; after a PASS, which holds no blocking finding (src/job/verdict.ts), the land of that job, the PASS's
- * successor (review round 1 (2)); null when no record names that branch.
+ * instruction that names the reviewer's id, and, before the filing, the command that prints its result; after a PASS,
+ * which holds no blocking finding (src/job/verdict.ts), the land of that job, the PASS's successor (review round 1
+ * (2)); null when no record names that branch.
  */
 async function reviewGiven(view: StateView, root: string, id: string, record: JobRecord): Promise<Refusal> {
 	const { branch, filing, review } = record;
@@ -646,9 +646,10 @@ async function reviewGiven(view: StateView, root: string, id: string, record: Jo
 					limenCommand("land", { positionals: [reviewed.id] }),
 				);
 	}
-	const filed = filedOnMain(filing);
-	const findings = filed === undefined ? `that limen show ${id} --result prints` : `in ${filed}`;
-	const instruction = `Address the blocking findings of review ${id} ${findings}.`;
+	// A filed review is named in the continuation's task on a line of its own (R-183), so the instruction names the
+	// review alone (R-185 Decision (4)).
+	const findings = filedOnMain(filing) === undefined ? ` that limen show ${id} --result prints` : "";
+	const instruction = `Address the blocking findings of review ${id}${findings}.`;
 	return reviewed === undefined
 		? refused("REVIEW_GIVEN", `${given}; ${unnamed}, so spawn the repair of its findings`, null)
 		: refused(

@@ -14,7 +14,7 @@ import { snapshot } from "./snapshot.ts";
 // A parse error happens before any command reads a project, so a folder outside every repository serves.
 const outside = mkdtempSync(join(tmpdir(), "limen-parser-"));
 after(() => rmSync(outside, { recursive: true, force: true }));
-const LAND_USAGE = "usage: limen land <job> [--onto <branch>] [--yes] [--keep-open] [--note <text>]";
+const LAND_USAGE = "usage: limen land <job> [--onto <branch>] [--keep-open] [--note <text>]";
 
 function limen(args: readonly string[]) {
 	const run = spawnSync(process.execPath, [LIMEN, ...args], {

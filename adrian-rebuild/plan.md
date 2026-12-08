@@ -3871,7 +3871,7 @@ Columns:
 | R-182 | Limen builds a job's task from its ticket | 7 | T-07, A-044, D-224, D-238 | R-181, R-064, R-159 | M | delegated | night | — | — | — | done |
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | done |
 | R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
-| R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready |
+| R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | done |
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | — | — | — | ready |
 | R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | planned |
 | R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | — | planned |
@@ -5838,6 +5838,26 @@ the section to `state-log.md`.
   §2's accepted risk of the same account and named in `docs/jobs.md` and `outcome.md` → Open point 4; note 2 (a damaged
   entry refuses every ticket spawn) fixed in `docs/jobs.md` by the main session (D-053 (2)); three accepted. Stage 7:
   26 of 33 `done`.
+- Next 3 done: Adrian ran `seat-check.mjs reboot` on the seat (a0.6.1's copy, about 14:30): the three 5.0 lines and the
+  archive line pass; the two 5.11 wake lines of ledger and limen-scratch fail as D-234 (3) foresaw (`Tools:` d5a3fc20,
+  not deployed, judges only an owed wake); `LOOK 5.11` as D-234 (3) (Herdr restores plain shells). One new `FAIL`:
+  `limen seat sweep --status` showed `Usage not read (1)`, `limen-usage.service failed`; its journal said
+  `TOKEN_EXPIRED`: the agents' account's Claude Code token had expired while no coordinator or job ran, and the poll
+  never refreshes it (R-059 Decision 2 and Risk), so it clears at the next Claude Code run there. A seen-on-the-seat
+  note (settled under D-183): while the seat idles, the poll's expected state shows as a failed unit in `sweep
+  --status` and `limen status`; no open ticket of stage 7 rewrites the poll or those lines, so it waits for one.
+- R-185 `done` (commit `R-185:`), started at `c9a2754f`: `limen land` asks nothing (no `ask`, readline or `--yes`,
+  which exits 2 with the same land in `next`; `LAND_CANCELLED` and land's `BOARD_NOT_GENERATED` gone; T-19's summary);
+  the wake's `Land of job <id>: conditions met | blocked (<CODE>); …` line, the toast and the Herdr notification state
+  the condition code computes (`branchLandSync`), `limen show` prints the whole reading; a land's `outcome.md` holds
+  `Checks:`, `Verdict:` and `Rounds:`; the manual's Default loop and Recovery agree with land. The first gate after
+  `DONE` failed (3548/3549, a teardown race of the new A-012 test), `ticket.md` → Decisions (5): a fresh implementer
+  found the race in the hook (its `session_shutdown` did not wait for its last Herdr call) and fixed it there. Review
+  round 1 `PASS` with five notes: F1–F3 (Decisions (6): a land run again after its merge reads no condition and no read
+  stops its close; the shutdown's Herdr wait bounded by SIGKILL; a comment wrapped), note 5 fixed in
+  `docs/herdr-status.md` by the main session, one accepted; the first reply rejected by `review-verdict.mjs` for a
+  finding's form and restated by the same reviewer. Round 2 `PASS` with three notes, accepted (`outcome.md` → Open
+  points). Gate 3552/3552, tools 800/800; `fails-before.mjs` 25 of 225 at HEAD. Stage 7: 27 of 33 `done`.
 
 Next (for `limen-rebuild-95`, by day on 2026-12-08, handed over by `limen-rebuild-94` at about 13:30, D-167):
 1. Protocol order by day (D-054 (1), D-011): R-179, R-185 and R-186 (`ready`), then R-187, R-188 and R-190 (their

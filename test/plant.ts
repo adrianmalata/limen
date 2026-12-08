@@ -37,9 +37,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { atomicWrite } from "../src/atomic-write.ts";
 import { type RecordedCriteria, reviewCriteria } from "../src/job/criteria.ts";
-import { repositoryOf } from "../src/job/criteria-runs.ts";
 import { dueFiling } from "../src/job/filing.ts";
-import { makeJobId, TERMINAL_STATES } from "../src/job/job.ts";
+import { makeJobId, repositoryOf, TERMINAL_STATES } from "../src/job/job.ts";
 import { jobLabel } from "../src/job/label.ts";
 import {
 	type CriteriaRun,
@@ -1727,8 +1726,9 @@ export async function installHook(p: Plant, name: string, body: string): Promise
 /**
  * A fake Herdr: `tab get <tab>` answers the tab and its label from the state file, or `tab_not_found` once it is
  * closed or unknown, or fails with the state's `unread` text for the tab; `tab close <tab>` closes it, or refuses with
- * `busy` while the state's `refuse` holds it; with `hang` set every call waits until it is killed. Every call is a line
- * of `calls.jsonl` beside it.
+ * `busy` while the state's `refuse` holds it; with `hang` set every call waits until it is killed, and with `hang` set
+ * to "ignoring SIGTERM" no SIGTERM ends it, only SIGKILL does, and it adds its pid as a line of `pids` beside it. Every
+ * call is a line of `calls.jsonl` beside it.
  */
 const HERDR_FAKE = `#!/usr/bin/env node
 const fs = require("node:fs"), path = require("node:path");
@@ -1739,6 +1739,10 @@ const ok = (result) => { console.log(JSON.stringify({ result })); process.exit(0
 const fail = (code, message = code) => { console.log(JSON.stringify({ error: { code, message } })); process.exit(1); };
 const [noun, verb, tab] = args;
 const row = state.tabs[tab], unread = (state.unread ?? {})[tab];
+if (state.hang === "ignoring SIGTERM") {
+	process.on("SIGTERM", () => {});
+	fs.appendFileSync(path.join(__dirname, "pids"), process.pid + "\\n");
+}
 if (state.hang) setInterval(() => {}, 1000);
 else if (noun + " " + verb === "tab get" && unread !== undefined) fail("unavailable", unread);
 else if (noun + " " + verb === "tab get") row && !row.closed ? ok({ tab: { tab_id: tab, label: row.label } }) : fail("tab_not_found");
@@ -1756,17 +1760,22 @@ export type HerdrState = {
 	readonly tabs: Readonly<Record<string, { readonly label: string }>>;
 	readonly refuse?: readonly string[];
 	readonly unread?: Readonly<Record<string, string>>;
-	readonly hang?: true;
+	readonly hang?: true | "ignoring SIGTERM";
+};
+
+/** The fake Herdr of `herdrFake`: its binary, the calls it got, the tabs it was asked to close, and its pids. */
+type HerdrFake = {
+	readonly binary: string;
+	readonly calls: () => string[][];
+	readonly closes: () => string[];
+	readonly pids: () => number[];
 };
 
 /**
  * Writes the fake Herdr into `folder`, a new folder, with `state`; returns its binary, for `LIMEN_HERDR`, the calls it
- * got, and the ids of the tabs it was asked to close, in order.
+ * got, the ids of the tabs it was asked to close, in order, and the pid of each call that ignores SIGTERM.
  */
-export async function herdrFake(
-	folder: string,
-	state: HerdrState,
-): Promise<{ readonly binary: string; readonly calls: () => string[][]; readonly closes: () => string[] }> {
+export async function herdrFake(folder: string, state: HerdrState): Promise<HerdrFake> {
 	await mkdir(folder, { recursive: true });
 	await writeFile(join(folder, "state.json"), JSON.stringify(state));
 	await writeFile(join(folder, "herdr"), HERDR_FAKE, { mode: 0o755 });
@@ -1781,7 +1790,10 @@ export async function herdrFake(
 					})
 			: [];
 	const closes = () => calls().flatMap(([noun, verb, tab]) => (noun === "tab" && verb === "close" && tab ? [tab] : []));
-	return { binary: join(folder, "herdr"), calls, closes };
+	const pidsFile = join(folder, "pids");
+	const pids = (): number[] =>
+		existsSync(pidsFile) ? readFileSync(pidsFile, "utf8").trim().split("\n").map(Number) : [];
+	return { binary: join(folder, "herdr"), calls, closes, pids };
 }
 
 /**

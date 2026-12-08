@@ -43,11 +43,14 @@ import {
 import {
 	advisoryWake,
 	completionWake,
+	doneWords,
 	heldInQueue,
 	type SummaryEntry,
 	startNotice,
 	summaryWake,
+	type WakeLand,
 	type WakeReads,
+	wakeLand,
 } from "../src/job/wake-text.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { removedCommand } from "../src/old-names.ts";
@@ -108,20 +111,20 @@ type FinishedJob = { readonly id: string; readonly label: string; readonly state
 type LimitEnd = { readonly at: number; readonly resetAt: string | null };
 type HerdrPane = { readonly binary: string; readonly pane: string };
 
-// Toast words for a done job, the same for every done job since A-044 cut the task note.
-const DONE_WORDS = {
-	title: "done; next step: land it",
-	next: "land it, or name the check that blocks landing",
-	toast: "done; next step: land it, or name the check that blocks landing",
-};
-
 /**
- * The toast of a job's completion wake: a done job's next step; a job that asked the owner names its question's number,
- * never its text (T-05 (1), R-068); any other end says to inspect the failure.
+ * The toast of a job's completion wake: a done job's land as its wake states it, met or the code that blocks it, never
+ * a step to take (A-012, `doneWords`); a job that asked the owner names its question's number, never its text (T-05
+ * (1), R-068); any other end says to inspect the failure.
  */
-function completionToast(state: string, label: string, id: string, question: string | undefined): string {
+function completionToast(
+	state: string,
+	label: string,
+	id: string,
+	question: string | undefined,
+	land: WakeLand | null,
+): string {
 	if (state === "done") {
-		return `limen: ${label} ${DONE_WORDS.toast} (${id})`;
+		return `limen: ${label} ${doneWords(land)} (${id})`;
 	}
 	if (state === "needs-decision") {
 		return `limen: ${label} is needs-decision; question ${question ?? "unknown"} (${id})`;
@@ -239,6 +242,13 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 	let runSeenAt = 0;
 	// Settles once every registration of the project in the seat folder that a session start began has settled.
 	let registrations: Promise<void> = Promise.resolve();
+	// One promise for each Herdr call still running; a call's own end, by exit or by its timeout, settles and drops it.
+	// The timeout kills with SIGKILL, which a Herdr child cannot ignore as it can SIGTERM, so each call ends within it
+	// and the shutdown's wait has that bound (R-185 review round 1, F2).
+	const herdrCalls = new Set<Promise<void>>();
+	// What the shutdown returns and Pi awaits before the session ends (E-22): the registrations and every Herdr call the
+	// hook started, its release of the pane included, so none outlives the session's end (D-136, R-185's gate).
+	const hookSettled = (): Promise<void> => Promise.all([registrations, ...herdrCalls]).then(() => undefined);
 	type PendingDelivery = {
 		readonly claim: string;
 		readonly delivered: string;
@@ -274,11 +284,17 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		if (!herdr) {
 			return;
 		}
+		const call = Promise.withResolvers<void>();
 		try {
-			execFile(herdr.binary, args, { timeout: 2_000 }, () => {}).unref();
+			execFile(herdr.binary, args, { timeout: 2_000, killSignal: "SIGKILL" }, () => {
+				herdrCalls.delete(call.promise);
+				call.resolve();
+			}).unref();
 		} catch {
 			// Herdr reporting is advisory; durable state remains on disk.
+			return;
 		}
+		herdrCalls.add(call.promise);
 	};
 	const herdrReport = (body: string, title: string, pulses: readonly Pulse[] = []) => {
 		if (!herdr) {
@@ -487,14 +503,16 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		if (!claimMarker(job, "herdr", slot)) {
 			return;
 		}
-		// An advisory is a note on a running job, not a state; its title reads as the seat notification's does.
-		const headline = state === "done" ? DONE_WORDS.title : state === "advisory" ? "· advisory" : `is ${state}`;
+		// An advisory is a note on a running job, not a state; its title reads as the seat notification's does. A done
+		// job's title states its land as its toast does, read here once, as the notification goes once (A-012).
+		const headline =
+			state === "done" ? doneWords(statedLand(job)) : state === "advisory" ? "· advisory" : `is ${state}`;
 		herdrCall([
 			"notification",
 			"show",
 			`limen: ${label} ${headline}`,
 			"--body",
-			state === "done" ? `job ${id} · branch ${branch} · ${DONE_WORDS.next}` : `job ${id} · branch ${branch}`,
+			`job ${id} · branch ${branch}`,
 			"--sound",
 			state === "done" ? "done" : "request",
 		]);
@@ -594,8 +612,9 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			return completionEligible(jobs, id);
 		};
 		// The wake text reads the record again; a record damaged since then sends nothing. A damaged progress file only
-		// leaves out whether the job produced nothing.
-		const message = undamaged(job, () => completionWake(job, GUARDED_READS), "");
+		// leaves out whether the job produced nothing. The land it states is read once, for the wake and its toast.
+		const land = state === "done" ? statedLand(job) : null;
+		const message = undamaged(job, () => completionWake(job, GUARDED_READS, land), "");
 		if (!message) {
 			return false;
 		}
@@ -606,7 +625,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			() =>
 				// Toast every sent wake — steers alone are easy to miss on a busy coordinator, and workers' steer inbox is not
 				// this session.
-				injectWake(message, () => toast(completionToast(state, label, id, record?.question?.id))),
+				injectWake(message, () => toast(completionToast(state, label, id, record?.question?.id, land))),
 			deliveryCallbacks(message, blocked),
 		);
 		if (routed) {
@@ -1287,7 +1306,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 		"session_shutdown",
 		recorded((): Promise<void> => {
 			if (!active && !sweepTimer) {
-				return registrations;
+				return hookSettled();
 			}
 			watcher?.close();
 			watcher = undefined;
@@ -1303,7 +1322,7 @@ export default function limenWake(pi: Pick<PiApi, "on" | "sendMessage" | "regist
 			limitEnd = undefined;
 			retire(false);
 			releaseHerdr();
-			return registrations;
+			return hookSettled();
 		}),
 	);
 	if (transport("LIMEN_JOB") === "1") {
@@ -1448,6 +1467,14 @@ function progressOf(job: string): Progress | undefined {
 }
 /** How a wake's text reads a job folder here: through the damage guard, so a damaged file reads as none (T-01). */
 const GUARDED_READS: WakeReads = { record: recordOf, progress: progressOf };
+/**
+ * The land the finished job in `job` states (`wakeLand`), from its record through the damage guard: none for a record
+ * that reads as none here. A record of another job that does not read blocks the land it states, never the hook.
+ */
+function statedLand(job: string): WakeLand | null {
+	const record = recordOf(job);
+	return record === undefined ? null : wakeLand(job, record);
+}
 /** The job folders with a damaged file found since the last call and not in `reported`, each reported once. */
 function damagedFiles(reported: Set<string>): string[] {
 	const fresh = [...damaged].filter(([job]) => !reported.has(job));

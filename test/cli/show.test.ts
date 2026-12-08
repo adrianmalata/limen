@@ -1,8 +1,9 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
 // the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
 // published copy's commit (R-063), the runs of its criteria at its tip with a reason the wake leaves out (R-159,
-// R-162), a review's verdict, answers and findings (R-064) and its filing (R-070), the question it asked the owner
-// (R-068) and the owner's decision that answered it (R-180), its review round (R-069), and the cost of its turns (R-129);
+// R-162), a review's verdict, answers and findings (R-064) and its filing (R-070), the land of its branch, met or what
+// blocks it in full (R-185), the question it asked the owner (R-068) and the owner's decision that answered it (R-180),
+// its review round (R-069), and the cost of its turns (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -14,7 +15,19 @@ import { completionWake } from "../../src/job/wake-text.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
 import { outputText, readOutcome } from "../final-line.ts";
-import { jobDir, jobRecord, limen, plant, SCOPE_READINGS, writeRecord } from "../plant.ts";
+import {
+	editRecord,
+	git,
+	jobDir,
+	jobRecord,
+	landable,
+	limen,
+	plant,
+	SCOPE_READINGS,
+	spawnJob,
+	waitJob,
+	writeRecord,
+} from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const READ = "2026-11-22-scope-1a2b3c4d";
@@ -316,6 +329,60 @@ test("the detail of a job whose record holds a review round shows the round on i
 		`${run.stdout}${run.stderr}`,
 	);
 });
+
+/** The lines of the land block of the detail `limen show` prints through a pipe, each without its indent. */
+function landBlock(stdout: string): string[] {
+	const lines = stdout.split("\n");
+	const at = lines.indexOf("  land:");
+	const block = at < 0 ? [] : lines.slice(at + 1);
+	const end = block.findIndex((line) => !line.startsWith("    "));
+	return (end < 0 ? block : block.slice(0, end)).map((line) => line.slice(4));
+}
+
+// A-012, R-185 Change 3: the wake states a land met or blocked by its code alone; this command prints the reading.
+test("the detail of a done job whose land's conditions hold shows Land: conditions met", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	await landable(p, id);
+	const run = limen(p, ["show", id]);
+	assert.deepEqual([run.status, landBlock(run.stdout)], [0, ["Land: conditions met"]], `${run.stdout}${run.stderr}`);
+});
+
+// A-008, R-185 Decision (1): the refusal's whole text reaches the coordinator here, as its own command's output.
+test("the detail of a done job whose land is blocked shows Land: blocked: with the refusal's message and its next", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = spawnJob(p, "commit");
+	assert.equal(waitJob(p, id), "done");
+	const reviewer = await landable(p, id);
+	const tip = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "");
+	await editRecord(jobDir(p, reviewer), () => ({
+		review: { verdict: "FAIL", sha: tip.slice(0, 12), reason: null, answers: [], findings: [BLOCKING] },
+	}));
+	const run = limen(p, ["show", id]);
+	const branch = jobRecord(p, id)?.branch ?? "";
+	assert.deepEqual(
+		[run.status, landBlock(run.stdout)],
+		[
+			0,
+			[
+				`Land: blocked: land refused: the newest review of ${branch}, job ${reviewer}, is a FAIL at ${tip.slice(0, 12)}, and no land overrides a FAIL; read its blocking findings with limen show ${reviewer} --result, fix them in a continuation of job ${id}, then review the new tip`,
+				`Next: limen show ${reviewer} --result`,
+			],
+		],
+		`${run.stdout}${run.stderr}`,
+	);
+});
+
+/** A blocking, proven finding, which a FAIL needs (T-08). */
+const BLOCKING = {
+	weight: "blocking",
+	certainty: "proven",
+	text: "the lock is never taken",
+	evidence: "a.ts:1",
+} as const;
 
 /** A worker's question to the owner, as `limen ask` writes it into the record. */
 const QUESTION = {

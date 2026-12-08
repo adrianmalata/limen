@@ -1,5 +1,6 @@
 // One job's record (src/job/record.ts) with its progress and its content files, as the row of `limen status --all` and
-// the detail of `limen show`, and the order of a project's jobs. The views read and write nothing else.
+// the detail of `limen show`, and the order of a project's jobs. The views write nothing; the detail of a done job also
+// reads the records and Git for the condition of its branch's land, which its wake states by code alone (A-012).
 import type { Stats } from "node:fs";
 import { open, readFile, stat } from "node:fs/promises";
 import { limitValue } from "../limit-registry.ts";
@@ -20,6 +21,7 @@ import {
 	producedNothing,
 	renderJob,
 } from "./job.ts";
+import { branchLandSync } from "./land-conditions.ts";
 import { isRateLimit, type JobRecord, type Progress, type Queued, readProgress, readRecord } from "./record.ts";
 import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
@@ -74,6 +76,8 @@ type JobFacts = {
 	readonly recordedTools: number | undefined;
 	readonly empty: boolean;
 	readonly diffstat: string;
+	/** Detail only: the land of the job's branch (`landText`), read once for both views. */
+	readonly land: string;
 };
 export async function renderJobDirectory(
 	root: string,
@@ -174,8 +178,27 @@ async function renderReadableJob(loaded: LoadedJob, state: string): Promise<{ co
 		diffstat,
 		logTail: log.tail,
 	});
-	const facts: JobFacts = { job, startedAt, observedAt, pulse, queue, recordedTools, empty, diffstat };
+	const land = detailed ? landText(loaded.root, id, record) : "";
+	const facts: JobFacts = { job, startedAt, observedAt, pulse, queue, recordedTools, empty, diffstat, land };
 	return { compact: [rendered, ...jobBlocks(loaded, facts)].join("\n"), record: shownJob(loaded, facts) };
+}
+/**
+ * The land of the branch of the done job `id`, whose record is `record`, in the project at `root`, when the job is the
+ * branch's newest writing job, whose land it is (`branchLandSync`, A-012): `Land: conditions met`, or `Land: blocked:`
+ * with the whole message of what blocks it and its `next`. The message may quote a run's output, which reaches the
+ * coordinator here as its own command's output, so a wake names this command instead (A-008, z. 15). "" for any other
+ * job, a review among them, whose wake names its writing job.
+ */
+function landText(root: string, id: string, record: JobRecord): string {
+	const land = branchLandSync(root, record);
+	if (land === undefined || land.writer !== id) {
+		return "";
+	}
+	const { blocked } = land;
+	if (blocked === undefined) {
+		return "Land: conditions met";
+	}
+	return [`Land: blocked: ${blocked.message}`, ...(blocked.next === null ? [] : [`Next: ${blocked.next}`])].join("\n");
 }
 /** The diffstat of the job's branch in its repository: the project's own, or the workspace repository it names. */
 function branchDiffstat(root: string, record: JobRecord): string {
@@ -344,6 +367,7 @@ function spawnedBy(record: JobRecord): string {
 function detailSections(
 	record: JobRecord,
 	texts: ReturnType<typeof recordTexts>,
+	land: string,
 ): ReadonlyArray<readonly [string, string]> {
 	return [
 		// What the job is checked against, from its record (R-063 Decision 12).
@@ -354,6 +378,8 @@ function detailSections(
 		["review", texts.review],
 		// Where Limen filed that review on main, or why it did not (R-070).
 		["filing", texts.filing],
+		// Whether the land of the job's branch would pass now, and what blocks it (A-012, R-185).
+		["land", land],
 		// The question the job asked the owner (R-068).
 		["question", texts.question],
 		// `limen status` shows a done job as done, whatever its older record holds.
@@ -389,7 +415,7 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 	}
 	const sections: ReadonlyArray<readonly [string, string]> = [
 		["stop-reason", record.stopReason ?? ""],
-		...(detailed ? detailSections(record, texts) : []),
+		...(detailed ? detailSections(record, texts, facts.land) : []),
 		["side-failures", texts.sideFailures],
 		["result", evidence.result],
 		["herdr-wake", evidence.herdrWake],
@@ -429,6 +455,7 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 		...(record.candidate ? { candidate: record.candidate } : {}),
 		...(detailed && record.round !== undefined ? { round: record.round } : {}),
 		...(running && record.advisory ? { advisory: record.advisory.text } : {}),
+		...(facts.land ? { land: facts.land } : {}),
 		...shownEvidence(loaded, texts, facts.diffstat),
 	};
 }

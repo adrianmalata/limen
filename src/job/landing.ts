@@ -6,16 +6,15 @@
 // it merged (R-055);
 // `closed`, the close of the job's active ticket that `limen ticket done` makes, the one its record names (R-071),
 // under the same lock (R-037), with the trailer `Limen-Command: land <id>` and each ticket's generated `outcome.md`,
-// which holds the merge, the job's commits and the coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change
-// 6); and `cleaned`, the delete of the branch it merged with its worktree, and the close of the job's Herdr tabs. A job
-// whose record names a ticket outside `active/` refuses before the merge, since its close could not close it (A-070,
-// R-065 Change 7).
-// A land run again goes on from the first step its record does not hold and never merges twice. The module also writes
-// the `landed` marker that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to
-// `out`.
+// which holds the merge, what land's conditions read, the ticket's review rounds, the job's commits and the
+// coordinator's `--note` (src/spec/ticket-outcome.ts, R-065 Change 6, A-070); and `cleaned`, the delete of the branch
+// it merged with its worktree, and the close of the job's Herdr tabs. A job whose record names a ticket outside
+// `active/` refuses before the merge, since its close could not close it (A-070, R-065 Change 7).
+// A land run again goes on from the first step its record does not hold and never merges twice. Land asks nothing, in a
+// terminal or out of it: code decides it from its conditions (A-012, G3). The module also writes the `landed` marker
+// that `limen ticket done` writes on the finished jobs of the tickets it closed. Its text goes to `out`.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { createInterface } from "node:readline/promises";
 import { shownField } from "../boundary.ts";
 import { transport } from "../config.ts";
 import { closeJobTabs } from "../integrations/herdr.ts";
@@ -68,24 +67,22 @@ import {
 	type TicketsClosed,
 } from "../spec/lanes.ts";
 import { checkBoard, landTicketCheck } from "../spec/ticket-check.ts";
-import { landedOutcome } from "../spec/ticket-outcome.ts";
+import { type LandFacts, landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
-import { type LandPlace, landReading } from "./land-conditions.ts";
+import { type LandEvidence, type LandPlace, landReading } from "./land-conditions.ts";
 import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
-import { ticketNumberOf } from "./rounds.ts";
+import { ticketNumberOf, ticketRounds } from "./rounds.ts";
 import { hasWork, type JobReader, jobStandings } from "./unlanded.ts";
 
 /**
- * What `limen land` was asked: the job, whether to skip the question in a terminal, the tickets kept open, the branch,
- * the coordinator's note for the closed tickets' `outcome.md`, and the call's own command line, the `next` of every
- * refusal that a run again mends and of every failed step, and that line without the note (`withoutNote`), the `next`
- * of a note that no close would write.
+ * What `limen land` was asked: the job, the tickets kept open, the branch, the coordinator's note for the closed
+ * tickets' `outcome.md`, and the call's own command line, the `next` of every refusal that a run again mends and of
+ * every failed step, and that line without the note (`withoutNote`), the `next` of a note that no close would write.
  */
 export type LandRequest = {
 	readonly query: JobArgument;
-	readonly yes: boolean;
 	readonly keepOpen: boolean;
 	readonly onto: string | undefined;
 	readonly note: string | undefined;
@@ -96,8 +93,12 @@ export type LandRequest = {
 /** The most words of a coordinator's note in an outcome, as of a spawn's note (T-07). */
 const NOTE_WORDS = limitValue("note-words");
 
-/** Asks `question` and says whether the answer is yes. */
-export type Ask = (question: string) => Promise<boolean>;
+/**
+ * The tests' injection point (D-029), as `StopSteps` is for stop: `checked` runs after land's checks and before its
+ * lock, where a process still writing in the job's worktree, or a review's end, can change what the checks read.
+ * Limen's own callers never pass it, and no setting does (T-03).
+ */
+export type LandInjection = { readonly checked?: () => Promise<void> };
 
 /**
  * The steps of a land that a job's record holds (R-103): `merged` is the `landed` marker, and `older` says that the
@@ -125,7 +126,6 @@ function stepsOf(record: JobRecord | undefined): Steps {
 type LandPlan = {
 	readonly id: string;
 	readonly jobDir: string;
-	readonly label: string;
 	readonly root: string;
 	readonly repository: string;
 	/** The job's branch, empty for a record with none, whose `cleaned` step has no branch to delete. */
@@ -143,48 +143,41 @@ type LandPlan = {
 	readonly features: readonly string[] | undefined;
 	/** The job's commits as its record holds them, which each closed ticket's `outcome.md` lists. */
 	readonly commits: readonly string[];
+	/**
+	 * What each closed ticket's `outcome.md` says of the land beside its merge and its commits; undefined with
+	 * `--keep-open`, as `features`, and once the record holds the `closed` step.
+	 */
+	readonly closing: ClosingFacts | undefined;
 };
 
 /**
- * Lands the done job `request.query` names, or goes on with its land from the first step its record does not hold.
- * In a terminal (`ask`, unless `--yes`) a land that merges asks first, and the lines the owner reads to decide, the
- * uncommitted files, the ticket check's warnings and the test-line cap, come once, in the question; a refusal before
- * the question prints them with its message (AC-10, D-061 (3)). A land whose record holds every step changes nothing
- * and says so in one line. A step that fails keeps its class and code, and its `next` is the land's own command line,
- * which goes on from there (D-096 (3) (d)).
+ * What a land's close writes into the `outcome.md` of the one ticket its record names (A-070, D-243 (16)): what land's
+ * conditions read at the commit it merged, and the ticket's count of review rounds then; a land run again after its
+ * merge reads no condition, and its count may be unknown (`closingAgain`).
+ */
+type ClosingFacts = Pick<LandFacts, "evidence" | "rounds">;
+
+/**
+ * Lands the done job `request.query` names, or goes on with its land from the first step its record does not hold. It
+ * asks nothing, in a terminal or out of it (A-012): the lines of its checks, the uncommitted files, the ticket check's
+ * warnings and the test-line cap, go to `out` as they come, and a refusal follows them. A land whose record holds every
+ * step changes nothing and says so in one line. A step that fails keeps its class and code, and its `next` is the
+ * land's own command line, which goes on from there (D-096 (3) (d)). `inject` is the tests' alone.
  */
 export async function landJob(
 	request: LandRequest,
 	cwd: string,
 	out: CommandText,
-	ask: Ask | undefined = process.stdin.isTTY === true ? confirm : undefined,
+	inject: LandInjection = {},
 ): Promise<void> {
-	const question = request.yes ? undefined : ask;
-	const asked: string[] = [];
-	const before: CommandText = question ? { line: (text) => asked.push(text), diagnostic: out.diagnostic } : out;
-	let checked: Checked<LandPlan, void>;
-	try {
-		checked = await validated(landOperation(request, cwd, before, out));
-	} catch (error) {
-		for (const line of asked) {
-			out.line(line);
-		}
-		throw error;
-	}
+	const checked = await validated(landOperation(request, cwd, out));
 	const { plan } = checked;
 	const { steps } = plan;
 	if (steps.merged !== undefined && steps.closed !== undefined && steps.cleaned) {
 		out.line(stepsLine(plan.id, steps.merged, steps.closed));
 		return;
 	}
-	if (question && steps.merged === undefined) {
-		const answer: Promise<boolean> = question(
-			[...asked, `Land ${plan.label || plan.id} onto ${plan.target}? [y/N] `].join("\n"),
-		);
-		if (!(await answer)) {
-			throw refused("LAND_CANCELLED", `the land of job ${plan.id} is cancelled: the answer was not yes`);
-		}
-	}
+	await inject.checked?.();
 	try {
 		await checked.apply();
 	} catch (error) {
@@ -198,12 +191,7 @@ export async function landJob(
  * takes before every other lock it takes (R-103, Decision 2), after the runner read the steps again, so a land that
  * another one went on with meanwhile ends in STATE_CHANGED before its first write.
  */
-function landOperation(
-	request: LandRequest,
-	cwd: string,
-	before: CommandText,
-	out: CommandText,
-): Operation<LandPlan, void> {
+function landOperation(request: LandRequest, cwd: string, out: CommandText): Operation<LandPlan, void> {
 	return {
 		validate: async (view) => {
 			if (transport("LIMEN_GROUP_ID")) {
@@ -217,16 +205,19 @@ function landOperation(
 			const record = await view.record(jobDir);
 			const root = limenRoot(cwd);
 			const repository = record?.repo ? workspaceRepository(root, record.repo) : root;
-			const job = { id, jobDir, label: record?.label ?? "", root, repository, commits: record?.commits ?? [] };
+			const job = { id, jobDir, root, repository, commits: record?.commits ?? [] };
 			if (steps.merged === undefined) {
-				return { ...job, steps, ...(await mergeChecks(view, job, record, request, before)) };
+				return { ...job, steps, ...(await mergeChecks(view, job, record, request, out)) };
 			}
 			const branch = record?.branch ?? "";
 			const features = request.keepOpen ? undefined : recordedTickets(record);
+			let closing: ClosingFacts | undefined;
 			if (steps.closed === undefined) {
 				checkNoteClose(request, features);
+				closing = features === undefined ? undefined : await closingAgain(root, features, view, out);
 			}
-			return { ...job, branch, tip: "", target: currentBranch(repository), steps, dirty: [], features };
+			const target = currentBranch(repository);
+			return { ...job, branch, tip: "", target, steps, dirty: [], features, closing };
 		},
 		lock: (plan) => ({ file: join(plan.jobDir, ".land") }),
 		apply: async (plan) => {
@@ -242,8 +233,43 @@ function landOperation(
 	};
 }
 
-/** The job a land names: its id and folder, its label, the project's root, the job's repository and its commits. */
-type LandingJob = Pick<LandPlan, "id" | "jobDir" | "label" | "root" | "repository" | "commits">;
+/** The job a land names: its id and folder, the project's root, the job's repository and its commits. */
+type LandingJob = Pick<LandPlan, "id" | "jobDir" | "root" | "repository" | "commits">;
+
+/**
+ * What the outcome of the tickets `features` says of a land run again after its merge, whose close nothing it reads
+ * for the outcome may stop, since the merge is written (R-185 review round 1, F1). It reads no land condition, as it
+ * makes no check of the merge (D-096 (3) (c)), so the outcome says the run that merged read them
+ * (src/spec/ticket-outcome.ts); after the merge the branch's tip no longer shows them, and a change only in `spec/`
+ * reads as none there. Its count of the ticket's rounds that a record or the records' folder stops with a failure of
+ * class environment, a record that does not read (BAD_DATA) among them, says the rounds are unknown, and the failure
+ * goes beside the land's result with its remedy (T-01).
+ */
+async function closingAgain(
+	root: string,
+	features: readonly string[],
+	reader: JobReader,
+	out: CommandText,
+): Promise<ClosingFacts> {
+	try {
+		return { evidence: undefined, rounds: await roundsOf(root, features, reader) };
+	} catch (error) {
+		if (!(error instanceof LimenError && error.class === "environment")) {
+			throw error;
+		}
+		out.diagnostic(`land: the outcome of ${features.join(", ")} says its rounds are unknown: ${error.message}`);
+		return { evidence: undefined, rounds: undefined };
+	}
+}
+
+/**
+ * The count of review rounds of the one ticket `features` names, the one the job's record names (`recordedTickets`),
+ * through `reader`, as spawn counts it (src/job/rounds.ts); 0 for none, whose land closes no ticket.
+ */
+async function roundsOf(root: string, features: readonly string[], reader: JobReader): Promise<number> {
+	const [code] = features;
+	return code === undefined ? 0 : await ticketRounds(root, code, reader);
+}
 
 /**
  * Refuses a coordinator's note of no word or of more than `NOTE_WORDS` words (BAD_NOTE), before anything is read: the
@@ -297,7 +323,7 @@ async function mergeChecks(
 	record: JobRecord | undefined,
 	request: LandRequest,
 	out: CommandText,
-): Promise<Pick<LandPlan, "branch" | "tip" | "target" | "dirty" | "features">> {
+): Promise<Pick<LandPlan, "branch" | "tip" | "target" | "dirty" | "features" | "closing">> {
 	const { id, root, repository } = job;
 	if (record?.state !== "done") {
 		throw refused("JOB_NOT_DONE", `job ${id} is ${record?.state || "missing"}; land requires a done job`);
@@ -316,9 +342,8 @@ async function mergeChecks(
 		checkHeldCommits(repository, { id, branch, tip, target }),
 	);
 	const place = { root, id, record, branch, tip, again: request.again };
-	await view.hold(`the run, the review and the Judgments the records hold for ${branch} at ${tip.slice(0, 12)}`, () =>
-		checkLandConditions(view, place),
-	);
+	const held = `the run, the review and the Judgments the records hold for ${branch} at ${tip.slice(0, 12)}`;
+	const evidence = await view.hold(held, () => checkLandConditions(view, place));
 	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch, tip));
 	await view.hold(`the board the merge of ${branch} changes`, () => checkBranchBoard(repository, id, tip));
 	const dirty = dirtyPaths(repository).paths;
@@ -331,21 +356,23 @@ async function mergeChecks(
 	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
 	const features = request.keepOpen ? undefined : await closingTickets(root, id, record, request.again);
 	checkNoteClose(request, features);
-	return { branch, tip, target, dirty, features };
+	const closing = features === undefined ? undefined : { evidence, rounds: await roundsOf(root, features, view) };
+	return { branch, tip, target, dirty, features, closing };
 }
 
 /**
  * Refuses the land of `place`'s tip while a condition the records hold is unmet (src/job/land-conditions.ts, R-071):
- * the run at the tip, the newest review on the branch and its Judgments, each refusal with the step that mends it. It
- * reads through `reader`, the validate's view, and validate holds it, so a record that changes it before the land's
- * lock ends the land in STATE_CHANGED (T-38).
+ * the run at the tip, the newest review on the branch and its Judgments, each refusal with the step that mends it;
+ * returns what they read, which the closed ticket's `outcome.md` names (A-070). It reads through `reader`, the
+ * validate's view, and validate holds it, so a record that changes it before the land's lock ends the land in
+ * STATE_CHANGED (T-38).
  */
-async function checkLandConditions(reader: JobReader, place: LandPlace): Promise<undefined> {
+async function checkLandConditions(reader: JobReader, place: LandPlace): Promise<LandEvidence> {
 	const reading = await landReading(reader, place);
 	if (!reading.met) {
 		throw reading.refusal;
 	}
-	return undefined;
+	return reading.evidence;
 }
 
 /**
@@ -416,14 +443,14 @@ async function closeStep(plan: LandPlan, merged: Landed, land: LandRequest, out:
 		out.line(`land: recorded the closing commit ${shortCommit(root, found.sha)} of job ${id} on ${plan.target}`);
 		return;
 	}
-	if (plan.features === undefined) {
+	const { features, closing } = plan;
+	if (features === undefined || closing === undefined) {
 		await writeMarker(jobDir, { closed: { sha: null, at: new Date().toISOString() } });
 		return;
 	}
 	// Every command the close names is the land's own call, which goes on from here (R-103, review round 1, F1). A
 	// ticket that left active/ since the land's checks is no ticket the close may skip (A-070).
-	const { features } = plan;
-	const facts = { merge: merged.sha, job: id, commits: plan.commits, note: land.note };
+	const facts = { merge: merged.sha, job: id, ...closing, commits: plan.commits, note: land.note };
 	const request = {
 		root: () => root,
 		codes: features,
@@ -444,7 +471,7 @@ async function closeStep(plan: LandPlan, merged: Landed, land: LandRequest, out:
 		throw closeFailure(plan, merged, error);
 	}
 	if (checked.plan.tickets.length === 0) {
-		out.line(`land: no active ticket for ${plan.features.join(", ") || "this job"}; nothing closed`);
+		out.line(`land: no active ticket for ${features.join(", ") || "this job"}; nothing closed`);
 		await writeMarker(jobDir, { closed: { sha: null, at: new Date().toISOString() } });
 		return;
 	}
@@ -931,13 +958,4 @@ function landTestCap(root: string, repository: string, tip: string): CapReading 
 			},
 		},
 	};
-}
-
-async function confirm(question: string): Promise<boolean> {
-	const rl = createInterface({ input: process.stdin, output: process.stdout });
-	try {
-		return /^(y|yes)$/i.test((await rl.question(question)).trim());
-	} finally {
-		rl.close();
-	}
 }

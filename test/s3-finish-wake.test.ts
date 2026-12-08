@@ -133,9 +133,11 @@ test("a job that ends done, failed or on a provider error wakes its session once
 	// A-008: a wake is a header that names where the result is, never the text the job wrote in it.
 	const result = (wake: string, id: string) => new RegExp(`\\nResult: \\S+/${id}/result, [\\d,]+ bytes; `).test(wake);
 	assert.deepEqual([result(done, ids.done), result(provider, ids.provider)], [true, true]);
+	// A-012, R-185: a done wake's one line on a land states its condition; no line tells the coordinator to land.
+	const landing = done.split("\n").filter((line) => /\bland\b/i.test(line) && !line.startsWith("Land of job "));
 	assert.deepEqual(
-		[done.includes("## Note check"), provider.includes(FINAL.text), /\bland\b/i.test(done), /open checks/i.test(done)],
-		[false, false, false, false],
+		[done.includes("## Note check"), provider.includes(FINAL.text), landing, /open checks/i.test(done)],
+		[false, false, [], false],
 	);
 	// The next tests of this plant spawn workers, which these two commits would refuse.
 	for (const id of [ids.done, ids.provider]) {

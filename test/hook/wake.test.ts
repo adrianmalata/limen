@@ -4,9 +4,10 @@
 // sweep releases it (A-016 (2)), a completion wake held while the job's criteria run is pending and sent with its
 // outcome once it ends (R-162), one advisory wake per source and session (the D-092 note), a wake settled only by
 // the run it entered (A-089), one wake that starts a run per idle sweep, the others its follow-ups (A-090), the
-// count of a wake that entered no run, a stop that ends once the hook's registration of its project is
-// written (A-092), each session of the registered coordinator added to its registration (A-033), the wakes that belong
-// to the registered coordinator alone, after its context message and above three as one summary (A-033, D-156), the
+// count of a wake that entered no run, a stop that ends once the hook's registration of its project is written
+// (A-092) and each Herdr call it started has ended, within the call's bound also when it ignores SIGTERM (R-185),
+// each session of the registered coordinator added to its registration (A-033), the wakes that belong to the
+// registered coordinator alone, after its context message and above three as one summary (A-033, D-156), the
 // coordinator's bash sleep of 30 s or more that its tool_call handler blocks (T-34), the timeout of at most 120 s it
 // gives every other bash call but one limen command (D-153), every wake a Pi custom message of type `limen-wake`,
 // which alone confirms that a wake entered a run, never a user message (T-16, R-051), and a project's hold wake, sent
@@ -253,7 +254,7 @@ type HookProject = {
  * registered coordinator is this process, so the hook this process starts there is the coordinator's (A-033); a test
  * of another session writes another registration over it. After the test, every coordinator started in it stops,
  * each shutdown awaited, before the folder goes, and the environment comes back last: a hook that still runs writes
- * below the folder, in the seat folder of the test's home (A-092).
+ * below the folder, in the seat folder of the test's home (A-092), and so does a fake Herdr call it started.
  */
 async function hookProject(t: TestContext, prefix: string): Promise<HookProject> {
 	const root = await mkdtemp(join(tmpdir(), prefix));
@@ -642,6 +643,58 @@ test("T-24: in Herdr a coordinator's tab renamed to another name is named the pr
 	assert.deepEqual(renames(), [`tab-1 ${project} · 1 running`, `tab-1 ${project} · 2 running`]);
 });
 
+// R-185's gate: the hook's shutdown started its release of the coordinator's pane in Herdr and settled before that call
+// ran, so a test that removed its folder next met the fake Herdr's write there, as D-136's registration did.
+test("once the hook's shutdown has settled, no Herdr call it started still runs, its release of the pane included", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-herdr-release-");
+	const herdr = await herdrFake(join(root, "herdr"), { tabs: { "tab-1": { label: "coordinator" } } });
+	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
+	const coordinator = startCoordinator("wake-herdr-release-session");
+	// The start has settled once the hook named the coordinator's tab and swept once more, so the shutdown waits for
+	// nothing of the start's.
+	await until(() => herdr.calls().some(([noun, verb]) => noun === "tab" && verb === "rename"));
+	await sweeps(coordinator, 1);
+	await coordinator.shutdown();
+	// Read at once, with no turn of the event loop that would let a call still running end first.
+	const releases = herdr
+		.calls()
+		.filter(
+			([noun, verb, , ...flags]) =>
+				noun === "pane" && verb === "report-metadata" && flags.includes("--clear-display-agent"),
+		);
+	assert.equal(releases.length, 1);
+});
+
+/** Whether `work` settles within `ms` milliseconds; the bound's timer ends with the answer. */
+async function settlesWithin(work: Promise<void>, ms: number): Promise<boolean> {
+	const { promise, resolve, reject } = Promise.withResolvers<boolean>();
+	const bound = setTimeout(() => resolve(false), ms);
+	work.then(() => resolve(true), reject);
+	try {
+		return await promise;
+	} finally {
+		clearTimeout(bound);
+	}
+}
+
+// R-185 review round 1, F2: a Herdr call's 2 s timeout sent SIGTERM alone, so a call that ignored it ran on, and the
+// shutdown, which waits for every Herdr call the hook started, did not settle while it ran.
+test("the hook's shutdown settles within its Herdr calls' bound and leaves none running, also when a Herdr call ignores SIGTERM", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-herdr-term-");
+	const tabs = { "tab-1": { label: "coordinator" } };
+	const herdr = await herdrFake(join(root, "herdr"), { tabs, hang: "ignoring SIGTERM" });
+	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
+	const coordinator = startCoordinator("wake-herdr-term-session");
+	await until(() => herdr.pids().length > 0);
+	const settled = await settlesWithin(coordinator.shutdown(), 10_000);
+	const running = herdr.pids().filter((pid) => platform.processAlive(pid));
+	// A call still running would hold the teardown's own shutdown, so the test ends each one before it asserts.
+	for (const pid of running) {
+		process.kill(pid, "SIGKILL");
+	}
+	assert.deepEqual({ settled, running }, { settled: true, running: [] });
+});
+
 // T-01: a job's progress tells the completion wake only whether the job produced nothing; a damaged one holds no wake.
 test("a finished job whose progress.json is damaged still gets its completion wake, and the hook names the damage once", async (t) => {
 	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-finished-progress-");
@@ -698,9 +751,114 @@ test("the toast of a done job whose older record holds open checks is the plain 
 	await jobFor(jobs, id, { openChecks: ["Tests: not proven. No run."] });
 	const coordinator = startCoordinator(session);
 	await until(() => coordinator.wakes.some((wake) => wake.includes(id)));
+	// A-012, R-185: a job with no branch has no land to state, and no toast tells the coordinator to land.
 	assert.deepEqual(
 		coordinator.notes.filter((note) => note.includes(`(${id})`)),
-		[`limen: finished done; next step: land it, or name the check that blocks landing (${id})`],
+		[`limen: finished done (${id})`],
+	);
+});
+
+/**
+ * A done worker `id` of the ticket F012 in the project at `root`, made a Git repository here, on the branch
+ * `limen/fix` of one commit off main, whose run at that tip passed and whose wake the coordinator waits for, with a
+ * reviewer of that tip whose `verdict` answers its Judgment AC-1 met, or none; the hook's Herdr is the fake in
+ * `root/herdr`. Returns the fake.
+ */
+async function landingWorker(
+	t: TestContext,
+	root: string,
+	id: string,
+	verdict: "PASS" | undefined,
+): Promise<Awaited<ReturnType<typeof herdrFake>>> {
+	await repository(root);
+	const base = git(root, "rev-parse", "HEAD");
+	git(root, "checkout", "-q", "-b", "limen/fix");
+	await writeFile(join(root, "login.ts"), "export const locked = true;\n");
+	git(root, "add", "login.ts");
+	git(root, "commit", "-q", "-m", "the fix");
+	const tip = git(root, "rev-parse", "HEAD");
+	git(root, "checkout", "-q", "main");
+	const ticket = "spec/features/active/F012-login/ticket.md";
+	const at = "2026-12-08T10:00:00.000Z";
+	const ran = { command: "true", exit: 0, signal: null, timedOut: false, ms: 5, tail: "", cut: { lines: 0, bytes: 0 } };
+	const runner = { unit: "limen-run-1a2b3c4d.scope", starts: 1, at };
+	const run = { tip, startedAt: at, endedAt: at, outcome: "passed", reason: null, runner } as const;
+	const jobs = join(root, ".limen", "jobs");
+	await jobFor(jobs, id, {
+		role: "worker",
+		branch: "limen/fix",
+		base,
+		startedAt: at,
+		ticket,
+		criteria: [{ id: "AC-1", kind: "judgment", text: "The login locks." }],
+		criteriaRuns: [{ ...run, results: [{ ...ran, id: "AC-gate" }] }],
+	});
+	if (verdict !== undefined) {
+		const answers = [{ id: "AC-1", answer: "met", evidence: "login.ts:1" }] as const;
+		await writeRecord(join(jobs, "2026-12-08-review-5e6f7a8b"), {
+			state: "done",
+			role: "reviewer",
+			branch: "limen/fix",
+			candidate: tip,
+			ticket,
+			startedAt: "2026-12-08T11:00:00.000Z",
+			review: { verdict, sha: tip.slice(0, 12), reason: null, answers, findings: [] },
+		});
+	}
+	const herdr = await herdrFake(join(root, "herdr"), { tabs: { "tab-1": { label: "coordinator" } } });
+	withEnvironment(t, { HERDR_ENV: "1", HERDR_TAB_ID: "tab-1", HERDR_PANE_ID: "pane-1", LIMEN_HERDR: herdr.binary });
+	return herdr;
+}
+
+/** The title and the body of each notification the hook asked the fake Herdr `herdr` to show. */
+const notifications = (herdr: Awaited<ReturnType<typeof herdrFake>>): string[][] =>
+	herdr
+		.calls()
+		.flatMap(([noun, verb, title, , body]) =>
+			noun === "notification" && verb === "show" ? [[title ?? "", body ?? ""]] : [],
+		);
+
+// A-012, D-243 (9): before R-185 a done job's toast and Herdr notification said "done; next step: land it"; they state
+// the condition code computes, as the wake does.
+test("A-012: the toast and the Herdr notification of a done job whose land's conditions hold say done; conditions met", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-land-met-");
+	const id = "2026-12-08-fix-1a2b3c4d";
+	const herdr = await landingWorker(t, root, id, "PASS");
+	const coordinator = startCoordinator("wake-land-met-session");
+	await until(() => coordinator.wakes.some((wake) => wake.includes(id)) && notifications(herdr).length > 0);
+	assert.deepEqual(
+		[
+			coordinator.notes.filter((note) => note.includes(`(${id})`)),
+			notifications(herdr),
+			coordinator.wakes.flatMap((wake) => wake.split("\n").filter((line) => line.startsWith("Land"))),
+		],
+		[
+			[`limen: finished done; conditions met (${id})`],
+			[["limen: finished done; conditions met", `job ${id} · branch limen/fix`]],
+			[`Land of job ${id}: conditions met`],
+		],
+	);
+});
+
+// A-012, A-008: a blocked land is stated by its code alone, and no text tells the coordinator to land.
+test("A-012: the toast and the Herdr notification of a done job whose land is blocked say done; blocked with the code", async (t) => {
+	const { root, startCoordinator } = await hookProject(t, "limen-wake-land-blocked-");
+	const id = "2026-12-08-fix-5e6f7a8b";
+	const herdr = await landingWorker(t, root, id, undefined);
+	const coordinator = startCoordinator("wake-land-blocked-session");
+	await until(() => coordinator.wakes.some((wake) => wake.includes(id)) && notifications(herdr).length > 0);
+	const said = [...coordinator.notes, ...coordinator.wakes, ...notifications(herdr).flat()];
+	assert.deepEqual(
+		[
+			coordinator.notes.filter((note) => note.includes(`(${id})`)),
+			notifications(herdr),
+			said.filter((text) => /land it/i.test(text)),
+		],
+		[
+			[`limen: finished done; blocked (NO_REVIEW) (${id})`],
+			[["limen: finished done; blocked (NO_REVIEW)", `job ${id} · branch limen/fix`]],
+			[],
+		],
 	);
 });
 

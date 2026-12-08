@@ -535,28 +535,29 @@ const JOBS: readonly Entry[] = [
 		object: "job",
 		kind: "change",
 		visibility: "public",
-		summary: "merge a done job onto this branch and close its ticket",
+		summary: "merge a finished job; refuses until its conditions hold",
 		schema: [
 			JOB,
 			{ flag: "onto", value: "branch", about: "refuse unless <branch> is the checked-out branch" },
-			{ flag: "yes", about: "do not ask for confirmation in a terminal" },
 			{ flag: "keep-open", about: "keep the ticket active, because more slices remain" },
 			{
 				flag: "note",
 				value: "text",
 				about: `at most ${limitValue("note-words")} words the closed ticket's outcome.md ends with`,
 			},
+			// Land asks nothing, so the flag that skipped its question in a terminal goes (A-012, R-185).
+			{ removed: "yes" },
 		],
 		ids: [],
 		// A group member is refused before its job is resolved; the merge's checks, the close's refusals, a branch that
 		// changes an owner file (R-054) and one that reaches a commit a hold moved off the target (R-134 Decision 14)
-		// among them, refuse before the merge while the record holds no `merged` step, and the terminal question's no
-		// after them. A step that fails after the merge keeps its class and names the land itself, which goes on from the
-		// first step not recorded (R-103); a refusal of the close there is STATE_CHANGED.
+		// among them, refuse before the merge while the record holds no `merged` step. A step that fails after the merge
+		// keeps its class and names the land itself, which goes on from the first step not recorded (R-103); a refusal of
+		// the close there is STATE_CHANGED.
 		// A job that names a ticket outside active/ (A-070), a hand-written outcome.md in its folder and a note that the
-		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7), and so does an older board written by
-		// hand, which the closing commit's board would write over (R-066 Change 2). So do a board on the target that
-		// differs from the generated one and a branch that changes the board, which only Limen's commands write (R-165).
+		// outcome cannot hold refuse before the merge too (R-065 Changes 6 and 7). So do a board on the target that
+		// differs from the generated one, an older board written by hand among them, which the closing commit's board
+		// would write over, and a branch that changes the board, which only Limen's commands write (R-165).
 		// The conditions the records hold of the commit it merges refuse before the merge too (src/job/land-conditions.ts,
 		// R-071): a run at it that did not pass; a newest review that failed or holds no verdict, whatever the change; and,
 		// for a change outside spec/, no review, a PASS at another commit, and a PASS that leaves a Judgment of the job's
@@ -565,14 +566,12 @@ const JOBS: readonly Entry[] = [
 			"BAD_NOTE",
 			"BAD_REPO",
 			"BOARD_DIFFERS",
-			"BOARD_NOT_GENERATED",
 			"BRANCH_CHANGES_BOARD",
 			"HELD_COMMIT",
 			"JOB_NOT_DONE",
 			"JOB_NO_BASE",
 			"JOB_NO_BRANCH",
 			"JUDGMENT_NOT_MET",
-			"LAND_CANCELLED",
 			"LAND_IN_GROUP",
 			"NOTE_WITHOUT_CLOSE",
 			"NOTHING_TO_LAND",

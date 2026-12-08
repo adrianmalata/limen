@@ -4,7 +4,9 @@
 // verdict is Limen's parse of the reply (src/job/verdict.ts), never the reply, and the outcome of Limen's criteria run
 // at the job's tip is said by IDs and counts, never an output or a reason (R-162); `limen show` prints both lines too.
 // A review's filing is said by its file and commit, or that there is none, never its reason (R-070). A job's review
-// round and its ticket's limit come from the records (src/job/rounds.ts, R-069).
+// round and its ticket's limit come from the records (src/job/rounds.ts, R-069). A done job's wake states the condition
+// of its branch's land as code computes it, met or the code that blocks it, never a refusal's text, which may quote a
+// run's output, and never tells the coordinator to land (A-012, A-008); `limen show` prints the whole reading.
 // The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -12,6 +14,7 @@ import { TEMPORARY_NAME } from "../atomic-write.ts";
 import { oneLine } from "../owner/questions.ts";
 import { resultFailed } from "./criteria-output.ts";
 import { formatDuration, producedNothing } from "./job.ts";
+import { branchLandSync } from "./land-conditions.ts";
 import { QUOTA_RESUMES, quotaResume } from "./quota.ts";
 import {
 	advisorySource,
@@ -41,10 +44,38 @@ export type WakeReads = {
 const DIRECT: WakeReads = { record: readRecordSync, progress: readProgressSync };
 
 /**
- * The wake of the finished job in the folder `job`, from its record as `reads` reads it, "" when that record reads as
- * none: its label, id, state and branch, a start notice its coordinator never got, then its header.
+ * What a done job's wake, its toast and its Herdr notification state of the land of its branch (A-012): the writing job
+ * whose land it is, which a review's wake reads for its candidate, and the code of what blocks it, null when its
+ * conditions hold. Information only: a land reads the records again and decides (T-38).
  */
-export function completionWake(job: string, reads: WakeReads = DIRECT): string {
+export type WakeLand = { readonly writer: string; readonly code: string | null };
+
+/**
+ * The land the wake of the finished job in `job`, whose record is `record`, states (`branchLandSync`): null for a job
+ * that is not done, and for a branch with no done writing job to land.
+ */
+export function wakeLand(job: string, record: JobRecord): WakeLand | null {
+	const land = branchLandSync(projectRoot(job), record);
+	return land === undefined ? null : { writer: land.writer, code: land.blocked?.code ?? null };
+}
+
+/**
+ * The words of a done job's toast and Herdr notification, with the land it states (`wakeLand`): `done; conditions met`,
+ * `done; blocked (<CODE>)`, or `done` alone when it states none.
+ */
+export function doneWords(land: WakeLand | null): string {
+	if (land === null) {
+		return "done";
+	}
+	return land.code === null ? "done; conditions met" : `done; blocked (${land.code})`;
+}
+
+/**
+ * The wake of the finished job in the folder `job`, from its record as `reads` reads it, "" when that record reads as
+ * none: its label, id, state and branch, a start notice its coordinator never got, then its header. `land` is the land
+ * it states, which the caller read once for the toast too (`wakeLand`); undefined reads it here.
+ */
+export function completionWake(job: string, reads: WakeReads = DIRECT, land?: WakeLand | null): string {
 	const record = reads.record(job);
 	if (!record) {
 		return "";
@@ -54,7 +85,13 @@ export function completionWake(job: string, reads: WakeReads = DIRECT): string {
 	const commits = record.commits ? record.commits.join("\n") : undefined;
 	const empty = producedNothing(reads.progress(job)?.toolCalls ?? undefined, commits);
 	const round = roundLine(job, record, reads);
-	return [lead, missedStartNotice(job, record), ...header(job, record, reads, empty, round)].filter(Boolean).join("\n");
+	const stated = land === undefined ? wakeLand(job, record) : land;
+	const lines = header(job, record, reads, empty, round, stated);
+	return [lead, missedStartNotice(job, record), ...lines].filter(Boolean).join("\n");
+}
+/** The project of the job folder `job`, `<root>/.limen/jobs/<id>`. */
+function projectRoot(job: string): string {
+	return dirname(dirname(dirname(job)));
 }
 /** A finished job a summary wake lists: its folder, its id and its terminal state. */
 export type SummaryEntry = { readonly job: string; readonly id: string; readonly state: string };
@@ -82,7 +119,7 @@ export function advisoryWake(job: string, record: JobRecord): string {
 	const lead = `Limen job ${JSON.stringify(record.label || id)} (${id}) is still running${place(record)}, with a note.`;
 	const { advisory } = record;
 	const note = advisory ? `Note: ${advisorySource(advisory)}, at ${advisory.at}; limen show ${id} prints it.` : "";
-	return [lead, note, ...header(job, record, DIRECT, false, undefined)].filter(Boolean).join("\n");
+	return [lead, note, ...header(job, record, DIRECT, false, undefined, null)].filter(Boolean).join("\n");
 }
 /** Where the job of `record` works: its branch and its workspace repository, each when the record names it. */
 function place(record: JobRecord): string {
@@ -154,7 +191,7 @@ function roundLine(job: string, record: JobRecord, reads: WakeReads): string | u
 	if (ticket === undefined || record.round === undefined) {
 		return undefined;
 	}
-	const root = dirname(dirname(dirname(job)));
+	const root = projectRoot(job);
 	const limit = roundLimit(root, ticket);
 	const line = `Round: ${record.round} of ${limit}`;
 	return ticketRoundsSync(root, ticket, reads.record) < limit
@@ -162,13 +199,31 @@ function roundLine(job: string, record: JobRecord, reads: WakeReads): string | u
 		: `${line}, the last: Limen starts no further review, repair or continue of ${ticket}`;
 }
 /**
+ * The header's line of the land `land` of a done job's branch (`wakeLand`, A-012): met, or the code that blocks it with
+ * the command that prints why, the writing job's `limen show`, never the refusal's text (A-008).
+ */
+function landLine(land: WakeLand): string {
+	const of = `Land of job ${land.writer}`;
+	return land.code === null
+		? `${of}: conditions met`
+		: `${of}: blocked (${land.code}); limen show ${land.writer} prints why.`;
+}
+/**
  * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
  * it: its role, its review round line `round` (`roundLine`, R-069), a review's verdict and its filing (`filedLine`),
- * the outcome of its newest criteria run, the number and kind of the question it asked the owner (R-068), its failure's
- * kind, how the subscription limit stopped it, whether it produced nothing (`empty`) or how many commits it made, the
- * steers that never reached it, counted and not quoted, and where its result is.
+ * the outcome of its newest criteria run, the land of its branch `land` (`landLine`), the number and kind of the
+ * question it asked the owner (R-068), its failure's kind, how the subscription limit stopped it, whether it produced
+ * nothing (`empty`) or how many commits it made, the steers that never reached it, counted and not quoted, and where
+ * its result is.
  */
-function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean, round: string | undefined): string[] {
+function header(
+	job: string,
+	record: JobRecord,
+	reads: WakeReads,
+	empty: boolean,
+	round: string | undefined,
+	land: WakeLand | null,
+): string[] {
 	const lines: string[] = [];
 	if (record.role) {
 		lines.push(`Role: ${record.role}`);
@@ -188,6 +243,9 @@ function header(job: string, record: JobRecord, reads: WakeReads, empty: boolean
 		// Why a run is not run is its reason, which the wake leaves to `limen show`, as an advisory wake its note (A-008).
 		const why = run.outcome === "not run" ? `; limen show ${basename(job)} prints why.` : "";
 		lines.push(`${criteriaLine(run)}${why}`);
+	}
+	if (land !== null) {
+		lines.push(landLine(land));
 	}
 	// The question's number and kind, never its text, which the job wrote; `limen show` prints it (T-05 (1), A-008).
 	if (record.question) {

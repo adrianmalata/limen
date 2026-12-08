@@ -25,9 +25,9 @@ import { blobText, headCommit, lastCommitOf, storeBlob, treeFiles } from "../pro
 import { notOnMain } from "../project/main-move.ts";
 import { runScope, startLimen } from "../runtime/launcher.ts";
 import { commitBehind, commitOnHead, headFolders } from "../spec/lanes.ts";
-import { projectOf, RUNNER_STARTS, repositoryOf, runnerLost } from "./criteria-runs.ts";
+import { projectOf, RUNNER_STARTS, runnerLost } from "./criteria-runs.ts";
 import { tokenOf } from "./id.ts";
-import { isTerminal } from "./job.ts";
+import { isTerminal, repositoryOf } from "./job.ts";
 import { appendLimenLog, type Filing, type JobRecord, readRecord, writeFiling } from "./record.ts";
 import { type JobReference, resolveJob } from "./reference.ts";
 import { verdictSource } from "./result.ts";

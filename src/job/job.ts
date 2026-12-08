@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
 import { limitValue } from "../limit-registry.ts";
 import { refused, usageError } from "../outcome.ts";
 import { TICKET_FORM, ticketNumbersIn } from "../spec/ticket-number.ts";
@@ -177,6 +178,14 @@ function namedFeatures(label: string, id: string): string[] {
 export function closedJobFeatures(label: string, id: string, closed: ReadonlySet<string>): readonly string[] {
 	const named = [...new Set(namedFeatures(label, id))];
 	return named.every((feature) => closed.has(feature)) ? named : [];
+}
+/**
+ * The repository the job of `record` works in, in the project at `root`: its workspace repository, else the root. A
+ * pure reading of the record, here and not in src/job/criteria-runs.ts, so a read command that states a land's
+ * condition (src/job/land-conditions.ts) imports no runner (T-04).
+ */
+export function repositoryOf(root: string, record: { readonly repo: string | null }): string {
+	return record.repo ? resolve(root, record.repo) : root;
 }
 /**
  * The branch and the base the record of the job `id` names, which `limen land` and `limen diff` both need; a refusal

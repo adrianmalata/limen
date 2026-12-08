@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { type LandPlace, landReading, landReadingSync } from "../../src/job/land-conditions.ts";
+import { branchLandSync, type LandPlace, landReading } from "../../src/job/land-conditions.ts";
 import {
 	type CriteriaRun,
 	type CriterionResult,
@@ -204,8 +204,9 @@ test("land's conditions refuse a newest review that failed the tip as REVIEW_FAI
 	});
 });
 
-// R-070: once Limen filed the failed review on main, the continuation that fixes its findings names the file.
-test("land's conditions name a continuation of the job with the filed review for a newest review that failed the tip", async (t) => {
+// R-070, R-185 Decision (4): once Limen filed the failed review on main, the continuation's task names its file on a
+// line of its own (R-183), so the instruction names the review alone.
+test("land's conditions name a continuation of the job that addresses the filed review for a newest review that failed the tip", async (t) => {
 	const p = await project(t);
 	const tip = await commitOnBranch(p, { "src/import.ts": "export const rows = 1;\n" });
 	const record = await work(p, [run(tip, "passed")]);
@@ -215,7 +216,7 @@ test("land's conditions name a continuation of the job with the filed review for
 	await reviewer(p, REVIEW, tip, { review: review("FAIL", tip, ["AC-tests"]), filing });
 	assert.deepEqual(await codeOf(place(p, record, tip)), {
 		code: "REVIEW_FAILED",
-		next: `limen continue ${WORK} 'Fix the blocking findings in main:${path}, then commit.'`,
+		next: `limen continue ${WORK} 'Address the blocking findings of review ${REVIEW}.'`,
 	});
 });
 
@@ -481,17 +482,18 @@ test("land's conditions read the run of the newest writing record on the branch,
 	assert.deepEqual(await codeOf(place(p, record, tip)), { code: "RUN_NOT_PASSED", next: `limen land ${WORK}` });
 });
 
-// R-185: the wake reads the conditions with no wait, from the same records, so it states what land would decide.
-test("land's sync reading for the wake gives the reading land's validate gives", async (t) => {
+// R-185, D-243 (9): the wake and `limen show` read the conditions with no wait, from the same records, at the branch's
+// tip, so they state what land would decide.
+test("land's sync statement for the wake gives the writing job and the refusal land's validate gives at the branch's tip", async (t) => {
 	const p = await project(t);
 	const tip = await commitOnBranch(p, { "src/import.ts": "export const rows = 1;\n" });
 	const record = await work(p, [run(tip, "passed")]);
 	await reviewer(p, REVIEW, tip, { review: review("FAIL", tip, ["AC-tests"]) });
-	const sync = landReadingSync(place(p, record, tip));
+	const sync = branchLandSync(p.root, record);
 	const read = await landReading({ jobs: jobFolders, record: readRecord }, place(p, record, tip));
 	assert.deepEqual(
-		[sync.met ? "met" : [sync.refusal.code, sync.refusal.message, sync.refusal.next]],
-		[read.met ? "met" : [read.refusal.code, read.refusal.message, read.refusal.next]],
+		[sync?.writer, sync?.blocked === undefined ? "met" : [sync.blocked.code, sync.blocked.message, sync.blocked.next]],
+		[WORK, read.met ? "met" : [read.refusal.code, read.refusal.message, read.refusal.next]],
 	);
 });
 

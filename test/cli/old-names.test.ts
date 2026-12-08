@@ -499,6 +499,8 @@ const NEXTS: Readonly<Record<string, readonly [string, string]>> = {
 	// R-181: with no role and no ticket number in the words, next names spawn's help, which shows the new form.
 	"spawn --role": ["limen spawn --help", "limen spawn --help"],
 	"spawn --review": ["limen spawn --help", "limen spawn --help"],
+	// R-185: the same land without --yes; with no job the old words do not parse, so next names land's help.
+	"land --yes": ["limen land --help", "limen land a1b2c3d4"],
 };
 
 /** The `next` that NEXTS gives a removed name with no words after it. */
@@ -620,6 +622,32 @@ test("REMOVED: spawn --role and spawn --review exit 2, name the new form built f
 	assert.deepEqual(
 		[refused, snapshot(p.root)],
 		[forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }]), before],
+	);
+});
+
+// T-18, A-012, R-185 Change 2: land asks nothing, in a terminal or out of it, so --yes, which skipped its question,
+// refuses before anything is read, with the same land without it in next, its other flags kept.
+test("REMOVED: limen land <id> --yes exits 2, says why, names the same land without --yes in next, and leaves the snapshot identical", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const forms: readonly Form[] = [
+		[["land", "a1b2c3d4", "--yes"], "limen land a1b2c3d4"],
+		[["land", "--yes", "a1b2c3d4", "--keep-open"], "limen land a1b2c3d4 --keep-open"],
+		[
+			["land", "a1b2c3d4", "--onto", "main", "--yes", "--note", "two words"],
+			"limen land a1b2c3d4 --onto main --note 'two words'",
+		],
+	];
+	const before = snapshot(p.root);
+	const refused = forms.map(([args]) => {
+		const run = limen(p, args);
+		return [args.join(" "), run.status, readOutcome(run), outputText(run)];
+	});
+	const line =
+		"limen land --yes was removed with a land that asks nothing (R-185); land asks no question and refuses until its conditions hold; run the same land without --yes\n";
+	assert.deepEqual(
+		[refused, snapshot(p.root)],
+		[forms.map(([args, next]) => [args.join(" "), 2, { class: "usage", code: "REMOVED", next }, line]), before],
 	);
 });
 

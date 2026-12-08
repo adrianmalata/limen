@@ -165,10 +165,10 @@ test("TARGET_NOT_CHECKED_OUT: land with --onto a branch that is not checked out 
 	const p = await fresh(t);
 	const id = await done(p, t.signal);
 	git(p.root, "branch", "other");
-	const { run, before, after } = refusedLand(p, [id, "--onto", "other", "--yes"]);
+	const { run, before, after } = refusedLand(p, [id, "--onto", "other"]);
 	assert.deepEqual(
 		[run.status, readOutcome(run), after],
-		[1, { class: "refused", code: "TARGET_NOT_CHECKED_OUT", next: `limen land ${id} --onto other --yes` }, before],
+		[1, { class: "refused", code: "TARGET_NOT_CHECKED_OUT", next: `limen land ${id} --onto other` }, before],
 		run.stderr,
 	);
 });
@@ -887,7 +887,7 @@ test("MERGE_FAILED: a land that conflicts beside an uncommitted file exits 4 wit
 	);
 });
 
-test("limen land: a done job fast-forwards without --yes off a TTY, a landed branch is deleted, and a merge lands beside an uncommitted file and closes its ticket", async (t) => {
+test("limen land: a done job fast-forwards with no question, a landed branch is deleted, and a merge lands beside an uncommitted file and closes its ticket", async (t) => {
 	const p = await fresh(t);
 	// A worker spawn refuses while a finished job holds unlanded work (A-001), so both start before either commits.
 	const a = spawnJob(p, "block\ncommit");
@@ -907,7 +907,7 @@ test("limen land: a done job fast-forwards without --yes off a TTY, a landed bra
 	const status = git(p.root, "status", "--porcelain");
 	const tipB = git(p.root, "rev-parse", branchB);
 	await landable(p, b);
-	const run = limen(p, ["land", b, "--yes"]);
+	const run = limen(p, ["land", b]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
 		[

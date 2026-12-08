@@ -8,7 +8,8 @@ which read the job's record, describe the job. Neither tells you that a candidat
 RUNNING job record (including workers in another Herdr workspace) with its tab,
 minutes since start, activity, and last tool. `Candidates to inspect` lists
 `done` jobs whose branch still has commits outside the checked-out branch; a
-clean exit is not approval, so inspect each one before you land it. `Needs a
+clean exit is not approval, so `limen land` refuses each one until its
+conditions hold, and `limen show <id>` prints the unmet one. `Needs a
 decision` lists `failed` or `stopped` jobs in the same position. A commit counts
 as landed when it is an ancestor of the checked-out branch or a patch-equivalent
 copy of one there (cherry-pick, or through an integration branch).

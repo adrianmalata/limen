@@ -6,14 +6,15 @@
 // as its rounds are (src/job/rounds.ts, src/job/carry-over.ts). A filing that is not `filed` refuses the spawn, and so
 // does a filed path that `main`'s HEAD no longer holds (A-073), so a task never names a file the job cannot read. A
 // continuation of the ticket's writing job after a filed FAIL gets the same reference in a line before the coordinator's
-// instruction (T-05 3a), and land's refusal of a FAIL and a continue of a reviewer that gave its verdict name a filed
-// review in the same form (`filedOnMain`).
+// instruction (T-05 3a), so the instruction in the `next` of land's refusal of a FAIL and of a continue of a reviewer
+// that gave its verdict names the review alone, and land's refusal names the filed review in its message in the same
+// form (`filedOnMain`, R-185 Decision (4)).
 import { resolve } from "node:path";
 import { shownField } from "../boundary.ts";
 import { refused } from "../outcome.ts";
 import { commitHasFile } from "../project/git.ts";
 import { newestReview } from "./carry-over.ts";
-import { repositoryOf } from "./criteria-runs.ts";
+import { repositoryOf } from "./job.ts";
 import type { Filing, JobRecord } from "./record.ts";
 import { ticketJobRecords } from "./rounds.ts";
 import type { JobReader } from "./unlanded.ts";

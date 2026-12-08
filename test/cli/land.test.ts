@@ -45,9 +45,13 @@ test("JOB_NOT_EXACT: land with a job's label exits 2, names the command with the
 	const record = join(jobDir(p, ID), "record.json");
 	await writeRecord(jobDir(p, ID), { state: "done", label: "F001 demo work", branch: "main", base: "HEAD" });
 	const before = await readFile(record);
-	const run = limen(p, ["land", "F001 demo work", "--yes"]);
+	const run = limen(p, ["land", "F001 demo work", "--keep-open"]);
 	assert.equal(run.status, 2, run.stderr);
-	assert.deepEqual(readOutcome(run), { class: "usage", code: "JOB_NOT_EXACT", next: "limen land 5e6f7a8b --yes" });
+	assert.deepEqual(readOutcome(run), {
+		class: "usage",
+		code: "JOB_NOT_EXACT",
+		next: "limen land 5e6f7a8b --keep-open",
+	});
 	assert.deepEqual(await readFile(record), before);
 });
 
@@ -302,24 +306,99 @@ test("a second land after all its steps prints the steps' line, exits 0 and chan
 const commitItems = (commits: readonly string[]): string =>
 	commits.map((line) => `${line.slice(0, 7)}${line.slice(line.indexOf(" "))}`).join("; ");
 
+/** The text of the lines of `outcome` that start with `label`, joined, as a fact that went on more than one line. */
+const fact = (outcome: string, label: string): string =>
+	outcome
+		.split("\n")
+		.filter((line) => line.startsWith(`${label}: `))
+		.map((line) => line.slice(label.length + 2))
+		.join(" ");
+
+/**
+ * What the outcome of the land of the done job `id` of the plant's ticket, landable with the reviewer `reviewer` at the
+ * branch's tip `tip`, says of the land's conditions and rounds: its run there passed, the PASS, and one round, the
+ * review's.
+ */
+function landFacts(p: Plant, id: string, reviewer: string, tip: string): readonly string[] {
+	const ran = jobRecord(p, id)?.criteriaRuns?.find((run) => run.tip === tip)?.results.length;
+	return [`passed at ${tip.slice(0, 12)} (${ran} of ${ran})`, `PASS at ${tip.slice(0, 12)}, review ${reviewer}`, "1"];
+}
+
 // A-070, D-214 65.1 (a): before R-065 no code wrote outcome.md; the coordinator wrote prose in it by hand after a land.
-test("land writes the closed ticket's outcome.md in its closing commit: the title, the land's date, merge and job, and the job's commits", async (t) => {
+// D-243 (16): before R-185 it said nothing of what let the land pass.
+test("land writes the closed ticket's outcome.md in its closing commit: the title, the land's date, merge and job, what its conditions read, the rounds and the job's commits", async (t) => {
 	const p = await plant();
 	t.after(p.cleanup);
 	const id = ticketJob(p);
-	await landable(p, id);
+	const reviewer = await landable(p, id);
+	const tip = git(p.root, "rev-parse", jobRecord(p, id)?.branch ?? "");
 	const run = limen(p, ["land", id]);
 	assert.equal(run.status, 0, run.stderr);
 	const day = localDay();
 	const merge = git(p.root, "rev-parse", "HEAD~1");
-	assert.equal(
-		git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), day)}/outcome.md`),
+	const outcome = git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), day)}/outcome.md`);
+	const lines = outcome.split("\n");
+	assert.deepEqual(
 		[
-			"# F001 · The demo plant has one ticket",
-			"",
-			`Landed: ${day}, merge ${merge.slice(0, 12)}, job ${id}`,
+			lines.slice(0, 3),
+			["Checks", "Verdict", "Rounds"].map((label) => fact(outcome, label)),
+			lines.at(-1),
+			lines.every((line) => line.length <= 100),
+		],
+		[
+			["# F001 · The demo plant has one ticket", "", `Landed: ${day}, merge ${merge.slice(0, 12)}, job ${id}`],
+			landFacts(p, id, reviewer, tip),
 			`Commits: ${commitItems(jobRecord(p, id)?.commits ?? [])}`,
-		].join("\n"),
+			true,
+		],
+		outcome,
+	);
+});
+
+/** The outcome of the plant's ticket that a land closed today, as the closing commit at HEAD holds it. */
+const closedOutcome = (p: Plant): string =>
+	git(p.root, "show", `HEAD:${doneFolder(dirname(TICKET), localDay())}/outcome.md`);
+
+/** What `Checks:` and `Verdict:` say in the outcome of a land run again after its merge. */
+const UNKNOWN = "unknown; the run of this land that merged read it, and it stopped before the close";
+
+// D-096 (3) (c), R-185 review round 1, F1: a land run again after its merge makes no check of the merge, yet it read the
+// conditions again for its outcome alone, at the branch's tip, where a change only in spec/ read as none after a merge.
+test("a land run again after its close failed reads no land condition: its outcome's checks and verdict are unknown, and its rounds counted", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = await rejectedClose(p);
+	const again = limen(p, ["land", id]);
+	assert.equal(again.status, 0, again.stderr);
+	const outcome = closedOutcome(p);
+	assert.deepEqual(
+		["Checks", "Verdict", "Rounds"].map((label) => fact(outcome, label)),
+		[UNKNOWN, UNKNOWN, "1"],
+		outcome,
+	);
+});
+
+// R-185 review round 1, F1: a record of another job that does not read ended the land run again after its merge in
+// BAD_DATA, read only for the outcome's lines, so the merged land could not close its ticket.
+test("a land run again after its merge, beside a job record that does not read, closes its ticket and says the ticket's rounds are unknown", async (t) => {
+	const p = await plant();
+	t.after(p.cleanup);
+	const id = await rejectedClose(p);
+	const damaged = jobDir(p, "2026-12-08-damaged-0a1b2c3d");
+	await mkdir(damaged);
+	await writeFile(join(damaged, "record.json"), "{ not json\n");
+	const again = limen(p, ["land", id]);
+	// The cleaned step reads the records for itself, so the land may still end there with the folder's remedy.
+	const closed = git(p.root, "log", "-1", "--format=%s") === `Close F001: landed by ${id}`;
+	assert.deepEqual(
+		[
+			closed,
+			jobRecord(p, id)?.land?.closed?.sha === git(p.root, "rev-parse", "HEAD"),
+			closed ? fact(closedOutcome(p), "Rounds") : "",
+			outputText(again).includes(`move the job folder ${damaged} out of .limen/`),
+		],
+		[true, true, "unknown; a job record did not read when the land counted them", true],
+		`${again.stdout}${again.stderr}`,
 	);
 });
 
@@ -646,15 +725,15 @@ test("a land run again after its merge whose ticket folder has uncommitted chang
 	t.after(p.cleanup);
 	const id = await rejectedClose(p);
 	await writeFile(join(p.root, dirname(TICKET), "notes.md"), "a note in progress\n");
-	const again = limen(p, ["land", id, "--yes"]);
+	const again = limen(p, ["land", id, "--onto", "main"]);
 	assert.deepEqual(
 		[
 			again.status,
 			readOutcome(again),
-			outputText(again).includes(`commit them, then run limen land ${id} --yes`),
+			outputText(again).includes(`commit them, then run limen land ${id} --onto main`),
 			outputText(again).includes("limen ticket done"),
 		],
-		[3, { class: "transient", code: "STATE_CHANGED", next: `limen land ${id} --yes` }, true, false],
+		[3, { class: "transient", code: "STATE_CHANGED", next: `limen land ${id} --onto main` }, true, false],
 		again.stderr,
 	);
 });

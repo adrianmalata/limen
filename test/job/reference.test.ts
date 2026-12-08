@@ -18,7 +18,7 @@ const LAND: Command = {
 	name: "land",
 	schema: [
 		{ positional: "job", type: "job", about: "the job" },
-		{ flag: "yes", about: "no question" },
+		{ flag: "keep-open", about: "keep the ticket active" },
 	],
 };
 
@@ -42,9 +42,9 @@ async function project(t: TestContext): Promise<string> {
 	return root;
 }
 
-/** The refusal `resolveJob` throws for `word` given as `limen land <word> --yes`. */
+/** The refusal `resolveJob` throws for `word` given as `limen land <word> --keep-open`. */
 async function refusal(root: string, word: string): Promise<LimenError> {
-	const values = parse(LAND, [word, "--yes"]);
+	const values = parse(LAND, [word, "--keep-open"]);
 	const error = await resolveJob(root, jobArgument(values), "read").then(
 		() => undefined,
 		(thrown: unknown) => thrown,
@@ -68,7 +68,10 @@ test("JOB_NOT_EXACT: a label, a label prefix and a shorter suffix exit 2 with th
 	const root = await project(t);
 	for (const word of ["F001 implementation", "f001 impl", "0b1c"]) {
 		const error = await refusal(root, word);
-		assert.deepEqual([error.class, error.code, error.next], ["usage", "JOB_NOT_EXACT", "limen land 7a2f0b1c --yes"]);
+		assert.deepEqual(
+			[error.class, error.code, error.next],
+			["usage", "JOB_NOT_EXACT", "limen land 7a2f0b1c --keep-open"],
+		);
 		assert.match(error.message, /^ {2}7a2f0b1c {2}F001 implementation {2}done$/m, word);
 	}
 	const several = await refusal(root, "F001");
@@ -124,7 +127,7 @@ test("an older id that ends in 4 hex characters resolves only by its full id", a
 	await writeRecord(join(root, ".limen", "jobs", older), { label: "say hi", state: "done" });
 	assert.equal((await resolveJob(root, older, "read")).id, older);
 	const error = await refusal(root, "1a2b");
-	assert.deepEqual([error.code, error.next], ["JOB_NOT_EXACT", `limen land ${older} --yes`]);
+	assert.deepEqual([error.code, error.next], ["JOB_NOT_EXACT", `limen land ${older} --keep-open`]);
 });
 
 test("JOB_TOKEN_SHARED: a token two ids share names neither job, and each still resolves by its full id", async (t) => {
@@ -149,7 +152,7 @@ test("a record that cannot be read is listed as damaged when the reference match
 	await writeFile(join(root, ".limen", "jobs", REVIEW, "record.json"), "{ not json\n");
 	const error = await refusal(root, "1e3f");
 	const lines = error.message.split("\n").filter((line) => line.startsWith("  "));
-	assert.deepEqual([lines, error.next], [["  d4821e3f  damaged record"], "limen land d4821e3f --yes"]);
+	assert.deepEqual([lines, error.next], [["  d4821e3f  damaged record"], "limen land d4821e3f --keep-open"]);
 });
 
 test("a record that cannot be read is no candidate for a label it may not hold, so the one readable match gets its token in next", async (t) => {
@@ -157,7 +160,7 @@ test("a record that cannot be read is no candidate for a label it may not hold, 
 	await writeFile(join(root, ".limen", "jobs", REVIEW, "record.json"), "{ not json\n");
 	const error = await refusal(root, "F001 implementation");
 	const lines = error.message.split("\n").filter((line) => line.startsWith("  "));
-	assert.deepEqual([lines, error.next], [["  7a2f0b1c  F001 implementation  done"], "limen land 7a2f0b1c --yes"]);
+	assert.deepEqual([lines, error.next], [["  7a2f0b1c  F001 implementation  done"], "limen land 7a2f0b1c --keep-open"]);
 });
 
 test("JOB_OTHER_TEAM: a group member controls only its own team's jobs and gets the read command in next", async (t) => {
