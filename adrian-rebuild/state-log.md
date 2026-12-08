@@ -8117,3 +8117,82 @@ Next (for `limen-rebuild-95`, by day on 2026-12-08, handed over by `limen-rebuil
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-95` is `limen-rebuild-96`.
+
+`limen-rebuild-95` (2026-12-08): `close-previous` closed `limen-rebuild-94`; `log-previous` moved 1 paragraph of
+the section to `state-log.md`.
+- R-179 `done` (commit `R-179:`), started at `c64bb9b4`: a coordinator's run gets the active owner decisions as a
+  hidden `limen-decisions` message after the board digest, by the digest's text comparison (`Owner decisions: none
+  active.` after an earlier list); a ticket's worker and reviewer task holds `## Owner decisions` with the ticket's
+  active entries, held by the spawn (T-38 (2)); one reader `activeDecisions` (`src/owner/decisions.ts`); the handoff
+  reminder names no decisions. Gate 3534/3534, tools 800/800; `fails-before.mjs` 15 of 138 at HEAD; review round 1
+  `PASS` with five notes: note 1 (a forged `.limen/decisions/` entry now reaches the models) accepted under gate 2
+  §2's accepted risk of the same account and named in `docs/jobs.md` and `outcome.md` → Open point 4; note 2 (a damaged
+  entry refuses every ticket spawn) fixed in `docs/jobs.md` by the main session (D-053 (2)); three accepted. Stage 7:
+  26 of 33 `done`.
+- Next 3 done: Adrian ran `seat-check.mjs reboot` on the seat (a0.6.1's copy, about 14:30): the three 5.0 lines and the
+  archive line pass; the two 5.11 wake lines of ledger and limen-scratch fail as D-234 (3) foresaw (`Tools:` d5a3fc20,
+  not deployed, judges only an owed wake); `LOOK 5.11` as D-234 (3) (Herdr restores plain shells). One new `FAIL`:
+  `limen seat sweep --status` showed `Usage not read (1)`, `limen-usage.service failed`; its journal said
+  `TOKEN_EXPIRED`: the agents' account's Claude Code token had expired while no coordinator or job ran, and the poll
+  never refreshes it (R-059 Decision 2 and Risk), so it clears at the next Claude Code run there. A seen-on-the-seat
+  note (settled under D-183): while the seat idles, the poll's expected state shows as a failed unit in `sweep
+  --status` and `limen status`; no open ticket of stage 7 rewrites the poll or those lines, so it waits for one.
+- R-185 `done` (commit `R-185:`), started at `c9a2754f`: `limen land` asks nothing (no `ask`, readline or `--yes`,
+  which exits 2 with the same land in `next`; `LAND_CANCELLED` and land's `BOARD_NOT_GENERATED` gone; T-19's summary);
+  the wake's `Land of job <id>: conditions met | blocked (<CODE>); …` line, the toast and the Herdr notification state
+  the condition code computes (`branchLandSync`), `limen show` prints the whole reading; a land's `outcome.md` holds
+  `Checks:`, `Verdict:` and `Rounds:`; the manual's Default loop and Recovery agree with land. The first gate after
+  `DONE` failed (3548/3549, a teardown race of the new A-012 test), `ticket.md` → Decisions (5): a fresh implementer
+  found the race in the hook (its `session_shutdown` did not wait for its last Herdr call) and fixed it there. Review
+  round 1 `PASS` with five notes: F1–F3 (Decisions (6): a land run again after its merge reads no condition and no read
+  stops its close; the shutdown's Herdr wait bounded by SIGKILL; a comment wrapped), note 5 fixed in
+  `docs/herdr-status.md` by the main session, one accepted; the first reply rejected by `review-verdict.mjs` for a
+  finding's form and restated by the same reviewer. Round 2 `PASS` with three notes, accepted (`outcome.md` → Open
+  points). Gate 3552/3552, tools 800/800; `fails-before.mjs` 25 of 225 at HEAD. Stage 7: 27 of 33 `done`.
+- R-186 `done` (commit `R-186:`), started at `228ceaf6`: `limen stop <id> --done "<reason>"` declares a job done
+  through the optional record field `doneBy: "coordinator"`, written with `stopRequested` in one transition; a `done:`
+  prefix exits 2 (`DONE_PREFIX`, `--done` in `next`), `--done` without a reason exits 2 (`DONE_NO_REASON`); the wake's
+  `Done by: coordinator (<reason>)`, `limen show`'s `done-by`, `limen stats`' declared dones by role. The implementer
+  stopped once at `BLOCKED` (a job could declare itself done and put its text into the coordinator's wake, against
+  A-008), settled under D-183 as Decision (4): only the registered coordinator may use `--done` (`NOT_COORDINATOR`, the
+  check of `limen steer`), listed to Adrian. Review round 1 `PASS` with four notes: F1 (Decision (5): a plain stop
+  clears `doneBy`, so no other caller's reason ends a job `done`), one fixed in `outcome.md`, two accepted; round 2
+  `PASS` with three notes, accepted or fixed in `outcome.md`. Gate 3561/3561, tools 800/800; `fails-before.mjs` 20 of
+  138 at HEAD. Stage 7: 28 of 33 `done`; R-187, R-188 and R-190 (`delegated`) and R-189 and R-191 (`pair`) remain,
+  none with a `ticket.md` yet.
+
+Next (for `limen-rebuild-96`, in the evening of 2026-12-08, handed over by `limen-rebuild-95` at about 20:15, D-167):
+1. Make the rest of stage 7 `ready` (D-054 (1), (3)), then ask Adrian about a night with that set (his rule: the night
+   question comes in the evening): write the `ticket.md` of R-187, R-188 and R-190 (`delegated`, `night`; D-243 (5),
+   (6), (12)–(15), D-244 (13), `evidence/inventories/R-071.md` §6–§7 and `evidence/inventories/R-073.md` §1.5–§1.7,
+   73.13 and §7 points 10–11), then R-189 and R-191 (`pair`, `Run` `night` once their `ticket.md` holds D-244's
+   answers; the Notes of R-073 and R-138 in `## Tickets`). Stage 7: 28 of 33 `done`; gate 5.7 and the tag a0.7.0
+   come after the last. Facts `limen-rebuild-95` read for R-187 at `228ceaf6`: the merge can be built in a temporary
+   index (`mergeTreesInto`, `commitMergeTree` in `src/project/git.ts`, as `mergeOf` in `src/runtime/owner-step.ts`)
+   and moved by `moveMain` (`src/project/main-move.ts`, `by` `land`) from the `before` that `mergeStep`
+   (`src/job/landing.ts`) reads, `moveMain`'s `beforeMove` being the seam of a test that moves the target between the
+   build and the move (STATE_CHANGED); a conflict stays `MERGE_FAILED` naming the unmerged paths with the checkout
+   untouched (no `abortMerge`); `mergedFrom` becomes `before`; a land targets the current branch, which `moveMain`
+   moves as HEAD names it; the board-only closing commit after a land that closes nothing carries `Limen-Command: land
+   <id>`, which coverage rule (2) covers (`isClosePath`, `src/project/coverage-rule.ts`); the ticket commands that
+   write the board (`BOARD_WRITE` in `src/registry.ts`: `start`, `drop`, `renumber`, `commit`, `done`) refuse inside a
+   job's scope as `SWEEP_IN_JOB` does (`ownJobScope`, `src/runtime/launcher.ts`): D-243 (13) names three, its reason
+   covers all five; R-187 also uses R-185's `LandInjection` seam. For R-188: `criteriaEnvironment` (`src/config.ts`)
+   gives the gate the account's `HOME` and the spawner's PATH, synchronizer's gate command puts `~/.local/node`
+   first, and root's toolchains sit on `SWEEP_PATH` (`src/platform/systemd-units.ts`; `## System requirements`);
+   open: whether the gate's `HOME` becomes the run's own folder (npm's and Maven's caches would then download at every
+   run) and the seat step that installs root's Node 26; a question to Adrian only if no source settles it.
+2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
+   `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
+   (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
+3. Listed to Adrian for overturning: R-186 Decisions (4) (only the registered coordinator may use `--done`) and (5);
+   R-185 Decisions (5) and (6) (the hook's shutdown waits for its Herdr calls, killed at 2 s; a land run again after its
+   merge reads no condition); R-179's note 1 accepted under gate 2 §2's accepted risk of the same account.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
+   seat idles (this entry).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-96` is `limen-rebuild-97`.
