@@ -107,3 +107,20 @@ does not read).
   (2) no migration (D-079), so the row's `Mig.` becomes `—`; (3) the wake's line is `Done by: coordinator (<reason>)`,
   `limen show`'s field `done-by coordinator`, and `limen stats` counts such jobs by role, A-032's "wakes and `limen
   stats` show who declared `done`".
+- 2026-12-08 (the implementer's `BLOCKED`, settled by `limen-rebuild-95` under D-183 and D-186, Adrian's to overturn):
+  (4) only the project's registered coordinator may declare a job done: when `--done` is given, stop's validate asks
+  `registeredCoordinator(limenRoot(cwd))` (`src/runtime/coordinator-registration.ts`), the check `limen steer` makes,
+  and refuses with `NOT_COORDINATOR` (exit 1) before any write; `NOT_COORDINATOR` joins stop's declared refusals with a
+  test that compares the snapshot, and the plant's `--done` tests register the test process as the coordinator. A plain
+  `limen stop` and `limen group stop` stay as they are. Why: A-032's Decision writes `doneBy: coordinator`, which is
+  true only when the coordinator wrote it, and Decision (3)'s wake line carries the reason, which A-008's Decision
+  allows only from Limen or the coordinator, never from a job ("never text written by the job"); a job that ran
+  `limen stop <its own id> --done "…"` would otherwise put its own text into the coordinator's wake under the
+  coordinator's name. The check in code makes the field true by construction (z. 14), as `limen steer`'s does. The
+  owner, in a shell of the account, is no coordinator either: the owner tells the coordinator, which declares it.
+- 2026-12-08 (review round 1, `PASS` with four notes, `review.md`; the fix to make, settled by `limen-rebuild-95` under
+  D-183, by a fresh implementer, D-220 (4)): (5) F1 (note 1): the newest stop request decides both its reason and who
+  declared: a plain `limen stop` that replaces an earlier `--done` request clears `doneBy` in the same transition, so
+  a reason that a caller other than the coordinator gave never ends the job `done` nor reaches a wake as `Done by:
+  coordinator (…)`, and Decision (4)'s field stays true by construction; a test: a `--done` request, then a plain stop
+  before the end, then the wrapper's end, ends the job `stopped` with no `doneBy` and no `Done by:` line.

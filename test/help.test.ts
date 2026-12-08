@@ -71,7 +71,8 @@ const COMMAND_LINES = [
 	"      start a worker or a reviewer of a ticket by its number, or a module role's job with its task",
 	'  limen continue <job> "instruction" …       resume a finished job in its worktree',
 	'  limen steer <job> "text"                   send a correction to a running job',
-	'  limen stop <job> ["reason"]                stop a running job',
+	// R-186, T-19 (2): --done declares a job done, with the summary the taste gives it.
+	'  limen stop <job> [--done] ["reason"]       stop a running job; --done "reason" to declare it done',
 	"  limen abandon <job>                        give up on a job and keep its work on a branch",
 	"  limen land <job> [--onto <branch>] [--keep-open] [--note <text>]",
 	"                                             merge a finished job; refuses until its conditions hold",

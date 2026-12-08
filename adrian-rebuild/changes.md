@@ -10,7 +10,7 @@ R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-1
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185. -->
+R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186. -->
 
 # Changes
 
@@ -1414,3 +1414,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-05, M-08; seat step 7.5)
 - Commit: R-185
 - Rollback: git revert $(git log --format=%H --grep='^R-185:' adrian-rebuild --)
+
+## 2026-12-08 R-186 `limen stop --done` declares a job done
+- What: `src/job/record.ts` (the optional field `doneBy`, written with `stopRequested` in one transition; `unset` in a record change), `src/job/finalize.ts` (`requestedEnd` reads `doneBy`, never a reason's prefix), `src/job/stopping.ts` (`--done` with a required reason, `DONE_NO_REASON`, `DONE_PREFIX` and `NOT_COORDINATOR` in validate; a plain stop clears `doneBy`), `src/runtime/wrapper.ts`, `src/commands/stop.ts`, `src/registry.ts` (the flag and T-19 (2)'s summary), `src/job/wake-text.ts` (`Done by: coordinator (<reason>)`), `src/job/listing.ts` and `src/job/view.ts` (`done-by`), `src/job/statistics.ts` (declared dones by role), `docs/commands.md`, `docs/jobs.md`; tests in `test/cli/stop.test.ts`, `test/job/finalize.test.ts`, `test/job/wake-text.test.ts`, `test/cli/show.test.ts`, `test/cli/stats.test.ts`, `test/help.test.ts`, `test/job/criteria-runs.test.ts`
+- Why: A-032, A-008, T-18, T-19, D-243 (4), (10), (11)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-186.gate` → exit 0 (3561/3561, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-186.fails test/cli/stop.test.ts test/job/finalize.test.ts test/job/wake-text.test.ts test/cli/show.test.ts test/cli/stats.test.ts` → exit 0 (20 of 138 fail at HEAD); review PASS in round 2
+- Measurement: unmeasured (plan.md → Measurement: M-11)
+- Commit: R-186
+- Rollback: git revert $(git log --format=%H --grep='^R-186:' adrian-rebuild --) (an older release refuses a record with `doneBy`: before the revert is deployed, no job may hold a declared done that is not yet finished)

@@ -24,6 +24,8 @@ export type ShownJob = {
 	readonly candidate?: string;
 	/** Detail only: the review round of the job's ticket, which its record holds (R-069). */
 	readonly round?: number;
+	/** Detail only: who declared a done job done when its engine did not, from its record's `doneBy` (R-186). */
+	readonly doneBy?: string;
 	readonly advisory?: string;
 	readonly stopReason?: string;
 	readonly versions?: string;
@@ -112,6 +114,7 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("spawned-by", record.spawnedBy);
 	put("candidate", record.candidate);
 	put("round", record.round === undefined ? undefined : String(record.round));
+	put("done-by", record.doneBy);
 	put("model", record.model);
 	put("tokens", record.tokens);
 	put("unpriced", record.unpriced);

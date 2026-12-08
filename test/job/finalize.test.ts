@@ -2,8 +2,9 @@
 // open checks read from a done job's result while an older record's still read, no prompt of a Herdr pane, the readings
 // of the job's systemd user scope it writes with them, a worker's question read under the job's lock that makes a done
 // end needs-decision, the start of its group's next round, a writing role's pending criteria run with its runner's start
-// (R-159), a reviewer's carried judgments among its review's answers (R-177), the end of that scope after them, and the
-// commit count of a job whose worktree was never made.
+// (R-159), a reviewer's carried judgments among its review's answers (R-177), the end of that scope after them, the
+// commit count of a job whose worktree was never made, and the end of a stop request, read from the record's `doneBy`
+// and never from its reason's text (R-186).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -226,8 +227,8 @@ test("finalizeJob writes null readings when the job's scope is already gone, and
 	assert.deepEqual([scoped?.scope, unscoped && "scope" in unscoped], [RECORDED, false]);
 });
 
-// T-05 (1), R-068 Decisions (8) 2: a worker's `limen ask` can record its question after the finisher, as a `done:` stop,
-// read the record and before its terminal transition; the question still makes the end `needs-decision`.
+// T-05 (1), R-068 Decisions (8) 2: a worker's `limen ask` can record its question after the finisher, as a declared
+// done stop, read the record and before its terminal transition; the question still makes the end `needs-decision`.
 test("T-05: a done end of a worker whose question is recorded after the finisher's first read of the record ends needs-decision", async (t) => {
 	const { job, cgroups } = await jobFolder(t);
 	// The scope's memory.peak as a FIFO: the finisher reads it after its first read of the record and before its
@@ -236,7 +237,7 @@ test("T-05: a done end of a worker whose question is recorded after the finisher
 	rmSync(peak);
 	execFileSync("mkfifo", [peak]);
 	await writeRecord(job, { state: "running", role: "worker", identity: IDENTITY, scope: RECORDED });
-	const ending = finalizeJob(job, requestedEnd("done: the worker reported its work"));
+	const ending = finalizeJob(job, requestedEnd("the worker reported its work", "coordinator"));
 	// Opening a FIFO to write returns once a reader opened it: the finisher has read the record by then.
 	const writer = await open(peak, "w");
 	const question = {
@@ -425,17 +426,33 @@ test("a reviewer's done end with no start state, a damaged one, or a worktree gi
 	]);
 });
 
-// Fact 4 of R-045: a stop whose reason starts with `done:` ends the job done through the same end as the engine's.
-test("a done: stop of a reviewer that committed ends failed, kind read-only-violation", async (t) => {
+// Fact 4 of R-045: a stop that declares the job done ends it through the same end as the engine's (R-186).
+test("a declared done stop of a reviewer that committed ends failed, kind read-only-violation", async (t) => {
 	const { folder } = await jobFolder(t);
 	const { job, worktree } = await roleJob(folder, "reviewer", "reviewer");
 	const before = head(worktree);
 	git(worktree, "commit", "-q", "--allow-empty", "-m", "a write");
-	await finalizeJob(job, requestedEnd("done: reviewed"));
+	await finalizeJob(job, requestedEnd("reviewed", "coordinator"));
 	const { state, failure } = await recordOf(job);
 	assert.deepEqual(
 		[state, failure?.kind, failure?.detail],
 		["failed", "read-only-violation", `HEAD moved ${before}..${head(worktree)}`],
+	);
+});
+
+// D-243 (11): the stop request carries the declared done as data, so a reason's text changes no state; before R-186 a
+// reason that started with `done:` ended the job done.
+test("the end of a stop request comes from the record's doneBy, so a reason that starts with done: and no doneBy ends stopped", async (t) => {
+	const { job } = await jobFolder(t);
+	await writeRecord(job, { state: "running", identity: IDENTITY, stopRequested: "done: the work is complete" });
+	const request = await recordOf(job);
+	await finalizeJob(job, requestedEnd(request.stopRequested ?? "", request.doneBy));
+	const ended = await recordOf(job);
+	const log = readFileSync(join(job, "log"), "utf8");
+	assert.deepEqual(
+		[ended.state, "doneBy" in ended, log.endsWith("] stopped: done: the work is complete\n")],
+		["stopped", false, true],
+		log,
 	);
 });
 

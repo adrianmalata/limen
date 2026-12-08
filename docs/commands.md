@@ -42,7 +42,7 @@ Jobs: spawn starts a job; the others act on one job
       start a worker or a reviewer of a ticket by its number, or a module role's job with its task
   limen continue <job> "instruction" …       resume a finished job in its worktree
   limen steer <job> "text"                   send a correction to a running job
-  limen stop <job> ["reason"]                stop a running job
+  limen stop <job> [--done] ["reason"]       stop a running job; --done "reason" to declare it done
   limen abandon <job>                        give up on a job and keep its work on a branch
   limen land <job> [--onto <branch>] [--keep-open] [--note <text>]
                                              merge a finished job; refuses until its conditions hold
@@ -287,7 +287,10 @@ Correct or stop a running job.
 ```text
 limen steer <id|token> "correction"
 limen stop <id|token> [reason]
+limen stop <id|token> --done "reason"
 ```
+
+`limen stop <id> --done "<reason>"` declares the job done: the stop writes the reason as the job's stop request and `doneBy: "coordinator"` into its record in one write before the TERM, and the job ends `done` as an engine's end does, whichever finisher wins: a read-only role's job whose worktree changed ends `failed` with the kind `read-only-violation`, a writing role's job of a ticket gets Limen's run of its criteria at its tip, and `limen land` reads it as any `done`. Its wake names `Done by: coordinator (<reason>)`, `limen show` names `done-by coordinator`, and `limen stats` counts such jobs by role. `--done` with no reason or a blank one exits 2 with `DONE_NO_REASON`. Only the project's registered coordinator declares a job done, as only it steers: `limen stop --done` from any other process, a job's included, exits 1 with `NOT_COORDINATOR` before it reads the job or writes anything, so the record's `coordinator` and the reason a wake carries are the coordinator's own; a plain `limen stop` and `limen group stop` ask no one. A later plain `limen stop` or `limen group stop` of the same job replaces the whole request and removes `doneBy` in the same write, so a reason another process gives never ends the job `done` nor reaches a wake as the coordinator's. A reason that starts with `done:` declares nothing: without `--done` it exits 2 with `DONE_PREFIX`, writes nothing, and names `limen stop <id> '<the rest of the reason>' --done` in `next`.
 
 Only the project's registered coordinator steers: `limen steer` from any other process, a job's included, exits 1 with `NOT_COORDINATOR`, before it reads the job. A steer goes into the job's inbox as one JSON envelope, `{"from": "coordinator", "text": "…"}`, and the job reads it as `Coordinator correction: <text>` at the end of its next tool result, after the tool's own output, or as a message when it made no tool call ([Steer, stop, and resume](jobs.md#steer-stop-and-resume)). A review job takes no steer: `limen steer` exits 1 with `STEER_REVIEWER`; for another focus, start a new review with another brief.
 

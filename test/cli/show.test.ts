@@ -1,9 +1,10 @@
 // `limen show` (src/job/listing.ts) of a finished job: the readings of its systemd user scope with its peak CPU share,
-// the kind and the reset time of its failure, an older record's open checks, the criteria its ticket gave it with the
-// published copy's commit (R-063), the runs of its criteria at its tip with a reason the wake leaves out (R-159,
-// R-162), a review's verdict, answers and findings (R-064) and its filing (R-070), the land of its branch, met or what
-// blocks it in full (R-185), the question it asked the owner (R-068) and the owner's decision that answered it (R-180),
-// its review round (R-069), and the cost of its turns (R-129);
+// the kind and the reset time of its failure, an older record's open checks, who declared it done when the coordinator
+// did (R-186), the criteria its ticket gave it with the published copy's commit (R-063), the runs of its criteria at
+// its tip with a reason the wake leaves out (R-159, R-162), a review's verdict, answers and findings (R-064) and its
+// filing (R-070), the land of its branch, met or what blocks it in full (R-185), the question it asked the owner
+// (R-068) and the owner's decision that answered it (R-180), its review round (R-069), and the cost of its turns
+// (R-129);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
@@ -123,6 +124,23 @@ test("the detail of a done job whose older record holds open checks shows it don
 		[run.status, lines[0]?.startsWith("DONE demo · "), lines.slice(at + 1, at + 3), /open checks/i.test(run.stdout)],
 		[0, true, open.map((line) => `    ${line}`), false],
 		`${run.stdout}${run.stderr}`,
+	);
+});
+
+/** The done-by line of the detail `limen show` prints through a pipe. */
+const doneByLine = (stdout: string) => /^ {2}done-by .+$/m.exec(stdout)?.[0];
+
+// A-032, R-186 Decision (3): the coordinator reads who declared a job done in its detail, as its wake names it.
+test("the detail of a done job the coordinator declared done shows done-by coordinator, and an engine's done shows none", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	await finished(jobDir(p, READ), SCOPE_READINGS, { stopRequested: "the work is complete", doneBy: "coordinator" });
+	await finished(jobDir(p, UNREAD), SCOPE_READINGS);
+	const [declared, engine] = [limen(p, ["show", READ]), limen(p, ["show", UNREAD])];
+	assert.deepEqual(
+		[declared.status, engine.status, doneByLine(declared.stdout), doneByLine(engine.stdout)],
+		[0, 0, "  done-by coordinator", undefined],
+		`${declared.stdout}${declared.stderr}${engine.stdout}${engine.stderr}`,
 	);
 });
 

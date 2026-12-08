@@ -355,6 +355,13 @@ function failureText(record: JobRecord): string {
 	const kind = failure.kind ?? "unknown";
 	return kind === "quota" ? `${kind} · resets ${failure.resetAt ?? "unknown"}` : kind;
 }
+/**
+ * Who declared a done job done when its engine did not (A-032, R-186 Decision (3)), from the record's `doneBy`, as its
+ * wake names it, in the detail alone; "" for any other job, an engine's `done` among them.
+ */
+function doneByText(record: JobRecord, detailed: boolean): string {
+	return detailed && record.state === "done" && record.doneBy !== undefined ? record.doneBy : "";
+}
 /** The review round of the job's ticket (R-069), as its wake names it, in the detail alone; "" for a job with none. */
 function roundText(record: JobRecord, detailed: boolean): string {
 	return detailed && record.round !== undefined ? String(record.round) : "";
@@ -400,6 +407,7 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["spawned-by", detailed ? spawnedBy(record) : ""],
 		["candidate", record.candidate],
 		["round", roundText(record, detailed)],
+		["done-by", doneByText(record, detailed)],
 		["failure", detailed ? failureText(record) : ""],
 		["engine", engine && engine !== "pi" ? engine : ""],
 		["model", evidence.model],
@@ -436,6 +444,7 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 	const texts = recordTexts(record, loaded.jobDir);
 	const lastTool = loaded.progress?.lastTool;
 	const by = detailed ? spawnedBy(record) : "";
+	const doneBy = doneByText(record, detailed);
 	return {
 		id,
 		job,
@@ -454,6 +463,7 @@ function shownJob(loaded: LoadedJob, facts: JobFacts): ShownJob {
 		...(by ? { spawnedBy: by } : {}),
 		...(record.candidate ? { candidate: record.candidate } : {}),
 		...(detailed && record.round !== undefined ? { round: record.round } : {}),
+		...(doneBy ? { doneBy } : {}),
 		...(running && record.advisory ? { advisory: record.advisory.text } : {}),
 		...(facts.land ? { land: facts.land } : {}),
 		...shownEvidence(loaded, texts, facts.diffstat),

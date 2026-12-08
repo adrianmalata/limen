@@ -495,18 +495,17 @@ const JOBS: readonly Entry[] = [
 		object: "job",
 		kind: "change",
 		visibility: "public",
-		summary: "stop a running job",
+		// T-19 (2): the summary the taste gives it, true once --done declares a job done (R-186).
+		summary: 'stop a running job; --done "reason" to declare it done',
 		schema: [
 			JOB,
-			{
-				positional: "reason",
-				type: "text",
-				optional: true,
-				about: "why, kept in the record; a reason that starts with done: records it done",
-			},
+			{ flag: "done", about: "declare the job done; the reason is required" },
+			{ positional: "reason", type: "text", optional: true, about: "why, kept in the record" },
 		],
 		ids: [],
-		refuses: refusals(IN_PROJECT, OWN_JOB, ["JOB_NO_PID"]),
+		// A declared done needs its reason, and the done: prefix of a reason declares nothing (A-032, D-243 (10)); only the
+		// registered coordinator declares one, asked before the job is resolved (R-186 Decision (4)).
+		refuses: refusals(IN_PROJECT, OWN_JOB, COORDINATOR_ONLY, ["DONE_NO_REASON", "DONE_PREFIX", "JOB_NO_PID"]),
 		example: 'limen stop a1b2c3d4 "the ticket changed"',
 		handler: stopCommand,
 	},

@@ -5,17 +5,18 @@
 // land (M-06, M-07), whose parts hold its jobs' criteria runs and its wait for the owner; then the questions to the
 // owner (T-05 (6), T-40, M-08), per kind and by cause, and per landed ticket; then Limen's criteria runs by outcome
 // (R-159); with `--sessions`, the coordinator's sessions in that folder, their tokens, cost and turns, the cache read
-// per turn and per land (M-03) and the cache write of the turn after each land (M-04); then the failed jobs by kind,
-// then what it did not read. A cost prices each entry at the rates of the seat's price file
-// (src/project/model-prices.ts, R-129), and an entry it cannot price makes its sum `unknown`, never 0, with the reason
-// on `Not read`. It reads the records through src/job/record.ts, the questions through src/owner/questions.ts, every
-// transcript through src/job/usage.ts and, for `limen stats --signals` alone (src/job/signals.ts, which renders the
-// signals from this one read, T-25), each job's delivered steers through src/job/steer-inbox.ts, never Git or the prose
-// of `log` or `result` (T-37 (1), D-057 (4)), and it writes nothing and waits for nothing (T-04). A part the records do
-// not hold is named `unknown`, or `—` where it would be a number, never guessed, so a null role and a null failure kind
-// get their own row and count, and each folder, record, question file, transcript line, delivered steer, run time, lead
-// time and part of one it could not read is counted on the last line (z. 10). A migrated record is history that it
-// reads like any other (D-057 (4)), and so is the record of a scout that ran (T-33).
+// per turn and per land (M-03) and the cache write of the turn after each land (M-04); then the done jobs the
+// coordinator declared done, by role (A-032, R-186); then the failed jobs by kind, then what it did not read. A cost
+// prices each entry at the rates of the seat's price file (src/project/model-prices.ts, R-129), and an entry it cannot
+// price makes its sum `unknown`, never 0, with the reason on `Not read`. It reads the records through
+// src/job/record.ts, the questions through src/owner/questions.ts, every transcript through src/job/usage.ts and, for
+// `limen stats --signals` alone (src/job/signals.ts, which renders the signals from this one read, T-25), each job's
+// delivered steers through src/job/steer-inbox.ts, never Git or the prose of `log` or `result` (T-37 (1), D-057 (4)),
+// and it writes nothing and waits for nothing (T-04). A part the records do not hold is named `unknown`, or `—` where
+// it would be a number, never guessed, so a null role and a null failure kind get their own row and count, and each
+// folder, record, question file, transcript line, delivered steer, run time, lead time and part of one it could not
+// read is counted on the last line (z. 10). A migrated record is history that it reads like any other (D-057 (4)), and
+// so is the record of a scout that ran (T-33).
 import { basename, join, relative } from "node:path";
 import { LimenError, usageError } from "../outcome.ts";
 import { projectQuestions, type QuestionEntry } from "../owner/questions.ts";
@@ -241,6 +242,7 @@ export async function projectStatistics(cwd: string, sessions?: string, prices =
 		...touchpointLines(questions, lands),
 		...criteriaRunLines(records),
 		...coordinatorSessionLines(coordinator, lands),
+		doneByLine(records),
 		failedLine(records),
 		...notReadLine(skipped, cost),
 	].join("\n");
@@ -1022,6 +1024,21 @@ function dayOf(ms: number): string {
 	return new Date(ms).toISOString().slice(0, 10);
 }
 
+/**
+ * `Done by coordinator, by role: <role> <n> · …` (A-032, R-186 Decision (3)): the `done` jobs whose record says the
+ * coordinator declared them done, `doneBy`, by role, the most first and, at an equal count, by the role's name, a
+ * record with no role as `unknown`; `none` when there is none. A declared done that its read-only check ended `failed`
+ * is no done.
+ */
+function doneByLine(records: readonly JobRecord[]): string {
+	const roles = new Map<string, number>();
+	for (const record of records.filter((each) => each.state === "done" && each.doneBy === "coordinator")) {
+		const role = record.role ?? UNKNOWN;
+		roles.set(role, (roles.get(role) ?? 0) + 1);
+	}
+	const items = [...roles].sort(([a, m], [b, n]) => n - m || a.localeCompare(b)).map(([role, n]) => `${role} ${n}`);
+	return `Done by coordinator, by role: ${items.length ? items.join(" · ") : "none"}`;
+}
 /**
  * `Failed by kind: <kind> <n> · …`, the most frequent first and, at an equal count, in the order of A-016's kinds, a
  * failure with no known kind last as `unknown`; `none` when no job failed.

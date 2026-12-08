@@ -18,6 +18,7 @@ import {
 	type Plant,
 	plant,
 	type RunOptions,
+	registerThisProcess,
 	release,
 	republish,
 	scopeCalls,
@@ -211,7 +212,9 @@ test("a run's environment comes from the allow-list, with the same names after t
 	const stopped = spawnJob(p, `commit\nblock\nTicket: ${CHECKED}`, [], held);
 	await until(jobDir(p, stopped), () => existsSync(join(jobDir(p, stopped), "fake-blocked-1")), t.signal);
 	const ended = doneWorker(p, { env: spawner });
-	const stop = limen(p, ["stop", stopped, "done: accepted"], { env: spawner });
+	// Only the registered coordinator declares a done (R-186 Decision (4)); the stop descends from this process.
+	await registerThisProcess(p.root);
+	const stop = limen(p, ["stop", stopped, "--done", "accepted"], { env: spawner });
 	assert.equal(stop.status, 0, `${outputText(stop)}${stop.stderr}`);
 	assert.equal(waitJob(p, stopped), "done");
 	const [wrapper, stopper] = [printedEnvironment(p, ended), printedEnvironment(p, stopped)];

@@ -66,6 +66,12 @@ export const JOB_STATES = ["starting", "running", "done", "failed", "stopped", "
  */
 export type JobState = (typeof JOB_STATES)[number];
 /**
+ * Who declared a job done other than its engine: the coordinator, by `limen stop --done` (A-032, R-186). The one value
+ * keeps the field data that a reader compares, never text it parses (D-243 (11)).
+ */
+export const DONE_BY = ["coordinator"] as const;
+export type DoneBy = (typeof DONE_BY)[number];
+/**
  * The kinds of a question to the owner (T-15): a decision with its options, a request with none, or the coordinator's
  * escalation of a ticket that used its review rounds, which only an action of the owner channel closes (T-05 3a,
  * R-178).
@@ -379,9 +385,18 @@ export type JobRecord = Facts & {
 	readonly queueWait?: QueueWait;
 	/**
 	 * The reason of a stop request: `limen stop` writes it before its TERM, so whichever finisher ends the job ends it as
-	 * the stop asked; a signal without it is a failure (A-052).
+	 * the stop asked; a signal without it is a failure (A-052). Its text never decides the end (D-243 (11)).
 	 */
 	readonly stopRequested: string | null;
+	/**
+	 * Who declared the job done, when its engine did not: `limen stop --done` writes it with `stopRequested` in one
+	 * transition, so the end of the stop request reads it, and a declared done of a job that never ran is written with
+	 * its terminal state (R-186). A stop that declares no done, an engine's end and a record from before R-186 have
+	 * none (D-079), and a stop that declares no done removes the one of an earlier request in the transition that writes
+	 * its own, so the record holds the newest request whole (R-186 Decision (5)); it stays when the job's read-only
+	 * check ends it `failed` (A-081), so the record keeps what was asked.
+	 */
+	readonly doneBy?: DoneBy;
 	readonly advisory: Advisory | null;
 	/** The engine's stop reason for its last message. */
 	readonly stopReason: string | null;
@@ -586,6 +601,7 @@ const RECORD_FIELDS = [
 	"queued",
 	"queueWait",
 	"stopRequested",
+	"doneBy",
 	"advisory",
 	"stopReason",
 	"openChecks",
@@ -999,6 +1015,12 @@ export type Change = {
 	/** The fields to set, or a function of the record as the lock finds it, called after `prepare`. */
 	readonly set?: Fields | ((record: JobRecord) => Fields);
 	/**
+	 * The optional fields to remove, which `set` cannot, since a spread keeps every key the record holds: a stop request
+	 * that declares no done removes the `doneBy` of an earlier one, so the record holds the newest request whole (R-186
+	 * Decision (5)). `doneBy` is the one such field.
+	 */
+	readonly unset?: readonly "doneBy"[];
+	/**
 	 * Work that must be durable before the record changes, run under the lock once the change applies: the terminal
 	 * log line, which a loser never writes.
 	 */
@@ -1032,7 +1054,7 @@ export async function transition(jobDir: string, change: Change): Promise<JobRec
 			return undefined;
 		}
 		await change.prepare?.(base);
-		const next = changed(jobDir, current, change.set, to);
+		const next = changed(jobDir, current, change, to);
 		if (terminal) {
 			await atomicWrite(join(jobDir, CLAIM), serialized(next), { exclusive: true });
 		}
@@ -1324,13 +1346,13 @@ function markerRefusal(
 }
 
 /**
- * The record that `set` and the state `state` make of `current` (a new one in an empty folder), checked by the record's
- * validator; without `state` the record keeps its own.
+ * The record that the change's `set` and `unset` and the state `state` make of `current` (a new one in an empty
+ * folder), checked by the record's validator; without `state` the record keeps its own.
  */
 function changed(
 	jobDir: string,
 	current: JobRecord | undefined,
-	set: Change["set"],
+	{ set, unset = [] }: Pick<Change, "set" | "unset">,
 	state: JobState | undefined,
 ): JobRecord {
 	const base = current ?? emptyRecord(basename(jobDir));
@@ -1348,7 +1370,7 @@ function changed(
 	}
 	const at = new Date().toISOString();
 	const next: JobRecord = {
-		...base,
+		...stripped(base, unset),
 		...fields,
 		state: to,
 		transitions: moved ? [...base.transitions, { from: current?.state ?? null, to, at }] : base.transitions,
@@ -1359,6 +1381,11 @@ function changed(
 		throw checked;
 	}
 	return checked;
+}
+/** `record` without the optional fields `unset` names (R-186 Decision (5)), as `writeStuck` removes `stuck`. */
+function stripped(record: JobRecord, unset: readonly "doneBy"[]): JobRecord {
+	const { doneBy: _earlier, ...rest } = record;
+	return unset.includes("doneBy") ? rest : record;
 }
 
 /**
@@ -2180,7 +2207,7 @@ function recordOf(value: unknown, field: string): JobRecord {
 		failure: read("failure", nullOr(jobFailureOf)),
 		sideFailures: read("sideFailures", arrayOf(sideFailureOf)),
 		queued: read("queued", nullOr(queuedOf)),
-		stopRequested: read("stopRequested", text),
+		...stopFields(fields, field),
 		advisory: read("advisory", nullOr(advisoryOf)),
 		stopReason: read("stopReason", text),
 		openChecks: read("openChecks", nullOr(arrayOf(string))),
@@ -2202,6 +2229,17 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...review,
 		...question,
 		...afterEndFields(fields, field),
+	};
+}
+/**
+ * The stop request of a record: its reason, and who declared the job done when the stop did (R-186), which is optional
+ * (D-079).
+ */
+function stopFields(fields: ReadonlyMap<string, unknown>, field: string): Pick<JobRecord, "stopRequested" | "doneBy"> {
+	const read = <T>(key: string, validator: Validator<T>): T => validator(fields.get(key), at(field, key));
+	return {
+		stopRequested: read("stopRequested", nullOr(string)),
+		...(fields.has("doneBy") ? { doneBy: read("doneBy", oneOf(DONE_BY)) } : {}),
 	};
 }
 /**

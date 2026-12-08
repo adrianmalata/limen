@@ -1,9 +1,9 @@
 // src/job/wake-text.ts: the text of a job's wake, a header computed from the job's record and Limen's own counts (A-008),
-// here its goldens for a worker done or waiting for its question (R-068), a review with each of its three verdict lines
-// (R-064) and its filing (R-070), a review's round of its ticket's round limit (R-069), a worker's criteria run with
-// each of its three outcomes (R-162), the land of a done job's branch, met or blocked by a code (R-185), a failure and
-// the subscription limit, none with text the job or its run wrote, nor a run's, a filing's or a refusal's reason, on
-// job folders in the OS temporary folder.
+// here its goldens for a worker done, declared done by the coordinator (R-186) or waiting for its question (R-068), a
+// review with each of its three verdict lines (R-064) and its filing (R-070), a review's round of its ticket's round
+// limit (R-069), a worker's criteria run with each of its three outcomes (R-162), the land of a done job's branch, met
+// or blocked by a code (R-185), a failure and the subscription limit, none with text the job or its run wrote, nor a
+// run's, a filing's or a refusal's reason, on job folders in the OS temporary folder.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -61,6 +61,37 @@ test("A-008: the wake of a done worker is its header: label, state, branch, role
 				resultLine(job),
 			].join("\n"),
 			false,
+		],
+	);
+});
+
+// A-032: a wake says who declared a job done, so the coordinator's own `limen stop --done` stays visible beside the
+// engine's ends; the reason is the coordinator's text, never the job's (R-186 Decision (3)).
+test("the wake of a job the coordinator declared done names it and its reason after the role, and an engine's done names no one", (t) => {
+	const jobs = jobsFolder(t);
+	const fields = { state: "done", role: "worker", label: "fix login · F012", commits: ["abc1234 first"] } as const;
+	const declared = jobOf(jobs, "2026-12-08-declared-1a2b3c4d", {
+		...fields,
+		stopRequested: "the work is complete",
+		doneBy: "coordinator",
+	});
+	const engine = jobOf(jobs, "2026-12-08-engine-5e6f7a8b", fields);
+	assert.deepEqual(
+		[completionWake(declared), completionWake(engine)],
+		[
+			[
+				`Limen job "fix login · F012" (2026-12-08-declared-1a2b3c4d) is done.`,
+				"Role: worker",
+				"Done by: coordinator (the work is complete)",
+				"Commits: 1",
+				resultLine(declared),
+			].join("\n"),
+			[
+				`Limen job "fix login · F012" (2026-12-08-engine-5e6f7a8b) is done.`,
+				"Role: worker",
+				"Commits: 1",
+				resultLine(engine),
+			].join("\n"),
 		],
 	);
 });

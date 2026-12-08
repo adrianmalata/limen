@@ -1,6 +1,7 @@
 // `limen stats` on records, question files and sessions written by hand: the jobs by route and role, the lands with
 // their tokens, cost and lead time, the questions to the owner, the criteria runs, the coordinator sessions of
-// `--sessions`, the failures by kind and what it did not read (D-073, D-098, R-129, R-076).
+// `--sessions`, the jobs the coordinator declared done by role (R-186), the failures by kind and what it did not read
+// (D-073, D-098, R-129, R-076).
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -182,6 +183,7 @@ test("limen stats: the jobs by route and role, the failures by kind and what was
 		"Lands: none",
 		"Questions: none",
 		"Criteria runs: none",
+		"Done by coordinator, by role: none",
 		"Failed by kind: quota 1 · timeout 1 · unknown 1",
 		"Not read: 1 folder in .limen/unmigrated/ · 1 folder with no record (limen status --all) · 1 record that does not parse (limen status --all) · 1 transcript line of 2026-11-05-reviewer-4d5e6f7a · the run time of 1 finished job",
 		"",
@@ -205,6 +207,7 @@ test("T-33: limen stats reads a historical scout record as a row of its role", a
 		"Lands: none",
 		"Questions: none",
 		"Criteria runs: none",
+		"Done by coordinator, by role: none",
 		"Failed by kind: none",
 		"",
 	]);
@@ -229,6 +232,7 @@ test("limen stats counts a job of the job archive as a record of its route and r
 		"Lands: none",
 		"Questions: none",
 		"Criteria runs: none",
+		"Done by coordinator, by role: none",
 		"Failed by kind: none",
 		"",
 	]);
@@ -286,9 +290,43 @@ test("limen stats on a project with no records prints a heading of 0 records, no
 		"Lands: none",
 		"Questions: none",
 		"Criteria runs: none",
+		"Done by coordinator, by role: none",
 		"Failed by kind: none",
 		"",
 	]);
+});
+
+// A-032, R-186 Decision (3): `limen stats` shows who declared `done`, so the coordinator's own ends are counted apart
+// from the engine's; a declared done that its read-only check ended `failed` is no done (A-081).
+test("limen stats counts the done jobs the coordinator declared done by role, the most first, and no other end", async (t) => {
+	const p = await project(t);
+	const times = ["2026-10-02T08:00:00.000Z", "2026-10-02T08:01:00.000Z", "2026-10-02T08:30:00.000Z"];
+	const declared = { stopRequested: "the work is complete", doneBy: "coordinator" } as const;
+	const records: ReadonlyArray<readonly [string, Partial<JobRecord>]> = [
+		["2026-10-02-worker-1a2b3c4d", { role: "worker", ...ran("done", times), ...declared }],
+		["2026-10-02-worker-2b3c4d5e", { role: "worker", ...ran("done", times), ...declared }],
+		["2026-10-02-reviewer-3c4d5e6f", { role: "reviewer", ...ran("done", times), ...declared }],
+		["2026-10-02-worker-4d5e6f7a", { role: "worker", ...ran("done", times) }],
+		[
+			"2026-10-02-reviewer-5e6f7a8b",
+			{
+				role: "reviewer",
+				...ran("failed", times),
+				...declared,
+				failure: { kind: "read-only-violation", detail: "HEAD moved", resetAt: null },
+			},
+		],
+	];
+	for (const [id, fields] of records) {
+		await writeRecord(jobs(p, id), { route: HIGH, ...fields });
+	}
+	const run = limen(p, ["stats"]);
+	const lines = outputText(run).split("\n");
+	assert.deepEqual(
+		[run.status, lines.filter((line) => line.startsWith("Done by coordinator"))],
+		[0, ["Done by coordinator, by role: worker 2 · reviewer 1"]],
+		run.stderr,
+	);
 });
 
 // T-04: a read command writes nothing, so the state snapshot of the refusal tests (T-38 (4)) stays the same.
@@ -521,6 +559,7 @@ test("limen stats: the lands of the records and the coordinator's sessions, with
 		...LAND_LINES,
 		"Coordinator (2 sessions, 7 turns, 2026-11-02 to 2026-11-05): input 11k · cache write 0.2M · cache read 1.2M · output 4.0k · cost $2.28",
 		"Coordinator cache read: 0.2M per turn · 0.6M per land · first turn after a land: cache write 80k median, 90k max (2 lands)",
+		"Done by coordinator, by role: none",
 		"Failed by kind: quota 1",
 		`Not read: ${LANDS_NOT_READ} · 1 land outside the coordinator sessions' span · 1 line of the coordinator sessions`,
 		"",
@@ -536,6 +575,7 @@ test("limen stats without --sessions prints the lands of the records and no coor
 	assert.deepEqual(outputText(run).split("\n"), [
 		...LAND_TABLE,
 		...LAND_LINES,
+		"Done by coordinator, by role: none",
 		"Failed by kind: quota 1",
 		`Not read: ${LANDS_NOT_READ}`,
 		"",
@@ -653,6 +693,7 @@ test("limen stats on a project with a question of each kind prints the questions
 		"Questions per landed ticket (1 ticket): 2.0 · decision 1.0 · request 1.0 · escalation 0.0",
 		"Questions of no ticket: 1",
 		"Criteria runs (1): passed 1 · median time 0 h 10",
+		"Done by coordinator, by role: none",
 		"Failed by kind: none",
 		"",
 	]);
@@ -819,6 +860,7 @@ test("limen stats with sessions but no land prints Lands: none and no cache read
 		"Criteria runs: none",
 		"Coordinator (1 session, 1 turn, 2026-11-02 to 2026-11-02): input 10 · cache write 30 · cache read 1.0k · output 20 · cost $0.00",
 		"Coordinator cache read: 1.0k per turn · — per land · first turn after a land: none found",
+		"Done by coordinator, by role: none",
 		"Failed by kind: none",
 		"",
 	]);

@@ -195,8 +195,7 @@ export async function runInternalJob(): Promise<void> {
 	 */
 	const endBeforeEngine = async (stage: string) => {
 		await pending;
-		const requested = (await readRecord(jobDir))?.stopRequested ?? null;
-		await finalizeJob(jobDir, signalledEnding(requested, "SIGTERM", stage));
+		await finalizeJob(jobDir, signalledEnding(await readRecord(jobDir), "SIGTERM", stage));
 	};
 	const record = await readRecord(jobDir);
 	const profile = jobProfile(record);
@@ -230,9 +229,8 @@ export async function runInternalJob(): Promise<void> {
 	// (A-036, A-052); no engine starts after it.
 	if (typeof queueEnd === "object") {
 		await pending;
-		const requested = (await readRecord(jobDir))?.stopRequested ?? null;
 		const queueFailure: JobEnd = { state: "failed", failure: { kind: "queue", detail: queueEnd.failed } };
-		await finalizeJob(jobDir, signalledEnding(requested, null) ?? queueFailure);
+		await finalizeJob(jobDir, signalledEnding(await readRecord(jobDir), null) ?? queueFailure);
 		return;
 	}
 	// The engine's environment, which --prepare gets too: it is the project's code, as the engine's tools are (R-087 (c)).
@@ -424,7 +422,7 @@ export async function runInternalJob(): Promise<void> {
 	// test reaches it alone.
 	await samples.last();
 	const current = await readRecord(jobDir);
-	const ending = signalledEnding(current?.stopRequested ?? null, result.termed ? "SIGTERM" : result.signal);
+	const ending = signalledEnding(current, result.termed ? "SIGTERM" : result.signal);
 	const options = { cpuPeakPercent: samples.peak() };
 	if (ending) {
 		// The detail names the stop, the TERM or the signal, not how the engine ended, so the log keeps that: Pi's exit 143
@@ -530,18 +528,28 @@ function engineEndLine({ code, signal, error }: EngineOutcome): string {
 	}
 	return error ? `engine error: ${error.message}` : `engine exited with code ${code ?? "unknown"}`;
 }
+/** The parts of a record that hold a stop request: its reason and who declared the job done with it (R-186). */
+type StopRequest = Pick<JobRecord, "stopRequested" | "doneBy">;
 /**
  * The end of a job whose engine the wrapper did not end itself, for a limit or a question, decided here for each stage
- * of the wrapper (A-020, A-052): a stop request in the record ends the job as `limen stop` asked, whoever finishes
- * first (A-019), so a `done:` stop ends `done`; else `signal`, the TERM the wrapper got or else the signal the engine
- * died by, ends it `failed`, kind `signal`, with the signal's name and `stage`, where the job stood when no engine ran
- * yet. With neither, undefined: the engine's own exit decides.
+ * of the wrapper (A-020, A-052): a stop request in the record `record` ends the job as `limen stop` asked, whoever
+ * finishes first (A-019), so a stop whose record holds `doneBy` ends `done` (R-186); else `signal`, the TERM the
+ * wrapper got or else the signal the engine died by, ends it `failed`, kind `signal`, with the signal's name and
+ * `stage`, where the job stood when no engine ran yet. With neither, undefined: the engine's own exit decides.
  */
-function signalledEnding(requested: string | null, signal: NodeJS.Signals, stage?: string): JobEnd;
-function signalledEnding(requested: string | null, signal: NodeJS.Signals | null, stage?: string): JobEnd | undefined;
-function signalledEnding(requested: string | null, signal: NodeJS.Signals | null, stage = ""): JobEnd | undefined {
-	if (requested) {
-		return requestedEnd(requested);
+function signalledEnding(record: StopRequest | undefined, signal: NodeJS.Signals, stage?: string): JobEnd;
+function signalledEnding(
+	record: StopRequest | undefined,
+	signal: NodeJS.Signals | null,
+	stage?: string,
+): JobEnd | undefined;
+function signalledEnding(
+	record: StopRequest | undefined,
+	signal: NodeJS.Signals | null,
+	stage = "",
+): JobEnd | undefined {
+	if (record?.stopRequested) {
+		return requestedEnd(record.stopRequested, record.doneBy);
 	}
 	return signal ? { state: "failed", failure: { kind: "signal", detail: `killed by ${signal}${stage}` } } : undefined;
 }

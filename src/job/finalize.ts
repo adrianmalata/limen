@@ -15,7 +15,9 @@
 // holds under the job's lock, so a question recorded after the finisher's first read still counts. A writing role's
 // `done` end on a ticket writes the run of its tip's criteria `pending` in that same transition, and its runner starts
 // after it, outside the job's scope (src/job/criteria-runs.ts, R-159 Decisions 2 and 3); so does a reviewer's `done`
-// end with a verdict on a ticket's round with its filing (src/job/filing.ts, R-070). The transition is the commit
+// end with a verdict on a ticket's round with its filing (src/job/filing.ts, R-070). A stop request ends a job `done`
+// only when its record says who declared it (`doneBy`, R-186), never by its reason's text, and such a done passes every
+// check an engine's done passes, the read-only check and the criteria run among them. The transition is the commit
 // point: a finisher that loses it writes nothing, and the runners of the criteria run and of the filing, the group's
 // events, the next round of its group and the job's tab, which read the terminal record, follow only the winner; their
 // failures go to the job's log, since nothing writes the record after a terminal state but the writers of what
@@ -40,6 +42,7 @@ import {
 	appendLimenLog,
 	type CriteriaRun,
 	type DetectedFailure,
+	type DoneBy,
 	type Failure,
 	type Fields,
 	type JobRecord,
@@ -58,20 +61,23 @@ const UNREAD: ScopeReadings = { memoryPeakBytes: null, cpuMicroseconds: null, oo
 export function isFailedStopReason(reason: string): boolean {
 	return reason === "error" || reason.startsWith("error: ") || reason === "aborted" || reason.startsWith("aborted: ");
 }
-export const requestedTerminal = (reason: string): "done" | "stopped" =>
-	reason.startsWith("done:") ? "done" : "stopped";
 
 /**
- * How a job ends: `done` or `stopped` with its detail, or `failed` with the failure the code that detected it passes
- * (A-016 (1)), never one read back from a detail.
+ * How a job ends: `done` with its detail and, for a done its engine did not end, who declared it (R-186); `stopped`
+ * with its detail; or `failed` with the failure the code that detected it passes (A-016 (1)), never one read back from
+ * a detail.
  */
 export type JobEnd =
-	| { readonly state: "done" | "stopped"; readonly detail: string }
+	| { readonly state: "done"; readonly detail: string; readonly doneBy?: DoneBy }
+	| { readonly state: "stopped"; readonly detail: string }
 	| { readonly state: "failed"; readonly failure: DetectedFailure };
 
-/** The end a stop request asks for: `limen stop`'s reason, `done` when it starts with `done:` (A-052). */
-export function requestedEnd(reason: string): JobEnd {
-	return { state: requestedTerminal(reason), detail: reason };
+/**
+ * The end a stop request asks for (A-052): `done`, declared by `doneBy`, when the record's `doneBy` holds who declared
+ * it, else `stopped`; `limen stop`'s reason is the detail of either and never decides between them (D-243 (11)).
+ */
+export function requestedEnd(reason: string, doneBy: DoneBy | undefined): JobEnd {
+	return doneBy === undefined ? { state: "stopped", detail: reason } : { state: "done", detail: reason, doneBy };
 }
 
 /** The states the job may end from (starting or running by default), and what the winner does around its scope's end. */
@@ -125,7 +131,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	if (!(record && from.some((one) => one === record.state))) {
 		return false;
 	}
-	// Both `done` paths pass here, the engine's end and a `done:` stop (R-045 Decision 6).
+	// Both `done` paths pass here, the engine's end and a stop that declares it (R-045 Decision 6, R-186).
 	const effect = await readOnlyEffect(jobDir, record);
 	const end = checkedEnd(requested, effect);
 	const detail = end.state === "failed" ? end.failure.detail : end.detail;
@@ -171,6 +177,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 				...queueLeft(current, new Date().toISOString()),
 				sideFailures: [...current.sideFailures, ...sideFailures, ...(done ? due.failures : [])],
 				...(current.scope ? { scope: { ...current.scope, ...readings, ...peak } } : {}),
+				...declaredFields(requested),
 				...(done ? doneFields(jobDir, current, due.run) : {}),
 			};
 		},
@@ -194,6 +201,18 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
  */
 function endState(end: JobEnd, record: JobRecord): JobState {
 	return end.state === "done" && record.question !== undefined ? "needs-decision" : end.state;
+}
+
+/**
+ * The fields of the done that the end `requested` declares (R-186): who declared it, with its reason as the stop
+ * request, in the terminal transition, so a job that never ran, which its stop ends at once with no stop request
+ * written, holds both as a running job's stop writes them (A-032). They stay whatever end the read-only check gives
+ * (A-081), as on a running job; any other end writes none.
+ */
+function declaredFields(requested: JobEnd): Fields {
+	return requested.state === "done" && requested.doneBy !== undefined
+		? { stopRequested: requested.detail, doneBy: requested.doneBy }
+		: {};
 }
 
 /**

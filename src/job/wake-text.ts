@@ -6,7 +6,8 @@
 // A review's filing is said by its file and commit, or that there is none, never its reason (R-070). A job's review
 // round and its ticket's limit come from the records (src/job/rounds.ts, R-069). A done job's wake states the condition
 // of its branch's land as code computes it, met or the code that blocks it, never a refusal's text, which may quote a
-// run's output, and never tells the coordinator to land (A-012, A-008); `limen show` prints the whole reading.
+// run's output, and never tells the coordinator to land (A-012, A-008); `limen show` prints the whole reading. A job
+// the coordinator declared done names it with the reason the coordinator gave, from the record (A-032, R-186).
 // The coordinator reads the job's result with `limen show <id> --result` (src/job/result.ts).
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -209,12 +210,25 @@ function landLine(land: WakeLand): string {
 		: `${of}: blocked (${land.code}); limen show ${land.writer} prints why.`;
 }
 /**
+ * The header's line of a done job that the coordinator declared done with `limen stop --done` (A-032, R-186 Decision
+ * (3)): who did, from the record's `doneBy`, and the reason it gave, its own text and never the job's, on one line;
+ * undefined for any other job, an engine's `done` and a declared done that the read-only check ended `failed` among
+ * them.
+ */
+function doneByLine(record: JobRecord): string | undefined {
+	if (record.state !== "done" || record.doneBy === undefined) {
+		return undefined;
+	}
+	const reason = record.stopRequested === null ? "" : ` (${oneLine(record.stopRequested)})`;
+	return `Done by: ${record.doneBy}${reason}`;
+}
+/**
  * The header's lines of the job in `job` with the record `record`, each left out when the record or the folder lacks
- * it: its role, its review round line `round` (`roundLine`, R-069), a review's verdict and its filing (`filedLine`),
- * the outcome of its newest criteria run, the land of its branch `land` (`landLine`), the number and kind of the
- * question it asked the owner (R-068), its failure's kind, how the subscription limit stopped it, whether it produced
- * nothing (`empty`) or how many commits it made, the steers that never reached it, counted and not quoted, and where
- * its result is.
+ * it: its role, its review round line `round` (`roundLine`, R-069), who declared it done when its engine did not
+ * (`doneByLine`, R-186), a review's verdict and its filing (`filedLine`), the outcome of its newest criteria run, the
+ * land of its branch `land` (`landLine`), the number and kind of the question it asked the owner (R-068), its failure's
+ * kind, how the subscription limit stopped it, whether it produced nothing (`empty`) or how many commits it made, the
+ * steers that never reached it, counted and not quoted, and where its result is.
  */
 function header(
 	job: string,
@@ -230,6 +244,10 @@ function header(
 	}
 	if (round) {
 		lines.push(round);
+	}
+	const declared = doneByLine(record);
+	if (declared) {
+		lines.push(declared);
 	}
 	if (record.review) {
 		lines.push(verdictLine(record.review));
