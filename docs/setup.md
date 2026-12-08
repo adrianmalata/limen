@@ -140,6 +140,8 @@ The bounds in Limen's code that refuse, cut (with a notice or without), stop, ho
 | `sleep-seconds` | 30 seconds | `src/runtime/mistake-guard.ts` `sleepRefusal` | the coordinator's session refuses a Bash sleep this long or longer, since Limen wakes it (T-34) | none |
 | `bash-call-seconds` | 120 seconds | `src/runtime/mistake-guard.ts` `callTimeout` | a coordinator's Bash call that is not one limen command is ended after this (T-34) | none |
 | `status-days` | 7 days | `src/project/summary.ts` `scanJob` | limen status counts a job that ended earlier as older, and limen status --all shows it (T-10) | none |
+| `signal-events` | 3 events | `src/job/signals.ts` `SIGNAL_MIN` | limen stats --signals shows a recurring pattern only from this many events, and a week of its cost trend only from this many landed tickets (T-10) | none |
+| `signal-weeks` | 8 weeks | `src/job/signals.ts` `COST_WEEKS` | limen stats --signals shows the cost per landed ticket of this many latest weeks that reach its minimum (T-10) | none |
 | `foreign-work-characters` | 300 characters | `src/runtime/foreign-work.ts` `kept` | the seat sweep's report of foreign work keeps this much of a timer, crontab or at line or an engine's command (T-10) | none |
 | `picture-files` | 10,000 files | `src/picture/dataset.ts` `readDataset` | the picture check reads this many map files and reports more as an error (T-10) | none |
 | `picture-summary-characters` | 200 characters | `src/picture/picture-model.ts` `firstSentence` | a picture place's summary, its body's first sentence, is cut at a word to this many, with an ellipsis (T-10) | none |

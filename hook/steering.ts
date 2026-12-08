@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { atomicRenameSync, atomicWriteSync } from "../src/atomic-write.ts";
 import { transport } from "../src/config.ts";
 import { readRecordSync } from "../src/job/record.ts";
-import { type SteerEnvelope, type SteerOrigin, steerEnvelope } from "../src/job/steer-inbox.ts";
+import { ORIGIN_PREFIX, type SteerEnvelope, steerEnvelope } from "../src/job/steer-inbox.ts";
 import { limitValue } from "../src/limit-registry.ts";
 import { LimenError } from "../src/outcome.ts";
 import { ownHooks } from "../src/runtime/hook-set.ts";
@@ -23,14 +23,6 @@ import { markHookStart } from "../src/runtime/start-times.ts";
 import { codeOf, missingPath } from "../src/system-error.ts";
 
 const CLAIM_STALE_MS = 30_000;
-/**
- * What a delivered steer starts with, by its origin: A-028's own words, so the model reads a coordinator's correction
- * and Limen's notice apart (R-053 Decision 1).
- */
-const ORIGIN_PREFIX: Readonly<Record<SteerOrigin, string>> = {
-	coordinator: "Coordinator correction:",
-	"limen-deadline": "Limen notice:",
-};
 
 /** An inbox entry as the hook reads it: its envelope, or why it is not delivered. */
 type Entry = { readonly envelope: SteerEnvelope } | { readonly rejected: string };

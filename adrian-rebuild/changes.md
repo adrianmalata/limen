@@ -1390,3 +1390,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-12, M-05)
 - Commit: R-073
 - Rollback: git revert $(git log --format=%H --grep='^R-073:' adrian-rebuild --)
+
+## 2026-12-08 R-138 `limen stats --signals`: recurring patterns from the records
+- What: `src/job/signals.ts` (new: five signals over the one read, each from `signal-events` = 3 events: a failure kind on a route, tickets at their round limit, delivered steers by origin, questions by cause, the cost per landed ticket by ISO week), `src/job/statistics.ts` (`readStatistics`; the standing `abandoned` with its owner wait to `abandoned.at`; no land for a question after its ticket's last land; a damaged question file on `Not read`), `src/job/steer-inbox.ts` (`deliveredSteers`, `ORIGIN_PREFIX` shared with `hook/steering.ts`), `src/job/rounds.ts`, `src/owner/questions.ts` (the `unread` option), `src/commands/stats.ts`, `src/registry.ts`, `src/limit-registry.ts` (`signal-events`, `signal-weeks`), `hook/steering.ts`, `docs/commands.md`, `docs/jobs.md`, `docs/setup.md`; tests in `test/cli/stats.test.ts`, `test/job/statistics.test.ts`, `test/job/signals.test.ts`, `test/help.test.ts`
+- Why: D-193, R-076 open points 1, 3 and 5 (D-092), T-10, T-25, T-01
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-138.gate` → exit 0 (3519/3519, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-138.fails test/cli/stats.test.ts test/job/statistics.test.ts` → exit 0 (17 of 58 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-11, M-08)
+- Commit: R-138
+- Rollback: git revert $(git log --format=%H --grep='^R-138:' adrian-rebuild --)

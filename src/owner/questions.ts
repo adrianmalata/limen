@@ -5,12 +5,14 @@
 // ticket left `planned/` and `active/` (R-178 Decision (4)). `limen status`, `limen show`, the alerts and the spawn limit
 // `maxOpenDecisions` read the open ones here, the owner parts their waiting lines (src/project/owner-view.ts) and the
 // communication hook the blocks it shows the owner as chat entries (R-073), and a ticket's round limit the escalations
-// the owner resolved with one more round (src/job/rounds.ts). The alerts' account lists no lane of `spec/`, so the
-// alerts take the rule without its lane check (Decision (10)). This module only reads, so a read command reaches no
-// write through it (T-04), and it renders a question with T-15's labels in literal English.
+// the owner resolved with one more round (src/job/rounds.ts); `limen stats` reads every question, and names a question
+// file that does not parse on its `Not read` line where every other reader refuses it (R-138 Decision (6)). The alerts'
+// account lists no lane of `spec/`, so the alerts take the rule without its lane check (Decision (10)). This module
+// only reads, so a read command reaches no write through it (T-04), and it renders a question with T-15's labels in
+// literal English.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { parseJson, refusedValue } from "../boundary.ts";
+import { type BadData, parseJson, refusedValue } from "../boundary.ts";
 import { type JobRecord, jobFolders, type Question, questionOf, readRecord } from "../job/record.ts";
 import type { JobReader } from "../job/unlanded.ts";
 import { limitValue } from "../limit-registry.ts";
@@ -72,9 +74,15 @@ export function questionNumber(id: string): number {
 
 /**
  * Every question of the project at `root`, by number: each job record's of `.limen/jobs/`, as `reader` reads them, and
- * each of the coordinator's files. A file that is no question, or whose number is not its name's, is BAD_DATA.
+ * each of the coordinator's files. A file that is no question, or whose number is not its name's, is BAD_DATA, which
+ * `limen status` and every check of open questions refuse on; given `unread`, the read adds such a file's path there
+ * and goes on, as `limen stats` counts it on its `Not read` line (R-138 Decision (6)).
  */
-export async function projectQuestions(root: string, reader: JobReader = RECORDS): Promise<QuestionEntry[]> {
+export async function projectQuestions(
+	root: string,
+	reader: JobReader = RECORDS,
+	unread?: string[],
+): Promise<QuestionEntry[]> {
 	const jobsRoot = join(root, ".limen", "jobs");
 	const entries: QuestionEntry[] = [];
 	for (const id of await reader.jobs(jobsRoot)) {
@@ -84,7 +92,7 @@ export async function projectQuestions(root: string, reader: JobReader = RECORDS
 			entries.push({ question: record.question, job: { id, jobDir, record } });
 		}
 	}
-	entries.push(...coordinatorQuestions(root));
+	entries.push(...coordinatorQuestions(root, unread));
 	return entries.sort((left, right) => questionNumber(left.question.id) - questionNumber(right.question.id));
 }
 
@@ -105,9 +113,10 @@ export async function openQuestions(
 
 /**
  * The coordinator's questions of the project at `root`, each from its file (`coordinatorQuestion`); none while the
- * folder is missing. Synchronous, as a ticket's round limit, which a wake's header reads, counts from them.
+ * folder is missing. A file that is no question is BAD_DATA, or, given `unread`, its path goes there and the read goes
+ * on. Synchronous, as a ticket's round limit, which a wake's header reads, counts from them.
  */
-export function coordinatorQuestions(root: string): QuestionEntry[] {
+export function coordinatorQuestions(root: string, unread?: string[]): QuestionEntry[] {
 	const folder = questionsFolder(root);
 	let names: string[];
 	try {
@@ -121,8 +130,13 @@ export function coordinatorQuestions(root: string): QuestionEntry[] {
 	const entries: QuestionEntry[] = [];
 	for (const name of names.sort()) {
 		const id = QUESTION_FILE.exec(name)?.[1];
-		const question = id === undefined ? undefined : coordinatorQuestion(root, id);
-		if (question !== undefined) {
+		const question = id === undefined ? undefined : questionFile(root, id);
+		if (question instanceof LimenError) {
+			if (unread === undefined) {
+				throw question;
+			}
+			unread.push(join(folder, name));
+		} else if (question !== undefined) {
 			entries.push({ question, file: join(folder, name) });
 		}
 	}
@@ -130,11 +144,24 @@ export function coordinatorQuestions(root: string): QuestionEntry[] {
 }
 
 /**
- * The coordinator's question `id` of the project at `root`, from its file `.limen/questions/<id>.json`: the one reader
- * of a question file. Undefined when there is none; BAD_DATA for a file that is no question, or whose number is not its
- * name's; any other failed read is the file system's.
+ * The coordinator's question `id` of the project at `root`, from its file `.limen/questions/<id>.json` (`questionFile`).
+ * Undefined when there is none; BAD_DATA for a file that is no question, or whose number is not its name's; any other
+ * failed read is the file system's.
  */
 export function coordinatorQuestion(root: string, id: string): Question | undefined {
+	const question = questionFile(root, id);
+	if (question instanceof LimenError) {
+		throw question;
+	}
+	return question;
+}
+
+/**
+ * The one reader of a question file: the coordinator's question `id` of the project at `root`, undefined when its file
+ * is not there, and the typed error BAD_DATA, returned, for a file that is no question, or whose number is not its
+ * name's, so each caller decides whether it ends the read; any other failed read is the file system's.
+ */
+function questionFile(root: string, id: string): Question | BadData | undefined {
 	const file = join(questionsFolder(root), `${id}.json`);
 	let text: string;
 	try {
@@ -146,13 +173,10 @@ export function coordinatorQuestion(root: string, id: string): Question | undefi
 		throw error;
 	}
 	const question = parseJson(file, text, questionOf);
-	if (question instanceof LimenError) {
-		throw question;
+	if (question instanceof LimenError || question.id === id) {
+		return question;
 	}
-	if (question.id !== id) {
-		throw refusedValue(file, { field: "id", expected: `the number of its file's name, ${id}`, got: question.id });
-	}
-	return question;
+	return refusedValue(file, { field: "id", expected: `the number of its file's name, ${id}`, got: question.id });
 }
 
 /** `value` on one line: each run of control characters, a line break among them, a space (z. 15, T-10). */

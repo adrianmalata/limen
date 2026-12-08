@@ -35,9 +35,11 @@ Facts at the commit of R-073 (read by the main session with `git grep` and `sed 
 3. A ticket's rounds: `recordRounds` and `ticketJobRecords` (`src/job/rounds.ts`, R-069); the limit is
    `maxReviewRounds` of `limits.json` (`src/project/limits.ts`) raised by each escalation resolved by `round`
    (`roundLimit`, R-178 Decision (3)).
-4. A job's steers are the files of `<job folder>/steer/delivered/`, each one envelope `{"from": <origin>, "text": …}`
-   read through `steerEnvelope` (`src/job/steer-inbox.ts`, R-053), with the origins `coordinator` and `limen-deadline`;
-   an archived job's folder keeps them.
+4. A job's delivered steers are the folders `<job folder>/steer/delivered/<NNNN>/` (corrected 2026-12-08, Decisions
+   (7)): `hook/steering.ts` → `settle` writes a claim folder with `owner`, `accepted` and `text`, where `text` is
+   `${ORIGIN_PREFIX[from]} ${text}`, renames it into `delivered/` and deletes the inbox envelope; so the origin survives
+   only as the prefix of `text`, `ORIGIN_PREFIX` mapping `coordinator` to "Coordinator correction:" and `limen-deadline`
+   to "Limen notice:" (`hook/steering.ts`); an archived job's folder keeps them.
 5. A job's API-equivalent cost is `costOfEntries` over its transcripts at the price file's rates (R-129), summed per
    land in `landLines`; a land's ticket is `landTicket`.
 6. `questionLand` (`src/job/statistics.ts`) gives a question the asker's own land, else its ticket's first land at or
@@ -121,3 +123,19 @@ None: a read of existing records and files.
   agrees with `isOpen` and the wait has an end (open point 1); (5) a question asked after its ticket's last land goes
   to no land (open point 5); (6) a damaged question file is counted on `Not read` by an option of `projectQuestions`,
   while `limen status` keeps its refusal (open point 3).
+- 2026-12-08 (settled by `limen-rebuild-94` under D-183 on the implementer's `BLOCKED`, before any edit: fact 4 named
+  an envelope file that delivery does not keep; a technical choice, Adrian's to overturn): (7) the steer signal takes a
+  delivered steer's origin from the prefix of its `delivered/<NNNN>/text`, matched against `ORIGIN_PREFIX`, which moves
+  from `hook/steering.ts` to `src/job/steer-inbox.ts` so the writer and the reader share one map (T-25 (1)); a
+  delivered entry with no readable `text` or with neither prefix counts on `Not read`. Rejected: an envelope file kept
+  in the claim folder (it changes a job's delivery, A-028 and R-053, inside a read-only ticket, and every steer delivered
+  before it would land on `Not read`); the signal cut (D-193 names it). (8) The implementer's other plans are accepted as
+  technical choices: `--sessions` beside `--signals` adds the coordinator's two lines and their `Not read` items after
+  the signals; `src/owner/questions.ts` (the option that collects damaged question files), `src/job/rounds.ts`
+  (`roundLimit` takes the questions already read), `src/job/steer-inbox.ts` (the reader of delivered steers, since the
+  structure scan forbids `readdir` in `src/job/statistics.ts`) and `docs/jobs.md` (the two clauses fixes 1 and 5 make
+  false) change too; `src/job/statistics.ts` exports the one read and its helpers, `src/job/signals.ts` exports
+  `projectSignals`, and `src/commands/stats.ts` picks the view; the `--signals` `Not read` line keeps only the items
+  that limit what the read saw; "per landed ticket" is M-08's `perTicketLines` definition; the steer signal's minimum
+  counts steers; a land with no ticket is left out of the cost signal; signal lines are indented two spaces under the
+  heading and wrap within 100 characters.

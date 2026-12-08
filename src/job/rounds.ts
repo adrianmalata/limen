@@ -172,10 +172,16 @@ export function ticketRecordsSync(
 /**
  * The round limit of the ticket `ticket`, a number such as F012, in the project at `root`: `maxReviewRounds` of its
  * published limits file, else 3, plus one for each escalation of the ticket that the owner resolved with one more round
- * (T-05's Check, R-178 Decision (3)). Synchronous, as the wake's header reads it.
+ * (T-05's Check, R-178 Decision (3)), among the coordinator's questions `asked`, read here unless the caller read them
+ * already, as `limen stats --signals` does for every ticket from its one read (R-138). Synchronous, as the wake's
+ * header reads it.
  */
-export function roundLimit(root: string, ticket: string): number {
-	const raised = coordinatorQuestions(root).filter(
+export function roundLimit(
+	root: string,
+	ticket: string,
+	asked: readonly QuestionEntry[] = coordinatorQuestions(root),
+): number {
+	const raised = asked.filter(
 		({ question }) => question.kind === "escalation" && question.ticket === ticket && question.resolved?.by === "round",
 	);
 	return limitCount("maxReviewRounds", REVIEW_ROUNDS, root) + raised.length;

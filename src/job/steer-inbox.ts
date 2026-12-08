@@ -1,8 +1,12 @@
 // A job's steer inbox (A-028): each entry is one JSON object, its envelope, `{"from": <origin>, "text": "…"}`, written
 // whole under the next free number; `limen steer` writes the origin `coordinator`, the wrapper's notice before the
 // timeout `limen-deadline`. Any process of the account can write the folder, so the steering hook (hook/steering.ts)
-// reads an entry only through `steerEnvelope`, a validator of the boundary module (T-27 (2)).
-import { mkdir, readdir } from "node:fs/promises";
+// reads an entry only through `steerEnvelope`, a validator of the boundary module (T-27 (2)). The hook delivers an entry
+// as the folder `steer/delivered/<number>/`, whose `text` is the steer as the model got it, its origin's prefix first,
+// and deletes the envelope, so that prefix is the one record of a delivered steer's origin, which `limen stats
+// --signals` reads back (`deliveredSteers`, R-138 Decision (7)).
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { atomicWrite } from "../atomic-write.ts";
 import { at, type BadData, matching, object, oneOf, parseJson } from "../boundary.ts";
 import { hasCode, missingPath } from "../system-error.ts";
@@ -13,6 +17,15 @@ export type SteerOrigin = "coordinator" | "limen-deadline";
 export type SteerEnvelope = { readonly from: SteerOrigin; readonly text: string };
 
 const ORIGINS: readonly SteerOrigin[] = ["coordinator", "limen-deadline"];
+/**
+ * What a delivered steer starts with, by its origin: A-028's own words, so the model reads a coordinator's correction
+ * and Limen's notice apart (R-053 Decision 1). The steering hook writes it, and `deliveredSteers` reads the origin back
+ * from it, so the writer and the reader share this one map (R-138 Decision (7)).
+ */
+export const ORIGIN_PREFIX: Readonly<Record<SteerOrigin, string>> = {
+	coordinator: "Coordinator correction:",
+	"limen-deadline": "Limen notice:",
+};
 const FIELDS = ["from", "text"];
 /**
  * The folders of a job's `steer/` whose names are an entry's number: the inbox, the hook's claims, and the delivered
@@ -72,4 +85,43 @@ function envelopeOf(value: unknown, field: string): SteerEnvelope {
  */
 export function steerEnvelope(file: string, text: string): SteerEnvelope | BadData {
 	return parseJson(file, text, envelopeOf);
+}
+
+/** A job's delivered steers: the origin of each, in the order of their numbers, and the number of those not read. */
+export type DeliveredSteers = { readonly origins: readonly SteerOrigin[]; readonly unread: number };
+
+/**
+ * The steers the steering hook delivered to the job of `jobDir`: each folder of `steer/delivered/` whose name is a
+ * number, with the origin whose prefix (`ORIGIN_PREFIX`) its `text` starts with. An entry with no `text` to read (a
+ * file in the entry's place, or a folder in the text's) or whose text starts with neither prefix is counted unread
+ * (R-138 Decision (7)); a job with no `steer/delivered/` delivered none. Any other failed read is the file system's
+ * (T-01).
+ */
+export async function deliveredSteers(jobDir: string): Promise<DeliveredSteers> {
+	const folder = join(jobDir, "steer", "delivered");
+	const names = await readdir(folder).catch((error: unknown) => {
+		if (missingPath(error)) {
+			return [];
+		}
+		throw error;
+	});
+	const origins: SteerOrigin[] = [];
+	let unread = 0;
+	for (const name of names.filter((each) => /^\d+$/.test(each)).sort()) {
+		const text = await readFile(join(folder, name, "text"), "utf8").catch(noText);
+		const origin = ORIGINS.find((each) => text?.startsWith(`${ORIGIN_PREFIX[each]} `));
+		if (origin === undefined) {
+			unread += 1;
+		} else {
+			origins.push(origin);
+		}
+	}
+	return { origins, unread };
+}
+/** A delivered entry's `text` that is not there, or that is no file, is none; any other failed read goes on (T-01). */
+function noText(error: unknown): undefined {
+	if (missingPath(error) || hasCode(error, "EISDIR")) {
+		return undefined;
+	}
+	throw error;
 }

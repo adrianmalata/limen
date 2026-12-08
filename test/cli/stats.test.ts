@@ -6,7 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import type { JobRecord, Question } from "../../src/job/record.ts";
+import type { CriteriaRun, FailureKind, JobRecord, Question } from "../../src/job/record.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import { limen, type Plant, plant, writeRecord } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
@@ -645,10 +645,10 @@ test("limen stats on a project with a question of each kind prints the questions
 		"Lead time per land (median): 4 h 00",
 		"  queue 0 h 00 · job runs 2 h 00 · review 0 h 30 · checks 0 h 10 · owner wait 1 h 00",
 		"Questions (4, 2026-11-02 to 2026-11-03)",
-		"  kind        asked  from sources  by the owner  resolved  open  median time to an answer",
-		"  decision        2             1             0         0     1                    0 h 30",
-		"  request         1             0             1         0     0                    0 h 30",
-		"  escalation      1             0             0         1     0                    1 h 00",
+		"  kind        asked  from sources  by the owner  resolved  abandoned  open  median time to an answer",
+		"  decision        2             1             0         0          0     1                    0 h 30",
+		"  request         1             0             1         0          0     0                    0 h 30",
+		"  escalation      1             0             0         1          0     0                    1 h 00",
 		"Questions by cause: coordinator 2 · round limit 1 · worker 1",
 		"Questions per landed ticket (1 ticket): 2.0 · decision 1.0 · request 1.0 · escalation 0.0",
 		"Questions of no ticket: 1",
@@ -934,4 +934,275 @@ test("NOT_MIGRATED: limen stats refuses a project not yet migrated with exit 4 a
 	const run = limen(p, ["stats"]);
 	assert.equal(run.status, 4, run.stdout);
 	assert.deepEqual(readOutcome(run), { class: "environment", code: "NOT_MIGRATED", next: "limen migrate --dry-run" });
+});
+
+/** The lines of `limen stats --signals` on the project `p`, with `more` words after the flag, from a run that exits 0. */
+function signals(p: Plant, more: readonly string[] = []): string[] {
+	const run = limen(p, ["stats", "--signals", ...more]);
+	assert.equal(run.status, 0, run.stderr);
+	return outputText(run).split("\n");
+}
+/** The output of `limen stats --signals` when no signal reaches its minimum and the read left nothing out. */
+const NO_SIGNAL = ["Signals: none at 3 or more events", ""];
+
+/** A worker of `id` on `route` that failed with `kind` on the day its id names. */
+async function failedWorker(p: Plant, id: string, kind: FailureKind, route = HIGH): Promise<void> {
+	const day = id.slice(0, 10);
+	await writeRecord(jobs(p, id), {
+		role: "worker",
+		route,
+		...ran("failed", [`${day}T10:00:00.000Z`, `${day}T10:00:05.000Z`, `${day}T10:40:00.000Z`]),
+		failure: { kind, detail: "the job failed", resetAt: null },
+	});
+}
+
+// D-193, R-138 Decision (1): a failure kind recurs on one route from its third job; the jobs of another route add none.
+test("limen stats --signals shows a failure kind on one route from its third job there, naming the newest", async (t) => {
+	const p = await project(t);
+	await failedWorker(p, "2026-11-02-worker-1a2b3c4d", "timeout");
+	await failedWorker(p, "2026-11-04-worker-2b3c4d5e", "timeout");
+	await failedWorker(p, "2026-11-05-worker-3c4d5e6f", "timeout", XHIGH);
+	const two = signals(p);
+	await failedWorker(p, "2026-11-03-worker-4d5e6f7a", "timeout");
+	assert.deepEqual(
+		[two, signals(p)],
+		[
+			NO_SIGNAL,
+			[
+				"Signals at 3 or more events (4 records, 2026-11-02 to 2026-11-05)",
+				"  failed timeout on anthropic/claude-opus-5-5 high: 3 jobs, newest 2026-11-04-worker-2b3c4d5e",
+				"",
+			],
+		],
+	);
+});
+
+/** `count` failed runs of Limen's checks at a writing job's tip, each one round of its ticket (R-069). */
+function failedRuns(count: number): CriteriaRun[] {
+	return Array.from({ length: count }, (_, index) => ({
+		tip: String(index + 1).repeat(40),
+		startedAt: "2026-11-02T11:00:00.000Z",
+		endedAt: "2026-11-02T11:05:00.000Z",
+		outcome: "failed" as const,
+		reason: null,
+		results: [],
+		runner: { unit: "limen-run-1a2b3c4d.scope", starts: 1, at: "2026-11-02T11:00:00.000Z" },
+	}));
+}
+/** A done worker of `id` on the ticket `number`, whose `rounds` failed runs of the checks each used a round. */
+async function roundsWorker(p: Plant, id: string, number: string, rounds: number): Promise<void> {
+	await writeRecord(jobs(p, id), {
+		role: "worker",
+		route: HIGH,
+		ticket: `spec/features/active/${number}-demo/ticket.md`,
+		...ran("done", ["2026-11-02T10:00:00.000Z", "2026-11-02T10:00:05.000Z", "2026-11-02T11:10:00.000Z"]),
+		criteriaRuns: failedRuns(rounds),
+	});
+}
+
+// R-138 Decision (2): a ticket at its round limit (3, as the plant's limits file sets none) is where escalation starts.
+test("limen stats --signals lists the tickets at their round limit once three of them reached it", async (t) => {
+	const p = await project(t);
+	await roundsWorker(p, "2026-11-02-worker-1a2b3c4d", "F001", 3);
+	await roundsWorker(p, "2026-11-02-worker-2b3c4d5e", "F002", 4);
+	await roundsWorker(p, "2026-11-02-worker-3c4d5e6f", "F003", 2);
+	const two = signals(p);
+	await roundsWorker(p, "2026-11-02-worker-3c4d5e6f", "F003", 3);
+	assert.deepEqual(
+		[two, signals(p)],
+		[
+			NO_SIGNAL,
+			[
+				"Signals at 3 or more events (3 records, 2026-11-02 to 2026-11-02)",
+				"  tickets at their round limit: 3 (F001, F002, F003)",
+				"",
+			],
+		],
+	);
+});
+
+/** Writes `texts` as the delivered steers of the job folder `dir` from `first` on, as the steering hook leaves each. */
+async function delivered(dir: string, texts: readonly string[], first = 1): Promise<void> {
+	for (const [index, text] of texts.entries()) {
+		const entry = join(dir, "steer", "delivered", String(first + index).padStart(4, "0"));
+		await mkdir(entry, { recursive: true });
+		await writeFile(join(entry, "owner"), "4242\n2026-11-02T10:20:00.000Z\n");
+		await writeFile(join(entry, "text"), `${text}\n`);
+		await writeFile(join(entry, "accepted"), "1\n");
+	}
+}
+/** A done worker of `id` on the route HIGH, which the steers of a test are delivered to. */
+async function doneWorker(p: Plant, id: string): Promise<void> {
+	await writeRecord(jobs(p, id), {
+		role: "worker",
+		route: HIGH,
+		...ran("done", ["2026-11-02T10:00:00.000Z", "2026-11-02T10:00:05.000Z", "2026-11-02T11:00:00.000Z"]),
+	});
+}
+
+// R-053, R-138 Decision (7): a delivered steer's origin is the prefix the hook wrote before its text.
+test("limen stats --signals counts the delivered steers per origin from the third steer of that origin", async (t) => {
+	const p = await project(t);
+	const [first, second] = ["2026-11-02-worker-1a2b3c4d", "2026-11-02-worker-2b3c4d5e"];
+	await doneWorker(p, first);
+	await doneWorker(p, second);
+	await delivered(jobs(p, first), ["Coordinator correction: fix the test first", "Coordinator correction: rerun it"]);
+	await delivered(jobs(p, second), ["Limen notice: 10 minutes left"]);
+	const two = signals(p);
+	await delivered(jobs(p, second), ["Coordinator correction: commit now"], 2);
+	assert.deepEqual(
+		[two, signals(p)],
+		[
+			NO_SIGNAL,
+			[
+				"Signals at 3 or more events (2 records, 2026-11-02 to 2026-11-02)",
+				"  steered by coordinator: 2 jobs, 3 steers, most 2 in 2026-11-02-worker-1a2b3c4d",
+				"",
+			],
+		],
+	);
+});
+
+/** A done worker of `id` that landed the ticket `number` at `at`, whose transcript holds one turn of `input` tokens. */
+async function landedTicket(p: Plant, id: string, number: string, at: string, input = 0): Promise<void> {
+	await writeRecord(jobs(p, id), {
+		role: "worker",
+		route: HIGH,
+		ticket: `spec/features/done/2026-11/${number}-demo/ticket.md`,
+		...branchOf(id),
+		...ran("done", ["2026-11-02T08:00:00.000Z", "2026-11-02T08:00:05.000Z", "2026-11-02T09:00:00.000Z"]),
+		landed: { sha: SHA, at },
+	});
+	await transcript(jobs(p, id), [assistant("2026-11-02T08:10:00.000Z", usage(input, 0, 0, 0))]);
+}
+/** The coordinator's request `id`, about the ticket `number` when given, open. */
+function request(id: string, number?: string): Question {
+	return {
+		id,
+		kind: "request",
+		asked: "2026-11-03T09:00:00.000Z",
+		question: "Which time zone do the exports use?",
+		...(number === undefined ? {} : { ticket: number }),
+		need: "the time zone",
+		without: "the export waits",
+	};
+}
+
+// T-40, M-08: a cause recurs from its third question, and per landed ticket counts the questions of the landed tickets.
+test("limen stats --signals shows a cause of questions from its third question, with its questions per landed ticket", async (t) => {
+	const p = await project(t);
+	await landedTicket(p, "2026-11-02-worker-1a2b3c4d", "F001", "2026-11-02T12:00:00.000Z");
+	await landedTicket(p, "2026-11-02-worker-2b3c4d5e", "F002", "2026-11-02T13:00:00.000Z");
+	await askedFile(p, request("Q-001", "F001"));
+	await askedFile(p, request("Q-002", "F002"));
+	const two = signals(p);
+	await askedFile(p, request("Q-003"));
+	assert.deepEqual(
+		[two, signals(p)],
+		[
+			NO_SIGNAL,
+			[
+				"Signals at 3 or more events (2 records, 2026-11-02 to 2026-11-02)",
+				"  questions from coordinator: 3, 1.0 per landed ticket",
+				"",
+			],
+		],
+	);
+});
+
+// R-129, R-138 Decision (3): the cost per landed ticket by ISO week, each week from its third ticket, from two weeks on.
+test("limen stats --signals shows the cost per landed ticket by week once two weeks each landed three tickets", async (t) => {
+	const p = await project(t);
+	const week45 = ["F001", "F002", "F003"];
+	for (const [index, number] of week45.entries()) {
+		await landedTicket(p, `2026-11-02-worker-${index}a2b3c4d`, number, "2026-11-03T12:00:00.000Z", 100_000);
+	}
+	await landedTicket(p, "2026-11-02-worker-4a2b3c4d", "F004", "2026-11-10T12:00:00.000Z", 200_000);
+	await landedTicket(p, "2026-11-02-worker-5a2b3c4d", "F005", "2026-11-11T12:00:00.000Z", 200_000);
+	const two = signals(p);
+	await landedTicket(p, "2026-11-02-worker-6a2b3c4d", "F006", "2026-11-15T12:00:00.000Z", 200_000);
+	// At OPUS_RATES, 100,000 input tokens cost $0.40 and 200,000 cost $0.80; each ticket is one land of one job.
+	assert.deepEqual(
+		[two, signals(p)],
+		[
+			NO_SIGNAL,
+			[
+				"Signals at 3 or more events (6 records, 2026-11-02 to 2026-11-02)",
+				"  cost per landed ticket by week: 2026-W45 $0.40 (3) · 2026-W46 $0.80 (3)",
+				"",
+			],
+		],
+	);
+});
+
+test("limen stats --signals on a project with no records prints the one line of no signal", async (t) => {
+	const p = await project(t);
+	assert.deepEqual(signals(p), NO_SIGNAL);
+});
+
+// T-10: a route is the record's text, so a signal that names a long one goes on in the next line, 4 spaces deeper.
+test("T-10: limen stats --signals wraps a signal wider than 100 characters at a space", async (t) => {
+	const p = await project(t);
+	for (const id of ["2026-10-02-worker-1a2b3c4d", "2026-10-03-worker-2b3c4d5e", "2026-10-04-worker-3c4d5e6f"]) {
+		await writeRecord(jobs(p, id), {
+			role: "worker",
+			route: OLD,
+			...old("failed", `${id.slice(0, 10)}T08:00:00.000Z`, `${id.slice(0, 10)}T09:30:00.000Z`),
+			failure: { kind: "timeout", detail: "timeout after 5400000ms", resetAt: null },
+		});
+	}
+	assert.deepEqual(signals(p), [
+		"Signals at 3 or more events (3 records, 2026-10-02 to 2026-10-04)",
+		"  failed timeout on unknown/openai-codex/gpt-6-astra:high unknown: 3 jobs, newest",
+		"      2026-10-04-worker-3c4d5e6f",
+		"",
+	]);
+});
+
+// R-138 Decision (8): --sessions keeps its meaning beside --signals and adds the coordinator's two lines.
+test("limen stats --signals --sessions prints the coordinator's two lines after the signals", async (t) => {
+	const p = await project(t);
+	const dir = join(p.parent, "sessions");
+	await sessions(dir, {
+		"2026-11-02T09-00-00-000Z_0a1b.jsonl": [assistant("2026-11-02T09:00:00.000Z", usage(10, 20, 1_000, 30))],
+	});
+	assert.deepEqual(signals(p, ["--sessions", dir]), [
+		"Signals: none at 3 or more events",
+		"Coordinator (1 session, 1 turn, 2026-11-02 to 2026-11-02): input 10 · cache write 30 · cache read 1.0k · output 20 · cost $0.00",
+		"Coordinator cache read: 1.0k per turn · — per land · first turn after a land: none found",
+		"",
+	]);
+});
+
+// T-04: the signals read the delivered steers too, and still write nothing.
+test("T-04: limen stats --signals writes nothing: the project's state snapshot stays identical", async (t) => {
+	const p = await project(t);
+	await history(p);
+	await delivered(jobs(p, "2026-11-02-worker-1a2b3c4d"), ["Coordinator correction: fix the test first"]);
+	const before = snapshot(p.root);
+	signals(p);
+	assert.deepEqual(snapshot(p.root), before);
+});
+
+// z. 10, R-138 Decision (7): a delivered entry with no readable text, or a text of neither origin, is named, never fatal.
+test("limen stats --signals names on Not read the delivered steers it cannot read, by their job, and exits 0", async (t) => {
+	const p = await project(t);
+	const id = "2026-11-02-worker-1a2b3c4d";
+	await doneWorker(p, id);
+	await delivered(jobs(p, id), ["Coordinator correction: fix the test first", "fix the test first"]);
+	await rm(join(jobs(p, id), "steer", "delivered", "0001"), { recursive: true });
+	await writeFile(join(jobs(p, id), "steer", "delivered", "0001"), '{"from":"coordinator","text":"fix it"}\n');
+	assert.deepEqual(signals(p), ["Signals: none at 3 or more events", `Not read: 2 delivered steers of ${id}`, ""]);
+});
+
+// R-076 open point 3: a question file that does not parse is named, as a record that does not parse is.
+test("limen stats --signals names on Not read a question file that does not parse, and exits 0", async (t) => {
+	const p = await project(t);
+	await mkdir(join(p.root, ".limen", "questions"), { recursive: true });
+	await writeFile(join(p.root, ".limen", "questions", "Q-001.json"), "{");
+	assert.deepEqual(signals(p), [
+		"Signals: none at 3 or more events",
+		"Not read: 1 question file that does not parse (.limen/questions/Q-001.json)",
+		"",
+	]);
 });

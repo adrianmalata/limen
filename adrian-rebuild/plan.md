@@ -3872,7 +3872,7 @@ Columns:
 | R-183 | Repair and re-review tasks name the filed findings | 7 | A-035, A-073, D-236, D-238 | R-182, R-070 | S | delegated | night | — | — | — | done |
 | R-184 | A landable job in the test plant | 7 | T-28, T-38, D-243 | R-177 | S | delegated | night | — | — | — | done |
 | R-185 | Land asks nothing and states its condition | 7 | A-012, A-008, A-070, T-18, T-19, T-09, D-243 | R-071 | M | delegated | night | yes | — | 7.5 | ready |
-| R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | yes | — | — | planned |
+| R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | — | — | — | ready |
 | R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | planned |
 | R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | — | planned |
 | R-189 | Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates | 7 | T-10, T-18, A-085, D-244 | R-073 | M | pair | day-after | — | — | — | planned |
@@ -3918,7 +3918,7 @@ Columns:
 | R-074 | An answered question opens the ticket that records it in `docs/` | 7 | T-05, D-239 | R-065, R-068, R-180 | S | delegated | night | — | — | — | done |
 | R-075 | `needs-adam` keys become open request records | 7 | T-21 | R-068 | S | delegated | night | yes | — | 7.1 | done |
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | done |
-| R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | ready |
+| R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
@@ -4890,6 +4890,10 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-085: the comments reflowed by R-073 in `hook/statusline.ts` and `src/runtime/pi-api.ts` have ragged line breaks,
     and the `PiFooter*` type names and the place `footer statusline` keep Pi's word; R-085, which renames T-18's
     words, rewraps the comments with the rename.
+- Notes of R-138 (review round 1 note 1; D-092's destination, placed by `limen-rebuild-94`):
+  - R-189: no test pins that `limen status`, and `coordinatorQuestions` without its `unread` option, still refuse a
+    question file that does not parse (`src/owner/questions.ts`), which R-138's Change 3 relies on; R-189, which rewrites
+    the status lines, adds it.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -5855,11 +5859,25 @@ the section to `state-log.md`.
   week, a standing `abandoned`); R-179 from D-237 (2) and A-034 (Decisions (1)–(4): the list by the digest's text
   comparison, `Owner decisions: none active.` once it empties, `## Owner decisions` in a job's task, the handoff item
   out).
+- R-138 `done` (commit `R-138:`), started at `1f73fbe9`: `limen stats --signals` shows five signals computed by code from
+  3 events (`signal-events`; a failure kind on a route, tickets at their round limit, delivered steers by origin,
+  questions by cause, the cost per landed ticket by ISO week over `signal-weeks` = 8), and R-076's open points 1, 3
+  and 5 (the standing `abandoned`, no land for a question after its ticket's last land, a damaged question file on
+  `Not read`). The implementer stopped once at `BLOCKED` before any edit: the ticket's fact 4 (written by this
+  session) named an envelope file that delivery does not keep; settled under D-183 as Decisions (7) (the origin from
+  the prefix of `delivered/<NNNN>/text`, `ORIGIN_PREFIX` shared) and (8), fact 4 corrected, a new `snapshot --git`,
+  the agent resumed. Gate 3519/3519, tools 800/800; `fails-before.mjs` 17 of 58 at HEAD; review round 1 `PASS` with
+  six notes: note 1 to R-189 (`## Tickets` → Notes of R-138, D-092), notes 2 and 3 to `outcome.md` → Open points 4
+  and 5, three accepted.
+- R-186 gets its `ticket.md` at this commit and is `ready` (Decisions (1)–(3), settled under D-183: an optional
+  record field `doneBy: "coordinator"` beside `stopRequested`, so its row's `Mig.` becomes `—` by D-079; the wake's
+  `Done by: coordinator (<reason>)`); its Rollback names the reverse step, since the older parser refuses the field.
 
-Next (for `limen-rebuild-94` or the session after it, on 2026-12-08):
-1. Protocol order by day (D-054 (1), D-011): R-138 and R-179 (`ready`), R-185 (`ready`), then R-186, R-187, R-188 and
-   R-190 (their `ticket.md` from D-243 and D-244 and the notes that name them), then R-189 and R-191 (`pair`, their
-   `ticket.md` from D-244 and the Notes of R-073, `Run` `night` by D-054 (3)).
+Next (for `limen-rebuild-95`, by day on 2026-12-08, handed over by `limen-rebuild-94` at about 13:30, D-167):
+1. Protocol order by day (D-054 (1), D-011): R-179, R-185 and R-186 (`ready`), then R-187, R-188 and R-190 (their
+   `ticket.md` from D-243 and D-244 and the notes that name them), then R-189 and R-191 (`pair`, their `ticket.md` from
+   D-244 and the Notes of R-073 and R-138, `Run` `night` by D-054 (3)). Stage 7 holds 33 tickets, 25 `done` after
+   this commit; gate 5.7 and the tag a0.7.0 come after the last.
 2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
    `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
    (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
@@ -5872,4 +5890,4 @@ Next (for `limen-rebuild-94` or the session after it, on 2026-12-08):
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
-   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-94` is `limen-rebuild-95`.
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-95` is `limen-rebuild-96`.

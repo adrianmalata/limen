@@ -920,8 +920,15 @@ const PROJECT: readonly Entry[] = [
 		object: "project",
 		kind: "read",
 		visibility: "public",
-		summary: "jobs by route and role, tokens and lead time per land; --sessions adds coordinator turns",
-		schema: [{ flag: "sessions", value: "dir", about: "the folder of the coordinator's Pi sessions, or a copy of it" }],
+		summary: "jobs, tokens, lead time per land; --signals recurring patterns; --sessions coordinator turns",
+		schema: [
+			{ flag: "sessions", value: "dir", about: "the folder of the coordinator's Pi sessions, or a copy of it" },
+			// R-138: the signals view, beside which --sessions keeps its meaning (Decision (8)).
+			{
+				flag: "signals",
+				about: `print only the recurring patterns, each from ${limitValue("signal-events")} events`,
+			},
+		],
 		ids: [],
 		refuses: refusals(IN_PROJECT, ["SESSIONS_NOT_FOUND"]),
 		example: "limen stats --sessions ../coordinator-sessions",

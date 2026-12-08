@@ -97,8 +97,8 @@ const COMMAND_LINES = [
 	// R-067, T-20 (2): the list filter by the record's ticket.
 	"  limen status [--all] [--ticket <FNNN>]",
 	"      what runs, what landed, what waits for the owner; --all lists every job",
-	"  limen stats [--sessions <dir>]",
-	"      jobs by route and role, tokens and lead time per land; --sessions adds coordinator turns",
+	"  limen stats [--sessions <dir>] [--signals]",
+	"      jobs, tokens, lead time per land; --signals recurring patterns; --sessions coordinator turns",
 	"  limen board",
 	"      the board generated from the ticket folders, with each active ticket's jobs",
 	"  limen migrate [--dry-run]",
@@ -179,13 +179,14 @@ const LAND = [
 	"",
 	"Example: limen land a1b2c3d4",
 ];
-// R-098, D-098 (3): the flag that names the coordinator's sessions.
+// R-098, D-098 (3): the flag that names the coordinator's sessions; R-138: the flag of the signals view.
 const STATS = [
-	"limen stats [--sessions <dir>]",
-	"jobs by route and role, tokens and lead time per land; --sessions adds coordinator turns",
+	"limen stats [--sessions <dir>] [--signals]",
+	"jobs, tokens, lead time per land; --signals recurring patterns; --sessions coordinator turns",
 	"kind: read",
 	"",
 	"  --sessions <dir>    the folder of the coordinator's Pi sessions, or a copy of it",
+	"  --signals           print only the recurring patterns, each from 3 events",
 	"",
 	"Example: limen stats --sessions ../coordinator-sessions",
 ];

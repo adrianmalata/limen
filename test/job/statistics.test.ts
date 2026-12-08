@@ -424,16 +424,16 @@ async function questions(p: Plant): Promise<void> {
 }
 
 // T-05 (6), T-40: decisions, requests and escalations apart, each answered from the sources, by the owner, resolved by
-// the owner channel or open, with the median time to an answer (D-242 (5), Decision (1)).
-test("limen stats counts the questions per kind as asked, answered from sources, by the owner, resolved and open, with the median time to an answer", async (t) => {
+// the owner channel, abandoned with its job (R-138 Decision (4)) or open, with the median time to an answer (D-242 (5)).
+test("limen stats counts the questions per kind as asked, answered from sources, by the owner, resolved, abandoned and open, with the median time to an answer", async (t) => {
 	const p = await project(t);
 	await questions(p);
 	assert.deepEqual(linesFrom(await statistics(p), "Questions (", 5), [
 		"Questions (4, 2026-11-02 to 2026-11-04)",
-		"  kind        asked  from sources  by the owner  resolved  open  median time to an answer",
-		"  decision        2             1             1         0     0                    1 h 30",
-		"  request         1             0             0         0     1                         —",
-		"  escalation      1             0             0         1     0                    0 h 45",
+		"  kind        asked  from sources  by the owner  resolved  abandoned  open  median time to an answer",
+		"  decision        2             1             1         0          0     0                    1 h 30",
+		"  request         1             0             0         0          0     1                         —",
+		"  escalation      1             0             0         1          0     0                    0 h 45",
 	]);
 });
 
@@ -537,5 +537,76 @@ test("T-10: limen stats wraps the parts of a land's lead time within 100 charact
 		[lines.every((line) => line.length <= WIDTH), lines[2]?.startsWith("  owner wait ")],
 		[true, true],
 		lines.join("\n"),
+	);
+});
+
+/** The marker `limen abandon` writes on the job it gave up on at `at`. */
+const abandonedAt = (at: string) => ({ branch: "limen/abandon/2026-11-01-worker-1a2b3c4d", commit: SHA, at });
+
+// R-076 open point 1, R-138 Decision (4): `limen status` takes such a question for closed (`isOpen`), and stats agrees.
+test("limen stats counts an unanswered question of an abandoned job as abandoned, not open", async (t) => {
+	const p = await project(t);
+	const id = "2026-11-02-worker-1a2b3c4d";
+	await writeRecord(
+		jobDir(p, id),
+		job(id, ["2026-11-02T09:00:00.000Z", "2026-11-02T10:00:00.000Z"], {
+			role: "worker",
+			ticket: ticketPath("F001"),
+			question: question("Q-001", "decision", "2026-11-02T09:30:00.000Z"),
+			abandoned: abandonedAt("2026-11-02T12:00:00.000Z"),
+		}),
+	);
+	assert.deepEqual(linesFrom(await statistics(p), "Questions (", 3), [
+		"Questions (1, 2026-11-02 to 2026-11-02)",
+		"  kind        asked  from sources  by the owner  resolved  abandoned  open  median time to an answer",
+		"  decision        1             0             0         0          1     0                         —",
+	]);
+});
+
+// R-138 Decision (4): the land waited for the owner on that question until the job was given up on, so its wait ends.
+test("a land's owner wait counts an unanswered question of an abandoned job of its ticket until the job's abandon", () => {
+	const gaveUp = job("2026-11-01-worker-1a2b3c4d", ["2026-11-01T10:00:00.000Z", "2026-11-01T11:00:00.000Z"], {
+		role: "worker",
+		ticket: ticketPath("F001"),
+		abandoned: abandonedAt("2026-11-01T11:40:00.000Z"),
+	});
+	const landed = job("2026-11-01-worker-2b3c4d5e", ["2026-11-01T12:00:00.000Z", "2026-11-01T13:00:00.000Z"], {
+		role: "worker",
+		ticket: ticketPath("F001"),
+		landed: { sha: SHA, at: "2026-11-01T15:00:00.000Z" },
+	});
+	const asked = question("Q-001", "decision", "2026-11-01T10:40:00.000Z");
+	const [land] = landsOf([gaveUp, landed], [askedBy(gaveUp, asked)]);
+	assert.ok(land);
+	assert.equal(leadTimeOf(land)?.owner, minutes(60));
+});
+
+// R-076 open point 5, R-138 Decision (5): the lead time of the ticket's last land had ended before such a question.
+test("a question asked after its ticket's last land belongs to no land", () => {
+	const landed = job("2026-11-01-worker-1a2b3c4d", ["2026-11-01T10:00:00.000Z", "2026-11-01T11:00:00.000Z"], {
+		role: "worker",
+		ticket: ticketPath("F001"),
+		landed: { sha: SHA, at: "2026-11-01T13:00:00.000Z" },
+	});
+	const late = question("Q-001", "request", "2026-11-01T14:00:00.000Z", {
+		ticket: "F001",
+		answer: fromOwner("2026-11-01T16:00:00.000Z"),
+	});
+	const [land] = landsOf([landed], [coordinators(late)]);
+	assert.deepEqual(land?.questions, []);
+});
+
+// R-076 open point 3, R-138 Decision (6): `limen status` refuses such a file (BAD_DATA); stats names it, as a record.
+test("limen stats counts a question file that does not parse on Not read and prints the rest of the report", async (t) => {
+	const p = await project(t);
+	await askedFile(p, question("Q-001", "decision", "2026-11-02T12:00:00.000Z"));
+	await writeFile(join(p.root, ".limen", "questions", "Q-002.json"), "{");
+	const lines = await statistics(p);
+	assert.deepEqual(
+		[lines.find((line) => line.startsWith("Questions (")), lines.filter((line) => line.startsWith("Not read:"))],
+		[
+			"Questions (1, 2026-11-02 to 2026-11-02)",
+			["Not read: 1 question file that does not parse (.limen/questions/Q-002.json)"],
+		],
 	);
 });

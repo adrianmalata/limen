@@ -37,7 +37,8 @@ type Unit =
 	| "seconds"
 	| "minutes"
 	| "hours"
-	| "days";
+	| "days"
+	| "weeks";
 /** The milliseconds of one unit of a duration. */
 const DURATION_MS = { seconds: 1_000, minutes: 60_000, hours: 3_600_000, days: 86_400_000 } as const;
 type DurationUnit = keyof typeof DURATION_MS;
@@ -582,6 +583,29 @@ const ENTRIES = {
 		reason: "limen status counts a job that ended earlier as older, and limen status --all shows it",
 		source: "T-10",
 		test: { file: "test/cli/status.test.ts", title: "limen status: --all prints the summary without the 7-day window" },
+	},
+	"signal-events": {
+		value: 3,
+		unit: "events",
+		enforcedAt: [{ path: "src/job/signals.ts", at: "SIGNAL_MIN" }],
+		reason:
+			"limen stats --signals shows a recurring pattern only from this many events, and a week of its cost trend only from this many landed tickets",
+		source: "T-10",
+		test: {
+			file: "test/cli/stats.test.ts",
+			title: "limen stats --signals shows a failure kind on one route from its third job there",
+		},
+	},
+	"signal-weeks": {
+		value: 8,
+		unit: "weeks",
+		enforcedAt: [{ path: "src/job/signals.ts", at: "COST_WEEKS" }],
+		reason: "limen stats --signals shows the cost per landed ticket of this many latest weeks that reach its minimum",
+		source: "T-10",
+		test: {
+			file: "test/job/signals.test.ts",
+			title: "the cost signal keeps the latest 8 weeks that landed three tickets each",
+		},
 	},
 	"foreign-work-characters": {
 		value: 300,
