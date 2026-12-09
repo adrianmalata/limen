@@ -3973,7 +3973,7 @@ Columns:
 | R-192 | An expired or refused Claude login of the agents' account rings the owner's phone once | 8 | A-108, D-247 | — | S | delegated | night | — | — | 8.3 | done |
 | R-193 | The seat's setup docs install root's Node as the seat holds it, and the smoke job runs on a ticket | 8 | A-109, D-247 | — | S | delegated | night | — | — | — | done |
 | R-194 | A coordinator's start and a job's first turn drop the seconds of the hooks' load | 8 | A-107, D-247 | — | M | delegated | night | — | pi | 8.4 | done |
-| R-195 | `limen migrate` reports only what it changes or cannot change | 8 | D-247 | — | S | pair | day | — | — | — | planned |
+| R-195 | `limen migrate` reports what it changes or cannot change, and one line per step | 8 | D-247 | — | S | pair | night | — | — | — | done |
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
@@ -6014,6 +6014,10 @@ exit 0); `log-previous` moved 1 paragraph. Stage 8 goes on with item 1 of `Next`
   7.7 printed on the seat (R-196 Decision 1, settled under D-183: no second call per failed run, Adrian's to
   overturn); step 8.5 runs both commands. Review PASS in round 1, five notes accepted, note 5 (the header's length) an
   open point for R-085.
+- R-195 `done` (commit `R-195:`): the report names what the run changes or cannot change that the owner can act on,
+  one line per step, and counts the rest (Decisions 1–4, Adrian's 1a 2a 3a 4a); review PASS in round 1, its two notes
+  on `docs/jobs.md` fixed by the main session (`limen status --all`, the dry run's `would be written`), the same words
+  in `markerLines`' doc comment an open point for R-086.
 
 Next (for `limen-rebuild-100`, the handover of `limen-rebuild-99` at 40 % of context; stage 8: R-192–R-194 `done`):
 1. Stage 8 goes on by protocol step 1: R-195 (S, `pair`, day): its variants sheet of `limen migrate`'s report lines

@@ -481,8 +481,26 @@ test("a second run has nothing to do, exits 0 and changes nothing", async (t) =>
 	const again = limen(p, ["migrate"]);
 	assert.equal(again.status, 0, again.stderr);
 	assert.deepEqual(tree(limenDir), after);
-	assert.ok(outputText(again).endsWith("nothing to do: every job folder holds a record\n"), outputText(again));
+	assert.ok(outputText(again).endsWith("nothing to do: every job folder holds a record (1)\n"), outputText(again));
 	assert.equal(readOutcome(again).next, null);
+});
+
+// R-195 Decision 1: a folder that is already a record needs nothing from the owner, so the report names none of them
+// and counts them in its last line; before the change it gave each one a line, the same at every deployment.
+test("a run over job folders that all hold records names none of them and counts them in its last line", async (t) => {
+	const p = await project(t);
+	const landed = { sha: git(p.root, "rev-parse", "HEAD"), at: FINISHED };
+	for (const id of ["2026-11-20-one-1a2b3c4d", "2026-11-20-two-5e6f7a8b"]) {
+		await writeRecord(join(p.root, ".limen/jobs", id), { state: "done", finishedAt: FINISHED, landed });
+	}
+	const run = limen(p, ["migrate"]);
+	assert.equal(run.status, 0, run.stderr);
+	const report = outputText(run).trimEnd().split("\n");
+	assert.deepEqual(
+		[report.filter((line) => line.endsWith(": already a record")), report.at(-1)],
+		[[], "nothing to do: every job folder holds a record (2)"],
+		report.join("\n"),
+	);
 });
 
 /** The marker the record of `dir` holds, by its kind, with the rest of the record. */
@@ -526,9 +544,10 @@ async function unmarkedJobs(p: Plant) {
 }
 
 // A-002, D-057 (4): the marker step reads land's own record, the subject of its closing commit, never the git graph,
-// and a job it cannot establish keeps no marker and is named (`## Deployment` 3.6). T-28 (3): the rest of each record
-// stays as it was.
-test("the marker step marks a job land's closing commit names and an abandoned one with its worktree gone, and names the rest", async (t) => {
+// and a job it cannot establish keeps no marker (`## Deployment` 3.6). R-195 Decision 2: such a job with no abandon
+// branch stays in .limen/jobs/, where limen status lists it, so the report counts it in the markers line rather than
+// name it. T-28 (3): the rest of each record stays as it was.
+test("the marker step marks a job land's closing commit names and an abandoned one with its worktree gone, and counts the rest", async (t) => {
 	const p = await project(t);
 	const owed = await unmarkedJobs(p);
 	const before = [owed.dirs.landed, owed.dirs.abandoned, owed.dirs.open].map((dir) => markersOf(dir).rest);
@@ -551,11 +570,15 @@ test("the marker step marks a job land's closing commit names and an abandoned o
 	for (const line of [
 		`job ${owed.ids.landed}: mark landed (${owed.landed.sha}, ${owed.landed.at})`,
 		`job ${owed.ids.abandoned}: mark abandoned (${owed.abandoned.branch} at ${owed.abandoned.commit}, ${owed.abandoned.at})`,
-		`job ${owed.ids.open}: left without a marker: no closing commit of land names it, and no limen/abandon/${owed.ids.open} with its worktree gone`,
-		"markers: 1 landed and 1 abandoned written; 1 finished job left without one",
+		"markers: 1 landed and 1 abandoned written; 1 finished job left without one, none with an abandon branch that lacks its tip",
 	]) {
 		assert.ok(report.includes(line), `${line}\n${report.join("\n")}`);
 	}
+	assert.deepEqual(
+		report.filter((line) => line.startsWith(`job ${owed.ids.open}:`)),
+		[],
+		report.join("\n"),
+	);
 });
 
 test("--dry-run reports the markers the migration would write and writes none", async (t) => {
@@ -589,17 +612,19 @@ test("the report's last line gives the folder counts, not nothing to do, when th
 	assert.deepEqual(lastLines, [counts, counts]);
 });
 
-test("a second run after the marker step writes no marker, changes nothing and names the job still without one", async (t) => {
+test("a second run after the marker step writes no marker, changes nothing and counts the job still without one", async (t) => {
 	const p = await project(t);
-	const owed = await unmarkedJobs(p);
+	await unmarkedJobs(p);
 	assert.equal(limen(p, ["migrate"]).status, 0);
 	const limenDir = join(p.root, ".limen");
 	const after = tree(limenDir);
 	const again = limen(p, ["migrate"]);
 	assert.equal(again.status, 0, again.stderr);
 	const report = outputText(again);
+	const left =
+		"markers: 0 landed and 0 abandoned written; 1 finished job left without one, none with an abandon branch that lacks its tip";
 	assert.deepEqual(
-		[tree(limenDir), report.includes(" mark "), report.includes(`job ${owed.ids.open}: left without a marker`)],
+		[tree(limenDir), report.includes(" mark "), report.split("\n").includes(left)],
 		[after, false, true],
 		report,
 	);
@@ -607,7 +632,8 @@ test("a second run after the marker step writes no marker, changes nothing and n
 });
 
 // R-031, review round 2, G2 (Decisions 3 and 10): a branch of that name made elsewhere is no save of the job; before the
-// fix the marker step took it, so retire could move a job whose own branch held commits outside HEAD.
+// fix the marker step took it, so retire could move a job whose own branch held commits outside HEAD. R-195 Decision
+// 2: that work may not be saved, so the job keeps its line and the markers line counts it.
 test("the marker step writes no abandoned marker when limen/abandon/<id> lacks the tip of the job's branch, and names why", async (t) => {
 	const p = await project(t);
 	const id = "2026-11-17-hand-3c4d5e6f";
@@ -620,16 +646,29 @@ test("the marker step writes no abandoned marker when limen/abandon/<id> lacks t
 	const run = limen(p, ["migrate"]);
 	assert.equal(run.status, 0, run.stderr);
 	const why = `no closing commit of land names it, and limen/abandon/${id} at ${saved} does not hold ${tip}, the tip of its branch limen/${id}`;
+	const count =
+		"markers: 0 landed and 0 abandoned written; 1 finished job left without one, 1 of them with an abandon branch that lacks its tip, named above";
+	const report = outputText(run).split("\n");
 	assert.deepEqual(
-		[markersOf(dir).abandoned, outputText(run).split("\n").includes(`job ${id}: left without a marker: ${why}`)],
-		[undefined, true],
+		[markersOf(dir).abandoned, report.includes(`job ${id}: left without a marker: ${why}`), report.includes(count)],
+		[undefined, true, true],
 		outputText(run),
 	);
 });
 
-/** The six module lines and the switch line that follow the report's first line, in the order of the modules. */
+/**
+ * The module lines that follow the report's first line, in the order of the modules, up to its first other line: each
+ * module in use or unknown, the line of the damaged archived records, and the switch line, or the line of none in use.
+ */
 function moduleLines(report: string): string[] {
-	return report.split("\n").slice(1, 8);
+	const lines = report.split("\n").slice(1);
+	const end = lines.findIndex((line) => !/^(module |modules: |job archive: )/.test(line));
+	return lines.slice(0, end === -1 ? lines.length : end);
+}
+
+/** The lines of `report` that call a module not in use, which R-195 Decision 3 drops. */
+function notInUse(report: string): string[] {
+	return report.split("\n").filter((line) => line.endsWith(": not in use"));
 }
 
 /**
@@ -640,8 +679,9 @@ const SWITCH_LINE =
 	'modules: the owner switches each on in .agents/limen/limits.json ("modules": {"<name>": true}) through the owner channel\'s land-owner';
 
 // R-044 Change 8, `## Deployment` 4.9: the report names each module a project uses, so the owner switches those on; it
-// writes no limits file, which is the owner's.
-test("the report names github, group, picture, research and quality in use by their evidence, workspace not in use, and writes no limits file", async (t) => {
+// writes no limits file, which is the owner's. R-195 Decision 3: a module not in use asks nothing of the owner, so it
+// gets no line.
+test("the report names github, group, picture, research and quality in use by their evidence and where the owner switches them on, no module not in use, and writes no limits file", async (t) => {
 	const p = await project(t);
 	const limits = await readFile(join(p.root, ".agents/limen/limits.json"), "utf8");
 	await mkdir(join(p.root, ".limen/github"), { recursive: true });
@@ -656,43 +696,42 @@ test("the report names github, group, picture, research and quality in use by th
 		"module github: in use (.limen/github/binding.json)",
 		"module group: in use (.limen/groups/g1/run.json)",
 		"module picture: in use (.limen/picture/)",
-		"module workspace: not in use",
 		`module research: in use (job ${judge}, role judge)`,
 		`module quality: in use (job ${quality}, role quality)`,
 		SWITCH_LINE,
 	];
 	const runs = [limen(p, ["migrate", "--dry-run"]), limen(p, ["migrate"])];
 	assert.deepEqual(
-		runs.map((run) => [run.status, moduleLines(outputText(run))]),
+		runs.map((run) => [run.status, moduleLines(outputText(run)), notInUse(outputText(run))]),
 		[
-			[0, expected],
-			[0, expected],
+			[0, expected, []],
+			[0, expected, []],
 		],
 		runs.map((run) => run.stderr).join("\n"),
 	);
 	assert.equal(await readFile(join(p.root, ".agents/limen/limits.json"), "utf8"), limits);
 });
 
-test("the report names every module not in use in a project with no evidence of any, and writes no limits file", async (t) => {
+// R-195 Decision 3: with no module in use the report says so in one line, and names no limits file, since the owner
+// has none to switch on.
+test("the report says modules: none in use in a project with no evidence of any, with no module not in use and no switch line, and writes no limits file", async (t) => {
 	const p = await project(t);
 	await rm(join(p.root, ".limen/picture"), { recursive: true });
 	await rm(join(p.root, ".agents/limen/limits.json"));
 	const run = limen(p, ["migrate"]);
 	assert.equal(run.status, 0, run.stderr);
-	assert.deepEqual(moduleLines(outputText(run)), [
-		"module github: not in use",
-		"module group: not in use",
-		"module picture: not in use",
-		"module workspace: not in use",
-		"module research: not in use",
-		"module quality: not in use",
-		SWITCH_LINE,
-	]);
+	const report = outputText(run);
+	assert.deepEqual(
+		[moduleLines(report), notInUse(report), report.split("\n").includes(SWITCH_LINE)],
+		[["modules: none in use"], [], false],
+		report,
+	);
 	assert.equal(existsSync(join(p.root, ".agents/limen/limits.json")), false);
 });
 
 // T-01 (R-044 Decision 20 G5): a record the report cannot read hides whether a job role used a module, so the report
-// names the damaged records and calls those modules unknown, never "not in use".
+// names the damaged records and calls those modules unknown, never "not in use". R-195 Decision 3: an unknown module
+// may be in use, so it keeps its line and the switch line follows.
 test("the report names a damaged archived record it could not read and calls the modules a job role shows unknown", async (t) => {
 	const p = await project(t);
 	await rm(join(p.root, ".limen/picture"), { recursive: true });
@@ -701,16 +740,19 @@ test("the report names a damaged archived record it could not read and calls the
 	await writeFile(join(damaged, "record.json"), "{ not json\n");
 	const run = limen(p, ["migrate", "--dry-run"]);
 	assert.equal(run.status, 0, run.stderr);
-	assert.deepEqual(outputText(run).split("\n").slice(1, 9), [
-		"module github: not in use",
-		"module group: not in use",
-		"module picture: not in use",
-		"module workspace: not in use",
-		"module research: unknown (1 damaged record)",
-		"module quality: unknown (1 damaged record)",
-		"job archive: 1 damaged record not read",
-		SWITCH_LINE,
-	]);
+	assert.deepEqual(
+		[moduleLines(outputText(run)), notInUse(outputText(run))],
+		[
+			[
+				"module research: unknown (1 damaged record)",
+				"module quality: unknown (1 damaged record)",
+				"job archive: 1 damaged record not read",
+				SWITCH_LINE,
+			],
+			[],
+		],
+		outputText(run),
+	);
 });
 
 /** The report's lines that name a difference of the checkout from what the readers take (R-137 Change 4). */

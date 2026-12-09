@@ -5,9 +5,12 @@
 // stay. A value its field cannot hold keeps its file, so nothing is lost (T-28 (3), z. 29). A folder without a known
 // state moves unchanged to `.limen/unmigrated/<id>/`. Its marker step takes a land only from land's own closing
 // commit and an abandon only from a branch that holds the job's work, never from the git graph, so that retire moves
-// no job on a guess; a job it cannot establish keeps no marker and is named (R-031, Decision 10; D-057 (4), A-002,
-// `## Deployment` 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do.
-// `--dry-run` plans the same steps and writes nothing. Its report also names each owner file and module switch in which
+// no job on a guess; a job it cannot establish keeps no marker (R-031, Decision 10; D-057 (4), A-002, `## Deployment`
+// 3.6). The migration refuses while a job runs or starts, and a second run finds nothing to do. `--dry-run` plans the
+// same steps and writes nothing. The report names what the run changes, or would, and what it cannot change that the
+// owner can act on, and counts the rest (R-195): a folder already a record is counted in the last line; a job left
+// without a marker is named only when its abandon branch lacks the tip of its branch and is counted in the markers
+// line; a module gets a line only in use or unknown. Its report also names each owner file and module switch in which
 // the checkout differs from what the readers take, for step 5.1 (src/project/owner-drift.ts, R-137), and each owner
 // setting the owner must set for step 6.1: a missing maxJobs and the vision's old test cap (R-062); after them, each
 // open ticket whose `## Acceptance` is missing or untyped, which a spawn refuses until it is typed by hand for step
@@ -146,8 +149,8 @@ export type FolderStep =
 
 /**
  * What the marker step did, or would do, to one finished record with no marker: the markers it writes, each one only
- * where its evidence holds, or none, for a record it leaves without one and names; and the job's abandon branch when
- * it gives no marker because it lacks the job's work.
+ * where its evidence holds, or none, for a record it leaves without one; and the job's abandon branch when it gives no
+ * marker because it lacks the job's work, which the report names.
  */
 export type MarkerStep = {
 	readonly id: string;
@@ -399,6 +402,8 @@ function markersOf(step: MarkerStep): Array<{ landed: Landed } | { abandoned: Ab
  * (<n> damaged records)` where only a job record could show its use and some could not be read (T-01).
  */
 type ModuleUse = { readonly module: Module; readonly use: string };
+/** The use of a module with no evidence where no damaged record could hide one; the report gives it no line. */
+const NOT_IN_USE = "not in use";
 /** The modules whose use a job record of one of their roles shows (src/runtime/roles.ts): research and quality. */
 const ROLE_EVIDENCE: readonly Module[] = ["research", "quality"];
 
@@ -435,7 +440,7 @@ async function moduleUses(
 		if (evidence !== undefined) {
 			return { module, use: `in use (${evidence})` };
 		}
-		return { module, use: byRole && damaged > 0 ? unknown : "not in use" };
+		return { module, use: byRole && damaged > 0 ? unknown : NOT_IN_USE };
 	});
 	return { modules, damagedRecords: damaged };
 }
@@ -456,15 +461,22 @@ async function archivedRecords(root: string): Promise<{ readonly records: JobRec
 	return { records, damaged };
 }
 /**
- * The report's line of each module, the line of the archived records it could not read when there are any, then where
- * the owner switches a module on: the limits file, which changes only through the owner channel's land-owner (R-135,
- * R-137).
+ * The report's line of each module in use or unknown, which the owner may switch on, or `modules: none in use` when
+ * there is none; the line of the archived records it could not read when there are any; and, only after a module's
+ * line, where the owner switches it on: the limits file, which changes only through the owner channel's land-owner
+ * (R-135, R-137). A module not in use asks nothing of the owner, so it gets no line (R-195 Decision 3); an unknown one
+ * may be in use, so it keeps its line (T-01).
  */
 function moduleLines(modules: readonly ModuleUse[], damaged: number): string[] {
+	const named = modules.filter(({ use }) => use !== NOT_IN_USE).map(({ module, use }) => `module ${module}: ${use}`);
 	return [
-		...modules.map(({ module, use }) => `module ${module}: ${use}`),
+		...(named.length > 0 ? named : ["modules: none in use"]),
 		...(damaged > 0 ? [`job archive: ${damaged} damaged record${damaged === 1 ? "" : "s"} not read`] : []),
-		`modules: the owner switches each on in ${PLANT_LIMITS} ("modules": {"<name>": true}) through the owner channel's land-owner`,
+		...(named.length > 0
+			? [
+					`modules: the owner switches each on in ${PLANT_LIMITS} ("modules": {"<name>": true}) through the owner channel's land-owner`,
+				]
+			: []),
 	];
 }
 /**
@@ -915,7 +927,9 @@ function tokenReport(
 /**
  * The report as lines for the owner: the modules, each owner file and switch in which the checkout differs from what
  * the readers take, each owner setting they lack or no longer read, the tickets step's lines (R-140), the board step's
- * (R-164), each folder, each removed file, each older id and each shared token.
+ * (R-164), each folder the run migrates, moves or finishes, each removed file, each older id and each shared token,
+ * the marker step's lines, and last the folder counts. A folder that is already a record needs nothing, so only the
+ * last line counts it (R-195 Decision 1).
  */
 export function reportLines(report: MigrationReport): string[] {
 	const lines = [
@@ -931,6 +945,9 @@ export function reportLines(report: MigrationReport): string[] {
 	];
 	const would = report.dryRun ? "would " : "";
 	for (const step of report.steps) {
+		if (step.kind === "current") {
+			continue;
+		}
 		lines.push(stepLine(step, would));
 		if ((step.kind === "migrate" || step.kind === "finish") && step.removed.length) {
 			lines.push(`  ${would}remove ${step.removed.join(", ")}`);
@@ -955,27 +972,29 @@ export function reportLines(report: MigrationReport): string[] {
 	// round 1, F4).
 	lines.push(
 		changed === 0 && !marksAny(report.markers)
-			? "nothing to do: every job folder holds a record"
+			? `nothing to do: every job folder holds a record (${count("current")})`
 			: `${count("migrate")} migrated, ${count("move")} moved to .limen/unmigrated, ${count("finish")} finished, ${count("current")} already records`,
 	);
 	return lines;
 }
 /**
- * The marker step's lines: each marker written, or with a dry run that would be, each finished record left without
- * one, and their counts; none when no finished record lacked a marker.
+ * The marker step's lines: each marker written, or with a dry run that would be; each finished record left without one
+ * whose abandon branch lacks the tip of the job's branch, work that may not be saved; then the count of the markers
+ * and of every record left without one, with how many of those were named; none when no finished record lacked a
+ * marker. A record with no close and no abandon branch stays in `.limen/jobs/`, where `limen status` lists it, so the
+ * count is enough (R-195 Decision 2).
  */
 function markerLines(markers: readonly MarkerStep[], would: string): string[] {
 	const lines: string[] = [];
-	for (const step of markers) {
-		const { id, landed, abandoned } = step;
+	for (const { id, landed, abandoned, unsaved } of markers) {
 		if (landed) {
 			lines.push(`job ${id}: ${would}mark landed (${landed.sha}, ${landed.at})`);
 		}
 		if (abandoned) {
 			lines.push(`job ${id}: ${would}mark abandoned (${abandoned.branch} at ${abandoned.commit}, ${abandoned.at})`);
 		}
-		if (!(landed || abandoned)) {
-			lines.push(`job ${id}: left without a marker: ${leftWithout(step)}`);
+		if (!(landed || abandoned) && unsaved) {
+			lines.push(`job ${id}: left without a marker: ${leftWithout(unsaved)}`);
 		}
 	}
 	if (markers.length === 0) {
@@ -983,30 +1002,30 @@ function markerLines(markers: readonly MarkerStep[], would: string): string[] {
 	}
 	const landed = markers.filter((step) => step.landed).length;
 	const abandoned = markers.filter((step) => step.abandoned).length;
-	const left = markers.filter((step) => !(step.landed || step.abandoned)).length;
+	const left = markers.filter((step) => !(step.landed || step.abandoned));
+	const unsaved = left.filter((step) => step.unsaved).length;
 	const written = would ? "would be written" : "written";
-	const jobs = left === 1 ? "job" : "jobs";
+	const jobs = left.length === 1 ? "job" : "jobs";
+	const lacking =
+		unsaved === 0
+			? ", none with an abandon branch that lacks its tip"
+			: `, ${unsaved} of them with an abandon branch that lacks its tip, named above`;
 	return [
 		...lines,
-		`markers: ${landed} landed and ${abandoned} abandoned ${written}; ${left} finished ${jobs} left without one`,
+		`markers: ${landed} landed and ${abandoned} abandoned ${written}; ${left.length} finished ${jobs} left without one${left.length > 0 ? lacking : ""}`,
 	];
 }
-/** Why the marker step left a finished record without a marker: no close names it, and no abandon branch saves it. */
-function leftWithout({ id, unsaved }: MarkerStep): string {
-	const save = unsaved
-		? `${unsaved.branch} at ${unsaved.commit} does not hold ${unsaved.tip}, the tip of its branch ${unsaved.own}`
-		: `no ${abandonBranch(id)} with its worktree gone`;
-	return `no closing commit of land names it, and ${save}`;
+/** Why the marker step left a record without a marker: no close names it, and its abandon branch lacks the tip. */
+function leftWithout(unsaved: UnsavedBranch): string {
+	return `no closing commit of land names it, and ${unsaved.branch} at ${unsaved.commit} does not hold ${unsaved.tip}, the tip of its branch ${unsaved.own}`;
 }
-function stepLine(step: FolderStep, would: string): string {
+/** The line of a folder the run migrates, finishes or moves, or with a dry run would. */
+function stepLine(step: Exclude<FolderStep, { kind: "current" }>, would: string): string {
 	if (step.kind === "migrate") {
 		return `job ${step.id}: ${would}migrate (${step.state})${step.notes.length ? `; ${step.notes.join("; ")}` : ""}`;
 	}
 	if (step.kind === "finish") {
 		return `job ${step.id}: ${would}finish an earlier migration`;
 	}
-	if (step.kind === "move") {
-		return `job ${step.id}: ${would}move to .limen/unmigrated/${step.id}: ${step.reason}`;
-	}
-	return `job ${step.id}: already a record`;
+	return `job ${step.id}: ${would}move to .limen/unmigrated/${step.id}: ${step.reason}`;
 }

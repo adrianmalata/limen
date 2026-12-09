@@ -1495,3 +1495,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; no metric covers the seat's gh: `## Deployment` 8.5 runs both commands on the seat)
 - Commit: R-196
 - Rollback: git revert $(git log --format=%H --grep='^R-196:' adrian-rebuild --)
+
+## 2026-12-09 R-195 `limen migrate` reports what it changes or cannot change, and one line per step
+- What: `src/job/migration.ts` (no line per folder already a record, its count in the last line; a line per finished job left without a marker only where its abandon branch lacks the job's tip, the rest counted in `markers:`; a line only per module in use or unknown, else `modules: none in use`, the limits file's line only with such a line), `docs/jobs.md` (the migration's paragraph), tests in `test/cli/migrate.test.ts`
+- Why: D-247 (1) (problem (4) of a0.7.0's deployment), R-195 Decisions 1–4 (Adrian's variants sheet, 1a 2a 3a 4a); T-01, T-18
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-195.gate` → exit 0 (3658/3658, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-195.fails` → exit 0 (8 of 76 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the changed tests in the gate's time; no metric covers the report's length on the seat, read at a0.8.0's deployment)
+- Commit: R-195
+- Rollback: git revert $(git log --format=%H --grep='^R-195:' adrian-rebuild --)
