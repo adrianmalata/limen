@@ -24,6 +24,7 @@ type Unit =
 	| "runs"
 	| "questions"
 	| "rounds"
+	| "landings"
 	| "options"
 	| "tickets"
 	| "jobs"
@@ -432,6 +433,19 @@ const ENTRIES = {
 		test: {
 			file: "test/cli/spawn.test.ts",
 			title: "ROUNDS_SPENT: a review of a candidate whose ticket used maxReviewRounds rounds exits 1",
+		},
+	},
+	"quality-landings": {
+		value: 10,
+		unit: "landings",
+		enforcedAt: [{ path: "src/project/quality-window.ts", at: "dueWindow" }],
+		reason:
+			"the seat sweep leaves the coordinator a quality wake once this many landings follow the newest findings file",
+		source: "A-071",
+		ownerKey: "qualityLandings",
+		test: {
+			file: "test/runtime/quality-step.test.ts",
+			title: "nine closing commits after a findings file leave no wake, and ten leave one, keyed by the first",
 		},
 	},
 	"ticket-words": {

@@ -1065,6 +1065,45 @@ export function headHistory(
 		});
 }
 /**
+ * The newest commit of the history of `commit` in the repository at `cwd` that added a file below the folder `folder`,
+ * with the first file it added there, as git names it on one line: under git's default `core.quotePath`, a name that
+ * holds a control character, a byte outside ASCII, a double quote or a backslash comes in double quotes, each of them
+ * escaped as in C, a byte outside ASCII in octal; undefined when none did. A file moved into the folder counts as added
+ * (`--no-renames`), and a merge adds nothing of its own, so the commit is the one on its branch that added the file
+ * (R-079 Decision 3). Newest is in the history's order, as `historyAfter` reads it (`--topo-order`), not by date, so
+ * the commit is never an ancestor of another that added a file there, whatever their dates (R-079 Decision 14).
+ */
+export function newestAddition(
+	cwd: string,
+	commit: string,
+	folder: string,
+): { readonly sha: string; readonly path: string } | undefined {
+	const words = ["log", "-1", "--topo-order", "--no-show-signature", "--no-renames", "--diff-filter=A", "--format=%H"];
+	const range = ["--name-only", commit, "--", `:(literal)${folder}`];
+	const [sha = "", ...names] = requireGit(cwd, [...words, ...range]).stdout.split("\n");
+	const path = names.find((name) => name !== "");
+	return sha === "" || path === undefined ? undefined : { sha, path };
+}
+/**
+ * Each commit of the history of `commit` in the repository at `cwd` that `after` does not reach, every one with no
+ * `after`, oldest first and each after its parents, with its full id and its subject.
+ */
+export function historyAfter(
+	cwd: string,
+	commit: string,
+	after: string | undefined,
+): ReadonlyArray<{ readonly sha: string; readonly subject: string }> {
+	const range = after === undefined ? [commit] : [commit, `^${after}`];
+	const words = ["log", "--no-show-signature", "--topo-order", "--reverse", "--format=%H %s", ...range, "--"];
+	return requireGit(cwd, words)
+		.stdout.split("\n")
+		.filter(Boolean)
+		.map((line) => {
+			const space = line.indexOf(" ");
+			return { sha: line.slice(0, space), subject: line.slice(space + 1) };
+		});
+}
+/**
  * A worktree's Git state, read without refreshing its index. `none`: no folder, or a folder that is no Git checkout (no
  * `.git`, or one Git does not accept), so it holds no uncommitted Git work. Any other Git failure reads as dirty.
  */

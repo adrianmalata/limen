@@ -1,5 +1,5 @@
-// src/project/limits.ts: the limits, the job limit, the test-line cap, the gate command and the module switches of the
-// limits file of a project's published copy, the only place that sets them.
+// src/project/limits.ts: the limits, quality's landings among them, the job limit, the test-line cap, the gate command
+// and the module switches of the limits file of a project's published copy, the only place that sets them.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -194,7 +194,7 @@ test("a toolCalls that is not a positive integer is ignored with its reason, and
 			limits: {},
 			ignored: [
 				".agents/limen/limits.json: toolCalls: expected an integer of at least 1, got 0",
-				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, maxReviewRounds, gateCommand or modules, got "2h"',
+				'.agents/limen/limits.json: timeout: expected one of the fields prepare, toolStall, toolCalls, wakeGrace, handoffPercent, maxJobs, testLineCap, maxOpenDecisions, maxReviewRounds, gateCommand, qualityLandings or modules, got "2h"',
 			],
 		},
 	);
@@ -266,6 +266,27 @@ test("maxReviewRounds reads as an integer of at least 1, a value that is not one
 		assert.deepEqual(
 			[limitCount("maxReviewRounds", 3, root), plantLimits(root).ignored.map(({ message }) => message)],
 			[3, [`.agents/limen/limits.json: maxReviewRounds: expected an integer of at least 1, got ${value}`]],
+		);
+	}
+});
+
+// G1.13, R-079 Change 1: the landings that make a quality pass due are an optional field of the file, read as
+// maxReviewRounds is, so a file without it, or with a value that is not an integer of at least 1, keeps the registry's 10.
+test("qualityLandings reads as an integer of at least 1, a value that is not one is ignored with its reason, and none keeps 10", async (t) => {
+	const [set, older] = await Promise.all([
+		project(t, '{ "qualityLandings": 4 }\n'),
+		project(t, '{ "prepare": "20m", "toolStall": "15m" }\n'),
+	]);
+	assert.deepEqual(
+		[limitCount("qualityLandings", 10, set), limitCount("qualityLandings", 10, older), plantLimits(older).ignored],
+		[4, 10, []],
+	);
+	for (const value of ["0", "1.5", '"3"']) {
+		await writeFile(join(set, PLANT_LIMITS), `{ "qualityLandings": ${value} }\n`);
+		await publish(t, set);
+		assert.deepEqual(
+			[limitCount("qualityLandings", 10, set), plantLimits(set).ignored.map(({ message }) => message)],
+			[10, [`.agents/limen/limits.json: qualityLandings: expected an integer of at least 1, got ${value}`]],
 		);
 	}
 });

@@ -695,7 +695,6 @@ const WITHOUT_CODE_TEST: readonly string[] = [
 	"NO_COMMIT",
 	"NO_GROUP",
 	"NO_INSTRUCTION",
-	"NO_TASK",
 	"NO_TEAM",
 	"PICTURE_NO_MAP",
 	"PIN_WITHOUT_REVIEW",

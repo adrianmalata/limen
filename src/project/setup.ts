@@ -37,7 +37,7 @@ const PROPOSED_LIMITS = { maxJobs: 1, modules: Object.fromEntries(MODULES.map((n
 const PROPOSED_MODEL = { provider: "pi-claude", model: "claude-opus-5-5" } as const;
 /**
  * The reasoning level of each role `limen init` writes a route for, and a job role's time limit (A-030), in the file's
- * order: the gate command, the round limit and quality's N belong to the tickets that add them (D-214 (2)).
+ * order: the gate command and the round limit belong to the tickets that add them (D-214 (2)).
  */
 const PROPOSED_ROUTES: readonly {
 	readonly role: (typeof ROUTE_ROLES)[number];

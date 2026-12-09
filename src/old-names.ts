@@ -325,8 +325,9 @@ const OLD_SPAWN_WORDS: readonly OldWord[] = [
 const KEPT_SPAWN_FLAGS = ["branch", "repo", "task-file", "prepare", "priority", "extension"] as const;
 /**
  * The spawn that replaces an old spawn of `role` read as `values` (R-181, T-18): a worker or a reviewer by the one
- * ticket number its task named, a reviewer with its `--base` and `--head`; a module role with its task and its flags;
- * the help when the words do not parse or name no one ticket.
+ * ticket number its task named, a reviewer with its `--base` and `--head`; a quality pass with its flags but no task,
+ * which Limen writes (R-079 Decision 8), so the new form is no usage error; another module role with its task and its
+ * flags; the help when the words do not parse or name no one ticket.
  */
 function spawnNext(role: string | undefined, values: OldValues | undefined): NextCommand {
 	const help = { name: "spawn", flags: ["--help"] };
@@ -335,6 +336,13 @@ function spawnNext(role: string | undefined, values: OldValues | undefined): Nex
 	}
 	const flagWords = (names: readonly string[]) =>
 		names.flatMap((name) => values.list(name).flatMap((value) => [`--${name}`, value]));
+	if (role === "quality") {
+		return {
+			name: "spawn",
+			positionals: [role],
+			flags: flagWords(KEPT_SPAWN_FLAGS.filter((name) => name !== "task-file")),
+		};
+	}
 	if (role !== "worker" && role !== "reviewer") {
 		return { name: "spawn", positionals: [role, ...values.list("task")], flags: flagWords(KEPT_SPAWN_FLAGS) };
 	}

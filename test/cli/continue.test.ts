@@ -339,6 +339,17 @@ async function reviewerParent(p: Plant): Promise<string> {
 }
 
 /**
+ * A finished quality pass of `p`. Limen writes its task from the landings on main (R-079 Change 5), so one closing
+ * commit of `limen ticket done` comes first, and the fake engine does nothing on the task's fact lines.
+ */
+async function qualityParent(p: Plant): Promise<string> {
+	git(p.root, "commit", "-q", "--allow-empty", "-m", "Close F001: landed");
+	const id = startedJob(limen(p, ["spawn", "quality"]));
+	assert.equal(waitJob(p, id), "done");
+	return id;
+}
+
+/**
  * A finished job of a group's team, the role `coordinator`. Only `limen group start` spawns one, and its rounds need a
  * registered lead, so a worker's finished job is made a team's: its record's role, its `context.md` and the context
  * message its transcript holds, each the team's reference message.
@@ -373,7 +384,7 @@ const CONTINUED: ReadonlyArray<{
 	{ name: "reviewer", reference: "reviewer", modules: [], parent: reviewerParent },
 	{ name: "judge", reference: "judge", modules: ["research"], parent: spawned(["--role", "judge"]) },
 	{ name: "researcher", reference: "researcher", modules: ["research"], parent: spawned(["--role", "researcher"]) },
-	{ name: "quality", reference: "quality", modules: ["quality"], parent: spawned(["--role", "quality"]) },
+	{ name: "quality", reference: "quality", modules: ["quality"], parent: qualityParent },
 	{ name: "group team", reference: "group-team", modules: ["group"], parent: teamParent },
 ];
 

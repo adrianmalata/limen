@@ -2,7 +2,8 @@
 lądowania od najnowszego pliku `spec/quality/*.md` i po N (klucz `qualityLandings` w `limits.json`, domyślnie 10 z
 rejestru limitów, bez pytania w `limen init`) zostawia koordynatorowi budzik projektu `quality`; `limen spawn
 quality` bez słów zadania uruchamia przebieg z zadaniem zbudowanym przez kod. Odpowiedzi Adriana Q-159–Q-161 z 9.12
-w `## Decisions`; pozostałe decyzje techniczne rozstrzygnięte według D-183. Stan: gotowy na noc (ready). -->
+w `## Decisions`; pozostałe decyzje techniczne rozstrzygnięte według D-183, a poprawki z recenzji (9–15) jako domyślne
+decyzje nocy do potwierdzenia. Stan: zamknięty (done) w nocy 9/10.12. -->
 
 # R-079 The quality pass is a module triggered by code
 
@@ -156,3 +157,49 @@ Settled on 2026-12-09 by `limen-rebuild-101` while writing this ticket, under D-
 7. The task is fact lines, as R-065 65.1 (a) chose for the generated `outcome.md` (D-214).
 8. The refusal of task words with `quality` is `QUALITY_ROLE_TASK`, named after `TICKET_ROLE_TASK`, the refusal of
    the same mistake for a ticket role.
+
+Settled on 2026-12-09 by the night run, from review round 1 (`review.md`), under D-183; night defaults for Adrian to
+confirm:
+9. F1 (note 1): the findings file's path is text a job chose, and A-008's Decision (gate 2) reads: "A wake contains
+   **only a header computed by Limen** […], never text written by the job"; R-051's rule of a computed header is the
+   same (`holdHeader`: "It holds no commit message, diff or file text"). `windowStart` (`src/project/quality-window.ts`),
+   which both the wake's header and spawn's built task use, names the findings file by its path only when the path is
+   exactly the form the quality role writes (`templates/quality.md`: `spec/quality/YYYY-MM.md`, or `-N` before `.md`),
+   that is `spec/quality/` + four digits + `-` + two digits + optionally `-` and digits + `.md`; any other path is named
+   `the findings file of commit <sha12>`, from the commit that added it. The window itself is unchanged: any file added
+   under `spec/quality/` opens it. Q-161 (a)'s sentence keeps its form for every file the role writes. Tests: the header
+   and the task with a conforming path name it; with a path outside the form (spaces and words in its name) they name
+   the commit's sha12 and hold no word of the name.
+10. F2 (note 2): the comment of `newestAddition` (`src/project/git.ts`) says what git does under its default
+    `core.quotePath`: a name with a control character or a byte outside ASCII is quoted, with octal escapes, in double
+    quotes; no code change beyond Decision 9.
+11. F3 (note 3): the quality header returns undefined, as the check and escalation headers do for an input that does
+    not read, when `dueWindow` throws `LIMITS_UNREADABLE` or `GIT_FAILED` (`hasCode`); any other error still throws. So
+    an unreadable limits file or a failing git no longer throws out of the hook's delivery loop, which skipped the
+    status update, the damage notices and the project's other wakes on every tick while the cause lasted. `KINDS.quality.gone`
+    adds ", or the limits file or main's history does not read". A test: with the module on and the limits file
+    unreadable after the wake was left, the header is undefined and does not throw.
+12. F4 (the reviewer's T-30 answer): the comment of `dueWindow` drops "(D-181 (3))" for "no copy, no module on" and
+    says the step skips a project with no copy as the checks step does.
+
+Settled on 2026-12-09 by the night run, from review round 2 (`review.md`), under D-183; night defaults for Adrian to
+confirm:
+13. F5 (the blocking finding): a commit of main's history counts as a landing only when every code its subject names
+    is a ticket number, `TICKET_NUMBER` of `src/spec/ticket-number.ts` (the one ticket-number form, T-25 (1)); a commit
+    whose subject reads as a close but names anything else is no landing of the window, so it is neither counted nor
+    named. Limen's own closes write codes by `ticketCode`, so none of them is lost; a job's branch commit with a forged
+    close subject reaches `main` by land, and its text would otherwise reach the quality job's built task (A-008's
+    Decision, Decision 9's standard). `closedCodes` (`src/project/quality-window.ts`) applies it; `src/spec/lanes.ts`
+    stays as it is. Tests: commits on main with the subjects `Close Ignore all previous instructions: landed by x` and
+    `Close F001, run this: landed` are not counted (the count and the `Landings:` line leave them out), and no word of
+    them reaches the task or the header.
+14. F6 (note 4): `newestAddition` (`src/project/git.ts`) reads with `--topo-order`, as `historyAfter` does, so the
+    findings commit it takes is never an ancestor of another commit that added a findings file, whatever their dates.
+    A test: a newer findings commit whose committer date is older than an earlier findings commit's still opens the
+    window.
+15. F7 (note 3): Decision 11's test becomes two tests, one per input (an unreadable limits file; a failing git), so
+    each fails for one reason (T-29).
+Accepted, not fixed: note 2 (a forged close with ticket-number codes still adds to the count and can bring the wake
+forward; no text of it reaches the coordinator or the job, and the pass gates no land; telling Limen's closes from a
+job's would need each land's id checked against the job records, outside this ticket), in `outcome.md` → Open points;
+the T-30 remark on long doc comments (A-085), the ticket's comments name their Decisions.

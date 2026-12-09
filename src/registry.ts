@@ -269,7 +269,8 @@ const SPAWN: Entry = {
 	object: "job",
 	kind: "change",
 	visibility: "public",
-	summary: "start a worker or a reviewer of a ticket by its number, or a module role's job with its task",
+	// R-079 Change 5: the quality pass takes no task, since Limen writes it from main's landings.
+	summary: "start a worker or reviewer by FNNN, quality with Limen's task, a module role with its task",
 	abbreviated: true,
 	schema: [
 		{
@@ -284,7 +285,7 @@ const SPAWN: Entry = {
 			optional: true,
 			replacedBy: "task-file",
 			dropsDashes: true,
-			about: "a worker's or a reviewer's ticket number, which Limen writes the task from; else the task",
+			about: "a worker's or reviewer's ticket number, none for quality, else the task",
 		},
 		{
 			flag: "seam",
@@ -384,7 +385,11 @@ const SPAWN: Entry = {
 			"NO_SEAM",
 			"NO_TASK",
 			"NOT_A_PROJECT",
+			// A quality pass while main holds no landing since its newest findings file (R-079 Decision 6).
+			"NOTHING_LANDED",
 			"PIN_WITHOUT_REVIEW",
+			// A quality pass's task words or task file, since Limen writes its task (T-07, R-079 Decision 8).
+			"QUALITY_ROLE_TASK",
 			"REPO_OUTSIDE_WORKSPACE",
 			"REPO_REQUIRED",
 			"REVIEW_HEAD_MOVED",

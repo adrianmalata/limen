@@ -599,7 +599,7 @@ test("REMOVED: every removed role as spawn's first word exits 2 and names what r
 
 // T-18, R-181 Decision (1): the role is spawn's first word and a ticket's job takes its number, so --role and --review
 // refuse with the spawn they stand for in next: the role, then the one ticket number the old task named, a reviewer's
-// pins kept, or a module role's task words and flags.
+// pins kept, a quality pass's flags alone, or another module role's task words and flags.
 test("REMOVED: spawn --role and spawn --review exit 2, name the new form built from the old words in next, and leave the snapshot identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -612,6 +612,11 @@ test("REMOVED: spawn --role and spawn --review exit 2, name the new form built f
 			"limen spawn reviewer F001 --head a1b2c3d4",
 		],
 		[["spawn", "--role", "researcher", "--detached", "read the notes"], "limen spawn researcher 'read the notes'"],
+		// R-079 Decision 8: Limen writes a quality pass's task, so its new form takes none of the old words.
+		[
+			["spawn", "--role", "quality", "--detached", "--priority", "1", "review the code"],
+			"limen spawn quality --priority 1",
+		],
 		[["spawn", "--review", "--branch", "limen/x", "say reviewed"], "limen spawn --help"],
 	];
 	const before = snapshot(p.root);

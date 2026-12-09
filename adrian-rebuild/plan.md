@@ -4020,7 +4020,7 @@ Columns:
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | ready |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
-| R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | ready |
+| R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | done |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | ready |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
@@ -6041,26 +6041,18 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-101` (2026-12-09): `close-previous` closed `limen-rebuild-100` (its tmux session and `claude` 2906486,
-exit 0); `log-previous` moved 1 paragraph. Tonight's tickets, by protocol step 2 and D-249:
-- R-080 `ready` (M, `delegated`, `night`; facts gathered by the session, D-161 (b)): the model holds no HTML (`body`,
-  `project.description`, the renderer of `markdown.ts` cut), schema `architecture-map-model/4`, `pins.requests` from
-  open request records, `ticket.no-touches` in Picture's `checkTickets`, `namedWork` through `ticketNumbersIn`, the
-  three `removed by R-080` passages rewritten as its Change 7 gives them; Decisions 1–5 under D-183 (the map keeps its
-  grammar, so `Mig.` is `—`).
-- R-078's read-only inventory (`evidence/inventories/R-078.md`, effort `high`, D-177): only its R-183 OP 1 part is
-  clean; D-249 makes it R-198 `ready` (S, `delegated`, `night`: `limen file-review` retries a `not filed` filing and
-  FINDINGS_NOT_FILED names that try). The rest of R-078 stays `planned`: its split into five tickets and six taste
-  choices (the inventory's §4 (a), §7) are a variants sheet for Adrian by day.
-- R-079 `ready` (M, D-249 (3)): its variants sheet went to Adrian with a push (about 20:40) as 79.1–79.3, outside
-  the hook's form; Adrian asked about the Q-NNN numbering, then for the questions again as Q-159–Q-162, then whether
-  the pros and cons were really weighed: they were not (D-250 (3)). Weighed again, Q-160's recommendation became
-  `limen spawn quality` with a task Limen builds; Adrian (about 21:10): "zgodnie z rekomendacjami" to Q-159–Q-162
-  (D-250 (1)), with the lesson and the fix of the hook (D-250 (4), (5)): the session's memory now holds the order, and
-  the guard's change is the first work of the next day session.
-- Night preflight so far (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → 44/44; `node --test
-  adrian-rebuild/tools/test-handover.mjs` → 28/28; `night.mjs` last changed at `18253438`; no `.night/lock` and no
-  `night.mjs` running.
+Night run (2026-12-09/10, until 08:00, started 21:07 by `night.mjs`): `log-previous` moved 1 paragraph of the section
+to `state-log.md`. HEAD `751cbfd6`; since the tickets' facts of `154e9d4b` only `State:` commits.
+- R-079 `done` (commit `R-079:`), started at `751cbfd6`. The seat sweep's quality step leaves the wake `quality` once
+  `qualityLandings` (10) closing commits follow the newest `spec/quality/` file on main; `limen spawn quality` builds
+  its task as three fact lines (QUALITY_ROLE_TASK, NOTHING_LANDED). Round 1 `PASS`, five notes: F1–F4 as **night
+  defaults** Decisions 9–12 (a findings file named by its path only in the role's form `YYYY-MM[-N].md`, else by its
+  commit, after A-008's Decision; the header undefined, not thrown, on LIMITS_UNREADABLE or GIT_FAILED; two comments).
+  Round 2 `FAIL`: blocking, a job's branch commit with a forged close subject reaches main by land and its text reached
+  the built task's `Tickets:` line; F5–F7 as **night defaults** Decisions 13–15 (a landing only when every code is a
+  `TICKET_NUMBER`; `newestAddition` in topo order; a test split); note 2 (forged ticket-number closes still add to the
+  count) accepted. Round 3 `PASS`, three notes in `outcome.md` → Open points (D-092). Gate 3697/3697, tools 800/800;
+  `fails-before.mjs` 26 of 336 at HEAD.
 
 Next (for the night run of 2026-12-09 to 10 and then the session of 2026-12-10, D-227; stage 8: R-192–R-197 `done`):
 1. Night: the `ready` tickets, in dependency order: R-079, R-080 and R-198 (three independent branches, D-054 (1);

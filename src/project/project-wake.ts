@@ -15,7 +15,11 @@
 // kind `escalation` (R-178 Change 8) is the seat sweep's escalation step's (src/runtime/escalation-step.ts), keyed by
 // the question's number: its header holds the question's number, its ticket, the owner's resolution, the round and
 // limit Limen counts, and job ids and branch names from the records, never a text the coordinator wrote in the
-// question. No step removes a delivered wake's folder.
+// question. The kind `quality` (R-079 Change 4) is the seat sweep's quality step's (src/runtime/quality-step.ts), keyed
+// by the first closing commit of the window since the newest findings file: its header holds the count of the window's
+// landings, the findings file's path only in the form the quality role writes, else the commit that added it, since a
+// job chose the file's name (R-079 Decision 9), and the limit in force, from main's history and the copy's limits file alone
+// (src/project/quality-window.ts), never a commit message. No step removes a delivered wake's folder.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -29,6 +33,7 @@ import { hasCode } from "../system-error.ts";
 import { readCheckRecord } from "./check-records.ts";
 import { branchTip, commitsNotIn, holdsCommit, isAncestor } from "./git.ts";
 import { copyLayout, readRepositoryFile, repositoryFilePath } from "./published-copy.ts";
+import { dueWindow, windowStart } from "./quality-window.ts";
 import { heldBranch } from "./replaying.ts";
 
 /** The folder of a project's wakes below its `.limen/`, and the file of each wake. */
@@ -59,6 +64,11 @@ const KINDS = {
 		header: escalationHeader,
 		gone: "its question file does not read or holds no resolution of the owner",
 	},
+	quality: {
+		key: COMMIT,
+		header: qualityHeader,
+		gone: "the quality module is off, a newer findings file opened another window, its landings are below qualityLandings, or the limits file or main's history does not read",
+	},
 } as const satisfies Readonly<
 	Record<
 		string,
@@ -73,8 +83,8 @@ const KINDS = {
 /** A kind of a project's wake. */
 export type ProjectWakeKind = keyof typeof KINDS;
 /**
- * A project's wake as its folder holds it: the folder, its kind and its key, the full id of its commit for `hold` and
- * `check`, the question's number for `escalation` (R-178 Decision (11)).
+ * A project's wake as its folder holds it: the folder, its kind and its key, the full id of its commit for `hold`,
+ * `check` and `quality`, the question's number for `escalation` (R-178 Decision (11)).
  */
 export type ProjectWake = { readonly folder: string; readonly kind: ProjectWakeKind; readonly key: string };
 
@@ -294,6 +304,27 @@ function escalationHeader(root: string, id: string): string | undefined {
 	return `${head}: the owner gave one more round, ${round}; ${next}`;
 }
 
+/**
+ * The header of the quality wake keyed by the closing commit `sha` (R-079 Change 4, Q-161 (a)): the fact, how many
+ * landings Limen counted since the newest findings file and the limit in force, then the command that starts the
+ * pass, as the hold's header gives its fact, then its command. Undefined while no pass is due (`dueWindow`): the module
+ * is off, or the landings are below the limit, and while the window's first closing commit is another, as after a
+ * newer findings file landed, so a stale wake is not delivered (Decision 5); undefined too while the copy's limits file
+ * or main's history does not read, as the check's and the escalation's headers are for an input that does not read
+ * (Decision 11). The findings file is named as `windowStart` names it, by its path only in the form the quality role
+ * writes, else by the commit that added it (Decision 9).
+ */
+function qualityHeader(root: string, sha: string): string | undefined {
+	const due = unlessUnread(() => dueWindow(root));
+	if (due?.first.sha !== sha) {
+		return undefined;
+	}
+	return [
+		`Limen counted ${due.landings.length} landings since ${windowStart(due)}; the limit qualityLandings is ${due.limit}.`,
+		"Run limen spawn quality to start a quality pass; it runs beside other work and gates no land.",
+	].join("\n");
+}
+
 /** The newest of `records` whose role writes (the later start, then the later id), the job a repair continues. */
 function newestWritingJob(records: readonly JobRecord[]): JobRecord | undefined {
 	const writing = records.filter((record) => jobRole(record.role ?? "worker")?.readOnly === false);
@@ -301,6 +332,22 @@ function newestWritingJob(records: readonly JobRecord[]): JobRecord | undefined 
 		(newest, record) => (newest === undefined || startOrder(record) > startOrder(newest) ? record : newest),
 		undefined,
 	);
+}
+
+/**
+ * What `read` gives, or undefined when the limits file of the project's copy or git does not read (LIMITS_UNREADABLE,
+ * GIT_FAILED), as `unlessDamaged` gives for damaged data, so the hook's delivery goes on to the project's other wakes
+ * (R-079 Decision 11); any other failure goes on.
+ */
+function unlessUnread<T>(read: () => T | undefined): T | undefined {
+	try {
+		return read();
+	} catch (error) {
+		if (hasCode(error, "LIMITS_UNREADABLE") || hasCode(error, "GIT_FAILED")) {
+			return undefined;
+		}
+		throw error;
+	}
 }
 
 /** What `read` gives, or undefined when what it reads is damaged data (BAD_DATA); any other failure goes on. */

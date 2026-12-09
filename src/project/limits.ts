@@ -63,11 +63,13 @@ function testLineCapField(value: unknown, field: string): TestLineCap {
  * `toolCalls` a count, `handoffPercent` the whole percent of the coordinator's context window at which its handoff
  * reminders begin, `maxJobs` the job limit, `testLineCap` the test-line cap, `maxOpenDecisions` the most open
  * questions of kind decision before a worker spawn refuses (T-05 (5)), `maxReviewRounds` the review rounds of a ticket
- * before its review, repair and continue refuse (A-015 L1), and `gateCommand` the project's gate command. `wakeGrace`
- * came with R-132 (A-033), `handoffPercent` with R-052 (A-034), `maxJobs` and `testLineCap` with R-062,
- * `maxOpenDecisions` with R-068, `gateCommand` with R-159 and `maxReviewRounds` with R-069, so a file of an older form
- * reads as it did: each limit it lacks keeps its caller's default, no `testLineCap` is no cap, no `maxJobs` makes a
- * start refuse (`maxJobs`), and no `gateCommand` leaves the gate of every run not run (`gateCommand`).
+ * before its review, repair and continue refuse (A-015 L1), `gateCommand` the project's gate command, and
+ * `qualityLandings` the landings after the newest findings file at which the seat sweep leaves the quality wake (G1.13).
+ * `wakeGrace` came with R-132 (A-033), `handoffPercent` with R-052 (A-034), `maxJobs` and `testLineCap` with R-062,
+ * `maxOpenDecisions` with R-068, `gateCommand` with R-159, `maxReviewRounds` with R-069 and `qualityLandings` with
+ * R-079, so a file of an older form reads as it did: each limit it lacks keeps its caller's default, no `testLineCap`
+ * is no cap, no `maxJobs` makes a start refuse (`maxJobs`), and no `gateCommand` leaves the gate of every run not run
+ * (`gateCommand`).
  */
 const LIMITS = {
 	prepare: duration,
@@ -80,9 +82,10 @@ const LIMITS = {
 	maxOpenDecisions: numberIn({ integer: true, min: 1 }),
 	maxReviewRounds: numberIn({ integer: true, min: 1 }),
 	gateCommand: matching(/\S/, GATE_EXPECTED),
+	qualityLandings: numberIn({ integer: true, min: 1 }),
 };
 type Duration = "prepare" | "toolStall" | "wakeGrace";
-type Count = "toolCalls" | "handoffPercent" | "maxOpenDecisions" | "maxReviewRounds";
+type Count = "toolCalls" | "handoffPercent" | "maxOpenDecisions" | "maxReviewRounds" | "qualityLandings";
 type Readers = typeof LIMITS;
 type Limits = { readonly [K in keyof Readers]?: Readers[K] extends Validator<infer T> ? T : never };
 /** What the file sets: its limits, the modules it switches on, and the typed error of each entry Limen ignores. */

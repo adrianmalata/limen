@@ -11,8 +11,8 @@ import { ownerRequest } from "../owner/request.ts";
 import { limitsFile, PLANT_LIMITS, plantLimits } from "./limits.ts";
 
 /**
- * The modules in their order, the order of the help and of a message's module parts. `research` and `quality` have no
- * command yet (R-078, R-079); their roles and texts exist, so their switches do.
+ * The modules in their order, the order of the help and of a message's module parts. `research` has no command yet
+ * (R-078); its roles and texts exist, so its switch does. `quality` has its role's spawn, whose task Limen writes.
  */
 export const MODULES = ["github", "group", "picture", "workspace", "research", "quality"] as const;
 export type Module = (typeof MODULES)[number];

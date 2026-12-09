@@ -68,7 +68,8 @@ const COMMAND_LINES = [
 	"",
 	"Jobs: spawn starts a job; the others act on one job",
 	'  limen spawn <role> ["FNNN|task"] …',
-	"      start a worker or a reviewer of a ticket by its number, or a module role's job with its task",
+	// R-079 Change 5: the quality pass takes no task, since Limen writes it.
+	"      start a worker or reviewer by FNNN, quality with Limen's task, a module role with its task",
 	'  limen continue <job> "instruction" …       resume a finished job in its worktree',
 	'  limen steer <job> "text"                   send a correction to a running job',
 	// R-186, T-19 (2): --done declares a job done, with the summary the taste gives it.

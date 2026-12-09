@@ -9,8 +9,9 @@
 // owner decisions (src/owner/decisions.ts, A-034, R-179) and a repair's or a re-review's prior findings, the file Limen
 // filed on main for the branch's newest review, which a spawn waits for (src/job/prior-findings.ts, A-035, R-183), and
 // the coordinator adds only a seam, `--seam`, which the commit the job
-// starts from must hold, and a lead, `--note`; a role that takes a task, a group's member and an in-process caller give
-// a task instead, which the seam and the lead follow too. It reads the
+// starts from must hold, and a lead, `--note`; code alone builds a quality pass's task too, from the landings on main
+// since the newest findings file (`qualityTask`, R-079); a role that takes a task, a group's member and an in-process
+// caller give a task instead, which the seam and the lead follow too. It reads the
 // criteria of the ticket from the published copy (src/job/criteria.ts, R-063), or for a review those
 // of the job it reviews with Limen's fixed judgments, which its task then lists (R-064), but each `met` it carries over
 // from its ticket's previous review, which its task names apart (src/job/carry-over.ts, R-177), once Limen's run of a
@@ -68,6 +69,7 @@ import {
 import { readOptional } from "../project/inherit.ts";
 import { switchPlace } from "../project/modules.ts";
 import { inheritedPlanning, ticketPointers } from "../project/planning.ts";
+import { qualityWindow, windowStart } from "../project/quality-window.ts";
 import { jobRoute, type RoleRoute } from "../project/routes.ts";
 import { contextMessage } from "../runtime/context-message.ts";
 import { COORDINATOR_START } from "../runtime/coordinator-registration.ts";
@@ -143,6 +145,8 @@ type SpawnOptions = {
 	task: string;
 	/** The ticket number a worker or a reviewer is spawned by (R-181); none for a spawn that takes a task. */
 	code?: string;
+	/** A quality pass, whose task Limen builds from main's landings (`qualityTask`, R-079); none for any other spawn. */
+	qualityPass?: true;
 	/** The path `--seam` names, as given, which validate checks at the job's base commit (`seamSection`, T-07). */
 	seam?: string;
 	/** The coordinator's lead as its task's section (`leadSection`, T-07); none with no `--note`. */
@@ -357,13 +361,16 @@ async function validateSpawn(
 	const group = await spawnGroup(cwd, coordinator);
 	const parsed = spawnOptions(request, group);
 	await checkLaunchAuthority(parsed, group);
-	const read = parsed.code === undefined ? await readSpawnTask(parsed.task, parsed.taskFile, cwd, out) : undefined;
+	const given = parsed.code === undefined && parsed.qualityPass === undefined;
+	const read = given ? await readSpawnTask(parsed.task, parsed.taskFile, cwd, out) : undefined;
 	const extensions = await launchExtensions(group, parsed.extensions, cwd);
 	const place = resolveSpawnPlace(cwd, group, parsed.repo);
 	const { root, repository } = place;
 	const role = parsed.review ? "reviewer" : (group?.role ?? parsed.role ?? "worker");
 	// A module's role, and a workspace repository, are ways into their modules (G1.10, R-044 Decisions 6 and 19 F5).
 	requireJobModules(place.root, { role, repo: place.repo });
+	// Once its module is on, the quality pass's task, which Limen builds from main's landings (R-079 Change 5).
+	const landed = parsed.qualityPass ? await qualityTask(view, root) : undefined;
 	// A role outside the role table, a removed one's line included, refuses before the routes file is read for it.
 	resolvePreamble(root, role, "argument");
 	// The route comes from the copy's routes file, so a role with no route there refuses here, before any write (T-03).
@@ -391,7 +398,11 @@ async function validateSpawn(
 	const start = { commit: baseCommit, move: place.workspace === undefined ? ticket?.start?.plan.move : undefined };
 	const seam = parsed.seam === undefined ? undefined : seamSection(place.repository, start, parsed.seam);
 	const asked = { place, role, code: parsed.code, branch: requested, baseCommit, review: parsed.review, again, ticket };
-	const { loaded, task, criteria, title } = await spawnTask(view, { ...asked, read, repo: parsed.repo });
+	const { loaded, task, criteria, title } = await spawnTask(view, {
+		...asked,
+		read: read ?? landed,
+		repo: parsed.repo,
+	});
 	const options = { ...parsed, task: loaded.text, ...(requested ? { branch: requested } : {}) };
 	const ticketRound = await spawnRound(view, root, role, criteria);
 	if (role === "worker") {
@@ -685,6 +696,39 @@ function criteriaSection(criteria: readonly Criterion[], survey: boolean): strin
 	const judged = survey ? "The coordinator reads the notes." : "The reviewer will judge the Judgments.";
 	const judgments = criteria.some((criterion) => criterion.kind === "judgment") ? [judged] : [];
 	return `${CRITERIA_HEADING}\n\n${lines.join("\n")}\n\n${[...checks, ...judgments].join(" ")}`;
+}
+/** The digits of a commit a quality pass's task shows. */
+const SHORT_COMMIT = 12;
+
+/**
+ * The task of a quality pass in the project at `root`, which code alone builds (T-07, R-079 Change 5): fact lines of the
+ * window of `main` since the newest findings file (src/project/quality-window.ts), as R-065 chose fact lines for the
+ * generated `outcome.md` (Decision 7): where the window starts, how many landings it holds from its first closing commit
+ * to its last, and the tickets they closed, oldest first, each once. It is held, so a land between validate and apply
+ * ends the spawn in STATE_CHANGED (T-38 (2)). A window with no landing refuses with NOTHING_LANDED, since the pass would
+ * have no landed work to read (Decision 6); `maxJobs` alone keeps one pass at a time.
+ */
+async function qualityTask(view: StateView, root: string): Promise<SpawnTask> {
+	const text = await view.hold(`the landings on main of ${root} since its newest findings file`, () => {
+		const window = qualityWindow(root);
+		const first = window.landings[0];
+		const last = window.landings.at(-1);
+		if (first === undefined || last === undefined) {
+			const since = window.findings === undefined ? "yet" : `since ${windowStart(window)}`;
+			throw refused(
+				"NOTHING_LANDED",
+				`no ticket landed on main of ${root} ${since}, so a quality pass has no landed work to read; it starts once limen land or limen ticket done closes a ticket`,
+			);
+		}
+		const short = (sha: string) => sha.slice(0, SHORT_COMMIT);
+		const codes = [...new Set(window.landings.flatMap((landing) => landing.codes))];
+		return [
+			`Since: ${windowStart(window)}`,
+			`Landings: ${window.landings.length}, ${short(first.sha)}..${short(last.sha)}`,
+			`Tickets: ${codes.join(", ")}`,
+		].join("\n");
+	});
+	return { text, bytes: Buffer.from(text), raw: false };
 }
 /**
  * The review round a spawn's job of `role` takes, for a review or a worker whose criteria name a ticket (A-015 L3):
@@ -1323,6 +1367,8 @@ function claimsOwnerFacingLead(role: string | undefined): string | undefined {
 
 /** The roles whose job the command line names by its ticket's number (R-181); every other role takes a task. */
 const TICKET_ROLES: readonly string[] = ["worker", "reviewer"];
+/** The role of the quality module, which takes no task either: Limen builds it from main's landings (R-079). */
+const QUALITY_ROLE = "quality";
 /** A role's name: a lowercase word, so any other first word of `limen spawn` is a task of the form before R-181. */
 const ROLE_NAME = /^[a-z][a-z0-9-]*$/;
 /** A ticket number alone, in any case, as the command line gives it (src/spec/ticket-number.ts). */
@@ -1334,12 +1380,16 @@ export const LEAD_HEADING = "## Lead from the coordinator (a lead, not a fact)";
 /** The heading of the coordinator's seam in a job's task (T-07, D-242 (2)). */
 const SEAM_HEADING = "## Seam";
 
-/** What the words of a spawn ask: its role, a reviewer's mark, its task words, and a ticket role's number. */
+/**
+ * What the words of a spawn ask: its role, a reviewer's mark, its task words, a ticket role's number, and whether it is
+ * a quality pass, whose task Limen builds.
+ */
 type Asked = {
 	readonly role: string | undefined;
 	readonly review: boolean;
 	readonly task: readonly string[];
 	readonly code: string | undefined;
+	readonly qualityPass: boolean;
 };
 
 /** The checked options of a spawn; a value that does not hold is a usage error, in validate. */
@@ -1354,6 +1404,7 @@ function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): Spa
 		review: asked.review,
 		...(asked.role ? { role: asked.role } : {}),
 		...(asked.code ? { code: asked.code } : {}),
+		...(asked.qualityPass ? { qualityPass: true } : {}),
 		...(request.seam === undefined ? {} : { seam: request.seam }),
 		...(lead ? { lead } : {}),
 		...(request.taskFile ? { taskFile: request.taskFile } : {}),
@@ -1372,22 +1423,36 @@ function spawnOptions(request: SpawnRequest, group: SpawnGroup | undefined): Spa
  * stand as given, and it names no role: its job's is its group's, else a reviewer's or a worker's (`validateSpawn`). On
  * the command line the role is the first word: `reviewer` asks a review; a worker or a reviewer
  * outside a group takes exactly one ticket number and no task words or task file, which refuse with TICKET_ROLE_TASK,
- * since Limen writes its task from the ticket (T-07); any other role, and a group's member, whose jobs are its group's,
- * take a task. A first word that is no role's name is the task of the form before R-181, a worker's, which refuses
- * the same way. The parser drops empty words and lone `--` words from the words (`dropsDashes`, src/registry.ts).
+ * since Limen writes its task from the ticket (T-07); a quality pass outside a group takes neither, which refuse with
+ * QUALITY_ROLE_TASK, since Limen writes its task from main's landings (R-079 Decision 8); any other role, and a group's
+ * member, whose jobs are its group's, take a task. A first word that is no role's name is the task of the form before
+ * R-181, a worker's, which refuses the same way. The parser drops empty words and lone `--` words from the words
+ * (`dropsDashes`, src/registry.ts).
  */
 function askedSubject(request: SpawnRequest, group: SpawnGroup | undefined): Asked {
 	const { line } = request;
 	if (line === undefined) {
-		return { role: undefined, review: request.review ?? false, task: request.task, code: undefined };
+		return {
+			role: undefined,
+			review: request.review ?? false,
+			task: request.task,
+			code: undefined,
+			qualityPass: false,
+		};
 	}
 	if (!ROLE_NAME.test(line.role)) {
 		throw ticketRoleTask("worker", [line.role, ...line.words], false);
 	}
 	const review = line.role === "reviewer";
 	const role = review ? undefined : line.role;
+	if (group === undefined && line.role === QUALITY_ROLE) {
+		if (request.taskFile !== undefined || line.words.length > 0) {
+			throw qualityRoleTask(line.words, request.taskFile !== undefined);
+		}
+		return { role, review, task: [], code: undefined, qualityPass: true };
+	}
 	if (group !== undefined || !TICKET_ROLES.includes(line.role)) {
-		return { role, review, task: line.words, code: undefined };
+		return { role, review, task: line.words, code: undefined, qualityPass: false };
 	}
 	const [word, ...more] = line.words;
 	if (request.taskFile !== undefined || word === undefined || more.length > 0 || !NUMBER.test(word)) {
@@ -1401,7 +1466,20 @@ function askedSubject(request: SpawnRequest, group: SpawnGroup | undefined): Ask
 			limenCommand("spawn", { positionals: ["reviewer", word.toUpperCase()], flags: pins }),
 		);
 	}
-	return { role, review, task: [], code: word.toUpperCase() };
+	return { role, review, task: [], code: word.toUpperCase(), qualityPass: false };
+}
+/**
+ * QUALITY_ROLE_TASK: a quality pass given the task words `words`, or a task file when `file` (R-079 Decision 8), as a
+ * ticket role refuses them with TICKET_ROLE_TASK: Limen writes its task from main's landings (T-07), so its `next` is
+ * the spawn without them.
+ */
+function qualityRoleTask(words: readonly string[], file: boolean): Refusal {
+	const given = file ? "a task file" : JSON.stringify(words.join(" "));
+	return usageError(
+		"QUALITY_ROLE_TASK",
+		`a quality pass takes no task words or task file, not ${given}: Limen writes its task from the work landed since the last findings file, and --note gives a lead of at most ${NOTE_WORDS} words`,
+		limenCommand("spawn", { positionals: [QUALITY_ROLE] }),
+	);
 }
 /**
  * TICKET_ROLE_TASK: a worker or a reviewer of `role` given the task words `words`, or a task file when `file`, in place
@@ -1501,13 +1579,13 @@ function within(path: string, folder: string): boolean {
 /**
  * Checks what `request` asks, `asked`, against its flags: `--base` and `--head` pin a reviewer's candidate; a task is
  * the words or the file of `--task-file`, never both, since words beside the file named only the job's label, which
- * Limen builds now (T-24, R-067); a ticket's number stands in for a task.
+ * Limen builds now (T-24, R-067); a ticket's number stands in for a task, and a quality pass needs none (R-079).
  */
 function checkTask(request: SpawnRequest, asked: Asked): void {
 	if ((request.base || request.head) && !asked.review) {
 		throw usageError("PIN_WITHOUT_REVIEW", "--base and --head pin a reviewer's candidate: limen spawn reviewer F012");
 	}
-	if (asked.code !== undefined) {
+	if (asked.code !== undefined || asked.qualityPass) {
 		return;
 	}
 	if (request.taskFile && asked.task.length) {

@@ -1511,3 +1511,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; no metric covers the seat's layout, since the doorbell stays off under D-113)
 - Commit: R-197
 - Rollback: git revert $(git log --format=%H --grep='^R-197:' adrian-rebuild --)
+
+## 2026-12-10 R-079 The quality pass is a module triggered by code
+- What: `src/limit-registry.ts` (`quality-landings`, 10), `src/project/limits.ts` (`qualityLandings`), `src/project/quality-window.ts` (new: the window since the newest findings file on main, landings only with ticket-number codes, `windowStart` naming a findings file only in the role's form, `dueWindow`), `src/project/git.ts` (`newestAddition` in topo order, `historyAfter`), `src/runtime/quality-step.ts` (new) run by `src/runtime/sweeping.ts`, `src/project/project-wake.ts` (the wake kind `quality`, its header undefined when the limits file or main's history does not read), `src/job/spawning.ts` (`limen spawn quality` builds its task; QUALITY_ROLE_TASK, NOTHING_LANDED), `src/registry.ts`, `src/old-names.ts`, `src/project/modules.ts`, `src/project/setup.ts`, `templates/modules/quality/manual.md`, `docs/commands.md`, `docs/setup.md`, `docs/jobs.md`; tests in `test/runtime/quality-step.test.ts` (new), `test/cli/spawn.test.ts`, `test/project/project-wake.test.ts`, `test/project/limits.test.ts` and five more files the change makes stale
+- Why: G1.13, A-071, A-008, D-249, D-250 (Q-159–Q-161); T-07, T-10, T-18, T-25
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-079.gate` → exit 0 (3697/3697, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-079.fails` → exit 0 (26 of 336 fail at HEAD); review PASS in round 3, after two fix rounds (night defaults, `ticket.md` → Decisions 9–15)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; no metric covers the coordinator's reply to the quality wake, with the module off on every project)
+- Commit: R-079
+- Rollback: git revert $(git log --format=%H --grep='^R-079:' adrian-rebuild --)
