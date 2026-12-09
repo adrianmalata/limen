@@ -6036,7 +6036,8 @@ ticket's scope (`src/job/spawning.ts`). The deployment started with step 1 (abou
   synchronizer gate, 7.4's tab names and 7.10's expiry move to a0.8.0's window (step 8.0); steps 8.3–8.5 added. The
   session had told Adrian at 7.7 that the projects could resume work, against D-113; he corrected it.
 
-Next (for `limen-rebuild-98`, then its handover `limen-rebuild-99`; a0.7.0 is deployed, D-247):
+Next (for `limen-rebuild-99`, the handover of `limen-rebuild-98` at 40 % of context, about 15:05; a0.7.0 is deployed,
+D-247; items 1 and 2 are done, stage 8 starts with item 3):
 1. Done by `limen-rebuild-98` (D-247 (1)): 5.12's FAIL is the tool's design, a check that cannot judge (the alerts
    had not run since the job ended; z. 1), so no change, and a0.8.0's runbook runs the block after the alerts' next
    run; 5.14's FAIL named no job, so the `Tools:` commit after this entry names the job it read; a0.8.0's window reads
@@ -6061,5 +6062,5 @@ Next (for `limen-rebuild-98`, then its handover `limen-rebuild-99`; a0.7.0 is de
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
-   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-98` is `limen-rebuild-99`. A
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-99` is `limen-rebuild-100`. A
    reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).
