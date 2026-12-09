@@ -11,6 +11,7 @@ import type { Ran } from "../../seat/program.ts";
 import { ALERTS_SERVICE, ALERTS_TIMER, alertsUnitFiles } from "../../seat/units.ts";
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
+import { type UsageFailure, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 import { type CopyState, copyLayout, firstCopyState, writeCopyState } from "../../src/project/published-copy.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, writeForeignWork } from "../../src/runtime/foreign-work.ts";
@@ -1145,6 +1146,141 @@ test("a report of foreign work that does not read is named, and the run exits 4 
 	const ran = await run(f);
 	assert.equal(ran.code, 4, ran.stderr);
 	assert.match(ran.stderr, new RegExp(`cannot read the report of foreign work ${path}: `));
+	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
+});
+
+/**
+ * Writes the usage poll's reading in the agents' Limen home (R-192): its last request failed with `failure`, and its
+ * last reading that succeeded was taken at `readAt`.
+ */
+async function usageReading(f: Fixture, failure: UsageFailure, readAt: string | null = fromNow(-90)): Promise<string> {
+	const path = usageFile(join(f.home, ".limen"));
+	const windows = { fiveHour: null, sevenDay: null };
+	await writeUsage(path, { version: 1, attemptedAt: fromNow(0), failure, readAt, windows });
+	return path;
+}
+
+/** The failure of a reading whose token expired at `at`, as the poll writes it from R-192 on. */
+const expired = (at: string): UsageFailure => ({ code: "TOKEN_EXPIRED", detail: `expired at ${at}`, expiredAt: at });
+
+// A-108, R-192 Decision 3: a login that is missing, does not read or is refused fails whatever runs, so it rings at
+// once, with the code alone, once per run of failures.
+for (const code of ["NO_CREDENTIALS", "CREDENTIALS_UNREADABLE", "NO_TOKEN", "TOKEN_REFUSED"]) {
+	test(`login: a usage reading that failed with ${code} sends one seat login line, and a second run sends nothing more`, async (t) => {
+		const [f, server] = [await fixture(t), await ntfy(t)];
+		await firstRun(f);
+		await usageReading(f, { code, detail: "the login failed" });
+		assert.deepEqual(await twoRuns(f, server), [`seat login ${code}`]);
+	});
+}
+
+// R-192: a reading that succeeded between two refused ones ends a run of failures, so the next one rings again.
+test("login: a refused login rings again once a reading succeeded since the one it rang for", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const refused = { code: "TOKEN_REFUSED", detail: "the usage endpoint answered 401" };
+	await usageReading(f, refused, fromNow(-90));
+	const first = await twoRuns(f, server);
+	await usageReading(f, refused, fromNow(-1));
+	const line = "seat login TOKEN_REFUSED";
+	assert.deepEqual([first, await twoRuns(f, server)], [[line], [line, line]]);
+});
+
+// R-192 Decision 1: an expired token is the reading of an idle seat too, which Claude Code renews at its next request.
+test("login: an expired token with engine work only before its expiry, as on an idle seat, rings nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, expired(fromNow(-60)));
+	await writeRecord(job(f.synchronizer, OTHER_ID), {
+		state: "done",
+		startedAt: fromNow(-120),
+		finishedAt: fromNow(-61),
+	});
+	await registered(f.ledger, GONE_PID, fromNow(-90));
+	assert.deepEqual(await twoRuns(f, server), []);
+});
+
+// R-192 Decision 1: a job that started after the expiry ran Claude Code, which could not renew the token in the grace.
+test("login: an expired token rings once when a job started after its expiry more than RENEWAL_GRACE ago", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, expired(fromNow(-60)));
+	await writeRecord(job(f.synchronizer, OTHER_ID), { state: "running", startedAt: fromNow(-10) });
+	assert.deepEqual(await twoRuns(f, server), ["seat login TOKEN_EXPIRED"]);
+});
+
+test("login: an expired token rings once when a job that started before its expiry ended after it, past the grace", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, expired(fromNow(-60)));
+	await writeRecord(job(f.synchronizer, OTHER_ID), {
+		state: "done",
+		startedAt: fromNow(-120),
+		finishedAt: fromNow(-10),
+	});
+	assert.deepEqual(await twoRuns(f, server), ["seat login TOKEN_EXPIRED"]);
+});
+
+// R-192: Claude Code renews an expired token before its first request, and the poll reads it every 2 minutes.
+test("login: an expired token rings nothing while the job after its expiry started inside RENEWAL_GRACE, and rings after it", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, expired(fromNow(-60)));
+	await writeRecord(job(f.synchronizer, OTHER_ID), { state: "running", startedAt: fromNow(-2) });
+	const inside = await run(f);
+	const before = bodies(server);
+	const after = await run(f, { now: () => new Date(Date.now() + 4 * 60_000) });
+	assert.deepEqual(
+		[inside.code, before, after.code, bodies(server)],
+		[0, [], 0, ["seat login TOKEN_EXPIRED"]],
+		after.stderr,
+	);
+});
+
+test("login: a coordinator registration started after the expiry of a token counts as a job's start does", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, expired(fromNow(-60)));
+	await registered(f.synchronizer, GONE_PID, fromNow(-10));
+	assert.deepEqual(await twoRuns(f, server), ["seat login TOKEN_EXPIRED"]);
+});
+
+// T-01: a registration that does not read could hide the work that would ring, so the run names it and fails.
+test("login: a coordinator registration that does not read while an expired token is weighed is named, and the run exits 4", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, expired(fromNow(-60)));
+	await writeFile(registrationFile(f.synchronizer), "not json");
+	const ran = await run(f);
+	const named = ran.stderr.includes(`cannot read the coordinator registration of ${f.synchronizer}: `);
+	assert.deepEqual([ran.code, named, bodies(server)], [4, true, []], ran.stderr);
+});
+
+test("login: an expired token whose reading holds no expiredAt, as the poll wrote before R-192, rings nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, { code: "TOKEN_EXPIRED", detail: "the token expired" });
+	await writeRecord(job(f.synchronizer, OTHER_ID), { state: "running", startedAt: fromNow(-10) });
+	assert.deepEqual(await twoRuns(f, server), []);
+});
+
+// T-02: a transient failure of the poll is one its next run may get past, and no login is lost.
+test("login: a usage reading that failed with a transient code such as ENDPOINT_UNREACHABLE rings nothing", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	await usageReading(f, { code: "ENDPOINT_UNREACHABLE", detail: "the request to the usage endpoint failed" });
+	assert.deepEqual(await twoRuns(f, server), []);
+});
+
+test("login: a usage reading that does not read is named, and the run exits 4 after its other alerts", async (t) => {
+	const [f, server] = [await fixture(t), await ntfy(t)];
+	await firstRun(f);
+	const path = await usageReading(f, { code: "TOKEN_REFUSED", detail: "the usage endpoint answered 401" });
+	await writeFile(path, "not json");
+	await writeRecord(job(f.synchronizer, FAILED_ID), QUOTA);
+	const ran = await run(f);
+	assert.equal(ran.code, 4, ran.stderr);
+	assert.match(ran.stderr, new RegExp(`cannot read the usage reading ${path}: `));
 	assert.deepEqual(bodies(server), [`synchronizer failed:quota ${FAILED_ID}`]);
 });
 

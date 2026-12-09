@@ -131,6 +131,16 @@ export function engineInstall(): EngineInstall {
 	return root === undefined ? engineInstallAt(INSTALL_ROOT, STORES) : engineInstallAt(root);
 }
 
+/**
+ * The `claude` entry of a package.json's `bin`: Claude Code's executable, as a path inside its package folder. Root's
+ * seat tool reads it to place the native binary (seat/engine-setup.ts), and the usage poll to name the command that
+ * renews the account's login (seat/usage-poll.ts, R-192).
+ */
+export function claudeEntry(value: unknown, field: string): string {
+	const bin = object()(object()(value, field).get("bin"), at(field, "bin"));
+	return string(bin.get("claude"), at(at(field, "bin"), "claude"));
+}
+
 /** A package.json's version field, which is all a version read needs of it. */
 function versionField(value: unknown, field: string): string {
 	return string(object()(value, field).get("version"), at(field, "version"));

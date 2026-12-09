@@ -1463,3 +1463,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-04, the tokens of the one line on the seat)
 - Commit: R-191
 - Rollback: git revert $(git log --format=%H --grep='^R-191:' adrian-rebuild --)
+
+## 2026-12-09 R-192 An expired or refused Claude login of the agents' account rings the owner's phone once
+- What: `src/project/provider-usage.ts` (optional `failure.expiredAt` in `usage.json`, version 1), `seat/usage-poll.ts` (`TOKEN_EXPIRED` records `expiredAt`; `LOGIN_CODES`; a login failure's next step names the renewal, Claude Code's executable of root's install with `auth login` in a login shell), `seat/alerts.ts` (the event `login`: `seat login <CODE>`, the four codes at once once per `readAt`, `TOKEN_EXPIRED` once per `expiredAt` only after engine work past `RENEWAL_GRACE`), `src/platform/engine-install.ts` and `seat/engine-setup.ts` (`claudeEntry` moved to the module of the engine's paths), `docs/seat/README.md`, `docs/seat/agent-setup.md`; tests in `test/project/provider-usage.test.ts`, `test/seat/usage-poll.test.ts` and `test/seat/alerts.test.ts`
+- Why: A-108, D-247 (1); z. 1, z. 2, T-25 (1), (2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-192.gate` → exit 0 (3640/3640, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-192.fails` → exit 0 (27 of 139 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the alerts' tests in the gate's time; no metric covers the alert itself: `## Deployment` 8.3 provokes it on the seat)
+- Commit: R-192
+- Rollback: git revert $(git log --format=%H --grep='^R-192:' adrian-rebuild --)

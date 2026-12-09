@@ -8383,3 +8383,89 @@ Next (for `limen-rebuild-98`, the handover of `limen-rebuild-97` after gate 5.7,
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-98` is `limen-rebuild-99`. A
    reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).
+
+`limen-rebuild-98` (2026-12-09): `close-previous` closed `limen-rebuild-97` (its tmux session and `claude` 929879, exit
+0); `log-previous` moved 1 paragraph. Next 1's runbook written, untracked: `adrian-rebuild/.night/seat-a0.7.0-runbook.md`
+(18 steps in Polish, paste-ready with the seat's paths; the command forms and output lines read from the code at
+`d5615c77` by a read-only agent, its key facts checked by the session). Choices settled under D-183, Adrian's to
+overturn: (1) 7.11's install runs in a subshell with `set -eu`, the old Node and npm moved to
+`/root/install/node-24.21.0/` for the rollback; (2) step 5 also reads ledger's and limen-scratch's published
+`gateCommand` for the forms R-188 refuses before the deployment; (3) 7.6 reads the resolver unit's order with
+`systemctl show -p Before`, since `critical-chain` shows the last boot, before this install (its rerun after the next
+reboot); (4) 7.8 strips two proxy names with `env -u`, so the check of R-175 runs however Herdr opened the tab;
+(5) 7.11's check of the account's home runs on a ticket's `Check` in limen-scratch (the same function as the gate's,
+no owner-channel round trip); (6) 7.5's refusal is `NO_REVIEW`, a land before the review; (7) the two docs changes
+(phase 4's Node, the smoke job on a ticket) go into one fix ticket after the deployment, a PATCH of stage 7 or, as a
+last resort, stage 8 (D-246 (1)). Facts that differ from the plan's words: `limen decide --quote` accepts any owner
+message of the current session, not only the last (`src/job/usage.ts`); a job's task holds only the decisions of its
+ticket's scope (`src/job/spawning.ts`). The deployment started with step 1 (about 11:50).
+- The deployment of a0.7.0 (2026-12-09, about 11:50–14:15, Adrian on the seat, one step at a time, D-234): before
+  step 1 the agents' Claude Code login had reached its time limit and could not be renewed (every coordinator turn
+  failed); Adrian logged in again with root's `claude.exe auth login` from a login shell, through the proxy. 7.11:
+  the seat's root Node was the tree `/opt/node-v24.21.0-linux-x64` with four links (`/usr/bin/node`,
+  `/usr/local/bin/node`, `/usr/local/bin/npm`, `/usr/local/bin/npx`), not phase 4's copies, so step 3 was rewritten:
+  the tree `/opt/node-v26.15.0-linux-x64` from the checked tarball (`OK`), the four links moved to it, the 24 tree
+  kept for the rollback; synchronizer's owner commit `48bc8c7f` (`gateCommand` `npm ci && npm run verify`) landed by
+  `land-owner` and published; ledger's (`./mvnw verify`) and limen-scratch's (`true`) names neither. 7.0: snapshot
+  `20261209T124233Z.tgz`, `deployed 1529ed95… (previous fa6d7832…)`, blocks `deploy` 12/0/1 and `before` 7/0/1. 7.6:
+  `egress.ts install` exit 0 (10 hosts), the three units restarted, `user:adrian:---` back after a restart of
+  resolved (R-172 OP 2), `Before=systemd-user-sessions.service` (OP 6; `critical-chain` waits for the next reboot);
+  block `egress` 27/1/3, its one FAIL busctl's `Call failed: Access denied`, the bus's refusal in the seat's words
+  (`Tools:` `0df73dd3`, R-172 Risk 1). 7.1: no ticket held `needs-adam` in any project, so `limen migrate --dry-run`
+  printed `tickets: nothing to change` and `nothing to do` (exit 0) and the real run was skipped; R-075's migration is
+  unexercised on live data. 7.8: a Herdr tab that is no login shell (0 proxy names) exits 4 with
+  `PROXY_NAMES_MISSING` and its `next`; the three coordinators started from login shells. 7.2: under the
+  coordinator's reply the block `Q-003 (request)` and the footer show, and no Claude Code session file holds the
+  block's text. 7.3: `limen decide --answers Q-003 --quote …` recorded D-001; a quote of a wake's line was refused
+  `QUOTE_NOT_FOUND` (in a session after a handoff, with 0 owner messages, since scratch's `handoffPercent` is 5).
+  7.10: F010's task holds `## Owner decisions` with D-002 alone; the coordinator's session holds `limen-decisions`
+  with both (its expiry is read on 2026-12-10). 7.4: the spawn printed `notes/a0.7.0.md… · worker r1 · F010`; the
+  tab names were not read. 7.5: F010 went worker → wake `blocked (NO_REVIEW)` → review `PASS` → wake `conditions
+  met` → land exit 0 (the coordinator's own default loop); F011's land refused `RUN_NOT_PASSED`. 7.11 (rule): F011's
+  run recorded `AC-1 not run: the command names the account's home ($HOME); …` and `AC-gate exit 0`; the
+  synchronizer run on root's Node waits for its next ticket job. 0.5 and 7.9: block `coordinator` (run twice; FAILs
+  only of probes not set up, of no job running, 5.12's empty alerts journal and 5.14's old steered job): the bridge
+  contract passes for the three coordinators and F011; 16.4–18.5 s from each coordinator's start to its context
+  message (each hook about 2 s, wake → communication 5.7–6.6 s) and 12.4 s from F011's spawn to its first turn, past
+  5.10's "a few seconds", so R-176 Decision 1's ticket is due. 7.7: `gh run view --log(-failed)` (gh 2.46.0 of
+  Ubuntu) printed nothing with exit 0 after three API calls of 200, while `gh api …/actions/jobs/<id>/logs` printed
+  the failed job's log through the proxy (`allowed productionresultssa16.blob.core.windows.net`) and the journal
+  holds no refused GitHub host.
+- Problems the deployment found, none blocking Limen on the seat: (1) the agents' Claude login expires with no
+  warning before it (the usage poll's `TOKEN_EXPIRED` was its only sign); (2) phase 4 of `docs/seat/agent-setup.md`
+  (Node 24, copies, not the seat's tree and links) and the smoke job (R-181 OP 1); (3) 7.9's start times; (4) `limen
+  migrate`'s report prints two lines for every old job (about 340 in synchronizer and ledger); (5) the seat's gh
+  2.46.0 prints no run log; (6) seat-check 5.12's and 5.14's FAILs to read. D-247 (Adrian, about 14:25, "zgodnie
+  z rekomendacją"): no PATCH; (1)–(5) are stage 8's first tickets R-192–R-196 (findings A-108–A-110 written; (3) is
+  A-107's cut, (4) has D-247 alone), (6) the session's `Tools:` commits; D-113 holds until a1.0.0, so 7.11's
+  synchronizer gate, 7.4's tab names and 7.10's expiry move to a0.8.0's window (step 8.0); steps 8.3–8.5 added. The
+  session had told Adrian at 7.7 that the projects could resume work, against D-113; he corrected it.
+
+Next (for `limen-rebuild-99`, the handover of `limen-rebuild-98` at 40 % of context, about 15:05; a0.7.0 is deployed,
+D-247; items 1 and 2 are done, stage 8 starts with item 3):
+1. Done by `limen-rebuild-98` (D-247 (1)): 5.12's FAIL is the tool's design, a check that cannot judge (the alerts
+   had not run since the job ended; z. 1), so no change, and a0.8.0's runbook runs the block after the alerts' next
+   run; 5.14's FAIL named no job, so the `Tools:` commit after this entry names the job it read; a0.8.0's window reads
+   that job's log and session.
+2. Done by `limen-rebuild-98`, without Adrian, under D-183: the 23 (b) open points and the 20 `unmeasured` items with
+   no M-NN placed by gate 5.6's procedure (`evidence/gate-5.7-placement.md`, checked row by row by
+   `evidence/gate-5.7-placement-check.md`, whose discrepancies D1–D7 the session settled), with 16 notes for eight
+   tickets in `## Tickets` → "Notes of gate 5.7" (R-077 1, R-078 1, R-081 1, R-082 2, R-083 2, R-085 5, R-086 2,
+   R-146 2), R-172 OP 6's boot order in step 8.0, the new metric M-14 (start time, read at 8.4 and 9.1) and the cost
+   table of `## Stages` for stages 7 and 8.
+3. Stage 8 then starts with R-192–R-196 (D-247 (1)), each `ticket.md` by protocol step 1: R-193 also sets phase 4 of
+   `docs/seat/agent-setup.md` to the seat's form (the tree `/opt/node-v26.15.0-linux-x64`, checksum
+   `8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6` for x64,
+   `9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af` for arm64, four links; R-188 Decision (3));
+   R-194 cuts from 7.9's numbers (`## State`); R-195 is `pair` (a variants sheet of the report's lines). a0.8.0's
+   runbook adds 8.0's checks left from a0.7.0 (D-247 (2)); the runbook of a0.7.0, `.night/seat-a0.7.0-runbook.md`, is
+   the form (Node's step there written for the seat's tree). D-113 holds: the projects stay paused until a1.0.0.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
+   seat idles (the entry of `limen-rebuild-95`, `state-log.md`), now R-192's.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-99` is `limen-rebuild-100`. A
+   reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).

@@ -1,11 +1,13 @@
 // seat/usage-poll.ts: one run against a fake fetch: the request it sends, the reading it writes and its line, each
-// failure class with the reading before kept, its usage error, and that the token reaches only the request's header.
+// failure class with the reading before kept and its next step, an expired token's expiry, its usage error, and that
+// the token reaches only the request's header.
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { runUsagePoll, USAGE_URL, type UsageFetch, type UsageRequest } from "../../seat/usage-poll.ts";
+import { engineInstallAt } from "../../src/platform/engine-install.ts";
 import { type UsageReading, usageFile, writeUsage } from "../../src/project/provider-usage.ts";
 
 /** The time of every run of these tests. */
@@ -43,8 +45,14 @@ const EARLIER: UsageReading = {
 	},
 };
 
-/** A seat folder and a login file in a new folder of the OS temporary folder, removed after the test. */
-async function folders(t: TestContext, credentials: string | null = login()) {
+/** Where a run of the tests reads and writes: the seat folder, the login file and Claude Code's package folder. */
+type Where = { readonly seat: string; readonly credentials: string; readonly claudeCode: string };
+
+/**
+ * A seat folder, a login file, and Claude Code's package folder of an engine install, whose package.json names its
+ * executable as the seat's does, in a new folder of the OS temporary folder, removed after the test.
+ */
+async function folders(t: TestContext, credentials: string | null = login()): Promise<Where> {
 	const parent = await mkdtemp(join(tmpdir(), "limen-usage-poll-"));
 	t.after(() => rm(parent, { recursive: true, force: true }));
 	const [seat, file] = [join(parent, "home", ".limen"), join(parent, "home", ".claude", ".credentials.json")];
@@ -52,7 +60,10 @@ async function folders(t: TestContext, credentials: string | null = login()) {
 	if (credentials !== null) {
 		await writeFile(file, credentials);
 	}
-	return { seat, credentials: file };
+	const claudeCode = engineInstallAt(join(parent, "engine")).claudeCode;
+	await mkdir(claudeCode, { recursive: true });
+	await writeFile(join(claudeCode, "package.json"), JSON.stringify({ bin: { claude: "bin/claude.exe" } }));
+	return { seat, credentials: file, claudeCode };
 }
 
 /** A fetch that keeps each call and gives `answer`'s response, or its rejection. */
@@ -71,9 +82,10 @@ const answered =
 	async () =>
 		new Response(body, { status });
 
-/** One run of the poll with `args`, the seat folder and login file of `where`, the fake `fetch` and the time `NOW`. */
-function run(where: { readonly seat: string; readonly credentials: string }, fetch: UsageFetch, args = ["run"]) {
-	return runUsagePoll({ args, credentials: where.credentials, fetch, now: () => NOW, seatFolder: where.seat });
+/** One run of the poll with `args`, the folders of `where`, the fake `fetch` and the time `NOW`. */
+function run(where: Where, fetch: UsageFetch, args = ["run"]) {
+	const { credentials, claudeCode, seat } = where;
+	return runUsagePoll({ args, credentials, claudeCode, fetch, now: () => NOW, seatFolder: seat });
 }
 
 /** The text of `usage.json` in `seat`. */
@@ -136,8 +148,15 @@ type FailureCase = {
 	readonly exit: 3 | 4;
 };
 
-const LOG_IN = "next: log in to Claude Code on this account";
+/** The words of a login failure's next step before Claude Code's executable, which renews the login (R-192). */
+const LOG_IN =
+	"next: log in to Claude Code on this account: as this account, in a login shell (bash -l, so its profile sets the proxy names), run";
+/** The words of that step after the executable. */
+const RENEWED = "auth login and open the link it prints";
 const AGAIN = "next: nothing: the timer runs the poll again within 2 minutes";
+
+/** The last line of `stderr`: the next step. */
+const nextLine = (stderr: string) => stderr.split("\n").at(-2);
 
 const FAILURES: readonly FailureCase[] = [
 	{ title: "with no login file", credentials: null, code: "NO_CREDENTIALS", exit: 4 },
@@ -194,15 +213,43 @@ for (const failure of FAILURES) {
 		);
 		assert.ok(outcome.stdout.startsWith(`usage not read (${failure.code}): `), outcome.stdout);
 		assert.ok(outcome.stdout.endsWith(`; kept the reading of ${EARLIER.readAt}, 6 minutes old\n`), outcome.stdout);
-		assert.ok(
-			outcome.stderr
-				.split("\n")
-				.at(-2)
-				?.startsWith(failure.exit === 4 ? LOG_IN : AGAIN),
-			outcome.stderr,
-		);
+		assert.ok(nextLine(outcome.stderr)?.startsWith(failure.exit === 4 ? LOG_IN : AGAIN), outcome.stderr);
 	});
 }
+
+// A-108, R-192: the step of a login failure is the command that renews the login, Claude Code's executable of root's
+// install, which the `bin.claude` of its package.json names, so the poll's journal holds it whole.
+for (const failure of FAILURES.filter(({ exit }) => exit === 4)) {
+	test(`${failure.code}: the next step of a run ${failure.title} runs Claude Code's executable with auth login`, async (t) => {
+		const where = await folders(t, failure.credentials === undefined ? login() : failure.credentials);
+		const outcome = await run(where, fakeFetch(failure.answer ?? answered(200, ANSWER)).fetch);
+		const executable = join(where.claudeCode, "bin", "claude.exe");
+		assert.deepEqual([outcome.code, nextLine(outcome.stderr)], [4, `${LOG_IN} ${executable} ${RENEWED}`]);
+	});
+}
+
+test("a login failure whose Claude Code package.json does not read names it in the next step, in the executable's place", async (t) => {
+	const where = await folders(t, null);
+	await rm(join(where.claudeCode, "package.json"));
+	const outcome = await run(where, fakeFetch(answered(200, ANSWER)).fetch);
+	const next = nextLine(outcome.stderr) ?? "";
+	assert.equal(outcome.code, 4, outcome.stderr);
+	assert.ok(next.startsWith(`${LOG_IN} Claude Code's executable ${RENEWED}; its path is unknown: `), next);
+	assert.ok(next.includes(join(where.claudeCode, "package.json")), next);
+});
+
+// R-192: the expiry, the instant the detail names, which the alerts compare with the engine work after it.
+test("TOKEN_EXPIRED: a run with a token past its expiresAt records that instant as the failure's expiredAt", async (t) => {
+	const expiresAt = NOW - HOUR;
+	const where = await folders(t, login(expiresAt));
+	await run(where, fakeFetch(answered(200, ANSWER)).fetch);
+	const expired = new Date(expiresAt).toISOString();
+	assert.deepEqual(JSON.parse(await fileText(where.seat)).failure, {
+		code: "TOKEN_EXPIRED",
+		detail: `the token of ${where.credentials} expired at ${expired}, and the poll does not refresh it`,
+		expiredAt: expired,
+	});
+});
 
 test("a failed run with no reading before writes its failure with no reading time and no windows, and says so", async (t) => {
 	const where = await folders(t);

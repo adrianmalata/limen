@@ -14,9 +14,11 @@
  * publication, each divergence of the agents' `main` from the published one that as many runs found, once, with the
  * published commit (R-156), and each run of `UNWATCHED_AFTER` failed runs (R-055); then it reads the seat sweep's
  * report of foreign work in the agents' Limen home and sends each engine it names once, as `seat unattributed-engine
- * <pid>` (R-060). An alert holds only the project folder's base name, or `seat`, the event and the job id, the tip,
- * the held, published or checked commit or the pid: it leaves the seat through a public relay, so it carries no path,
- * label, job text or command, and the topic comes only from the systemd credential.
+ * <pid>` (R-060); then the usage poll's reading beside it, and sends each lost login of the agents' Claude Code once,
+ * as `seat login <code>`, an expired token only once engine work that started after its expiry has not renewed it in
+ * `RENEWAL_GRACE` (R-192). An alert holds only the project folder's base name, or `seat`, the event and the job id,
+ * the tip, the held, published or checked commit, the pid or the login's code: it leaves the seat through a public
+ * relay, so it carries no path, label, job text or command, and the topic comes only from the systemd credential.
  *
  *   node /opt/limen/seat/alerts.ts run                       the service, every minute, on the alerts account
  *   node /opt/limen/seat/alerts.ts install --account <name>  root, once: the read rights, the units, the timer
@@ -45,6 +47,7 @@ import {
 	readCheckRecord,
 	readChecksState,
 } from "../src/project/check-records.ts";
+import { readUsage, type UsageReading, usageFile } from "../src/project/provider-usage.ts";
 import { type CopyState, copyFolder, copyStateFiles, readCopyState } from "../src/project/published-copy.ts";
 import { lastRegistration } from "../src/runtime/coordinator-registration.ts";
 import { foreignWorkFile, readForeignWork } from "../src/runtime/foreign-work.ts";
@@ -72,6 +75,7 @@ import {
 	shapeOf,
 } from "./tool-outcome.ts";
 import { ALERTS_SERVICE, ALERTS_TIMER, accountName, alertsUnitFiles, TOPIC_FILE, WATCH_FOLDER } from "./units.ts";
+import { LOGIN_CODES, type LoginCode } from "./usage-poll.ts";
 
 const SCRIPT = "/opt/limen/seat/alerts.ts";
 const INSTALL = `node ${SCRIPT} install --account <account>`;
@@ -93,6 +97,12 @@ const REPORTED = "reported";
 const PROJECTS = "projects";
 /** The runs of the owner channel that must find the same commit held before it rings (R-055, Decision 14, F3). */
 const BLOCKED_AFTER = limitValue("held-commit-runs");
+/**
+ * How long after Limen started engine work the usage reading may still hold the expired token before it rings `login`
+ * (R-192): Claude Code renews an expired token before its first request, and the poll reads the login every 2
+ * minutes, so a token still the same 5 minutes after a job or a coordinator started is one Claude Code could not renew.
+ */
+const RENEWAL_GRACE = 5 * 60_000;
 /**
  * The system tools the install and the alerts' runs need, declared here and checked by the install before it changes
  * anything (T-12), each by a call that only prints its version.
@@ -157,6 +167,8 @@ type CopyEvent = {
 };
 /** An event of the seat sweep's report of foreign work (src/runtime/foreign-work.ts): its kind and its word. */
 type ReportEvent = { readonly from: "report"; readonly kind: "engine"; readonly event: string };
+/** An event of the usage poll's reading (src/project/provider-usage.ts, R-192): its kind and its word. */
+type UsageEvent = { readonly from: "usage"; readonly kind: "login"; readonly event: string };
 /** An event of a project as a whole, read from its job records and its coordinator's registration: its kind and word. */
 type ProjectEvent = { readonly from: "project"; readonly kind: "no-coordinator"; readonly event: string };
 /** An event of a project's questions to the owner (src/owner/questions.ts, R-068): its kind and its word. */
@@ -179,7 +191,7 @@ type CheckEvent = {
  * rounds (R-178) is a question of its own kind, which rings as `escalation` too.
  */
 const EVENTS: ReadonlyArray<
-	RecordEvent | WatchEvent | CopyEvent | ReportEvent | ProjectEvent | CheckEvent | QuestionEvent
+	RecordEvent | WatchEvent | CopyEvent | ReportEvent | UsageEvent | ProjectEvent | CheckEvent | QuestionEvent
 > = [
 	// A `quota` failure rings at once with no reset time, A-016 (4)'s "notify me once"; with a known one Limen resumes the
 	// job itself, so it rings only once that resume is overdue (src/job/quota.ts, D-100), or as `quota-exhausted`.
@@ -250,6 +262,10 @@ const EVENTS: ReadonlyArray<
 	// and start time (A-029), with the fixed fields alone: the project `seat`, the event and the pid, never its command
 	// (A-066); `limen seat sweep --status` over SSH gives the rest.
 	{ from: "report", kind: "engine", event: "unattributed-engine" },
+	// A lost login of the agents' Claude Code, which every job and coordinator turn fails on, rings once per run of
+	// failures, an expired token only once engine work could not renew it (A-108, R-192 Decisions 1 and 3). The line
+	// holds the code alone; the poll's journal and the docs hold the command that renews the login (Decision 2).
+	{ from: "usage", kind: "login", event: "login" },
 	// A project whose finished jobs' wakes wait with no live coordinator rings once its oldest waits past the grace,
 	// naming that job, and once more only after a coordinator started (A-033, R-132 Decision 6).
 	{ from: "project", kind: "no-coordinator", event: "no-coordinator" },
@@ -282,7 +298,10 @@ const EVENTS: ReadonlyArray<
 const RECORD_EVENTS = EVENTS.filter((each): each is RecordEvent => each.from === "record");
 const COPY_EVENTS = EVENTS.filter((each): each is CopyEvent => each.from === "copy");
 const CHECK_EVENTS = EVENTS.filter((each): each is CheckEvent => each.from === "checks");
-/** The project an alert of the seat sweep's report names: the seat, as the report is the account's, not a project's. */
+/**
+ * The project an alert of the seat sweep's report or of the usage reading names: the seat, as both are the account's,
+ * not a project's.
+ */
 const SEAT_PROJECT = "seat";
 
 /**
@@ -302,6 +321,8 @@ type Scan = {
 	readonly problems: string[];
 	readonly read: string[];
 	readonly closed: string[];
+	/** The ISO times at which the job records it read say a job started or ended: Limen's engine work (R-192). */
+	readonly work: string[];
 	/** The registries, and the registered roots, the account can see but cannot read. */
 	unreadableRegistries: number;
 	unreadableRoots: number;
@@ -415,7 +436,9 @@ async function alertRun(input: AlertsInput, said: string[], secret: Secret): Pro
 	problems.push(...copies.problems);
 	const reports = await reportAlerts(scan.read);
 	problems.push(...reports.problems);
-	const alerts = [...watch.events.map(mainAlert), ...copies.alerts, ...reports.alerts];
+	const logins = await loginAlerts(scan, now);
+	problems.push(...logins.problems);
+	const alerts = [...watch.events.map(mainAlert), ...copies.alerts, ...reports.alerts, ...logins.alerts];
 	await sendUnreadAlerts(sender, scan.projects === 0 ? state : undefined, alerts);
 	endRun(problems, sender.unsent);
 }
@@ -449,6 +472,83 @@ async function reportAlerts(
 		}
 	}
 	return { alerts, problems };
+}
+
+/**
+ * The alerts of the usage poll's reading beside each registry the scan read, so in the agents' Limen home (A-108,
+ * R-192): one `seat login <code>` for each failure of the account's login (`LOGIN_CODES`), with the code alone, keyed
+ * by the reading, the code and its occurrence (`loginOccurrence`). The alerts' account reads the file as it reads the
+ * report of foreign work beside it, by its mode through the passage the install grants (`grantsOf`). A home with no
+ * reading holds none; a reading that does not read is named and fails the run, and the other alerts still go.
+ */
+async function loginAlerts(scan: Scan, now: Date): Promise<{ readonly alerts: Alert[]; readonly problems: string[] }> {
+	const alerts: Alert[] = [];
+	const problems: string[] = [];
+	const login = EVENTS.find((each): each is UsageEvent => each.from === "usage");
+	if (login === undefined) {
+		throw new Error("the list of events holds no event of the usage reading");
+	}
+	for (const path of scan.read.map((registry) => usageFile(dirname(registry)))) {
+		const read = await readUsage(path);
+		if (read instanceof LimenError) {
+			problems.push(`cannot read the usage reading ${path}: ${reason(read)}`);
+			continue;
+		}
+		const code = LOGIN_CODES.find((each) => each === read?.failure?.code);
+		if (read === undefined || code === undefined) {
+			continue;
+		}
+		const occurrence = await loginOccurrence(read, code, { scan, now, problems });
+		if (occurrence !== undefined) {
+			const key = `${path}/${code}/${occurrence}/${login.event}`;
+			alerts.push({ root: SEAT_PROJECT, kind: login.kind, key, line: alertLine(SEAT_PROJECT, login.event, code) });
+		}
+	}
+	return { alerts, problems };
+}
+
+/** What the run knows when it weighs a login failure: its scan, its time, and the list of what it could not read. */
+type LoginRun = { readonly scan: Scan; readonly now: Date; readonly problems: string[] };
+
+/**
+ * The occurrence of the login failure `code` of `reading` that its alert is keyed by; undefined when it rings nothing.
+ * A login that is missing, does not read or is refused fails whatever runs, so it rings at once, by the last reading
+ * that succeeded, or `none`, so once per run of failures (R-192 Decision 3). An expired token is also the reading of an
+ * idle seat, which Claude Code renews before its next request, so it rings only once Limen started engine work after
+ * its expiry (`workAfter`), by that expiry, so once per token (Decision 1); a reading the poll wrote before R-192
+ * holds no expiry and rings nothing.
+ */
+async function loginOccurrence(reading: UsageReading, code: LoginCode, run: LoginRun): Promise<string | undefined> {
+	if (code !== "TOKEN_EXPIRED") {
+		return reading.readAt ?? "none";
+	}
+	const expiredAt = reading.failure?.expiredAt;
+	return expiredAt !== undefined && (await workAfter(expiredAt, run)) ? expiredAt : undefined;
+}
+
+/**
+ * Whether Limen started engine work after the ISO time `expiredAt` and at least `RENEWAL_GRACE` before the run's
+ * time: a job record the scan read whose start or end, or the last coordinator registration of a registered project
+ * whose start, lies between the two. The registrations are read only when no record settles it, and one that does not
+ * read is named in the run's problems, as the alert of a project with no coordinator names it.
+ */
+async function workAfter(expiredAt: string, { scan, now, problems }: LoginRun): Promise<boolean> {
+	const [after, until] = [Date.parse(expiredAt), now.getTime() - RENEWAL_GRACE];
+	const between = (at: string) => Date.parse(at) > after && Date.parse(at) <= until;
+	if (scan.work.some(between)) {
+		return true;
+	}
+	for (const root of scan.roots) {
+		try {
+			const last = await lastRegistration(root);
+			if (last !== undefined && between(last.registration.startedAt)) {
+				return true;
+			}
+		} catch (error) {
+			problems.push(`cannot read the coordinator registration of ${root}: ${reason(error)}`);
+		}
+	}
+	return false;
 }
 
 /**
@@ -691,6 +791,7 @@ async function scanProjects(passwd: string, now: Date): Promise<Scan> {
 		problems: [],
 		read: [],
 		closed: [],
+		work: [],
 		unreadableRegistries: 0,
 		unreadableRoots: 0,
 	};
@@ -764,6 +865,7 @@ async function projectAlerts(root: string, scan: Scan, now: Date): Promise<void>
 	};
 	const newest = await newestOnWorktree(root, reader);
 	for (const record of records.values()) {
+		scan.work.push(...[record.startedAt, record.finishedAt].filter((at): at is string => at !== null));
 		// A record the migration wrote is history, which no alert answers (D-057 (4)).
 		if (record.migrated !== undefined) {
 			continue;
@@ -1051,11 +1153,12 @@ type Grants = {
 
 /**
  * The read rights the alerts need, by the narrowest access that reads the records: `--x` on every folder above a
- * registry, above the seat sweep's report of foreign work beside it and above a project's `.limen/jobs`, `r-x` on
- * `.limen/jobs`, `r--` on each registry. The report is read as a record is, by its own mode through that passage: the
- * sweep writes it anew every minute, so a right on the file would go with the next run (R-060 Decision 6). Root grants
- * them only along real paths, so that no link an agent planted moves a right onto another file. With no registered
- * project the alerts would read nothing and exit 0 every minute (T-01), so the install refuses before any grant.
+ * registry, above the seat sweep's report of foreign work and the usage poll's reading beside it and above a project's
+ * `.limen/jobs`, `r-x` on `.limen/jobs`, `r--` on each registry. The report and the reading are read as a record is, by
+ * their own modes through that passage: the sweep and the poll write them anew at every run, so a right on the file
+ * would go with the next run (R-060 Decision 6, R-192). Root grants them only along real paths, so that no link an
+ * agent planted moves a right onto another file. With no registered project the alerts would read nothing and exit 0
+ * every minute (T-01), so the install refuses before any grant.
  */
 async function grantsOf(passwd: string, path: string): Promise<Grants> {
 	const found = await grantsOfRegistries(passwd);
@@ -1084,7 +1187,8 @@ async function grantsOfRegistries(passwd: string): Promise<{ readonly grants: Gr
 		}
 		await requireRealPath(path, `the registry ${path}`);
 		registries.add(path);
-		for (const folder of [...parents(path), ...parents(foreignWorkFile(dirname(path)))]) {
+		const beside = [foreignWorkFile(dirname(path)), usageFile(dirname(path))];
+		for (const folder of [...parents(path), ...beside.flatMap(parents)]) {
 			traverse.add(folder);
 		}
 		for (const line of read.lines) {

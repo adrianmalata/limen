@@ -41,6 +41,7 @@ import { LimenError } from "../src/outcome.ts";
 import {
 	BRIDGE,
 	CLAUDE_CODE,
+	claudeEntry,
 	ENGINE_SETUP,
 	type EngineInstall,
 	engineInstall,
@@ -406,12 +407,6 @@ function checkIntegrity(staging: string, root: string): void {
 			`check which registry npm used (npm config get registry), then run ${ENGINE_SETUP}`,
 		);
 	}
-}
-
-/** The `claude` entry of a package.json's `bin`. */
-function claudeEntry(value: unknown, field: string): string {
-	const bin = object()(object()(value, field).get("bin"), at(field, "bin"));
-	return string(bin.get("claude"), at(at(field, "bin"), "claude"));
 }
 
 /**

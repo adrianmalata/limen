@@ -60,6 +60,33 @@ test("a reading written to usage.json reads back the same, failure and windows i
 	assert.deepEqual(await readUsage(usageFile(folder)), written);
 });
 
+// R-192: the poll records when an expired token expired, so the alerts can tell an idle seat from a failed renewal.
+test("a failure with its expiredAt reads back the same, and a file whose failure has none still reads", async (t) => {
+	const folder = await seat(t);
+	const expired: UsageReading = {
+		...reading(atMinute(-10), OPEN, null),
+		failure: { code: "TOKEN_EXPIRED", detail: "the token expired", expiredAt: atMinute(-30) },
+	};
+	await writeUsage(usageFile(folder), expired);
+	const withIt = await readUsage(usageFile(folder));
+	const older = { ...expired, failure: { code: "TOKEN_EXPIRED", detail: "the token expired" } };
+	await writeFile(usageFile(folder), JSON.stringify(older));
+	assert.deepEqual([withIt, await readUsage(usageFile(folder))], [expired, older]);
+});
+
+test("BAD_DATA: a failure whose expiredAt is no ISO time reads as the typed error that names the field", async (t) => {
+	const folder = await seat(t);
+	await mkdir(folder);
+	const failure = { code: "TOKEN_EXPIRED", detail: "the token expired", expiredAt: 1_764_590_400_000 };
+	await writeFile(usageFile(folder), JSON.stringify({ ...reading(atMinute(0), OPEN, OPEN), failure }));
+	const read = await readUsage(usageFile(folder));
+	assert.ok(read instanceof LimenError);
+	assert.deepEqual(
+		[read.code, read.message],
+		["BAD_DATA", `${usageFile(folder)}: failure.expiredAt: expected an ISO time, got 1764590400000`],
+	);
+});
+
 test("the file is usage.json in the seat folder, and it holds the reading as JSON", async (t) => {
 	const folder = await seat(t);
 	const written = reading(atMinute(0), OPEN, null);

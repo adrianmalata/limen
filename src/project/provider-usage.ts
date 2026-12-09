@@ -4,11 +4,12 @@
 // request per 2 minutes per account (A-047), and Limen's readers only read the file and check its age: the quota
 // resume and the coordinator's Polish status line (hook/statusline.ts), both by `isFresh`, so the two never disagree
 // about whether a reading holds (D-174). A reset read here is used only where the provider's text named none and is
-// never written into a record, since a record's reset is that text alone (A-016 (1)).
+// never written into a record, since a record's reset is that text alone (A-016 (1)). The alerts read only the last
+// request's failure, to ring a login of the agents' account that is lost (seat/alerts.ts, R-192).
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { atomicWrite, makeDurableFolder } from "../atomic-write.ts";
-import { at, isoTime, nullOr, numberIn, object, oneOf, parseJson, string } from "../boundary.ts";
+import { at, isoTime, nullOr, numberIn, object, oneOf, optional, parseJson, string } from "../boundary.ts";
 import { environmentError, type LimenError } from "../outcome.ts";
 import { hasCode } from "../system-error.ts";
 import { seatDir } from "./seat.ts";
@@ -23,11 +24,16 @@ const FULL = 100;
 export type UsageWindow = { readonly utilization: number; readonly resetsAt: string | null };
 /** The windows a reading holds; null for each until a request succeeded. */
 export type UsageWindows = { readonly fiveHour: UsageWindow | null; readonly sevenDay: UsageWindow | null };
-/** Why the last request gave no reading: a code of seat/usage-poll.ts and its words. */
-export type UsageFailure = { readonly code: string; readonly detail: string };
+/**
+ * Why the last request gave no reading: a code of seat/usage-poll.ts and its words. Only `TOKEN_EXPIRED` sets
+ * `expiredAt`, the ISO time its token expired, which the alerts compare with the engine work after it (R-192); a
+ * file written before it has none and still reads.
+ */
+export type UsageFailure = { readonly code: string; readonly detail: string; readonly expiredAt?: string };
 /**
  * `usage.json`, version 1: the time of the last request, its failure or null, and the time and the windows of the last
- * reading that succeeded, kept through the failures after it, so a reader knows the reading's age from `readAt`.
+ * reading that succeeded, kept through the failures after it, so a reader knows the reading's age from `readAt`. A
+ * failure's `expiredAt` came after the version's first form, as an optional field, as `record.json`'s fields do.
  */
 export type UsageReading = {
 	readonly version: 1;
@@ -119,10 +125,12 @@ function readingOf(value: unknown, field: string): UsageReading {
 }
 
 function usageFailureOf(value: unknown, field: string): UsageFailure {
-	const fields = object(["code", "detail"])(value, field);
+	const fields = object(["code", "detail", "expiredAt"])(value, field);
+	const expiredAt = optional(isoTime)(fields.get("expiredAt"), at(field, "expiredAt"));
 	return {
 		code: string(fields.get("code"), at(field, "code")),
 		detail: string(fields.get("detail"), at(field, "detail")),
+		...(expiredAt === undefined ? {} : { expiredAt }),
 	};
 }
 

@@ -5,7 +5,10 @@
  * Limen's readers only read the file and check its age. The timer is Limen's one caller of the endpoint: the
  * coordinator's Polish status line (hook/statusline.ts) only reads the file (D-174). A failed request keeps the last
  * reading that succeeded and records why, so a reader knows the reading's age. It never refreshes the login (R-059
- * Decision 2), and the token goes only into the request's header: no file, line or message holds it.
+ * Decision 2), and the token goes only into the request's header: no file, line or message holds it. A failure of the
+ * login names, as its next step, the command that renews it, Claude Code's executable of root's install with `auth
+ * login`, and an expired token records when it expired, so the alerts can ring a login Claude Code could not renew
+ * (seat/alerts.ts, R-192).
  *
  *   node /opt/limen/seat/usage-poll.ts run      the user service, every 2 minutes, on the agents' account
  */
@@ -17,8 +20,10 @@ import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { at, nullOr, numberIn, object, optional, parseJson, shownField, string, zonedTime } from "../src/boundary.ts";
 import { LimenError } from "../src/outcome.ts";
+import { claudeEntry, engineInstall } from "../src/platform/engine-install.ts";
 import {
 	readUsage,
+	type UsageFailure,
 	type UsageReading,
 	type UsageWindow,
 	type UsageWindows,
@@ -37,10 +42,21 @@ export const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 const BETA = "oauth-2025-04-20";
 /** How long the request may take, its answer read whole included. */
 const REQUEST_MS = 10_000;
-/** The next step of a failure of the account's login. */
-const LOG_IN = "log in to Claude Code on this account";
 /** The next step of a transient failure: the timer runs the poll again, or a person runs it now. */
 const AGAIN = `nothing: the timer runs the poll again within 2 minutes; to read now, node ${SCRIPT} run`;
+/**
+ * The codes of a failure of the account's login, exit 4 with the step that renews it, in one place, since the alerts
+ * ring each of them from `usage.json` (seat/alerts.ts, R-192). `TOKEN_EXPIRED` is also the reading of an idle seat:
+ * only Claude Code renews an expired token, before its next request.
+ */
+export const LOGIN_CODES = [
+	"NO_CREDENTIALS",
+	"CREDENTIALS_UNREADABLE",
+	"NO_TOKEN",
+	"TOKEN_EXPIRED",
+	"TOKEN_REFUSED",
+] as const;
+export type LoginCode = (typeof LOGIN_CODES)[number];
 
 /** The request the poll sends: the endpoint, its headers and the signal of its time limit. */
 export type UsageRequest = { readonly headers: Readonly<Record<string, string>>; readonly signal: AbortSignal };
@@ -52,6 +68,8 @@ export type UsagePollInput = {
 	readonly args: readonly string[];
 	/** Claude Code's login file of the account the poll runs as: `~/.claude/.credentials.json`. */
 	readonly credentials: string;
+	/** Claude Code's package folder of root's install of the engine, whose executable renews the login. */
+	readonly claudeCode: string;
 	readonly fetch: UsageFetch;
 	/** The epoch time of the run, in milliseconds. */
 	readonly now: () => number;
@@ -60,10 +78,16 @@ export type UsagePollInput = {
 };
 
 /**
- * Why a request gave no reading: its code, which `usage.json` keeps, its words, its exit class (T-02: 4 for the
- * account's login, 3 for the network, the endpoint's answer and its limit) and the next step.
+ * Why a request gave no reading: its code and its words, which `usage.json` keeps with the expiry of an expired token,
+ * and its exit class (T-02: 4 for the account's login, whose next step renews it, 3 for the network, the endpoint's
+ * answer and its limit, which the timer's next run may get past).
  */
-type PollFailure = { readonly code: string; readonly detail: string; readonly exitCode: 3 | 4; readonly next: string };
+type PollFailure = {
+	readonly code: string;
+	readonly detail: string;
+	readonly exitCode: 3 | 4;
+	readonly expiredAt?: string;
+};
 /** What one request gave: the windows, or why none. */
 type Polled = { readonly windows: UsageWindows } | { readonly failure: PollFailure };
 /** The token once the poll has read it, so that no text of the run can hold it. */
@@ -107,7 +131,7 @@ async function pollRun(input: UsagePollInput, secret: Secret, hidden: (text: str
 			: {
 					version: 1,
 					attemptedAt,
-					failure: { code: polled.failure.code, detail: hidden(polled.failure.detail) },
+					failure: keptFailure(polled.failure, hidden),
 					readAt: before?.readAt ?? null,
 					windows: before?.windows ?? { fiveHour: null, sevenDay: null },
 				};
@@ -125,12 +149,41 @@ async function pollRun(input: UsagePollInput, secret: Secret, hidden: (text: str
 	if ("windows" in polled) {
 		return { code: 0, stdout: line(readLine(attemptedAt, polled.windows)), stderr: "" };
 	}
-	const { code, detail, exitCode, next } = polled.failure;
+	const { code, detail, exitCode } = polled.failure;
+	const next = exitCode === 4 ? await renewal(input.claudeCode) : AGAIN;
 	return {
 		code: exitCode,
 		stdout: line(`usage not read (${code}): ${detail}; ${keptLine(before, now)}`),
 		stderr: line(`${code}: ${detail}`) + line(`next: ${next}`),
 	};
+}
+
+/** What `usage.json` keeps of `failure`: its code, its words with no token, and an expired token's expiry. */
+function keptFailure(failure: PollFailure, hidden: (text: string) => string): UsageFailure {
+	const { code, detail, expiredAt } = failure;
+	return { code, detail: hidden(detail), ...(expiredAt === undefined ? {} : { expiredAt }) };
+}
+
+/**
+ * The next step of a failure of the account's login (A-108, R-192): renew it with Claude Code's executable of root's
+ * install, the file that `bin.claude` of the package.json in its package folder `folder` names
+ * (src/platform/engine-install.ts), as this account in a login shell, whose profile sets the proxy names that the
+ * login's requests need (docs/seat/README.md, Egress). A package.json that does not read is named in the step.
+ */
+async function renewal(folder: string): Promise<string> {
+	const renew = (executable: string) =>
+		`log in to Claude Code on this account: as this account, in a login shell (bash -l, so its profile sets the proxy names), run ${executable} auth login and open the link it prints`;
+	const file = join(folder, "package.json");
+	let text: string;
+	try {
+		text = await readFile(file, "utf8");
+	} catch (error) {
+		return `${renew("Claude Code's executable")}; its path is unknown: ${reason(error)}`;
+	}
+	const entry = parseJson(file, text, claudeEntry);
+	return entry instanceof LimenError
+		? `${renew("Claude Code's executable")}; its path is unknown: ${entry.message}`
+		: renew(join(folder, entry));
 }
 
 /** The line of a reading: each window's utilization and its reset. */
@@ -171,7 +224,7 @@ async function pollOnce(input: UsagePollInput, secret: Secret): Promise<Polled> 
 	}
 	if (response.status === 401 || response.status === 403) {
 		const detail = `the usage endpoint answered ${response.status}: it refused this account's Claude Code login`;
-		return { failure: { code: "TOKEN_REFUSED", detail, exitCode: 4, next: LOG_IN } };
+		return loginFailure("TOKEN_REFUSED", detail);
 	}
 	if (!response.ok) {
 		return transient("ENDPOINT_STATUS", `the usage endpoint answered ${response.status}`);
@@ -190,11 +243,12 @@ function unreachable(error: unknown): string {
 }
 
 function transient(code: string, detail: string): { readonly failure: PollFailure } {
-	return { failure: { code, detail, exitCode: 3, next: AGAIN } };
+	return { failure: { code, detail, exitCode: 3 } };
 }
 
-function loginFailure(code: string, detail: string): { readonly failure: PollFailure } {
-	return { failure: { code, detail, exitCode: 4, next: LOG_IN } };
+/** A failure of the account's login: one of `LOGIN_CODES`, exit 4, with an expired token's expiry, an ISO time. */
+function loginFailure(code: LoginCode, detail: string, expiredAt?: string): { readonly failure: PollFailure } {
+	return { failure: { code, detail, exitCode: 4, ...(expiredAt === undefined ? {} : { expiredAt }) } };
 }
 
 /** The login file's fields that the poll reads: the access token and when it expires, in epoch milliseconds. */
@@ -230,6 +284,7 @@ async function loginToken(
 		return loginFailure(
 			"TOKEN_EXPIRED",
 			`the token of ${path} expired at ${expired}, and the poll does not refresh it`,
+			expired,
 		);
 	}
 	return { token: login.token };
@@ -270,6 +325,7 @@ if (started !== undefined && existsSync(started) && realpathSync(started) === fi
 	const outcome = await runUsagePoll({
 		args: process.argv.slice(2),
 		credentials: join(homedir(), ".claude", ".credentials.json"),
+		claudeCode: engineInstall().claudeCode,
 		fetch,
 		now: () => Date.now(),
 		seatFolder: seatDir(),
