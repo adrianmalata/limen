@@ -2,7 +2,6 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, watch } from "node:fs";
 import { appendFile, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { atomicWrite } from "../atomic-write.ts";
 import { engineEnvironment, type TransportName, testKnob, transport } from "../config.ts";
 import { finalizeJob, isFailedStopReason, type JobEnd, requestedEnd } from "../job/finalize.ts";
@@ -29,7 +28,7 @@ import { askedJudgments } from "../spec/acceptance.ts";
 import { hasCode } from "../system-error.ts";
 import { CONTEXT_FILE } from "./context-message.ts";
 import { argvFor, jobProfile } from "./engine.ts";
-import { hookSet } from "./hook-set.ts";
+import { hookEntry, hookSet } from "./hook-set.ts";
 import { setUpJob, worktreeMissing } from "./job-setup.ts";
 import { jobScope } from "./launcher.ts";
 import { processIdentity, stopGraceMs } from "./reap.ts";
@@ -53,7 +52,6 @@ import { readWorkerExtensions } from "./worker-extensions.ts";
 // Coordinators and `limen picture serve` read the job folder; a streamed delta must not rewrite the same word many
 // times a second.
 const ACTIVITY_REFRESH_MS = 1_000;
-const HOOK = fileURLToPath(new URL("../../hook", import.meta.url));
 // A job is one short turn. These bounds stop a silent runaway from burning a session; they are not a review gate.
 const DEFAULT_TIMEOUT_MS = limitMilliseconds("job-minutes");
 const MAX_TOOL_CALLS = limitValue("tool-calls");
@@ -295,7 +293,7 @@ export async function runInternalJob(): Promise<void> {
 		tools: launch.tools,
 		skills: launch.skills,
 		extensions: [
-			...hookSet({ session: "job", member: Boolean(await jobMembership(jobDir)) }).map((hook) => `${HOOK}/${hook}.ts`),
+			...hookSet({ session: "job", member: Boolean(await jobMembership(jobDir)) }).map((hook) => hookEntry(hook)),
 			...(await readWorkerExtensions(jobDir, record)),
 		],
 		...(provider ? { provider } : {}),

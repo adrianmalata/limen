@@ -325,8 +325,9 @@ test("limen group --help and limen group start --help exit 0 with the group modu
 });
 
 // R-137 Decision 10 F3: the refusal places the group switch in the published copy's limits file, changed through the
-// owner channel's land-owner, never in the checkout's.
-test("GROUP_NO_LEAD: group start with no registered lead exits 1, names the published copy's group switch and land-owner, and leaves the snapshot identical", async (t) => {
+// owner channel's land-owner, never in the checkout's. R-194 Decision 5: a coordinator's process keeps the hooks' code it
+// loaded at its start, so after an update the refusal names a new start, not `/reload`.
+test("GROUP_NO_LEAD: group start with no registered lead exits 1, names the published copy's group switch, land-owner and a new start after an update, and leaves the snapshot identical", async (t) => {
 	const p = await plant({ modules: ["group"] });
 	t.after(() => p.cleanup());
 	const before = snapshot(p.root);
@@ -334,7 +335,7 @@ test("GROUP_NO_LEAD: group start with no registered lead exits 1, names the publ
 	assert.deepEqual([run.status, readOutcome(run).code, snapshot(p.root)], [1, "GROUP_NO_LEAD", before], run.stderr);
 	assert.match(
 		outputText(run),
-		/the hook loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner, so reload that pane once the switch is published/,
+		/the hook loads only while the group module is on in the published copy's \.agents\/limen\/limits\.json \("modules": \{"group": true\}\), which the owner changes through the owner channel's land-owner, so reload that pane once the switch is published; after updating the package, end its Pi session and run that start again, since \/reload keeps the code its process loaded; a limen job never registers as lead/,
 	);
 });
 

@@ -1,9 +1,9 @@
 // The times of a session's start, which the communication hook appends to the session as one custom entry at Pi's
 // start, so that seat step 5.10 names each step of a coordinator's and a job's start instead of one total (A-107): the
 // process's start, then the start of each Limen hook's factory, in the order Pi called them; the entry's own time is
-// the session's start as that hook saw it. Pi loads each hook by a jiti of its own with its module cache off, so no
-// module of one hook is shared with another; the marks live on Node's performance timeline instead, which is one per
-// process, and they leave no trace outside the process and the entry (T-38).
+// the session's start as that hook saw it. The marks live on Node's performance timeline, which is one per process, so
+// they hold whether or not the hooks share this module, as they do since each loads through its entry by Node's own
+// require (R-194); they leave no trace outside the process and the entry (T-38).
 import { performance } from "node:perf_hooks";
 
 /** The custom type of the entry: Pi keeps a custom entry out of the model's context (E-11). */

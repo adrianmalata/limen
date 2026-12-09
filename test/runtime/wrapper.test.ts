@@ -12,7 +12,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -20,7 +20,7 @@ import { isTerminal } from "../../src/job/job.ts";
 import { type Identity, readProgressSync, readRecordSync, transition } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
-import { hookSet } from "../../src/runtime/hook-set.ts";
+import { hookEntry, hookSet } from "../../src/runtime/hook-set.ts";
 import { ownerState } from "../../src/runtime/liveness.ts";
 import { deadlineSteer, deadlineSteerText, endGate, failInternalJob } from "../../src/runtime/wrapper.ts";
 import { withEnvironment } from "../environment.ts";
@@ -65,7 +65,7 @@ async function workerTimeout(p: Plant, timeout: string): Promise<void> {
  * machine.
  */
 const EXIT_BOUND_MS = 10_000;
-/** The package's hook folder, whose files a job's engine loads with --extension. */
+/** The package's hook folder, whose entries a job's engine loads with --extension. */
 const HOOKS = fileURLToPath(new URL("../../hook", import.meta.url));
 /** How often the test reads the wrapper's process again: an exit raises no file event. */
 const EXIT_CHECK_MS = 20;
@@ -310,7 +310,8 @@ test("A-011: a job's tool-start cap is the published copy's, so a checkout edit 
 	assert.deepEqual([waitJob(p, id), jobRecord(p, id)?.failure ?? null], ["done", null], jobFile(p, id, "log"));
 });
 
-// A-082: the wrapper names no hook of its own; a job that is no group's member loads the set of hookSet for a job.
+// A-082: the wrapper names no hook of its own; a job that is no group's member loads the set of hookSet for a job, each
+// hook by its entry (R-194).
 test("a job's engine argv names the hooks of its set, in its order, and no other file of hook/", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
@@ -318,9 +319,12 @@ test("a job's engine argv names the hooks of its set, in its order, and no other
 	assert.equal(waitJob(p, id), "done");
 	const argv: string[] = JSON.parse(jobFile(p, id, "fake-argv.json"));
 	const hooks = argv.flatMap((word, index) =>
-		argv[index - 1] === "--extension" && dirname(word) === HOOKS ? [basename(word, ".ts")] : [],
+		argv[index - 1] === "--extension" && word.startsWith(`${HOOKS}/`) ? [word] : [],
 	);
-	assert.deepEqual(hooks, hookSet({ session: "job", member: false }));
+	assert.deepEqual(
+		hooks,
+		hookSet({ session: "job", member: false }).map((hook) => hookEntry(hook)),
+	);
 });
 
 // D-121: one text for every role asked a reviewer to commit and every role to mark checks for the cut task note (A-044);

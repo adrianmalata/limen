@@ -57,7 +57,7 @@ You can ask the agent to help:
 
 `limen init` preserves existing specs. The repository must have at least one commit before a worker starts.
 
-To update Limen, pull the package clone and use `/reload` in the agent session.
+To update Limen, pull the package clone, then end the coordinator's Pi session and start it again with its start tool ([Start a coordinator in a Herdr pane](docs/setup.md#start-a-coordinator-in-a-herdr-pane)): its process keeps the Limen code it loaded at its start, also through `/reload`.
 All projects on that computer use the same installed package.
 
 ## Work

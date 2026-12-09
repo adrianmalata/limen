@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { limitValue } from "../src/limit-registry.ts";
 import { rootOwnedProblem, rootOwnedTop } from "../src/platform/root-owned.ts";
+import { COORDINATOR_START } from "../src/runtime/coordinator-registration.ts";
 import { missingPath } from "../src/system-error.ts";
 import { refuseWhileJobsRun, unreadable } from "./running-jobs.ts";
 import { printable, SeatFailure, type SeatOutcome } from "./tool-outcome.ts";
@@ -114,7 +115,7 @@ async function outcomeOf(input: DeployInput): Promise<DeployOutcome> {
 	try {
 		const { sha, previous, tag, services } = await deploy(input, checked);
 		const done = `deployed ${sha} in ${input.repo} (previous ${previous}), tag ${tag}`;
-		const next = "next: /reload every coordinator session (adrian-rebuild/plan.md, ## Deployment, step 0.3)";
+		const next = `next: end each coordinator's Pi session and run ${COORDINATOR_START} <project root> in its pane again, since /reload keeps the code its process loaded (adrian-rebuild/plan.md, ## Deployment, step 0.3)`;
 		return { code: 0, stdout: text([...checked, done, ...services, next]), stderr: "" };
 	} catch (error) {
 		if (error instanceof SeatFailure) {

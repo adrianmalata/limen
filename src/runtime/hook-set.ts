@@ -1,11 +1,13 @@
 // The one function that names a session's hooks (R-044, A-082): the job wrapper passes a job's set to Pi, and the
 // coordinator's start tool, the one way a coordinator starts, passes every hook a coordinator can hold by its absolute
-// path in the start tool's own install (`coordinatorHooks`, src/runtime/coordinator-session.ts; D-178 (2), R-130). Each
-// hook that a session may not need gates itself: it asks for its set in its factory and registers nothing outside it,
-// so the start tool's list stays the same whatever the module switches say (R-044 Decision 7). A coordinator gets the
-// group hook, with its lead file and its one-second timer, only with the group module on (G1.10); steering acts only
-// in a job; the owner's Polish status line and the handoff load only in a coordinator (A-047, R-052). Which hooks load
-// in a session is fixed when its factories run: at its start, at `/reload` and at `/new` (E-11).
+// path in the start tool's own install (`coordinatorHooks`, src/runtime/coordinator-session.ts; D-178 (2), R-130); and
+// the one function that names the file Pi gets for a hook, its entry in `hook/entry/` (R-194). Each hook that a
+// session may not need gates itself: it asks for its set in its factory and registers nothing outside it, so the start
+// tool's list stays the same whatever the module switches say (R-044 Decision 7). A coordinator gets the group hook,
+// with its lead file and its one-second timer, only with the group module on (G1.10); steering acts only in a job; the
+// owner's Polish status line and the handoff load only in a coordinator (A-047, R-052). Which hooks load in a session
+// is fixed when its factories run: at its start, at `/reload` and at `/new` (E-11).
+import { fileURLToPath } from "node:url";
 import { transport } from "../config.ts";
 import { moduleOn } from "../project/modules.ts";
 
@@ -33,6 +35,16 @@ export function hookSet(session: HookSession): readonly Hook[] {
 		return ["wake", "communication", "statusline", "handoff", ...(session.group ? (["group-peer"] as const) : [])];
 	}
 	return ["finish", "steering", "communication", "rate-limit", ...(session.member ? (["group-peer"] as const) : [])];
+}
+
+/**
+ * The absolute path of the file Pi gets for `hook`: its entry in this package, `hook/entry/<name>-entry.ts`, which
+ * loads the hook module by Node's own require, so that Pi's jiti, which keeps no module cache, transpiles only the
+ * entry and the process loads Limen's code once for every hook (R-194, A-107). The suffix keeps every TypeScript
+ * basename of the repository unique.
+ */
+export function hookEntry(hook: Hook): string {
+	return fileURLToPath(new URL(`../../hook/entry/${hook}-entry.ts`, import.meta.url));
 }
 
 /**

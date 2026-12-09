@@ -84,7 +84,7 @@ async function fixture() {
 		assert.ok(argv.includes("--no-extensions"));
 		const loaded = argv.flatMap((arg, index) => (arg === "--extension" ? [argv[index + 1]] : []));
 		for (const hook of ["finish", "steering", "communication", "group-peer"]) {
-			assert.equal(loaded.filter((path) => path?.endsWith(`/hook/${hook}.ts`)).length, 1);
+			assert.equal(loaded.filter((path) => path?.endsWith(`/hook/entry/${hook}-entry.ts`)).length, 1);
 		}
 		const chosen = loaded.filter((path) => path?.startsWith(extensions));
 		assert.deepEqual(chosen, selected);

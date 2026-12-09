@@ -12,6 +12,7 @@ import { runDeploy, seatServices, VERIFICATIONS, type Verification } from "../..
 import type { JobRecord } from "../../src/job/record.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { renderUnit, sweepUnits, usageUnits } from "../../src/platform/systemd-units.ts";
+import { COORDINATOR_START } from "../../src/runtime/coordinator-registration.ts";
 import { jobScope } from "../../src/runtime/launcher.ts";
 import { withEnvironment } from "../environment.ts";
 import { fakeCgroup, fakeSystemd, git, writeRecord } from "../plant.ts";
@@ -252,7 +253,9 @@ test("a newer commit of the branch is fetched, checked out detached and tagged o
 		[head(f), git(f.repo, "rev-parse", "--abbrev-ref", "HEAD"), git(f.repo, "tag", "--points-at", f.newer), tags(f)],
 		[f.newer, "HEAD", TAG, TAG],
 	);
-	for (const part of [f.newer, f.older, TAG, "/reload"]) {
+	// R-194 Decision 5: a coordinator's process keeps the hooks' code it loaded at its start, so its next step is a new
+	// start, not `/reload`.
+	for (const part of [f.newer, f.older, TAG, `run ${COORDINATOR_START} <project root> in its pane again`]) {
 		assert.ok(run.stdout.includes(part), `${part} is not in: ${run.stdout}`);
 	}
 });

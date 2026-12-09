@@ -1479,3 +1479,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the gate's time, unchanged by docs; no metric covers a fresh box: AC-11 was judged by the reviewer from the code)
 - Commit: R-193
 - Rollback: git revert $(git log --format=%H --grep='^R-193:' adrian-rebuild --)
+
+## 2026-12-09 R-194 A coordinator's start and a job's first turn drop the seconds of the hooks' load
+- What: `hook/entry/<hook>-entry.ts` (eight entries that load each hook natively by `createRequire`, so Pi's jiti, which keeps no module cache, transpiles only the entry), `src/runtime/hook-set.ts` (`hookEntry`), `src/runtime/coordinator-session.ts`, `src/runtime/wrapper.ts`, `src/runtime/start-times.ts` (comment); the texts that said `/reload` loads a new Limen: `seat/deploy.ts`'s `next`, `src/job/group-control.ts`'s `GROUP_NO_LEAD`, `README.md`, `docs/remote.md`, `docs/setup.md`, `docs/jobs.md`, `docs/seat/README.md`, `docs/groups.md`; `plan.md` → `## Deployment` 0.3; tests in `test/hook/entry.test.ts`, `test/runtime/wrapper.test.ts`, `test/group-extensions.test.ts`, `test/seat/coordinator.test.ts`, `test/structure.test.ts`, `test/seat/deploy.test.ts`, `test/cli/group.test.ts`
+- Why: A-107, R-176 Decisions, D-247 (1); z. 40, T-25 (1)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-194.gate` → exit 0 (3652/3652, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-194.fails` → exit 0 (8 of 203 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-14, the start times at seat step 8.4 against a0.7.0's 16.4–18.5 s and 12.4 s)
+- Commit: R-194
+- Rollback: git revert $(git log --format=%H --grep='^R-194:' adrian-rebuild --)

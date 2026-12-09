@@ -285,7 +285,7 @@ async function liveGroupLead(root: string): Promise<string> {
 	if (!SESSION_ID.test(lead)) {
 		throw refused(
 			"GROUP_NO_LEAD",
-			`group start requires the project's coordinator, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded and registered under .limen/group-leads; the hook loads only while the group module is on in ${switchPlace("group")}, so reload that pane once the switch is published or after updating the package; a limen job never registers as lead`,
+			`group start requires the project's coordinator, which ${COORDINATOR_START} <project root> runs in a Herdr pane, with hook/group-peer.ts loaded and registered under .limen/group-leads; the hook loads only while the group module is on in ${switchPlace("group")}, so reload that pane once the switch is published; after updating the package, end its Pi session and run that start again, since /reload keeps the code its process loaded; a limen job never registers as lead`,
 		);
 	}
 	if (!(await leadHookLive(root, lead))) {

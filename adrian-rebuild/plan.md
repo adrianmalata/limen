@@ -3972,7 +3972,7 @@ Columns:
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | done |
 | R-192 | An expired or refused Claude login of the agents' account rings the owner's phone once | 8 | A-108, D-247 | — | S | delegated | night | — | — | 8.3 | done |
 | R-193 | The seat's setup docs install root's Node as the seat holds it, and the smoke job runs on a ticket | 8 | A-109, D-247 | — | S | delegated | night | — | — | — | done |
-| R-194 | A coordinator's start and a job's first turn drop the seconds of the hooks' load | 8 | A-107, D-247 | — | M | delegated | night | — | pi | 8.4 | planned |
+| R-194 | A coordinator's start and a job's first turn drop the seconds of the hooks' load | 8 | A-107, D-247 | — | M | delegated | night | — | pi | 8.4 | done |
 | R-195 | `limen migrate` reports only what it changes or cannot change | 8 | D-247 | — | S | pair | day | — | — | — | planned |
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | planned |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | planned |
@@ -5135,7 +5135,8 @@ full SHA.
   seat/sweep-units.ts` in `/opt/limen`; found at the a0.3.0 deployment, `## State`, "`limen-rebuild-33`"). At a0.5.0
   no hand-run is needed: the `deploy` block of `seat-check.mjs` runs both of the tag's verifications itself, the new
   `nft -c -f` of the egress rules (`node seat/egress.ts rules`) among them (step 5.0; D-196 (2)).
-- **0.3** Reload every coordinator session with `/reload` (from a0.5.0: restart it through the start script, R-050).
+- **0.3** Restart every coordinator session through the start script (R-050, from a0.5.0): end its Pi session and run
+  the start tool in its pane again; a `/reload` keeps the code its process loaded at its start (R-194).
 - **0.4** The stage's steps below, in order; a migration runs first with `--dry-run` where the step says so.
 - **0.5** From a0.4.0: the bridge contract of R-038 (T-31, D-119), `node /opt/limen/seat/bridge-contract.ts <pi
   session file> <claude code session file>` for the first turn of a new coordinator session and of a new job, each
@@ -6014,36 +6015,40 @@ exit 0); `log-previous` moved 1 paragraph. Stage 8 starts with item 3 of `Next`.
   `/usr/bin/node` and want major 24, true on the seat since 7.11: A-111 (medium) and R-197 (S, `delegated`, stage 8),
   D-248, settled under D-183, Adrian's to overturn. A fresh implementer applied Decisions 3–4; review PASS in round 1,
   note 2 fixed by the main session, note 1 and README's `npm link` step a note for R-081.
+- R-194 `done` (commit `R-194:`): each hook reaches Pi through an entry `hook/entry/<hook>-entry.ts` that loads it
+  natively by `createRequire`, so Pi's jiti, which keeps no module cache, transpiles only the entry, and no cache is
+  written; the texts that said `/reload` loads a new Limen now restart the coordinator (step 0.3 too). Its first
+  implementer's stray files were removed by Adrian (`rm` is denied to the sessions); `compare --git` voided the
+  resumed run on `ticket.md` alone, the session's own Decision 3 written without a new snapshot (D-035), and Adrian
+  accepted the run (about 17:50, "zgodnie z rekomendacją"; R-194 Decision 4). Review PASS in round 1. The effect is
+  M-14 at seat step 8.4: jiti's handling of an entry is not vendored, so a coordinator that does not start after
+  a0.8.0's deployment is R-194's first suspect (rollback by revert).
+- Handover at 40 % of context, about 18:05, to `limen-rebuild-100`.
 
-Next (for `limen-rebuild-99`, the handover of `limen-rebuild-98` at 40 % of context, about 15:05; a0.7.0 is deployed,
-D-247; items 1 and 2 are done, stage 8 starts with item 3):
-1. Done by `limen-rebuild-98` (D-247 (1)): 5.12's FAIL is the tool's design, a check that cannot judge (the alerts
-   had not run since the job ended; z. 1), so no change, and a0.8.0's runbook runs the block after the alerts' next
-   run; 5.14's FAIL named no job, so the `Tools:` commit after this entry names the job it read; a0.8.0's window reads
-   that job's log and session.
-2. Done by `limen-rebuild-98`, without Adrian, under D-183: the 23 (b) open points and the 20 `unmeasured` items with
-   no M-NN placed by gate 5.6's procedure (`evidence/gate-5.7-placement.md`, checked row by row by
-   `evidence/gate-5.7-placement-check.md`, whose discrepancies D1–D7 the session settled), with 16 notes for eight
-   tickets in `## Tickets` → "Notes of gate 5.7" (R-077 1, R-078 1, R-081 1, R-082 2, R-083 2, R-085 5, R-086 2,
-   R-146 2), R-172 OP 6's boot order in step 8.0, the new metric M-14 (start time, read at 8.4 and 9.1) and the cost
-   table of `## Stages` for stages 7 and 8.
-3. Stage 8 then starts with R-192–R-196 (D-247 (1)), each `ticket.md` by protocol step 1: R-193 also sets phase 4 of
-   `docs/seat/agent-setup.md` to the seat's form (the tree `/opt/node-v26.15.0-linux-x64`, checksum
-   `8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6` for x64,
-   `9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af` for arm64, four links; R-188 Decision (3));
-   R-194 cuts from 7.9's numbers (`## State`); R-195 is `pair` (a variants sheet of the report's lines). a0.8.0's
-   runbook adds 8.0's checks left from a0.7.0 (D-247 (2)); the runbook of a0.7.0, `.night/seat-a0.7.0-runbook.md`, is
-   the form (Node's step there written for the seat's tree). D-113 holds: the projects stay paused until a1.0.0.
-   R-192 is `done` (`limen-rebuild-99`); R-193 next. Before R-077 starts: D-220 (5)'s trial design goes to Adrian
-   (question, push), and `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), so the next measurement
-   (at gate 5.8, `evidence/cost-2026-12-09.md` → Reading 2) names the commands whose output drives the implementer's
-   cost before any rule on them is proposed.
+Next (for `limen-rebuild-100`, the handover of `limen-rebuild-99` at 40 % of context; stage 8: R-192–R-194 `done`):
+1. Stage 8 goes on by protocol step 1: R-195 (S, `pair`, day): its variants sheet of `limen migrate`'s report lines
+   (D-247 (4): about 340 lines for the old jobs of synchronizer and ledger) goes to Adrian with a push (D-054 (3));
+   R-196 (S, `delegated`): what `limen-rebuild-99` read: the check wake's header names only the commit's checks page
+   (`checkHeader`, `src/project/project-wake.ts`), the checks step reads only each run's status and conclusion (R-122
+   Decision 5: no name, URL or text of GitHub's answer reaches a file or a wake, `src/runtime/checks-step.ts`), no
+   template names `gh run view`, and 7.7 printed the failed job's log with `gh api
+   repos/<owner>/<repo>/actions/jobs/<id>/logs` through the proxy; a job id is a number, so recording the failed
+   jobs' ids (one more `gh api …/runs/<id>/jobs` per failed run) would let the wake name that form; R-197 (S,
+   `delegated`, D-248, A-111).
+2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
+   design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
+   `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5. D-113 holds: the projects stay paused until
+   a1.0.0.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
-   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
-   seat idles (the entry of `limen-rebuild-95`, `state-log.md`), now R-192's.
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
-   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
-   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-99` is `limen-rebuild-100`. A
-   reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` included, before a fresh or a resumed implementer (D-035, D-240; R-194 Decision 4). The
+   handover after `limen-rebuild-100` is `limen-rebuild-101`. A reviewer's line 1 is `PASS` or `FAIL` alone
+   (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove or move files (`rm`, `mv` denied):
+   a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad.

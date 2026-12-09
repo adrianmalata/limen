@@ -8,6 +8,7 @@ import ts from "typescript";
 import { throughRunner } from "../src/operation.ts";
 import { REGISTRY } from "../src/registry.ts";
 import { coordinatorHooks } from "../src/runtime/coordinator-session.ts";
+import { hookSet } from "../src/runtime/hook-set.ts";
 import { importsOf } from "./imports.ts";
 import { knownFiles, knownFilesBelow } from "./known-files.ts";
 
@@ -1016,7 +1017,11 @@ test("T-32: no file of src/ or hook/ outside src/runtime/pi-api.ts declares a ty
 // T-16, R-051 Change 3: a wake sent with `sendUserMessage` had the owner's role in the coordinator's session, so it reset
 // the owner's window and could pass for the owner's words (A-034); every Limen message there is a custom message.
 test("T-16: no hook that the coordinator's session loads calls sendUserMessage", async () => {
-	const hooks = coordinatorHooks();
+	// Each entry the start tool passes loads its hook module by Node's own require (R-194), so both are read.
+	const hooks = [
+		...coordinatorHooks(),
+		...hookSet({ session: "coordinator", group: true }).map((hook) => join(root, "hook", `${hook}.ts`)),
+	];
 	const calling: string[] = [];
 	for (const hook of hooks) {
 		if ((await readFile(hook, "utf8")).includes("sendUserMessage")) {

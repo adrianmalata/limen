@@ -5,8 +5,9 @@
 // (A-029, A-036); its session folder in the account's Limen home; the audience of its context message; and the
 // engine's argv the start gives Pi, as a job's (A-094): Pi from root's install on the Node that runs Limen, no project
 // trust (E-3), no package install (E-4), the coordinator session's tools and no skill (D-123), every coordinator hook
-// by absolute path from this package, each of which asks for itself whether its session holds it, so a module switch
-// takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and the coordinator's
+// by the absolute path of its entry in this package (R-194), each of which asks for itself whether its session holds
+// it, so a module switch takes effect at `/reload`, which keeps the argv (R-044 Decision 7, E-11), then the bridge, and
+// the coordinator's
 // route of the project's published routes file (T-03, A-030, src/project/routes.ts). The id is one function, which
 // the published copy's folder takes too (D-181 (2)); so is the name of its Herdr tab, which the start tool gives the tab
 // and the wake hook writes again with each change of the tab's tail (T-24, D-179 (6), R-067).
@@ -18,10 +19,10 @@ import type { RoleRoute } from "../project/routes.ts";
 import { seatDir } from "../project/seat.ts";
 import type { ContextAudience } from "./context-message.ts";
 import { ENGINES, engineCommand } from "./engine.ts";
-import { hookSet } from "./hook-set.ts";
+import { hookEntry, hookSet } from "./hook-set.ts";
 import { COORDINATOR_SESSION } from "./roles.ts";
 
-/** The package's root, which a skill path is relative to and which holds the hooks: root-owned on the seat (A-025). */
+/** The package's root, which a skill path is relative to: root-owned on the seat (A-025). */
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** How many hex digits of the project root's SHA-256 make the coordinator's id. */
 const ID_DIGITS = 12;
@@ -77,11 +78,12 @@ export function coordinatorAudience(): ContextAudience {
 }
 
 /**
- * The absolute paths of every hook a coordinator can hold, the group's included, from this package: each asks for
- * itself whether its session holds it (src/runtime/hook-set.ts), so the set follows the module switches at `/reload`.
+ * The absolute paths of the entries of every hook a coordinator can hold, the group's included, from this package: each
+ * asks for itself whether its session holds it (src/runtime/hook-set.ts), so the set follows the module switches at
+ * `/reload`.
  */
 export function coordinatorHooks(): readonly string[] {
-	return hookSet({ session: "coordinator", group: true }).map((hook) => join(PACKAGE_ROOT, "hook", `${hook}.ts`));
+	return hookSet({ session: "coordinator", group: true }).map((hook) => hookEntry(hook));
 }
 
 /**
