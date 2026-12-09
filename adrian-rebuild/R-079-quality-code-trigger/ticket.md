@@ -1,8 +1,8 @@
 <!-- PL: Ticket R-079 (G1.13, A-071): przebieg jakości jako moduł wyzwalany kodem. Krok sweepa seata liczy
 lądowania od najnowszego pliku `spec/quality/*.md` i po N (klucz `qualityLandings` w `limits.json`, domyślnie 10 z
-rejestru limitów, bez pytania w `limen init`) zostawia koordynatorowi budzik projektu `quality`; polecenie
-`limen quality start` uruchamia przebieg z zadaniem zbudowanym przez kod. Nazwy z arkusza wariantów czekają na
-odpowiedź Adriana; pozostałe decyzje techniczne rozstrzygnięte według D-183. Stan: szkic, jeszcze nie ready. -->
+rejestru limitów, bez pytania w `limen init`) zostawia koordynatorowi budzik projektu `quality`; `limen spawn
+quality` bez słów zadania uruchamia przebieg z zadaniem zbudowanym przez kod. Odpowiedzi Adriana Q-159–Q-161 z 9.12
+w `## Decisions`; pozostałe decyzje techniczne rozstrzygnięte według D-183. Stan: gotowy na noc (ready). -->
 
 # R-079 The quality pass is a module triggered by code
 
@@ -14,8 +14,9 @@ goes". A-071 (low, determinism, non-compliant): "The quality-pass trigger (ten l
 countable"; its Decision: "fix (via G1.13)". D-214, R-153 1 (b): "`limen init` asks nothing and writes `limits.json`
 and `routes.json` with its proposals" (this amends G1.13's "asked at `limen init`"); `src/project/setup.ts` says of
 the proposed routes: "the gate command, the round limit and quality's N belong to the tickets that add them (D-214
-(2))". T-18 (Structure): "Everything about another or a wider object is a group", and G1.11's research command is
-`limen research submit "<question>"`. T-10: every checkable limit is enforced where the artefact is made, its value
+(2))". T-18 (Structure): "a top-level command acts on one of three objects. (1) One job: `spawn` creates it"; by
+Adrian's answer to Q-160 (`## Decisions`) the quality pass is started by `limen spawn quality`, whose task Limen
+writes, in place of G1.13's `limen quality`. T-07: code builds the whole task. T-10: every checkable limit is enforced where the artefact is made, its value
 from the registry of limits (`src/limit-registry.ts`). The note of R-152 in `## Tickets`: "`templates/modules/quality/
 manual.md` still says "using the board's quality choice", while the quality […]". D-142 V-10 (a): the passage marked
 `removed by R-079 (G1.13)` is removed by this ticket.
@@ -26,7 +27,9 @@ Facts at `154e9d4b`:
    the board's quality choice"), marked `removed by R-079 (G1.13)`. `--role` and the board's quality choice no longer
    exist: `limen spawn quality "<task>"` starts a module role's job with the task the coordinator writes
    (`src/registry.ts`, `SPAWN`).
-2. `src/project/modules.ts`: "`research` and `quality` have no command yet (R-078, R-079)". The role exists
+2. `src/job/spawning.ts`: a module role's spawn without task words or `--task-file` refuses `NO_TASK` ("spawn
+   requires task text"); a worker's or a reviewer's spawn takes its ticket number and refuses task words
+   (`TICKET_ROLE_TASK`). `src/project/modules.ts`: "`research` and `quality` have no command yet (R-078, R-079)". The role exists
    (`src/runtime/roles.ts`, `quality`, module `quality`, writes) and so does its route key (`src/project/routes.ts`,
    `ROUTE_ROLES`); `limen init` writes no quality route (`PROPOSED_ROUTES`).
 3. The limits file's keys and validators are `LIMITS` in `src/project/limits.ts`; a count is read with
@@ -58,32 +61,36 @@ Facts at `154e9d4b`:
    (`src/runtime/sweeping.ts`) runs it after the escalation step, as one more `step`, so its failure is named with the
    others.
 4. The wake. `src/project/project-wake.ts`: `KINDS` gains `quality` (key `COMMIT`), whose header the hook computes from
-   the window at delivery (Decision 5) in the two sentences of Decision 79.3, with the count, the findings file's path
-   (or "the project's first landing" when there is none) and the limit; it is undefined, so the wake is `gone`, when the
-   module is off, the window's first closing commit is no longer the key, or the count is below the limit.
-5. The command `limen quality start` (Decision 79.2). `src/registry.ts`: a group `quality` (`module: true`, so it
-   refuses `MODULE_OFF` while the module is off) with one change command `start`, no arguments. A new module
-   `src/commands/quality.ts` reads the window and refuses `NOTHING_LANDED` when it holds no closing commit (Decision
-   6); otherwise it starts the job as `limen spawn quality "<task>"` does, through the same spawn code, with the task
-   built from the window as fact lines (Decision 7): `Since: <path | the project's first landing>`, `Landings: <n>,
-   <first sha12>..<last sha12>`, `Tickets: <codes, oldest first>`. `src/project/modules.ts`: the comment names only
-   research as having no command.
+   the window at delivery (Decision 5) in the two sentences of Q-161 (a): `Limen counted <n> landings since <path | the
+   project's first landing>; the limit qualityLandings is <N>.` and `Run limen spawn quality to start a quality pass;
+   it runs beside other work and gates no land.`, where `<N>` is the limit in force, the file's or the registry's
+   default. It is undefined, so the wake is `gone`, when the module is off, the window's first closing commit is no
+   longer the key, or the count is below the limit.
+5. The start (Q-160 (a)): `limen spawn quality` with no task words and no `--task-file` (`src/job/spawning.ts`). Limen
+   reads the window and refuses `NOTHING_LANDED` when it holds no closing commit (Decision 6); otherwise it builds the
+   task from the window as fact lines (Decision 7): `Since: <path | the project's first landing>`, `Landings: <n>,
+   <first sha12>..<last sha12>`, `Tickets: <codes, oldest first>`, and starts the job as any module role's spawn does.
+   Task words or `--task-file` with `quality` refuse `QUALITY_ROLE_TASK`, as a ticket role's do `TICKET_ROLE_TASK`
+   (Decision 8); the other module roles keep `NO_TASK`. The spawn is still refused `MODULE_OFF` while the module is
+   off. `src/registry.ts`: `SPAWN`'s subject line and summary name quality's built task, and its refusals the two new
+   codes, within T-10's help widths. `src/project/modules.ts`: the comment names only research as having no command.
 6. Template (D-142 V-10 (a)): `templates/modules/quality/manual.md` becomes, whole:
    ```
-   <!-- source: G1.13, A-071 -->
-   **Quality pass.** When Limen's quality wake arrives, or when the owner asks, run `limen quality start`: it starts the pass with the landed work as its task, beside other work, and gates no land. The job writes one findings file under `spec/quality/` and changes nothing else. Turn its findings into planned tickets or one small slice; the quality job does not.
+   <!-- source: G1.13, A-071, T-18 -->
+   **Quality pass.** When Limen's quality wake arrives, or when the owner asks, run `limen spawn quality`: Limen writes its task from the work landed since the last findings file; it runs beside other work and gates no land. The job writes one findings file under `spec/quality/` and changes nothing else. Turn its findings into planned tickets or one small slice; the quality job does not.
    ```
 7. Docs: `docs/setup.md` (the limits file's `qualityLandings`, optional, 10 when the file sets none; the registry
-   table if it is generated from the registry), `docs/commands.md` (`limen quality start`, its refusals and the wake),
+   table if it is generated from the registry), `docs/commands.md` (spawn's quality form, its refusals and the wake),
    `docs/jobs.md` where it lists the project wakes.
 8. Tests, failing at `HEAD` where they check new behaviour (T-28 (4)):
    - `test/runtime/quality-step.test.ts` (created): on a fixture repository with the module on, nine closing commits
      after a findings file leave no wake and ten leave one, keyed by the first; an eleventh leaves no second wake; a new
      findings file starts a new window; with the module off, no wake; `qualityLandings` 3 in the limits file leaves the
      wake at three; `ticket done`'s closes count as a land's do.
-   - `test/cli/quality.test.ts` (created): `limen quality start` refuses `MODULE_OFF` with the module off and
-     `NOTHING_LANDED` with an empty window; with closing commits, it starts a quality job whose task holds the three
-     fact lines (on the fake engine).
+   - `test/cli/spawn.test.ts`: `limen spawn quality` refuses `MODULE_OFF` with the module off, `NOTHING_LANDED` with
+     an empty window and `QUALITY_ROLE_TASK` with task words or `--task-file`; with closing commits, it starts a
+     quality job whose task holds the three fact lines (on the fake engine); a researcher's spawn without a task still
+     refuses `NO_TASK`.
    - `test/project/project-wake.test.ts`: the `quality` header names the count, the findings file and the limit, and is
      `gone` after a new findings file lands and when the module is off.
    - `test/project/limits.test.ts`: `qualityLandings` reads an integer of at least 1 and ignores another value with its
@@ -97,14 +104,14 @@ Facts at `154e9d4b`:
 ## Acceptance
 
 - AC-1: `node --test test/runtime/quality-step.test.ts` → exit 0.
-- AC-2: `node --test test/cli/quality.test.ts` → exit 0.
+- AC-2: `node --test test/cli/spawn.test.ts` → exit 0.
 - AC-3: `node --test test/project/project-wake.test.ts` → exit 0.
 - AC-4: `node --test test/project/limits.test.ts` → exit 0.
 - AC-5: `node --test test/limit-registry.test.ts` → exit 0.
 - AC-6: `node --test test/registry.test.ts` → exit 0.
 - AC-7: `node --test test/templates.test.ts` → exit 0.
 - AC-8: `npx tsc --noEmit` → exit 0.
-- AC-9: `npx biome check --error-on-warnings src/project src/runtime/quality-step.ts src/runtime/sweeping.ts src/commands/quality.ts src/registry.ts src/limit-registry.ts test/runtime/quality-step.test.ts test/cli/quality.test.ts test/project` → exit 0.
+- AC-9: `npx biome check --error-on-warnings src/project src/runtime/quality-step.ts src/runtime/sweeping.ts src/job/spawning.ts src/registry.ts src/limit-registry.ts test/runtime/quality-step.test.ts test/cli/spawn.test.ts test/project` → exit 0.
 - AC-10: `git grep -n "removed by R-079" -- templates` → exit 1.
 - AC-11: `git grep -n "R-078, R-079" -- src/project/modules.ts` → exit 1.
 - AC-12 (judgment): the trigger is code only: no template or doc of this ticket's scope tells the coordinator to count
@@ -112,8 +119,9 @@ Facts at `154e9d4b`:
 
 ## Migration
 
-None: `qualityLandings` is optional and a limits file without it reads as before (10); the new wake kind and command
-add to the formats, and no file on disk changes.
+None: `qualityLandings` is optional and a limits file without it reads as before (10); the new wake kind and spawn's
+quality form add to the formats, and no file on disk changes. `limen spawn quality "<task>"`, which no project uses
+(the module is off on every project), now refuses `QUALITY_ROLE_TASK` and names the form without task words.
 
 ## Risk
 
@@ -128,20 +136,23 @@ add to the formats, and no file on disk changes.
 
 ## Decisions
 
-Adrian's answers to the variants sheet (sent 2026-12-09; PENDING, the ticket is not `ready` until they are here):
-- 79.1 recommended (a): the limits key is `qualityLandings`.
-- 79.2 recommended (a): the command is `limen quality start`, a group with one verb, by T-18's structure.
-- 79.3 recommended (a): the wake's header is two sentences: `Limen counted <n> landings since <path>, the quality
-  limit of .agents/limen/limits.json.` and `Run limen quality start to start a quality pass; it runs beside other work
-  and gates no land.`
+Adrian's answers, 2026-12-09 about 21:10, "zgodnie z rekomendacjami", to the questions as asked the third time (the
+first sheet, 79.1–79.3, was reasked as Q-159–Q-161 with its pros and cons checked; D-250):
+- Q-159 (a): the limits key is `qualityLandings`.
+- Q-160 (a): `limen spawn quality` with no task words starts the pass, and Limen builds its task (T-18: "One job:
+  `spawn` creates it"; T-07), in place of G1.13's `limen quality`; spawn's `NO_TASK` gets this one exception.
+- Q-161 (a): the wake's header is the two sentences of Change 4, fact then command, as `hold`'s and `check`'s are.
 
 Settled on 2026-12-09 by `limen-rebuild-101` while writing this ticket, under D-183, each Adrian's to overturn:
-1. The size is M, not S: a limit, a window reader, a sweep step, a wake kind, a command and a template.
+1. The size is M, not S: a limit, a window reader, a sweep step, a wake kind, spawn's quality form and a template.
 2. The trigger is a step of the seat sweep, as the other project wakes are, not land: a land stays one operation, and
    the count reads one history.
 3. A landing is a closing commit of `refs/heads/main`, a land's or `ticket done`'s; the window starts after the newest
    commit that added a file under `spec/quality/`.
 4. The wake's key is the window's first closing commit, so a window leaves one wake whatever lands after the limit.
 5. The header is computed at delivery from the window, as `hold`'s and `escalation`'s are, so a stale wake is `gone`.
-6. `limen quality start` refuses only `NOTHING_LANDED` beyond the module switch; one job at a time is `maxJobs`'s.
+6. Quality's spawn refuses `NOTHING_LANDED` beyond the module switch and `QUALITY_ROLE_TASK`; one job at a time is
+   `maxJobs`'s.
 7. The task is fact lines, as R-065 65.1 (a) chose for the generated `outcome.md` (D-214).
+8. The refusal of task words with `quality` is `QUALITY_ROLE_TASK`, named after `TICKET_ROLE_TASK`, the refusal of
+   the same mistake for a ticket role.

@@ -449,7 +449,8 @@ recenzja PASS w rundzie 1) i R-191 zrobiony (bramka
 3616/3616); etap 7 zamknięty (M-10 1418 s, M-01: koordynator 31 012 → 24 477 B, inwentarz bramki 5.7), lokalny tag
 a0.7.0 za zgodą Adriana; D-246: najpierw wdrożenie a0.7.0 (runbook sesji), potem etap 8; rozstrzygnięcia etapu 7
 potwierdzone zbiorczo. 9.12 wieczorem: R-192–R-197 zrobione; na noc gotowe R-080 (Picture bez HTML) i R-198
-(ponowienie zapisu `not filed`, wydzielone z R-078 przez D-249), R-079 czeka na odpowiedzi do arkusza wariantów. -->
+(ponowienie zapisu `not filed`, wydzielone z R-078 przez D-249) oraz R-079 (odpowiedzi Q-159–Q-162, D-250); D-250
+zapisuje też lekcję z hookiem pytań (pytanie poza jego formą, formułka zamiast zważenia) i jego poprawkę na rano. -->
 
 
 
@@ -3414,6 +3415,35 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   open-question pins take kind `request`; the Markdown fields are `body` and `project.description`;
   `ticket.no-touches` moves into Picture's `checkTickets`. (3) R-079 is M, not S (its `ticket.md` → Decisions 1–7).
   Check: `## Tickets` rows R-078, R-079, R-080 and R-198; each `ticket.md` → `## Decisions`.
+- 2026-12-09 D-250 (Adrian, about 21:10: "zgodnie z rekomendacjami, wyciągnij wniosek z tej sytuacji z hookiem i
+  napraw go tak, żeby w przyszłości faktycznie nie obchodzić hooka i faktycznie zastanowić się nad zaletami i wadami
+  danej propozycji (zważyć zalety i wady) przed określeniem rekomendacji"): (1) Q-159 (a), Q-160 (a), Q-161 (a): R-079
+  `ticket.md` → `## Decisions`; Q-160 (a) starts the quality pass with `limen spawn quality` and a task Limen builds
+  (T-18 "One job: `spawn` creates it", T-07), in place of G1.13's `limen quality`. Q-162 (a): the night of 2026-12-09
+  to 10 runs R-080, R-198 and R-079, started once R-079 is `ready` (D-024). (2) Every question to Adrian takes the next
+  Q-NNN, variants-sheet items included (his "zadaj jeszcze raz te pytania z numeracją Q"); none was numbered from Q-158
+  to Q-159. (3) What happened: `limen-rebuild-101` sent R-079's sheet with no `Pełna odpowiedź:` line, so the `Stop`
+  hook of D-163 never checked it, and before searching `gate-2-decisions.md` and the principles (D-083); asked again in
+  the hook's form, it wrote the weighing line as a formula: a pro and a con rested on an invented convention (that the
+  keys of `limits.json` start with a module's name), a pro held for both options, and the option T-18 itself gives was
+  missing; weighed for real, Q-160's recommendation changed. The guard proves a form; neither the omission nor the
+  substance was in its reach. (4) The fix, settled by the session under D-183 and D-186 after weighing (reliability
+  ranks above cost in the rebuild prompt; Adrian's to overturn), a `Tools:` change with its tests and a
+  `rebuild-reviewer` review, by day before the next question to Adrian: (a) **no question outside the guard**: the
+  `Stop` hook takes a message as holding a decision question when it holds a recommendation (`rekomend`) beside option
+  lines, or a `Q-NNN` heading, and blocks one with no `Pełna odpowiedź:` line; the `PreToolUse` push guard takes a push
+  that names a decision (`decyzj`, `rekomend`, `pytani`) as one that names a `Q-NN`; (b) **an independent check before
+  asking**: each decision sheet is written to a file first, a fresh read-only subagent gets that file and the four
+  sources and lists every claim it cannot verify or finds false, every pro or con that holds for every option, and
+  every option the sources suggest that the sheet lacks; the session fixes the sheet or says why not, and the hook lets
+  a message or push with those `Q-NNN` ids through only when the sheet file and the checker's reply file exist (as
+  `review-guard.mjs` proves a review). Weighed: (b) catches both failures of (3), invented claims and missed options,
+  by a reader not anchored on the sheet (z. 39), at one subagent run a question, a few a day; a citation required on
+  every `Zalety:`/`Wady:` line catches false facts only, not a missed option, and invites ritual citations; prose
+  alone already failed (the rule of 2026-11-30, z. 14, z. 21). The hook still proves that the check ran, not that it
+  was used (as D-083's). (5) Until (4) lands, the session's memory holds the order: search, options and the missed
+  ones, every claim checked, then the recommendation with which pro outweighs which con. Check: R-079 `ticket.md` →
+  `## Decisions`; `tools/test-decision-guard.mjs` after (4).
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3990,7 +4020,7 @@ Columns:
 | R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | ready |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
-| R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249 | R-044, R-071 | M | delegated | night | — | — | — | planned |
+| R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249, D-250 | R-044, R-071 | M | delegated | night | — | — | — | ready |
 | R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | ready |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
@@ -6022,24 +6052,24 @@ exit 0); `log-previous` moved 1 paragraph. Tonight's tickets, by protocol step 2
   clean; D-249 makes it R-198 `ready` (S, `delegated`, `night`: `limen file-review` retries a `not filed` filing and
   FINDINGS_NOT_FILED names that try). The rest of R-078 stays `planned`: its split into five tickets and six taste
   choices (the inventory's §4 (a), §7) are a variants sheet for Adrian by day.
-- R-079: its variants sheet went to Adrian with a push (about 20:40): 79.1 the limits key (`qualityLandings`
-  recommended), 79.2 the command (`limen quality start` recommended; a correction sent after: `limen spawn quality
-  "<task>"` exists today, so option (c)'s cost is a task the model writes, not a spawn grammar exception), 79.3 the
-  wake's text (two sentences in `hold`'s register recommended). Its `ticket.md` is written with the recommendations
-  marked PENDING; it is `ready` only once Adrian's answers stand in its `## Decisions`. R-079 is M (D-249 (3)).
-- Adrian asked (about 20:50) what happened to the Q-NNN numbering: the last was Q-158 (2026-12-05, D-224); since then
-  no session numbered its questions (sheets as `<ticket>.<n>`, plain questions otherwise), with no decision that
-  changed it. Proposed: every standalone question takes the next number from Q-159, sheet items stay `<ticket>.<n>`.
+- R-079 `ready` (M, D-249 (3)): its variants sheet went to Adrian with a push (about 20:40) as 79.1–79.3, outside
+  the hook's form; Adrian asked about the Q-NNN numbering, then for the questions again as Q-159–Q-162, then whether
+  the pros and cons were really weighed: they were not (D-250 (3)). Weighed again, Q-160's recommendation became
+  `limen spawn quality` with a task Limen builds; Adrian (about 21:10): "zgodnie z rekomendacjami" to Q-159–Q-162
+  (D-250 (1)), with the lesson and the fix of the hook (D-250 (4), (5)): the session's memory now holds the order, and
+  the guard's change is the first work of the next day session.
 - Night preflight so far (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → 44/44; `node --test
   adrian-rebuild/tools/test-handover.mjs` → 28/28; `night.mjs` last changed at `18253438`; no `.night/lock` and no
   `night.mjs` running.
 
 Next (for the night run of 2026-12-09 to 10 and then the session of 2026-12-10, D-227; stage 8: R-192–R-197 `done`):
-1. Night: the `ready` tickets, in dependency order: R-080 and R-198 (two independent branches, D-054 (1)), and R-079
-   only if its `ticket.md` → `## Decisions` holds Adrian's dated answers to 79.1–79.3. R-167 is not `ready`: the
-   residual model job for unknown `touches:` (the R-066 inventory's part 5) needs a name (T-18), Adrian's.
-2. Morning: settle the night's questions (D-183, D-186); list the night defaults of D-054 (2) for Adrian. Then R-078's
-   variants sheet with a push (`evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into
+1. Night: the `ready` tickets, in dependency order: R-079, R-080 and R-198 (three independent branches, D-054 (1);
+   D-250 (1)). R-167 is not `ready`: the residual model job for unknown `touches:` (the R-066 inventory's part 5)
+   needs a name (T-18), Adrian's.
+2. Morning, before any question to Adrian: D-250 (4), the guard's change (a `Tools:` commit with its tests and a
+   `rebuild-reviewer` review): no decision question outside the hook, and an independent check of each sheet before
+   it is asked. Then settle the night's questions (D-183, D-186) and list the night defaults of D-054 (2). Then R-078's
+   variants sheet as Q-NNN questions with a push (`evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into
    R-199–R-203 by the inventory's rows R-198–R-202, renumbered since D-249 took R-198, §8 open points 1–6 settled
    under D-183 where no taste is involved), and R-167's sheet (the model job's name, or its drop) once R-080 is done.
 3. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
