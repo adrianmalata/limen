@@ -4,7 +4,8 @@ częściami ograniczonymi przez R-068 i R-073 przekraczają 100 znaków, porzuco
 etykiety, nie z rekordu. Zmiana: jedno zawijanie każdej linii obu widoków (reszta 4 spacje głębiej), porzucony job
 tylko w „Abandoned work” z etykietą, korzeń projektu przez wspólny folder Gita, ticket z rekordu, głowa statusu zgłasza
 część, której nie przeczyta, i idzie dalej, oraz linia oczekiwania z ticketem także w części „Open questions”. Stan:
-active, tryb pair z `Run` night (D-054 (3)), implementuje `rebuild-implementer`. -->
+done, tryb pair z `Run` night (D-054 (3)), zrobił `rebuild-implementer`; BLOCKED o testach `github` rozstrzygnięty
+bramką (decyzja (5)); recenzja PASS w rundzie 1. -->
 
 # R-189 Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates
 
@@ -195,3 +196,9 @@ under `Running without an active ticket:`, and in the wake by its label as it is
   whole, as the other parts that list no job do; under `--all` the head keeps `status-days`, since the board's Proven
   holds the older closes. (4) In a linked worktree the root is the primary checkout's, by `gitCommonDir`; a job's
   `LIMEN_CONTEXT_ROOT` is not read, so the owner in a worktree gets the same root as a job there.
+- 2026-12-09 (the implementer's `BLOCKED` after its last edit; settled by `limen-rebuild-97` under D-183, Adrian's
+  to overturn): (5) 25 tests of `test/cli/github.test.ts` failed in the implementer's own run, which had no gate
+  TMPDIR, so the poller's `privatePath` refused `/tmp` (mode 1777, `GITHUB_CONFIG`); none of the changed files is on
+  that path. Option (a): the main session's gate decides (protocol step 4), since it runs with a private TMPDIR at 0700
+  (`gate-env.mjs`): `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-189.gate` → exit 0, the
+  product's tests 3607/3607, the file among them. The implementer had finished every other step, so it was not resumed.

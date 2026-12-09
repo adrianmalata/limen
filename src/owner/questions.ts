@@ -14,15 +14,16 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type BadData, parseJson, refusedValue } from "../boundary.ts";
 import { type JobRecord, jobFolders, type Question, questionOf, readRecord } from "../job/record.ts";
+import { questionTicket } from "../job/rounds.ts";
 import type { JobReader } from "../job/unlanded.ts";
 import { limitValue } from "../limit-registry.ts";
 import type { StateView } from "../operation.ts";
 import { LimenError, refused } from "../outcome.ts";
-import { WIDTH } from "../parser.ts";
 import { limitCount, limitsFile } from "../project/limits.ts";
 import { projectName } from "../project/published-copy.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import { hasCode } from "../system-error.ts";
+import { wrapped } from "../word-cut.ts";
 
 /**
  * The open questions of kind decision a project holds before a worker spawn refuses, when its limits file sets no
@@ -297,36 +298,6 @@ export async function ownerBlocks(root: string, since: number): Promise<OwnerBlo
 }
 
 /**
- * `text` laid out in lines of at most `width`, `WIDTH` when none is given (T-10), each after `indent`, the later ones
- * after `indent` and four spaces, or after none when that leaves no room in a line. A word longer than a line, such as
- * a URL or a path, goes on in the next line, cut between two letters.
- */
-export function wrapped(text: string, indent: string, width: number = WIDTH): string[] {
-	const deeper = `${indent}    `;
-	const later = deeper.length < width - 1 ? deeper : "";
-	const lines: string[] = [];
-	let line = "";
-	for (const word of text.split(" ")) {
-		if (line === "") {
-			line = `${indent}${word}`;
-		} else if (line.length + 1 + word.length > width) {
-			lines.push(line);
-			line = `${later}${word}`;
-		} else {
-			line = `${line} ${word}`;
-		}
-		while (line.length > width) {
-			// A letter of two UTF-16 units (a high surrogate before its pair) stays whole, unless it is the line's first.
-			const unit = line.charCodeAt(width - 1);
-			const cut = unit >= 0xd800 && unit <= 0xdbff && width > 1 ? width - 1 : width;
-			lines.push(line.slice(0, cut));
-			line = `${later}${line.slice(cut)}`;
-		}
-	}
-	return [...lines, line];
-}
-
-/**
  * The waiting line of the open question `question` (T-21 (2)): "waiting for owner since <date>: <question> (Q-NNN)",
  * with the ticket it waits on after its number when `ticket` names one (D-244 (14)).
  */
@@ -337,20 +308,21 @@ export function waitingLine(question: Question, ticket?: string): string {
 
 /**
  * The lines of `limen status` of the open questions of the project at `root` (T-21 (2), T-05 (3)): for each, "waiting
- * for owner since <date>: <question> (Q-NNN)", then its kind and who asked it, and its parts, an escalation's with the
- * owner channel's two actions (T-05 3a), each line within `WIDTH` (T-10). Empty while none is open.
+ * for owner since <date>: <question> (Q-NNN, FNNN)", the ticket as the owner parts name it (D-244 (14)), then its kind
+ * and who asked it, and its parts, an escalation's with the owner channel's two actions (T-05 3a), each line within
+ * the registry's line width (T-10). Empty while none is open.
  */
 export async function questionLines(root: string): Promise<string[]> {
 	const open = await openQuestions(root);
 	if (open.length === 0) {
 		return [];
 	}
-	const lines = open.flatMap(({ question, job }) => [
-		...wrapped(waitingLine(question), "  "),
-		`    ${question.kind} · ${job === undefined ? "the coordinator" : `job ${job.id} · ${job.record.state}`}`,
+	const lines = open.flatMap((entry) => [
+		...wrapped(waitingLine(entry.question, questionTicket(entry)), "  "),
+		`    ${entry.question.kind} · ${entry.job === undefined ? "the coordinator" : `job ${entry.job.id} · ${entry.job.record.state}`}`,
 		...[
-			...partLines(question),
-			...(question.kind === "escalation" ? [ownerChannelLine(root, question.id)] : []),
+			...partLines(entry.question),
+			...(entry.question.kind === "escalation" ? [ownerChannelLine(root, entry.question.id)] : []),
 		].flatMap((part) => wrapped(part, "    ")),
 	]);
 	return [`Open questions (${open.length}):`, ...lines];

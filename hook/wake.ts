@@ -19,6 +19,7 @@ import {
 	readRecordSync,
 	writeOwedWake,
 } from "../src/job/record.ts";
+import { ticketNumberOf } from "../src/job/rounds.ts";
 import { ownerText } from "../src/job/usage.ts";
 import {
 	advisorySlot,
@@ -76,7 +77,6 @@ import {
 } from "../src/runtime/pi-api.ts";
 import { markHookStart } from "../src/runtime/start-times.ts";
 import { closedFeatures } from "../src/spec/lanes.ts";
-import { TICKET_FORM, ticketNumbersIn } from "../src/spec/ticket-number.ts";
 
 const CACHE_REFRESH_MS = 30_000;
 const SWEEP_MS = 500;
@@ -106,7 +106,14 @@ const WAKE_TYPE = "limen-wake";
  * turn's tool calls and steers, in the same run.
  */
 const WAKE_SEND = { deliverAs: "followUp", triggerTurn: true } as const;
-type FinishedJob = { readonly id: string; readonly label: string; readonly state: string; readonly finishedAt: number };
+/** A finished job of the status line: its id, its label, the number of the ticket its record names, its state and end. */
+type FinishedJob = {
+	readonly id: string;
+	readonly label: string;
+	readonly ticket: string | undefined;
+	readonly state: string;
+	readonly finishedAt: number;
+};
 /** A coordinator's turn that ended on the subscription limit (D-097 (5) (h)): when, and the reset its text named. */
 type LimitEnd = { readonly at: number; readonly resetAt: string | null };
 type HerdrPane = { readonly binary: string; readonly pane: string };
@@ -1499,10 +1506,11 @@ async function jobDisplay(
 > {
 	const running = await Promise.all(
 		runningIds.map(async (id) => {
-			const label = recordOf(join(jobs, id))?.label || id;
+			const record = recordOf(join(jobs, id));
+			const name = shortLabel(record?.label || id, recordTicket(record));
 			const pulse = await pulseOf(jobs, id);
 			const tool = progressOf(join(jobs, id))?.lastTool ?? "";
-			return { label, pulse, status: `${shortLabel(label)} ${pulse === "tool" && tool ? `${pulse}:${tool}` : pulse}` };
+			return { name, pulse, status: `${name} ${pulse === "tool" && tool ? `${pulse}:${tool}` : pulse}` };
 		}),
 	);
 	if (running.length === 0 && finished.length === 0) {
@@ -1512,7 +1520,7 @@ async function jobDisplay(
 	const named = limitValue("tab-jobs");
 	const summary = [
 		running.map(({ status }) => status),
-		finished.map(({ label, state }) => `${shortLabel(label)} ${state}`),
+		finished.map(({ label, ticket, state }) => `${shortLabel(label, ticket)} ${state}`),
 	]
 		.filter((names) => names.length > 0)
 		.map((names) => `${names.slice(0, named).join(" ")}${names.length > named ? ` +${names.length - named}` : ""}`)
@@ -1521,10 +1529,10 @@ async function jobDisplay(
 		running.length === 0
 			? `Limen · ${finished.length} finished`
 			: running.length === 1
-				? `Limen · ${shortLabel(running[0]?.label ?? "")}`
+				? `Limen · ${running[0]?.name ?? ""}`
 				: `Limen · ${running.length} jobs · ${running
 						.slice(0, named)
-						.map(({ label }) => shortLabel(label))
+						.map(({ name }) => name)
 						.join(" ")}`;
 	return {
 		status: `limen ${running.length} · ${summary}`,
@@ -1562,6 +1570,7 @@ function finishedJobs(jobs: string): FinishedJob[] {
 		candidates.push({
 			id,
 			label,
+			ticket: recordTicket(record),
 			state: record.state,
 			finishedAt: Date.parse(record.finishedAt ?? "") || 0,
 			branch: record.branch ?? "",
@@ -1656,23 +1665,28 @@ function herdrDisplayAgent(pulses: readonly Pulse[], leadIdle: boolean): string 
 	const jobs = `${pulses.length} ${pulses.length === 1 ? "job" : "jobs"}`;
 	return leadIdle ? `Limen · waiting on ${jobs}` : `Limen · ${jobs}`;
 }
+/** The number of the ticket `record` names (R-063); none for no record, or one that names no ticket. */
+function recordTicket(record: JobRecord | undefined): string | undefined {
+	return record?.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
+}
 /**
- * The words of a job's label before its ticket number, then the number: a label Limen builds ends with its number
- * already, so it passes unchanged (T-24, R-067), and an older record's `F123-slug words` label reads in the same order.
- * The number is the one form of src/spec/ticket-number.ts.
+ * A job's name in the status line and the tab title: its label with `ticket`, the number of the ticket its record
+ * names, moved to the end, and no other number of the label (T-24, R-189). A label Limen builds ends with its number
+ * already, so it passes unchanged (R-067), whatever ticket its title names, and an older record's `F123-slug words`
+ * label reads in the same order; a job whose record names no ticket shows its label as it is, since a label's text is
+ * no source of a ticket.
  */
-function shortLabel(label: string): string {
+function shortLabel(label: string, ticket: string | undefined): string {
 	const name = label.trim();
-	const [feature] = ticketNumbersIn(name);
-	if (!feature) {
+	if (ticket === undefined || new RegExp(`\\b${ticket}$`, "i").test(name)) {
 		return name;
 	}
-	const legacy = new RegExp(`^(${TICKET_FORM})(?:-([^\\s]+))?(?:\\s+(.+))?$`, "i").exec(name);
-	const first = new RegExp(`\\b${TICKET_FORM}\\b`, "i");
-	const words = (legacy ? legacy[3] || legacy[2]?.replaceAll("-", " ") || "" : name.replace(first, ""))
+	const legacy = new RegExp(`^${ticket}(?:-([^\\s]+))?(?:\\s+(.+))?$`, "i").exec(name);
+	const own = new RegExp(`\\b${ticket}\\b`, "i");
+	const words = (legacy ? legacy[2] || legacy[1]?.replaceAll("-", " ") || "" : name.replace(own, ""))
 		.replace(/^[\s·-]+|[\s·-]+$/g, "")
 		.replace(/\s+/g, " ");
-	return words ? `${words} · ${feature}` : feature;
+	return words ? `${words} · ${ticket}` : ticket;
 }
 function stateOf(jobs: string, id: string): string {
 	return recordOf(join(jobs, id))?.state ?? "";

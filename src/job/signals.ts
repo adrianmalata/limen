@@ -8,8 +8,9 @@
 // heading, which goes on in the next line when a record's text makes it longer (T-10). With `--sessions` the
 // coordinator's two lines follow, as they follow the report, and then what the read could not read (Decision (8)).
 import { limitValue } from "../limit-registry.ts";
-import { type QuestionEntry, wrapped } from "../owner/questions.ts";
+import type { QuestionEntry } from "../owner/questions.ts";
 import { type Cost, costText, pricesFile, sumCosts } from "../project/model-prices.ts";
+import { wrapped } from "../word-cut.ts";
 import type { JobRecord } from "./record.ts";
 import { recordRounds, roundLimit, ticketNumberOf } from "./rounds.ts";
 import {

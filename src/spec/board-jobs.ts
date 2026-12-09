@@ -1,13 +1,15 @@
 // `limen board`, a read (T-04, R-066 Change 6): the board generated from the ticket folders at HEAD (src/spec/board.ts)
 // with each active ticket's running or last job under its Now line, and a line naming `limen spec fix` when the file
-// differs; `limen spec fix` writes it. Its Now section is the one section reader's (src/spec/sections.ts).
+// differs; `limen spec fix` writes it. Its Now section is the one section reader's (src/spec/sections.ts). A job
+// belongs to the ticket its record names, never to a number of its label, its task or its commits (T-24, R-189), and
+// every line goes through the one wrap of a view at the registry's line width (T-10, D-244 (10)).
 import { join } from "node:path";
-import { jobFeatures } from "../job/job.ts";
 import { shownState } from "../job/listing.ts";
 import { jobFolders, readRecord } from "../job/record.ts";
+import { ticketNumberOf } from "../job/rounds.ts";
 import { formatAge } from "../job/view.ts";
-import { commitList, limenRoot, unlandedBranches, workspaceRepository } from "../project/git.ts";
-import { readOptional } from "../project/inherit.ts";
+import { limenRoot, unlandedBranches, workspaceRepository } from "../project/git.ts";
+import { wrappedView } from "../word-cut.ts";
 import { BOARD, checkoutBoard, generateBoard } from "./board.ts";
 import { sectionNamed } from "./sections.ts";
 import { TICKET_FORM } from "./ticket-number.ts";
@@ -19,7 +21,8 @@ interface BoardJob {
 	readonly id: string;
 	readonly label: string;
 	readonly state: string;
-	readonly features: ReadonlySet<string>;
+	/** The number of the ticket the job's record names (R-063); none for a record that names none. */
+	readonly ticket: string | undefined;
 	readonly branch: string;
 	readonly repository: string;
 	readonly startedAt: number;
@@ -28,26 +31,32 @@ interface BoardJob {
 
 /**
  * The board of the project at `cwd` generated from its ticket folders at HEAD, with each active ticket's jobs, and a
- * last line naming `limen spec fix` when the checkout's board differs from it, an older board written by hand too.
+ * last line naming `limen spec fix` when the checkout's board differs from it, an older board written by hand too;
+ * each line within the registry's line width (`wrappedView`).
  */
 export async function projectBoard(cwd: string): Promise<string> {
 	const root = limenRoot(cwd);
 	const board = await generateBoard(root);
 	const stale = (await checkoutBoard(root)) !== board;
-	return [
-		withJobs(board, await readJobs(root)).trimEnd(),
-		...(stale ? [`\n${BOARD} differs from the board of the ticket folders; limen spec fix writes it.`] : []),
-	].join("\n");
+	return wrappedView(
+		[
+			withJobs(board, await readJobs(root)).trimEnd(),
+			...(stale ? [`\n${BOARD} differs from the board of the ticket folders; limen spec fix writes it.`] : []),
+		].join("\n"),
+	);
 }
 
-/** Puts each active ticket's jobs under its Now line, and lists running jobs that name no active ticket. */
+/**
+ * Puts each active ticket's jobs under its Now line, and lists running jobs whose record names no active ticket, or
+ * none, below Now.
+ */
 function withJobs(board: string, jobs: readonly BoardJob[]): string {
 	const now = Date.now();
 	const lines = board.split("\n");
 	// The generator writes a Now section into every board.
 	const { start, end } = sectionNamed(lines, "Now") ?? { start: lines.length, end: lines.length };
 	const codes = lines.slice(start, end).flatMap((line) => NOW_TICKET.exec(line)?.[1] ?? []);
-	const shown = new Map(codes.map((code) => [code, ticketJobs(jobs.filter((job) => job.features.has(code)))]));
+	const shown = new Map(codes.map((code) => [code, ticketJobs(jobs.filter((job) => job.ticket === code))]));
 	const landed = landedJobs([...shown.values()].flatMap((show) => (show.last?.state === "done" ? [show.last] : [])));
 	const section = lines.slice(start, end).flatMap((line) => {
 		const code = NOW_TICKET.exec(line)?.[1] ?? "";
@@ -76,7 +85,7 @@ function withJobs(board: string, jobs: readonly BoardJob[]): string {
 		}
 		return [line, `  - last job done, not landed: ${ended}; limen land ${last.id}`];
 	});
-	const loose = jobs.filter((job) => job.state === "running" && ![...job.features].some((code) => shown.has(code)));
+	const loose = jobs.filter((job) => job.state === "running" && !shown.has(job.ticket ?? ""));
 	const trailing = section.at(-1) === "" ? [""] : [];
 	const body = trailing.length ? section.slice(0, -1) : section;
 	const extra = loose.map((job) => `- ${job.label} (\`${job.id}\`, started ${formatAge(now - job.startedAt)})`);
@@ -111,30 +120,22 @@ function landedJobs(done: readonly BoardJob[]): ReadonlySet<string> {
 	return landed;
 }
 
+/** The jobs of the project at `root`, each with the number of the ticket its record names. */
 async function readJobs(root: string): Promise<BoardJob[]> {
 	const jobsRoot = join(root, ".limen", "jobs");
 	const ids = await jobFolders(jobsRoot);
 	return Promise.all(
 		ids.map(async (id) => {
-			const dir = join(jobsRoot, id);
-			const record = await readRecord(dir);
+			const record = await readRecord(join(jobsRoot, id));
 			const state = shownState(record);
-			const label = record?.label ?? "";
 			const branch = record?.branch ?? "";
-			const task = (readOptional(join(dir, "task.md")) ?? "").trim();
 			const repository = record?.repo ? workspaceRepository(root, record.repo) : root;
-			// A running job has not recorded its commits yet; read the ones its branch holds beyond this checkout.
-			const log =
-				state === "running" && branch
-					? (commitList(repository, "HEAD", branch) ?? "")
-					: (record?.commits ?? []).join("\n");
 			const [started, finished] = [record?.startedAt ?? "", record?.finishedAt ?? ""];
-			const subjects = log.split("\n").map((line) => line.replace(/^\S+ /, ""));
 			return {
 				id,
-				label: label || id,
+				label: record?.label || id,
 				state,
-				features: jobFeatures(label, id, task, subjects),
+				ticket: record?.ticket === undefined ? undefined : ticketNumberOf(record.ticket),
 				branch,
 				repository,
 				startedAt: Date.parse(started) || 0,

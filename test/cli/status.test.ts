@@ -8,7 +8,9 @@
 // coordinator's process (T-32 (4)), shows a dead job without
 // ending it (T-04), and names the jobs the seat sweep cannot end, a sweep that does not run (R-032), a usage poll
 // that does not run (R-059) and a hook on main that is missing, out of date or not Limen's (R-156); with --ticket it
-// lists only the jobs whose record names that ticket (R-067).
+// lists only the jobs whose record names that ticket (R-067); every line within 100 characters by one wrap, an
+// abandoned job off the candidates with its label on its branch's line, the project's root in a job's worktree, a
+// head part it cannot read named and the rest printed, and a refused question file (R-189).
 import assert from "node:assert/strict";
 import {
 	copyFileSync,
@@ -17,6 +19,7 @@ import {
 	readFileSync,
 	readlinkSync,
 	rmSync,
+	symlinkSync,
 	utimesSync,
 	writeFileSync,
 } from "node:fs";
@@ -27,7 +30,7 @@ import type { JobRecord } from "../../src/job/record.ts";
 import { limitMilliseconds } from "../../src/limit-registry.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { ownerParts } from "../../src/project/owner-view.ts";
-import { COPY_FOLDER, copyLayout } from "../../src/project/published-copy.ts";
+import { COPY_FOLDER, copyLayout, treeName } from "../../src/project/published-copy.ts";
 import { localDay } from "../../src/spec/lanes.ts";
 import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
@@ -57,6 +60,42 @@ import { snapshot } from "../snapshot.ts";
 const MANUAL_TEMPLATE = fileURLToPath(new URL("../../templates/manual.md", import.meta.url));
 const ALERTS_TOOL = fileURLToPath(new URL("../../seat/alerts.ts", import.meta.url));
 const HEADER = "Leftover files (1); check them, then run limen init --drop-leftovers:";
+/** The header of the section of abandoned work's branches. */
+const ABANDONED_HEADER = "Abandoned work (Limen keeps each branch until a person deletes it):";
+
+/**
+ * The lines of `text`, each with the lines the view's wrap put after it, 4 spaces deeper than its own indent, joined
+ * back with a blank, as it was before the wrap (D-244 (10)). No part of `limen status` but `--all`'s rows indents an
+ * item 4 spaces deeper than the line above it, so only a wrap's rest is.
+ */
+function unwrapped(text: string): string[] {
+	const lines: string[] = [];
+	let indent = -1;
+	for (const line of text.split("\n")) {
+		const own = /^ */.exec(line)?.[0].length ?? 0;
+		if (lines.length > 0 && own === indent + 4 && own < line.length) {
+			lines.push(`${lines.pop()} ${line.slice(own)}`);
+		} else {
+			lines.push(line);
+			indent = own;
+		}
+	}
+	return lines;
+}
+
+/**
+ * The lines of `stdout`, unwrapped, from the one that starts with `header` up to the next line that is not indented
+ * below it; none when no line starts with `header`.
+ */
+function joinedLines(stdout: string, header: string): string[] {
+	const lines = unwrapped(stdout);
+	const at = lines.findIndex((line) => line.startsWith(header));
+	if (at < 0) {
+		return [];
+	}
+	const end = lines.findIndex((line, index) => index > at && !line.startsWith("  "));
+	return lines.slice(at, end < 0 ? undefined : end);
+}
 
 test("limen status lists an AGENTS.md identical to the package's coordinator manual as a leftover file before Older", async (t) => {
 	const p = await plant();
@@ -322,7 +361,7 @@ test("limen status names a running job's note by its file, advisory", async (t) 
 	await release(dir, t.signal);
 	assert.equal(run.status, 0, run.stderr);
 	const label = jobRecord(p, id)?.label;
-	const line = run.stdout.split("\n").find((entry) => entry.startsWith(`  ${label} (${id})`)) ?? run.stdout;
+	const line = unwrapped(run.stdout).find((entry) => entry.startsWith(`  ${label} (${id})`)) ?? run.stdout;
 	assert.ok(line.endsWith(" · advisory: tool stall observation uncertain: CPU or process identity unavailable"), line);
 });
 
@@ -338,7 +377,7 @@ test("limen status shows a running job whose log has had no line for 90 seconds 
 		const at = new Date(Date.now() - seconds * 1_000);
 		utimesSync(join(dir, "log"), at, at);
 		const run = limen(p, ["status"]);
-		return run.stdout.split("\n").find((line) => line.startsWith(`  still · worker (${id})`)) ?? run.stdout;
+		return unwrapped(run.stdout).find((line) => line.startsWith(`  still · worker (${id})`)) ?? run.stdout;
 	};
 	const [recent, still] = [row(60), row(150)];
 	await release(dir, t.signal);
@@ -360,7 +399,7 @@ test("limen status: --all prints the summary without the 7-day window and under 
 	assert.ok(limen(p, ["status"]).stdout.includes("Older: 1 record (limen status --all)"));
 	const run = limen(p, ["status", "--all"]);
 	assert.equal(run.status, 0, run.stderr);
-	const lines = outputText(run).split("\n");
+	const lines = unwrapped(outputText(run));
 	const rows = (id: string) => lines.filter((line) => line.includes(` · id ${id} · `)).length;
 	assert.deepEqual(
 		[lines[0]?.startsWith("Project "), lines.some((line) => line.startsWith("Older:")), lines.includes("Jobs (2):")],
@@ -415,7 +454,7 @@ test("limen status lists a done job whose older record holds open checks as a ca
 	await editRecord(jobDir(p, id), () => ({ openChecks: ["Tests: not proven. No run."] }));
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
-	const lines = run.stdout.split("\n");
+	const lines = unwrapped(run.stdout);
 	const at = lines.indexOf("Candidates to inspect (1):");
 	assert.deepEqual(
 		[lines[at + 1], lines[at + 2], /open checks/i.test(run.stdout)],
@@ -528,7 +567,7 @@ test("T-05: limen status lists an open escalation with its four parts and the ow
 			[
 				"Open questions (1):",
 				"  waiting for owner since 2026-12-07: F001 used its 3 review rounds: one more round, or abandon?",
-				"      (Q-001)",
+				"      (Q-001, F001)",
 				"    escalation · the coordinator",
 				"    Problem: the export fails on DST days",
 				"    Tried: two repairs of the date code",
@@ -565,11 +604,11 @@ test("T-21: after limen migrate, limen status lists the needs-adam question of e
 			0,
 			[
 				"Open questions (2):",
-				"  waiting for owner since 2026-10-05: F001: Keep the atlas? (Q-001)",
+				"  waiting for owner since 2026-10-05: F001: Keep the atlas? (Q-001, F001)",
 				"    request · the coordinator",
 				"    I need: the owner's answer to the question that ticket F001 waits for",
 				"    Without it I do now: ticket F001 waits",
-				"  waiting for owner since 2026-10-07: F002: Export in UTC? (Q-002)",
+				"  waiting for owner since 2026-10-07: F002: Export in UTC? (Q-002, F002)",
 				"    request · the coordinator",
 				"    I need: the owner's answer to the question that ticket F002 waits for",
 				"    Without it I do now: ticket F002 waits",
@@ -684,24 +723,55 @@ test("limen status prints no owner decisions while .limen/decisions/ holds none"
 	);
 });
 
-// A-002: Limen never deletes a limen/abandon/<id> branch, so status names each one until a person deletes it, also once
-// retire moved its job's record to the job archive; before R-031 status named none.
-test("limen status lists each limen/abandon/<id> branch of the project with its commit", async (t) => {
-	const p = await plant();
-	t.after(() => p.cleanup());
+/** A done job of the plant with one commit, which `limen abandon` gave up on; its id. */
+function abandonedJob(p: Plant): string {
 	const id = spawnJob(p, "commit");
 	assert.equal(waitJob(p, id), "done");
 	const abandoned = limen(p, ["abandon", id]);
 	assert.equal(abandoned.status, 0, abandoned.stderr);
+	return id;
+}
+
+// A-002: Limen never deletes a limen/abandon/<id> branch, so status names each one until a person deletes it, also once
+// retire moved its job's record to the job archive; before R-031 status named none, and before R-189 its job's label.
+test("limen status lists each limen/abandon/<id> branch of the project with its commit and its job's label", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = abandonedJob(p);
 	const branch = `limen/abandon/${id}`;
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
-	const lines = run.stdout.split("\n");
-	const at = lines.indexOf("Abandoned work (Limen keeps each branch until a person deletes it):");
-	assert.ok(at > 0, run.stdout);
 	assert.deepEqual(
-		[lines[at + 1], lines[at + 2]?.startsWith("  ")],
-		[`  ${branch} · ${git(p.root, "rev-parse", "--short", branch)}`, false],
+		joinedLines(run.stdout, ABANDONED_HEADER),
+		[ABANDONED_HEADER, `  ${branch} · ${git(p.root, "rev-parse", "--short", branch)} · ${jobRecord(p, id)?.label}`],
+		run.stdout,
+	);
+});
+
+// D-244 (11), R-073 on the seat: abandon keeps the job's own branch, which holds commits HEAD lacks, so status listed
+// the job among the candidates by Git alone, beside its abandon branch.
+test("limen status lists an abandoned job under no Candidates to inspect line, by its record's abandoned marker", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = abandonedJob(p);
+	const run = limen(p, ["status"]);
+	assert.deepEqual(
+		[run.status, jobRecord(p, id)?.abandoned?.branch, joinedLines(run.stdout, "Candidates to inspect")],
+		[0, `limen/abandon/${id}`, ["Candidates to inspect (0):", "  none"]],
+		run.stdout,
+	);
+});
+
+// D-244 (11): the label comes from the record that names the branch's id, so a branch no record names has none.
+test("limen status lists an abandon branch whose job no record or archive holds with its commit alone", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const branch = "limen/abandon/2026-12-01-gone-1a2b3c4d";
+	git(p.root, "branch", branch);
+	const run = limen(p, ["status"]);
+	assert.deepEqual(
+		[run.status, joinedLines(run.stdout, ABANDONED_HEADER)],
+		[0, [ABANDONED_HEADER, `  ${branch} · ${git(p.root, "rev-parse", "--short", branch)}`]],
 		run.stdout,
 	);
 });
@@ -727,11 +797,11 @@ test("limen status lists each limen/held/<sha12> branch of the project with its 
 	);
 });
 
-// Review round 1, F2: before the fix status listed a workspace repository's abandon branches only while a record in
-// .limen/jobs/ named that repository, so the retire of the job's record hid its branch.
-test("limen status in a workspace lists the abandon branch of a workspace repository after retire moved its job", async (t) => {
-	const p = await plant();
-	t.after(() => p.cleanup());
+/**
+ * A workspace beside the plant's project with its child repository `api`, its module switched on, its routes, the
+ * plant's ticket and its published copy, initialised by `limen workspace init`; its root.
+ */
+async function plantedWorkspace(p: Plant): Promise<string> {
 	const workspace = join(p.parent, "workspace");
 	await repository(join(workspace, "api"));
 	await switchModules(workspace, ["workspace"]);
@@ -742,8 +812,19 @@ test("limen status in a workspace lists the abandon branch of a workspace reposi
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
 	assert.equal(limen(p, ["workspace", "init"], { cwd: workspace }).status, 0);
 	await republish(workspace, p.env.LIMEN_COPY_ROOT);
+	return workspace;
+}
+
+// Review round 1, F2: before the fix status listed a workspace repository's abandon branches only while a record in
+// .limen/jobs/ named that repository, so the retire of the job's record hid its branch. The label comes from the
+// record in the job archive (D-244 (11)).
+test("limen status in a workspace lists the abandon branch of a workspace repository after retire moved its job", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const workspace = await plantedWorkspace(p);
 	const id = spawnJob(p, "commit", ["--repo", "api"], { cwd: workspace });
 	assert.equal(waitJob(p, id, { cwd: workspace }), "done");
+	const label = jobRecord(p, id, { cwd: workspace })?.label;
 	const abandoned = limen(p, ["abandon", id], { cwd: workspace });
 	assert.equal(abandoned.status, 0, abandoned.stderr);
 	// The daily retire of the seat sweep takes a job whose marker is at least 24 hours old (R-101).
@@ -757,11 +838,12 @@ test("limen status in a workspace lists the abandon branch of a workspace reposi
 	const branch = `limen/abandon/${id}`;
 	const run = limen(p, ["status"], { cwd: workspace });
 	assert.equal(run.status, 0, run.stderr);
-	const lines = run.stdout.split("\n");
-	const at = lines.indexOf("Abandoned work (Limen keeps each branch until a person deletes it):");
-	assert.ok(at > 0, run.stdout);
 	const short = git(join(workspace, "api"), "rev-parse", "--short", branch);
-	assert.equal(lines[at + 1], `  ${branch} · ${short} · repo api`, run.stdout);
+	assert.deepEqual(
+		joinedLines(run.stdout, ABANDONED_HEADER),
+		[ABANDONED_HEADER, `  ${branch} · ${short} · ${label} · repo api`],
+		run.stdout,
+	);
 });
 
 // Review round 1, F6: work Git cannot read never reads as none, and the failure says which worktree and whose it is;
@@ -849,9 +931,9 @@ test("limen status prints no alerts warning when the timer is active and the ser
 	assert.ok(run.stdout.includes("Older: 0 records"), run.stdout);
 });
 
-/** The lines of `limen status` that name a missing or damaged published copy. */
+/** The lines of `limen status` that name a missing or damaged published copy, each unwrapped (`unwrapped`). */
 const copyLines = (stdout: string) =>
-	stdout.split("\n").filter((line) => /^(?:NO_PUBLISHED_COPY|BAD_DATA): /.test(line));
+	unwrapped(stdout).filter((line) => /^(?:NO_PUBLISHED_COPY|BAD_DATA): /.test(line));
 
 /** The plant's folder of the copies, which its LIMEN_COPY_ROOT names (test/plant.ts). */
 const copiesOf = (p: Plant) => join(p.parent, "published");
@@ -937,24 +1019,31 @@ test("limen status prints no published copy line while the project's copy is the
 /** The folder of the plant's project that holds the refusal file of each coordinator process (R-102). */
 const refusalsOf = (p: Plant) => join(p.root, ".limen", "refusals");
 
-/** A refusal file `name` of a coordinator's process in the plant's project, holding a hook's refusal with `message`. */
-function plantRefusal(p: Plant, name: string, message: string): void {
-	mkdirSync(refusalsOf(p), { recursive: true });
+/** A refusal file `name` of a coordinator's process in the project at `root`, holding a hook's refusal with `message`. */
+function plantRefusal(root: string, name: string, message: string): void {
+	const folder = join(root, ".limen", "refusals");
+	mkdirSync(folder, { recursive: true });
 	const refusal = { event: "message_end", field: "message", message, at: "2026-11-24T14:10:00.000Z" };
-	writeFileSync(join(refusalsOf(p), name), `${JSON.stringify(refusal)}\n`);
+	writeFileSync(join(folder, name), `${JSON.stringify(refusal)}\n`);
 }
 
-/** The lines of `limen status` that name a coordinator process's refusal. */
-const refusalLines = (stdout: string) => stdout.split("\n").filter((line) => line.startsWith("Coordinator process "));
+/** The lines of `limen status` that name a coordinator process's refusal, each unwrapped (`unwrapped`). */
+const refusalLines = (stdout: string) => unwrapped(stdout).filter((line) => line.startsWith("Coordinator process "));
+
+/**
+ * `line` without its blanks: a path longer than the room a wrapped line leaves is cut between two letters, which
+ * `unwrapped` joins back with a blank, so a line that holds a path of the test's temporary folder is compared so.
+ */
+const blankless = (line: string) => line.replaceAll(" ", "");
 
 const REFUSED = "Pi event message_end: message: expected an object, got nothing";
 
 // T-32 (4), D-055 (2): Pi shows a hook's refusal only in the coordinator's chat, so status names it while the file of
 // the process that refused holds it; R-102 keyed the file by the process, since the registration went with the seat rules.
-test("limen status shows a hook's refusal in a coordinator's process on one line, with the process, the time and the detail", async (t) => {
+test("limen status shows a hook's refusal in a coordinator's process as one line, wrapped, with the process, the time and the detail", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	plantRefusal(p, "4242-1.json", REFUSED);
+	plantRefusal(p.root, "4242-1.json", REFUSED);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(refusalLines(run.stdout), [
@@ -965,7 +1054,7 @@ test("limen status shows a hook's refusal in a coordinator's process on one line
 test("T-04: limen status reads a coordinator process's refusal and writes nothing: the project's state snapshot stays identical", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	plantRefusal(p, "4242-1.json", REFUSED);
+	plantRefusal(p.root, "4242-1.json", REFUSED);
 	const before = snapshot(p.root);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
@@ -977,8 +1066,8 @@ test("T-04: limen status reads a coordinator process's refusal and writes nothin
 test("limen status escapes a newline in a refusal file's name and in its refusal's message, so each refusal stays one line", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	plantRefusal(p, "4242-1.json", "Pi event message_end: message\nInjected line");
-	plantRefusal(p, "4243-1\nInjected.json", REFUSED);
+	plantRefusal(p.root, "4242-1.json", "Pi event message_end: message\nInjected line");
+	plantRefusal(p.root, "4243-1\nInjected.json", REFUSED);
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	const lines = refusalLines(run.stdout);
@@ -997,20 +1086,20 @@ test("limen status escapes a newline in a refusal file's name and in its refusal
 test("limen status shows a directory and a malformed file in .limen/refusals/ each as a BAD_DATA line and prints the rest", async (t) => {
 	const p = await plant();
 	t.after(() => p.cleanup());
-	plantRefusal(p, "4242-1.json", REFUSED);
+	plantRefusal(p.root, "4242-1.json", REFUSED);
 	mkdirSync(join(refusalsOf(p), "4243-1.json"));
 	writeFileSync(join(refusalsOf(p), "4244-1.json"), "not json");
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	// The line escapes the message as a JSON string does, its quotes too.
 	assert.deepEqual(
-		[refusalLines(run.stdout), run.stdout.includes("\nOlder: 0 records (limen status --all)\n")],
+		[refusalLines(run.stdout).map(blankless), run.stdout.includes("\nOlder: 0 records (limen status --all)\n")],
 		[
 			[
 				`Coordinator process 4242, 2026-11-24T14:10:00.000Z: a Limen hook refused ${REFUSED}`,
 				`Coordinator process 4243, time unknown: ${join(refusalsOf(p), "4243-1.json")}: expected a regular file with one name, got \\"another kind of file\\"`,
 				`Coordinator process 4244, time unknown: ${join(refusalsOf(p), "4244-1.json")}: expected JSON, got \\"not json\\"`,
-			],
+			].map(blankless),
 			true,
 		],
 	);
@@ -1026,11 +1115,11 @@ test("limen status shows a .limen/refusals that is a regular file as one BAD_DAT
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
 	assert.deepEqual(
-		[refusalLines(run.stdout), run.stdout.includes("\nOlder: 0 records (limen status --all)\n")],
+		[refusalLines(run.stdout).map(blankless), run.stdout.includes("\nOlder: 0 records (limen status --all)\n")],
 		[
 			[
 				`Coordinator process unknown, time unknown: ${refusalsOf(p)}: expected a folder, got \\"another kind of file\\"`,
-			],
+			].map(blankless),
 			true,
 		],
 	);
@@ -1093,7 +1182,7 @@ test("R-032: limen status names each job the sweep failed to end three times in 
 	}
 	const run = limen(p, ["status"]);
 	assert.equal(run.status, 0, run.stderr);
-	assert.deepEqual(block(run.stdout, "Jobs the sweep cannot end"), [
+	assert.deepEqual(joinedLines(run.stdout, "Jobs the sweep cannot end"), [
 		"Jobs the sweep cannot end (1):",
 		`  2026-11-24-thrice-5e6f7a8b: ${detail} (since ${since})`,
 	]);
@@ -1229,14 +1318,15 @@ test("limen status prints no usage warning when the usage timer is active and it
 const OTHER_TICKET = "spec/features/active/F002-other/ticket.md";
 
 /**
- * Writes the record of the job `id` of `p`, `fields` over those of a job that started now on its own branch, with the
- * task and the log that a job's folder holds, so that status lists it as a spawned job.
+ * Writes the record of the job `id` of the project at `root`, `fields` over those of a job that started now on its own
+ * branch, with the task and the log that a job's folder holds, so that status lists it as a spawned job.
  */
-async function plantedJob(p: Plant, id: string, fields: Partial<JobRecord>): Promise<void> {
+async function plantedJob(root: string, id: string, fields: Partial<JobRecord>): Promise<void> {
+	const dir = join(root, ".limen", "jobs", id);
 	const startedAt = new Date().toISOString();
-	await writeRecord(jobDir(p, id), { branch: `limen/${id}`, startedAt, ...fields });
-	writeFileSync(join(jobDir(p, id), "task.md"), "block\n");
-	writeFileSync(join(jobDir(p, id), "log"), "");
+	await writeRecord(dir, { branch: `limen/${id}`, startedAt, ...fields });
+	writeFileSync(join(dir, "task.md"), "block\n");
+	writeFileSync(join(dir, "log"), "");
 }
 
 /** The ids that the lines of `lines` name in parentheses, as status names a job after its label. */
@@ -1248,13 +1338,17 @@ test("T-24: limen status --ticket F001 lists the running jobs whose record names
 	const p = await plant();
 	t.after(() => p.cleanup());
 	const running = { state: "running", identity: DEAD } as const;
-	await plantedJob(p, "2026-12-07-mine-1a2b3c4d", { ...running, label: "mine · worker r1 · F001", ticket: TICKET });
-	await plantedJob(p, "2026-12-07-other-5e6f7a8b", {
+	await plantedJob(p.root, "2026-12-07-mine-1a2b3c4d", {
+		...running,
+		label: "mine · worker r1 · F001",
+		ticket: TICKET,
+	});
+	await plantedJob(p.root, "2026-12-07-other-5e6f7a8b", {
 		...running,
 		label: "other · worker r1 · F002",
 		ticket: OTHER_TICKET,
 	});
-	await plantedJob(p, "2026-12-07-named-9c0d1e2f", { ...running, label: "fix F001 by hand · worker" });
+	await plantedJob(p.root, "2026-12-07-named-9c0d1e2f", { ...running, label: "fix F001 by hand · worker" });
 	const run = limen(p, ["status", "--ticket", "F001"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
 	assert.equal(run.status, 0, run.stderr);
 	const lines = block(run.stdout, "Running");
@@ -1268,8 +1362,13 @@ test("limen status --ticket F001 counts only F001's older records, and with --al
 	const finishedAt = new Date(Date.now() - 8 * 86_400_000).toISOString();
 	const mine = "2026-11-29-mine-1a2b3c4d";
 	const other = "2026-11-29-other-5e6f7a8b";
-	await plantedJob(p, mine, { state: "done", finishedAt, label: "mine · worker r1 · F001", ticket: TICKET });
-	await plantedJob(p, other, { state: "done", finishedAt, label: "other · worker r1 · F002", ticket: OTHER_TICKET });
+	await plantedJob(p.root, mine, { state: "done", finishedAt, label: "mine · worker r1 · F001", ticket: TICKET });
+	await plantedJob(p.root, other, {
+		state: "done",
+		finishedAt,
+		label: "other · worker r1 · F002",
+		ticket: OTHER_TICKET,
+	});
 	const recent = limen(p, ["status", "--ticket", "F001"]);
 	const all = limen(p, ["status", "--ticket", "F001", "--all"]);
 	const lines = outputText(all).split("\n");
@@ -1351,4 +1450,205 @@ test("limen status says none found (not proof of an idle project) when Herdr lis
 		"Coordinator tabs:",
 		"  none found (not proof of an idle project)",
 	]);
+});
+
+/** A label as Limen builds one, of 40 characters, the most a label holds (T-24). */
+const LABEL = "The import reads both · worker r1 · F001";
+/** Another built label of 40 characters. */
+const CANDIDATE_LABEL = "Dates in UTC, at last · worker r1 · F001";
+/** An owner decision's text longer than its line leaves it, which the line cuts with … (A-034, D-244 (10)). */
+const LONG_DECISION =
+	"Keep every exported file in the old CSV layout, with the same column order and the same header names, until the partner confirms the new layout.";
+
+/**
+ * A fake Herdr in the plant's parent folder whose agent list holds one coordinator, in `folder`, and whose tab list
+ * labels its tab; its binary, for LIMEN_HERDR.
+ */
+function coordinatorHerdr(p: Plant, folder: string): string {
+	const agent = { cwd: folder, tab_id: "w1:t9", pane_id: "w1:p9", name: "the-coordinator", agent_status: "idle" };
+	const tab = { tab_id: "w1:t9", label: "the coordinator of the width test", number: 9 };
+	const bin = join(p.parent, "herdr-coordinator");
+	mkdirSync(bin);
+	const script = [
+		"#!/bin/sh",
+		'case "$1 $2" in',
+		`"agent list") echo '${JSON.stringify({ result: { agents: [agent] } })}' ;;`,
+		`"tab list") echo '${JSON.stringify({ result: { tabs: [tab] } })}' ;;`,
+		"esac",
+	];
+	writeFileSync(join(bin, "herdr"), `${script.join("\n")}\n`, { mode: 0o755 });
+	return join(bin, "herdr");
+}
+
+/** Commits a file on the new branch `branch` of the repository at `repository`, which stays on `main`. */
+function branchWithCommit(repository: string, branch: string): void {
+	git(repository, "switch", "-q", "-c", branch);
+	writeFileSync(join(repository, "export.txt"), "dates in UTC\n");
+	git(repository, "add", "export.txt");
+	git(repository, "commit", "-q", "-m", "F001: dates in UTC");
+	git(repository, "switch", "-q", "main");
+}
+
+// T-10, D-244 (10): before R-189 only the head, the open questions, the owner decisions and the copy line of status
+// kept to 100 characters, so a running job's line, a candidate's, a stuck job's, a refusal's, a coordinator's and the
+// rows of --all ran past it.
+test("T-10: every line of limen status and of limen status --all is at most 100 characters, a longer one going on 4 spaces deeper", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const workspace = await plantedWorkspace(p);
+	const [running, candidate] = ["2026-12-08-f001-worker-1a2b3c4d", "2026-12-08-f001-worker-5e6f7a8b"];
+	const branch = `limen/${candidate}-with-a-branch-name-long-enough`;
+	branchWithCommit(join(workspace, "api"), branch);
+	const job = { role: "worker", ticket: TICKET, repo: "api" } as const;
+	await plantedJob(workspace, running, { ...job, state: "running", label: LABEL, identity: DEAD });
+	const finishedAt = new Date().toISOString();
+	await plantedJob(workspace, candidate, { ...job, state: "done", label: CANDIDATE_LABEL, branch, finishedAt });
+	const since = "2026-12-08T10:00:00.000Z";
+	const detail = "limen-job-x.scope not ended: Failed to connect to the bus of the user manager, three times in a row";
+	const stuck = { since, attempts: 3, detail };
+	await plantedJob(workspace, "2026-12-08-f001-worker-9c0d1e2f", { ...job, state: "running", identity: DEAD, stuck });
+	plantRefusal(workspace, "4242-1.json", REFUSED);
+	plantDecision(workspace, {
+		id: "D-001",
+		quote: "w UTC",
+		decision: LONG_DECISION,
+		scope: "project",
+		until: "2099-12-31",
+	});
+	mkdirSync(join(workspace, "a-coordinator-folder"));
+	const env = { LIMEN_HERDR: coordinatorHerdr(p, join(workspace, "a-coordinator-folder")), LIMEN_REAP_CONFIRM_MS: "1" };
+	const status = limen(p, ["status"], { cwd: workspace, env });
+	const all = limen(p, ["status", "--all"], { cwd: workspace, env });
+	const lines = outputText(status).split("\n");
+	const at = lines.findIndex((line) => line.startsWith(`  ${CANDIDATE_LABEL} (${candidate})`));
+	const job40 = lines.findIndex((line) => line.startsWith(`  ${LABEL} (${running}) · `));
+	assert.deepEqual(
+		[
+			[status.status, all.status, LABEL.length],
+			[...lines, ...outputText(all).split("\n")].filter((line) => line.length > 100),
+			lines.slice(at, at + 2),
+			/^ {6}\S/.test(lines[job40 + 1] ?? ""),
+			unwrapped(outputText(status))
+				.find((line) => line.startsWith(`  ${LABEL} (${running}) · `))
+				?.endsWith(" · repo api"),
+			lines.includes(
+				"  D-001 Keep every exported file in the old CSV layout, with the same… (project, until 2099-12-31)",
+			),
+		],
+		[[0, 0, 40], [], [`  ${CANDIDATE_LABEL} (${candidate}) ·`, `      ${branch} · repo api`], true, true, true],
+		`${status.stdout}\n${all.stdout}`,
+	);
+});
+
+// R-073 (R-051 OP 6, R-132 OP 3, R-133 OP 1): status in a job's worktree took the worktree as its root, so its copy
+// line named the worktree's missing copy and it listed none of the project's jobs (R-189 Decision (4)).
+test("limen status in a job's worktree reports the project: its root, its published copy and its jobs", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const id = "2026-12-08-f001-worker-1a2b3c4d";
+	const worktree = join(p.parent, ".repo-limen-worktrees", id);
+	git(p.root, "worktree", "add", "-q", "-b", `limen/${id}`, worktree);
+	const fields = { state: "running", role: "worker", ticket: TICKET, label: LABEL, identity: DEAD, worktree } as const;
+	await plantedJob(p.root, id, fields);
+	const run = limen(p, ["status"], { cwd: worktree, env: { LIMEN_REAP_CONFIRM_MS: "1" } });
+	assert.deepEqual(
+		[
+			run.status,
+			outputText(run).split("\n")[0],
+			copyLines(run.stdout),
+			namedIds(joinedLines(run.stdout, "Running (").slice(1)),
+		],
+		[0, `Project ${p.root}`, [], [id]],
+		run.stdout,
+	);
+});
+
+// The note of R-073 (review round 1, note 5): the head read Git for its Done label and threw when the published commit
+// was missing from the local repository, so status printed nothing; it names the part it cannot read and goes on.
+test("T-01: limen status with a published commit the local repository lacks says Done: unknown with git's words and prints the rest", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const layout = copyLayout(p.root, copiesOf(p));
+	const lacked = "0123456789abcdef0123456789abcdef01234567";
+	mkdirSync(join(layout.folder, treeName(layout, lacked)));
+	rmSync(layout.link);
+	symlinkSync(treeName(layout, lacked), layout.link);
+	const run = limen(p, ["status"]);
+	const lines = unwrapped(outputText(run));
+	const done = lines.filter((line) => line.startsWith("Done"));
+	assert.deepEqual(
+		[run.status, lines[0], done.length, lines.slice(lines.indexOf(done[0] ?? "") + 1, lines.indexOf("Running (0):"))],
+		[0, `Project ${p.root}`, 1, ["In progress: nothing", "Waiting for you: nothing"]],
+		run.stdout,
+	);
+	assert.match(done[0] ?? "", new RegExp(`^Done: unknown \\(GIT_FAILED: .*${lacked}.*\\)$`));
+});
+
+// D-244 (14), the note of R-073: the head's waiting line named its question's ticket, and the status's own part did not.
+test("limen status lists a question of a ticket under Open questions as waiting for owner with (Q-NNN, FNNN)", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const asked = "2026-12-04-f001-worker-1a2b3c4d";
+	const question = {
+		id: "Q-007",
+		kind: "decision",
+		asked: "2026-12-04T09:00:00.000Z",
+		question: "Export dates in UTC or in local time?",
+		know: "the ticket names no time zone",
+		options: ["UTC", "local time"],
+		recommend: "a",
+		because: "the files are compared across machines",
+	} as const;
+	await writeRecord(jobDir(p, asked), { state: "needs-decision", role: "worker", ticket: TICKET, question });
+	const run = limen(p, ["status"]);
+	assert.deepEqual(
+		joinedLines(run.stdout, "Open questions").slice(0, 3),
+		[
+			"Open questions (1):",
+			"  waiting for owner since 2026-12-04: Export dates in UTC or in local time? (Q-007, F001)",
+			`    decision · job ${asked} · needs-decision`,
+		],
+		run.stdout,
+	);
+});
+
+// R-189 fact 8, R-067's rule: --ticket keeps only that ticket's jobs in each part that lists jobs, and the head's
+// In progress lists jobs too, which held every running job.
+test("T-24: limen status --ticket F001 holds only the running jobs whose record names F001 under the head's In progress", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const running = { state: "running", role: "worker", identity: DEAD } as const;
+	await plantedJob(p.root, "2026-12-07-mine-1a2b3c4d", {
+		...running,
+		label: "mine · worker r1 · F001",
+		ticket: TICKET,
+	});
+	await plantedJob(p.root, "2026-12-07-other-5e6f7a8b", {
+		...running,
+		label: "other · worker r1 · F002",
+		ticket: OTHER_TICKET,
+	});
+	const run = limen(p, ["status", "--ticket", "F001"], { env: { LIMEN_REAP_CONFIRM_MS: "1" } });
+	const progress = joinedLines(run.stdout, "In progress");
+	assert.deepEqual(
+		[run.status, progress[0], progress.slice(1).map((line) => line.split(" · ")[0])],
+		[0, "In progress:", ["  F001 worker"]],
+		run.stdout,
+	);
+});
+
+// The note of R-138 (review round 1, note 1): R-138's Change 3 relies on status refusing a question file that does
+// not parse, which no test pinned; the head, which names a part it cannot read, leaves that refusal as it is.
+test("BAD_DATA: limen status refuses a question file that does not parse, naming the file", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	mkdirSync(join(p.root, ".limen", "questions"));
+	const file = join(p.root, ".limen", "questions", "Q-001.json");
+	writeFileSync(file, "{ not json\n");
+	const run = limen(p, ["status"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run).code, `${run.stdout}${run.stderr}`.includes(file)],
+		[4, "BAD_DATA", true],
+		`${run.stdout}${run.stderr}`,
+	);
 });

@@ -7,7 +7,7 @@ import { callWords, runsLimen, simpleCommands } from "../src/job/session-command
 import { ownerText } from "../src/job/usage.ts";
 import { environmentError } from "../src/outcome.ts";
 import { activeDecisions, decisionLine } from "../src/owner/decisions.ts";
-import { ownerBlocks, wrapped } from "../src/owner/questions.ts";
+import { ownerBlocks } from "../src/owner/questions.ts";
 import { tryParse } from "../src/parser.ts";
 import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
 import { moduleTitle } from "../src/project/modules.ts";
@@ -59,6 +59,7 @@ import {
 import { jobAudience } from "../src/runtime/roles.ts";
 import { markHookStart, START_TIMES_TYPE, startTimes } from "../src/runtime/start-times.ts";
 import { assistantStopReason } from "../src/runtime/stream.ts";
+import { wrapped } from "../src/word-cut.ts";
 
 /** The custom type of the context message (D-114 (1), T-16): a `limen-*` custom message, never a user message. */
 const CONTEXT_TYPE = "limen-context";

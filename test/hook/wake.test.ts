@@ -12,8 +12,9 @@
 // gives every other bash call but one limen command (D-153), every wake a Pi custom message of type `limen-wake`,
 // which alone confirms that a wake entered a run, never a user message (T-16, R-051), and a project's hold wake, sent
 // once with a header from git, never once its branch is gone, released at a limit end with no record, and logged in its
-// folder never through a link (R-134), and the coordinator's Herdr tab, which the hook names after the project's folder
-// with the tail of its jobs, whatever name the tab held (T-24, R-067).
+// folder never through a link (R-134), the coordinator's Herdr tab, which the hook names after the project's folder
+// with the tail of its jobs, whatever name the tab held (T-24, R-067), and a job's short name in the status line by
+// the ticket its record names (R-189).
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -624,6 +625,29 @@ test("the status line names three of five running jobs and counts the other two"
 	await until(() => coordinator.statuses.some((status) => status?.startsWith("limen 5 · ")));
 	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
 	assert.match(status, /^limen 5 · (?:[a-z]+ think ){3}\+2$/);
+});
+
+// T-24, R-073 (limen-rebuild-90): the short name moved the first ticket number of a label to its end, so a built label
+// whose title named another ticket showed that number last instead of the job's, which its record names (R-189).
+test("T-24: the status line names a job whose built label's title names F003 and whose record names F007 by its label, F007 last", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-record-ticket-");
+	const job = join(jobs, "2026-12-08-f007-worker-0001");
+	await runningJob(jobs, basename(job), "Port F003 dates · worker r1 · F007", '{"activity":"think","toolCalls":0}\n');
+	await editRecord(job, () => ({ ticket: "spec/features/active/F007-port/ticket.md" }));
+	const coordinator = startCoordinator("wake-record-ticket-session");
+	await until(() => coordinator.statuses.some((status) => status?.startsWith("limen 1 · ")));
+	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
+	assert.equal(status, "limen 1 · Port F003 dates · worker r1 · F007 think");
+});
+
+// T-24: a record from before R-063 names no ticket, and its label is no source of one.
+test("T-24: the status line names a job whose record names no ticket by its label as it is", async (t) => {
+	const { jobs, startCoordinator } = await hookProject(t, "limen-wake-no-ticket-");
+	await runningJob(jobs, "2026-12-08-hand-0002", "fix F001 by hand · worker", '{"activity":"think","toolCalls":0}\n');
+	const coordinator = startCoordinator("wake-no-ticket-session");
+	await until(() => coordinator.statuses.some((status) => status?.startsWith("limen 1 · ")));
+	const status = coordinator.statuses.findLast((line) => line !== undefined) ?? "";
+	assert.equal(status, "limen 1 · fix F001 by hand · worker think");
 });
 
 // T-24, D-179 (6): the scratch coordinator renamed its tab to its subject, as the manual told it; the hook's tail update

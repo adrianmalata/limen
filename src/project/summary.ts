@@ -6,14 +6,17 @@
 // blocks a worker spawn, whatever its age (A-001), each branch of abandoned work
 // (A-002), each job the seat sweep cannot end (R-032), a missing published copy (R-133), whether the seat's alerts, its
 // sweep and its usage poll run (A-066, A-024, R-059), a Limen hook's refusal in a coordinator's process (T-32 (4)), and
-// with `--all` every record and one row for each job (D-038). With `--ticket FNNN` the parts that list jobs hold only
-// the jobs whose record's `ticket` is that ticket's, never by a label's text, so a record from before R-063, which names
-// none, is left out; every other part stays as it is (T-20 (2), T-24, R-067). It is a read (T-04): a dead job is shown
-// as dead and left to the sweep, which finalizes it.
+// with `--all` every record and one row for each job (D-038). With `--ticket FNNN` the parts that list jobs, the head's
+// In progress among them, hold only the jobs whose record's `ticket` is that ticket's, never by a label's text, so a
+// record from before R-063, which names none, is left out; every other part stays as it is (T-20 (2), T-24, R-067,
+// R-189 Decision (3)). Every line of the summary goes through one wrap at the registry's line width, so a part that
+// comes later fits too (T-10, D-244 (10), R-189 Decision (1)). In a job's worktree it reports the project, whose
+// primary checkout Git's shared folder names (R-189 Decision (4)). It is a read (T-04): a dead job is shown as dead and
+// left to the sweep, which finalizes it.
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { shownField } from "../boundary.ts";
 import { ignoredSettings } from "../config.ts";
 import { coordinatorRefusals } from "../integrations/coordinator-refusals.ts";
@@ -21,9 +24,16 @@ import { herdrBinary } from "../integrations/herdr.ts";
 import { type GroupIdentity, jobMembership } from "../job/group-cabinet.ts";
 import { DEAD_WRAPPER, isTerminal } from "../job/job.ts";
 import { orderedJobs, renderJobDirectory, shownState } from "../job/listing.ts";
-import { escalatedStuck, type JobRecord, jobFolders, readRecord } from "../job/record.ts";
+import {
+	archivedJobs,
+	escalatedStuck,
+	type JobRecord,
+	jobFolders,
+	readRecord,
+	unmigratedFolder,
+} from "../job/record.ts";
 import { ticketNumberOf } from "../job/rounds.ts";
-import { abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
+import { abandonBranch, abandonBranches, unlandedSummary, unlandedWork } from "../job/unlanded.ts";
 import type { ShownJob } from "../job/view.ts";
 import { limitMilliseconds } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
@@ -31,7 +41,16 @@ import { decisionLines } from "../owner/decisions.ts";
 import { questionLines } from "../owner/questions.ts";
 import { platform } from "../platform/platform.ts";
 import { SWEEP_SERVICE, SWEEP_TIMER, USAGE_SERVICE, USAGE_TIMER } from "../platform/systemd-units.ts";
-import { limenRoot, unlandedBranches, workspaceRepositories, workspaceRepository, workspaceRoot } from "./git.ts";
+import { wrappedView } from "../word-cut.ts";
+import {
+	gitCommonDir,
+	limenRoot,
+	repoRoot,
+	unlandedBranches,
+	workspaceRepositories,
+	workspaceRepository,
+	workspaceRoot,
+} from "./git.ts";
 import { packageRoot } from "./inherit.ts";
 import { listLeftovers } from "./leftovers.ts";
 import { FOREIGN_STEP, mainGuardState } from "./main-guard.ts";
@@ -80,6 +99,8 @@ type JobFiles = {
 	readonly stuck: string;
 	/** The path of the ticket the record names (R-063); none for a job of no ticket. */
 	readonly ticket: string | undefined;
+	/** Whether `limen abandon` gave up on the job: its record holds the `abandoned` marker (A-002). */
+	readonly abandoned: boolean;
 };
 /**
  * What `limen status` shows: with `all` every record, and the rows of the jobs; with `ticket`, a number such as F001,
@@ -109,13 +130,14 @@ type Scan = {
 };
 
 /**
- * The summary of the project at `cwd`, as text for people: what runs, what landed, what waits for a decision, in the
- * last 7 days. With `all` it reports every record, and under the summary one row for each job of the project (D-038);
- * with `ticket` its parts that list jobs hold only that ticket's (`StatusFilter`). The owner parts at its head are the
- * footer's, so neither filter changes them.
+ * The summary of the project at `cwd` (`statusRoot`), as text for people: what runs, what landed, what waits for a
+ * decision, in the last 7 days, each line within the registry's line width (`wrappedView`). With `all` it reports
+ * every record, and under the summary one row for each job of the project (D-038); with `ticket` its parts that list
+ * jobs hold only that ticket's (`StatusFilter`). The owner parts at its head are the footer's, over the same window
+ * with `all` too; `ticket` keeps only that ticket's jobs in their In progress, the one of them that lists jobs.
  */
 export async function projectStatus(cwd: string, { all, ticket }: StatusFilter): Promise<string> {
-	const root = existsSync(`${resolve(cwd)}/.limen/jobs`) ? resolve(cwd) : limenRoot(cwd);
+	const root = statusRoot(cwd);
 	const jobsRoot = `${root}/.limen/jobs`;
 	const ids = await jobFolders(jobsRoot);
 	const scan: Scan = {
@@ -146,9 +168,9 @@ export async function projectStatus(cwd: string, { all, ticket }: StatusFilter):
 	sortUnlandedBranches(scan, ready, decide);
 	const workspace = workspaceRoot(root) !== undefined;
 	const coordinators = coordinatorLines(root, workspace, scan.workerTabs, scan.worktrees);
-	return [
+	const lines = [
 		`Project ${root}`,
-		...(await ownerParts(root, { since: scan.now - RECENT_MS, now: scan.now })),
+		...(await ownerParts(root, { since: scan.now - RECENT_MS, now: scan.now }, ticket)),
 		`Running (${scan.running.length}):`,
 		...(scan.running.length ? scan.running : ["  none"]),
 		`Candidates to inspect (${ready.length}):`,
@@ -158,7 +180,7 @@ export async function projectStatus(cwd: string, { all, ticket }: StatusFilter):
 		...(await questionLines(root)),
 		...(await decisionLines(root)),
 		...(await unlandedLines(root, ticket)),
-		...abandonLines(root, workspace),
+		...(await abandonLines(root, workspace)),
 		...heldLines(root),
 		...mainGuardLines(root),
 		...(scan.uncertain.length ? ["Unconfirmed jobs:", ...scan.uncertain] : []),
@@ -174,7 +196,34 @@ export async function projectStatus(cwd: string, { all, ticket }: StatusFilter):
 		"Coordinator tabs:",
 		...coordinators,
 		...(all ? await jobRows(root, jobsRoot, scan.shown) : []),
-	].join("\n");
+	];
+	return wrappedView(lines.join("\n"));
+}
+
+/**
+ * The root of the project whose summary a command at `cwd` shows: in a linked worktree, such as a job's, the primary
+ * checkout (`primaryCheckout`), so every part reads the project, never the worktree, and a job's LIMEN_CONTEXT_ROOT is
+ * not read, so the owner there gets the root a job gets (R-189 Decision (4)); then the folder that holds `.limen/jobs`,
+ * else the project around it (`limenRoot`).
+ */
+function statusRoot(cwd: string): string {
+	const here = resolve(cwd);
+	const at = primaryCheckout(here) ?? here;
+	return existsSync(`${at}/.limen/jobs`) ? at : limenRoot(at);
+}
+
+/**
+ * The primary checkout of the linked worktree at `folder`: the folder whose `.git` is the Git folder the worktree
+ * shares (`gitCommonDir`). Undefined in the primary checkout itself, in a folder outside Git, and in a submodule,
+ * whose shared folder is no checkout's `.git`.
+ */
+function primaryCheckout(folder: string): string | undefined {
+	const common = gitCommonDir(folder);
+	if (common === undefined || basename(common) !== ".git") {
+		return undefined;
+	}
+	const primary = dirname(common);
+	return realpathSync(repoRoot(folder)) === realpathSync(primary) ? undefined : primary;
 }
 
 /** The command that shows the older records too: `limen status --all`, with the ticket's filter when one is given. */
@@ -210,19 +259,40 @@ async function unlandedLines(root: string, ticket: string | undefined): Promise<
 /**
  * Each `limen/abandon/<id>` branch of the project with its commit (A-002): of its own repository and, in a workspace,
  * of each child repository `--repo` accepts, read from Git alone, since Limen never deletes such a branch and retire
- * moves the record that named its repository to the job archive (R-031, review round 1, F2). Empty when there is none.
+ * moves the record that named its repository to the job archive (R-031, review round 1, F2); then the label of the
+ * job `<id>` (`abandonedLabel`), as `limen/abandon/<id> · <commit> · <label>` (D-244 (11)). Empty when there is none.
  */
-function abandonLines(root: string, workspace: boolean): string[] {
+async function abandonLines(root: string, workspace: boolean): Promise<string[]> {
 	const places: { readonly repository: string; readonly repo: string | undefined }[] = [
 		...(existsSync(`${root}/.git`) ? [{ repository: root, repo: undefined }] : []),
 		...(workspace ? workspaceRepositories(root).map((repo) => ({ repository: resolve(root, repo), repo })) : []),
 	];
-	const lines = places.flatMap(({ repository, repo }) =>
-		[...abandonBranches(repository)].map(
-			([branch, commit]) => `  ${branch} · ${commit}${repo ? ` · repo ${repo}` : ""}`,
-		),
-	);
+	const prefix = abandonBranch("");
+	const lines: string[] = [];
+	for (const { repository, repo } of places) {
+		for (const [branch, commit] of abandonBranches(repository)) {
+			const label = await abandonedLabel(root, branch.slice(prefix.length));
+			lines.push([`  ${branch}`, commit, label, repo === undefined ? "" : `repo ${repo}`].filter(Boolean).join(" · "));
+		}
+	}
 	return lines.length === 0 ? [] : ["Abandoned work (Limen keeps each branch until a person deletes it):", ...lines];
+}
+
+/**
+ * The label of the job `id` of the project at `root`, from its record in its job folder or in the job archive, where
+ * the daily retire moves it; "" when neither holds a record of it, as for an id that is no single folder name or a
+ * folder an older Limen wrote, and for a record that names no label.
+ */
+async function abandonedLabel(root: string, id: string): Promise<string> {
+	if (id === "" || basename(id) !== id || id.startsWith(".")) {
+		return "";
+	}
+	const own = join(root, ".limen", "jobs", id);
+	const folder = existsSync(own) ? own : (await archivedJobs(root)).find((job) => job.id === id)?.jobDir;
+	if (folder === undefined || unmigratedFolder(folder)) {
+		return "";
+	}
+	return (await readRecord(folder))?.label ?? "";
 }
 
 /**
@@ -444,6 +514,7 @@ async function readJobFiles(dir: string): Promise<JobFiles> {
 		ended: record?.finishedAt ?? "",
 		stuck: stuckLine(record),
 		ticket: record?.ticket,
+		abandoned: record?.abandoned !== undefined,
 	};
 }
 
@@ -495,7 +566,9 @@ async function scanJob(scan: Scan, id: string): Promise<void> {
 		}
 		return;
 	}
-	if (job.branch) {
+	// An abandoned job's work is on its abandon branch, which Abandoned work lists with its label, so it is no candidate
+	// however many commits its own branch, which abandon leaves, holds (D-244 (11)).
+	if (job.branch && !job.abandoned) {
 		scan.finished.set(`${job.repo}:${job.branch}`, {
 			id,
 			label: job.label || id,

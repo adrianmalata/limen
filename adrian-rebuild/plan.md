@@ -444,7 +444,8 @@ w `limen show`); D-245: noc do 08:00 z tymi trzema ticketami, a w kroku seata 7.
 24. W nocy 8/9.12 R-187, R-188 i R-190 zrobione (domyślne ustalenia nocy: R-187 decyzja (6), R-190 decyzje (4)–(6));
 w etapie 7 zostały R-189 i R-191 (`pair`), więc noc kończy się powodem `no-ticket` ze szkicem podsumowania bramki 5.7.
 9.12 R-189 i R-191 dostały `ticket.md` z wyborami D-244 (szerokość linii `limen status` i `limen board`, porzucony job,
-korzeń w worktree, ticket z rekordu; skrót tablicy z części ticketów renderera). -->
+korzeń w worktree, ticket z rekordu; skrót tablicy z części ticketów renderera); R-189 zrobiony (bramka 3607/3607,
+recenzja PASS w rundzie 1). -->
 
 
 
@@ -3891,7 +3892,7 @@ Columns:
 | R-186 | `limen stop --done` declares a job done | 7 | A-032, T-18, T-19, D-243 | R-159 | M | delegated | night | — | — | — | done |
 | R-187 | Land's merge moves the target by compare-and-swap | 7 | A-021, T-38, T-23, D-243 | R-165 | M | delegated | night | — | — | — | done |
 | R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | 7.11 | done |
-| R-189 | Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates | 7 | T-10, T-18, A-085, D-244 | R-073 | M | pair | night | — | — | — | active |
+| R-189 | Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates | 7 | T-10, T-18, A-085, D-244 | R-073 | M | pair | night | — | — | — | done |
 | R-190 | `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds | 7 | T-10, D-107, D-244 | — | S | delegated | night | — | — | — | done |
 | R-191 | The board digest comes from the status renderer | 7 | T-37, A-037, D-244 | R-073 | S | pair | night | — | — | — | ready |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | done |
@@ -5858,9 +5859,15 @@ with `Run` `night` (D-054 (3)); technical choices settled under D-183, Adrian's 
 <message>)`; `--ticket` filters the head's In progress only, `--all` keeps `status-days`; the worktree root by
 `gitCommonDir`), R-191 Decisions (1)–(3) (the ticket part in `owner-view.ts`, not printed by `limen status`; read
 from the published board's two sections; one line once a board loses both after an earlier digest).
+- R-189 `done` (commit `R-189:`), started at `3284c680`. The implementer finished every step and replied `BLOCKED` on 25
+  tests of `test/cli/github.test.ts` that failed in its own run outside the gate's TMPDIR (the poller refuses `/tmp`,
+  mode 1777); settled under D-183 as Decision (5), the gate decides. Deviations: `jobFeatures` stays (two more callers,
+  fact 3 was wrong); an abandoned job leaves the failed part too. Gate 3607/3607, tools 800/800; `fails-before.mjs` 15
+  of 130 at HEAD. Review round 1 `PASS` with four notes: two fixed by the main session in `docs/commands.md` and
+  `docs/jobs.md` (D-053 (2)), two accepted (`jobFeatures`; BAD_DATA of a damaged archived record, as of a job folder's).
 
 Next (for the session of 2026-12-09, `limen-rebuild-97` or its handover):
-1. R-189, then R-191, by `rebuild-implementer` (D-054 (3)) through protocol steps 3–7. Then the close of stage 7
+1. R-191 by `rebuild-implementer` (D-054 (3)) through protocol steps 3–7. Then the close of stage 7
    (`## Stages` → Closing a stage) and gate 5.7 with Adrian: the draft summary in `state-log.md` (the night of
    2026-12-08 to 09), the tag a0.7.0, step 7.11 paste-ready with Node 26's version and checksums (R-188 Decision (3)).
 2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and

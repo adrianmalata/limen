@@ -226,6 +226,7 @@ const ENTRIES = {
 			{ path: "src/platform/systemd-units.ts", at: "renderUnit" },
 			{ path: "src/spec/board.ts", at: "BOARD_WIDTH" },
 			{ path: "src/project/owner-view.ts", at: "OWNER_WIDTH" },
+			{ path: "src/word-cut.ts", at: "wrappedView" },
 		],
 		reason:
 			"a line of a view Limen generates (the help, limen status, the footer, outcome.md, an alert, a unit, the board) is at most this wide",

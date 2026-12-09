@@ -5,7 +5,10 @@
 // reads the job records, Git, the question files and the copy link, and no Herdr or systemd probe, since the footer
 // runs in the coordinator's Pi process after every run (D-244 (16)); it writes nothing, so `limen status` stays a read
 // (T-04). Each label is code text in literal English on a line of its own, its items indented below it, and a line
-// past the registry's line width goes on 4 spaces deeper (T-10, D-244 (1)).
+// past the registry's line width goes on 4 spaces deeper (T-10, D-244 (1)). A part whose read fails with Limen's error
+// says so on its label's line and the other parts still print, since one damaged read must not hide the rest (T-01,
+// R-189 Decision (2)); `limen status --ticket` keeps only that ticket's jobs in In progress, the one part that lists
+// jobs (R-067's rule, R-189 Decision (3)).
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { formatDuration } from "../job/job.ts";
@@ -15,9 +18,10 @@ import { questionTicket, ticketNumberOf } from "../job/rounds.ts";
 import type { ShownJob } from "../job/view.ts";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
-import { oneLine, openQuestions, ownerChannelLine, waitingLine, wrapped } from "../owner/questions.ts";
+import { oneLine, openQuestions, ownerChannelLine, waitingLine } from "../owner/questions.ts";
 import { OUTCOME_FILE } from "../spec/ticket-outcome.ts";
 import { ticketFolderOf, ticketTitle } from "../spec/tickets.ts";
+import { wrapped } from "../word-cut.ts";
 import { branchTip, commitsNotIn, fileAtCommit, repositoryReader } from "./git.ts";
 import { copiedCommit, missingCopy } from "./published-copy.ts";
 
@@ -53,22 +57,41 @@ type Close = {
  * The owner parts of the project at `root` (D-244 (1)-(5), (14)): `Done`, with the publication on its label, each ticket
  * that closed at `window.since` or later as `<title> (FNNN): landed|done|dropped` with its `outcome.md` below it;
  * `In progress`, each running job as `FNNN <role> · running <time> · <activity>` and each queued one as `FNNN <role> ·
- * queued <time>, <n> ahead`; `Waiting for you`, each open question's waiting line, an escalation's with the owner
- * channel's two actions below it (T-05 3a). A part with no item says `nothing` on its label's line (D-244 (4)).
+ * queued <time>, <n> ahead`, given `ticket`, a number such as F001, only those whose record names it; `Waiting for
+ * you`, each open question's waiting line, an escalation's with the owner channel's two actions below it (T-05 3a). A
+ * part with no item says `nothing` on its label's line (D-244 (4)), and a part it cannot read `unknown` (`readPart`).
  */
-export async function ownerParts(root: string, window: OwnerWindow): Promise<string[]> {
+export async function ownerParts(root: string, window: OwnerWindow, ticket?: string): Promise<string[]> {
 	const now = window.now ?? Date.now();
-	const done = (await closes(root, window.since)).flatMap(closeLines);
 	return [
-		...part(doneLabel(root), done),
-		...part("In progress", await progressLines(root, now)),
-		...part("Waiting for you", await waitingLines(root)),
+		...(await readPart("Done", async () =>
+			part(doneLabel(root), (await closes(root, window.since)).flatMap(closeLines)),
+		)),
+		...(await readPart("In progress", async () => part("In progress", await progressLines(root, now, ticket)))),
+		...(await readPart("Waiting for you", async () => part("Waiting for you", await waitingLines(root)))),
 	];
 }
 
 /** A part: its label and its items, each indented already, or its label and `nothing` on one line when it has none. */
 function part(label: string, items: readonly string[]): string[] {
 	return items.length === 0 ? [`${label}: nothing`] : [`${label}:`, ...items];
+}
+
+/**
+ * The lines `read` renders of the part `label`; when its read fails with Limen's error, such as git's GIT_FAILED for a
+ * published commit the local repository lacks or a question file's BAD_DATA, `<label>: unknown (<CODE>: <message>)`
+ * within the line width, the form of the coordinator section of `limen status` for a list it cannot read, so the other
+ * parts still print (T-01, R-189 Decision (2)). Any other error is a defect, and it throws.
+ */
+async function readPart(label: string, read: () => Promise<string[]>): Promise<string[]> {
+	try {
+		return await read();
+	} catch (error) {
+		if (error instanceof LimenError) {
+			return fitted(`${label}: unknown (${error.code}: ${oneLine(error.message)})`, "");
+		}
+		throw error;
+	}
 }
 
 /** The lines of `text` after `indent`, within the line width (T-10). */
@@ -199,14 +222,19 @@ function closeLines(close: Close): string[] {
 
 /**
  * The lines of the jobs of the project at `root` that run, by their folders' order: each running job's or queued one's
- * line (`progressLine`), with its activity as `limen status` reads it, from the record and the liveness of its process.
+ * line (`progressLine`), with its activity as `limen status` reads it, from the record and the liveness of its process;
+ * given `ticket`, only the jobs whose record names that ticket, never by a label's text, so a record from before
+ * R-063, which names none, is left out (T-20 (2), T-24).
  */
-async function progressLines(root: string, now: number): Promise<string[]> {
+async function progressLines(root: string, now: number, ticket: string | undefined): Promise<string[]> {
 	const jobsRoot = join(root, ".limen", "jobs");
 	const lines: string[] = [];
 	for (const id of await jobFolders(jobsRoot)) {
 		const record = await readRecord(join(jobsRoot, id));
 		if (record === undefined || shownState(record) !== "running") {
+			continue;
+		}
+		if (ticket !== undefined && (record.ticket === undefined || ticketNumberOf(record.ticket) !== ticket)) {
 			continue;
 		}
 		const shown = (await renderJobDirectory(root, jobsRoot, id, "row")).record;

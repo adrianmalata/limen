@@ -208,8 +208,9 @@ export function recordedBranch(
 /**
  * The features a job works on: those its label, ID or `Ticket:` pointers name. A job that names none works on the
  * `FNNN` that starts its commit subjects; a branch that merged main also carries other features' commits, so a named
- * feature wins. `limen ticket done` marks the job landed for these tickets and `limen board` lists the job under them;
- * `limen land` closes only the ticket the job's record names (src/job/landing.ts, R-071).
+ * feature wins. `limen ticket done` marks the job landed for these tickets, and a quota resume's task names them;
+ * `limen land` closes only the ticket the job's record names (src/job/landing.ts, R-071), and `limen board` lists the
+ * job under that ticket alone (src/spec/board-jobs.ts, R-189).
  */
 export function jobFeatures(label: string, id: string, task: string, subjects: readonly string[]): ReadonlySet<string> {
 	const pointer = new RegExp(`\\bTicket:\\s+\\S*?\\b(${TICKET_FORM})-`, "g");

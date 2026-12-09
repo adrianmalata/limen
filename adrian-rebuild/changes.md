@@ -10,7 +10,8 @@ R-128, R-054, R-129, R-136, R-049, R-050, R-055, R-060, R-125, R-130, R-131, R-1
 R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-151, R-062, R-140, R-141, R-142, R-152,
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
-R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186. -->
+R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
+R-188, R-190, R-189. -->
 
 # Changes
 
@@ -1446,3 +1447,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-190
 - Rollback: git revert $(git log --format=%H --grep='^R-190:' adrian-rebuild --)
+
+## 2026-12-09 R-189 Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates
+- What: `src/word-cut.ts` (`wrapped` moved here; `wrappedView`, the one wrap of a view's lines, 4 spaces deeper past `line-width`), `src/limit-registry.ts` (its place), `src/project/summary.ts` (every line wrapped; an abandoned job no candidate and its Abandoned work line with its label; the project root in a linked worktree by `gitCommonDir`; `--ticket` to the head), `src/project/owner-view.ts` (a part it cannot read as `unknown (<CODE>: <message>)`; `--ticket` filters In progress), `src/owner/questions.ts` (the waiting line with its ticket), `src/spec/board-jobs.ts` (a job's ticket from its record; wrapped), `hook/wake.ts` (a job's short name by its record's ticket), imports in `src/job/signals.ts` and `hook/communication.ts`, `docs/commands.md`, `docs/jobs.md`, `docs/setup.md` (generated row); tests in `test/cli/status.test.ts`, `test/cli/board.test.ts`, `test/hook/wake.test.ts`, and the new `test/word-cut.test.ts` and `test/owner/questions.test.ts`
+- Why: T-10, T-18, T-24, T-01, A-085, D-244 (0), (10), (11), (14); the Notes of R-073 and R-138 (D-092)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-189.gate` → exit 0 (3607/3607, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-189.fails test/cli/status.test.ts test/cli/board.test.ts test/hook/wake.test.ts` → exit 0 (15 of 130 fail at HEAD); review PASS in round 1
+- Measurement: measured
+- Commit: R-189
+- Rollback: git revert $(git log --format=%H --grep='^R-189:' adrian-rebuild --)
