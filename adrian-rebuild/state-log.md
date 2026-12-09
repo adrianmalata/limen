@@ -8240,3 +8240,80 @@ Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `l
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-96` is `limen-rebuild-97`.
+
+Night run (2026-12-08/09, until 08:00, started 21:08 by `night.mjs`): `log-previous` moved 1 paragraph of the section
+to `state-log.md`.
+- R-187 `done` (commit `R-187:`), started at `260c8506` (its facts of `81fc3ac1` hold: since then only `## State`
+  commits). Land builds its merge with `git merge-tree --write-tree` outside the checkout and moves the target by
+  `moveMain` from the HEAD validate holds; a conflict is MERGE_FAILED with nothing written; a land that closes nothing
+  commits a stale board (`Board: after the land of job <id>`); the six board writers refuse with BOARD_IN_JOB in a
+  job's scope; git 2.38 is probed (`## System requirements`). Review round 1 `PASS` with three notes: note 1 (an
+  ignored file on a path the branch commits passed validate and then failed every run of the move with an untrue
+  STATE_CHANGED) fixed by fix round 1 as **night default** Decision (6) (validate refuses every file `moveMain` would,
+  UNCOMMITTED_OVERLAP), two accepted. Round 2: the first reply rejected by `review-verdict.mjs` (line 1 "FAIL is not
+  warranted; verdict follows."), the review run again with the line-1 rule in its prompt, `PASS` with four notes; the
+  nine notes of both replies accepted, one rejected (T-25 (1)), the rest in `outcome.md` → Open points. Gate
+  3574/3574, tools 800/800; `fails-before.mjs` 9 of 191 at HEAD.
+- R-188 `done` (commit `R-188:`), started at `95ee780c`: a criteria run records `<ID> not run: <reason>` for a Check
+  or a gate command that sets `PATH` or names the account's home and goes on, so land refuses with `RUN_NOT_PASSED`;
+  one call site in `runOne`. Gate 3578/3578, tools 800/800; `fails-before.mjs` 2 of 15 at HEAD. Review round 1 `PASS`
+  with three notes: note 2 (`docs/jobs.md` promised to refuse every `~` the shell expands, the code refuses it outside
+  quotes at a word's start or after `=` or `:`) fixed by the main session in the docs' words (D-053 (2)), two
+  accepted. After the deployment of the tag with R-188, synchronizer's gate records `AC-gate not run` until step 7.11.
+- R-190 `done` (commit `R-190:`), started at `3cfe1e76`. The first implementer stopped at `BLOCKED` before any edit:
+  the gate line with D-244 (13) (a)'s thresholds is 109–130 characters for every reading, past AC-7's 100. Settled
+  under D-183 and D-186, **night default** Decision (4): the gate line keeps the approved one-line form whatever its
+  width (the sheet's 73.13 (b) put the thresholds on a line of their own and Adrian chose (a); T-10's width names the
+  help, the board, the footer and `limen status`; the report's entry and path lines already pass 100), AC-7 read on
+  the new name–value lines and the text the gate line gains; Decision (5) confirms the first implementer's readings
+  (the lines in `limen show`'s detail alone, never a `limen status` row). `compare --git` → "within its limits", a new
+  snapshot, a fresh implementer → `DONE`: `time-limit` and `queue-wait` in `limen show`, no `herdr-wake`, the
+  thresholds in `limen seat queue`'s gate line, `3h` for whole hours, a cut result's bytes left from the raw buffer.
+  Review round 1 `PASS` with two notes: note 1 (the ended wait computed in `listing.ts` and again in `wake-text.ts`,
+  T-25 (2)) fixed by fix round 1 as **night default** Decision (6) (`timeWaited` beside `waitOf` in
+  `src/job/record.ts`), note 2 fixed by the main session in `docs/commands.md`. Round 2 `PASS` with two notes,
+  accepted; a third, older copy in `src/job/statistics.ts` stays in `outcome.md` → Open points (R-138 is done; D-092).
+  Gate 3590/3590, tools 800/800; `fails-before.mjs` 11 of 46 at HEAD.
+- The night wrote no `.night/questions.md` entry: both `BLOCKED`s and every review note passed D-183 and D-186. With
+  R-187, R-188 and R-190 done, stage 7 holds only R-189 and R-191 (`pair`, `day-after`), so no `night` ticket can
+  start, and the night ends with the reason `no-ticket` (`.night/status.json`).
+
+Gate 5.7 summary, draft (stage 7 has R-189 and R-191 left, both `pair`, after R-073; the close and the gate are by day,
+with Adrian, after them):
+- Verdict so far: 31 of stage 7's 33 tickets are `done`, each with a green gate of the main session and a review PASS;
+  the gate holds 3590 tests and the tools' 800 at R-190's commit.
+- Still to do at the close (`## Stages` → Closing a stage), after R-189 and R-191: the gate twice and the gate-time
+  tool (M-10), `node adrian-rebuild/tools/context-size.mjs` at `a0.6.1` and at the closing commit (M-01), the
+  inventory of the `unmeasured` items and of the night defaults, the tag `a0.7.0`, and the seat steps 7.0–7.11 of
+  `## Deployment` with step 7.11 paste-ready (Node 26's version and checksums, R-188 Decision (3)) and the smoke job of
+  `docs/seat/agent-setup.md:221` and `docs/seat/README.md:23` settled (`Next` 2).
+- Items for gate 5.7 from this night: R-187 Open points (an ignored or renamed path in the checkout, the board commit
+  beside an uncommitted `spec/build.md`, CHECKOUT_BEHIND's "main", `limen migrate` and `init` in a job's scope, the
+  window between `moveHead` and `followCommit`, a signing config and the probe) and its git 2.38 requirement, which
+  seat step 6.7's 2.46 check covers; R-188 Open points (the forms the text rule lets through) and its seat order, step
+  7.11 before the deployment of the tag; R-190's gate line over 100 characters (Decision (4)) and the copy in
+  `statistics.ts`.
+
+Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `limen-rebuild-96` starts, D-227):
+1. The night wrote no question and ended with `no-ticket` after R-187, R-188 and R-190; list its **night defaults**
+   to Adrian, one line each, his to overturn: R-187 Decision (6), R-190 Decisions (4)–(6). Then the `ticket.md` of
+   R-189 and R-191 (`pair`, `Run` `night` once each holds D-244's answers,
+   D-054 (3); the Notes of R-073 and R-138 in `## Tickets`; `evidence/inventories/R-073.md`) and their work. Gate 5.7
+   and the tag a0.7.0 come after the last of stage 7; gate 5.7 writes step 7.11 paste-ready with Node 26's version.
+2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and
+   `docs/seat/README.md:23` show the seat's smoke job as `limen spawn --detached "…"`, which now exits 2
+   (`TICKET_ROLE_TASK`); the smoke step needs a ticket or a module role, settled with the stage's seat steps.
+3. Listed to Adrian for overturning: R-187 Decisions (1)–(5), R-188 Decisions (1)–(3), R-190 Decisions (1)–(3)
+   (`limen-rebuild-96`'s entry, `state-log.md`); R-186 Decisions (4) (only the registered coordinator may use `--done`) and (5);
+   R-185 Decisions (5) and (6) (the hook's shutdown waits for its Herdr calls, killed at 2 s; a land run again after its
+   merge reads no condition); R-179's note 1 accepted under gate 2 §2's accepted risk of the same account.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
+   seat idles (the entry of `limen-rebuild-95`, `state-log.md`).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-96` is `limen-rebuild-97`. The
+   night's reviewer calls after R-187's round 2 said that line 1 is `PASS` or `FAIL` alone, since a reply that opened
+   with a sentence before its verdict was rejected by `review-verdict.mjs` and cost a second review.
