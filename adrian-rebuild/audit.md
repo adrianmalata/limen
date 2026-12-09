@@ -2204,6 +2204,69 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added at a0.6.1's seat window (`plan.md` D-234), settled by `limen-rebuild-86` under D-183.
 - Decision: fix — R-176 (D-234).
 
+### A-108 The agents' Claude login expires with no warning, and then every turn fails
+- Area: autonomy
+- Severity: medium
+- Location: `docs/seat/agent-setup.md:149`
+- Evidence: a0.7.0's seat window (2026-12-09, before step 1): every coordinator turn ended "Failed to authenticate:
+  this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again"; Adrian logged in
+  again with root's `claude.exe auth login` on the agents' account. The usage poll had recorded `TOKEN_EXPIRED` since
+  at least 2026-12-08 (`state-log.md`, the entry of `limen-rebuild-95`), shown only as `Usage not read` in `limen
+  status` and `limen seat sweep --status`; nothing rang the phone. The setup logs in once (phase 4, line 149 at
+  `rebuild-base`) and names no renewal.
+- Rule: z. 1
+- Verdict: non-compliant
+- Direction: a login the usage poll finds expired or refused rings the owner's phone once, with the command that
+  renews it, before a turn or a job fails on it.
+- Scenario: The login expires while Adrian is away; every coordinator turn and every job fails until he notices.
+- Candidates: none (found at a0.7.0's seat window, 2026-12-09)
+- Status: new
+- History: Related: R-059 Decision 2 and Risk (the poll never refreshes the login), R-033 (the alerts).
+- Note: Added at a0.7.0's seat window (`plan.md` D-247), settled by `limen-rebuild-98` under D-183.
+- Decision: fix — R-192 (D-247).
+
+### A-109 The seat's setup docs describe a Node install and a smoke job that the seat does not have
+- Area: cross-cutting
+- Severity: low
+- Location: `docs/seat/agent-setup.md:109`
+- Evidence: a0.7.0's step 7.11 read the seat's root Node as the tree `/opt/node-v24.21.0-linux-x64` with four links
+  (`/usr/bin/node`, `/usr/local/bin/node`, `/usr/local/bin/npm`, `/usr/local/bin/npx`), while phase 4 installs copies
+  of the binary and npm into `/usr/local/lib`; the step's commands written from phase 4 would have failed (`## State`,
+  `limen-rebuild-98`). Phase 10's smoke job (`docs/seat/agent-setup.md:215` at `rebuild-base`, now `limen spawn
+  --detached "…"`) exits 2 with `TICKET_ROLE_TASK` since R-181 (R-181 Open point 1), and so does
+  `docs/seat/README.md`'s first smoke job.
+- Rule: none
+- Verdict: partial
+- Direction: phase 4 installs root's Node the way the seat holds it, at the version root installed in 7.11 (R-188
+  Decision (3)), and the smoke job runs on a ticket.
+- Scenario: A new seat set up from the docs gets another Node layout than the one the runbooks assume, and its smoke
+  job fails at once.
+- Candidates: none (found at a0.7.0's seat window, 2026-12-09)
+- Status: new
+- History: Related: R-181 Open point 1, R-188 Decision (3).
+- Note: Added at a0.7.0's seat window (`plan.md` D-247), settled by `limen-rebuild-98` under D-183.
+- Decision: fix — R-193 (D-247).
+
+### A-110 The seat's gh prints no log of a workflow run, so a coordinator sees an empty log
+- Area: autonomy
+- Severity: low
+- Location: `docs/seat/agent-setup.md:149`
+- Evidence: a0.7.0's step 7.7 (2026-12-09): on the agents' account `gh run view 47710988965 --log` and `--log-failed`
+  (gh 2.46.0 of Ubuntu) exited 0 with no line after three API calls of 200 and none for the run's logs; `gh api
+  repos/<owner>/<repo>/actions/jobs/<id>/logs` printed the failed job's log through the proxy (`allowed
+  productionresultssa16.blob.core.windows.net`). The check wake names only the run's URL (`docs/commands.md`, Seat
+  sweep).
+- Rule: z. 1
+- Verdict: partial
+- Direction: a coordinator reads a failed check's log by a form that the seat's gh prints, named where it learns of
+  the failure, or root installs a gh that prints it.
+- Scenario: A check fails on the published `main`; the coordinator reads an empty log and opens a fix ticket blind.
+- Candidates: none (found at a0.7.0's seat window, 2026-12-09)
+- Status: new
+- History: Related: R-122 (the check runs of the published `main`), R-173 (the log hosts on the egress list).
+- Note: Added at a0.7.0's seat window (`plan.md` D-247), settled by `limen-rebuild-98` under D-183.
+- Decision: fix — R-196 (D-247).
+
 ## Pass 2: hypotheses from the owner's analysis
 
 Dispositions at gate 2: `## Gate 2: decisions` → §4.
