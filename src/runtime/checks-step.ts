@@ -5,13 +5,14 @@
 // from root's entry alone (src/project/published-copy.ts, Decision 4), it lists the workflow runs of the copy's commit
 // at most once every 5 minutes (Decision 3), and not again once that commit is settled: a commit with no run yet, or with
 // a run not completed, waits; one whose runs all completed is settled, and when any of them failed, timed out or failed
-// to start, the step writes its record in `.limen/checks/` once (src/project/check-records.ts) and leaves the
-// coordinator the project's wake `check` (src/project/project-wake.ts), whose header the hook computes from that record,
-// so the coordinator opens a fix ticket. Only the copy's current commit is read (Decision 8). A read that fails is a line
-// of the sweep's output, counted in the step's state and tried again at the next interval; the alerts ring 15 in a row
-// (Decision 7). GitHub's answer is data: only each run's status and conclusion are read from it, so no name, URL or
-// text of it reaches a file or a wake (z. 15, Decision 5). The step moves nothing, so the sweep runs it last before the
-// daily steps (Decision 9).
+// to start, the step writes its record in `.limen/checks/` once (src/project/check-records.ts), with the ids of the
+// failed runs, and leaves the coordinator the project's wake `check` (src/project/project-wake.ts), whose header the
+// hook computes from that record, so the coordinator reads the failed runs' logs by the `gh api` commands it names and
+// opens a fix ticket (R-196). Only the copy's current commit is read (Decision 8). A read that fails is a line of the sweep's
+// output, counted in the step's state and tried again at the next interval; the alerts ring 15 in a row (Decision 7).
+// GitHub's answer is data: only each run's status, conclusion and id are read from it, the id as a positive safe
+// integer, so no name, URL or text of it reaches a file or a wake (z. 15, Decision 5, T-27 (2)). The step moves
+// nothing, so the sweep runs it last before the daily steps (Decision 9).
 import { type ExecFileException, execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { arrayOf, at, matching, nullOr, numberIn, object, parseJson, type Validator } from "../boundary.ts";
@@ -34,7 +35,10 @@ const INTERVAL_MS = 5 * 60_000;
 const CALL_TIMEOUT_MS = 30_000;
 /** The largest answer a call may give; a larger one ends it, and the read fails. */
 const ANSWER_BYTES = 8 * 1024 * 1024;
-/** The runs one call lists, GitHub's largest page; a commit with more fails the read rather than pass unread. */
+/**
+ * The runs one call lists, GitHub's largest page; a commit with more fails the read rather than pass unread, and so
+ * does an answer that lists more, since a record holds the ids of at most one page (src/project/check-records.ts).
+ */
 const PAGE = 100;
 /** The conclusions of a completed run that fail the commit (Change 2); every other conclusion passes it. */
 const FAILING: ReadonlySet<string> = new Set(["failure", "timed_out", "startup_failure"]);
@@ -45,18 +49,25 @@ const SHORT = 12;
 /** The command that runs the step again, the `next` of its failures. */
 const AGAIN = "limen seat sweep";
 
-/** A workflow run as the step reads it: its status and its conclusion, which is null until it completed. */
-type Run = { readonly status: string; readonly conclusion: string | null };
+/**
+ * A workflow run as the step reads it: its id, which the header's commands of its jobs name (R-196), its status, and
+ * its conclusion, which is null until it completed.
+ */
+type Run = { readonly id: number; readonly status: string; readonly conclusion: string | null };
 /** GitHub's answer as the step reads it: how many runs the commit has, and those listed. */
 type Listing = { readonly total: number; readonly runs: readonly Run[] };
 
 /** A status or a conclusion as GitHub writes one: a lower-case word with underscores. */
 const RUN_WORD = /^[a-z_]{1,40}$/;
 
-/** The validator of one run (T-27 (2)): only its status and its conclusion are read, every other field left as data. */
+/**
+ * The validator of one run (T-27 (2)): only its id, a positive safe integer, its status and its conclusion are read,
+ * every other field left as data.
+ */
 const runOf: Validator<Run> = (value, field) => {
 	const fields = object()(value, field);
 	return {
+		id: numberIn({ integer: true, min: 1 })(fields.get("id"), at(field, "id")),
 		status: matching(RUN_WORD, "a run's status")(fields.get("status"), at(field, "status")),
 		conclusion: nullOr(matching(RUN_WORD, "a run's conclusion"))(fields.get("conclusion"), at(field, "conclusion")),
 	};
@@ -108,13 +119,15 @@ export async function checksStep(root: string, out: CommandText): Promise<void> 
 		out.line(`${where} ${waits}; the sweep reads them again in 5 minutes`);
 		return;
 	}
-	const failed = read.filter(({ conclusion }) => FAILING.has(conclusion ?? "")).length;
-	if (failed > 0) {
+	const failed = read.filter(({ conclusion }) => FAILING.has(conclusion ?? ""));
+	if (failed.length > 0) {
 		// The record first, since the wake's header is computed from it; a step that stops between the two leaves the
-		// commit unsettled, and the next read leaves the wake once (R-134's `leaveProjectWake`).
-		await writeCheckRecord(real, checkRecord(copy.sha, readAt, failed));
+		// commit unsettled, and the next read leaves the wake once (R-134's `leaveProjectWake`). The record's reader
+		// takes the ids only ascending and each once.
+		const runs = [...new Set(failed.map(({ id }) => id))].sort((left, right) => left - right);
+		await writeCheckRecord(real, checkRecord(copy.sha, readAt, failed.length, runs));
 		await leaveProjectWake(real, "check", copy.sha);
-		out.line(`${failed} of ${read.length} check runs failed on ${where}; its coordinator gets the wake check`);
+		out.line(`${failed.length} of ${read.length} check runs failed on ${where}; its coordinator gets the wake check`);
 	} else {
 		out.line(`${read.length === 1 ? "the check run" : `the ${read.length} check runs`} of ${where} passed`);
 	}
@@ -149,7 +162,8 @@ function due(last: string, now: Date): boolean {
 /**
  * The workflow runs of the commit `sha` of the GitHub repository `repository`, `<owner>/<name>`, through `gh api` from
  * PATH, the account's own login, bounded in time and size; or why the read failed: a call that did not run, end or
- * succeed, an answer that does not read, or a commit with more runs than one page lists.
+ * succeed, an answer that does not read, a commit with more runs than one page lists, or an answer that lists more runs
+ * than its page holds.
  */
 function listRuns(repository: string, sha: string): Promise<readonly Run[] | string> {
 	const endpoint = `/repos/${repository}/actions/runs?head_sha=${sha}&per_page=${PAGE}`;
@@ -163,11 +177,17 @@ function listRuns(repository: string, sha: string): Promise<readonly Run[] | str
 	});
 }
 
-/** The runs of GitHub's answer `text` to `endpoint`, or why it does not serve: damaged data, or more runs than listed. */
+/**
+ * The runs of GitHub's answer `text` to `endpoint`, or why it does not serve: damaged data, more runs than listed, or
+ * more listed than one page holds.
+ */
 function listed(text: string, endpoint: string): readonly Run[] | string {
 	const listing = parseJson(`the answer of gh api ${endpoint}`, text, listingOf);
 	if (listing instanceof LimenError) {
 		return listing.message;
+	}
+	if (listing.runs.length > PAGE) {
+		return `gh api listed ${listing.runs.length} runs, more than its page of ${PAGE}`;
 	}
 	if (listing.total > listing.runs.length) {
 		return `gh api listed ${listing.runs.length} of the commit's ${listing.total} runs`;

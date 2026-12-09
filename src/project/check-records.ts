@@ -2,16 +2,18 @@
 // GitHub Actions check runs failed, which the seat sweep's checks step (src/runtime/checks-step.ts) writes once, the
 // coordinator's hook reads for the header of the project's wake `check` (src/project/project-wake.ts) and the alerts
 // read for `check:failed` (seat/alerts.ts); and the step's state `last-read`, whose failed reads in a row the alerts ring
-// as `check:unread`. Each holds only a commit id, times and counts, never a run's name, URL or log text (Decision 5). The
-// folder is 0755 and its files 0644 whatever the umask, so the alerts' account reads them through the passage its install
-// already grants to `.limen` (Decision 6). A job can write `.limen/`, so the folder is taken only as a folder and each
-// file only as a regular file with one name, never through a link, by the read rules of src/job/record.ts (R-052
-// Decision 8).
+// as `check:unread`. Each holds only a commit id, times, counts and run ids, validated integers from which the header
+// builds the commands that read a failed run's jobs and logs (R-196), never a run's name, URL or log text (Decision 5).
+// The folder is 0755 and its files 0644 whatever the umask, so the alerts' account reads them through the passage its
+// install already grants to `.limen` (Decision 6). A job can write `.limen/`, so the folder is taken only as a folder
+// and each file only as a regular file with one name, never through a link, by the read rules of src/job/record.ts
+// (R-052 Decision 8).
 import { constants, readdirSync } from "node:fs";
 import { mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicWrite, type WriteOptions } from "../atomic-write.ts";
 import {
+	arrayOf,
 	at,
 	boolean,
 	isoTime,
@@ -20,6 +22,7 @@ import {
 	numberIn,
 	object,
 	oneOf,
+	optional,
 	parseJson,
 	refusedValue,
 	type Validator,
@@ -35,6 +38,11 @@ const STATE = "last-read";
 const VERSION = 1;
 /** The largest file of the folder a read takes; a larger one is damaged data. */
 const FILE_BYTES = 4 * 1024;
+/**
+ * The most run ids a record holds: the runs of the one page of GitHub's answer that the checks step reads, 100 at most
+ * (src/runtime/checks-step.ts); 100 ids of 16 digits keep a record well below `FILE_BYTES`.
+ */
+const RUN_IDS = 100;
 /** The modes of the folder and its files, whatever the umask, so every account reads them and none other writes them. */
 const FOLDER_MODE = 0o755;
 const FILE_MODE = 0o644;
@@ -47,12 +55,16 @@ const FILE_OPTIONS: WriteOptions = { mode: FILE_MODE, owner: { uid: -1, gid: -1 
 /** An open of the folder that follows no link, for its mode. */
 const FOLDER_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 
-/** The record of a published commit whose check runs failed: the commit, when the step settled it, how many failed. */
+/**
+ * The record of a published commit whose check runs failed: the commit, when the step settled it, how many failed, and
+ * the ids of the failed runs, ascending and each once, which a record of a0.7.0 does not hold (R-196).
+ */
 export type CheckRecord = {
 	readonly version: typeof VERSION;
 	readonly sha: string;
 	readonly at: string;
 	readonly failed: number;
+	readonly runs?: readonly number[];
 };
 
 /** A run of failed reads in a row: how many, and when the first of them was. */
@@ -69,16 +81,28 @@ export type ChecksState = {
 	readonly failures: FailedReads | null;
 };
 
-/** The validator of a record (T-27 (2)): each field of this version, and none other. */
+/**
+ * The validator of a record (T-27 (2)): each field of this version, and none other; `runs`, which R-196 added, may be
+ * absent, and each of its ids is a positive safe integer. `readCheckRecord` checks the list as a whole.
+ */
 const checkRecordOf: Validator<CheckRecord> = (value, field) => {
-	const fields = object(["version", "sha", "at", "failed"])(value, field);
+	const fields = object(["version", "sha", "at", "failed", "runs"])(value, field);
+	const runs = optional(arrayOf(numberIn({ integer: true, min: 1 })))(fields.get("runs"), at(field, "runs"));
 	return {
 		version: oneOf([VERSION])(fields.get("version"), at(field, "version")),
 		sha: matching(COMMIT, "a commit id")(fields.get("sha"), at(field, "sha")),
 		at: isoTime(fields.get("at"), at(field, "at")),
 		failed: numberIn({ integer: true, min: 1 })(fields.get("failed"), at(field, "failed")),
+		...(runs === undefined ? {} : { runs }),
 	};
 };
+
+/** Whether `ids` are 1 to `RUN_IDS` ids, each larger than the one before it, so ascending and each once. */
+function runIdsInOrder(ids: readonly number[]): boolean {
+	return (
+		ids.length >= 1 && ids.length <= RUN_IDS && ids.every((id, index) => index === 0 || id > (ids[index - 1] ?? id))
+	);
+}
 
 function failedReadsOf(value: unknown, field: string): FailedReads {
 	const fields = object(["reads", "since"])(value, field);
@@ -115,9 +139,12 @@ export function checksStatePath(root: string): string {
 	return join(checksFolder(root), STATE);
 }
 
-/** The record of the commit `sha` (40 hex), settled at `settledAt`, with `failed` failed runs. */
-export function checkRecord(sha: string, settledAt: string, failed: number): CheckRecord {
-	return { version: VERSION, sha, at: settledAt, failed };
+/**
+ * The record of the commit `sha` (40 hex), settled at `settledAt`, with `failed` failed runs and `runs`, the ids of
+ * those runs, ascending and each once (R-196).
+ */
+export function checkRecord(sha: string, settledAt: string, failed: number, runs: readonly number[]): CheckRecord {
+	return { version: VERSION, sha, at: settledAt, failed, runs };
 }
 
 /**
@@ -144,7 +171,8 @@ function checksText(root: string, path: string): string | undefined {
 
 /**
  * The record of the commit `sha` in the project at `root`, parsed at the boundary: undefined when there is none;
- * BAD_DATA, naming the file and the field, for one that does not read, or that names another commit than its name.
+ * BAD_DATA, naming the file and the field, for one that does not read, that names another commit than its name, or
+ * whose run ids are not 1 to 100, ascending and each once.
  */
 export function readCheckRecord(root: string, sha: string): CheckRecord | undefined {
 	const path = checkRecordPath(root, sha);
@@ -158,6 +186,10 @@ export function readCheckRecord(root: string, sha: string): CheckRecord | undefi
 	}
 	if (record.sha !== sha) {
 		throw refusedValue(path, { field: "sha", expected: `the commit of the file's name, ${sha}`, got: record.sha });
+	}
+	if (record.runs !== undefined && !runIdsInOrder(record.runs)) {
+		const expected = `1 to ${RUN_IDS} run ids, ascending and each once`;
+		throw refusedValue(path, { field: "runs", expected, got: record.runs });
 	}
 	return record;
 }

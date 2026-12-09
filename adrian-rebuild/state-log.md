@@ -8469,3 +8469,60 @@ D-247; items 1 and 2 are done, stage 8 starts with item 3):
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-99` is `limen-rebuild-100`. A
    reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).
+
+`limen-rebuild-99` (2026-12-09): `close-previous` closed `limen-rebuild-98` (its tmux session and `claude` 1951398,
+exit 0); `log-previous` moved 1 paragraph. Stage 8 starts with item 3 of `Next`.
+- R-192 `done` (commit `R-192:`), started at `cd286b62`: `seat login <CODE>` from the usage reading; `TOKEN_EXPIRED`
+  rings only once engine work started after the expiry and the token is the same 5 minutes after it, since the poll alone
+  cannot tell an idle seat from a dead login (`state-log.md`, 2026-12-08); the line carries no command (D-084), the
+  poll's journal and the docs name the renewal; step 8.3 rewritten to match (R-192 Decisions 1–4, settled under
+  D-183, Adrian's to overturn). Review PASS in round 1, four notes accepted.
+- Adrian asked (about 16:30) whether a review of D-220 is planned: two points of it were in no `Next`. D-220's cost
+  measurement (`rebuild-cost.mjs`), due at stage 7's close by `evidence/cost-2026-12-06.md`, was not run at gate 5.7;
+  run after R-192's commit: `evidence/cost-2026-12-09.md` (an implementer run 2.74 M against 2.22 M, +23 %, the rise in
+  command output: Bash results and saved large results read back are 67 % of what it reads, against 34 %). D-220 (5)'s
+  trial (a cap on the implementer's context, with its measurement) waits for R-077, its design shown to Adrian first
+  (D-244's split moved it there).
+- R-193 `done` (commit `R-193:`): phase 4 installs root's Node 26.15.0 as the seat holds it (the tree and four links),
+  the owner channel comes before the coordinator's start (phase 7; README → On the box step 7), and the smoke job runs
+  on a ticket (phase 10). Its first implementer found that the GitHub doorbell's root setup and doctor refuse a linked
+  `/usr/bin/node` and want major 24, true on the seat since 7.11: A-111 (medium) and R-197 (S, `delegated`, stage 8),
+  D-248, settled under D-183, Adrian's to overturn. A fresh implementer applied Decisions 3–4; review PASS in round 1,
+  note 2 fixed by the main session, note 1 and README's `npm link` step a note for R-081.
+- R-194 `done` (commit `R-194:`): each hook reaches Pi through an entry `hook/entry/<hook>-entry.ts` that loads it
+  natively by `createRequire`, so Pi's jiti, which keeps no module cache, transpiles only the entry, and no cache is
+  written; the texts that said `/reload` loads a new Limen now restart the coordinator (step 0.3 too). Its first
+  implementer's stray files were removed by Adrian (`rm` is denied to the sessions); `compare --git` voided the
+  resumed run on `ticket.md` alone, the session's own Decision 3 written without a new snapshot (D-035), and Adrian
+  accepted the run (about 17:50, "zgodnie z rekomendacją"; R-194 Decision 4). Review PASS in round 1. The effect is
+  M-14 at seat step 8.4: jiti's handling of an entry is not vendored, so a coordinator that does not start after
+  a0.8.0's deployment is R-194's first suspect (rollback by revert).
+- Handover at 40 % of context, about 18:05, to `limen-rebuild-100`.
+
+Next (for `limen-rebuild-100`, the handover of `limen-rebuild-99` at 40 % of context; stage 8: R-192–R-194 `done`):
+1. Stage 8 goes on by protocol step 1: R-195 (S, `pair`, day): its variants sheet of `limen migrate`'s report lines
+   (D-247 (4): about 340 lines for the old jobs of synchronizer and ledger) goes to Adrian with a push (D-054 (3));
+   R-196 (S, `delegated`): what `limen-rebuild-99` read: the check wake's header names only the commit's checks page
+   (`checkHeader`, `src/project/project-wake.ts`), the checks step reads only each run's status and conclusion (R-122
+   Decision 5: no name, URL or text of GitHub's answer reaches a file or a wake, `src/runtime/checks-step.ts`), no
+   template names `gh run view`, and 7.7 printed the failed job's log with `gh api
+   repos/<owner>/<repo>/actions/jobs/<id>/logs` through the proxy; a job id is a number, so recording the failed
+   jobs' ids (one more `gh api …/runs/<id>/jobs` per failed run) would let the wake name that form; R-197 (S,
+   `delegated`, D-248, A-111).
+2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
+   design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
+   `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
+3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+   (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
+   each coordinator and one job first after the deployment (R-194), 8.5. D-113 holds: the projects stay paused until
+   a1.0.0.
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); a new `snapshot --git` after every change of a
+   reserved path, `ticket.md` included, before a fresh or a resumed implementer (D-035, D-240; R-194 Decision 4). The
+   handover after `limen-rebuild-100` is `limen-rebuild-101`. A reviewer's line 1 is `PASS` or `FAIL` alone
+   (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove or move files (`rm`, `mv` denied):
+   a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad.

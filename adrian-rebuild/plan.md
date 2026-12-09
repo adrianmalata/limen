@@ -3974,7 +3974,7 @@ Columns:
 | R-193 | The seat's setup docs install root's Node as the seat holds it, and the smoke job runs on a ticket | 8 | A-109, D-247 | — | S | delegated | night | — | — | — | done |
 | R-194 | A coordinator's start and a job's first turn drop the seconds of the hooks' load | 8 | A-107, D-247 | — | M | delegated | night | — | pi | 8.4 | done |
 | R-195 | `limen migrate` reports only what it changes or cannot change | 8 | D-247 | — | S | pair | day | — | — | — | planned |
-| R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | planned |
+| R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
@@ -5738,8 +5738,11 @@ The window, in order; each block is one run as root and one output that Adrian p
   by the steps of R-192 → Risk: a hand-written `usage.json` while `limen-usage.timer` is stopped.
 - **8.4** A-107's cut (R-194): block `coordinator`'s 5.10 `LOOK` after a fresh start of each coordinator and one job's
   first turn (M-14), against a0.7.0's 16.4–18.5 s and 12.4 s (`## State`, `limen-rebuild-98`).
-- **8.5** A-110's fix (R-196): a coordinator asked to read a failed check's log of synchronizer's run 47710988965
-  prints its last lines by the named form.
+- **8.5** A-110's fix (R-196): as the agents' account in synchronizer's checkout, the two commands a check wake's
+  header names for synchronizer's run 47710988965, `gh api repos/<repository>/actions/runs/47710988965/jobs --jq
+  '.jobs[] | [.id, .conclusion, .name] | @tsv'` and then `gh api repos/<repository>/actions/jobs/<job id>/logs` with
+  the failed job's id it printed, each exit 0, and the second prints the job's log (`<repository>` from synchronizer's
+  repository file).
 - **8.1** Groups, only when switched on: a trial group of two teams runs detached and lands through `limen group land`
   (R-077).
 - **8.2** Research, only when G1.11 is switched on: create the research account with its own Claude login and an open
@@ -5996,34 +5999,21 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-99` (2026-12-09): `close-previous` closed `limen-rebuild-98` (its tmux session and `claude` 1951398,
-exit 0); `log-previous` moved 1 paragraph. Stage 8 starts with item 3 of `Next`.
-- R-192 `done` (commit `R-192:`), started at `cd286b62`: `seat login <CODE>` from the usage reading; `TOKEN_EXPIRED`
-  rings only once engine work started after the expiry and the token is the same 5 minutes after it, since the poll alone
-  cannot tell an idle seat from a dead login (`state-log.md`, 2026-12-08); the line carries no command (D-084), the
-  poll's journal and the docs name the renewal; step 8.3 rewritten to match (R-192 Decisions 1–4, settled under
-  D-183, Adrian's to overturn). Review PASS in round 1, four notes accepted.
-- Adrian asked (about 16:30) whether a review of D-220 is planned: two points of it were in no `Next`. D-220's cost
-  measurement (`rebuild-cost.mjs`), due at stage 7's close by `evidence/cost-2026-12-06.md`, was not run at gate 5.7;
-  run after R-192's commit: `evidence/cost-2026-12-09.md` (an implementer run 2.74 M against 2.22 M, +23 %, the rise in
-  command output: Bash results and saved large results read back are 67 % of what it reads, against 34 %). D-220 (5)'s
-  trial (a cap on the implementer's context, with its measurement) waits for R-077, its design shown to Adrian first
-  (D-244's split moved it there).
-- R-193 `done` (commit `R-193:`): phase 4 installs root's Node 26.15.0 as the seat holds it (the tree and four links),
-  the owner channel comes before the coordinator's start (phase 7; README → On the box step 7), and the smoke job runs
-  on a ticket (phase 10). Its first implementer found that the GitHub doorbell's root setup and doctor refuse a linked
-  `/usr/bin/node` and want major 24, true on the seat since 7.11: A-111 (medium) and R-197 (S, `delegated`, stage 8),
-  D-248, settled under D-183, Adrian's to overturn. A fresh implementer applied Decisions 3–4; review PASS in round 1,
-  note 2 fixed by the main session, note 1 and README's `npm link` step a note for R-081.
-- R-194 `done` (commit `R-194:`): each hook reaches Pi through an entry `hook/entry/<hook>-entry.ts` that loads it
-  natively by `createRequire`, so Pi's jiti, which keeps no module cache, transpiles only the entry, and no cache is
-  written; the texts that said `/reload` loads a new Limen now restart the coordinator (step 0.3 too). Its first
-  implementer's stray files were removed by Adrian (`rm` is denied to the sessions); `compare --git` voided the
-  resumed run on `ticket.md` alone, the session's own Decision 3 written without a new snapshot (D-035), and Adrian
-  accepted the run (about 17:50, "zgodnie z rekomendacją"; R-194 Decision 4). Review PASS in round 1. The effect is
-  M-14 at seat step 8.4: jiti's handling of an entry is not vendored, so a coordinator that does not start after
-  a0.8.0's deployment is R-194's first suspect (rollback by revert).
-- Handover at 40 % of context, about 18:05, to `limen-rebuild-100`.
+`limen-rebuild-100` (2026-12-09): `close-previous` closed `limen-rebuild-99` (its tmux session and `claude` 1992133,
+exit 0); `log-previous` moved 1 paragraph. Stage 8 goes on with item 1 of `Next`.
+- R-195's variants sheet went to Adrian with a push (about 18:35): (1) no line per job folder already a record, the
+  count in the last line; (2) a line per finished job left without a marker only where an abandon branch lacks the
+  job's tip, the rest counted in the `markers:` line; (3) a line only per module in use or unknown, else `modules: none
+  in use`, the hint of `land-owner` only with such a line; (4) the one line of each step that changes nothing stays
+  (the hook's line confirms the guard on `main`). Adrian, about 18:45: "przyjmuję rekomendacje", so 1a 2a 3a 4a; R-195
+  keeps the mode `pair`, its `Run` becomes `night` (D-054 (3)), and `rebuild-implementer` takes it after R-196's
+  commit, so the tree holds one ticket's change at a time.
+- R-196 `done` (commit `R-196:`): the checks step reads each run's `id` as a positive safe integer and a failed
+  commit's record holds its failed runs' ids (the optional `runs` of version 1); the check wake's header names `gh api
+  repos/<repository>/actions/runs/<id>/jobs --jq …` per failed run and `gh api …/actions/jobs/<job id>/logs`, the form
+  7.7 printed on the seat (R-196 Decision 1, settled under D-183: no second call per failed run, Adrian's to
+  overturn); step 8.5 runs both commands. Review PASS in round 1, five notes accepted, note 5 (the header's length) an
+  open point for R-085.
 
 Next (for `limen-rebuild-100`, the handover of `limen-rebuild-99` at 40 % of context; stage 8: R-192–R-194 `done`):
 1. Stage 8 goes on by protocol step 1: R-195 (S, `pair`, day): its variants sheet of `limen migrate`'s report lines

@@ -1,6 +1,6 @@
 // src/runtime/checks-step.ts on fixture projects with a fake `gh` on PATH: the seat sweep's read of the check runs of
-// the published commit, its record and wake of a failed commit once, its waits, its interval, its failed reads, and the
-// GitHub text it keeps out of every file and header (R-122 Change 2).
+// the published commit, its record and wake of a failed commit once, with the failed runs' ids (R-196), its waits, its
+// interval, its failed reads, and the GitHub text it keeps out of every file and header (R-122 Change 2).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
@@ -70,11 +70,12 @@ async function fixture(t: TestContext): Promise<Fixture> {
 }
 
 /**
- * GitHub's answer for the runs of `SHA`, each with `NAME`, a title and a URL beside its status and conclusion, and the
- * commit's count of runs, `total`, all of them by default.
+ * GitHub's answer for the runs of `SHA`, each with `NAME`, a title and a URL beside its status and conclusion, its id
+ * 1000 plus its index unless it gives one (an `id` of undefined leaves it out), and the commit's count of runs,
+ * `total`, all of them by default.
  */
 function answerOf(
-	runs: ReadonlyArray<{ readonly status: string; readonly conclusion: string | null }>,
+	runs: ReadonlyArray<{ readonly status: string; readonly conclusion: string | null; readonly id?: unknown }>,
 	total = runs.length,
 ): string {
 	return JSON.stringify({
@@ -132,6 +133,45 @@ test("R-122: completed check runs of which some failed write the record of the p
 	await checksStep(f.root, output().out);
 	const record = readCheckRecord(f.root, SHA);
 	assert.deepEqual([record?.sha, record?.failed], [SHA, 3]);
+});
+
+// R-196 Change 1, A-110: the record names the failed runs, so the wake's header names the gh api forms of their logs.
+test("R-196: a failed commit's record holds the ids of its failed runs, ascending and once each, and no other run's id", async (t) => {
+	const f = await fixture(t);
+	const runs = [
+		{ ...FAILED, id: 3002 },
+		{ ...PASSED, id: 3001 },
+		{ status: "completed", conclusion: "timed_out", id: 2999 },
+		{ status: "completed", conclusion: "cancelled", id: 3000 },
+		{ ...FAILED, id: 3002 },
+	];
+	await writeFile(f.answer, answerOf(runs));
+	await checksStep(f.root, output().out);
+	assert.deepEqual(readCheckRecord(f.root, SHA)?.runs, [2999, 3002]);
+});
+
+// R-196 Change 1, T-27 (2): a run's id reaches the record and the header, so one that is no positive safe integer is
+// damaged data, as a bad status is.
+test("R-196: a run whose id is missing or no positive safe integer fails the read as damaged data and leaves no record", async (t) => {
+	const f = await fixture(t);
+	const lines: string[] = [];
+	for (const id of [undefined, "1000", 0, 2 ** 53]) {
+		await writeFile(f.answer, answerOf([{ ...FAILED, id }]));
+		const read = output();
+		await checksStep(f.root, read.out);
+		lines.push(...read.lines);
+		await readBack(f.root, 5);
+	}
+	const refused = ": workflow_runs.0.id: expected an integer of at least 1, got ";
+	assert.deepEqual(
+		[
+			lines.map((line) => line.startsWith("could not read the check runs of ") && line.includes(refused)),
+			existsSync(checkRecordPath(f.root, SHA)),
+			await wakeNames(f.root),
+			readChecksState(f.root)?.failures?.reads,
+		],
+		[[true, true, true, true], false, [], 4],
+	);
 });
 
 test("R-122: a failed commit leaves its coordinator one project's wake check for that commit, and says so", async (t) => {
@@ -300,7 +340,9 @@ test("R-122: a project with no repository file beside its copy is not read and g
 	assert.deepEqual([await calls(f), existsSync(checksFolder(f.root))], [[], false]);
 });
 
-// Decision 5, z. 15: GitHub's answer is data; only the statuses and the conclusions are read from it.
+// Decision 5, z. 15: GitHub's answer is data; only the statuses, the conclusions and the ids are read from it. The
+// header's `gh api` paths are Limen's, built from the repository file and a validated id (R-196), so the check looks
+// for the run's URL as GitHub gives it.
 test("R-122: no run name, title or URL of GitHub's answer reaches the record, the state, the wake or its header", async (t) => {
 	const f = await fixture(t);
 	await writeFile(f.answer, answerOf([FAILED]));
@@ -314,7 +356,7 @@ test("R-122: no run name, title or URL of GitHub's answer reaches the record, th
 		projectWakeHeader(f.root, wake) ?? "",
 	];
 	assert.deepEqual(
-		texts.filter((text) => text.includes(NAME) || text.includes("/actions/runs/")),
+		texts.filter((text) => text.includes(NAME) || text.includes("github.com/example/repo/actions/runs/")),
 		[],
 	);
 });
@@ -343,6 +385,22 @@ test("R-122: a commit with more runs than gh listed fails the read, naming both 
 	await checksStep(f.root, out);
 	assert.deepEqual(
 		[lines.map((line) => line.includes("gh api listed 1 of the commit's 150 runs")), readChecksState(f.root)?.settled],
+		[[true], false],
+	);
+});
+
+// R-196 Change 2: a record holds the ids of at most one page of runs, so an answer that lists more fails the read
+// rather than write a record that does not read (T-10).
+test("R-196: an answer that lists more runs than one page holds fails the read and leaves no record", async (t) => {
+	const f = await fixture(t);
+	await writeFile(f.answer, answerOf(Array.from({ length: 101 }, () => FAILED)));
+	const { lines, out } = output();
+	await checksStep(f.root, out);
+	assert.deepEqual(
+		[
+			lines.map((line) => line.includes("gh api listed 101 runs, more than its page of 100")),
+			existsSync(checkRecordPath(f.root, SHA)),
+		],
 		[[true], false],
 	);
 });

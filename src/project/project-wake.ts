@@ -9,12 +9,13 @@
 // appends the folder's log; the file holds no text a model reads: the coordinator's hook computes the header at
 // delivery, by the table of kinds, from what Limen itself validated, so a forged file names at most a hold whose branch
 // exists, a check whose record is there or an escalation the owner resolved. The kind `check` (R-122 Change 3) is the
-// seat sweep's checks step's (src/runtime/checks-step.ts): its header holds only the record's commit and count and the
-// URL Limen builds from the repository file beside the copy, never a name, URL or text read from GitHub or from
-// `.limen/` (Decision 5, R-134 Decision 9). The kind `escalation` (R-178 Change 8) is the seat sweep's escalation
-// step's (src/runtime/escalation-step.ts), keyed by the question's number: its header holds the question's number, its
-// ticket, the owner's resolution, the round and limit Limen counts, and job ids and branch names from the records,
-// never a text the coordinator wrote in the question. No step removes a delivered wake's folder.
+// seat sweep's checks step's (src/runtime/checks-step.ts): its header holds only the record's commit, count and run
+// ids, validated integers, and the URL and the `gh api` commands Limen builds from them and the repository file beside
+// the copy (R-196), never a name, URL or text read from GitHub or from `.limen/` (Decision 5, R-134 Decision 9). The
+// kind `escalation` (R-178 Change 8) is the seat sweep's escalation step's (src/runtime/escalation-step.ts), keyed by
+// the question's number: its header holds the question's number, its ticket, the owner's resolution, the round and
+// limit Limen counts, and job ids and branch names from the records, never a text the coordinator wrote in the
+// question. No step removes a delivered wake's folder.
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readSync, realpathSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -39,6 +40,11 @@ const KEY_DIGITS = 12;
 const WAKE_BYTES = 256;
 /** A read that follows no link and does not wait on a pipe, as the job record's guarded read opens a file. */
 const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+/**
+ * The filter of gh's own jq that prints each job of a run on a line, its id, conclusion and name, so the coordinator
+ * takes the failed job's id for the command of its log (R-196).
+ */
+const JOBS_FILTER = ".jobs[] | [.id, .conclusion, .name] | @tsv";
 
 /**
  * The kinds of a project's wake, each with the form of its key, its header, which the hook computes when it delivers
@@ -224,7 +230,9 @@ function holdHeader(root: string, sha: string): string | undefined {
  * The header of the check of `sha` (R-122 Change 3, Decision 5): the published commit, the count of its failed check
  * runs from the record the checks step wrote, and the commit's checks page on GitHub, whose URL Limen builds from the
  * repository file beside the copy, which only root's entry decides; undefined while the record or the repository file
- * is missing or does not read, as for a hold whose branch is gone.
+ * is missing or does not read, as for a hold whose branch is gone. With the record's run ids, it also names the
+ * command that lists each failed run's jobs and the command of a job's log, since the seat's gh prints no log through
+ * `gh run view` (R-196, A-110); the coordinator fills `<job id>` from the first command's output.
  */
 function checkHeader(root: string, sha: string): string | undefined {
 	const real = realpathSync(root);
@@ -236,8 +244,23 @@ function checkHeader(root: string, sha: string): string | undefined {
 	if (file === undefined) {
 		return undefined;
 	}
-	const page = `https://github.com/${file.repository}/commit/${sha}/checks`;
-	return `check runs failed on the published main ${sha.slice(0, KEY_DIGITS)}: ${record.failed} failed; ${page}; open a fix ticket`;
+	const { repository } = file;
+	const logs =
+		record.runs === undefined
+			? []
+			: [
+					...record.runs.map(
+						(id) =>
+							`the jobs of failed run ${id}: gh api repos/${repository}/actions/runs/${id}/jobs --jq '${JOBS_FILTER}'`,
+					),
+					`a job's log: gh api repos/${repository}/actions/jobs/<job id>/logs`,
+				];
+	return [
+		`check runs failed on the published main ${sha.slice(0, KEY_DIGITS)}: ${record.failed} failed`,
+		`https://github.com/${repository}/commit/${sha}/checks`,
+		...logs,
+		"open a fix ticket",
+	].join("; ");
 }
 
 /**

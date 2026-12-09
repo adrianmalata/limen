@@ -242,7 +242,8 @@ test("the sweep's checks step reads the check runs of the published commit and l
 	const sha = readlinkSync(layout.link).slice(`.${layout.id}-`.length);
 	const file = { version: 1, project: basename(p.root), repository: "example/repo" };
 	writeFileSync(layout.state.replace(/\.state$/, ".repository"), `${JSON.stringify(file)}\n`);
-	const answer = { total_count: 1, workflow_runs: [{ status: "completed", conclusion: "failure", head_sha: sha }] };
+	const failed = { id: 47710988965, status: "completed", conclusion: "failure", head_sha: sha };
+	const answer = { total_count: 1, workflow_runs: [failed] };
 	writeFileSync(join(p.parent, "gh.json"), JSON.stringify(answer));
 	writeFileSync(join(p.bin, "gh"), `#!/bin/sh\nexec cat ${JSON.stringify(join(p.parent, "gh.json"))}\n`, {
 		mode: 0o755,

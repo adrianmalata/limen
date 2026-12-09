@@ -1487,3 +1487,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-14, the start times at seat step 8.4 against a0.7.0's 16.4–18.5 s and 12.4 s)
 - Commit: R-194
 - Rollback: git revert $(git log --format=%H --grep='^R-194:' adrian-rebuild --)
+
+## 2026-12-09 R-196 A coordinator reads a failed check's log by a form the seat's gh prints
+- What: `src/runtime/checks-step.ts` (each run's `id` read as a positive safe integer; a failed commit's record holds its failed runs' ids; an answer listing more than one page fails the read), `src/project/check-records.ts` (the optional `runs` of the record's version 1), `src/project/project-wake.ts` (`checkHeader` names `gh api repos/<repository>/actions/runs/<id>/jobs --jq …` per failed run and `gh api repos/<repository>/actions/jobs/<job id>/logs`), `docs/commands.md` → Seat sweep; `plan.md` → `## Deployment` 8.5; tests in `test/runtime/checks-step.test.ts`, `test/project/project-wake.test.ts`, `test/cli/sweep.test.ts`
+- Why: A-110, D-247 (1); z. 1, z. 15, T-27 (2)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-196.gate` → exit 0 (3657/3657, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-196.fails` → exit 0 (5 of 101 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; no metric covers the seat's gh: `## Deployment` 8.5 runs both commands on the seat)
+- Commit: R-196
+- Rollback: git revert $(git log --format=%H --grep='^R-196:' adrian-rebuild --)

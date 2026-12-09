@@ -114,31 +114,75 @@ test("the hold wake has no header once a person deleted its held branch", async 
 /** The record of `SHA` in the project at `root`, where the seat sweep's checks step writes it (R-122 Change 2). */
 const recordPath = (root: string) => join(root, ".limen", "checks", SHA);
 
+/** The record of `SHA` with two failed runs, and with `runs` as the ids of the failed runs when given (R-196). */
+const checkRecordText = (runs?: unknown) =>
+	`${JSON.stringify({ version: 1, sha: SHA, at: "2026-12-03T01:00:00.000Z", failed: 2, runs })}\n`;
+
 /**
  * The project at `root` as the seat sweep's checks step leaves a failed commit: the record of `SHA` with two failed
- * runs, the owner channel's repository file `example/repo` beside its copy in a folder of copies of the test; the
- * repository file's path and the wake's folder.
+ * runs, with `runs` as their ids when given, the owner channel's repository file `example/repo` beside its copy in a
+ * folder of copies of the test; the repository file's path and the wake's folder.
  */
-async function failedCheck(t: TestContext, root: string): Promise<{ readonly file: string; readonly folder: string }> {
+async function failedCheck(
+	t: TestContext,
+	root: string,
+	runs?: readonly number[],
+): Promise<{ readonly file: string; readonly folder: string }> {
 	const copies = join(root, "..", "copies");
 	await mkdir(copies);
 	withEnvironment(t, { LIMEN_COPY_ROOT: copies });
 	const file = copyLayout(root, copies).state.replace(/\.state$/, ".repository");
 	await writeFile(file, `${JSON.stringify({ version: 1, project: "repo", repository: "example/repo" })}\n`);
 	await mkdir(join(root, ".limen", "checks"));
-	const record = { version: 1, sha: SHA, at: "2026-12-03T01:00:00.000Z", failed: 2 };
-	await writeFile(recordPath(root), `${JSON.stringify(record)}\n`);
+	await writeFile(recordPath(root), checkRecordText(runs));
 	return { file, folder: join(projectWakesFolder(root), `check-${SHA.slice(0, 12)}`) };
 }
 
 // R-122 Change 3, Decision 5: the header holds Limen's validated fields alone and the URL Limen builds.
-test("the check wake's header names the commit, its failed runs, its checks page from the repository file, and a fix ticket", async (t) => {
+test("the check wake's header of a record without run ids, as a0.7.0 writes it, names the commit, its failed runs, its checks page and a fix ticket", async (t) => {
 	const root = await project(t);
 	const { folder } = await failedCheck(t, root);
 	assert.equal(
 		projectWakeHeader(root, { folder, kind: "check", key: SHA }),
 		`check runs failed on the published main ${SHA.slice(0, 12)}: 2 failed; https://github.com/example/repo/commit/${SHA}/checks; open a fix ticket`,
 	);
+});
+
+// R-196 Change 3, A-110: the seat's gh prints no log through `gh run view`, so the header names the two `gh api` forms
+// that print a run's jobs and a job's log, built from the repository file and the record's validated ids alone.
+test("R-196: the check wake's header names the jobs command of each failed run of its record, then the command of a job's log", async (t) => {
+	const root = await project(t);
+	const { folder } = await failedCheck(t, root, [47710988965, 47710988970]);
+	const jobs = (id: number) =>
+		`the jobs of failed run ${id}: gh api repos/example/repo/actions/runs/${id}/jobs --jq '.jobs[] | [.id, .conclusion, .name] | @tsv'`;
+	assert.equal(
+		projectWakeHeader(root, { folder, kind: "check", key: SHA }),
+		[
+			`check runs failed on the published main ${SHA.slice(0, 12)}: 2 failed`,
+			`https://github.com/example/repo/commit/${SHA}/checks`,
+			jobs(47710988965),
+			jobs(47710988970),
+			"a job's log: gh api repos/example/repo/actions/jobs/<job id>/logs",
+			"open a fix ticket",
+		].join("; "),
+	);
+});
+
+// R-196 Change 2, T-27 (2): the ids reach the header, so a record holds them only as 1 to 100 ascending positive safe
+// integers, each once.
+test("R-196: the check wake has no header while its record's run ids are not 1 to 100 ascending positive safe integers", async (t) => {
+	const root = await project(t);
+	const { folder } = await failedCheck(t, root);
+	const page = Array.from({ length: 100 }, (_, index) => index + 1);
+	const header = async (runs: unknown) => {
+		await writeFile(recordPath(root), checkRecordText(runs));
+		return projectWakeHeader(root, { folder, kind: "check", key: SHA });
+	};
+	const refused: (string | undefined)[] = [];
+	for (const runs of [[], [2, 1], [1, 1], [0], ["1"], [1.5], [2 ** 53], "1", [...page, 101]]) {
+		refused.push(await header(runs));
+	}
+	assert.deepEqual([refused, typeof (await header(page))], [Array(9).fill(undefined), "string"]);
 });
 
 test("the check wake has no header while its record is damaged", async (t) => {
