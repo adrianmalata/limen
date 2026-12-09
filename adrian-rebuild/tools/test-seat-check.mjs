@@ -3144,13 +3144,14 @@ function olderSteeredJob(fx) {
 
 // R-149, D-207 (1): `allJobs` lists the oldest job first, so 5.14 read the oldest steered job of every project, and a
 // seat's older steer passed the checks of the one the step had just made. JOB_DONE's log line makes it the newest
-// steered job (D-234 (1)), and its session lacks the correction that JOB_OLDER's holds.
+// steered job (D-234 (1)), and its session lacks the correction that JOB_OLDER's holds. The line names the job it read,
+// since a0.7.0's window could not tell which steered job of the seat failed it (D-247 (1)).
 test("5.14: the checks read the newest steered job, so an older steered job's correction does not pass it", () => {
 	const fx = passingSeat("coordinator");
 	olderSteeredJob(fx);
 	dropLines(fx, join(doneJob, "session", "j1.jsonl"), "Coordinator correction");
 	assert.deepEqual(failures(check("coordinator", fx)), [
-		`FAIL ${CORRECTION_CHECK}: its session holds none in a tool result or a user message`,
+		`FAIL ${CORRECTION_CHECK}: the session of job ${JOB_DONE} holds none in a tool result or a user message`,
 	]);
 });
 

@@ -5949,10 +5949,10 @@ ticket's scope (`src/job/spawning.ts`). The deployment started with step 1 (abou
   session had told Adrian at 7.7 that the projects could resume work, against D-113; he corrected it.
 
 Next (for `limen-rebuild-98`, then its handover `limen-rebuild-99`; a0.7.0 is deployed, D-247):
-1. Before stage 8 starts, by the session without Adrian: seat-check's FAILs of 5.12 (the alerts' journal holds no
-   line since the newest job ended) and 5.14 (the steered job's session holds no `Coordinator correction:`; at a0.5.3
-   F004's Bash result held it, `state-log.md`) read against the code, each a `Tools:` commit with a case that fails
-   before it when the tool is wrong (D-247 (1), D-196 (2)).
+1. Done by `limen-rebuild-98` (D-247 (1)): 5.12's FAIL is the tool's design, a check that cannot judge (the alerts
+   had not run since the job ended; z. 1), so no change, and a0.8.0's runbook runs the block after the alerts' next
+   run; 5.14's FAIL named no job, so the `Tools:` commit after this entry names the job it read; a0.8.0's window reads
+   that job's log and session.
 2. By the session, without Adrian, before stage 8 starts: the placement of the 23 (b) open points of the inventory into
    the notes of the tickets that rewrite each part, by gate 5.6's procedure (a placement agent and a check agent,
    `evidence/gate-5.7-placement.md`); an M-NN for each of the 20 `unmeasured` items that name none, or a new metric;

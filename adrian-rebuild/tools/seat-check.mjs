@@ -16,7 +16,8 @@
    z `timers` w `foreign-work.json`; od R-149 kontrole 5.14 przyjmują korektę koordynatora w wyniku narzędzia albo
    w wiadomości użytkownika, czyli tam, gdzie model ją dostał, a od D-234 (1) czytają najnowszy job, którego log ma
    linię `steered:` steera koordynatora (nie job z niepustym `steer/delivered/`, który na seacie bywa pusty), i pomijają
-   w niej powiadomienie Limena przed timeoutem, którego słowa biorą z deadlineSteerText, a nie z własnej kopii; od R-151
+   w niej powiadomienie Limena przed timeoutem, którego słowa biorą z deadlineSteerText, a nie z własnej kopii, a od
+   D-247 (1) linia FAIL o korekcie podaje id tego joba; od R-151
    kontrole 5.20 sprawdzają w procesach zakresów koordynatora i joba także CLAUDE_CODE_DISABLE_AUTO_MEMORY=1, a linia
    5.3 bloku coordinator, że żaden plik pod `~/.claude/projects/<folder>/memory/` konta agentów nie zmienił się
    po najnowszym starcie koordynatora z rejestracji (auto-pamięć Claude Code wyłączona, D-208); od poprawki po bloku
@@ -2572,15 +2573,17 @@ function steerChecks(seat, report) {
 	);
 	// The hook puts a correction at the end of the next tool result, or sends it as a steer after a turn with no tool
 	// call, so the model received it in a tool result or a user message (R-149, D-207 (1)).
-	report.check("5.14", `that job's session holds the correction "${CORRECTION}…" in what the model received`, () =>
-		jobSessionFiles(seat, steered()).some((path) =>
+	// The line names the job it read, so a window can open that job's log and session (D-247 (1)).
+	report.check("5.14", `that job's session holds the correction "${CORRECTION}…" in what the model received`, () => {
+		const job = steered();
+		return jobSessionFiles(seat, job).some((path) =>
 			sessionEntries(seat, path).some(
 				(entry) => (entry.role === "toolResult" || entry.role === "user") && entry.text.includes(CORRECTION),
 			),
 		)
 			? undefined
-			: "its session holds none in a tool result or a user message",
-	);
+			: `the session of job ${job.id} holds none in a tool result or a user message`;
+	});
 	report.check("5.14", "a coordinator session holds the refusal STEER_REVIEWER", () =>
 		anyCoordinatorEntry(seat, (entry) => entry.role === "toolResult" && entry.text.includes("STEER_REVIEWER")),
 	);
