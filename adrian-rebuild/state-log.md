@@ -8317,3 +8317,69 @@ Next (for the session of 2026-12-09, after the night of 2026-12-08 to 09 that `l
    reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-96` is `limen-rebuild-97`. The
    night's reviewer calls after R-187's round 2 said that line 1 is `PASS` or `FAIL` alone, since a reply that opened
    with a sentence before its verdict was rejected by `review-verdict.mjs` and cost a second review.
+
+`limen-rebuild-97` (2026-12-09): `close-previous` closed `limen-rebuild-96`; `log-previous` moved the night's entry
+and the draft of gate 5.7's summary to `state-log.md`. The night's defaults (R-187 Decision (6), R-190 Decisions
+(4)–(6)) listed to Adrian, one line each. The `ticket.md` of R-189 (`active`) and R-191 (`ready`) written from D-244
+(10), (11), (12), (14), the Notes of R-073 and R-138 and the inventory, each with its choices dated, so both are `pair`
+with `Run` `night` (D-054 (3)); technical choices settled under D-183, Adrian's to overturn: R-189 Decisions (1)–(4)
+(one wrap of a whole view, `wrapped` moved to `src/word-cut.ts`; an unread head part as `<label>: unknown (<CODE>:
+<message>)`; `--ticket` filters the head's In progress only, `--all` keeps `status-days`; the worktree root by
+`gitCommonDir`), R-191 Decisions (1)–(3) (the ticket part in `owner-view.ts`, not printed by `limen status`; read
+from the published board's two sections; one line once a board loses both after an earlier digest).
+- R-189 `done` (commit `R-189:`), started at `3284c680`. The implementer finished every step and replied `BLOCKED` on 25
+  tests of `test/cli/github.test.ts` that failed in its own run outside the gate's TMPDIR (the poller refuses `/tmp`,
+  mode 1777); settled under D-183 as Decision (5), the gate decides. Deviations: `jobFeatures` stays (two more callers,
+  fact 3 was wrong); an abandoned job leaves the failed part too. Gate 3607/3607, tools 800/800; `fails-before.mjs` 15
+  of 130 at HEAD. Review round 1 `PASS` with four notes: two fixed by the main session in `docs/commands.md` and
+  `docs/jobs.md` (D-053 (2)), two accepted (`jobFeatures`; BAD_DATA of a damaged archived record, as of a job folder's).
+- R-191 `done` (commit `R-191:`), started at `ead91fd2`: the digest's text is `ticketPart` of `src/project/owner-view.ts`
+  (the published board's Now and Next, no job state); after an earlier digest, a board with neither section, or none,
+  sends `Board digest: none; the published spec/build.md holds no Now or Next section.` once; a test that a wake in the
+  branch leaves the footer's Done window. Deviation: the hook takes `BOARD` of `src/spec/board.ts`. Gate 3616/3616, tools
+  800/800; `fails-before.mjs` both files at HEAD (no export). Review round 1 `PASS` with three notes, all accepted.
+  Stage 7 holds no open ticket: 33 of 33 `done`.
+- The close of stage 7 (`## Stages` → Closing a stage): step 1, `gate-time.mjs` at `a8f26f7f` (the tree clean) → exit 0,
+  3616/3616, tools 800/800; `check.mjs` 0 errors. Step 2: M-10 1418.0 s (`evidence/gate-time-a0.7.0.md`; a0.6.1:
+  860.7 s for 3135 tests; the laptop's load average was 12 at its end with no agent beside it, so the time may be
+  inflated); M-01 (`evidence/context-size-a0.7.0.md`, against `a0.6.1`): the coordinator's context message 31,012 B
+  ≈7,753 → 24,477 B ≈6,119, the reviewer's 8,527 → 8,615 B, each job's cue 215 → 165 B, the other roles unchanged;
+  D-160 (2): stage 7's checks run the `coordinator` and `egress` blocks of `seat-check.mjs`, unchanged and passed on
+  stubs in the gate's tools run (800/800). Gate 5.7's inventory (`evidence/gate-5.7-inventory.md`, a read-only agent):
+  124 points settled under D-183 in 27 tickets, none confirmed or overturned; 33 night defaults, all listed, none
+  answered; 147 open points ((a) 28, (b) 23, (c) 96); 57 `unmeasured` items (20 with no M-NN); 39 new error codes, 5
+  gone; 19 findings A-NNN; no night question. Step 7.11's Node, read by the session from nodejs.org's
+  `SHASUMS256.txt` (no repository data sent): v26.15.0 (LTS, 2026-12-07), `node-v26.15.0-linux-x64.tar.xz`
+  `8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6`, `node-v26.15.0-linux-arm64.tar.xz`
+  `9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af`. Adrian gave his consent to the tag (about
+  10:50: "jakby co to masz moją zgodę na tag"); the local tag `a0.7.0` goes on the commit `Stage 7: close`.
+- `Stage 7: close` pushed, the local tag `a0.7.0` = `1529ed95fedbbabd87f944523a0c981b856aa0a2`; gate 5.7's summary
+  sent (with a push); Adrian decided at 11:35 → D-246: the deployment of a0.7.0 first, then stage 8; the stage's
+  settled points and night defaults confirmed in bulk.
+
+Next (for `limen-rebuild-98`, the handover of `limen-rebuild-97` after gate 5.7, D-246):
+1. The seat runbook of a0.7.0 (D-246 (1)), untracked (`.night/seat-a0.7.0-runbook.md`, as a0.6.0's), paste-ready in
+   Polish, with the real paths and addresses of the session's memory, its commands found first: step 7.11 first (root's
+   Node v26.15.0 with the two checksums of the entry above, phase 4's form, the old binary and npm kept aside for a
+   rollback; then a coordinator-prepared owner commit and Adrian's `land-owner` that drops `~/.local/node` from
+   synchronizer's `gateCommand`); 7.0 with the full SHA of `a0.7.0`; 7.6 with R-172's Migration (`egress.ts install`
+   again, the restart of `systemd-resolved`, the `critical-chain` check, R-172 open points 2 and 6), which the step's
+   text lacks; the smoke job of `docs/seat/agent-setup.md:221` and `docs/seat/README.md:23` (exits 2 with
+   `TICKET_ROLE_TASK` since R-181) fixed by a docs change; `evidence/gate-5.7-inventory.md` section 8 for what each
+   step must add. Then the deployment with Adrian, step by step; after 7.11, phase 4 of `docs/seat/agent-setup.md` set
+   to v26.15.0 (R-188 Decision (3)). Stage 8 starts after the deployment's record (D-246 (1)).
+2. By the session, without Adrian, before stage 8 starts: the placement of the 23 (b) open points of the inventory into
+   the notes of the tickets that rewrite each part, by gate 5.6's procedure (a placement agent and a check agent,
+   `evidence/gate-5.7-placement.md`); an M-NN for each of the 20 `unmeasured` items that name none, or a new metric;
+   the cost table of `## Stages` for stage 7 (it still says 12 tickets and 6 steps).
+3. Problems the deployment finds: a blocking one is a fix ticket of stage 7 with a PATCH tag; a non-critical one may
+   become a ticket of stage 8, added before stage 8 starts (D-246 (1)).
+4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+   ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
+   seat idles (the entry of `limen-rebuild-95`, `state-log.md`), which no ticket holds.
+5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-98` is `limen-rebuild-99`. A
+   reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).
