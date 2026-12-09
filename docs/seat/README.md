@@ -15,12 +15,13 @@ This folder holds no Pi extension: the coordinator's handoff is Limen's coordina
 ## On the box
 
 1. `tailscale up`. Confirm you can `ssh you@that-name` from the Mac.
-2. Node 24, Git and `gh` on `PATH`, and npm on root's `PATH`. Root installs the engine, Pi, the bridge and Claude Code ([Engine](#engine)); no `pi` of the account's runs a job. Install Herdr the same way you did on the Mac.
+2. Root's Node as one release tree in `/opt`, root's and writable by no one else, with the links `/usr/bin/node`, `/usr/local/bin/node`, `/usr/local/bin/npm` and `/usr/local/bin/npx` into it, so npm is on root's `PATH`: its version, checksums and commands are phase 4 of [agent-setup.md](agent-setup.md#4--tools-and-logins). Git and `gh` on `PATH`. Root installs the engine, Pi, the bridge and Claude Code ([Engine](#engine)); no `pi` of the account's runs a job. Install Herdr the same way you did on the Mac.
 3. Clone limen, `npm install && npm link`. Clone **one** project. `limen init` there. This is the only project copy that runs jobs.
 4. Model provider, `gh auth login`, and deploy tokens stay on the seat. The **GitHub App key** for the optional PR doorbell is different: it belongs only to the separate `limen-github` Unix user, never to the worker/coordinator account.
 5. Disable automatic reboot under live jobs (`Unattended-Upgrade::Automatic-Reboot "false";`). Patch when you choose.
 6. Start a persistent Herdr session (or `herdr server` under systemd) so attach works with the lid closed. Turn on lingering for the account (root: `loginctl enable-linger <account>`): every job runs in its own systemd user scope, so the account's user instance must run, and `systemd-run --user --scope true` must exit 0 from a Herdr pane. `limen init` checks it.
-7. `herdr integration install pi`, then start the project's coordinator in its Herdr pane with `/usr/bin/node /opt/limen/seat/coordinator.ts start <project root>` ([Coordinator](#coordinator)). First smoke job: `limen spawn --detached`.
+7. Install the owner channel ([The owner channel](#the-owner-channel)) before the coordinator: its start and every job read the project's limits and routes from the published copy that the owner channel writes, and without it the start exits 4 with `NO_PUBLISHED_COPY`. Phase 7 of [agent-setup.md](agent-setup.md#7--owner-channel-and-herdr-coordinator) holds the same step.
+8. `herdr integration install pi`, then start the project's coordinator in its Herdr pane with `/usr/bin/node /opt/limen/seat/coordinator.ts start <project root>` ([Coordinator](#coordinator)). First smoke job: a worker of a ticket whose one criterion is ``Check: `true` ``, written, committed, spawned once the published copy holds it, and dropped after it ends `done`, as phase 10 of [agent-setup.md](agent-setup.md#10--lid-closed-proof-and-lock-down) gives its commands.
 
 ## Engine
 

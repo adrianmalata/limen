@@ -13,7 +13,7 @@
 | 4 | Tools and logins | agent, then HUMAN logins | root, worker |
 | 5 | Project and `limen init` | agent | worker |
 | 6 | Phone: Moshi and the alerts | agent, then HUMAN pairs and subscribes | root, worker |
-| 7 | Herdr coordinator | HUMAN | coordinator pane |
+| 7 | Owner channel, Herdr coordinator | agent and HUMAN | root, worker, coordinator pane |
 | 8 | Sweep timer | agent | worker |
 | 9 | Preview | agent, HUMAN gate | worker, root |
 | 10 | Lid-closed proof, lock-down | HUMAN, agent | pane, laptop |
@@ -107,33 +107,34 @@ PEM_SOURCE=/root/limen-app.pem       # root-only file; never in a worker home
 ## 4 · Tools and logins
 
 - root$ one root-owned Limen release, for the worker now and the poller later. Never `npm link` a worker clone. `git clone $LIMEN_REPO /opt/limen && git -C /opt/limen checkout --detach $LIMEN_REV && chown -R root:root /opt/limen && chmod -R go-w /opt/limen && ln -sfnT /opt/limen/bin/limen /usr/local/bin/limen`
-- root$ stage and install root-owned Node 24.21.0 with the npm of the same release, and Herdr 0.9.3. The `case` picks the file and checksum for this CPU. Each checksum is checked before the file runs. Root installs the engine with that npm below.
+- root$ install root's Node 26.15.0 as its whole release tree, `/opt/node-v26.15.0-linux-x64` on x86_64 or `/opt/node-v26.15.0-linux-arm64` on arm64, and Herdr 0.9.3. The `case` picks the file and checksum for this CPU. Each checksum is checked before its file is extracted or installed, and the block exits when one does not match. The tree is root's and writable by no one else, and four links point into it: `/usr/bin/node` and `/usr/local/bin/node` to its `bin/node`, `/usr/local/bin/npm` to its `bin/npm`, and `/usr/local/bin/npx` to its `bin/npx`. Root installs the engine with that npm below.
 ```sh
 case $(uname -m) in
   x86_64)  node_arch=x64 herdr_arch=x86_64
-           node_sha=fd8e59d5a511510f6a298afb548f18c7d2b1be404d8b4a27d94fbe49f56cb2d6
+           node_sha=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6
            herdr_sha=18a8dc65f1c2fa485884344356dea1cfd911c6f06cf46fa78e193f4087f4dba7 ;;
   aarch64) node_arch=arm64 herdr_arch=aarch64
-           node_sha=6ad1325edbdb5649c379b75a237147a666c95d4f9ae8d340fef2d1575d289ad2
+           node_sha=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af
            herdr_sha=4de7aa3e25678812e92960de64f7c2aaa1bca1f0f80a3c5e559837e231e1f5c0 ;;
   *) echo "unsupported CPU $(uname -m)" >&2; exit 1 ;;
 esac
+node_dir=node-v26.15.0-linux-$node_arch
 install -d -o root -g root -m 0700 /root/install
-curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-linux-$node_arch.tar.xz -o /root/install/node.tar.xz
-echo "$node_sha  /root/install/node.tar.xz" | sha256sum -c -
-tar -xJf /root/install/node.tar.xz -C /root/install --strip-components=2 node-v24.21.0-linux-$node_arch/bin/node
-tar -xJf /root/install/node.tar.xz -C /usr/local/lib --strip-components=2 --no-same-owner node-v24.21.0-linux-$node_arch/lib/node_modules/npm
-chown -R root:root /usr/local/lib/node_modules/npm && chmod -R go-w /usr/local/lib/node_modules/npm
-ln -sfnT ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm
+curl -fsSL https://nodejs.org/dist/v26.15.0/$node_dir.tar.xz -o /root/install/node.tar.xz
+echo "$node_sha  /root/install/node.tar.xz" | sha256sum -c - || exit 1
+tar -xJf /root/install/node.tar.xz -C /opt --no-same-owner
+chown -R root:root /opt/$node_dir && chmod -R go-w /opt/$node_dir
+ln -sfnT /opt/$node_dir/bin/node /usr/bin/node
+ln -sfnT /opt/$node_dir/bin/node /usr/local/bin/node
+ln -sfnT /opt/$node_dir/bin/npm /usr/local/bin/npm
+ln -sfnT /opt/$node_dir/bin/npx /usr/local/bin/npx
 curl -fsSL https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-$herdr_arch -o /root/install/herdr
-echo "$herdr_sha  /root/install/herdr" | sha256sum -c -
-chown root:root /root/install/node /root/install/herdr
-chmod 0755 /root/install/node /root/install/herdr
-install -o root -g root -m 0755 /root/install/node /usr/bin/node
-install -o root -g root -m 0755 /root/install/node /usr/local/bin/node
+echo "$herdr_sha  /root/install/herdr" | sha256sum -c - || exit 1
+chown root:root /root/install/herdr
+chmod 0755 /root/install/herdr
 install -o root -g root -m 0755 /root/install/herdr /usr/local/bin/herdr
 ```
-- Checksum sources: Node [SHASUMS256.txt](https://nodejs.org/dist/v24.21.0/SHASUMS256.txt); Herdr, the `sha256:` digest of each asset on the [Herdr v0.9.3](https://github.com/herdrdev/herdr/releases/tag/v0.9.3) release page. **STOP** if a `sha256sum -c` line does not end in `OK`.
+- Checksum sources: Node [SHASUMS256.txt](https://nodejs.org/dist/v26.15.0/SHASUMS256.txt); Herdr, the `sha256:` digest of each asset on the [Herdr v0.9.3](https://github.com/herdrdev/herdr/releases/tag/v0.9.3) release page. **STOP** if a `sha256sum -c` line does not end in `OK`.
 - **Check:** root$ `command -v npm` is `/usr/local/bin/npm` and `npm --version` exits 0. **STOP** if not.
 - root$ `node /opt/limen/seat/engine-setup.ts install --account $WORKER`. It runs the npm above. It installs Pi 1.5.1, the bridge 5.0.3 and the latest Claude Code into `/opt/limen-engine` with npm's `--ignore-scripts`, checks the integrity of Pi and the bridge, hard-links the native binary `claude` of Claude Code's platform package for the seat's CPU (`@anthropic-ai/claude-code-linux-x64` on x86_64) over the placeholder `bin/claude.exe` that Claude Code's install script would replace, running no package script, makes the job agent folder `/opt/limen-engine/pi-agent` and the coordinator agent folder `/opt/limen-engine/coordinator-agent`, and makes the whole tree root's and writable by no one else ([Engine](README.md#engine)). Pi's store of logins lies outside that tree: Pi locks it at every read with a folder beside it, which `WORKER` could not make in a folder of root's, so each agent folder's `auth.json` is root's link to `/var/lib/limen-engine-auth/pi-agent.json` or `/var/lib/limen-engine-auth/coordinator-agent.json`, and the install makes `/var/lib/limen-engine-auth` `WORKER`'s with mode 0700 and each store `WORKER`'s with mode 0600, `{}` when it is missing and kept when it is there. It refuses an account that does not exist or has uid 0. Before it, read `/home/$WORKER/.claude/settings.json` and `/home/$WORKER/.claude/CLAUDE.md`: jobs and the coordinator stop loading them.
 - **Check:** the tool exits 0, its line `installed …` names `@earendil-works/pi-coding-agent 1.5.1` and `@vanillagreen/pi-claude-bridge 5.0.3`, and its line `placed Claude Code's native binary …` names the platform package; root$ `stat -c '%U %a %n' /opt/limen-engine /opt/limen-engine/pi-agent /opt/limen-engine/pi-agent/claude-bridge.json /opt/limen-engine/coordinator-agent /opt/limen-engine/coordinator-agent/claude-bridge.json` prints `root 755`, `root 755`, `root 644`, `root 755` and `root 644`. **STOP** if not.
@@ -141,7 +142,7 @@ install -o root -g root -m 0755 /root/install/herdr /usr/local/bin/herdr
 - **The login's time limit:** every job and every coordinator turn runs Claude Code on `WORKER`'s Claude Code login, which has a time limit. When it is gone, or cannot be renewed, the alerts ring `seat login <CODE>` (phase 6, [Alerts](README.md#alerts)). The HUMAN then renews it as `WORKER` in a login shell (`bash -l`, so its profile sets the proxy names): `/opt/limen-engine/node_modules/@anthropic-ai/claude-code/bin/claude.exe auth login`, and opens the link it prints. The usage poll's journal names the same command.
 - **Why HTTPS:** Git over SSH on the seat needs a seat key. A key with a passphrase blocks every batch `git` call, and a key without one is a new secret on the seat. HTTPS with the `gh` credential helper needs neither.
 - **Who uses the login:** the account's `gh` login and the git helper that `gh auth setup-git` installs serve the coordinator, such as the fetch of `limen github review`. A job does not see them: its environment gives git an empty `credential.helper`, an empty `GIT_ASKPASS` and `GIT_TERMINAL_PROMPT=0`, and gh a configuration folder that does not exist ([A job's environment](../jobs.md#a-jobs-environment)); a login gh keeps in a system keyring instead of its files would still be found. `gh auth status` here names where the token is stored, and `gh api user --silent` fails in a job when no login reaches it. The files stay readable by a job's process, which runs as the same account.
-- **Check:** worker$ `node -v` is `v24.21.0`; `command -v limen` is `/usr/local/bin/limen`; `git -C /opt/limen -c safe.directory=/opt/limen rev-parse HEAD` is `LIMEN_REV`; `test -f /opt/limen/docs/seat/agent-setup.md` exits 0; `herdr --version` is `herdr 0.9.3`; `gh auth status` exits 0; `gh config get git_protocol -h github.com` is `https`. **STOP** on any mismatch.
+- **Check:** worker$ `node -v` is `v26.15.0`; `command -v limen` is `/usr/local/bin/limen`; `git -C /opt/limen -c safe.directory=/opt/limen rev-parse HEAD` is `LIMEN_REV`; `test -f /opt/limen/docs/seat/agent-setup.md` exits 0; `herdr --version` is `herdr 0.9.3`; `gh auth status` exits 0; `gh config get git_protocol -h github.com` is `https`. **STOP** on any mismatch.
 
 ## 5 · Project and `limen init`
 
@@ -196,8 +197,9 @@ The watch of `main`, on every seat whose project's `main` no ruleset protects ([
 - **Check:** after two minutes, root$ `journalctl -u limen-alerts.service --no-pager` shows `main of <project folder's base name>: holds main at <tip>` once and no line `registered, but no watch entry`; `systemctl show -p Result limen-alerts.service` is `Result=success`. **STOP** if not.
 - To stop watching the project: as root, remove its `.address` and `.key` from `/etc/limen/watch/`, and remove the deploy key on GitHub.
 
-## 7 · Herdr coordinator
+## 7 · Owner channel and Herdr coordinator
 
+- **The owner channel first.** The coordinator's start below, and every job's start after it, read the project's routes and limits from its published copy, `/var/lib/limen/published/<id>`, which the owner channel writes after it publishes `main`; without the copy the start exits 4 with `NO_PUBLISHED_COPY` ([Start a coordinator in a Herdr pane](../setup.md#start-a-coordinator-in-a-herdr-pane), step 3). No phase above installs the owner channel: install it as root by the steps of [The owner channel](README.md#the-owner-channel). The HUMAN does each of those steps that pushes `main` or handles a token (rules 1 and 9). **Check:** root$ `systemctl is-active limen-owner-channel.timer` is `active`. **STOP** if not.
 - worker$ `herdr integration install pi`. **STOP** if it exits non-zero. The coordinator runs with `--no-extensions`, so it does not load the extension this writes into the agents' Pi folder; note what Herdr shows for its pane without it.
 - The HUMAN checks the project's routes file, `.agents/limen/routes.json`, an owner file that `limen init` wrote in phase 5 instead of writing one: its `coordinator` entry, `{"provider": "pi-claude", "model": "claude-opus-5-5", "thinking": "high"}`, against `MODEL_FLAGS`, and the worker's and the reviewer's entries with their `timeout` ([Routes file](../setup.md#routes-file)). The file must be in the project's published copy before the start: the start tool reads the coordinator's route only from that copy's file.
 - **HUMAN · laptop:** `herdr --remote $WORKER@$SEAT_HOST`. Open a tab, then pane$ `/usr/bin/node /opt/limen/seat/coordinator.ts start $PROJECT_DIR`, with root's Node by its absolute path: the same command with the account's own `node` exits 4 with `ENGINE_UNSAFE`, naming that Node and `/usr/bin/node`. It refuses with exit code 2 for a folder below the project's Git top-level, 4 for a missing tool, engine part or coordinator agent folder, for one that another account can write, for a copy with no coordinator route (`COORDINATOR_ROUTE`), and for a run by an account that does not own the project, and 1 while the project's coordinator already runs, naming its pid. Ask the coordinator to run `echo $HERDR_ENV $HERDR_PANE_ID`.
@@ -219,8 +221,9 @@ The watch of `main`, on every seat whose project's `main` no ruleset protects ([
 
 ## 10 · Lid-closed proof and lock-down
 
-- **HUMAN:** pane$ ask the coordinator to run `limen spawn --detached "Print seat-smoke and finish. Change no files."`, which runs on the worker's route of the routes file, and to say the token the spawn printed, the last 8 characters of the job's id; Limen labels the job `Print seat-smoke and finish.… · worker`. Then close the laptop lid for five minutes.
+- **HUMAN:** pane$ ask the coordinator to run the smoke job on a ticket, in this order. (1) `limen ticket new "Seat smoke: a worker job ends done and changes no file"`, which prints the ticket's file; its number is `FNNN` in the file's folder name. (2) In that file, replace the comment under `## Acceptance` with the one line ``- AC-1 Check: `true` ``, and remove the sections `## Scope` and `## Out of scope`, whose template items the commit refuses. (3) `limen ticket commit FNNN`. (4) `limen spawn worker FNNN`, which runs on the worker's route of the routes file; it exits 1 with `TICKET_NOT_PUBLISHED` until the owner channel's next run (phase 7), within a minute, publishes the ticket's commit: ask again then. Ask the coordinator to say the token the spawn printed, the last 8 characters of the job's id; Limen labels the job `<title> · worker r1 · FNNN`, the title cut at a word with `…` so that the label is at most 40 characters, here `Seat smoke: a worker… · worker r1 · FNNN`. Then close the laptop lid for five minutes.
 - **Check:** worker$ `cd $PROJECT_DIR && limen show <token>` starts with `DONE` (`produced nothing` is fine here). mac$ `herdr --remote $WORKER@$SEAT_HOST` shows the same coordinator tab. **STOP** if not.
+- **HUMAN:** pane$ ask the coordinator to close the smoke ticket with `limen ticket drop FNNN "seat smoke"`.
 - Prove later, not a gate: the Moshi phone ring. Ask the human if the phone rang, and write the answer in your report. A silent phone does not stop setup. Jobs start with `--no-extensions` (`src/runtime/engine.ts`), so only the coordinator's turn after the completion wake can ring Moshi.
 - **Check (lock-down end state):** mac$ `ssh $ADMIN_SSH 'echo ${SSH_CONNECTION%% *}'` prints a `100.` or `fd7a:115c:a1e0:` address; `ssh -o HostName=$PUBLIC_IP $ADMIN_SSH true` and `ssh -o IdentitiesOnly=yes -i $WORKER_KEY $WORKER@$PUBLIC_IP true` both exit 255 with `Permission denied (publickey)`; `ssh $BREAK_GLASS_SSH true` exits 0, so break-glass still works. **STOP** if any differs.
 

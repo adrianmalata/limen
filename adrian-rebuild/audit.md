@@ -2267,6 +2267,31 @@ intents: `evidence/audit-pass2/history.md`.
 - Note: Added at a0.7.0's seat window (`plan.md` D-247), settled by `limen-rebuild-98` under D-183.
 - Decision: fix — R-196 (D-247).
 
+### A-111 The GitHub doorbell's setup and doctor refuse root's Node as the seat holds it
+- Area: reliability
+- Severity: medium
+- Location: `src/commands/github-doctor.ts:219`
+- Evidence: since a0.7.0's step 7.11 root's Node on the seat is the tree `/opt/node-v26.15.0-linux-x64`, and
+  `/usr/bin/node` is a link into it (`## State` → the entry of `limen-rebuild-98` in `state-log.md`). The doctor's
+  row "root-owned Node 24 interpreter" passes only when `rootExecutable(seat.node)` holds, an `lstat` that must be a
+  regular file, and the Node's major version is exactly `"24"` (`rootExecutable` and the row's check in
+  `src/integrations/github-doctor.ts` at `95c055c0`); root's setup refuses the same path by `rootOnly`, an `lstat` with
+  "is no regular file", naming "install root's Node 24 at /usr/bin/node" (`seat/github-setup.ts` at `95c055c0`). Found by
+  R-193's implementer while writing phase 4 in the seat's form (R-193 `outcome.md` → Open point 1), from the code, not
+  a run.
+- Rule: z. 31
+- Verdict: non-compliant
+- Direction: both checks follow a link to its target and judge the target and every folder above its real path, as
+  the coordinator's start tool and spawn judge root's Node, and accept the Node version that `## System requirements`
+  names for root; the doorbell's docs name the seat's layout.
+- Scenario: The owner switches the GitHub doorbell on; root's setup exits 1 at its first check, and the doctor
+  reports a FIX for a Node that every other part of Limen runs on.
+- Candidates: none (found by R-193's implementer, 2026-12-09)
+- Status: new
+- History: Related: A-109, R-188 Decision (3), D-245.
+- Note: Added by `limen-rebuild-99` under D-183 (`plan.md` D-248).
+- Decision: fix — R-197 (D-248).
+
 ## Pass 2: hypotheses from the owner's analysis
 
 Dispositions at gate 2: `## Gate 2: decisions` → §4.

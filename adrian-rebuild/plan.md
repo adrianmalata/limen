@@ -3395,6 +3395,14 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   7.11's run of synchronizer's gate on root's Node (by the agents' account in a temporary clone of its `main`, with
   no job), 7.4's tab names, and 7.10's expiry of D-001 (`--until 2026-12-09`), read with `limen status` in
   limen-scratch. Check: `## Tickets` rows R-192–R-196; `## Deployment` → After stage 8, step 8.0.
+- 2026-12-09 D-248 (settled by `limen-rebuild-99` under D-183 and D-186, Adrian's to overturn; applies D-246 (1) to a
+  problem of a0.7.0's deployment found after stage 8 started): R-193's implementer found from the code that the
+  GitHub doorbell's root setup and its doctor refuse root's Node as the seat holds it since step 7.11, a link into the
+  26 tree, and the doctor wants major 24 (A-111, medium). No project on the seat uses the doorbell while D-113 keeps
+  them paused, so it blocks nothing and is no PATCH: it is stage 8's ticket R-197 (S, `delegated`, night), which also
+  sets the doorbell's docs that name Node 24 or the copied binary (`docs/seat/README.md` → GitHub doorbell,
+  `docs/remote.md`; R-193 Open point 3). Rejected: leaving it in R-193, a docs ticket whose criteria keep the code
+  unchanged. Check: `## Tickets` row R-197; `audit.md` → A-111.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3642,7 +3650,7 @@ questions; their number cannot be known in advance.
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
-| 8 | a0.8.0 | 10: 6 / 2 / 2 | 1: R-195 (day) | 3: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195) | 6 (8.0–8.5) |
+| 8 | a0.8.0 | 11: 7 / 2 / 2 | 1: R-195 (day) | 3: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 7: 1 / 4 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -3746,7 +3754,7 @@ so forecasts have data from a0.7.0).
 ### Stage 8 — Optional modules (a0.8.0)
 
 Groups, research, the quality pass and the Picture data, each with its gate-2 changes, off by default. Tickets
-R-077–R-080 and R-167. First, the problems of a0.7.0's deployment (D-247): R-192–R-196.
+R-077–R-080 and R-167. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
 
 ### Stage 9 — Names, docs and debt (a1.0.0)
 
@@ -3963,10 +3971,11 @@ Columns:
 | R-076 | Owner touchpoints and questions in `limen stats` | 7 | T-40, T-05, D-241 | R-024, R-068, R-178, R-180 | M | delegated | night | — | — | — | done |
 | R-138 | `limen stats --signals`: recurring patterns from the records | 7 | D-193 | R-069, R-076 | M | delegated | night | — | — | — | done |
 | R-192 | An expired or refused Claude login of the agents' account rings the owner's phone once | 8 | A-108, D-247 | — | S | delegated | night | — | — | 8.3 | done |
-| R-193 | The seat's setup docs install root's Node as the seat holds it, and the smoke job runs on a ticket | 8 | A-109, D-247 | — | S | delegated | night | — | — | — | planned |
+| R-193 | The seat's setup docs install root's Node as the seat holds it, and the smoke job runs on a ticket | 8 | A-109, D-247 | — | S | delegated | night | — | — | — | done |
 | R-194 | A coordinator's start and a job's first turn drop the seconds of the hooks' load | 8 | A-107, D-247 | — | M | delegated | night | — | pi | 8.4 | planned |
 | R-195 | `limen migrate` reports only what it changes or cannot change | 8 | D-247 | — | S | pair | day | — | — | — | planned |
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | planned |
+| R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | planned |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
@@ -5021,6 +5030,11 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
     the wake call since R-190 (Decisions (6)); R-146, which reads the lead-time parts of `limen stats` (M-06, the
     queue among them; D-204 (2)), makes `queueTime` call `timeWaited`, keeping its `elapsed` and its 0 for a job that
     never queued, with no change to `limen stats`' output.
+- R-081 (R-193 `outcome.md` → Open points 4, 5; review round 1 note 1, D-092): `docs/seat/agent-setup.md` phase 5
+  describes `PROJECT_BRANCH` as any existing work branch, while the owner channel publishes only the checkout's `main`
+  and `ticket commit` commits on HEAD's branch, so phase 10's smoke job and every ticket spawn need `main`; and
+  `docs/seat/README.md` → On the box step 3 (`npm install && npm link`) contradicts phase 4's "Never `npm link` a
+  worker clone".
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -5994,6 +6008,12 @@ exit 0); `log-previous` moved 1 paragraph. Stage 8 starts with item 3 of `Next`.
   command output: Bash results and saved large results read back are 67 % of what it reads, against 34 %). D-220 (5)'s
   trial (a cap on the implementer's context, with its measurement) waits for R-077, its design shown to Adrian first
   (D-244's split moved it there).
+- R-193 `done` (commit `R-193:`): phase 4 installs root's Node 26.15.0 as the seat holds it (the tree and four links),
+  the owner channel comes before the coordinator's start (phase 7; README → On the box step 7), and the smoke job runs
+  on a ticket (phase 10). Its first implementer found that the GitHub doorbell's root setup and doctor refuse a linked
+  `/usr/bin/node` and want major 24, true on the seat since 7.11: A-111 (medium) and R-197 (S, `delegated`, stage 8),
+  D-248, settled under D-183, Adrian's to overturn. A fresh implementer applied Decisions 3–4; review PASS in round 1,
+  note 2 fixed by the main session, note 1 and README's `npm link` step a note for R-081.
 
 Next (for `limen-rebuild-99`, the handover of `limen-rebuild-98` at 40 % of context, about 15:05; a0.7.0 is deployed,
 D-247; items 1 and 2 are done, stage 8 starts with item 3):

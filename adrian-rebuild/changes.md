@@ -1471,3 +1471,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the alerts' tests in the gate's time; no metric covers the alert itself: `## Deployment` 8.3 provokes it on the seat)
 - Commit: R-192
 - Rollback: git revert $(git log --format=%H --grep='^R-192:' adrian-rebuild --)
+
+## 2026-12-09 R-193 The seat's setup docs install root's Node as the seat holds it, and the smoke job runs on a ticket
+- What: `docs/seat/agent-setup.md` (phase 4: Node 26.15.0 as the tree `/opt/node-v26.15.0-linux-<arch>` from the checked tarball with four links, each checksum ending the block on a mismatch; phase 7: the owner channel before the coordinator's start; phase 10: the smoke job on a ticket, dropped after it), `docs/seat/README.md` (On the box: root's Node tree, the owner channel's step, the ticket smoke job); `audit.md` A-111 and `plan.md` D-248 with R-197 (the doorbell's Node checks)
+- Why: A-109, D-247 (1), R-188 Decision (3)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-193.gate` → exit 0 (3640/3640, tools 800/800); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the gate's time, unchanged by docs; no metric covers a fresh box: AC-11 was judged by the reviewer from the code)
+- Commit: R-193
+- Rollback: git revert $(git log --format=%H --grep='^R-193:' adrian-rebuild --)
