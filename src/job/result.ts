@@ -96,8 +96,9 @@ export function verdictSource(jobDir: string): string | { readonly missing: stri
  * What `limen show <id> --result` prints of the job `id` in `jobDir`: a line with the result's size and its file's
  * path, then its text without trailing white space, whole when the file fits the bound and holds at most
  * `RESULT_SHOWN` characters (Unicode code points, so no letter is split), else that many and a line that says how many
- * more bytes the file holds and where the whole is. A job with no result file gets one line that names the file; a
- * result the one rule refuses is BAD_DATA naming it, and any other failure to read it is the command's.
+ * more bytes the file holds past the bytes they came from and where the whole is. A job with no result file gets one
+ * line that names the file; a result the one rule refuses is BAD_DATA naming it, and any other failure to read it is
+ * the command's.
  */
 export function resultView(id: string, jobDir: string): string {
 	const path = resultPath(jobDir);
@@ -112,10 +113,58 @@ export function resultView(id: string, jobDir: string): string {
 		return [head, characters.join("")].join("\n");
 	}
 	const shown = characters.slice(0, RESULT_SHOWN).join("");
-	const left = found.size - Buffer.byteLength(shown);
+	// Counted in the bytes read, since a byte that is not UTF-8 shows as U+FFFD, which takes 3 bytes of its own (R-190).
+	const left = found.size - characterBytes(found.start, Math.min(characters.length, RESULT_SHOWN));
 	return [
 		`The result of job ${id}: the first ${counted(Math.min(characters.length, RESULT_SHOWN))} characters of its ${counted(found.size)} bytes in ${path}.`,
 		shown,
 		`[cut here: ${counted(left)} more bytes; the whole result is ${path}]`,
 	].join("\n");
+}
+
+/**
+ * The bytes at the start of `bytes` that its first `characters` characters came from, as `toString("utf8")` decodes
+ * them: a valid sequence is one character, and so is each maximal part of an invalid one, which becomes one U+FFFD
+ * (the WHATWG decoder, which Node follows); test/job/result.test.ts checks it against Node's decoding.
+ */
+function characterBytes(bytes: Uint8Array, characters: number): number {
+	let offset = 0;
+	for (let count = 0; count < characters && offset < bytes.length; count += 1) {
+		offset += characterLength(bytes, offset);
+	}
+	return offset;
+}
+
+/**
+ * The bytes of the one character that starts at `offset` of `bytes`: its lead byte and each continuation byte in the
+ * range the sequence allows at that place, so a sequence cut short or broken is the part read up to there.
+ */
+function characterLength(bytes: Uint8Array, offset: number): number {
+	const { continuations, low, high } = sequenceOf(bytes[offset] ?? 0);
+	for (let length = 1; length <= continuations; length += 1) {
+		const next = bytes[offset + length] ?? -1;
+		const [min, max] = length === 1 ? [low, high] : [0x80, 0xbf];
+		if (next < min || next > max) {
+			return length;
+		}
+	}
+	return continuations + 1;
+}
+
+/**
+ * What a sequence that starts with the byte `lead` holds after it: its continuation bytes, none for ASCII and for a
+ * byte that starts no sequence, and the range of the first of them, which keeps out overlong forms (after 0xE0 and
+ * 0xF0), surrogates (after 0xED) and code points past U+10FFFF (after 0xF4).
+ */
+function sequenceOf(lead: number): { readonly continuations: number; readonly low: number; readonly high: number } {
+	if (lead < 0xc2 || lead > 0xf4) {
+		return { continuations: 0, low: 0x80, high: 0xbf };
+	}
+	if (lead < 0xe0) {
+		return { continuations: 1, low: 0x80, high: 0xbf };
+	}
+	if (lead < 0xf0) {
+		return { continuations: 2, low: lead === 0xe0 ? 0xa0 : 0x80, high: lead === 0xed ? 0x9f : 0xbf };
+	}
+	return { continuations: 3, low: lead === 0xf0 ? 0x90 : 0x80, high: lead === 0xf4 ? 0x8f : 0xbf };
 }

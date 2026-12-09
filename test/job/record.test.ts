@@ -2,7 +2,7 @@
 // time of a limit's text, the optional fields of a record, a worker's question and its answer (R-068), quoted or the
 // owner's (R-180), a question's ticket (R-145), the criteria runs with their writer after the job's end (R-159), a
 // review's carried judgments (R-177), the markers `landed` and `abandoned` and a land's steps with their one writer,
-// and the job archive's listing.
+// the time a wait in the start queue took (R-190), and the job archive's listing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -24,6 +24,7 @@ import {
 	readRecordSync,
 	recordRefusal,
 	serialized,
+	timeWaited,
 	transition,
 	writeMarker,
 } from "../../src/job/record.ts";
@@ -298,6 +299,14 @@ test("BAD_DATA: a queueWait whose leftAt is no ISO time gives a typed error that
 		readRecord(await recorded(t, { ...RUNNING, queueWait: { ...WAIT, leftAt: "soon" } })),
 	);
 	assert.deepEqual([error.code, "field" in error && error.field], ["BAD_DATA", "queueWait.leftAt"]);
+});
+
+test("timeWaited is the time from a wait's since to its leftAt, and none for a wait not ended or a time not parsed", () => {
+	const left = { ...WAIT, leftAt: "2026-11-21T09:04:12.000Z" };
+	assert.deepEqual(
+		[timeWaited(left), timeWaited(WAIT), timeWaited({ ...left, since: "soon" })],
+		[252_000, undefined, undefined],
+	);
 });
 
 test("BAD_DATA: a damaged record gives a typed error that names the file and the field", async (t) => {

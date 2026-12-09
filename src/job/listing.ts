@@ -22,7 +22,16 @@ import {
 	renderJob,
 } from "./job.ts";
 import { branchLandSync } from "./land-conditions.ts";
-import { isRateLimit, type JobRecord, type Progress, type Queued, readProgress, readRecord } from "./record.ts";
+import {
+	isRateLimit,
+	type JobRecord,
+	type Progress,
+	type Queued,
+	readProgress,
+	readRecord,
+	timeWaited,
+	waitOf,
+} from "./record.ts";
 import { modelLine, readOwnEntries, tokenLine, usageOf } from "./usage.ts";
 import type { ShownJob } from "./view.ts";
 import { criteriaLineWithReason, verdictLine } from "./wake-text.ts";
@@ -44,7 +53,6 @@ export async function orderedJobs(ids: readonly string[], jobsRoot: string): Pro
 type JobEvidence = {
 	readonly result: string;
 	readonly cleanup: string;
-	readonly herdrWake: string;
 	/**
 	 * Detail only: the served model (and the requested one when they differ), the session token totals with their
 	 * cost, and why the cost is unknown when an entry has no price (R-129).
@@ -132,14 +140,13 @@ function invalidMessage(error: unknown): string {
 async function readJobEvidence(jobDir: string, record: JobRecord, detailed: boolean): Promise<JobEvidence> {
 	const result = detailed ? await text(`${jobDir}/result`) : "";
 	const cleanup = detailed ? await text(`${jobDir}/cleanup`) : "";
-	const herdrWake = detailed ? await text(`${jobDir}/notify/herdr-prompt`) : "";
 	const entries = detailed ? readOwnEntries(jobDir, record.startedAt).entries : [];
 	const usage = usageOf(entries);
 	const model = detailed ? modelLine(record.route.model ?? "", usage) : "";
 	const cost = usage ? costOfEntries(entries, readPriceList()) : undefined;
 	const tokens = usage && cost ? `${tokenLine(usage)} · cost ${costText(cost)}` : "";
 	const unpriced = cost ? unpricedText(cost).join(" · ") : "";
-	return { result, cleanup, herdrWake, model, tokens, unpriced };
+	return { result, cleanup, model, tokens, unpriced };
 }
 /** Parses the job and asks whether its owner is alive. Throws on a record that does not parse. */
 async function renderReadableJob(loaded: LoadedJob, state: string): Promise<{ compact: string; record: ShownJob }> {
@@ -220,8 +227,8 @@ function queuedText(queued: Queued): string {
 }
 /**
  * The criteria its ticket gave the job, Limen's runs of them, whose output files are in the job folder `jobDir`, a
- * review's verdict, the open checks an older record holds, history of the cut task note (A-044), its commits, and its
- * side failures, as text blocks.
+ * review's verdict, the open checks an older record holds, history of the cut task note (A-044), its commits, its
+ * side failures, its wait in the start queue and its time limit, as text blocks.
  */
 function recordTexts(
 	record: JobRecord,
@@ -235,6 +242,8 @@ function recordTexts(
 	openChecks: string;
 	commits: string;
 	sideFailures: string;
+	queueWait: string;
+	timeLimit: string;
 } {
 	return {
 		criteria: criteriaText(record),
@@ -245,7 +254,30 @@ function recordTexts(
 		openChecks: (record.openChecks ?? []).join("\n"),
 		commits: (record.commits ?? []).join("\n"),
 		sideFailures: record.sideFailures.map(({ channel, message }) => `${channel}: ${message}`).join("\n"),
+		queueWait: queueWaitText(record),
+		timeLimit: timeLimitText(record),
 	};
+}
+/**
+ * The job's wait in the start queue once it left the queue (D-244 (13), R-190 Decision (2)): the time from its `since`
+ * to its `leftAt`, with the diagnosis its record holds, whole, as the advisory prints it (T-10); "" for a job that
+ * never queued, or that still waits, whose `waiting` fact shows its wait.
+ */
+function queueWaitText(record: JobRecord): string {
+	const wait = waitOf(record);
+	const waited = wait && timeWaited(wait);
+	if (wait === undefined || waited === undefined) {
+		return "";
+	}
+	return wait.diagnosis ? `${formatDuration(waited)} (diagnosed: ${wait.diagnosis})` : formatDuration(waited);
+}
+/**
+ * The time limit of the job's route, which its start recorded (R-152); "" where the route holds none, null where none
+ * was known, absent in a record from before R-152.
+ */
+function timeLimitText(record: JobRecord): string {
+	const { timeout } = record.route;
+	return typeof timeout === "number" ? formatDuration(timeout) : "";
 }
 /**
  * The criteria the job's record holds (R-063 Decision 12): its ticket and the commit of the published copy they came
@@ -411,9 +443,11 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		["failure", detailed ? failureText(record) : ""],
 		["engine", engine && engine !== "pi" ? engine : ""],
 		["model", evidence.model],
+		["time-limit", detailed ? texts.timeLimit : ""],
 		["tokens", evidence.tokens],
 		["unpriced", evidence.unpriced],
 		["scope", detailed ? scopeText(record) : ""],
+		["queue-wait", detailed ? texts.queueWait : ""],
 		["advisory", facts.job.phase === "running" ? record.advisory?.text : ""],
 	];
 	for (const [name, value] of lines) {
@@ -426,7 +460,6 @@ function jobBlocks(loaded: LoadedJob, facts: JobFacts): string[] {
 		...(detailed ? detailSections(record, texts, facts.land) : []),
 		["side-failures", texts.sideFailures],
 		["result", evidence.result],
-		["herdr-wake", evidence.herdrWake],
 		["cleanup", evidence.cleanup],
 	];
 	for (const [name, body] of sections) {
@@ -479,6 +512,8 @@ function detailTexts(texts: ReturnType<typeof recordTexts>): Partial<ShownJob> {
 		...(texts.filing ? { filing: texts.filing } : {}),
 		...(texts.question ? { question: texts.question } : {}),
 		...(texts.openChecks ? { openChecks: texts.openChecks } : {}),
+		...(texts.queueWait ? { queueWait: texts.queueWait } : {}),
+		...(texts.timeLimit ? { timeLimit: texts.timeLimit } : {}),
 	};
 }
 /** Stop reason, detail fields, diffstat and log tail of the shown job, in the order it has always held them. */
@@ -496,7 +531,6 @@ function shownEvidence(loaded: LoadedJob, texts: ReturnType<typeof recordTexts>,
 		...(detailed && scopeText(record) ? { scope: scopeText(record) } : {}),
 		...(detailed && failureText(record) ? { failure: failureText(record) } : {}),
 		...(evidence.cleanup ? { cleanup: evidence.cleanup } : {}),
-		...(evidence.herdrWake ? { herdrWake: evidence.herdrWake } : {}),
 		...(diffstat ? { diffstat } : {}),
 		...(log.tail ? { logTail: log.tail } : {}),
 	};

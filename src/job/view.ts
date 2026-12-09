@@ -51,6 +51,10 @@ export type ShownJob = {
 	readonly question?: string;
 	/** Detail only: the open checks an older record holds, history of the cut task note (A-044), one per line. */
 	readonly openChecks?: string;
+	/** Detail only: the job's wait in the start queue once it left it, with its diagnosis when it got one (R-190). */
+	readonly queueWait?: string;
+	/** Detail only: the time limit its route recorded at its start (R-152, R-190). */
+	readonly timeLimit?: string;
 	/** The side channels of the job's end that failed (T-01), one `<channel>: <message>` per line. */
 	readonly sideFailures?: string;
 	readonly model?: string;
@@ -66,7 +70,6 @@ export type ShownJob = {
 	 */
 	readonly scope?: string;
 	readonly cleanup?: string;
-	readonly herdrWake?: string;
 	readonly diffstat?: string;
 	readonly logTail?: string;
 };
@@ -116,10 +119,12 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("round", record.round === undefined ? undefined : String(record.round));
 	put("done-by", record.doneBy);
 	put("model", record.model);
+	put("time-limit", record.timeLimit);
 	put("tokens", record.tokens);
 	put("unpriced", record.unpriced);
 	put("failure", record.failure);
 	put("scope", record.scope);
+	put("queue-wait", record.queueWait);
 	if (job.phase === "running") {
 		put("up", runningFacts(record, paint).join(" · "));
 		if (job.pid !== undefined) {
@@ -144,7 +149,6 @@ export function humanDetail(record: ShownJob, paint: Paint): string {
 	put("result", record.result);
 	put("diff", record.diffstat);
 	put("cleanup", record.cleanup);
-	put("herdr-wake", record.herdrWake);
 	put("log", renderLogTail(record.logTail ?? "", paint));
 	return lines.join("\n");
 }

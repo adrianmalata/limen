@@ -28,6 +28,7 @@ import {
 	readProgressSync,
 	readRecordSync,
 	recordPath,
+	timeWaited,
 } from "./record.ts";
 import { resultLine } from "./result.ts";
 import { roundLimit, ticketNumberOf, ticketRoundsSync } from "./rounds.ts";
@@ -357,9 +358,8 @@ export function heldInQueue(job: string): boolean {
 }
 /** How long the job of `record` waited in the start queue, from its `queueWait`; undefined while that does not say. */
 function queueWaited(record: JobRecord): string | undefined {
-	const wait = record.queueWait;
-	const waited = wait?.leftAt ? Date.parse(wait.leftAt) - Date.parse(wait.since) : Number.NaN;
-	return Number.isFinite(waited) ? formatDuration(waited) : undefined;
+	const waited = record.queueWait && timeWaited(record.queueWait);
+	return waited === undefined ? undefined : formatDuration(waited);
 }
 /**
  * The wake that tells the project's coordinator that the job of `record` in `job` left the start queue and started,

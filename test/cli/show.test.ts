@@ -3,18 +3,20 @@
 // did (R-186), the criteria its ticket gave it with the published copy's commit (R-063), the runs of its criteria at
 // its tip with a reason the wake leaves out (R-159, R-162), a review's verdict, answers and findings (R-064) and its
 // filing (R-070), the land of its branch, met or what blocks it in full (R-185), the question it asked the owner
-// (R-068) and the owner's decision that answered it (R-180), its review round (R-069), and the cost of its turns
-// (R-129);
+// (R-068) and the owner's decision that answered it (R-180), its review round (R-069), the cost of its turns (R-129),
+// its wait in the start queue and its time limit, and no Herdr wake of an older Limen (R-190);
 // of a running job whose wrapper is dead, which it shows and does not end (T-04); and `--result` (src/job/result.ts),
 // the result a job wrote, whole or cut, with its file's path (A-008).
 import assert from "node:assert/strict";
 import { link, mkdir, symlink, truncate, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { test } from "node:test";
+import { renderJobDirectory } from "../../src/job/listing.ts";
 import type { JobRecord, Scope } from "../../src/job/record.ts";
 import { completionWake } from "../../src/job/wake-text.ts";
 import { platform } from "../../src/platform/platform.ts";
 import { processIdentity } from "../../src/runtime/reap.ts";
+import { withEnvironment } from "../environment.ts";
 import { outputText, readOutcome } from "../final-line.ts";
 import {
 	editRecord,
@@ -124,6 +126,78 @@ test("the detail of a done job whose older record holds open checks shows it don
 		[run.status, lines[0]?.startsWith("DONE demo · "), lines.slice(at + 1, at + 3), /open checks/i.test(run.stdout)],
 		[0, true, open.map((line) => `    ${line}`), false],
 		`${run.stdout}${run.stderr}`,
+	);
+});
+
+/** A third finished job's id, beside `READ` and `UNREAD`. */
+const OTHER = "2026-11-22-other-9a8b7c6d";
+
+/** The line of the detail `limen show` prints through a pipe that starts with `name`. */
+const namedLine = (stdout: string, name: string) => new RegExp(`^ {2}${name} .+$`, "m").exec(stdout)?.[0];
+
+// D-244 (13), R-190 Decision (2): the record keeps the wait once the job left the queue, and only its wake read it.
+test("the detail of a job that left the start queue shows its wait, with the diagnosis its record holds, and a job that never queued shows none", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const left = {
+		since: "2026-11-22T09:00:00.000Z",
+		diagnosedAt: null,
+		diagnosis: null,
+		leftAt: "2026-11-22T09:04:12.000Z",
+	};
+	const diagnosis = "CPU 10% idle (gate 25%), memory 80% free (gate 20%)";
+	const diagnosed = { ...left, diagnosedAt: "2026-11-22T09:03:00.000Z", diagnosis };
+	await finished(jobDir(p, READ), SCOPE_READINGS, { queueWait: left });
+	await finished(jobDir(p, OTHER), SCOPE_READINGS, { queueWait: diagnosed });
+	await finished(jobDir(p, UNREAD), SCOPE_READINGS);
+	const shown = [READ, OTHER, UNREAD].map((id) => limen(p, ["show", id]));
+	assert.deepEqual(
+		shown.map((run) => [run.status, namedLine(run.stdout, "queue-wait")]),
+		[
+			[0, "  queue-wait 4m"],
+			[0, `  queue-wait 4m (diagnosed: ${diagnosis})`],
+			[0, undefined],
+		],
+		shown.map((run) => `${run.stdout}${run.stderr}`).join("\n"),
+	);
+});
+
+// D-244 (13), R-152: the record keeps the job's time limit, which no view showed.
+test("the detail of a job shows the time limit its route recorded, and none for a route with a null or no timeout", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const route = { engine: null, model: null, provider: null, thinking: null };
+	await finished(jobDir(p, READ), SCOPE_READINGS, { route: { ...route, timeout: 10_800_000 } });
+	await finished(jobDir(p, OTHER), SCOPE_READINGS, { route: { ...route, timeout: null } });
+	await finished(jobDir(p, UNREAD), SCOPE_READINGS, { route });
+	const shown = [READ, OTHER, UNREAD].map((id) => limen(p, ["show", id]));
+	assert.deepEqual(
+		shown.map((run) => [run.status, namedLine(run.stdout, "time-limit")]),
+		[
+			[0, "  time-limit 3h"],
+			[0, undefined],
+			[0, undefined],
+		],
+		shown.map((run) => `${run.stdout}${run.stderr}`).join("\n"),
+	);
+});
+
+// R-190 (R-051 OP 6): nothing writes notify/herdr-prompt since a0.5.0, and the daily retire archives the older folders.
+test("the detail of a job whose folder holds an older Limen's notify/herdr-prompt shows no herdr-wake, in the text and in the shown job", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, READ);
+	await finished(dir, SCOPE_READINGS);
+	await mkdir(join(dir, "notify"), { recursive: true });
+	await writeFile(join(dir, "notify", "herdr-prompt"), "prompted the coordinator's tab\n");
+	const run = limen(p, ["show", READ]);
+	withEnvironment(t, { LIMEN_HOME: p.parent });
+	const { record } = await renderJobDirectory(p.root, join(p.root, ".limen", "jobs"), READ, "detail");
+	const text = JSON.stringify(record);
+	assert.deepEqual(
+		[run.status, /herdr|prompted/.test(run.stdout), record.job?.phase, /herdr|prompted/i.test(text)],
+		[0, false, "done", false],
+		`${run.stdout}${run.stderr}${text}`,
 	);
 });
 
@@ -667,6 +741,30 @@ test("show --result of a result far larger than its bound reads only the bound a
 			4,
 		],
 		`${run.stdout.slice(0, 400)}${run.stderr}`,
+	);
+});
+
+// R-190 (R-051 OP 6): the bytes left were counted from the shown text, where each invalid byte became U+FFFD, 3 bytes.
+test("show --result of a result of invalid UTF-8 bytes counts the bytes left from the bytes its shown characters came from", async (t) => {
+	const p = await plant();
+	t.after(() => p.cleanup());
+	const dir = jobDir(p, READ);
+	await finished(dir, SCOPE_READINGS);
+	const path = join(dir, "result");
+	await writeFile(path, Buffer.alloc(8_010, 0xff));
+	const run = limen(p, ["show", READ, "--result"]);
+	assert.deepEqual(
+		[run.status, outputText(run).split("\n")],
+		[
+			0,
+			[
+				`The result of job ${READ}: the first 8,000 characters of its 8,010 bytes in ${path}.`,
+				"�".repeat(8_000),
+				`[cut here: 10 more bytes; the whole result is ${path}]`,
+				"",
+			],
+		],
+		`${run.stdout.slice(-400)}${run.stderr}`,
 	);
 });
 

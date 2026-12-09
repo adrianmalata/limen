@@ -1500,6 +1500,14 @@ export function waitOf(record: JobRecord): QueueWait | undefined {
 	);
 }
 /**
+ * The milliseconds `wait` took, from its `since` to its `leftAt`; undefined for a wait that has not ended or a time that
+ * does not parse. It is here, beside `waitOf`, since `limen show` and the wake both print it (T-25 (2)).
+ */
+export function timeWaited(wait: QueueWait): number | undefined {
+	const waited = wait.leftAt === null ? Number.NaN : Date.parse(wait.leftAt) - Date.parse(wait.since);
+	return Number.isFinite(waited) ? waited : undefined;
+}
+/**
  * The fields that take a job out of the start queue at the ISO time `at`: no `queued`, and its wait kept with the time
  * it left, so that it outlives `queued` (A-036, D-072). Every writer that clears `queued` sets them: the queue when the
  * job starts, is stopped or fails there, and any finisher.

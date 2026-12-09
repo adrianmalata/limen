@@ -267,6 +267,10 @@ function terminalDetail(job: Job): string {
 	}
 	return "";
 }
+/**
+ * A duration as every view writes it: seconds below a minute, minutes below an hour, else hours and minutes, the hours
+ * alone when the minutes are 0, so a time limit of 3 hours reads `3h` (R-190 Decision (1)).
+ */
 export function formatDuration(milliseconds: number): string {
 	const seconds = Math.max(0, Math.floor(milliseconds / 1_000));
 	if (seconds < 60) {
@@ -276,7 +280,8 @@ export function formatDuration(milliseconds: number): string {
 	if (minutes < 60) {
 		return `${minutes}m`;
 	}
-	return `${Math.floor(minutes / 60)}h${minutes % 60}m`;
+	const hours = `${Math.floor(minutes / 60)}h`;
+	return minutes % 60 === 0 ? hours : `${hours}${minutes % 60}m`;
 }
 function indent(value: string): string {
 	return value

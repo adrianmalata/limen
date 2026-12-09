@@ -3,7 +3,8 @@
 diagnozy i porażki kolejki, `limen show --result` może podać ujemną liczbę bajtów dla wyniku, który nie jest poprawnym
 UTF-8, a `limen show` wciąż czyta `notify/herdr-prompt`, którego nic już nie pisze. Zmiana: linie `queue-wait` i
 `time-limit` w formie nazwa–wartość, progi w nagłówku kolejki, liczba bajtów liczona z surowego bufora, odczyt
-`herdr-prompt` usunięty. Stan: ready, tryb delegated. -->
+`herdr-prompt` usunięty. Stan: done, tryb delegated; noc rozstrzygnęła BLOCKED o szerokości linii bramki (decyzja
+(4)) i poprawkę F1 z rundy 1 (decyzja (6)); recenzja zamknięta w rundzie 2. -->
 
 # R-190 `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds
 
@@ -111,3 +112,25 @@ None: the lines read fields every record already has or lacks (D-079); a job fol
   (`queue-wait 4m`, not the sheet's illustrative `4m 12s`). (2) `queue-wait` shows only a wait that ended (`leftAt`),
   since a job still queued has its `waiting` line already. (3) The off gate's line names no thresholds: with the gate
   off a detached job starts at once, so no wait reaches them.
+- 2026-12-09 (night run, the first implementer's `BLOCKED` before any edit: the gate line with the thresholds is 109 to
+  130 characters for every reading, past AC-7's 100; settled under D-183 and D-186, a night default for Adrian to
+  confirm): (4) the gate line keeps D-244 (13) (a)'s one-line form, `start gate <state>: <reading>; settle <d>; diagnose
+  after <d>, fail after <d>`, whatever its width. The sheet's variant 73.13 (b) put the thresholds on a line of their
+  own, and Adrian chose (a), which appends them to the gate line (`evidence/inventories/R-073.md` → 73.13); T-10's width
+  of 100 names the help, the board, the footer and `limen status` (R-189 carries the last two), and the report's entry
+  and path lines already pass 100. AC-7 reads accordingly: the new name–value lines `time-limit` and `queue-wait`
+  (without a diagnosis) and the text the gate line gains, `; diagnose after <d>, fail after <d>`, each within 100
+  characters for the plant's values; `queue-wait`'s ` (diagnosed: <diagnosis>)` prints the record's diagnosis whole, as
+  the `advisory` line prints it (T-10: content is never cut silently); `outcome.md` records the gate line's width for the
+  plant's and the seat's readings. (5) The first implementer's readings stand: the two new lines are `limen show`'s
+  alone, in its text (`jobBlocks`, under `detailed`) and in its shown job (`src/job/view.ts`), never a `limen status`
+  row (`## Out of scope`: R-189); the view `herdr-wake` leaves is the shown job of `renderJobDirectory`, since `limen
+  show` has no `--json`; the test of `formatDuration` goes to `test/job/job.test.ts`, the mirror of `src/job/job.ts`
+  (T-29 (1)); the bytes left of a result are counted from the raw buffer's offset where the shown characters end.
+- 2026-12-09 (night run, review round 1 note 1, settled under D-183 from T-25 (2); a night default for Adrian to
+  confirm): (6) F1: the duration of an ended wait in the start queue, `leftAt - since` of a `QueueWait`, is one pure
+  function beside `waitOf` in `src/job/record.ts` (the module of the record's wait), returning milliseconds or
+  undefined when the wait has not ended or a time does not parse; `queueWaitText` (`src/job/listing.ts`) and
+  `queueWaited` (`src/job/wake-text.ts`) both call it, and neither computes it any more. No line of the wake text, of
+  `limen show` or of the docs changes, so the tests of the wake's queue lines and of `queue-wait` stay as they are and
+  pass; a unit test of the function in the record module's test file.

@@ -1438,3 +1438,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: measured
 - Commit: R-188
 - Rollback: git revert $(git log --format=%H --grep='^R-188:' adrian-rebuild --) (seat step 7.11 needs no reverse step)
+
+## 2026-12-09 R-190 `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds
+- What: `src/job/listing.ts` and `src/job/view.ts` (`limen show`'s `time-limit` and `queue-wait` lines in its detail, in the text and the shown job; the `notify/herdr-prompt` read and `herdr-wake` out), `src/runtime/queue-report.ts` (the gate line ends with `diagnose after <d>, fail after <d>`), `src/job/job.ts` (`formatDuration` prints whole hours as `3h`), `src/job/result.ts` (the bytes left of a cut result from the raw buffer's offset), `src/job/record.ts` (`timeWaited`, F1) and `src/job/wake-text.ts` (calls it), `docs/commands.md`, `docs/jobs.md`; tests in `test/cli/show.test.ts`, `test/job/job.test.ts`, `test/job/listing.test.ts`, `test/job/view.test.ts`, `test/job/record.test.ts`, and the new `test/job/result.test.ts` and `test/runtime/queue-report.test.ts`
+- Why: T-10, D-107, T-25, D-244 (0), (13); R-051 OP 6, R-132 OP 3, R-133 OP 1 (D-244)
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-190.gate` → exit 0 (3590/3590, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-190.fails test/cli/show.test.ts test/job/job.test.ts test/runtime/queue-report.test.ts test/job/result.test.ts test/job/listing.test.ts test/job/view.test.ts test/job/record.test.ts` → exit 0 (11 of 46 fail at HEAD); review PASS in round 2
+- Measurement: measured
+- Commit: R-190
+- Rollback: git revert $(git log --format=%H --grep='^R-190:' adrian-rebuild --)

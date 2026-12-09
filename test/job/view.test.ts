@@ -38,3 +38,17 @@ test("a running job's line shows its silence in yellow once it is silent 90 seco
 test("a running job's line shows its silence in red once it is silent 5 minutes", () => {
 	assert.deepEqual([silence(299_999), silence(300_000)], ["<yellow>silent 4m", "<red>silent 5m"]);
 });
+
+// R-190 Decision (5): the terminal view of `limen show` names the two lines as its text through a pipe names them.
+test("the human view of a job shows its time limit and its wait in the start queue, each on its own named line", () => {
+	const job = { id: ID, label: "demo", branch: "limen/demo", phase: "done" } as const satisfies Job;
+	const shown = humanDetail(
+		{ id: ID, job, timeLimit: "3h", queueWait: "4m (diagnosed: CPU 10% idle)" },
+		paintWhen(false),
+	);
+	assert.deepEqual(
+		shown.split("\n").filter((line) => /^ {2}(time-limit|queue-wait) /.test(line)),
+		["  time-limit  3h", "  queue-wait  4m (diagnosed: CPU 10% idle)"],
+		shown,
+	);
+});
