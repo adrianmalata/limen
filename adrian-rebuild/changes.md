@@ -1503,3 +1503,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the changed tests in the gate's time; no metric covers the report's length on the seat, read at a0.8.0's deployment)
 - Commit: R-195
 - Rollback: git revert $(git log --format=%H --grep='^R-195:' adrian-rebuild --)
+
+## 2026-12-09 R-197 The GitHub doorbell's setup and doctor accept root's Node as the seat holds it
+- What: `src/integrations/github-doctor.ts` (a root executable may be root's link straight to its real file, the link's folder and every folder above it judged; the Node row takes `NODE_MAJOR` or newer; `checkRootNode`, `checkAlternateNode`), `seat/github-setup.ts` (`rootNode`: root's Node judged the same way, the key source still refused as a link), `docs/seat/README.md` → GitHub doorbell, `docs/remote.md`; tests in `test/seat/github-setup.test.ts`, `test/integrations/github-doctor.test.ts`
+- Why: A-111, D-248; z. 31, z. 14, T-12, T-01
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-197.gate` → exit 0 (3671/3671, tools 800/800); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-197.fails` → exit 0 (7 of 29 fail at HEAD); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; no metric covers the seat's layout, since the doorbell stays off under D-113)
+- Commit: R-197
+- Rollback: git revert $(git log --format=%H --grep='^R-197:' adrian-rebuild --)

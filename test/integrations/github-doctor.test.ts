@@ -1,14 +1,15 @@
-// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on the poller's state, root's pin, root's
-// settings file and the poller's unit, the project's .limen/github and its registered coordinator, each called on
-// folders in the OS temporary folder with the test's account as the poller and as root.
+// The checks of `limen github doctor` (src/integrations/github-doctor.ts) on root's Node, the poller's state, root's
+// pin, root's settings file and the poller's unit, the project's .limen/github and its registered coordinator, each
+// called on folders in the OS temporary folder with the test's account as the poller and as root.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { githubUnitFiles } from "../../seat/units.ts";
 import {
+	checkAlternateNode,
 	checkGithubFolder,
 	checkPin,
 	checkPollerSettings,
@@ -16,10 +17,12 @@ import {
 	checkPollLock,
 	checkProjectState,
 	checkRegisteredCoordinator,
+	checkRootNode,
 	githubDoctor,
 	pollerServiceText,
 } from "../../src/integrations/github-doctor.ts";
 import { withLock } from "../../src/lock.ts";
+import { NODE_MAJOR } from "../../src/platform/requirements.ts";
 import { registrationFile } from "../../src/runtime/coordinator-registration.ts";
 import { withEnvironment } from "../environment.ts";
 import { own } from "../plant.ts";
@@ -64,6 +67,94 @@ function doctor(state: string) {
 		doctor: { seat: { state }, report, pollerUid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1 },
 	};
 }
+
+/** Root's release tree of Node below the folder that stands for `/`, as phase 4 of docs/seat/agent-setup.md installs it. */
+const NODE_TREE = "opt/node-v26.15.0-linux-x64";
+const NODE_ROW = `root-owned Node ${NODE_MAJOR} or newer interpreter`;
+const ALTERNATE_ROW = "alternate Node path is not worker-controlled";
+
+/**
+ * Root's Node as phase 4 of docs/seat/agent-setup.md lays it out (A-111), in a new temporary folder that stands for
+ * `/`: the tree's `bin/node`, which prints the version `version`, and `/usr/bin/node` and `/usr/local/bin/node`, links
+ * to it, every folder at 0755.
+ */
+async function nodeLayout(t: TestContext, version: string) {
+	const top = await realpath(await mkdtemp(join(tmpdir(), "limen-doctor-node-")));
+	t.after(() => rm(top, { recursive: true, force: true }));
+	const folders = ["opt", NODE_TREE, `${NODE_TREE}/bin`, "usr", "usr/bin", "usr/local", "usr/local/bin"];
+	for (const folder of folders) {
+		await mkdir(join(top, folder));
+		await chmod(join(top, folder), 0o755);
+	}
+	const binary = join(top, NODE_TREE, "bin/node");
+	await writeFile(binary, `#!/bin/sh\necho ${version}\n`);
+	await chmod(binary, 0o755);
+	const seat = { node: join(top, "usr/bin/node"), alternateNode: join(top, "usr/local/bin/node") };
+	await symlink(binary, seat.node);
+	await symlink(binary, seat.alternateNode);
+	return { top, binary, seat };
+}
+
+/** The rows of root's Node and of the alternate Node on the layout `layout`, with the test's account as root's. */
+async function nodeRows(layout: Awaited<ReturnType<typeof nodeLayout>>) {
+	const lines: Array<readonly [boolean, string]> = [];
+	const report = (ok: boolean, label: string) => {
+		lines.push([ok, label]);
+	};
+	const root = { uid: process.getuid?.() ?? -1, top: layout.top };
+	await checkRootNode({ seat: layout.seat, report }, root);
+	await checkAlternateNode({ seat: layout.seat, report }, root);
+	return lines;
+}
+
+// A-111: since step 7.11 root's Node on the seat is phase 4's release tree, and /usr/bin/node a link into it.
+test("the Node line passes root's link into root's release tree of a Node of major NODE_MAJOR or newer", async (t) => {
+	const rows: boolean[] = [];
+	for (const version of [`${NODE_MAJOR}.0.0`, `${NODE_MAJOR + 2}.15.0`]) {
+		const [node] = await nodeRows(await nodeLayout(t, version));
+		rows.push(node?.[0] === true && node[1] === NODE_ROW);
+	}
+	assert.deepEqual(rows, [true, true]);
+});
+
+test("the Node line asks to repair a Node of a major below NODE_MAJOR behind the same link", async (t) => {
+	const [node] = await nodeRows(await nodeLayout(t, `${NODE_MAJOR - 1}.9.0`));
+	assert.deepEqual(node, [false, NODE_ROW]);
+});
+
+test("the alternate Node line passes root's link into root's release tree of Node", async (t) => {
+	const [, alternate] = await nodeRows(await nodeLayout(t, `${NODE_MAJOR + 2}.15.0`));
+	assert.deepEqual(alternate, [true, ALTERNATE_ROW]);
+});
+
+// A-111, AC-6: an account that writes the tree could swap the Node the poller runs, and one that writes the link's
+// folder could point the link elsewhere.
+for (const [what, part] of [
+	["a folder of the tree the link names", `${NODE_TREE}/bin`],
+	["the folder that holds the link", "usr/bin"],
+] as const) {
+	test(`the Node line asks to repair a link when ${what} is writable by others`, async (t) => {
+		const layout = await nodeLayout(t, `${NODE_MAJOR + 2}.15.0`);
+		await chmod(join(layout.top, part), 0o777);
+		const [node] = await nodeRows(layout);
+		assert.deepEqual(node, [false, NODE_ROW]);
+	});
+}
+
+// A-111, AC-6: a second link on the way could lie in a folder another account writes, and only the first link's
+// folder is judged, so the doctor takes a link only to the real file itself.
+test("the Node line asks to repair a link that leads through another link in a folder writable by others", async (t) => {
+	const layout = await nodeLayout(t, `${NODE_MAJOR + 2}.15.0`);
+	const home = join(layout.top, "home");
+	await mkdir(home);
+	await chmod(home, 0o777);
+	const hop = join(home, "node");
+	await symlink(layout.binary, hop);
+	await rm(layout.seat.node);
+	await symlink(hop, layout.seat.node);
+	const [node] = await nodeRows(layout);
+	assert.deepEqual(node, [false, NODE_ROW]);
+});
 
 // R-057 Decision 3: the group traverses the state's root to its project's folder and lists no other project's.
 test("the private poller state line passes a root of the state at 0710 or 0700 and asks to repair one at 0750", async (t) => {

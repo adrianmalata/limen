@@ -354,6 +354,85 @@ test("the install refuses a release CLI that is missing with exit 1, names the n
 	assert.match(run.outcome.stderr, /next: .*agent-setup\.md/);
 });
 
+/** Root's release tree of Node, as phase 4 of docs/seat/agent-setup.md installs it below `/opt`. */
+const NODE_TREE = "opt/node-v26.15.0-linux-x64";
+
+/**
+ * Makes the fixture's `/usr/bin/node` root's link to `bin/node` of root's release tree of Node, as phase 4 of
+ * docs/seat/agent-setup.md does (A-111), every folder of the tree at 0755.
+ */
+async function linkedNode(seat: Seat): Promise<void> {
+	const node = join(seat.root, NODE_TREE, "bin", "node");
+	await put(node, "node\n", 0o755);
+	for (const folder of ["opt", NODE_TREE, `${NODE_TREE}/bin`]) {
+		await chmod(join(seat.root, folder), 0o755);
+	}
+	await rm(join(seat.root, "usr/bin/node"));
+	await symlink(node, join(seat.root, "usr/bin/node"));
+}
+
+// A-111: since step 7.11 root's Node on the seat is phase 4's release tree, and /usr/bin/node a link into it.
+test("the install accepts a /usr/bin/node that is root's link into root's release tree of Node", async (t) => {
+	const seat = await fixtureSeat(t);
+	await linkedNode(seat);
+	const { run } = seatRunner(seat);
+	const outcome = await setup(seat, install(seat), run);
+	assert.equal(outcome.code, 0, outcome.stderr);
+});
+
+/** A pattern of `part`, a path below the seat's root, named as a part another account than root could change. */
+const shared = (part: string) => new RegExp(`/${part.replaceAll(".", "\\.")}, which is not root's alone`);
+
+// A-111, AC-6: an account that can write any of these could swap the Node the poller runs or point the link elsewhere.
+for (const [what, part] of [
+	["the file the link names", `${NODE_TREE}/bin/node`],
+	["a folder above that file", NODE_TREE],
+	["the folder that holds the link", "usr/bin"],
+] as const) {
+	test(`the install refuses a /usr/bin/node link when ${what} is writable by others, with exit 1, names it and changes nothing`, async (t) => {
+		const run = await refused(t, install, {
+			prepare: async (seat) => {
+				await linkedNode(seat);
+				await chmod(join(seat.root, part), 0o777);
+			},
+		});
+		assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
+		assert.match(run.outcome.stderr, shared(part));
+	});
+}
+
+// A-111, AC-6: a second link on the way could lie in a folder another account writes, such as the worker's home, and
+// only the first link's folder is judged, so the setup takes a link only to the real file itself.
+test("the install refuses a /usr/bin/node link that leads through another link in the worker's home, with exit 1, naming it", async (t) => {
+	const run = await refused(t, install, {
+		prepare: async (seat) => {
+			await linkedNode(seat);
+			const hop = join(seat.home, "node");
+			await symlink(join(seat.root, NODE_TREE, "bin", "node"), hop);
+			await rm(join(seat.root, "usr/bin/node"));
+			await symlink(hop, join(seat.root, "usr/bin/node"));
+		},
+	});
+	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
+	assert.match(run.outcome.stderr, /\/home\/worker\/node, which leads through another link/);
+});
+
+test("the install refuses a missing root's Node with exit 1, and its next step installs it as phase 4 of the seat setup says", async (t) => {
+	const run = await refused(t, install, { prepare: (seat) => rm(join(seat.root, "usr/bin/node")) });
+	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
+	assert.match(run.outcome.stderr, /next: as root, install root's Node as docs\/seat\/agent-setup\.md phase 4 says,/);
+});
+
+// The key's source is copied into the poller's key, so a link that another account could point elsewhere stays refused.
+test("the install refuses a key source that is a symbolic link with exit 1 and changes nothing", async (t) => {
+	const linked = (seat: Seat) => join(seat.root, "root", "linked.pem");
+	const run = await refused(t, (seat) => ["install", "--worker", "worker", "--app-id", "7", "--key", linked(seat)], {
+		prepare: (seat) => symlink(seat.key, linked(seat)),
+	});
+	assert.deepEqual([run.outcome.code, run.changes, run.after], [1, [], run.before]);
+	assert.match(run.outcome.stderr, /linked\.pem is a symbolic link/);
+});
+
 // The migration: a seat the shell script set up holds poller.env and the units that load it; the install rewrites both
 // units without it, stops the timer first, and removes the file, naming it.
 test("an install over the shell script's setup removes poller.env, names it, stops the timer first and rewrites both units", async (t) => {

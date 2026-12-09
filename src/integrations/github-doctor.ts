@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { constants, type Stats } from "node:fs";
-import { access, lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { access, lstat, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { testKnob } from "../config.ts";
 import { type LockHolder, readHolder } from "../lock.ts";
 import { type CommandText, LimenError } from "../outcome.ts";
 import { platform } from "../platform/platform.ts";
+import { NODE_MAJOR, nodeFailure } from "../platform/requirements.ts";
 import { COORDINATOR_START, liveRegistration, type Registration } from "../runtime/coordinator-registration.ts";
 import { hasCode } from "../system-error.ts";
 import {
@@ -74,28 +75,74 @@ async function info(path: string) {
 	return stat(path).catch(() => undefined);
 }
 
-async function safeParents(path: string, allowed: readonly number[]): Promise<boolean> {
-	let current = dirname(await realpath(path).catch(() => path));
-	for (;;) {
+/**
+ * Whose files count as root's and where a walk up from a path stops: uid 0 and `/` on the seat. A test gives its own
+ * account and the top of its fixture, as the setup takes `rootUid` and `root` (A-111).
+ */
+export type SeatRoot = { readonly uid: number; readonly top: string };
+const SEAT_ROOT: SeatRoot = { uid: 0, top: "/" };
+
+/**
+ * Whether the folder `folder`, a real path, and every folder above it up to `top`, or up to `/` when `top` is not
+ * above it, belong to an account of `allowed` and are writable by neither group nor others.
+ */
+async function safeFolders(folder: string, allowed: readonly number[], top: string): Promise<boolean> {
+	const end = await realpath(top).catch(() => "/");
+	for (let current = folder; ; current = dirname(current)) {
 		const entry = await info(current);
 		if (!entry?.isDirectory() || !allowed.includes(entry.uid) || (entry.mode & 0o022) !== 0) {
 			return false;
 		}
-		if (current === dirname(current)) {
+		if (current === end || current === dirname(current)) {
 			return true;
 		}
-		current = dirname(current);
 	}
 }
 
-async function rootExecutable(path: string): Promise<boolean> {
-	const entry = await lstat(path).catch(() => undefined);
+/** Whether the folders above the real path of `path` are safe as `safeFolders` judges them, up to `top`. */
+async function safeParents(path: string, allowed: readonly number[], top = "/"): Promise<boolean> {
+	return safeFolders(dirname(await realpath(path).catch(() => path)), allowed, top);
+}
+
+/**
+ * Whether the link at `path`, whose own entry is `entry`, is root's, lies in a folder that is root's alone with every
+ * folder above its real path, since an account that writes there could point the link elsewhere, and names its real
+ * file: a second link on the way could lie in a folder another account writes, which no check here judges (A-111).
+ */
+async function rootLink(path: string, entry: Stats, root: SeatRoot): Promise<boolean> {
+	const folder = await realpath(dirname(path)).catch(() => undefined);
+	const target = await readlink(path).catch(() => undefined);
+	if (folder === undefined || target === undefined) {
+		return false;
+	}
+	const named = resolve(folder, target);
 	return (
-		!!entry?.isFile() &&
-		entry.uid === 0 &&
-		(entry.mode & 0o022) === 0 &&
-		(entry.mode & 0o111) !== 0 &&
-		(await safeParents(path, [0]))
+		entry.uid === root.uid &&
+		(await safeFolders(folder, [root.uid], root.top)) &&
+		(await realpath(named).catch(() => undefined)) === named
+	);
+}
+
+/**
+ * Whether only root can change the executable at `path` or what it runs: its real file is a regular file that root
+ * owns, that its group and others cannot write and that can run, below folders root's alone. A link, as phase 4 of
+ * docs/seat/agent-setup.md makes `/usr/bin/node` and `/usr/local/bin/node` into root's release tree of Node, is
+ * followed when `rootLink` takes it (A-111).
+ */
+async function rootExecutable(path: string, root: SeatRoot = SEAT_ROOT): Promise<boolean> {
+	const entry = await lstat(path).catch(() => undefined);
+	if (entry?.isSymbolicLink() && !(await rootLink(path, entry, root))) {
+		return false;
+	}
+	const real = await realpath(path).catch(() => undefined);
+	const file = real === undefined ? undefined : await info(real);
+	return (
+		real !== undefined &&
+		!!file?.isFile() &&
+		file.uid === root.uid &&
+		(file.mode & 0o022) === 0 &&
+		(file.mode & 0o111) !== 0 &&
+		(await safeParents(real, [root.uid], root.top))
 	);
 }
 
@@ -252,12 +299,7 @@ async function checkRootInstall({ seat, report }: Doctor): Promise<boolean> {
 			`as root run ln -sfnT ${seat.release}/bin/limen ${seat.cli}; keep /usr/local/bin root-owned mode 0755 and include it in the coordinator's noninteractive SSH PATH`,
 		);
 	}
-	const nodeSafe = await rootExecutable(seat.node);
-	report(
-		nodeSafe && command(seat.node, ["-p", "process.versions.node.split('.')[0]"]) === "24",
-		"root-owned Node 24 interpreter",
-		`install a root-owned Node 24 binary at ${seat.node}; never link to the worker's NVM home; stop the timer until repaired`,
-	);
+	await checkRootNode({ seat, report });
 	report(
 		await rootExecutable(seat.herdr),
 		"root-owned Herdr handoff binary",
@@ -265,18 +307,46 @@ async function checkRootInstall({ seat, report }: Doctor): Promise<boolean> {
 	);
 	return !!releaseSafe;
 }
+
+/** What the lines of root's Node read: its paths and where the report goes. */
+type NodeDoctor = Pick<Doctor, "report"> & { readonly seat: Pick<Seat, "node" | "alternateNode"> };
+
+/**
+ * Root's Node, which the poller's unit runs: root's alone through its link (`rootExecutable`), and of major
+ * `NODE_MAJOR` or newer, the Node Limen requires (T-12), as phase 4 of docs/seat/agent-setup.md installs it (A-111).
+ */
+export async function checkRootNode({ seat, report }: NodeDoctor, root: SeatRoot = SEAT_ROOT): Promise<void> {
+	const version = (await rootExecutable(seat.node, root))
+		? command(seat.node, ["-p", "process.versions.node"])
+		: undefined;
+	report(
+		version !== undefined && nodeFailure(version) === undefined,
+		`root-owned Node ${NODE_MAJOR} or newer interpreter`,
+		`install root's Node as docs/seat/agent-setup.md phase 4 says: root's release tree of Node ${NODE_MAJOR} or newer, which ${seat.node} links to; never link to the worker's NVM home; stop the timer until repaired`,
+	);
+}
+
+/**
+ * The other `node` on the poller's PATH: absent, or root's alone through its link as root's Node is (A-111), so no
+ * other account decides what it runs.
+ */
+export async function checkAlternateNode({ seat, report }: NodeDoctor, root: SeatRoot = SEAT_ROOT): Promise<void> {
+	if (seat.alternateNode === undefined) {
+		return;
+	}
+	const alternate = await lstat(seat.alternateNode).catch(() => undefined);
+	report(
+		!alternate || (await rootExecutable(seat.alternateNode, root)),
+		"alternate Node path is not worker-controlled",
+		`make ${seat.alternateNode} root's link to root's Node, as docs/seat/agent-setup.md phase 4 says, or remove it; never link to a worker NVM home`,
+	);
+}
+
 /** The poller service runs the root-owned interpreter, the sudo policy is narrow, and poller and CLI share a revision. */
 async function checkPollerService({ seat, report }: Doctor, releaseSafe: boolean): Promise<void> {
 	const service = seat.service ? await info(seat.service) : undefined;
 	const unit = seat.service && (await readFile(seat.service, "utf8").catch(() => ""));
-	if (seat.alternateNode) {
-		const alternate = await lstat(seat.alternateNode).catch(() => undefined);
-		report(
-			!alternate || (await rootExecutable(seat.alternateNode)),
-			"alternate Node path is not worker-controlled",
-			`replace ${seat.alternateNode} with a root-owned Node 24 binary or remove it; never link to a worker NVM home`,
-		);
-	}
+	await checkAlternateNode({ seat, report });
 	report(
 		!!service?.isFile() &&
 			service.uid === 0 &&

@@ -3975,7 +3975,7 @@ Columns:
 | R-194 | A coordinator's start and a job's first turn drop the seconds of the hooks' load | 8 | A-107, D-247 | — | M | delegated | night | — | pi | 8.4 | done |
 | R-195 | `limen migrate` reports what it changes or cannot change, and one line per step | 8 | D-247 | — | S | pair | night | — | — | — | done |
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
-| R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | planned |
+| R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
 | R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
@@ -6018,31 +6018,48 @@ exit 0); `log-previous` moved 1 paragraph. Stage 8 goes on with item 1 of `Next`
   one line per step, and counts the rest (Decisions 1–4, Adrian's 1a 2a 3a 4a); review PASS in round 1, its two notes
   on `docs/jobs.md` fixed by the main session (`limen status --all`, the dry run's `would be written`), the same words
   in `markerLines`' doc comment an open point for R-086.
+- R-197 `done` (commit `R-197:`): root's setup and the doctor of the GitHub doorbell judge root's Node through
+  its link (the link root's and naming its real file straight, the link's folder and every folder above it, and the
+  file's own folders, each root's and not writable by others) and take `NODE_MAJOR` or newer; the key source is still
+  refused as a link; the doorbell's docs name phase 4's layout. Review PASS in round 1, six notes accepted, two of them
+  open points (an unguarded `readlink`; a doctor test that depends on `/tmp`'s mode, for R-083).
+- Adrian asked (about 20:20) whether a night run is ready: none of stage 8 was `ready`. The session's plan: R-079,
+  R-080 and R-167 `ready`, R-078 only if its inventory gives a clean ticket, R-077 not (item 2 below). Adrian, about
+  20:30, to "after the preparation, start `night.mjs` until 08:00, as last time?": "tak" (D-024). R-079 turned out larger
+  than its row's S (item 1), so the session hands over at about 33 % of context, before the preparation, so that a
+  fresh session prepares the night and starts it.
+- Handover at about 33 % of context, about 20:45, to `limen-rebuild-101`.
 
-Next (for `limen-rebuild-100`, the handover of `limen-rebuild-99` at 40 % of context; stage 8: R-192–R-194 `done`):
-1. Stage 8 goes on by protocol step 1: R-195 (S, `pair`, day): its variants sheet of `limen migrate`'s report lines
-   (D-247 (4): about 340 lines for the old jobs of synchronizer and ledger) goes to Adrian with a push (D-054 (3));
-   R-196 (S, `delegated`): what `limen-rebuild-99` read: the check wake's header names only the commit's checks page
-   (`checkHeader`, `src/project/project-wake.ts`), the checks step reads only each run's status and conclusion (R-122
-   Decision 5: no name, URL or text of GitHub's answer reaches a file or a wake, `src/runtime/checks-step.ts`), no
-   template names `gh run view`, and 7.7 printed the failed job's log with `gh api
-   repos/<owner>/<repo>/actions/jobs/<id>/logs` through the proxy; a job id is a number, so recording the failed
-   jobs' ids (one more `gh api …/runs/<id>/jobs` per failed run) would let the wake name that form; R-197 (S,
-   `delegated`, D-248, A-111).
+Next (for `limen-rebuild-101`, the handover of `limen-rebuild-100`; stage 8: R-192–R-197 `done`):
+1. Tonight's night (Adrian's "tak", about 20:30, to `limen-rebuild-100`: start `night.mjs --until 08:00` once the
+   tickets are ready; D-024): make tickets of two independent branches `ready` (D-054 (1)), then D-024's preflight and
+   the start, telling Adrian. R-080 (M, `yes` migration): its notes in `## Tickets` (gate 5.4: R-044 OP 3,
+   `picture build --dir`; gate 5.6: R-061 OP 3, `ticket.no-touches` given with Picture off; R-075: the model lost
+   `work[].needsAdam`, `pins.needs` and the day kind `needs-adam` while `MODEL_SCHEMA` stays
+   `architecture-map-model/3`; R-114 OP 4's passages "removed by R-080"). R-167 (S, behind R-080 and R-165):
+   `ready (D-NNN)` once what it needs is recorded. R-079 (G1.13) is larger than its row's S: a limits key for N,
+   optional with default 10 and asked by no init (D-214 R-153 1 (b), `src/project/setup.ts`'s comment on quality's
+   N); a code trigger that counts landings since the newest `spec/quality/*.md` and leaves the coordinator a wake;
+   the command `limen quality` (`src/project/modules.ts`: "research and quality have no command yet"); the note of
+   R-152 on `templates/modules/quality/manual.md`. Its names (the key, the wake's text, the command's form) are
+   taste by the mode criterion unless G1.13 or `taste.md` settles them: then a variants sheet to Adrian with a push
+   first (D-054 (3)), and R-079 waits. R-078 (L, systemd) needs an inventory first (D-177); only if it gives a clean
+   ticket.
 2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
 3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
-   each coordinator and one job first after the deployment (R-194), 8.5. D-113 holds: the projects stay paused until
-   a1.0.0.
+   each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
+   47710988965). D-113 holds: the projects stay paused until a1.0.0.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
-   40–50 % of context at a safe point (D-167, kept by D-220 (1)); a new `snapshot --git` after every change of a
-   reserved path, `ticket.md` included, before a fresh or a resumed implementer (D-035, D-240; R-194 Decision 4). The
-   handover after `limen-rebuild-100` is `limen-rebuild-101`. A reviewer's line 1 is `PASS` or `FAIL` alone
-   (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove or move files (`rm`, `mv` denied):
-   a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write temporary files only in the scratchpad.
+   40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock is held (D-102 (5)); a
+   new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md` included, before a fresh or a
+   resumed implementer (D-035, D-240). The handover after `limen-rebuild-101` is `limen-rebuild-102`. A reviewer's
+   line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it). The sessions cannot remove
+   or move files (`rm`, `mv` denied): a stray file is Adrian's to remove, with a paste-ready `! rm …` line; write
+   temporary files only in the scratchpad. A `changes.md` entry's Measurement names an M-NN (`check.mjs`).

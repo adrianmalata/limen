@@ -18,8 +18,8 @@
  *   node /opt/limen/seat/github-setup.ts units
  */
 import { constants, existsSync, realpathSync, type Stats } from "node:fs";
-import { chmod, lstat, mkdir, open, readFile, realpath, rm, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { chmod, lstat, mkdir, open, readFile, readlink, realpath, rm, stat } from "node:fs/promises";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { atomicRename, atomicWrite } from "../src/atomic-write.ts";
@@ -179,7 +179,7 @@ async function validate(input: GithubSetupInput, rest: readonly string[]): Promi
 		"the release's CLI",
 		"make the root-owned release at /opt/limen",
 	);
-	await requireRootFile(input, at(input, NODE), "root's Node", "install root's Node 24 at /usr/bin/node");
+	await requireRootFile(input, at(input, NODE), "root's Node", "install root's Node", rootNode);
 	requireTools(input.run, again);
 	await requireKeySource(input, flags.key, again);
 	const registry = registryOf(worker.home);
@@ -272,29 +272,27 @@ function requireNoSudo(input: GithubSetupInput, worker: string, again: string): 
 	}
 }
 
-/**
- * Why the file at `path` could be changed by another account than root: it is missing, no regular file, or it or a
- * folder above it is not root's or is writable by its group or by others; undefined when only root can change it.
- * The folders are those above its real path, up to the seat's root.
- */
-async function rootOnly(input: GithubSetupInput, path: string): Promise<string | undefined> {
-	let info: Stats;
+/** What `read` gives for `path`, or undefined when `path` is missing; another failure ends the setup with exit 4 (T-01). */
+async function unlessMissing<T>(path: string, read: (path: string) => Promise<T>): Promise<T | undefined> {
 	try {
-		info = await lstat(path);
+		return await read(path);
 	} catch (error) {
 		if (missingPath(error)) {
-			return "is missing";
+			return undefined;
 		}
 		throw new SeatFailure(4, `cannot read ${path}: ${reason(error)}`, AGAIN);
 	}
-	if (!info.isFile()) {
-		return "is no regular file";
-	}
-	const real = await realpath(path);
+}
+
+/**
+ * The first of the real path `real` and the folders above it, up to the seat's root, that is not root's or that its
+ * group or others can write; undefined when only root can change each.
+ */
+async function sharedPart(input: GithubSetupInput, real: string): Promise<string | undefined> {
 	for (let entry = real; ; entry = dirname(entry)) {
 		const each = await stat(entry);
 		if (each.uid !== input.rootUid || (each.mode & 0o022) !== 0) {
-			return entry === real ? "is not root's alone" : `lies below ${entry}, which is not root's alone`;
+			return entry;
 		}
 		if (entry === input.root || entry === dirname(entry)) {
 			return undefined;
@@ -302,9 +300,68 @@ async function rootOnly(input: GithubSetupInput, path: string): Promise<string |
 	}
 }
 
-/** Refuses while root's file `path`, the release's CLI or root's Node, is missing or not root's (D-008, D-010). */
-async function requireRootFile(input: GithubSetupInput, path: string, what: string, make: string): Promise<void> {
-	const problem = await rootOnly(input, path);
+/**
+ * Why the file at `path` could be changed by another account than root: it is missing, no regular file, or it or a
+ * folder above it is not root's or is writable by its group or by others; undefined when only root can change it.
+ * The folders are those above its real path, up to the seat's root.
+ */
+async function rootOnly(input: GithubSetupInput, path: string): Promise<string | undefined> {
+	const info = await unlessMissing(path, (each) => lstat(each));
+	if (info === undefined) {
+		return "is missing";
+	}
+	if (!info.isFile()) {
+		return "is no regular file";
+	}
+	const real = await realpath(path);
+	const part = await sharedPart(input, real);
+	if (part === undefined) {
+		return undefined;
+	}
+	return part === real ? "is not root's alone" : `lies below ${part}, which is not root's alone`;
+}
+
+/**
+ * Why root's Node at `path` could be changed by another account than root: as `rootOnly` judges a file, and through a
+ * link, as phase 4 of docs/seat/agent-setup.md makes `/usr/bin/node` into root's release tree of Node (A-111). The
+ * link must be root's, in a folder root's alone with every folder above its real path, since an account that writes
+ * there could point it elsewhere, and it must name its real file, since a second link on the way could lie in a folder
+ * another account writes, which no check here judges; then its real file is judged as `rootOnly` judges a file.
+ */
+async function rootNode(input: GithubSetupInput, path: string): Promise<string | undefined> {
+	const info = await unlessMissing(path, (each) => lstat(each));
+	if (info === undefined || !info.isSymbolicLink()) {
+		return rootOnly(input, path);
+	}
+	if (info.uid !== input.rootUid) {
+		return "is a link that root does not own";
+	}
+	const folder = await realpath(dirname(path));
+	const part = await sharedPart(input, folder);
+	if (part !== undefined) {
+		return `is a link below ${part}, which is not root's alone`;
+	}
+	const target = resolve(folder, await readlink(path));
+	const real = await unlessMissing(target, (each) => realpath(each));
+	if (real !== target) {
+		return `links to ${target}, which ${real === undefined ? "is missing" : `leads through another link to ${real}`}`;
+	}
+	const problem = await rootOnly(input, real);
+	return problem === undefined ? undefined : `links to ${real}, which ${problem}`;
+}
+
+/**
+ * Refuses while root's file `path`, the release's CLI or root's Node, is missing or not root's as `judge` finds it
+ * (D-008, D-010).
+ */
+async function requireRootFile(
+	input: GithubSetupInput,
+	path: string,
+	what: string,
+	make: string,
+	judge: typeof rootOnly = rootOnly,
+): Promise<void> {
+	const problem = await judge(input, path);
 	if (problem !== undefined) {
 		throw new SeatFailure(
 			1,
