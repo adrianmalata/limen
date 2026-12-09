@@ -5990,8 +5990,10 @@ exit 0); `log-previous` moved 1 paragraph. Stage 8 starts with item 3 of `Next`.
   D-183, Adrian's to overturn). Review PASS in round 1, four notes accepted.
 - Adrian asked (about 16:30) whether a review of D-220 is planned: two points of it were in no `Next`. D-220's cost
   measurement (`rebuild-cost.mjs`), due at stage 7's close by `evidence/cost-2026-12-06.md`, was not run at gate 5.7;
-  it runs after R-192's commit, over the window since 2026-12-06. D-220 (5)'s trial (a cap on the implementer's
-  context, with its measurement) waits for R-077, its design shown to Adrian first (D-244's split moved it there).
+  run after R-192's commit: `evidence/cost-2026-12-09.md` (an implementer run 2.74 M against 2.22 M, +23 %, the rise in
+  command output: Bash results and saved large results read back are 67 % of what it reads, against 34 %). D-220 (5)'s
+  trial (a cap on the implementer's context, with its measurement) waits for R-077, its design shown to Adrian first
+  (D-244's split moved it there).
 
 Next (for `limen-rebuild-99`, the handover of `limen-rebuild-98` at 40 % of context, about 15:05; a0.7.0 is deployed,
 D-247; items 1 and 2 are done, stage 8 starts with item 3):
@@ -6012,6 +6014,10 @@ D-247; items 1 and 2 are done, stage 8 starts with item 3):
    R-194 cuts from 7.9's numbers (`## State`); R-195 is `pair` (a variants sheet of the report's lines). a0.8.0's
    runbook adds 8.0's checks left from a0.7.0 (D-247 (2)); the runbook of a0.7.0, `.night/seat-a0.7.0-runbook.md`, is
    the form (Node's step there written for the seat's tree). D-113 holds: the projects stay paused until a1.0.0.
+   R-192 is `done` (`limen-rebuild-99`); R-193 next. Before R-077 starts: D-220 (5)'s trial design goes to Adrian
+   (question, push), and `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), so the next measurement
+   (at gate 5.8, `evidence/cost-2026-12-09.md` → Reading 2) names the commands whose output drives the implementer's
+   cost before any rule on them is proposed.
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
