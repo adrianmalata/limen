@@ -5878,6 +5878,44 @@ no owner-channel round trip); (6) 7.5's refusal is `NO_REVIEW`, a land before th
 last resort, stage 8 (D-246 (1)). Facts that differ from the plan's words: `limen decide --quote` accepts any owner
 message of the current session, not only the last (`src/job/usage.ts`); a job's task holds only the decisions of its
 ticket's scope (`src/job/spawning.ts`). The deployment started with step 1 (about 11:50).
+- The deployment of a0.7.0 (2026-12-09, about 11:50–14:15, Adrian on the seat, one step at a time, D-234): before
+  step 1 the agents' Claude Code login had reached its time limit and could not be renewed (every coordinator turn
+  failed); Adrian logged in again with root's `claude.exe auth login` from a login shell, through the proxy. 7.11:
+  the seat's root Node was the tree `/opt/node-v24.21.0-linux-x64` with four links (`/usr/bin/node`,
+  `/usr/local/bin/node`, `/usr/local/bin/npm`, `/usr/local/bin/npx`), not phase 4's copies, so step 3 was rewritten:
+  the tree `/opt/node-v26.15.0-linux-x64` from the checked tarball (`OK`), the four links moved to it, the 24 tree
+  kept for the rollback; synchronizer's owner commit `48bc8c7f` (`gateCommand` `npm ci && npm run verify`) landed by
+  `land-owner` and published; ledger's (`./mvnw verify`) and limen-scratch's (`true`) names neither. 7.0: snapshot
+  `20261209T124233Z.tgz`, `deployed 1529ed95… (previous fa6d7832…)`, blocks `deploy` 12/0/1 and `before` 7/0/1. 7.6:
+  `egress.ts install` exit 0 (10 hosts), the three units restarted, `user:adrian:---` back after a restart of
+  resolved (R-172 OP 2), `Before=systemd-user-sessions.service` (OP 6; `critical-chain` waits for the next reboot);
+  block `egress` 27/1/3, its one FAIL busctl's `Call failed: Access denied`, the bus's refusal in the seat's words
+  (`Tools:` `0df73dd3`, R-172 Risk 1). 7.1: no ticket held `needs-adam` in any project, so `limen migrate --dry-run`
+  printed `tickets: nothing to change` and `nothing to do` (exit 0) and the real run was skipped; R-075's migration is
+  unexercised on live data. 7.8: a Herdr tab that is no login shell (0 proxy names) exits 4 with
+  `PROXY_NAMES_MISSING` and its `next`; the three coordinators started from login shells. 7.2: under the
+  coordinator's reply the block `Q-003 (request)` and the footer show, and no Claude Code session file holds the
+  block's text. 7.3: `limen decide --answers Q-003 --quote …` recorded D-001; a quote of a wake's line was refused
+  `QUOTE_NOT_FOUND` (in a session after a handoff, with 0 owner messages, since scratch's `handoffPercent` is 5).
+  7.10: F010's task holds `## Owner decisions` with D-002 alone; the coordinator's session holds `limen-decisions`
+  with both (its expiry is read on 2026-12-10). 7.4: the spawn printed `notes/a0.7.0.md… · worker r1 · F010`; the
+  tab names were not read. 7.5: F010 went worker → wake `blocked (NO_REVIEW)` → review `PASS` → wake `conditions
+  met` → land exit 0 (the coordinator's own default loop); F011's land refused `RUN_NOT_PASSED`. 7.11 (rule): F011's
+  run recorded `AC-1 not run: the command names the account's home ($HOME); …` and `AC-gate exit 0`; the
+  synchronizer run on root's Node waits for its next ticket job. 0.5 and 7.9: block `coordinator` (run twice; FAILs
+  only of probes not set up, of no job running, 5.12's empty alerts journal and 5.14's old steered job): the bridge
+  contract passes for the three coordinators and F011; 16.4–18.5 s from each coordinator's start to its context
+  message (each hook about 2 s, wake → communication 5.7–6.6 s) and 12.4 s from F011's spawn to its first turn, past
+  5.10's "a few seconds", so R-176 Decision 1's ticket is due. 7.7: `gh run view --log(-failed)` (gh 2.46.0 of
+  Ubuntu) printed nothing with exit 0 after three API calls of 200, while `gh api …/actions/jobs/<id>/logs` printed
+  the failed job's log through the proxy (`allowed productionresultssa16.blob.core.windows.net`) and the journal
+  holds no refused GitHub host.
+- Problems the deployment found, none blocking Limen on the seat: (1) the agents' Claude login expires with no
+  warning before it (the usage poll's `TOKEN_EXPIRED` was its only sign); (2) phase 4 of `docs/seat/agent-setup.md`
+  (Node 24, copies, not the seat's tree and links) and the smoke job (R-181 OP 1); (3) 7.9's start times; (4) `limen
+  migrate`'s report prints two lines for every old job (about 340 in synchronizer and ledger); (5) the seat's gh
+  2.46.0 prints no run log; (6) seat-check 5.12's and 5.14's FAILs to read. Their placement (D-246 (1)) asked of
+  Adrian.
 
 Next (for `limen-rebuild-98`, the handover of `limen-rebuild-97` after gate 5.7, D-246):
 1. The seat runbook of a0.7.0 (D-246 (1)), untracked (`.night/seat-a0.7.0-runbook.md`, as a0.6.0's), paste-ready in
