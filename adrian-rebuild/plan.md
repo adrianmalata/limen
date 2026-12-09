@@ -3641,8 +3641,8 @@ questions; their number cannot be known in advance.
 | 4 | a0.4.0 | 22: 8 / 11 / 3 | 2: R-041, R-046 (day-after) | 4: gate 5.4; the cue wording (R-041); the role prompt texts and their glossary of terms (T-14, R-046); the modules to switch on (4.9) | 14 |
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
-| 7 | a0.7.0 | 12: 4 / 6 / 2 (before the splits of D-235–D-244) | 3: R-073, R-189, R-191 (day-after; night once each `ticket.md` holds D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 6 |
-| 8 | a0.8.0 | 5: 2 / 1 / 2 | 0 | 2: gate 5.8; whether to switch on groups and research (8.1, 8.2) | 3 |
+| 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
+| 8 | a0.8.0 | 10: 6 / 2 / 2 | 1: R-195 (day) | 3: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 7: 1 / 4 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -4942,6 +4942,85 @@ Notes for the tickets (facts a ticket needs that its row cannot hold):
   - R-189: no test pins that `limen status`, and `coordinatorQuestions` without its `unread` option, still refuse a
     question file that does not parse (`src/owner/questions.ts`), which R-138's Change 3 relies on; R-189, which rewrites
     the status lines, adds it.
+- Notes of gate 5.7 (`evidence/gate-5.7-placement.md` → Notes for planned tickets, Doubtful and Settled after the
+  check, checked by `evidence/gate-5.7-placement-check.md`; D-092's destinations of stage 7's (b) open points, placed by
+  `limen-rebuild-98` under D-183 and D-186):
+  - R-077 (R-185 OP 3): a group round's result (`src/job/group-rounds.ts`, at `7875dacf`) ends "Next: read the
+    result, keep what you choose on one branch and land it, then run limen group close <id>.", the "land it" that
+    R-185 took out of the job wakes (`DONE_WORDS`, D-243 (3)) and left to R-077 (R-185 `## Out of scope`); R-077, whose
+    group land is model-free, makes that line name the group land's own step.
+  - R-078 (R-183 OP 1): a review whose filing ended `not filed` (`recoverFiling`, `src/job/filing.ts`, at `7875dacf`:
+    the seat sweep found its runner lost after its second start) blocks its branch for good: a repair's or
+    re-review's spawn refuses `FINDINGS_NOT_FILED` with a null `next` (`src/job/prior-findings.ts`), and `limen
+    file-review` files only a `pending` filing, so the branch's work lands only after `limen abandon` and a new
+    worker on a new branch (R-183 review round 1 note 1). R-078, which extends the filing to a researcher's
+    `report-<n>.md` and `judgment.md` (D-236 (2)), lets `limen file-review` try a `not filed` filing again and names
+    that try in the refusal's `next`, for a review and a report alike; its test retries a review's `not filed` filing
+    with research switched off. If R-078 (L) is split (D-220 (5)), this note goes with the part that rewrites the
+    filing.
+  - R-081 (R-071 OP 1): `docs/jobs.md` at `7875dacf` still says at line 17 "The coordinator asks about product
+    ambiguity, a real tradeoff, credentials, or a merge", though from a0.7.0 a job's land asks nothing and needs no
+    word of the owner (D-004, R-185), while the owner still lands an owner-file branch with `land-owner`
+    (`templates/manual.md`); line 81's "or asks you" (the paragraph "Neither state is approval"), which R-071 left for
+    R-185, now reads as the coordinator's own question to the owner (`limen ask`, an escalation at the round limit,
+    R-178), which holds. R-081, which writes the docs from the final code, narrows "or a merge" to the owner's
+    `land-owner` of an owner-file branch and words "or asks you" as that question.
+  - R-082 (R-069 round 2 OP 1; R-074 OP 6): a damaged live record that review's or continue's older checks read first
+    (`newestOnBranch` and `worktreeJobs`, `src/job/unlanded.ts`, at `7875dacf`) ends `BAD_DATA` naming the record's
+    path and no step, while the round count's `countedRecord` (`src/job/rounds.ts`) adds "move the job folder <dir>
+    out of .limen/, then run the command again", a step that for a live job would leave its worktree to the daily
+    prune as no job's (R-069 `ticket.md` → Decisions, round 2's `BLOCKED`; `deleteLandedBranches` of
+    `src/runtime/pruning.ts` lacks the step too, R-185 OP 4). R-082, which gives record reading one module (T-25 (1))
+    and every error its step (T-01), gives the record reader's `BAD_DATA` one step for a damaged record, and a safe one
+    for a live job, so that its callers add none of their own. `limen decide --answers` wraps a failure of its
+    ticket's `limen ticket commit` in `notOpened` (`src/owner/decision-changes.ts`): "ticket <code>, which records it
+    in docs/, is written in <path> but not committed", with `limen ticket commit <code>` in `next`; for
+    `CHECKOUT_BEHIND` the commit is made and that error's own message names git's two commands, so the wrapper
+    contradicts it (R-074 review round 1 note 3); R-082 makes such a failure keep the error's own message and `next`
+    after the decision's words (T-01: one error type, with class, code, message and next command).
+  - R-083 (R-169 OP 5; R-074 OP 9; R-185 OP 3, its test): at `7875dacf` the test "BAD_DATA: copiedText refuses a
+    folder or a FIFO at the path, which is no regular file" (`test/project/published-copy.test.ts`) checks the folder
+    first and stops at its failure, so a fails-before run shows the folder case alone (R-169 review round 1 note 2);
+    R-083 splits it in two (T-29 (3)). `test/cli/answer.test.ts` opens with a five-line comment broken after "(T-05
+    (2)," in its third line (R-074 review round 1 note 7); R-083 gives it one opening line (T-29 (5)), as its note of
+    gate 5.6 does for three other files. The test "no completion wake sends a job to landing or carries its final
+    message or its task, whatever its state" (`test/job/wake-text.test.ts`) refuses any word `land` in the wake
+    (`/\bland/i`), which holds only because its jobs name no branch, while since R-185 a done writing job's wake states
+    land's condition (`Land of job <id>: conditions met`); R-083 makes it check what A-008 names (the sentence "Then
+    land the work at the verified commit.", the final message and the task) rather than every word `land`.
+  - R-085 (R-172 OP 5; R-173 OP 1 and OP 4; R-187 OP 4 (b); R-188 OP 3): at `7875dacf` these seat tool lines run
+    past 100 characters: `seat/egress.ts`'s install line "enabled limen-egress.service: the proxy on
+    127.0.0.1:3128 runs as <proxy> and tunnels port 443 of <n> hosts" (111 with `egress-proxy`, 131 with a
+    32-character name; its count takes the names alone, not `EGRESS_HOST_PATTERNS`), its `next:` line (149 with
+    `agents`, 175 with a 32-character name), uninstall's summary line (177) and its lines "no
+    limen-egress-resolver.service was in place, so no entry of it is on …" (110) and "removed …" (216 with the seat's
+    five paths), and `seat/egress-proxy.ts`'s start line "listening on 127.0.0.1:3128; tunnels CONNECT to port 443 of
+    the listed hosts (names: 10, patterns: 1)" (101); the T-10 test leaves the first two aside (`asAtHead`,
+    `test/seat/egress.test.ts`; R-172 round 2's option (c)). R-085, which writes the final texts (D-104), words them
+    within 100 characters, the install line counting names and patterns as the start line does, or records why a
+    seat tool's progress line is no T-10 view. `CHECKOUT_BEHIND` (`checkoutNotFollowed`, `src/project/main-move.ts`)
+    says "main of <root> moved from …" also when land's target is another checked-out branch; R-085 names the target.
+    Land's refusal of a run `not run` (`runRefusal`, `src/job/land-conditions.ts`) says "limen continue <id>
+    "instruction" ends the job done at its tip, which Limen then runs", which cannot help when the run's reason is a
+    refused command (a `Check` or `gateCommand` that names the account's home, R-188) or a project with no
+    `gateCommand`; R-085 makes that refusal name the step its reason gives (the ticket's `Check` changed and
+    committed, or the owner's `gateCommand` through the owner channel).
+  - R-086 (R-182 OP 1; R-183 OP 4): `templates/worker.md` at `7875dacf`, the role part of the worker's context
+    message, says at line 14 "Match the shape of the task … A task that names no shape is a slice", though no task
+    built by code names a shape now (R-182) and a survey is known from its `## Criteria`; at line 17 that a spec path
+    in the task that does not exist is a fault of the task, which spawn now refuses (`TICKET_NOT_AT_BASE`); and at
+    line 9 to read "the findings file if there is one", which the task now gives under `## Prior findings` as
+    `main:<path>` (R-183). R-086, which sets each role's budget from the final measurement (T-09: a sentence whose
+    source code already guarantees leaves), cuts or rewrites lines 14 and 17 and names the section in line 9 before
+    it measures the worker's message.
+  - R-146 (R-145 OP 2; R-190 OP 1): a ticket's `estimate:` is kept as written (`ESTIMATE`, `src/spec/tickets.ts`, at
+    `7875dacf`: `<n>h` or `<n>d`), so `24h` and `1d` are two values to the rule that keeps the first one written
+    (`keptEstimate`, `src/spec/ticket-check.ts`; D-204 (1)); R-146, which checks estimates against what happened,
+    converts both forms to elapsed time itself and says what a day counts. `queueTime` (`src/job/statistics.ts`)
+    computes `leftAt - since` itself, a third copy beside `timeWaited` (`src/job/record.ts`), which `limen show` and
+    the wake call since R-190 (Decisions (6)); R-146, which reads the lead-time parts of `limen stats` (M-06, the
+    queue among them; D-204 (2)), makes `queueTime` call `timeWaited`, keeping its `elapsed` and its 0 for a job that
+    never queued, with no change to `limen stats`' output.
 ## Deployment
 
 Adrian's steps on the seat; the rebuild session runs none of them. `<project>` is a project's checkout, `<tag>` and
@@ -5629,11 +5708,19 @@ The window, in order; each block is one run as root and one output that Adrian p
   same window, the checks of a0.7.0 that waited for a project's work, which D-113 keeps paused until a1.0.0 (D-247
   (2)): 7.11's synchronizer gate, its `gateCommand` run by the agents' account from a login shell in a temporary clone
   of synchronizer's `main` on the declared PATH, with no job, exits 0 on root's Node 26; 7.4's tab names, read during
-  the window's trial job in limen-scratch; 7.10's expiry, `limen status` in limen-scratch lists no D-001.
+  the window's trial job in limen-scratch; 7.10's expiry, `limen status` in limen-scratch lists no D-001. The resolver
+  unit's order at boot (R-172 OP 6; `## State`, `limen-rebuild-98`, choice (3)), read after the seat's first boot
+  since step 7.6; if the seat has not booted since then before the window, the window reboots it once, as 6.6 did, and
+  runs block `reboot`. As root, the boot's journal (`journalctl -b -o short-monotonic -u
+  limen-egress-resolver.service -u systemd-user-sessions.service`) and `systemd-analyze critical-chain "user@$(id -u
+  adrian).service"` show the resolver unit finished before `systemd-user-sessions.service`, and `getfacl
+  /run/systemd/resolve/io.systemd.Resolve` holds `user:adrian:---`; `grep -rlx 'User=adrian' /etc/systemd/system
+  /usr/lib/systemd/system` lists each system unit that runs as the agents' account, and `systemctl show -p After
+  <unit>` of each names `systemd-user-sessions.service`; a unit whose order does not is a finding.
 - **8.3** A-108's fix (R-192): the usage poll's recorded `TOKEN_EXPIRED` or refused login rings the phone once, with
   the command that renews the login (its `ticket.md` names how the window provokes it without ending the real login).
 - **8.4** A-107's cut (R-194): block `coordinator`'s 5.10 `LOOK` after a fresh start of each coordinator and one job's
-  first turn, against a0.7.0's 16.4–18.5 s and 12.4 s (`## State`, `limen-rebuild-98`).
+  first turn (M-14), against a0.7.0's 16.4–18.5 s and 12.4 s (`## State`, `limen-rebuild-98`).
 - **8.5** A-110's fix (R-196): a coordinator asked to read a failed check's log of synchronizer's run 47710988965
   prints its last lines by the named form.
 - **8.1** Groups, only when switched on: a trial group of two teams runs detached and lands through `limen group land`
@@ -5644,7 +5731,7 @@ The window, in order; each block is one run as root and one output that Adrian p
 ### After stage 9 (a1.0.0)
 
 - **9.0** Deploy a1.0.0 by 0.1–0.3: `node /opt/limen/seat/deploy.ts <sha>` with the full SHA from gate 5.9.
-- **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09 and M-11. M-05's
+- **9.1** Measurements after the rebuild on the seat, by the same method as before: M-02–M-09, M-11 and M-14. M-05's
   evaluator is E2 (D-159 (2)), written and checked by its controls before the attempts; it also evaluates the
   candidates of 4.8's `f013-4`, `f013-7` and `f013-8`.
 
@@ -5678,6 +5765,7 @@ because every attempt is a whole ticket on the shared Max window (z. 17).
 | M-11 | Failure kinds and rounds per ticket (A-016, A-015) | `limen stats` | B.3; gate 2 §1: 18 failed jobs (12 limit, 3 timeout, 2 stall, 1 exit) | 9.1 | R-029, R-069 |
 | M-12 | A footer entry stays outside the model's context (T-15) | seat step 7.2 | — | 7.2 | R-073 |
 | M-13 | Token budget of each role's context message (T-09) | the budget test of R-114 (split from R-046 by D-142), laptop | the size at the close of stage 4 | set by R-086 to the size measured then + 10 % (T-09) | R-046, R-114, R-086 |
+| M-14 | Start time: seconds from a coordinator's start to its context message and from a job's spawn to its first turn, each read after a fresh start of each coordinator and one job's first turn, with each step's share (A-107) | block `coordinator`'s 5.10 `LOOK` on the seat, as root (`node /opt/limen/adrian-rebuild/tools/seat-check.mjs coordinator`), which prints each step since R-176 | a0.7.0 at 7.9: 16.4–18.5 s per coordinator (each hook about 2 s, wake → communication 5.7–6.6 s), 12.4 s for a job (`## State`, `limen-rebuild-98`) | 8.4 (R-194), 9.1 | R-176, R-194 |
 
 The units of `limen stats` for M-03, M-04, M-06 and M-07 (R-098, D-098): a landed ticket is a land, a job with a
 `landed` marker together with its `parent` chain and the reviewers of its branch; a coordinator turn is one assistant
@@ -5953,10 +6041,12 @@ Next (for `limen-rebuild-98`, then its handover `limen-rebuild-99`; a0.7.0 is de
    had not run since the job ended; z. 1), so no change, and a0.8.0's runbook runs the block after the alerts' next
    run; 5.14's FAIL named no job, so the `Tools:` commit after this entry names the job it read; a0.8.0's window reads
    that job's log and session.
-2. By the session, without Adrian, before stage 8 starts: the placement of the 23 (b) open points of the inventory into
-   the notes of the tickets that rewrite each part, by gate 5.6's procedure (a placement agent and a check agent,
-   `evidence/gate-5.7-placement.md`); an M-NN for each of the 20 `unmeasured` items that name none, or a new metric;
-   the cost table of `## Stages` for stage 7 (it still says 12 tickets and 6 steps).
+2. Done by `limen-rebuild-98`, without Adrian, under D-183: the 23 (b) open points and the 20 `unmeasured` items with
+   no M-NN placed by gate 5.6's procedure (`evidence/gate-5.7-placement.md`, checked row by row by
+   `evidence/gate-5.7-placement-check.md`, whose discrepancies D1–D7 the session settled), with 16 notes for eight
+   tickets in `## Tickets` → "Notes of gate 5.7" (R-077 1, R-078 1, R-081 1, R-082 2, R-083 2, R-085 5, R-086 2,
+   R-146 2), R-172 OP 6's boot order in step 8.0, the new metric M-14 (start time, read at 8.4 and 9.1) and the cost
+   table of `## Stages` for stages 7 and 8.
 3. Stage 8 then starts with R-192–R-196 (D-247 (1)), each `ticket.md` by protocol step 1: R-193 also sets phase 4 of
    `docs/seat/agent-setup.md` to the seat's form (the tree `/opt/node-v26.15.0-linux-x64`, checksum
    `8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6` for x64,
