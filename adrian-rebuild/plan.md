@@ -448,7 +448,8 @@ korzeń w worktree, ticket z rekordu; skrót tablicy z części ticketów render
 recenzja PASS w rundzie 1) i R-191 zrobiony (bramka
 3616/3616); etap 7 zamknięty (M-10 1418 s, M-01: koordynator 31 012 → 24 477 B, inwentarz bramki 5.7), lokalny tag
 a0.7.0 za zgodą Adriana; D-246: najpierw wdrożenie a0.7.0 (runbook sesji), potem etap 8; rozstrzygnięcia etapu 7
-potwierdzone zbiorczo. -->
+potwierdzone zbiorczo. 9.12 wieczorem: R-192–R-197 zrobione; na noc gotowe R-080 (Picture bez HTML) i R-198
+(ponowienie zapisu `not filed`, wydzielone z R-078 przez D-249), R-079 czeka na odpowiedzi do arkusza wariantów. -->
 
 
 
@@ -3403,6 +3404,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   sets the doorbell's docs that name Node 24 or the copied binary (`docs/seat/README.md` → GitHub doorbell,
   `docs/remote.md`; R-193 Open point 3). Rejected: leaving it in R-193, a docs ticket whose criteria keep the code
   unchanged. Check: `## Tickets` row R-197; `audit.md` → A-111.
+- 2026-12-09 D-249 (settled by `limen-rebuild-101` under D-183, a ticket split and two tickets' scope, Adrian's to
+  overturn): (1) From R-078's read-only inventory (`evidence/inventories/R-078.md`, at `154e9d4b`), which finds only
+  its R-183 OP 1 part clean for a night: that part becomes R-198 "`limen file-review` tries a `not filed` filing again,
+  and FINDINGS_NOT_FILED names that try" (S, `delegated`, `night`, stage 8, no dependency left); R-078 keeps the rest
+  and its `removed by R-078` markers, `planned`, and its split and taste choices (the inventory's §4 (a) and §7) go to
+  Adrian as a variants sheet by day (D-054 (3), D-220 (5)). (2) R-080's `ticket.md` → Decisions 1–5: the map keeps its
+  own front-matter grammar (another format, T-25 (1)), so R-080's `Mig.` is `—`; `--dir` keeps R-044 Decision 17; the
+  open-question pins take kind `request`; the Markdown fields are `body` and `project.description`;
+  `ticket.no-touches` moves into Picture's `checkTickets`. (3) R-079 is M, not S (its `ticket.md` → Decisions 1–7).
+  Check: `## Tickets` rows R-078, R-079, R-080 and R-198; each `ticket.md` → `## Decisions`.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -3650,7 +3661,7 @@ questions; their number cannot be known in advance.
 | 5 | a0.5.0 | 35: 8 / 22 / 5 | 0 | 3: gate 5.5; the owner channel's key, forced command and tokens (5.1); the domains added to the egress list (5.16) | 25 |
 | 6 | a0.6.0 | 28: 10 / 12 / 6 | 9: R-065, R-066, R-068, R-153, R-156, R-157, R-164, R-165, R-166 (day-after or night, D-054 (3)) | 6: gate 5.6; the refusal and message texts of the ticket commands (R-065); the board, and which old prose sections go to `docs/` (R-066, 6.4); the question blocks (R-068); the variants sheets of R-153, R-065 and R-068 (D-214); the `limen init` values (6.1) | 8 (6.0–6.7) |
 | 7 | a0.7.0 | 33: 13 / 20 / 0 | 3: R-073, R-189, R-191 (night once each `ticket.md` held D-244, D-054 (3)) | 2: gate 5.7; the footer wording (R-073, answered by D-244) | 12 (7.0–7.11) |
-| 8 | a0.8.0 | 11: 7 / 2 / 2 | 1: R-195 (day) | 3: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195) | 6 (8.0–8.5) |
+| 8 | a0.8.0 | 12: 7 / 3 / 2 | 1: R-195 (day) | 3: gate 5.8; whether to switch on groups and research (8.1, 8.2); the report lines of `limen migrate` (R-195) | 6 (8.0–8.5) |
 | 9 | a1.0.0 | 7: 1 / 4 / 2 | 2: R-081 (day-after), R-085 (day) | 3: gate 5.9; the docs and `SECURITY.md` text (R-081); the final help (R-085) | 2 |
 
 What changes in daily work on the seat once the stage's tag is deployed:
@@ -3754,7 +3765,7 @@ so forecasts have data from a0.7.0).
 ### Stage 8 — Optional modules (a0.8.0)
 
 Groups, research, the quality pass and the Picture data, each with its gate-2 changes, off by default. Tickets
-R-077–R-080 and R-167. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
+R-077–R-080, R-167 and, from D-249, R-198. First, the problems of a0.7.0's deployment (D-247): R-192–R-196, and R-197 (D-248).
 
 ### Stage 9 — Names, docs and debt (a1.0.0)
 
@@ -3976,10 +3987,11 @@ Columns:
 | R-195 | `limen migrate` reports what it changes or cannot change, and one line per step | 8 | D-247 | — | S | pair | night | — | — | — | done |
 | R-196 | A coordinator reads a failed check's log by a form the seat's gh prints | 8 | A-110, D-247 | — | S | delegated | night | — | — | 8.5 | done |
 | R-197 | The GitHub doorbell's setup and doctor accept root's Node as the seat holds it | 8 | A-111, D-248 | — | S | delegated | night | — | — | — | done |
+| R-198 | `limen file-review` tries a `not filed` filing again, and FINDINGS_NOT_FILED names that try | 8 | T-37, D-236, D-249 | — | S | delegated | night | — | — | — | ready |
 | R-077 | Groups: state conditions, data batches, one final result, a model-free group land | 8 | G1.2, A-029, A-069, A-080, A-075, A-045, A-082, T-35, D-122 | R-044, R-071 | L | delegated | night | yes | pi | 8.1 | planned |
 | R-078 | Research on its own account, with a queue scanner and quote-checked synthesis | 8 | G1.11, A-004, A-046, T-35, T-18, §6, D-236 | R-044, R-059, R-070 | L | delegated | night | — | systemd | 8.2 | planned |
-| R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071 | R-044, R-071 | S | delegated | night | — | — | — | planned |
-| R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | yes | — | — | planned |
+| R-079 | The quality pass is a module triggered by code | 8 | G1.13, A-071, D-249 | R-044, R-071 | M | delegated | night | — | — | — | planned |
+| R-080 | Picture serves record data only; `touches:` is optional | 8 | G1.4, A-048 | R-044, R-061 | M | delegated | night | — | — | — | ready |
 | R-167 | Picture rewrites its map's sources from the generated board and refuses a vanished source | 8 | A-045, A-072, T-18, D-224 | R-080, R-165 | S | delegated | night | — | — | — | planned |
 | R-081 | Docs from the code with generated sections; `SECURITY.md` names the boundaries and accepted risks | 9 | A-050, A-084, T-02, T-10, T-21, T-39 | R-080, R-082, R-083, R-084, R-085, R-086 | L | pair | day-after | — | — | — | planned |
 | R-082 | Lint debt, casts and swallowed errors reach zero | 9 | T-27, T-01, T-25, D-196 | R-080 | L | delegated | night | — | — | — | planned |
@@ -5999,63 +6011,48 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-100` (2026-12-09): `close-previous` closed `limen-rebuild-99` (its tmux session and `claude` 1992133,
-exit 0); `log-previous` moved 1 paragraph. Stage 8 goes on with item 1 of `Next`.
-- R-195's variants sheet went to Adrian with a push (about 18:35): (1) no line per job folder already a record, the
-  count in the last line; (2) a line per finished job left without a marker only where an abandon branch lacks the
-  job's tip, the rest counted in the `markers:` line; (3) a line only per module in use or unknown, else `modules: none
-  in use`, the hint of `land-owner` only with such a line; (4) the one line of each step that changes nothing stays
-  (the hook's line confirms the guard on `main`). Adrian, about 18:45: "przyjmuję rekomendacje", so 1a 2a 3a 4a; R-195
-  keeps the mode `pair`, its `Run` becomes `night` (D-054 (3)), and `rebuild-implementer` takes it after R-196's
-  commit, so the tree holds one ticket's change at a time.
-- R-196 `done` (commit `R-196:`): the checks step reads each run's `id` as a positive safe integer and a failed
-  commit's record holds its failed runs' ids (the optional `runs` of version 1); the check wake's header names `gh api
-  repos/<repository>/actions/runs/<id>/jobs --jq …` per failed run and `gh api …/actions/jobs/<job id>/logs`, the form
-  7.7 printed on the seat (R-196 Decision 1, settled under D-183: no second call per failed run, Adrian's to
-  overturn); step 8.5 runs both commands. Review PASS in round 1, five notes accepted, note 5 (the header's length) an
-  open point for R-085.
-- R-195 `done` (commit `R-195:`): the report names what the run changes or cannot change that the owner can act on,
-  one line per step, and counts the rest (Decisions 1–4, Adrian's 1a 2a 3a 4a); review PASS in round 1, its two notes
-  on `docs/jobs.md` fixed by the main session (`limen status --all`, the dry run's `would be written`), the same words
-  in `markerLines`' doc comment an open point for R-086.
-- R-197 `done` (commit `R-197:`): root's setup and the doctor of the GitHub doorbell judge root's Node through
-  its link (the link root's and naming its real file straight, the link's folder and every folder above it, and the
-  file's own folders, each root's and not writable by others) and take `NODE_MAJOR` or newer; the key source is still
-  refused as a link; the doorbell's docs name phase 4's layout. Review PASS in round 1, six notes accepted, two of them
-  open points (an unguarded `readlink`; a doctor test that depends on `/tmp`'s mode, for R-083).
-- Adrian asked (about 20:20) whether a night run is ready: none of stage 8 was `ready`. The session's plan: R-079,
-  R-080 and R-167 `ready`, R-078 only if its inventory gives a clean ticket, R-077 not (item 2 below). Adrian, about
-  20:30, to "after the preparation, start `night.mjs` until 08:00, as last time?": "tak" (D-024). R-079 turned out larger
-  than its row's S (item 1), so the session hands over at about 33 % of context, before the preparation, so that a
-  fresh session prepares the night and starts it.
-- Handover at about 33 % of context, about 20:45, to `limen-rebuild-101`.
+`limen-rebuild-101` (2026-12-09): `close-previous` closed `limen-rebuild-100` (its tmux session and `claude` 2906486,
+exit 0); `log-previous` moved 1 paragraph. Tonight's tickets, by protocol step 2 and D-249:
+- R-080 `ready` (M, `delegated`, `night`; facts gathered by the session, D-161 (b)): the model holds no HTML (`body`,
+  `project.description`, the renderer of `markdown.ts` cut), schema `architecture-map-model/4`, `pins.requests` from
+  open request records, `ticket.no-touches` in Picture's `checkTickets`, `namedWork` through `ticketNumbersIn`, the
+  three `removed by R-080` passages rewritten as its Change 7 gives them; Decisions 1–5 under D-183 (the map keeps its
+  grammar, so `Mig.` is `—`).
+- R-078's read-only inventory (`evidence/inventories/R-078.md`, effort `high`, D-177): only its R-183 OP 1 part is
+  clean; D-249 makes it R-198 `ready` (S, `delegated`, `night`: `limen file-review` retries a `not filed` filing and
+  FINDINGS_NOT_FILED names that try). The rest of R-078 stays `planned`: its split into five tickets and six taste
+  choices (the inventory's §4 (a), §7) are a variants sheet for Adrian by day.
+- R-079: its variants sheet went to Adrian with a push (about 20:40): 79.1 the limits key (`qualityLandings`
+  recommended), 79.2 the command (`limen quality start` recommended; a correction sent after: `limen spawn quality
+  "<task>"` exists today, so option (c)'s cost is a task the model writes, not a spawn grammar exception), 79.3 the
+  wake's text (two sentences in `hold`'s register recommended). Its `ticket.md` is written with the recommendations
+  marked PENDING; it is `ready` only once Adrian's answers stand in its `## Decisions`. R-079 is M (D-249 (3)).
+- Adrian asked (about 20:50) what happened to the Q-NNN numbering: the last was Q-158 (2026-12-05, D-224); since then
+  no session numbered its questions (sheets as `<ticket>.<n>`, plain questions otherwise), with no decision that
+  changed it. Proposed: every standalone question takes the next number from Q-159, sheet items stay `<ticket>.<n>`.
+- Night preflight so far (D-024): `node --test adrian-rebuild/tools/test-night.mjs` → 44/44; `node --test
+  adrian-rebuild/tools/test-handover.mjs` → 28/28; `night.mjs` last changed at `18253438`; no `.night/lock` and no
+  `night.mjs` running.
 
-Next (for `limen-rebuild-101`, the handover of `limen-rebuild-100`; stage 8: R-192–R-197 `done`):
-1. Tonight's night (Adrian's "tak", about 20:30, to `limen-rebuild-100`: start `night.mjs --until 08:00` once the
-   tickets are ready; D-024): make tickets of two independent branches `ready` (D-054 (1)), then D-024's preflight and
-   the start, telling Adrian. R-080 (M, `yes` migration): its notes in `## Tickets` (gate 5.4: R-044 OP 3,
-   `picture build --dir`; gate 5.6: R-061 OP 3, `ticket.no-touches` given with Picture off; R-075: the model lost
-   `work[].needsAdam`, `pins.needs` and the day kind `needs-adam` while `MODEL_SCHEMA` stays
-   `architecture-map-model/3`; R-114 OP 4's passages "removed by R-080"). R-167 (S, behind R-080 and R-165):
-   `ready (D-NNN)` once what it needs is recorded. R-079 (G1.13) is larger than its row's S: a limits key for N,
-   optional with default 10 and asked by no init (D-214 R-153 1 (b), `src/project/setup.ts`'s comment on quality's
-   N); a code trigger that counts landings since the newest `spec/quality/*.md` and leaves the coordinator a wake;
-   the command `limen quality` (`src/project/modules.ts`: "research and quality have no command yet"); the note of
-   R-152 on `templates/modules/quality/manual.md`. Its names (the key, the wake's text, the command's form) are
-   taste by the mode criterion unless G1.13 or `taste.md` settles them: then a variants sheet to Adrian with a push
-   first (D-054 (3)), and R-079 waits. R-078 (L, systemd) needs an inventory first (D-177); only if it gives a clean
-   ticket.
-2. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
+Next (for the night run of 2026-12-09 to 10 and then the session of 2026-12-10, D-227; stage 8: R-192–R-197 `done`):
+1. Night: the `ready` tickets, in dependency order: R-080 and R-198 (two independent branches, D-054 (1)), and R-079
+   only if its `ticket.md` → `## Decisions` holds Adrian's dated answers to 79.1–79.3. R-167 is not `ready`: the
+   residual model job for unknown `touches:` (the R-066 inventory's part 5) needs a name (T-18), Adrian's.
+2. Morning: settle the night's questions (D-183, D-186); list the night defaults of D-054 (2) for Adrian. Then R-078's
+   variants sheet with a push (`evidence/inventories/R-078.md` → §4 (a) taste choices 1–6, §7 the split into
+   R-199–R-203 by the inventory's rows R-198–R-202, renumbered since D-249 took R-198, §8 open points 1–6 settled
+   under D-183 where no taste is involved), and R-167's sheet (the model job's name, or its drop) once R-080 is done.
+3. Before R-077 starts: `rebuild-cost.mjs` splits Bash results by command (a `Tools:` change), and D-220 (5)'s trial
    design (a cap on the implementer's context, with its measurement) goes to Adrian as a question with a push;
    `evidence/cost-2026-12-09.md` → Reading 2. The next cost measurement runs at gate 5.8.
-3. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
+4. a0.8.0's runbook (written at gate 5.8, the form of `.night/seat-a0.7.0-runbook.md`): 8.0's checks left from a0.7.0
    (D-247 (2)), 8.3 by R-192 → Risk (a hand-written `usage.json` with `limen-usage.timer` stopped), 8.4's start of
    each coordinator and one job first after the deployment (R-194), 8.5 by R-196 (the two `gh api` commands for run
    47710988965). D-113 holds: the projects stay paused until a1.0.0.
-4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
+5. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
-   close (the coordinator's; `state-log.md`, the entries of 2026-12-07).
-5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
+   close (the coordinator's; `state-log.md`, the entries of 2026-12-07); Adrian's answer on the Q-NNN numbering.
+6. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)), never while the night's lock is held (D-102 (5)); a
    new `snapshot --git` after every change of a reserved path, `ticket.md` and `plan.md` included, before a fresh or a
