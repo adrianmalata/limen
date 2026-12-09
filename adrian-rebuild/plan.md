@@ -447,7 +447,8 @@ w etapie 7 zostały R-189 i R-191 (`pair`), więc noc kończy się powodem `no-t
 korzeń w worktree, ticket z rekordu; skrót tablicy z części ticketów renderera); R-189 zrobiony (bramka 3607/3607,
 recenzja PASS w rundzie 1) i R-191 zrobiony (bramka
 3616/3616); etap 7 zamknięty (M-10 1418 s, M-01: koordynator 31 012 → 24 477 B, inwentarz bramki 5.7), lokalny tag
-a0.7.0 za zgodą Adriana; bramka 5.7 czeka na jego decyzję. -->
+a0.7.0 za zgodą Adriana; D-246: najpierw wdrożenie a0.7.0 (runbook sesji), potem etap 8; rozstrzygnięcia etapu 7
+potwierdzone zbiorczo. -->
 
 
 
@@ -3371,6 +3372,16 @@ Adrian's decisions, dated. The hard constraints of `input/prompt.md` hold until 
   (b) root stays on 24 and synchronizer accepts Node 24 in its `engines` (a project ticket, and two Nodes on the
   seat). The `## System requirements` row of Node says root 26 from step 7.11. Check: R-188 → `## Decisions`;
   `## Deployment` 7.11.
+- 2026-12-09 D-246 (Adrian, to `limen-rebuild-97`, about 11:35, to gate 5.7's two decisions: "1. Najpierw wdrożenie,
+  potem etap 8, niekrytyczne problemy z wdrożenia można w ostateczności dodać też do etapu 8 przed jego uruchomieniem
+  2. Zbiorczo"; amends D-160 (1) for this gate): (1) gate 5.7: the deployment of `a0.7.0`
+  (`1529ed95fedbbabd87f944523a0c981b856aa0a2`; seat steps 7.0–7.11 by the session's paste-ready runbook) comes first,
+  and stage 8 starts only after it; a problem the deployment finds that blocks Limen on the seat is a fix ticket of
+  stage 7 with a PATCH tag (`## Stages` → Closing a stage), and a non-critical one may, as a last resort, become a
+  ticket of stage 8, added before stage 8 starts; the tag `a0.7.0` stands. (2) The 124 points settled by the sessions
+  under D-183 in stage 7's tickets and its 33 night defaults (`evidence/gate-5.7-inventory.md`, sections 1 and 2) are
+  confirmed in bulk, as D-231 (3) did for stage 6. Check: `## State`; stage 8's first ticket after the deployment's
+  record.
 ### Gate 2 §2, copied
 
 A verbatim copy of `audit.md` → `## Gate 2: decisions` → `### §2 Cross-cutting decisions` (D-003); `check.mjs` fails
@@ -5887,22 +5898,27 @@ from the published board's two sections; one line once a board loses both after 
   `8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6`, `node-v26.15.0-linux-arm64.tar.xz`
   `9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af`. Adrian gave his consent to the tag (about
   10:50: "jakby co to masz moją zgodę na tag"); the local tag `a0.7.0` goes on the commit `Stage 7: close`.
+- `Stage 7: close` pushed, the local tag `a0.7.0` = `1529ed95fedbbabd87f944523a0c981b856aa0a2`; gate 5.7's summary
+  sent (with a push); Adrian decided at 11:35 → D-246: the deployment of a0.7.0 first, then stage 8; the stage's
+  settled points and night defaults confirmed in bulk.
 
-Next (for the session of 2026-12-09, `limen-rebuild-97` or its handover):
-1. Gate 5.7 waits for Adrian (summary sent by `limen-rebuild-97`): (a) go on to stage 8, a fix, or a change of the
-   plan; (b) the bulk confirmation of the 124 settled points and the 33 night defaults of stage 7, as D-231 (3) did for
-   stage 6. His answer becomes D-246; the tag `a0.7.0` stands unless he asks for a fix (a PATCH tag).
+Next (for `limen-rebuild-98`, the handover of `limen-rebuild-97` after gate 5.7, D-246):
+1. The seat runbook of a0.7.0 (D-246 (1)), untracked (`.night/seat-a0.7.0-runbook.md`, as a0.6.0's), paste-ready in
+   Polish, with the real paths and addresses of the session's memory, its commands found first: step 7.11 first (root's
+   Node v26.15.0 with the two checksums of the entry above, phase 4's form, the old binary and npm kept aside for a
+   rollback; then a coordinator-prepared owner commit and Adrian's `land-owner` that drops `~/.local/node` from
+   synchronizer's `gateCommand`); 7.0 with the full SHA of `a0.7.0`; 7.6 with R-172's Migration (`egress.ts install`
+   again, the restart of `systemd-resolved`, the `critical-chain` check, R-172 open points 2 and 6), which the step's
+   text lacks; the smoke job of `docs/seat/agent-setup.md:221` and `docs/seat/README.md:23` (exits 2 with
+   `TICKET_ROLE_TASK` since R-181) fixed by a docs change; `evidence/gate-5.7-inventory.md` section 8 for what each
+   step must add. Then the deployment with Adrian, step by step; after 7.11, phase 4 of `docs/seat/agent-setup.md` set
+   to v26.15.0 (R-188 Decision (3)). Stage 8 starts after the deployment's record (D-246 (1)).
 2. By the session, without Adrian, before stage 8 starts: the placement of the 23 (b) open points of the inventory into
    the notes of the tickets that rewrite each part, by gate 5.6's procedure (a placement agent and a check agent,
-   `evidence/gate-5.7-placement.md`); the cost table of `## Stages` for stage 7 (it still says 12 tickets and 6 steps).
-3. The seat runbook of a0.7.0, untracked (`.night/seat-a0.7.0-runbook.md`, as a0.6.0's), paste-ready in Polish, with
-   the real paths and addresses of the session's memory: step 7.11 first (root's Node v26.15.0 with the two checksums
-   above, phase 4's form, the old binary and npm kept aside for a rollback; then a coordinator-prepared owner commit
-   and Adrian's `land-owner` that drops `~/.local/node` from synchronizer's `gateCommand`); 7.0 with the full SHA of
-   `a0.7.0`; 7.6 with R-172's Migration (`egress.ts install` again, the restart of `systemd-resolved`, the
-   `critical-chain` check, R-172 open points 2 and 6), which the step's text lacks; the smoke job of
-   `docs/seat/agent-setup.md:221` and `docs/seat/README.md:23` (exits 2 with `TICKET_ROLE_TASK` since R-181) fixed by
-   a docs change; after 7.11, phase 4 of `docs/seat/agent-setup.md` set to v26.15.0 (R-188 Decision (3)).
+   `evidence/gate-5.7-placement.md`); an M-NN for each of the 20 `unmeasured` items that name none, or a new metric;
+   the cost table of `## Stages` for stage 7 (it still says 12 tickets and 6 steps).
+3. Problems the deployment finds: a blocking one is a fix ticket of stage 7 with a PATCH tag; a non-critical one may
+   become a ticket of stage 8, added before stage 8 starts (D-246 (1)).
 4. Open, none blocking: the uncommitted deletion of `.pi/extensions/limen.ts` in synchronizer and ledger (a project
    ticket after the resumption, as recorded at a0.5.0); synchronizer's F026 docs change by a ticket and its Q-001's
    close (the coordinator's; `state-log.md`, the entries of 2026-12-07); the usage poll's `TOKEN_EXPIRED` while the
@@ -5910,5 +5926,5 @@ Next (for the session of 2026-12-09, `limen-rebuild-97` or its handover):
 5. Commit only with D-192's chain, with `check.mjs`'s own exit code in it, never through a pipe (D-224); after every
    review round `review-guard.mjs compare` and `review-verdict.mjs` before any edit (protocol step 5); a handover at
    40–50 % of context at a safe point (D-167, kept by D-220 (1)); before a fresh implementer after a change of a
-   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-97` is `limen-rebuild-98`. A
+   reserved path, a new `snapshot --git` (D-240). The handover after `limen-rebuild-98` is `limen-rebuild-99`. A
    reviewer's line 1 is `PASS` or `FAIL` alone (`review-verdict.mjs` rejects a sentence before it).
