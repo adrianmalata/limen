@@ -3468,10 +3468,12 @@ test("5.16: resolvectl's refusal to connect to resolved's varlink socket passes 
 });
 
 // R-172 Change 5: the seat's bus may be dbus-broker, whose refusal has its own words, or give the error no words, when
-// sd-bus prints the text of EACCES that it maps AccessDenied to.
-test("5.16: the bus's refusal in dbus-broker's words, or as the text of EACCES, passes the busctl line", () => {
+// sd-bus prints the text of EACCES that it maps AccessDenied to. Step 7.6 on the seat (2026-12-09, systemd 259) printed
+// "Call failed: Access denied" for the agents' call with the policy in place.
+test("5.16: the bus's refusal in dbus-broker's words, the seat's words, or as the text of EACCES, passes busctl's line", () => {
 	for (const stderr of [
 		"Call failed: Sender is not authorized to send message\n",
+		"Call failed: Access denied\n",
 		"Call failed: Permission denied\n",
 	]) {
 		const fx = passingSeat("egress");

@@ -44,9 +44,10 @@
    udaje, jest FAIL tej linii. Od R-172 blok egress porównuje trzy jednostki egress dla uid agentów i konta proxy oraz
    sprawdza, że konto agentów nie dociera do żadnego lokalnego interfejsu systemd-resolved: resolvectl przechodzi przy
    każdym niezerowym kodzie z własną odmową zapytania albo połączenia z gniazdem varlink, busctl wywołania
-   ResolveHostname usługi resolve1 przy odmowie magistrali (słowa dbus-daemon, dbus-broker albo tekst EACCES),
-   varlinkctl na gnieździe przy odmowie połączenia, getent hosts tylko przy własnym kodzie 2, a jako root, że jednostka
-   resolvera jest aktywna, a ACL gniazda (getfacl -p) daje kontu agentów `---`; słowa odmów są zgadnięte (krok 7.6).
+   ResolveHostname usługi resolve1 przy odmowie magistrali (słowa dbus-daemon, dbus-broker, „Access denied” z seata
+   w kroku 7.6 albo tekst EACCES), varlinkctl na gnieździe przy odmowie połączenia, getent hosts tylko przy własnym
+   kodzie 2, a jako root, że jednostka resolvera jest aktywna, a ACL gniazda (getfacl -p) daje kontu agentów `---`;
+   poza słowami busctl z seata słowa odmów są zgadnięte.
    Od R-176 linia LOOK 5.10 obok obu sum rozpisuje najnowszy start każdego koordynatora i najnowszego joba na kroki
    z wpisu `limen-start-times` sesji (rejestracja albo spawn, proces Pi, początek fabryki każdego hooka, start sesji,
    wiadomość kontekstowa albo pierwsza tura), a sesję bez takiego wpisu od startu nazywa sesją sprzed R-176. */
@@ -234,10 +235,11 @@ const CONNECT_REFUSED = /^Failed to connect to .+: Permission denied$/;
 /** busctl's words before the error of a call the bus answered with one (systemd's busctl.c, `Call failed: %s`). */
 const CALL_FAILED = "Call failed: ";
 /**
- * The bus's words for a send its policy refused: dbus-daemon's, dbus-broker's, and the text of EACCES, to which sd-bus
- * maps an AccessDenied error that carries no words (guessed, no vendored source; step 7.6).
+ * The bus's words for a send its policy refused: dbus-daemon's, dbus-broker's, the seat's (step 7.6 on 2026-12-09,
+ * systemd 259: `Call failed: Access denied`), and the text of EACCES, to which sd-bus maps an AccessDenied error that
+ * carries no words (the first two and the last guessed, no vendored source).
  */
-const SEND_DENIED = ["Rejected send message", "not authorized to send", "Permission denied"];
+const SEND_DENIED = ["Rejected send message", "not authorized to send", "Access denied", "Permission denied"];
 /** getent's own exit code for a key it did not find (getent(1), EXIT STATUS). */
 const NOT_FOUND = 2;
 /**
