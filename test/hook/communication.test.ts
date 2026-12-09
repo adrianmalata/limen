@@ -12,14 +12,14 @@ import test, { after, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import limenCommunication from "../../hook/communication.ts";
 import { LimenError } from "../../src/outcome.ts";
-import { ownerParts } from "../../src/project/owner-view.ts";
+import { ownerParts, ticketPart } from "../../src/project/owner-view.ts";
 import { contextMessage, markdownSection } from "../../src/runtime/context-message.ts";
 import { timerRefusal } from "../../src/runtime/mistake-guard.ts";
 import type { PiEntryRenderer } from "../../src/runtime/pi-api.ts";
 import { resolvePreamble } from "../../src/runtime/roles.ts";
 import { startTimes } from "../../src/runtime/start-times.ts";
 import { inTemporaryProject } from "../environment.ts";
-import { republish, writeRecord } from "../plant.ts";
+import { repository, republish, writeRecord } from "../plant.ts";
 
 const JOB_ID = "2026-11-19-context-tools-1a2b3c4d";
 const PACKAGE = fileURLToPath(new URL("../..", import.meta.url));
@@ -1397,6 +1397,58 @@ test("A-037: a coordinator's digest of a generated board holds its Now and Next 
 	);
 });
 
+// T-37 (3), D-244 (12): the digest comes from the function of the renderer's module, as the footer does, so the two
+// never hold two readings of one board.
+test("T-37: a coordinator's board digest is the renderer's ticket part under its heading, in its tag pair", async (t) => {
+	const { hook, project, entries } = await coordinatorWithBoard(t);
+	const content = (await runIn(hook, project, entries)).at(-1)?.content;
+	const heading = "## Board digest (spec/build.md)";
+	assert.equal(content, ["<limen-board>", heading, ...ticketPart(project), "</limen-board>"].join("\n"));
+});
+
+/** The digest's one line once the published board holds neither Now nor Next after an earlier digest, in its tag pair. */
+const NO_DIGEST = [
+	"<limen-board>",
+	"Board digest: none; the published spec/build.md holds no Now or Next section.",
+	"</limen-board>",
+].join("\n");
+
+/** Each way a published board loses both sections after a digest: a board without them, and no board at all. */
+const LOST_SECTIONS: readonly (readonly [string, (project: string) => Promise<void>])[] = [
+	[
+		"a board that holds neither Now nor Next",
+		(project) => writeFile(join(project, "spec", "build.md"), "# Build\n\n## Proven\n\n- none\n"),
+	],
+	["no board", (project) => rm(join(project, "spec", "build.md"))],
+];
+
+for (const [change, make] of LOST_SECTIONS) {
+	// R-191 Decision (3), R-179 Decision (2)'s form: the model does not keep a digest that no longer holds, and the line
+	// is compared as text like every digest, so it comes once.
+	test(`A-037: after a digest, ${change} in the published copy makes the next run return one line that says so, once`, async (t) => {
+		const { hook, project, entries } = await coordinatorWithBoard(t);
+		await runIn(hook, project, entries);
+		await make(project);
+		await publish(project);
+		const next = await runIn(hook, project, entries);
+		const after = await runIn(hook, project, entries);
+		assert.deepEqual(
+			[typesOf(next), next.at(-1)?.content, typesOf(after)],
+			[["limen-turn-cue", "limen-board"], NO_DIGEST, ["limen-turn-cue"]],
+		);
+	});
+}
+
+// R-191 Decision (3): a project without the two sections pays nothing in a session that never got a digest.
+test("A-037: a coordinator whose context holds no digest gets none for a published board that holds neither Now nor Next", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	await mkdir(join(project, "spec"), { recursive: true });
+	await writeFile(join(project, "spec", "build.md"), "# Build\n\n## Proven\n\n- none\n");
+	await publish(project);
+	assert.deepEqual(typesOf(await runIn(loadHook(), project, [held(coordinatorMessage(project))])), ["limen-turn-cue"]);
+});
+
 // T-23, R-066 Change 7: the generator bounds the board, so the cue no longer counts its lines.
 test("a coordinator's cue holds no line on the board's length, however long the published board is", async (t) => {
 	const { project, home } = await fixture(t);
@@ -1993,6 +2045,63 @@ test("T-15: an agent_end appends no footer while the branch's newest footer entr
 			await appended([owner, footerAt(1, text), footerAt(2, "Done: nothing")]),
 		],
 		[0, 1],
+	);
+});
+
+/** A wake as the session's branch holds it: a `limen-wake` custom message, as the wake hook sends one (E-16). */
+const wakeAt = (n: number, at: string) =>
+	branchEntry(n, at, {
+		type: "custom_message",
+		customType: "limen-wake",
+		content: "Job 2026-12-08-f001-worker-1a2b3c4d ended: done.",
+		display: true,
+	});
+/** The time of the close between the owner's message and the wake, and the time of the wake. */
+const CLOSED_AT = "2026-12-08T09:10:00.000Z";
+const WAKE_AT = "2026-12-08T09:20:00.000Z";
+
+/**
+ * Makes the fixture's `project` a Git project whose `main` closes F001 by `limen ticket done` at `CLOSED_AT`, its job
+ * records ignored, and publishes it, so its published copy is a commit of that repository.
+ */
+async function closedTicket(project: string): Promise<void> {
+	await writeFile(join(project, ".gitignore"), ".limen/\n");
+	await repository(project);
+	const folder = join(project, "spec", "features", "done", "2026-12", "F001-export");
+	await mkdir(folder, { recursive: true });
+	const title = "# F001 · The export writes dates in UTC\n";
+	await writeFile(join(folder, "ticket.md"), `---\nopened: 2026-12-01\n---\n\n${title}`);
+	await writeFile(join(folder, "outcome.md"), `${title}\nLanded: 2026-12-08\n`);
+	const dates = { GIT_AUTHOR_DATE: CLOSED_AT, GIT_COMMITTER_DATE: CLOSED_AT };
+	const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...dates };
+	childProcess.execFileSync("git", ["add", "-A"], { cwd: project, env });
+	const message = "Close F001: done by hand\n\nLimen-Command: ticket done F001\n";
+	childProcess.execFileSync("git", ["commit", "-q", "-m", message], { cwd: project, env });
+	await publish(project);
+}
+
+// T-16's check, R-073's review note: a wake is a custom message, no owner message, so it does not move the Done window's
+// start, and a close the owner has not seen since his last message stays in Done after the wake that reported it.
+test("T-16: a wake in the branch after the owner's message leaves the footer's Done window at that message, so a close before the wake stays in Done", async (t) => {
+	const { project, home } = await fixture(t);
+	environment(t, coordinatorSession(home));
+	await closedTicket(project);
+	const hook = loadHook();
+	const branch = [ownerAt(0, OWNER_AT), wakeAt(1, WAKE_AT)];
+	await hook.fireEach(
+		"agent_end",
+		PAYLOADS.agent_end,
+		sessionContext(
+			project,
+			() => [],
+			undefined,
+			() => branch,
+		),
+	);
+	const text = (await ownerParts(project, { since: Date.parse(OWNER_AT) })).join("\n");
+	assert.deepEqual(
+		[hook.entries, text.split("\n").includes("  The export writes dates in UTC (F001): done")],
+		[[{ customType: "limen-footer", data: { text } }], true],
 	);
 });
 

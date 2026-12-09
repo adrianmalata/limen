@@ -1,5 +1,6 @@
 // src/project/owner-view.ts: the owner parts that open `limen status` and are the footer, rendered from the records,
-// Git, the question files and the copy link (T-15, T-16, T-21 (2), T-10, D-244).
+// Git, the question files and the copy link (T-15, T-16, T-21 (2), T-10, D-244), and the ticket part, the published
+// board's Now and Next that the coordinator's board digest takes (T-37 (3), D-244 (12)).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -7,11 +8,11 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
 import { openQuestions } from "../../src/owner/questions.ts";
-import { ownerParts } from "../../src/project/owner-view.ts";
+import { ownerParts, ticketPart } from "../../src/project/owner-view.ts";
 import { copiedCommit } from "../../src/project/published-copy.ts";
 import { projectStatus } from "../../src/project/summary.ts";
 import { inTemporaryProject, withEnvironment } from "../environment.ts";
-import { own, repository, republish, testCopyRoot, writeRecord } from "../plant.ts";
+import { commitWithBoard, own, repository, republish, testCopyRoot, writeRecord } from "../plant.ts";
 
 /** The job that landed F001, whose record times the land, and the time its record holds. */
 const LANDER = "2026-12-07-f001-worker-1a2b3c4d";
@@ -254,4 +255,60 @@ test("D-244: the owner parts read no Herdr or systemd probe, which the rest of l
 	const parts = fakes.ran();
 	await projectStatus(root, { all: false, ticket: undefined });
 	assert.deepEqual([parts, fakes.ran()], [[], ["herdr", "systemctl"]]);
+});
+
+/** The Now and Next sections of the board that `boardProject` publishes, as the generator writes them. */
+const NOW_AND_NEXT = ["## Now", "", "- The import reads both forms (F004)", "", "## Next", "", "- Login works (F008)"];
+
+/**
+ * A project whose published copy holds the board the generator wrote (`commitWithBoard`, src/spec/board.ts) for its
+ * landed F001, its active F004 and its planned F008; its root.
+ */
+async function boardProject(t: TestContext): Promise<string> {
+	const { root, copies } = await emptyProject(t);
+	await ticket(root, "spec/features/done/2026-12/F001-export", "F001", "The export writes dates in UTC");
+	await ticket(root, "spec/features/active/F004-import", "F004", "The import reads both forms", false);
+	await ticket(root, "spec/features/planned/F008-login", "F008", "Login works", false);
+	await commitWithBoard(root, "Start F004: the import");
+	await republish(root, copies);
+	return root;
+}
+
+// T-37 (3), D-244 (12): the coordinator's board digest takes Now and Next from the renderer's module, as the board's
+// generator wrote them, and no other section of the board.
+test("T-37: the ticket part of a project is the Now and Next sections of its published board, as the generator wrote them", async (t) => {
+	assert.deepEqual(ticketPart(await boardProject(t)), NOW_AND_NEXT);
+});
+
+// D-244 (12): the board holds no job state (T-23), and the wakes carry it, so a job's run changes no digest.
+test("D-244: a running job of an active ticket adds no line to the ticket part", async (t) => {
+	const root = await boardProject(t);
+	await job(root, RUNNER, {
+		state: "running",
+		role: "worker",
+		ticket: "spec/features/active/F004-import/ticket.md",
+		label: "The import reads both forms · worker r1 · F004",
+		branch: `limen/${RUNNER}`,
+		startedAt: STARTED,
+		identity: await own(),
+	});
+	assert.deepEqual(ticketPart(root), NOW_AND_NEXT);
+});
+
+// A-011 (a): every job can write the checkout, so a prompt reads the board of the published copy only.
+test("A-011: the ticket part reads the published board, not a checkout board that differs from it", async (t) => {
+	const root = await boardProject(t);
+	await writeFile(join(root, "spec", "build.md"), "# Build\n\n## Now\n\n- Written in the checkout (F009)\n");
+	assert.deepEqual(ticketPart(root), NOW_AND_NEXT);
+});
+
+// R-191 Decision (3): with neither section the part is empty, so a session that never got a digest pays nothing.
+test("T-37: a published copy with no board, or with a board that holds neither Now nor Next, gives the ticket part no line", async (t) => {
+	const { root, copies } = await emptyProject(t);
+	await republish(root, copies);
+	const none = ticketPart(root);
+	await mkdir(join(root, "spec"), { recursive: true });
+	await writeFile(join(root, "spec", "build.md"), "# Build\n\n## Milestone\n\n- none\n\n## Proven\n\n- none\n");
+	await republish(root, copies);
+	assert.deepEqual([none, ticketPart(root)], [[], []]);
 });

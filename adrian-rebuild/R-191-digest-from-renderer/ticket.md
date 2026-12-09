@@ -3,7 +3,7 @@ z sekcji Now i Next opublikowanego `spec/build.md`, poza rendererem części wł
 żaden nowy skrót nie przychodzi i stary zostaje w kontekście do kompakcji. Zmiana: część ticketów (Now i Next, bez
 stanu jobów) w rendererze `src/project/owner-view.ts`, z której hook bierze tekst skrótu; po wcześniejszym skrócie
 tablica bez obu sekcji daje jedną linię, że ich nie ma; test, że wake w gałęzi sesji nie zeruje okna Done stopki.
-Stan: active, tryb pair z `Run` night (D-054 (3)), implementuje `rebuild-implementer`. -->
+Stan: done, tryb pair z `Run` night (D-054 (3)), zrobił `rebuild-implementer`; recenzja PASS w rundzie 1. -->
 
 # R-191 The board digest comes from the status renderer
 
@@ -49,7 +49,8 @@ Rules: T-37 (3), T-15, A-037, A-011 (a), T-18, T-25, T-01, D-092.
 
 ## Change
 
-1. Tests first, failing at `7aac9e3d`:
+1. Tests first, failing at `ead91fd2` (R-189's commit, after which these facts still hold: it changed only the
+   imports of `hook/communication.ts` and the unread parts of `ownerParts`):
    - `test/project/owner-view.test.ts`: the ticket part of a project whose published copy holds a board is that board's
      `## Now` and `## Next` sections, as the generator wrote them; a running job adds no line to it; a checkout board
      that differs from the copy's is not read (A-011 (a)); a copy with no board, or one whose board holds neither section,

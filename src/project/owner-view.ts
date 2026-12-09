@@ -8,7 +8,9 @@
 // past the registry's line width goes on 4 spaces deeper (T-10, D-244 (1)). A part whose read fails with Limen's error
 // says so on its label's line and the other parts still print, since one damaged read must not hide the rest (T-01,
 // R-189 Decision (2)); `limen status --ticket` keeps only that ticket's jobs in In progress, the one part that lists
-// jobs (R-067's rule, R-189 Decision (3)).
+// jobs (R-067's rule, R-189 Decision (3)). The ticket part, which the coordinator's board digest takes, is the Now and
+// Next of the published board, with no job state, since the wakes carry that (T-37 (3), D-244 (12)); `limen status`
+// does not print it, since `limen board` shows them (A-085, R-191 Decision (1)).
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
 import { formatDuration } from "../job/job.ts";
@@ -19,6 +21,8 @@ import type { ShownJob } from "../job/view.ts";
 import { limitValue } from "../limit-registry.ts";
 import { LimenError } from "../outcome.ts";
 import { oneLine, openQuestions, ownerChannelLine, waitingLine } from "../owner/questions.ts";
+import { markdownSection, projectText } from "../runtime/context-message.ts";
+import { BOARD } from "../spec/board.ts";
 import { OUTCOME_FILE } from "../spec/ticket-outcome.ts";
 import { ticketFolderOf, ticketTitle } from "../spec/tickets.ts";
 import { wrapped } from "../word-cut.ts";
@@ -70,6 +74,22 @@ export async function ownerParts(root: string, window: OwnerWindow, ticket?: str
 		...(await readPart("In progress", async () => part("In progress", await progressLines(root, now, ticket)))),
 		...(await readPart("Waiting for you", async () => part("Waiting for you", await waitingLines(root)))),
 	];
+}
+
+/**
+ * The ticket part of the project at `root` (T-37 (3), D-244 (12)): the `## Now` and `## Next` sections of the board in
+ * its published copy (`projectText`, A-011 (a)), each as the generator wrote it (src/spec/board.ts), by the one section
+ * reader, with a blank line between them; no line when the copy holds no board, or a board with neither section. The
+ * board holds nothing of `.limen/` (T-23), and the part reads no other file, so a job adds no line to it, and the
+ * checkout's board, which every job can write, never reaches it (R-191 Decision (2)).
+ */
+export function ticketPart(root: string): string[] {
+	const board = projectText(root, BOARD);
+	if (board === undefined) {
+		return [];
+	}
+	const found = ["Now", "Next"].map((heading) => markdownSection(board, heading)).filter((section) => section !== "");
+	return found.flatMap((section, index) => [...(index === 0 ? [] : [""]), ...section.split("\n")]);
 }
 
 /** A part: its label and its items, each indented already, or its label and `nothing` on one line when it has none. */

@@ -445,7 +445,8 @@ w `limen show`); D-245: noc do 08:00 z tymi trzema ticketami, a w kroku seata 7.
 w etapie 7 zostały R-189 i R-191 (`pair`), więc noc kończy się powodem `no-ticket` ze szkicem podsumowania bramki 5.7.
 9.12 R-189 i R-191 dostały `ticket.md` z wyborami D-244 (szerokość linii `limen status` i `limen board`, porzucony job,
 korzeń w worktree, ticket z rekordu; skrót tablicy z części ticketów renderera); R-189 zrobiony (bramka 3607/3607,
-recenzja PASS w rundzie 1). -->
+recenzja PASS w rundzie 1) i R-191 zrobiony (bramka
+3616/3616); w etapie 7 nie ma już otwartych ticketów, zostaje zamknięcie etapu i bramka 5.7. -->
 
 
 
@@ -3894,7 +3895,7 @@ Columns:
 | R-188 | A project's gate runs only root's tools | 7 | G2, T-28, D-243 | R-159 | S | delegated | night | — | — | 7.11 | done |
 | R-189 | Every line of `limen status` and `limen board` fits 100 characters; an abandoned job leaves Candidates | 7 | T-10, T-18, A-085, D-244 | R-073 | M | pair | night | — | — | — | done |
 | R-190 | `limen show` and `limen seat queue` name the queue wait, the time limit and the thresholds | 7 | T-10, D-107, D-244 | — | S | delegated | night | — | — | — | done |
-| R-191 | The board digest comes from the status renderer | 7 | T-37, A-037, D-244 | R-073 | S | pair | night | — | — | — | ready |
+| R-191 | The board digest comes from the status renderer | 7 | T-37, A-037, D-244 | R-073 | S | pair | night | — | — | — | done |
 | R-145 | Each ticket keeps the times of its life and an optional estimate fixed when it is made | 7 | D-204, T-40 | R-065, R-066 | M | delegated | night | — | — | — | done |
 | R-146 | `limen forecast`: a ticket, a series, a milestone or the project, by Monte Carlo of the project's own history | 9 | D-204, T-40 | R-145, R-076 | M | delegated | night | — | — | — | planned |
 | R-143 | Pi's store of logins lies outside root's engine tree, so the coordinator and jobs can lock it | 5 | A-094, D-166, D-202 | — | M | delegated | night | — | pi | 5.3 | done |
@@ -5865,9 +5866,15 @@ from the published board's two sections; one line once a board loses both after 
   fact 3 was wrong); an abandoned job leaves the failed part too. Gate 3607/3607, tools 800/800; `fails-before.mjs` 15
   of 130 at HEAD. Review round 1 `PASS` with four notes: two fixed by the main session in `docs/commands.md` and
   `docs/jobs.md` (D-053 (2)), two accepted (`jobFeatures`; BAD_DATA of a damaged archived record, as of a job folder's).
+- R-191 `done` (commit `R-191:`), started at `ead91fd2`: the digest's text is `ticketPart` of `src/project/owner-view.ts`
+  (the published board's Now and Next, no job state); after an earlier digest, a board with neither section, or none,
+  sends `Board digest: none; the published spec/build.md holds no Now or Next section.` once; a test that a wake in the
+  branch leaves the footer's Done window. Deviation: the hook takes `BOARD` of `src/spec/board.ts`. Gate 3616/3616, tools
+  800/800; `fails-before.mjs` both files at HEAD (no export). Review round 1 `PASS` with three notes, all accepted.
+  Stage 7 holds no open ticket: 33 of 33 `done`.
 
 Next (for the session of 2026-12-09, `limen-rebuild-97` or its handover):
-1. R-191 by `rebuild-implementer` (D-054 (3)) through protocol steps 3–7. Then the close of stage 7
+1. The close of stage 7
    (`## Stages` → Closing a stage) and gate 5.7 with Adrian: the draft summary in `state-log.md` (the night of
    2026-12-08 to 09), the tag a0.7.0, step 7.11 paste-ready with Node 26's version and checksums (R-188 Decision (3)).
 2. For the next deployment (R-181, `review.md` round 1 note 1): `docs/seat/agent-setup.md:221` and

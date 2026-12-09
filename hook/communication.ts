@@ -11,7 +11,7 @@ import { ownerBlocks } from "../src/owner/questions.ts";
 import { tryParse } from "../src/parser.ts";
 import { catalogRates, pricesFile, updatePrices } from "../src/project/model-prices.ts";
 import { moduleTitle } from "../src/project/modules.ts";
-import { ownerParts } from "../src/project/owner-view.ts";
+import { ownerParts, ticketPart } from "../src/project/owner-view.ts";
 import { REGISTRY } from "../src/registry.ts";
 import {
 	boundLines,
@@ -23,7 +23,6 @@ import {
 	contextMessage,
 	enabledModules,
 	holdsSpecs,
-	markdownSection,
 	moduleFiles,
 	packageName,
 	packageSource,
@@ -59,6 +58,7 @@ import {
 import { jobAudience } from "../src/runtime/roles.ts";
 import { markHookStart, START_TIMES_TYPE, startTimes } from "../src/runtime/start-times.ts";
 import { assistantStopReason } from "../src/runtime/stream.ts";
+import { BOARD } from "../src/spec/board.ts";
 import { wrapped } from "../src/word-cut.ts";
 
 /** The custom type of the context message (D-114 (1), T-16): a `limen-*` custom message, never a user message. */
@@ -86,8 +86,8 @@ const NOTICE_END = "; the next session gets the new text";
 const OLD_NOTICE_END = ", new text from the next session";
 /** The notice's line of one path starts with this word. */
 const NOTICE_START = "changed ";
-/** The board, whose Now and Next the digest holds. */
-const BOARD_FILE = "spec/build.md";
+/** The digest's one line once the ticket part gives none after an earlier digest (R-191 Decision (3)). */
+const NO_BOARD_DIGEST = `Board digest: none; the published ${BOARD} holds no Now or Next section.`;
 /** The audience line of the coordinator's cue: it answers the owner in the owner's language (T-13). */
 const OWNER_AUDIENCE = "Audience: owner. Answer in the language of the owner's last message.";
 /** The audience line of a job's cue: every job writes for agents and records, in English (T-13). */
@@ -614,40 +614,27 @@ function sessionRecord(root: string): JobRecord | undefined {
 }
 
 /**
- * The coordinator's board digest (A-037, T-23): the Now and Next of the board in their tag pair, returned with the run
- * when the context holds no digest or its last one has another text (T-15's text comparison), so a session's first run
- * gets it, an unchanged board sends nothing, and after a compaction that summarised it, it comes again. None in a job,
- * and none for a project whose board holds neither section. Its text is today's, until R-191 gives it `limen status`'s
- * function (T-37 (3)).
+ * The coordinator's board digest (A-037, T-23): the ticket part of the module that renders `limen status`'s owner parts
+ * and the footer (`ticketPart`, src/project/owner-view.ts, T-37 (3)), the Now and Next of the published board, under one
+ * heading within the line bound, which says what it cut, in its tag pair. It is returned with the run when the context
+ * holds no digest or its last one has another text (T-15's text comparison), so a session's first run gets it, an
+ * unchanged board sends nothing, a board's change reaches it once published, and after a compaction that summarised it,
+ * it comes again. Once the ticket part gives no line, a context that holds an earlier digest gets one line that says
+ * so, by the same comparison, so it comes once and the model does not keep a digest that no longer holds; a context
+ * that holds none gets nothing (R-191 Decision (3)). None in a job.
  */
 function boardDigest(context: Pick<PiContext, "cwd" | "sessionManager">): PiStartResult | undefined {
 	if (transport("LIMEN_JOB") === "1") {
 		return undefined;
 	}
-	const text = digestText(sessionRoot(context.cwd));
-	if (!text) {
+	const part = ticketPart(sessionRoot(context.cwd));
+	const last = piContextEntries("before_agent_start", context).findLast((entry) => isCustom(entry, BOARD_TYPE));
+	if (part.length === 0 && last === undefined) {
 		return undefined;
 	}
+	const text = part.length === 0 ? NO_BOARD_DIGEST : boundText(part.join("\n"), BOARD, "Board digest");
 	const content = tagPair(BOARD_TYPE, [text]);
-	const last = piContextEntries("before_agent_start", context).findLast((entry) => isCustom(entry, BOARD_TYPE));
 	return last !== undefined && contentText(last) === content ? undefined : withRun(BOARD_TYPE, content);
-}
-
-/**
- * The `## Now` and `## Next` sections of the published board of the project at `root` (`projectText`, A-011 (a)), as
- * the generator heads them (src/spec/board.ts, T-23), under one heading, within the line bound, which says what it cut;
- * "" with neither. A board's change reaches it once published.
- */
-function digestText(root: string): string {
-	const board = projectText(root, BOARD_FILE);
-	if (board === undefined) {
-		return "";
-	}
-	const body = ["Now", "Next"]
-		.map((heading) => markdownSection(board, heading))
-		.filter(Boolean)
-		.join("\n\n");
-	return boundText(body, BOARD_FILE, "Board digest");
 }
 
 /**
