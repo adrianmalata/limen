@@ -1,7 +1,7 @@
 <!-- PL: Wynik poprawki hooka tools/decision-guard.mjs (sprawdzenie D-250 uruchomione asynchronicznie liczy się
 dopiero po swoim końcu: raporcie subagenta albo powiadomieniu `completed`). Zawiera dowody: testy 134/134, cztery
 z pięciu nowych testów padają na kopii hooka z HEAD, przebieg na prawdziwym transkrypcie sesji (przed raportem
-blokada, po nim przejście), oraz otwarte punkty. Stan: zamknięte, recenzja PASS w rundzie 2. -->
+blokada, po nim przejście), oraz otwarte punkty. Stan: zamknięte, recenzja PASS w rundzie 3. -->
 
 # Decision async outcome
 
@@ -52,7 +52,8 @@ On this session's own transcript (`limen-rebuild-102`; the `Stop` input holds th
 ## Deviations
 
 - Review round 1 widened the change from one end (the attachment) to three (`review.md`, F1–F4). Round 2 (`PASS`)
-  left text and naming notes, fixed with no change of behaviour, and one rejected with its reason.
+  left text and naming notes, fixed with no change of behaviour, and one rejected with its reason. Those fixes were
+  committed without a round, against D-053 (2); round 3 (`PASS`) reviewed them after the commit.
 
 ## Open points
 

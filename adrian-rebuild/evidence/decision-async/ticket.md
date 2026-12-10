@@ -2,8 +2,8 @@
 przebudowy bez numeru R-NNN, jak evidence/decision-check). Claude Code 2.1.341 uruchamia każde wywołanie Agent
 asynchronicznie, także bez `run_in_background`, więc wynik narzędzia przychodzi przy starcie, a hook brał to za
 ukończone sprawdzenie D-250 (4) (b). Po poprawce takie sprawdzenie liczy się dopiero, gdy sesja dostanie jego koniec:
-raport subagenta albo powiadomienie `completed` (w bezczynności lub w turze), czytane z nagłówka. Stan: zrobione po
-rundzie 1 recenzji (FAIL), w review.md i outcome.md. -->
+raport subagenta albo powiadomienie `completed` (w bezczynności lub w turze), czytane z nagłówka. Stan: zrobione,
+recenzja PASS w rundzie 3 (review.md), wynik w outcome.md. -->
 
 # The decision guard counts an asynchronous check only once its end reaches the session
 

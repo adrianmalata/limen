@@ -6152,10 +6152,11 @@ backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses 
   `decision-guard.mjs` (`checkOf`, `completedCalls`) took a check as complete at its launch, before it ran.
 - Fixed by a `Tools:` commit (`evidence/decision-async/`): such a check counts once its end reaches the session, as
   the launched agent's report, or a `completed` task notification delivered idle or during a turn, read by its header.
-  Review: round 1 `FAIL` (the idle shape unread), round 2 `PASS`; tests 134/134, 4 of the 5 new ones fail on `HEAD`'s
-  guard; on this session's transcript the guard blocks before the report and passes right after it. Both review rounds
-  ran without the Agent call's `effort: high` that D-161 (c) and D-177 set for the reviewer and the inventories (a cost
-  deviation; the next calls pass it).
+  Review: round 1 `FAIL` (the idle shape unread), round 2 `PASS`, round 3 `PASS` (the rename and comments made after
+  round 2 had been committed without a round, against D-053 (2); round 3 found no change of behaviour); tests 134/134,
+  4 of the 5 new ones fail on `HEAD`'s guard; on this session's transcript the guard blocks before the report and
+  passes right after it. Rounds 1 and 2 ran without the Agent call's `effort: high` that D-161 (c) and D-177 set for
+  the reviewer and the inventories (a cost deviation); round 3 passed it.
 - R-167's question settled by D-252 (no model job for Picture's residue), so it went to no one. R-167's `ticket.md`
   written from the code at `c839674e` (facts gathered by the main session, S): `ready` for a night, its Decisions 1–5.
 

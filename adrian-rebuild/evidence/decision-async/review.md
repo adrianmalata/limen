@@ -2,7 +2,9 @@
 dopiero, gdy jego koniec dotrze do sesji. Runda 1 (10.12): FAIL, jedno blokujące (powiadomienie dostarczone, gdy sesja
 jest bezczynna, ma inny kształt niż załącznik i nie było liczone), sześć uwag; wszystkie poprawione jako F1–F6 albo
 przyjęte w ryzyku. Runda 2: PASS, pięć uwag bez blokujących: cztery poprawione bez zmiany zachowania (streszczenie
-testu, ryzyko starszych wersji, jedna nazwa, komentarz), jedna odrzucona z powodem. Stan: zamknięta w rundzie 2. -->
+testu, ryzyko starszych wersji, jedna nazwa, komentarz), jedna odrzucona z powodem; zmiana kodu po PASS bez rundy była
+odstępstwem od D-053 (2), więc runda 3 (effort high): PASS, poprawki bez zmiany zachowania, uwagi tylko o statusach.
+Stan: zamknięta w rundzie 3. -->
 
 # Decision async review
 
@@ -46,3 +48,22 @@ launch that ended completed by the three shapes, and only unfinished ones pendin
 | 3 | note · proven: `resultEndsInWaitingNote` exists only from 2.1.334, so before it an idle notification of an agent still waiting completes the check | fixed in `ticket.md` → Risk |
 | 4 | note · proven: one thing named `pending` and `running` (T-18) | fixed: `pending` and `pendingIds` |
 | 5 | note · proven: `checkOf`'s comment did not say it returns `pending` | fixed |
+
+## Round 3 (2026-12-10, by day)
+
+Why: the fixes after round 2 changed code (a rename, a comment) and the test file's summary, and D-053 (2) gives such a
+fix a round; the main session had committed them in `a40d4141` without one. Inputs: `ticket.md`, the whole change
+(`node_modules/.rebuild-review/decision-async-3.diff`, `f1e1a0e4..a40d4141`), `taste.md`, at the Agent call's `effort:
+high` (D-177). The first reply marked AC-2 and AC-3 `unknown` (commands of the main session's gate), which
+`review-verdict.mjs` rejects for a `PASS`; the same reviewer, resumed, ran both and replied again. Before and after:
+`review-guard.mjs compare` → "unchanged"; `review-verdict.mjs` → "consistent".
+
+Verdict **PASS**: AC-1–AC-3 met; the edits after round 2 change no expression, condition or string literal.
+
+| # | Finding | Decision |
+|---|---|---|
+| 1 | note · proven: the edits after round 2 change no behaviour | accepted |
+| 2 | note · proven: the round-3 diff left out the `plan.md` part of `a40d4141`, whose `## State` says round 2 closed the review | fixed: `## State` names round 3 |
+| 3 | note · proven: the status lines of `ticket.md`, `review.md`, `outcome.md` and the commit message say round 2 | fixed in the three files; the commit message stays as published (the history is not rewritten) |
+| 4 | note · observed: `pending` names block lines in `pushCheckReason` beside the ids of `unchecked.pending`, as `unread` does | accepted: the file's existing convention |
+| 5 | note · proven: the Risk's second paragraph matches the code | accepted |
