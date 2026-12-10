@@ -3,8 +3,9 @@
 // role starts only while its module is on (G1.10): spawn and continue check it in their validate (src/job/spawning.ts,
 // src/job/continuation.ts), the two functions every job start passes, with the workspace module for a job in a
 // workspace repository (`requireJobModules`). The table is the one list of job roles, so a role outside it starts no
-// job (`resolvePreamble`), and a project file cannot widen a role (T-03). A job's context message takes its audience
-// from here too (`jobAudience`), so spawn, continue and the communication hook build the same parts (T-25 (2)).
+// job (`resolvePreamble`), and a project file cannot widen a role (T-03); neither does a role no engine runs, a group's
+// land job, which Limen makes done at its creation (R-205). A job's context message takes its audience from here too
+// (`jobAudience`), so spawn, continue and the communication hook build the same parts (T-25 (2)).
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type NameSource, refuseRemovedRole } from "../old-names.ts";
@@ -25,8 +26,11 @@ export type SessionTools = {
 	readonly readOnly: boolean;
 };
 
-/** One job role: its name, the role a record names and its preamble `templates/<name>.md`, its module and its tools. */
-export type JobRole = SessionTools & { readonly name: string; readonly module?: Module };
+/**
+ * One job role: its name, the role a record names and its preamble `templates/<name>.md`, its module and its tools;
+ * `engine` false for a role no engine runs, which has neither (R-205).
+ */
+export type JobRole = SessionTools & { readonly name: string; readonly module?: Module; readonly engine?: false };
 
 /**
  * A role that only reads: Pi's defaults less `edit` and `write`, so `bash` stays for a reviewer's checks, a
@@ -36,11 +40,17 @@ export type JobRole = SessionTools & { readonly name: string; readonly module?: 
 const READS: SessionTools = { tools: ["read", "bash", "finish"], skills: [], readOnly: true };
 /** A role that writes its work: Pi's defaults and Limen's `finish`, named, so no settings file changes them (T-03). */
 const WRITES: SessionTools = { tools: ["read", "bash", "edit", "write", "finish"], skills: [], readOnly: false };
+/**
+ * A role no engine runs (R-205): no tool, no skill, no route and no preamble. It is no read-only role, since its job
+ * holds a tip of its own, whose criteria Limen runs at its done end (src/job/criteria-runs.ts).
+ */
+const NO_ENGINE = { tools: [], skills: [], readOnly: false, engine: false } as const;
 
 /**
  * The job roles of the package. `coordinator` is a group's team (`templates/coordinator.md`), not the owner-facing
- * coordinator, which is no job; `group-member` is the contract every member reads (src/job/group-packet.ts). The
- * quality role writes its findings file, so it writes (R-045 Decision 1).
+ * coordinator, which is no job; `group-member` is the contract every member reads (src/job/group-packet.ts);
+ * `group-land` is the job `limen group land` makes of a group's final result (src/job/group-land.ts). The quality role
+ * writes its findings file, so it writes (R-045 Decision 1).
  */
 export const JOB_ROLES: readonly JobRole[] = [
 	{ name: "worker", ...WRITES },
@@ -50,7 +60,10 @@ export const JOB_ROLES: readonly JobRole[] = [
 	{ name: "quality", module: "quality", ...WRITES },
 	{ name: "coordinator", module: "group", ...WRITES },
 	{ name: "group-member", module: "group", ...WRITES },
+	{ name: "group-land", module: "group", ...NO_ENGINE },
 ];
+/** The roles of the table that an engine runs: each has its preamble and its tools (A-081, E-5). */
+export const ENGINE_ROLES: readonly JobRole[] = JOB_ROLES.filter((role) => role.engine !== false);
 
 /**
  * The owner-facing coordinator's session (D-123): Pi's four default tools, the handoff hook's `handoff`, which Pi's
@@ -71,17 +84,23 @@ export function jobRole(role: string | null | undefined): JobRole | undefined {
 const PACKAGE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /**
  * The package's template of the role: role prompts always come from the package, so no file of the project `_root`
- * replaces or adds one (A-042). Only a role of the role table has one, so a part file of `templates/` such as the
- * manual is no role, and no job runs without its role's tools (R-045 Change 1). Any other role refuses: a role a cut
- * removed with its line from `src/old-names.ts`, by `source`: spawn's `--role`, or continue's parent record. Spawn and
- * continue call this in their validate, through `jobAudience`.
+ * replaces or adds one (A-042). Only a role of the role table that an engine runs has one, so a part file of
+ * `templates/` such as the manual is no role, and no job runs without its role's tools (R-045 Change 1). A role no
+ * engine runs refuses with ROLE_NO_ENGINE, so no spawn or continue starts an engine for its job (R-205); any other role
+ * refuses as well: a role a cut removed with its line from `src/old-names.ts`, by `source`: spawn's `--role`, or
+ * continue's parent record. Spawn and continue call this in their validate, through `jobAudience`.
  */
 export function resolvePreamble(_root: string, role: string, source: NameSource = "argument"): string {
-	if (jobRole(role)) {
+	const entry = jobRole(role);
+	if (entry?.engine === false) {
+		const message = `${role} is the role of a job that no engine runs, which Limen makes done at its creation, so no spawn or continue starts one`;
+		throw source === "argument" ? usageError("ROLE_NO_ENGINE", message) : refused("ROLE_NO_ENGINE", message);
+	}
+	if (entry) {
 		return resolve(PACKAGE_ROOT, "templates", `${role}.md`);
 	}
 	refuseRemovedRole(role, source);
-	const roles = JOB_ROLES.map((entry) => entry.name);
+	const roles = ENGINE_ROLES.map((one) => one.name);
 	const message = `${role} is no job role; a job runs as ${roles.slice(0, -1).join(", ")} or ${roles.at(-1)}`;
 	throw source === "argument" ? usageError("ROLE_UNKNOWN", message) : refused("ROLE_UNKNOWN", message);
 }

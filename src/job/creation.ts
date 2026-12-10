@@ -69,15 +69,18 @@ type NewJob = {
 	/**
 	 * The Limen context message the job's session opens with (src/runtime/context-message.ts), saved as `context.md` in
 	 * the same rename as the record, so a spawn that never creates its job leaves none (T-38) and a continuation can
-	 * carry it byte for byte (A-079).
+	 * carry it byte for byte (A-079). A job no engine runs, a group's land job, has none, so no wrapper would start an
+	 * engine for it (R-205).
 	 */
-	readonly context: string | Uint8Array;
+	readonly context?: string | Uint8Array;
 	readonly label: string;
 	readonly branch: string;
-	readonly worktree: string;
+	/** The job's worktree; none for a job no engine runs, whose branch alone holds its work (R-205). */
+	readonly worktree?: string;
 	readonly base: string;
 	readonly role: string;
-	readonly engine: EngineId;
+	/** The engine of the job's route; none for a job no engine runs, whose record names no route (R-205). */
+	readonly engine?: EngineId;
 	/** The start-queue order: 1 is the most urgent. */
 	readonly priority?: number;
 	/** The model of the job's route, compared with the served model in `limen show <id>`. */
@@ -106,6 +109,8 @@ type NewJob = {
 	readonly criteria?: RecordedCriteria;
 	/** The review round of the job's ticket, the count at its start plus one (src/job/rounds.ts, R-069). */
 	readonly round?: number;
+	/** The group whose final result a group's land job lands, which its record keeps in `landsGroup` (R-205). */
+	readonly landsGroup?: string;
 };
 
 /**
@@ -133,18 +138,18 @@ export async function createJob(jobDir: string, job: NewJob): Promise<void> {
 	await mkdir(creating);
 	try {
 		const startedAt = new Date().toISOString();
-		const files: Record<string, string | Uint8Array> = {
-			"task.md": job.task,
-			[CONTEXT_FILE]: job.context,
-			log: "",
-		};
+		const files: Record<string, string | Uint8Array> = { "task.md": job.task, log: "" };
+		if (job.context !== undefined) {
+			files[CONTEXT_FILE] = job.context;
+		}
 		if (job.startState) {
 			files[START_STATE_FILE] = job.startState;
 		}
 		await mkdir(`${creating}/notify`, { recursive: true });
 		const attempt = job.quotaAttempt === undefined ? {} : { quotaAttempt: job.quotaAttempt };
 		const round = job.round === undefined ? {} : { round: job.round };
-		const facts = { ...startingFacts(job, startedAt), ...attempt, ...(job.criteria ?? {}), ...round };
+		const lands = job.landsGroup === undefined ? {} : { landsGroup: job.landsGroup };
+		const facts = { ...startingFacts(job, startedAt), ...attempt, ...(job.criteria ?? {}), ...round, ...lands };
 		await createRecord(creating, basename(jobDir), facts);
 		await writeProgress(creating, { activity: "think", lastTool: "", toolCalls: 0 });
 		// Sequential writes settle before cleanup on failure; no write can outlive the hidden directory.
@@ -176,7 +181,7 @@ function startingFacts(job: NewJob, startedAt: string): Facts {
 	return {
 		label: job.label,
 		branch: job.branch,
-		worktree: job.worktree,
+		worktree: job.worktree ?? null,
 		base: job.base,
 		role: job.role,
 		repo: job.repo ?? null,
@@ -192,7 +197,7 @@ function startingFacts(job: NewJob, startedAt: string): Facts {
 		priority: job.priority ?? null,
 		// The route the job runs on, as its start found it, with its time limit (A-030).
 		route: {
-			engine: job.engine,
+			engine: job.engine ?? null,
 			model: job.model ?? null,
 			provider: job.provider ?? null,
 			thinking: job.thinking ?? null,

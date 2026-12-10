@@ -6,11 +6,12 @@
 // of its parent's ticket read from the published copy again (R-063), or a reviewer's its parent's own with its
 // candidate, since it resumes the same review (R-177), with the ticket's review round, refused once the ticket used
 // its rounds unless it is the resume after the subscription limit, which keeps its parent's round (src/job/rounds.ts,
-// R-069); a reviewer that gave its verdict is not continued (R-178). Its task is the coordinator's instruction, and for a
-// ticket's writing job after a filed FAIL the line that names the filed review on main comes first
-// (src/job/prior-findings.ts, R-183). Its label is built from its own record as a spawn's, its ticket's title, its role
-// and its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24, R-067); the resume is such
-// a continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
+// R-069); a reviewer that gave its verdict is not continued (R-178), nor is a job no engine runs, a group's land job,
+// whose refusals name the worker of its ticket that takes over its branch (R-205 Decision 6). Its task is the
+// coordinator's instruction, and for a ticket's writing job after a filed FAIL the line that names the filed review on
+// main comes first (src/job/prior-findings.ts, R-183). Its label is built from its own record as a spawn's, its
+// ticket's title, its role and its round, or is its parent's when the parent names no ticket (src/job/label.ts, T-24,
+// R-067); the resume is such a continuation too. Its text goes to `out`, which the shared wrapper prints at the end.
 import { existsSync, readFileSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -58,6 +59,7 @@ import { syncLifecycle } from "./group-events.ts";
 import { isTerminal } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
 import { jobLabel } from "./label.ts";
+import { noContinuation, takenOverRefusal, takeOver } from "./land-conditions.ts";
 import { filedOnMain, findingsLine } from "./prior-findings.ts";
 import { carriedStartState } from "./read-only.ts";
 import { type JobRecord, readRecord } from "./record.ts";
@@ -607,7 +609,7 @@ async function readParentJob(
 	}
 	const worktree = record.worktree;
 	if (!worktree) {
-		throw refused("JOB_NO_WORKTREE", `parent record ${parentId} has no worktree path`);
+		throw noWorktree(parentId, record);
 	}
 	await view.hold(`the jobs on worktree ${worktree}`, () =>
 		assertNoLiveContinuation(view, root, parentId, worktree, onlyNewest),
@@ -627,13 +629,31 @@ async function readParentJob(
 	return { id: parentId, dir: parentDir, record, worktree, branch, repo, session, engine: parentEngine };
 }
 /**
+ * JOB_NO_WORKTREE for the parent `id`, whose record `record` names no worktree, so no session of it continues. A job no
+ * engine runs, a group's land job, holds none by design, so its `next` is the new worker of its ticket that takes over
+ * its branch (`takeOver`, R-205 Decision 6), and a refusal that names its continuation still ends in a step; any other
+ * has none to give.
+ */
+function noWorktree(id: string, record: JobRecord): Refusal {
+	const none = `parent record ${id} has no worktree path`;
+	const worker = takeOver(record);
+	if (worker === undefined) {
+		return refused("JOB_NO_WORKTREE", none);
+	}
+	const branch = record.branch ? ` ${record.branch}` : "";
+	const instead = `a new worker of ticket ${worker.code} takes over its branch${branch} in its place`;
+	return refused("JOB_NO_WORKTREE", `${none}: ${noContinuation(id)} starts, and ${instead}`, worker.spawn);
+}
+/**
  * REVIEW_GIVEN (R-178 Decision (5)): a continue of the reviewer `id`, whose record `record` holds a verdict, would
  * review the same candidate again and count one more round, a re-roll of a verdict that A-013 and z. 17 rule out; a
  * reviewer that ended with no verdict continues. Its `next` is built from identifiers (D-046 (1)) for the job it
  * reviewed, the newest record on its branch (`newestOnBranch`): after a FAIL, the continue of that job with an
- * instruction that names the reviewer's id, and, before the filing, the command that prints its result; after a PASS,
- * which holds no blocking finding (src/job/verdict.ts), the land of that job, the PASS's successor (review round 1
- * (2)); null when no record names that branch.
+ * instruction that names the reviewer's id, and, before the filing, the command that prints its result, or for a job no
+ * engine runs, which no continue resumes, the new worker of its ticket that takes over its branch, as land's
+ * REVIEW_FAILED names it (`takenOverRefusal`, R-205 Decision 6); after a PASS, which holds no blocking finding
+ * (src/job/verdict.ts), the land of that job, the PASS's successor (review round 1 (2)); null when no record names that
+ * branch.
  */
 async function reviewGiven(view: StateView, root: string, id: string, record: JobRecord): Promise<Refusal> {
 	const { branch, filing, review } = record;
@@ -649,6 +669,10 @@ async function reviewGiven(view: StateView, root: string, id: string, record: Jo
 					`${passed}, so land job ${reviewed.id}, which it reviewed`,
 					limenCommand("land", { positionals: [reviewed.id] }),
 				);
+	}
+	const worker = reviewed === undefined ? undefined : takeOver(reviewed.record);
+	if (reviewed !== undefined && branch && worker !== undefined) {
+		return takenOverRefusal("REVIEW_GIVEN", given, { id, record }, { writer: reviewed.id, branch, worker });
 	}
 	// A filed review is named in the continuation's task on a line of its own (R-183), so the instruction names the
 	// review alone (R-185 Decision (4)).

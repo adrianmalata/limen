@@ -32,10 +32,11 @@ import { platform, type ScopeReadings } from "../platform/platform.ts";
 import { commitList } from "../project/git.ts";
 import { jobScope } from "../runtime/launcher.ts";
 import { askedOf, carriedAnswer } from "./carry-over.ts";
-import { dueRun, startPendingRun } from "./criteria-runs.ts";
+import { dueRun, projectOf, startPendingRun } from "./criteria-runs.ts";
 import { dueFiling, startPendingFiling } from "./filing.ts";
 import { jobMembership, startGroupAdvance } from "./group-cabinet.ts";
 import { syncLifecycle } from "./group-events.ts";
+import { repositoryOf } from "./job.ts";
 import { limitKind } from "./quota.ts";
 import { type Effect, readOnlyEffect } from "./read-only.ts";
 import {
@@ -137,7 +138,7 @@ export async function finalizeJob(jobDir: string, requested: JobEnd, options: Fi
 	const detail = end.state === "failed" ? end.failure.detail : end.detail;
 	const readOnlyLine = requested.state !== "done" && effect?.kind === "changed" ? `read-only: ${effect.detail}` : "";
 	const sideFailures: SideFailure[] = [];
-	const commits = await countedCommits(record).catch((error: unknown) => {
+	const commits = await countedCommits(jobDir, record).catch((error: unknown) => {
 		sideFailures.push(sideFailure("commit count", error));
 		return null;
 	});
@@ -348,20 +349,25 @@ async function afterEnd(jobDir: string, ended: JobRecord): Promise<void> {
 	await settleJobTab(jobDir);
 }
 
-/** The job's commits on its branch since its base, or null when the record names no branch to count. */
-async function countedCommits(record: JobRecord): Promise<string[] | null> {
+/**
+ * The job's commits on its branch since its base, or null when the record names no branch or no base to count: read in
+ * its worktree, or in its repository for a job that has none, a group's land job, whose branch alone holds its work
+ * (R-205).
+ */
+async function countedCommits(jobDir: string, record: JobRecord): Promise<string[] | null> {
 	const { base, branch, worktree } = record;
-	if (!base || !branch || !worktree) {
+	if (!base || !branch) {
 		return null;
 	}
 	// A launch refused before its worktree was made leaves a record that names it; the side failure says so, not that
 	// git is missing, which a git run in the absent folder would suggest (A-102).
-	if (!existsSync(worktree)) {
+	if (worktree && !existsSync(worktree)) {
 		throw new Error(`the worktree ${worktree} does not exist, so no commit is counted`);
 	}
-	const commits = commitList(worktree, base, branch);
+	const cwd = worktree || repositoryOf(projectOf(jobDir), record);
+	const commits = commitList(cwd, base, branch);
 	if (commits === undefined) {
-		throw new Error(`git log ${base}..${branch} failed in ${worktree}`);
+		throw new Error(`git log ${base}..${branch} failed in ${cwd}`);
 	}
 	return commits ? commits.split("\n") : [];
 }

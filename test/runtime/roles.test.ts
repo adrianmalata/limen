@@ -1,5 +1,6 @@
 // src/runtime/roles.ts: the role table's tools, skills and read-only flag of each job role, the coordinator session's
-// entry beside the table, and a role's preamble from the package alone (A-081, E-5, D-123, A-042).
+// entry beside the table, a role's preamble from the package alone, and the one role no engine runs (A-081, E-5, D-123,
+// A-042, R-205).
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -9,27 +10,39 @@ import test, { type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LimenError } from "../../src/outcome.ts";
 import { coordinatorArgv } from "../../src/runtime/coordinator-session.ts";
-import { COORDINATOR_SESSION, JOB_ROLES, resolvePreamble } from "../../src/runtime/roles.ts";
+import { COORDINATOR_SESSION, ENGINE_ROLES, JOB_ROLES, resolvePreamble } from "../../src/runtime/roles.ts";
 import { repository } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
 const TEMPLATES = fileURLToPath(new URL("../../templates", import.meta.url));
 
-// R-040, T-25 (1): the table is the one list of job roles, and each role's preamble is its package template.
-test("every role of the table has its template templates/<role>.md in the package", () => {
+// R-040, T-25 (1): the table is the one list of job roles, and the preamble of each role an engine runs is its package
+// template.
+test("every role of the table that an engine runs has its template templates/<role>.md in the package", () => {
 	assert.deepEqual(
-		JOB_ROLES.filter((role) => !existsSync(join(TEMPLATES, `${role.name}.md`))).map((role) => role.name),
+		ENGINE_ROLES.filter((role) => !existsSync(join(TEMPLATES, `${role.name}.md`))).map((role) => role.name),
 		[],
 	);
 });
 
 // E-5: a session with no Pi tool gets Claude Code's own tools back, and Pi filters a registered tool the list does not
-// name, so every list holds Limen's `finish`.
-test("E-5: no role's tool list is empty, and every list holds finish", () => {
+// name, so every list of a role an engine runs holds Limen's `finish`.
+test("E-5: no tool list of a role an engine runs is empty, and every one holds finish", () => {
 	assert.deepEqual(
-		JOB_ROLES.filter((role) => role.tools.length === 0 || !role.tools.includes("finish")).map((role) => role.name),
+		ENGINE_ROLES.filter((role) => role.tools.length === 0 || !role.tools.includes("finish")).map((role) => role.name),
 		[],
 	);
+});
+
+// R-205 Change 1: a group's land job is done at its creation, so its role has no engine, no tool and no template, and it
+// writes, since its job holds a tip whose criteria Limen runs.
+test("group-land is the one role of the table no engine runs: the group module's, with no tool, no skill and no template, and not read-only", () => {
+	const engineless = JOB_ROLES.filter((role) => !ENGINE_ROLES.includes(role));
+	assert.deepEqual(
+		engineless.map((role) => [role.name, role.module, role.tools, role.skills, role.readOnly]),
+		[["group-land", "group", [], [], false]],
+	);
+	assert.equal(existsSync(join(TEMPLATES, "group-land.md")), false);
 });
 
 // A-081 (T-33 drops the scout): the read-only roles get no write or edit tool, and the quality role writes its
@@ -99,6 +112,32 @@ test("ROLE_UNKNOWN: a role the package has no template for refuses, naming the j
 		(error) => error instanceof LimenError && error.code === "ROLE_UNKNOWN" && error.message === notJobRole("tester"),
 	);
 	assert.deepEqual(snapshot(root), before);
+});
+
+// R-205 Change 1, AC-7: no spawn or continue starts an engine for a role no engine runs; spawn's first word is an
+// argument (exit 2), a continued parent's role a record's (exit 1), as ROLE_UNKNOWN's.
+test("ROLE_NO_ENGINE: group-land as spawn's role exits 2 and as a parent record's role exits 1, and leaves the snapshot identical", async (t) => {
+	const root = await project(t);
+	await repository(root);
+	const before = snapshot(root);
+	const refusals = (["argument", "record"] as const).map((source) => {
+		try {
+			resolvePreamble(root, "group-land", source);
+			return "started";
+		} catch (error) {
+			return error instanceof LimenError ? [error.class, error.code] : String(error);
+		}
+	});
+	assert.deepEqual(
+		{ refusals, snapshot: snapshot(root) },
+		{
+			refusals: [
+				["usage", "ROLE_NO_ENGINE"],
+				["refused", "ROLE_NO_ENGINE"],
+			],
+			snapshot: before,
+		},
+	);
 });
 
 // R-045 Change 1, T-25 (1): the role table is the one list of job roles, so a part file of the context message in

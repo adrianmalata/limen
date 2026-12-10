@@ -208,7 +208,7 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 		branch.startsWith("limen/") && existsSync(join(plant, ".limen", "jobs", branch.slice("limen/".length)))
 			? branch.slice("limen/".length)
 			: "<id>";
-	const gate = await landTicketCheck(repository, plant, branch, target, job);
+	const gate = await landTicketCheck(repository, plant, branch, target, continuationFix(job));
 	for (const line of gate.lines) {
 		(gate.ok ? out.line : out.diagnostic)(line);
 	}
@@ -227,17 +227,29 @@ export async function checkBranchTickets(named: string | undefined, cwd: string,
 }
 
 /**
+ * The command of a fix line that has the job of a branch change it by an instruction, given the instruction: the
+ * continuation of the job `job`, the job's own way to change its branch (R-165 Decision (3)).
+ */
+export type BranchFix = (instruction: string) => string;
+
+/** The fix of the branch of the job `job` by its continuation, as `limen ticket check` and land name it. */
+export function continuationFix(job: string): BranchFix {
+	return (instruction) => `limen continue ${job} "${instruction}"`;
+}
+
+/**
  * The strict ticket check for tickets that `branch` adds, changes or moves against `target`, read at the branch tip,
  * each one's estimate kept as `target` holds it for its number (`targetTicket`). `lines` is print-ready: the no-map
- * note, warnings, errors, the errors of each open ticket's `## Acceptance`, then, when a ticket fails, the
- * continuation of the job `job`, the job's own way to change its branch (R-165 Decision (3)).
+ * note, warnings, errors, the errors of each open ticket's `## Acceptance`, then, when a ticket fails, the fix by the
+ * branch's job, `fix`: its continuation, or the command its caller gives in its place for a job that has none, as land
+ * gives for a group's land job (R-205 Decision 6).
  */
 export async function landTicketCheck(
 	repository: string,
 	root: string,
 	branch: string,
 	target = "HEAD",
-	job = "<id>",
+	fix: BranchFix = continuationFix("<id>"),
 ): Promise<{ readonly ok: boolean; readonly tickets: readonly string[]; readonly lines: readonly string[] }> {
 	const changed = changedTickets(repository, branch, target);
 	const tickets = [...changed.keys()];
@@ -267,7 +279,7 @@ export async function landTicketCheck(
 		const errors = [
 			...own.flatMap(({ findings }) => findings.errors),
 			...failing.map(diagnosticLine),
-			...duplicateTicketErrors(repository, root, { branch, target, job }, changed),
+			...duplicateTicketErrors(repository, root, { branch, target, fix }, changed),
 		];
 		lines.push(
 			...own.flatMap(({ findings }) => findings.warnings),
@@ -278,7 +290,7 @@ export async function landTicketCheck(
 		if (errors.length === 0 && untyped.length === 0) {
 			return { ok: true, tickets, lines };
 		}
-		lines.push(`fix: limen continue ${job} "Fix the tickets limen ticket check names"`);
+		lines.push(`fix: ${fix("Fix the tickets limen ticket check names")}`);
 		return { ok: false, tickets, lines };
 	} finally {
 		await rm(tip, { recursive: true, force: true });
@@ -349,18 +361,18 @@ function extractTicketsAtTip(repository: string, branch: string, tip: string): v
 /**
  * The error line of each added ticket whose F number another ticket of the merge or the plant's archive already uses,
  * with its fix (A-045, R-166 Change 2): the renumber of the other ticket when `target` holds it in `planned/`, so the
- * job's keeps its number, else the continuation of the job `job`, which moves its own ticket on its branch, each to a
- * free number of its own, after the branch's tickets too. The merge's tickets are the target's, without those the
- * branch deletes or moves away, and the ones it adds, changes or moves in (Decision (8)): a ticket the target added
- * after the branch's base is one of them, and one the target renumbered since is not.
+ * job's keeps its number, else the fix by the branch's job, `fix` (`landTicketCheck`), which moves its own ticket on its
+ * branch, each to a free number of its own, after the branch's tickets too. The merge's tickets are the target's,
+ * without those the branch deletes or moves away, and the ones it adds, changes or moves in (Decision (8)): a ticket the
+ * target added after the branch's base is one of them, and one the target renumbered since is not.
  */
 function duplicateTicketErrors(
 	repository: string,
 	root: string,
-	refs: { readonly branch: string; readonly target: string; readonly job: string },
+	refs: { readonly branch: string; readonly target: string; readonly fix: BranchFix },
 	changed: ReadonlyMap<string, string>,
 ): string[] {
-	const { branch, target, job } = refs;
+	const { branch, target } = refs;
 	const tickets = (ref: string) =>
 		gitText(repository, ["ls-tree", "-r", "--name-only", ref, "--", "spec/features"])
 			.split("\n")
@@ -388,7 +400,7 @@ function duplicateTicketErrors(
 		const fix =
 			atTarget.includes(other) && other.startsWith("spec/features/planned/")
 				? limenCommand("ticket renumber", { positionals: [code, next] })
-				: `limen continue ${job} "Move ${code} to ${next}: its folder name and its title line"`;
+				: refs.fix(`Move ${code} to ${next}: its folder name and its title line`);
 		duplicates.push(`error ${path}:1: ${code} is also used by ${other}; fix: ${fix}`);
 	}
 	return duplicates;

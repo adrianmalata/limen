@@ -11,7 +11,7 @@ import { limenRoot } from "../project/git.ts";
 import { startLimen } from "../runtime/launcher.ts";
 import { ownerState } from "../runtime/liveness.ts";
 import { isTerminal, SESSION_ID } from "./job.ts";
-import { readRecord } from "./record.ts";
+import { GROUP_ID, readRecord } from "./record.ts";
 
 export type GroupMember = {
 	id: string;
@@ -52,6 +52,12 @@ export type GroupRun = {
 	 * the same start run again starts every team (src/job/group-control.ts). A run written before R-092 has none.
 	 */
 	startFailure?: { team: string; message: string; at: number };
+	/**
+	 * The job `limen group land` made of the final result, whose record names this run in `landsGroup` (A-045, R-205): its
+	 * last step, so the same land run again prints it and makes no second one. A run written before R-205 has none
+	 * (D-079).
+	 */
+	landJob?: string;
 };
 export type GroupIdentity = { run: GroupRun; member?: GroupMember; recipient: string };
 export const groupPath = (run: Pick<GroupRun, "root" | "id">): string => `${run.root}/.limen/groups/${run.id}`;
@@ -70,13 +76,20 @@ export function teamRoute(run: GroupRun, team: string): TeamRoute {
 export const roundJobs = (run: GroupRun, round: number): GroupMember[] =>
 	run.members.filter((member) => member.role === "coordinator" && (member.round ?? 0) === round);
 /**
+ * The job of the group's one final result (T-35 (2)): the first team job of the round the run ended in, when that round
+ * is `final`; none when the run ended in another round, so each team's result is the run's.
+ */
+export function finalJob(run: GroupRun): GroupMember | undefined {
+	return run.rounds[run.round] === "final" ? roundJobs(run, run.round)[0] : undefined;
+}
+/**
  * The run `id` of the project at `root`. `source` says where the id comes from: the command line or a member's own
  * environment, whose id that names no run is a usage error (exit 2), or a job's record, whose group is gone or
  * malformed: a refusal (exit 1), since the command itself was well formed (T-02).
  */
 export async function readRun(root: string, id: string, source: "argument" | "record" = "argument"): Promise<GroupRun> {
 	const fromRecord = source === "record";
-	if (!/^[a-zA-Z0-9-]+$/.test(id)) {
+	if (!GROUP_ID.test(id)) {
 		const message = `invalid group ID ${JSON.stringify(id)}; run limen group start FEATURE with the group settings`;
 		throw fromRecord ? refused("RECORD_GROUP_ID", message) : usageError("BAD_GROUP_ID", message);
 	}
@@ -113,6 +126,10 @@ export async function readRun(root: string, id: string, source: "argument" | "re
 				`invalid teamExtensions in group ${id}: expected complete team lists of absolute local paths`,
 			);
 		}
+	}
+	// A land job is printed and read by its id, so a value that names no job is damaged data, never a path (R-205).
+	if ("landJob" in run && !(typeof run.landJob === "string" && SESSION_ID.test(run.landJob))) {
+		throw refused("GROUP_RECORD", `invalid landJob in group ${id}: expected the id of the group's land job`);
 	}
 	return run;
 }

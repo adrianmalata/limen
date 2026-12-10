@@ -30,6 +30,7 @@ import {
 import {
 	groupAdvanceCommand,
 	groupCloseCommand,
+	groupLandCommand,
 	groupShareCommand,
 	groupStartCommand,
 	groupStatusCommand,
@@ -398,6 +399,8 @@ const SPAWN: Entry = {
 			"REPO_REQUIRED",
 			"REVIEW_HEAD_MOVED",
 			"REVIEW_NEEDS_BRANCH",
+			// A role no engine runs, a group's land job's, which only limen group land makes (R-205).
+			"ROLE_NO_ENGINE",
 			"ROLE_UNKNOWN",
 			// A review or a worker of a ticket that used its review rounds (A-015 L3, R-069).
 			"ROUNDS_SPENT",
@@ -472,6 +475,8 @@ const CONTINUE: Entry = {
 			"JOB_TREE_GONE",
 			"LIVE_CONTINUATION",
 			"NO_INSTRUCTION",
+			// A record of a role no engine runs, a group's land job, as a parent (R-205).
+			"ROLE_NO_ENGINE",
 			"ROLE_UNKNOWN",
 			// A continue of a reviewer that gave its verdict (R-178 Decision (5)).
 			"REVIEW_GIVEN",
@@ -1537,6 +1542,27 @@ const GROUP: readonly Entry[] = [
 		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, ["GROUP_LEAD_ONLY"]),
 		example: "limen group stop 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
 		handler: groupStopCommand,
+	},
+	{
+		name: "group land",
+		object: "group",
+		kind: "change",
+		visibility: "public",
+		summary: "make a job at the final result's tip, which review and limen land take as any job",
+		schema: [GROUP_ID],
+		ids: ["job"],
+		// A member is refused, and so is a run that has not finished, a closed one, and one with no done final job; its
+		// ticket's criteria come from the published copy as a spawn's do (A-031 (2), R-205). A run that records its land
+		// job prints it again and writes nothing.
+		refuses: refusals(SELECTED_GROUP, MODULE_SWITCH, TICKET_CRITERIA, [
+			"GROUP_CLOSED",
+			"GROUP_LEAD_ONLY",
+			"GROUP_NO_FINAL",
+			"GROUP_NOT_FINISHED",
+			"TICKET_CHECK_FAILED",
+		]),
+		example: "limen group land 3f2a9c1e-7b4d-4e8a-9c0f-1a2b3c4d5e6f",
+		handler: groupLandCommand,
 	},
 	{
 		name: "group close",

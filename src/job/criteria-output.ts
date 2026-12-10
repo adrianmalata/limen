@@ -19,6 +19,8 @@ const OUTPUT_FOLDER = "criteria-runs";
 const TAIL_LINES = limitValue("check-tail-lines");
 /** The most bytes of an ID's output the record holds, so a record of many IDs stays far below its bound. */
 const TAIL_BYTES = limitValue("check-tail-bytes");
+/** The most words of a coordinator's lead, `--note` (T-07), which the note of a failed run keeps to. */
+const NOTE_WORDS = limitValue("note-words");
 /** How much of the output one read takes while its lines are counted. */
 const READ_CHUNK = 64 * 1024;
 const NEWLINE = 0x0a;
@@ -150,14 +152,43 @@ export function failedRunText(
 	criteria: readonly Criterion[] | undefined,
 ): FailedRunText {
 	const failed = run.results.filter(resultFailed);
-	const ends = failed.map((result) => `${result.id} ${resultEnd(result, criteria)}`).join(", ");
 	return {
 		lines: failed.flatMap((result) => [
 			`${result.id} \`${result.command}\`: ${resultEnd(result, criteria)}`,
 			...tailLines(jobDir, run.tip, result).map((line) => `  ${line}`),
 		]),
-		instruction: `The criteria run at ${run.tip.slice(0, 12)} failed: ${ends}. Make each pass, then commit.`,
+		instruction: runInstruction(run, failedEnds(run, criteria).join(", ")),
 	};
+}
+
+/**
+ * The instruction of `failedRunText` as a spawn's lead, `--note`, which takes at most `NOTE_WORDS` words (T-07), counted
+ * as the spawn counts them (`leadSection`, src/job/spawning.ts): every failed ID with its end while they fit, else as
+ * many as fit, how many more failed, and `show`, the command that lists them all (R-205 Decision 8). With no ID shown
+ * the note holds 19 words, far below the limit, so it always fits.
+ */
+export function failedRunNote(run: CriteriaRun, criteria: readonly Criterion[] | undefined, show: string): string {
+	const ends = failedEnds(run, criteria);
+	const listed = (shown: number): string => {
+		const rest = ends.length - shown;
+		const more = rest === 0 ? [] : [`${shown === 0 ? "" : "and "}${rest} more IDs that ${show} lists`];
+		return runInstruction(run, [...ends.slice(0, shown), ...more].join(", "));
+	};
+	let shown = ends.length;
+	while (shown > 0 && listed(shown).trim().split(/\s+/).length > NOTE_WORDS) {
+		shown -= 1;
+	}
+	return listed(shown);
+}
+
+/** Each failed ID of `run` with its end (`resultEnd`). */
+function failedEnds(run: CriteriaRun, criteria: readonly Criterion[] | undefined): string[] {
+	return run.results.filter(resultFailed).map((result) => `${result.id} ${resultEnd(result, criteria)}`);
+}
+
+/** The instruction that makes the failed run `run` pass, naming its failed IDs as `failed` says them. */
+function runInstruction(run: CriteriaRun, failed: string): string {
+	return `The criteria run at ${run.tip.slice(0, 12)} failed: ${failed}. Make each pass, then commit.`;
 }
 
 /** What a tail leaves out, as its cut line says it: its lines and bytes, with commas between thousands. */

@@ -541,10 +541,15 @@ function reviewedTicket(root: string, code: string): Omit<SpawnTicket, "branch">
 	return { path, read: path, start: undefined };
 }
 /**
- * The newest finished worker of the ticket `code` of the project at `root` whose unlanded work nothing resolved
- * (`newestWork`): its id, its own branch and its state, held, so work that another job leaves or resolves before apply
- * ends the spawn in STATE_CHANGED (T-38 (2)). It reads every record of the project, so one that does not read names
- * the step that sets it aside, as a ticket's count of rounds does (`countedRecord`).
+ * The roles whose finished job of a ticket is the ticket's work: its worker's, and the land job of a group's final result
+ * on the ticket, which review and land take as any job of the ticket (R-205 Change 3).
+ */
+const TICKET_WORK_ROLES: readonly string[] = ["worker", "group-land"];
+/**
+ * The newest finished job of the ticket `code` of the project at `root` whose unlanded work nothing resolved
+ * (`newestWork`), of a role of `TICKET_WORK_ROLES`: its id, its own branch and its state, held, so work that another job
+ * leaves or resolves before apply ends the spawn in STATE_CHANGED (T-38 (2)). It reads every record of the project, so
+ * one that does not read names the step that sets it aside, as a ticket's count of rounds does (`countedRecord`).
  */
 function ticketWork(
 	view: StateView,
@@ -552,9 +557,11 @@ function ticketWork(
 	code: string,
 ): Promise<Pick<Work, "id" | "branch" | "state"> | undefined> {
 	const ofTicket = (record: JobRecord) =>
-		record.role === "worker" && record.ticket !== undefined && ticketNumberOf(record.ticket) === code;
+		TICKET_WORK_ROLES.includes(record.role ?? "") &&
+		record.ticket !== undefined &&
+		ticketNumberOf(record.ticket) === code;
 	const reader = { jobs: view.jobs, record: (jobDir: string) => countedRecord(view, jobDir) };
-	return view.hold(`the newest finished worker of ${code} with unlanded work in ${root}`, async () => {
+	return view.hold(`the newest finished job of ${code} with unlanded work in ${root}`, async () => {
 		const work = await newestWork(root, ofTicket, reader);
 		return work === undefined ? undefined : { id: work.id, branch: work.branch, state: work.state };
 	});

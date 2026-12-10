@@ -12,7 +12,7 @@ R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-1
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
 R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
-R-203, R-209, R-212, R-204. -->
+R-203, R-209, R-212, R-204, R-205. -->
 
 # Changes
 
@@ -1600,3 +1600,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; how a member and the lead read the new form and Pi's keeping of the structured content are checks of seat step 8.1, and groups are off on every project)
 - Commit: R-204
 - Rollback: git revert $(git log --format=%H --grep='^R-204:' adrian-rebuild --)
+
+## 2026-12-11 R-205 `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job
+- What: `src/job/group-land.ts` (new: `limen group land`, an operation of the T-38 runner: validate's refusals `GROUP_LEAD_ONLY`, `GROUP_NOT_FINISHED`, `GROUP_CLOSED`, `GROUP_NO_FINAL`, `GROUP_RECORD`; apply under the launch lock, then the jobs lock: `createJob` with no worktree, route or engine, branch `limen/<id>` at the final job's tip, `finalizeJob(done)`, then `run.json`'s `landJob`; a rerun prints the recorded job), `src/runtime/roles.ts` (role `group-land`, `engine: false`, `ENGINE_ROLES`, `ROLE_NO_ENGINE`), `src/registry.ts` and `src/commands/group.ts` (the command), `src/job/record.ts` (optional `landsGroup`), `src/job/group-cabinet.ts` (optional `landJob`, `finalJob`), `src/job/creation.ts`, `src/job/finalize.ts` (commits counted without a worktree), `src/job/spawning.ts` (`TICKET_WORK_ROLES`), `src/job/group-control.ts` (`group close` names the land job, read before its write), `src/job/group-rounds.ts`, and the repair `next` of every land and continue refusal that named a continuation of the land job, now the ticket's worker spawn (`src/job/land-conditions.ts`, `src/job/continuation.ts`, `src/job/landing.ts`, `src/spec/ticket-check.ts`, `src/job/criteria-output.ts`); `docs/groups.md` (`## Land`), `docs/commands.md`, `docs/jobs.md`; tests in `test/cli/group.test.ts`, `test/runtime/roles.test.ts`, `test/runtime/engine.test.ts`, `test/project/modules.test.ts`, `test/help.test.ts` and `test/registry.test.ts`
+- Why: A-045, A-075, T-35, T-26, D-254 (1)–(3); review findings `ticket.md` → Decisions 4–8
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-205.gate3` → exit 0 (3901/3901, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-205.fails3` → exit 0 (39 of 111 tests fail at HEAD); review PASS in round 3, after two fix rounds (Decisions 5–8)
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; a real group's land, its criteria run and review are checks of seat step 8.1, and groups are off on every project)
+- Commit: R-205
+- Rollback: git revert $(git log --format=%H --grep='^R-205:' adrian-rebuild --) (a job record holding `landsGroup` reads as bad data after it and is set aside; none exists while groups are off, D-113)

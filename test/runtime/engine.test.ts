@@ -16,7 +16,7 @@ import {
 	preflightEngine,
 	runsBridgeIsolated,
 } from "../../src/runtime/engine.ts";
-import { JOB_ROLES } from "../../src/runtime/roles.ts";
+import { ENGINE_ROLES } from "../../src/runtime/roles.ts";
 import { withEnvironment } from "../environment.ts";
 import { engineInstallRoot, folderWithPi } from "../plant.ts";
 
@@ -213,16 +213,16 @@ function values(argv: readonly string[], flag: string): string[] {
 	return argv.flatMap((arg, index) => (arg === flag ? [argv[index + 1] ?? ""] : []));
 }
 
-// A-081: Pi's `--tools` replaces its defaults, and `--no-skills` loads only the `--skill` paths, so each role's argv
-// names its own list and no skill Pi would find.
-test("the argv of each role names its tool list once in --tools and holds --no-skills", () => {
-	const argvs = JOB_ROLES.map((role) => {
+// A-081: Pi's `--tools` replaces its defaults, and `--no-skills` loads only the `--skill` paths, so the argv of each role
+// an engine runs names its own list and no skill Pi would find.
+test("the argv of each role an engine runs names its tool list once in --tools and holds --no-skills", () => {
+	const argvs = ENGINE_ROLES.map((role) => {
 		const argv = argvFor(ENGINES.pi, { ...SLOTS, tools: role.tools, skills: role.skills });
 		return { role: role.name, tools: values(argv, "--tools"), noSkills: argv.includes("--no-skills") };
 	});
 	assert.deepEqual(
 		argvs,
-		JOB_ROLES.map((role) => ({ role: role.name, tools: [role.tools.join(",")], noSkills: true })),
+		ENGINE_ROLES.map((role) => ({ role: role.name, tools: [role.tools.join(",")], noSkills: true })),
 	);
 });
 
@@ -244,10 +244,10 @@ const TRUST_WORDS = ["--approve", "-a", "--no-approve", "-na", "--auto-approve"]
 // E-3, D-205: --approve trusts the worktree's .pi/ files, which can install packages and name the Claude Code
 // executable; with neither --approve nor --no-approve, Pi reads its trust store under a lock in the agent folder, which
 // is root's alone, so the job fails before its first turn.
-test("E-3: every role's argv on both routes holds --no-approve once and no other trust word", (t) => {
+test("E-3: the argv of every role an engine runs, on both routes, holds --no-approve once and no other trust word", (t) => {
 	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
 	const routes = [BRIDGED, { provider: "openai-codex", model: "gpt-6-astra" }];
-	const words = JOB_ROLES.flatMap((role) =>
+	const words = ENGINE_ROLES.flatMap((role) =>
 		routes.map((route) => {
 			const argv = argvFor(ENGINES.pi, { ...SLOTS, ...route, tools: role.tools, skills: role.skills });
 			return { role: role.name, route: route.provider, words: argv.filter((arg) => TRUST_WORDS.includes(arg)) };
@@ -255,7 +255,7 @@ test("E-3: every role's argv on both routes holds --no-approve once and no other
 	);
 	assert.deepEqual(
 		words,
-		JOB_ROLES.flatMap((role) =>
+		ENGINE_ROLES.flatMap((role) =>
 			routes.map((route) => ({ role: role.name, route: route.provider, words: ["--no-approve"] })),
 		),
 	);

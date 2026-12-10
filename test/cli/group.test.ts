@@ -4,12 +4,17 @@
 // recorded steps that the same start run again continues, and a start refuses when the running jobs and its teams
 // together are more than maxJobs (A-014); a stop's failure after its first write is no refusal.
 // With the group module off a group command refuses, and its help still prints (G1.10).
+// `limen group land` makes a job no engine runs at the final result's tip, which review and land take as any job of
+// its ticket, and `limen group close` names it (A-045, R-205).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 import { groupWaitCommand, waitCapped } from "../../src/commands/group-wait.ts";
+import { readRun } from "../../src/job/group-cabinet.ts";
+import type { CriteriaRun, JobRecord } from "../../src/job/record.ts";
 import { main } from "../../src/main.ts";
 import type { Parsed } from "../../src/parser.ts";
 import { engineInstallAt } from "../../src/platform/engine-install.ts";
@@ -17,16 +22,25 @@ import { platform } from "../../src/platform/platform.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { REGISTRY } from "../../src/registry.ts";
 import { withEnvironment } from "../environment.ts";
-import { outputText, readOutcome } from "../final-line.ts";
+import { outputText, readOutcome, shellWords } from "../final-line.ts";
 import {
+	editRecord,
 	engineInstallRoot,
 	git,
+	jobDir,
+	jobRecord,
+	LOST_FILER,
+	landable,
 	limen,
+	lockReleased,
 	moduleRequest,
 	type Plant,
 	plant,
 	republish,
+	reviewToFile,
+	startedJob,
 	TICKET,
+	waitJob,
 	writeLimits,
 	writeRecord,
 } from "../plant.ts";
@@ -668,5 +682,722 @@ test("GROUP_STOP_INCOMPLETE: group stop of a member still live after the stop's 
 		[stop.status, readOutcome(stop)],
 		[3, { class: "transient", code: "GROUP_STOP_INCOMPLETE", next: `limen group stop ${run.id}` }],
 		stop.stderr,
+	);
+});
+
+/** The team job of a finished group's `final` round, done on its own branch with one commit past its base. */
+const FINAL_JOB = "2026-12-10-f001-team-1-final-5a6b7c8d";
+/** The branch of `FINAL_JOB`, as a team job's spawn names it. */
+const FINAL_BRANCH = `limen/${FINAL_JOB}`;
+/** The lead's environment: the session the run names as its lead. */
+const LEAD = { PI_SESSION_ID: LEAD_SESSION };
+
+/** A finished run with the tip and the base of its final job. */
+type FinishedRun = { readonly run: { readonly id: string }; readonly tip: string; readonly base: string };
+
+/**
+ * A run of one team whose one round, `final`, ended with `FINAL_JOB` done on `FINAL_BRANCH`, one commit past main's
+ * HEAD in its own worktree, as the end of a group's last round leaves it (src/job/group-rounds.ts); `fields` change the
+ * run, `record` the final job's record, and `files`, by path, are written in that commit beside its result. Neither the
+ * run nor the record holds a field that R-205 added (D-079).
+ */
+async function finishedRun(
+	p: Plant,
+	fields: Readonly<Record<string, unknown>> = {},
+	record: Partial<JobRecord> = {},
+	files: Readonly<Record<string, string>> = {},
+): Promise<FinishedRun> {
+	const base = git(p.root, "rev-parse", "HEAD");
+	const worktree = join(p.parent, "final-worktree");
+	git(p.root, "worktree", "add", "-q", "-b", FINAL_BRANCH, worktree, base);
+	for (const [path, text] of Object.entries({ "result.txt": "the group's one result\n", ...files })) {
+		await mkdir(dirname(join(worktree, path)), { recursive: true });
+		await writeFile(join(worktree, path), text);
+	}
+	git(worktree, "add", "-A");
+	git(worktree, "commit", "-q", "-m", "F001 the group's one result");
+	const now = Date.now();
+	const route = { engine: "pi", provider: "p", model: "m", thinking: "high" };
+	const run = {
+		id: "land-group",
+		root: p.root,
+		feature: dirname(TICKET),
+		lead: LEAD_SESSION,
+		startedAt: now,
+		teams: ["team-1"],
+		routes: { "team-1": route },
+		workersPerTeam: 0,
+		rounds: ["final"],
+		round: 0,
+		finishedAt: now,
+		deadline: now + 60 * 60_000,
+		reserveMs: 60_000,
+		stopped: false,
+		closed: false,
+		members: [{ id: FINAL_JOB, team: "team-1", role: "coordinator", deadline: now + 60 * 60_000, round: 0 }],
+		...fields,
+	};
+	await mkdir(join(p.root, ".limen/groups", run.id), { recursive: true });
+	await writeFile(join(p.root, ".limen/groups", run.id, "run.json"), `${JSON.stringify(run)}\n`);
+	await writeRecord(jobDir(p, FINAL_JOB), {
+		state: "done",
+		transitions: RAN,
+		role: "coordinator",
+		label: "F001 team-1 m · final",
+		group: run.id,
+		team: "team-1",
+		branch: FINAL_BRANCH,
+		base,
+		worktree,
+		ticket: TICKET,
+		startedAt: at,
+		finishedAt: at,
+		...record,
+	});
+	return { run, tip: git(worktree, "rev-parse", "HEAD"), base };
+}
+
+/**
+ * A finished run's `limen group land` by its lead, which exits 0: the run, its final job's tip and base, the land job;
+ * `files` are written in the final job's commit (`finishedRun`).
+ */
+async function landedGroup(
+	p: Plant,
+	files: Readonly<Record<string, string>> = {},
+): Promise<FinishedRun & { readonly id: string }> {
+	const finished = await finishedRun(p, {}, {}, files);
+	const landed = limen(p, ["group", "land", finished.run.id], { env: LEAD });
+	assert.equal(landed.status, 0, landed.stderr);
+	return { ...finished, id: startedJob(landed) };
+}
+
+/** A plant with `modules` on, the group module by default, removed after `t`. */
+async function groupPlant(t: TestContext, modules: readonly "group"[] = ["group"]): Promise<Plant> {
+	const p = await plant({ modules });
+	t.after(() => p.cleanup());
+	return p;
+}
+
+// A-045, D-254 (3): the land job holds a branch of its own at the final job's tip, the ticket's criteria as a spawn
+// records them (A-031 (2)) and the run its done end writes, and names its group in landsGroup, never in group, which
+// land refuses (R-203).
+test("limen group land: a finished run gives a done group-land job on limen/<id> at its final job's tip, with landsGroup, no group and a criteria run there, and next reviews that tip", async (t) => {
+	const p = await groupPlant(t);
+	const { run, tip, base } = await finishedRun(p);
+	const landed = limen(p, ["group", "land", run.id], { env: LEAD });
+	assert.equal(landed.status, 0, landed.stderr);
+	const id = startedJob(landed);
+	const record = jobRecord(p, id);
+	assert.deepEqual(
+		{
+			outcome: readOutcome(landed),
+			record: [record?.state, record?.role, record?.branch, record?.base, record?.worktree, record?.group],
+			lands: [record?.landsGroup, record?.ticket, record?.criteria?.map((one) => one.id)],
+			runs: record?.criteriaRuns?.map((one) => one.tip),
+			branch: git(p.root, "rev-parse", `limen/${id}`),
+			landJob: (await readRun(p.root, run.id)).landJob,
+		},
+		{
+			outcome: { class: "ok", code: null, next: `limen spawn reviewer F001 --head ${tip}`, ids: { job: id } },
+			record: ["done", "group-land", `limen/${id}`, base, null, null],
+			lands: [run.id, TICKET, ["AC-1"]],
+			runs: [tip],
+			branch: tip,
+			landJob: id,
+		},
+		landed.stderr,
+	);
+});
+
+// AC-7 of R-205: only a wrapper moves a job to running, and the land job's record never ran, holds no route and its
+// folder no context message, which a wrapper needs before an engine starts (src/runtime/wrapper.ts).
+test("a group's land job goes from starting to done with no route and no context message, so no engine ran it", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await landedGroup(p);
+	const record = jobRecord(p, id);
+	assert.deepEqual(
+		{
+			transitions: record?.transitions.map(({ from, to }) => [from, to]),
+			route: [record?.route.engine, record?.route.model],
+			context: existsSync(join(jobDir(p, id), "context.md")),
+		},
+		{
+			transitions: [
+				[null, "starting"],
+				["starting", "done"],
+			],
+			route: [null, null],
+			context: false,
+		},
+	);
+});
+
+// A-070: a land's outcome lists the job's commits as its record holds them; the land job has no worktree to count them
+// in, so its done end counts them in its repository.
+test("a group's land job records the final result's commit since its base, counted in its repository", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	const subject = git(p.root, "log", "-1", "--format=%s", tip);
+	assert.deepEqual(
+		jobRecord(p, id)?.commits?.map((line) => line.replace(/^\S+ /, "")),
+		[subject],
+	);
+});
+
+// A-013 V2, R-205 Change 3: land takes the land job as any done job of its ticket, so its passed run lets it reach the
+// review it lacks.
+test("NO_REVIEW: land of a group's land job whose criteria run passed exits 1, names the review of its tip, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
+	const before = snapshot(p.root);
+	const refusal = limen(p, ["land", id]);
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal), jobRecord(p, id)?.criteriaRuns?.[0]?.outcome, snapshot(p.root)],
+		[1, { class: "refused", code: "NO_REVIEW", next: `limen spawn reviewer F001 --head ${tip}` }, "passed", before],
+		refusal.stderr,
+	);
+});
+
+// A-045, T-26 (2): land is the one command that merges a group's result, as it merges any job.
+test("limen land: a group's land job with a PASS at its tip and a passed run merges the final result and closes its ticket", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	await landable(p, id);
+	const landing = limen(p, ["land", id]);
+	assert.deepEqual(
+		[landing.status, git(p.root, "merge-base", "--is-ancestor", tip, "HEAD"), git(p.root, "log", "-1", "--format=%s")],
+		[0, "", `Close F001: landed by ${id}`],
+		landing.stderr,
+	);
+});
+
+// R-205 Change 3, R-181 Decision (2): a ticket's reviewer reviews the ticket's newest finished job with unlanded work,
+// which a group's land job is once the final result is on it.
+test("a reviewer spawned by its ticket's number after group land reviews the land job's branch at its tip", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	const review = startedJob(limen(p, ["spawn", "reviewer", "F001", "--note", "say reviewed"]));
+	const record = jobRecord(p, review);
+	assert.deepEqual([record?.branch, record?.candidate, waitJob(p, review)], [`limen/${id}`, tip, "done"]);
+});
+
+// R-205 Change 3, A-015: a worker of the ticket takes over the branch of its ticket's newest finished job, the land
+// job's too, as the repair after a FAIL of its review does, since the land job has no worktree to continue in.
+test("a worker spawned by its ticket's number after group land works on the land job's branch", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	const worker = startedJob(limen(p, ["spawn", "worker", "F001", "--note", "say repaired"]));
+	assert.deepEqual([jobRecord(p, worker)?.branch, waitJob(p, worker)], [`limen/${id}`, "done"]);
+});
+
+/** The file of the first review of the plant's ticket that a filing names on main (R-070). */
+const LAND_REVIEW_FILE = join(dirname(TICKET), "review-1.md");
+/** The job of the review of a land job's tip, which `landJobReview` writes. */
+const LAND_REVIEW = "2026-12-10-review-9a8b7c6d";
+
+/**
+ * Writes a reviewer of the plant's ticket that ended done with `verdict` at `tip`, the tip of the land job `id`'s
+ * branch, as its end writes it (`reviewToFile`): with `filed`, filed on main, its file committed there as Limen's filing
+ * commits it (R-070); without, its filing still pending.
+ */
+async function landJobReview(
+	p: Plant,
+	id: string,
+	tip: string,
+	verdict: "PASS" | "FAIL",
+	filed: boolean,
+): Promise<void> {
+	const fields = { branch: `limen/${id}`, candidate: tip };
+	if (!filed) {
+		await reviewToFile(p, LAND_REVIEW, { verdict, fields });
+		return;
+	}
+	await writeFile(join(p.root, LAND_REVIEW_FILE), "# Review 1 of F001\n");
+	git(p.root, "add", LAND_REVIEW_FILE);
+	git(p.root, "commit", "-qm", `Review F001: ${verdict} by a reviewer\n\nLimen-Command: file-review F001`);
+	const endedAt = new Date().toISOString();
+	const runner = { unit: LOST_FILER, starts: 1, at: endedAt };
+	const commit = git(p.root, "rev-parse", "HEAD");
+	const filing = { outcome: "filed", path: LAND_REVIEW_FILE, commit, runner, endedAt } as const;
+	await reviewToFile(p, LAND_REVIEW, { verdict, fields: { ...fields, filing } });
+}
+
+/**
+ * The refusal of `args` in `p` once the land job `id` ended and the runner of its criteria let go of its folder, with
+ * the snapshots before and after it.
+ */
+async function settledRefusal(p: Plant, id: string, signal: AbortSignal, args: readonly string[]) {
+	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, signal);
+	const before = snapshot(p.root);
+	const run = limen(p, args);
+	return { run, before, after: snapshot(p.root) };
+}
+
+/** The job that the command line `line` of a refusal, its `next` or a fix it names, starts in `p` when run as given. */
+function startedBy(p: Plant, line: string | null | undefined): string {
+	return startedJob(limen(p, shellWords(line ?? "limen").slice(1)));
+}
+
+// AC-7 of R-205: no continuation starts an engine for the land job, since it holds no worktree. R-205 Decision 6: so the
+// refusal names the new worker of its ticket that takes over its branch (R-181 Decision (2)), which starts as given.
+test("JOB_NO_WORKTREE: continue of a group's land job exits 1, names the worker spawn that takes over its branch in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id } = await landedGroup(p);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["continue", id, "go on"]);
+	const worker = startedBy(p, readOutcome(run).next);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{ class: "refused", code: "JOB_NO_WORKTREE", next: "limen spawn worker F001" },
+			`parent record ${id} has no worktree path: no engine runs job ${id}, so no continuation of it starts, and a new worker of ticket F001 takes over its branch limen/${id} in its place\n`,
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-205 Decision 5: no continue resumes the land job (JOB_NO_WORKTREE), so the repair of a FAIL at its tip is a new
+// worker of its ticket, which takes over its branch (R-181 Decision (2)); the refusal's next starts it as given.
+test("REVIEW_FAILED: land of a group's land job whose filed review failed its tip exits 1, names the worker spawn that takes over its branch in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	await landJobReview(p, id, tip, "FAIL", true);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const worker = startedBy(p, readOutcome(run).next);
+	const head = `land refused: the newest review of limen/${id}, job ${LAND_REVIEW}, is a FAIL at ${tip.slice(0, 12)}, and no land overrides a FAIL`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_FAILED", next: "limen spawn worker F001" },
+			`${head}; no engine runs job ${id}, so no continuation of it fixes its blocking findings, filed as main:${LAND_REVIEW_FILE}: a new worker of ticket F001 takes over limen/${id} and fixes them, then review the new tip\n`,
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-183 Decision (1): the worker that takes over the land job's branch after a filed FAIL gets the filed review in its
+// task, as a continuation of a writing job gets it on a line of its own.
+test("the worker spawn that land's refusal of a filed FAIL of a group's land job names gets the filed review in its task", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	await landJobReview(p, id, tip, "FAIL", true);
+	const { run } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const worker = startedBy(p, readOutcome(run).next);
+	const task = await readFile(join(jobDir(p, worker), "task.md"), "utf8");
+	waitJob(p, worker);
+	assert.ok(task.endsWith(`## Prior findings\n\nmain:${LAND_REVIEW_FILE}\n`), task);
+});
+
+// R-205 Decision 5, R-183 Decision (2): a worker's task names the filed review, so before the filing the refusal prints
+// the findings and names the worker spawn that follows it.
+test("REVIEW_FAILED: land of a group's land job whose review failed its tip before its filing exits 1, names its result in next and the worker spawn after it, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	await landJobReview(p, id, tip, "FAIL", false);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const head = `land refused: the newest review of limen/${id}, job ${LAND_REVIEW}, is a FAIL at ${tip.slice(0, 12)}, and no land overrides a FAIL`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_FAILED", next: `limen show ${LAND_REVIEW} --result` },
+			`${head}; read its blocking findings with limen show ${LAND_REVIEW} --result; no engine runs job ${id}, so no continuation of it fixes them: once they are filed on main, limen spawn worker F001 starts a new worker of ticket F001 that takes over limen/${id} and fixes them, then review the new tip\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** A run at `tip` of the land job's criteria with `outcome`, `results` and `reason`, as Limen's runner ends one. */
+function landRun(
+	tip: string,
+	outcome: CriteriaRun["outcome"],
+	results: CriteriaRun["results"],
+	reason: string | null = null,
+): CriteriaRun {
+	const runner = { unit: "limen-run-0a0b0c80.scope", starts: 1, at };
+	return { tip, startedAt: at, endedAt: at, outcome, reason, results, runner };
+}
+
+/** Puts `run` in the record of the land job `id` of `p`, in place of the run Limen's runner ended at its done end. */
+async function ranLandJob(p: Plant, id: string, run: CriteriaRun, signal: AbortSignal): Promise<void> {
+	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, signal);
+	await editRecord(jobDir(p, id), () => ({ criteriaRuns: [run] }));
+}
+
+// R-205 Decision 6, A-031 (8): a failed run at the land job's tip is the likelier way a land of it is refused, and no
+// continue resumes it, so the instruction a continuation would get from the failed IDs goes in the worker spawn's --note.
+test("RUN_NOT_PASSED: land of a group's land job whose run at its tip failed exits 1, names the worker spawn with the failed IDs as its note in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	const cut = { lines: 0, bytes: 0 };
+	const gate = { id: "AC-gate", command: "true", exit: 1, signal: null, timedOut: false, ms: 5, tail: "1 failed", cut };
+	await ranLandJob(p, id, landRun(tip, "failed", [gate]), t.signal);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const worker = startedBy(p, readOutcome(run).next);
+	const short = tip.slice(0, 12);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{
+				class: "refused",
+				code: "RUN_NOT_PASSED",
+				next: `limen spawn worker F001 --note 'The criteria run at ${short} failed: AC-gate exit 1. Make each pass, then commit.'`,
+			},
+			[
+				`land refused: Limen's run of the criteria of job ${id} at ${short}, the commit this land merges, failed, and land merges only a tip whose run passed; no engine runs job ${id}, so no continuation of it makes each failed ID pass: a new worker of ticket F001 takes over limen/${id} and makes each pass, and its done end runs them again:`,
+				`Criteria at ${short}: failed (0 of 1 passed; failed AC-gate)`,
+				"AC-gate `true`: exit 1",
+				"  1 failed",
+				"",
+			].join("\n"),
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-205 Decision 8, T-07: a spawn's --note takes at most 120 words, so the note of a failed run names as many failed IDs
+// as fit, how many more failed and the command that lists them all. Here 11 words of the instruction, 9 of the rest's
+// phrase and 3 for each ID shown leave room for 33 of the 45 IDs.
+test("RUN_NOT_PASSED: land of a group's land job whose run at its tip failed more IDs than a note holds exits 1, names in next's note as many as fit, how many more failed and limen show, which starts a worker on its branch, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	const cut = { lines: 0, bytes: 0 };
+	const failed = Array.from({ length: 45 }, (_, index) => ({
+		id: `AC-${index + 1}`,
+		command: "false",
+		exit: 1,
+		signal: null,
+		timedOut: false,
+		ms: 5,
+		tail: "",
+		cut,
+	}));
+	await ranLandJob(p, id, landRun(tip, "failed", failed), t.signal);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const worker = startedBy(p, readOutcome(run).next);
+	const shown = failed.slice(0, 33).map((result) => `${result.id} exit 1`);
+	const note = `The criteria run at ${tip.slice(0, 12)} failed: ${shown.join(", ")}, and 12 more IDs that limen show ${id} lists. Make each pass, then commit.`;
+	assert.deepEqual(
+		[run.status, readOutcome(run), note.split(/\s+/).length, after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{ class: "refused", code: "RUN_NOT_PASSED", next: `limen spawn worker F001 --note '${note}'` },
+			119,
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-205 Decision 6: a run not run at the land job's tip is shown, and the end done at its tip that Limen then runs is a
+// new worker's of its ticket, since no continue resumes the land job.
+test("RUN_NOT_PASSED: land of a group's land job whose run at its tip is not run exits 1, names the worker spawn that ends done at its tip, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	const reason = "AC-gate not run: the limits file sets no gateCommand";
+	await ranLandJob(p, id, landRun(tip, "not run", [], reason), t.signal);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const short = tip.slice(0, 12);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "RUN_NOT_PASSED", next: `limen show ${id}` },
+			[
+				`land refused: Limen's run of the criteria of job ${id} at ${short}, the commit this land merges, is not run, and land merges only a tip whose run passed; no engine runs job ${id}, so no continuation of it ends it done again: limen spawn worker F001 starts a new worker of ticket F001 that takes over limen/${id} and ends done at its tip, which Limen then runs:`,
+				`Criteria at ${short}: not run: ${reason}`,
+				"",
+			].join("\n"),
+			before,
+		],
+		run.stderr,
+	);
+});
+
+/** What REVIEW_GIVEN says first of the reviewer `LAND_REVIEW` of `p` that gave its FAIL. */
+function givenFail(p: Plant): string {
+	const sha = jobRecord(p, LAND_REVIEW)?.review?.sha;
+	return `job ${LAND_REVIEW} is a reviewer that gave its verdict FAIL on ${sha}, and a continue would review the same candidate again and re-roll that verdict`;
+}
+
+// R-205 Decision 6, R-178 Decision (5): a reviewer that gave its verdict is not continued, and the job it reviewed, the
+// land job, has no continuation either, so the repair of the filed FAIL is a new worker of its ticket.
+test("REVIEW_GIVEN: continue of the reviewer whose filed FAIL failed a group's land job's tip exits 1, names the worker spawn that takes over its branch in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	await landJobReview(p, id, tip, "FAIL", true);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["continue", LAND_REVIEW, "go on"]);
+	const worker = startedBy(p, readOutcome(run).next);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_GIVEN", next: "limen spawn worker F001" },
+			`${givenFail(p)}; no engine runs job ${id}, so no continuation of it fixes its blocking findings, filed as main:${LAND_REVIEW_FILE}: a new worker of ticket F001 takes over limen/${id} and fixes them, then review the new tip\n`,
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-205 Decision 6, R-183 Decision (2): before the filing a worker's spawn waits for it, so the refusal prints the
+// findings and names the worker spawn that follows the filing, as land's REVIEW_FAILED does.
+test("REVIEW_GIVEN: continue of the reviewer whose FAIL of a group's land job's tip is not filed yet exits 1, names its result in next and the worker spawn after it, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { id, tip } = await landedGroup(p);
+	await landJobReview(p, id, tip, "FAIL", false);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["continue", LAND_REVIEW, "go on"]);
+	assert.deepEqual(
+		[run.status, readOutcome(run), outputText(run), after],
+		[
+			1,
+			{ class: "refused", code: "REVIEW_GIVEN", next: `limen show ${LAND_REVIEW} --result` },
+			`${givenFail(p)}; read its blocking findings with limen show ${LAND_REVIEW} --result; no engine runs job ${id}, so no continuation of it fixes them: once they are filed on main, limen spawn worker F001 starts a new worker of ticket F001 that takes over limen/${id} and fixes them, then review the new tip\n`,
+			before,
+		],
+		run.stderr,
+	);
+});
+
+// R-205 Decision 6, D-181 (5): only Limen's commands write the board, and the land job, which no continue resumes, holds
+// the final team's change of it, so the worker that takes over its branch restores it, with the continuation's words.
+test("BRANCH_CHANGES_BOARD: land of a group's land job whose branch changes spec/build.md exits 1, names the worker spawn that restores it in next, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const board = `${await readFile(join(p.root, "spec/build.md"), "utf8")}\nA line the final team added.\n`;
+	const { id, tip } = await landedGroup(p, { "spec/build.md": board });
+	await landJobReview(p, id, tip, "PASS", true);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const worker = startedBy(p, readOutcome(run).next);
+	assert.deepEqual(
+		[run.status, readOutcome(run), after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{
+				class: "refused",
+				code: "BRANCH_CHANGES_BOARD",
+				next: "limen spawn worker F001 --note 'Restore spec/build.md as it was at your base'",
+			},
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-205 Decision 6, R-165 Decision (3): the strict ticket check's fix line names the job's own way to change its branch,
+// which for the land job is the worker of its ticket that takes it over, and that line starts it as given.
+test("TICKET_CHECK_FAILED: land of a group's land job whose branch adds a failing ticket exits 1, names the worker spawn that fixes it on its fix line, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const bare = "spec/features/planned/F002-bare/ticket.md";
+	const { id, tip } = await landedGroup(p, { [bare]: "# F002 · A planned ticket with no front matter\n" });
+	await landJobReview(p, id, tip, "PASS", true);
+	const { run, before, after } = await settledRefusal(p, id, t.signal, ["land", id]);
+	const fix = outputText(run)
+		.split("\n")
+		.find((line) => line.startsWith("fix: "));
+	const worker = startedBy(p, fix?.slice("fix: ".length));
+	assert.deepEqual(
+		[run.status, readOutcome(run), fix, after, jobRecord(p, worker)?.branch],
+		[
+			1,
+			{ class: "refused", code: "TICKET_CHECK_FAILED", next: `limen land ${id}` },
+			"fix: limen spawn worker F001 --note 'Fix the tickets limen ticket check names'",
+			before,
+			`limen/${id}`,
+		],
+		run.stderr,
+	);
+	waitJob(p, worker);
+});
+
+// R-205 Decision 2: a lead that lost the output gets the same job and review again, and nothing is written.
+test("limen group land run again on a run that records its land job exits 0 with the same job and review and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { run, id, tip } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
+	const before = snapshot(p.root);
+	const again = limen(p, ["group", "land", run.id], { env: LEAD });
+	assert.deepEqual(
+		[again.status, readOutcome(again), snapshot(p.root)],
+		[0, { class: "ok", code: null, next: `limen spawn reviewer F001 --head ${tip}`, ids: { job: id } }, before],
+		again.stderr,
+	);
+});
+
+// T-38 (3): the run's landJob is the land's last step, so a land whose last step failed records the job it made when it
+// runs again, and makes no second one.
+test("group land run again after its last step failed records the land job it made in run.json and makes no second job", async (t) => {
+	const p = await groupPlant(t);
+	const { run, id, tip } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	const path = join(p.root, ".limen/groups", run.id, "run.json");
+	const { landJob: _made, ...unrecorded } = JSON.parse(await readFile(path, "utf8"));
+	await writeFile(path, `${JSON.stringify(unrecorded)}\n`);
+	const jobs = await readdir(join(p.root, ".limen/jobs"));
+	const again = limen(p, ["group", "land", run.id], { env: LEAD });
+	assert.deepEqual(
+		[
+			again.status,
+			readOutcome(again),
+			(await readRun(p.root, run.id)).landJob,
+			await readdir(join(p.root, ".limen/jobs")),
+		],
+		[0, { class: "ok", code: null, next: `limen spawn reviewer F001 --head ${tip}`, ids: { job: id } }, id, jobs],
+		again.stderr,
+	);
+});
+
+/** The refusal of `limen group land` of the run `id` by `env`, with the snapshots before and after it. */
+function refusedLand(p: Plant, id: string, env: Readonly<Record<string, string>> = LEAD) {
+	const before = snapshot(p.root);
+	const run = limen(p, ["group", "land", ...(id === "" ? [] : [id])], { env });
+	return { run, before, after: snapshot(p.root) };
+}
+
+// A-075: rounds advance in code, so a land waits for the last one to end.
+test("GROUP_NOT_FINISHED: group land of a run whose last round has not ended exits 1, names group status, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p, { finishedAt: undefined });
+	const { run: refusal, before, after } = refusedLand(p, run.id);
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal), after],
+		[1, { class: "refused", code: "GROUP_NOT_FINISHED", next: `limen group status ${run.id}` }, before],
+		refusal.stderr,
+	);
+});
+
+test("GROUP_CLOSED: group land of a closed run exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p, { closed: true, stopped: true });
+	const { run: refusal, before, after } = refusedLand(p, run.id);
+	assert.deepEqual([refusal.status, readOutcome(refusal).code, after], [1, "GROUP_CLOSED", before], refusal.stderr);
+});
+
+// T-35 (2): only the final round's job is the group's one result; with no final round there is none.
+test("GROUP_NO_FINAL: group land of a run with no final round exits 1, names its rounds, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p, { rounds: ["draft", "critique"], round: 1 });
+	const { run: refusal, before, after } = refusedLand(p, run.id);
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal).code, outputText(refusal).includes("draft → critique"), after],
+		[1, "GROUP_NO_FINAL", true, before],
+		refusal.stderr,
+	);
+});
+
+test("GROUP_NO_FINAL: group land of a run whose final job ended failed exits 1, names that job, and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const failed = [
+		{ from: null, to: "starting", at },
+		{ from: "starting", to: "running", at },
+		{ from: "running", to: "failed", at },
+	] as const;
+	const { run } = await finishedRun(p, {}, { state: "failed", transitions: failed });
+	const { run: refusal, before, after } = refusedLand(p, run.id);
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal).code, outputText(refusal).includes(FINAL_JOB), after],
+		[1, "GROUP_NO_FINAL", true, before],
+		refusal.stderr,
+	);
+});
+
+// A-029: a member's group variables are a mistake guard; landing a group's result is the lead's.
+test("GROUP_LEAD_ONLY: group land by a team member exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p);
+	const member = {
+		LIMEN_JOB: "1",
+		LIMEN_JOB_ID: FINAL_JOB,
+		LIMEN_CONTEXT_ROOT: p.root,
+		LIMEN_GROUP_ID: run.id,
+		LIMEN_TEAM_ID: "team-1",
+	};
+	const { run: refusal, before, after } = refusedLand(p, "", member);
+	assert.deepEqual([refusal.status, readOutcome(refusal).code, after], [1, "GROUP_LEAD_ONLY", before], refusal.stderr);
+});
+
+// G1.10: group land is a command of the group module.
+test("MODULE_OFF: group land with the group module off exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t, []);
+	const { run } = await finishedRun(p);
+	const { run: refusal, before, after } = refusedLand(p, run.id);
+	assert.deepEqual(
+		[refusal.status, readOutcome(refusal), after],
+		[1, { class: "refused", code: "MODULE_OFF", next: moduleRequest("group") }, before],
+		refusal.stderr,
+	);
+});
+
+// T-27 (2): run.json is data from outside, so a landJob that is no job id is damaged data, not an id to print.
+test("GROUP_RECORD: group land of a run whose landJob is no job id exits 1 and leaves the snapshot identical", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p, { landJob: "../elsewhere" });
+	const { run: refusal, before, after } = refusedLand(p, run.id);
+	assert.deepEqual([refusal.status, readOutcome(refusal).code, after], [1, "GROUP_RECORD", before], refusal.stderr);
+});
+
+// D-079: the fields R-205 adds are optional, so a run and a record written before it read as they did.
+test("a run.json and a job record written before R-205 read with no landJob and no landsGroup", async (t) => {
+	const p = await groupPlant(t);
+	const { run } = await finishedRun(p);
+	const [read, record] = [await readRun(p.root, run.id), jobRecord(p, FINAL_JOB)];
+	assert.deepEqual(
+		[Object.hasOwn(read, "landJob"), record?.state, record !== undefined && Object.hasOwn(record, "landsGroup")],
+		[false, "done", false],
+	);
+});
+
+// R-205 Change 4: close names the land job of the run's final result with its state.
+test("limen group close: a run that records its land job closes and names that job and its state", async (t) => {
+	const p = await groupPlant(t);
+	const { run, id } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	const closed = limen(p, ["group", "close", run.id], { env: LEAD });
+	assert.deepEqual(
+		[closed.status, outputText(closed).split("\n").includes(`land job ${id} of the final result: done`)],
+		[0, true],
+		`${closed.stdout}${closed.stderr}`,
+	);
+});
+
+// R-205 Decision 7, T-38: the land job is no member, so its line never fails the close; a record that cannot be read
+// gives the reading's code on that line, as a missing one gives "no record in .limen/jobs/".
+test("limen group close: a run whose land job's record is damaged closes, exits 0 and names that job with the reading's code", async (t) => {
+	const p = await groupPlant(t);
+	const { run, id } = await landedGroup(p);
+	assert.equal(waitJob(p, id), "done");
+	await lockReleased(p, id, t.signal);
+	await writeFile(join(jobDir(p, id), "record.json"), "{ damaged\n");
+	const closed = limen(p, ["group", "close", run.id], { env: LEAD });
+	const line = `land job ${id} of the final result: its record in .limen/jobs/ cannot be read (BAD_DATA)`;
+	assert.deepEqual(
+		[closed.status, closed.stdout.split("\n").includes(line), (await readRun(p.root, run.id)).closed],
+		[0, true, true],
+		`${closed.stdout}${closed.stderr}`,
 	);
 });

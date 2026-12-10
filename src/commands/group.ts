@@ -1,4 +1,5 @@
 import { closeGroup, shareFinding, showGroupStatus, startGroup, stopGroup } from "../job/group-control.ts";
+import { landGroup } from "../job/group-land.ts";
 import { advanceGroup } from "../job/group-rounds.ts";
 import { operationHandler } from "../operation.ts";
 import type { CommandText, Success } from "../outcome.ts";
@@ -45,6 +46,17 @@ export const groupStopCommand = operationHandler(async function groupStopCommand
 	out: CommandText,
 ): Promise<undefined> {
 	await stopGroup(values.get("group"), cwd, out);
+});
+/**
+ * `limen group land`: the lead's job of the group's final result, made at its tip through the runner of T-38, or the
+ * one its run records; it prints the job and the review of its tip (R-205).
+ */
+export const groupLandCommand = operationHandler(async function groupLandCommand(
+	values: Parsed,
+	cwd: string,
+): Promise<Success> {
+	const landed = await landGroup({ group: values.get("group"), again: values.commandLine() }, cwd);
+	return { next: landed.next, ids: { job: landed.id }, text: landed.text };
 });
 /** `limen group close`: the lead closes a group whose members are over. */
 export async function groupCloseCommand(values: Parsed, cwd: string, out: CommandText): Promise<undefined> {

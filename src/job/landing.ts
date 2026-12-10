@@ -42,7 +42,6 @@ import {
 	refused,
 } from "../outcome.ts";
 import { type OwnerRequest, ownerRequest } from "../owner/request.ts";
-import { limenCommand } from "../parser.ts";
 import { commandTrailer, heldAmong } from "../project/coverage-rule.ts";
 import {
 	branchTip,
@@ -93,11 +92,11 @@ import {
 	type TicketsClosed,
 } from "../spec/lanes.ts";
 import { rewriteMapSources } from "../spec/map-check.ts";
-import { checkBoard, checkMapSources, landTicketCheck } from "../spec/ticket-check.ts";
+import { type BranchFix, checkBoard, checkMapSources, continuationFix, landTicketCheck } from "../spec/ticket-check.ts";
 import { type LandFacts, landedOutcome } from "../spec/ticket-outcome.ts";
 import { laneFolders } from "../spec/tickets.ts";
 import { isTerminal, jobFeatures, recordedBranch } from "./job.ts";
-import { type LandEvidence, type LandPlace, landReading } from "./land-conditions.ts";
+import { type LandEvidence, type LandPlace, landReading, repairCommand, takeOver } from "./land-conditions.ts";
 import { dayOnlyTime, type JobRecord, type LandClosed, type Landed, textFile, writeMarker } from "./record.ts";
 import { type JobArgument, resolveJob } from "./reference.ts";
 import { ticketNumberOf, ticketRounds } from "./rounds.ts";
@@ -400,7 +399,7 @@ async function mergeChecks(
 	const held = `the run, the review and the Judgments the records hold for ${branch} at ${tip.slice(0, 12)}`;
 	const evidence = await view.hold(held, () => checkLandConditions(view, place));
 	await view.hold(`the owner files the merge of ${branch} changes`, () => checkOwnerFiles(repository, branch, tip));
-	await view.hold(`the board the merge of ${branch} changes`, () => checkBranchBoard(repository, id, tip));
+	await view.hold(`the board the merge of ${branch} changes`, () => checkBranchBoard(repository, id, record, tip));
 	const dirty = dirtyPaths(repository).paths;
 	if (dirty.length) {
 		out.line(
@@ -409,7 +408,7 @@ async function mergeChecks(
 	}
 	await view.hold(`the board of ${root}`, () => checkBoard(root));
 	await view.hold(`the picture map's sources of ${root}`, () => checkMapSources(root));
-	await checkLandGates(repository, root, { branch, tip }, id, out, request.again);
+	await checkLandGates(repository, root, { branch, tip }, branchFix(id, record), out, request.again);
 	const features = request.keepOpen ? undefined : await closingTickets(root, id, record, request.again);
 	checkNoteClose(request, features);
 	const closing = features === undefined ? undefined : { evidence, rounds: await roundsOf(root, features, view) };
@@ -1117,33 +1116,43 @@ function checkOwnerFiles(repository: string, branch: string, tip: string): undef
  * the board, `spec/build.md` (BRANCH_CHANGES_BOARD; D-181 (5), gate 2 §2, R-165 Change 2): only Limen's commands write
  * the board, generated from the ticket folders, and land's closing commit writes the one its merge generates (T-23). The
  * board is no owner file, so this is no owner request beside `checkOwnerFiles`: the job's continuation undoes its change
- * on its own branch (R-165 Decision (3)).
+ * on its own branch (R-165 Decision (3)), or for a job no engine runs, `record`'s, the worker of its ticket that takes
+ * the branch over (`repairCommand`, R-205 Decision 6).
  */
-function checkBranchBoard(repository: string, id: string, tip: string): undefined {
+function checkBranchBoard(repository: string, id: string, record: JobRecord, tip: string): undefined {
 	if (!mergePaths(repository, tip).has(BOARD)) {
 		return undefined;
 	}
 	throw refused(
 		"BRANCH_CHANGES_BOARD",
 		`the job's branch changes ${BOARD}, which only Limen's commands write`,
-		limenCommand("continue", { positionals: [id, `Restore ${BOARD} as it was at your base`] }),
+		repairCommand(id, record, `Restore ${BOARD} as it was at your base`),
 	);
 }
 /**
+ * The fix by the job `id`, of `record`, of the tickets of its branch that the strict check refuses: its continuation,
+ * or for a job no engine runs the worker spawn that takes over its branch with the instruction as its lead (`takeOver`,
+ * R-205 Decision 6).
+ */
+function branchFix(id: string, record: JobRecord): BranchFix {
+	const continuation = continuationFix(id);
+	return (instruction) => takeOver(record, ["--note", instruction])?.spawn ?? continuation(instruction);
+}
+/**
  * The strict ticket check and the test/ line cap of the merge of `job.tip`, the branch's held commit; either one
- * refuses the land, and the refusal names the branch: the check with the land's own call as `next`, the cap with the
- * ready request for a higher cap (R-068 Change 10).
+ * refuses the land, and the refusal names the branch: the check with the land's own call as `next` and the fix by the
+ * job, `fix`, on its fix lines, the cap with the ready request for a higher cap (R-068 Change 10).
  */
 async function checkLandGates(
 	repository: string,
 	root: string,
 	job: { readonly branch: string; readonly tip: string },
-	id: string,
+	fix: BranchFix,
 	out: CommandText,
 	again: string,
 ): Promise<void> {
 	const { branch, tip } = job;
-	const gate = await landTicketCheck(repository, root, tip, "HEAD", id);
+	const gate = await landTicketCheck(repository, root, tip, "HEAD", fix);
 	if (!gate.ok) {
 		throw refused(
 			"TICKET_CHECK_FAILED",

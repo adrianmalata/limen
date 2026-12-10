@@ -13,7 +13,7 @@ import { PLANT_LIMITS } from "../../src/project/limits.ts";
 import { MODULES, moduleOn, requireModule } from "../../src/project/modules.ts";
 import { copyLayout } from "../../src/project/published-copy.ts";
 import { GROUPS } from "../../src/registry.ts";
-import { JOB_ROLES } from "../../src/runtime/roles.ts";
+import { ENGINE_ROLES, JOB_ROLES } from "../../src/runtime/roles.ts";
 import { moduleRequest, republish, switchModules, testCopyRoot } from "../plant.ts";
 import { snapshot } from "../snapshot.ts";
 
@@ -63,8 +63,9 @@ test("every group the registry marks as a module is one of the six modules, by i
 	);
 });
 
-// A module's role is reachable only with its switch on, so each one names a role the package ships.
-test("every role of the role table that belongs to a module has its template in templates/", () => {
+// A module's role is reachable only with its switch on, so each one an engine runs names a role the package ships; a
+// group's land job runs no engine, so its role has no template (R-205).
+test("every role of the role table that belongs to a module and that an engine runs has its template in templates/", () => {
 	const roles = JOB_ROLES.filter((role) => role.module !== undefined);
 	assert.deepEqual(
 		roles.map((role) => [role.name, role.module]),
@@ -74,10 +75,13 @@ test("every role of the role table that belongs to a module has its template in 
 			["quality", "quality"],
 			["coordinator", "group"],
 			["group-member", "group"],
+			["group-land", "group"],
 		],
 	);
 	assert.deepEqual(
-		roles.filter((role) => !existsSync(join(PACKAGE, "templates", `${role.name}.md`))).map((role) => role.name),
+		roles
+			.filter((role) => ENGINE_ROLES.includes(role) && !existsSync(join(PACKAGE, "templates", `${role.name}.md`)))
+			.map((role) => role.name),
 		[],
 	);
 });

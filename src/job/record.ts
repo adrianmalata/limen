@@ -70,6 +70,11 @@ export type JobState = (typeof JOB_STATES)[number];
  * keeps the field data that a reader compares, never text it parses (D-243 (11)).
  */
 export const DONE_BY = ["coordinator"] as const;
+/**
+ * The form of a group's id: a run's folder below `.limen/groups/` (src/job/group-cabinet.ts), and the value of a land
+ * job's `landsGroup` (R-205).
+ */
+export const GROUP_ID = /^[a-zA-Z0-9-]+$/;
 export type DoneBy = (typeof DONE_BY)[number];
 /**
  * The kinds of a question to the owner (T-15): a decision with its options, a request with none, or the coordinator's
@@ -487,6 +492,12 @@ export type JobRecord = Facts & {
 	 * writes it; no other change takes it (`changed`). Any other job, and a record from before R-070, has none (D-079).
 	 */
 	readonly filing?: Filing;
+	/**
+	 * The group whose final result the job lands (A-045, R-205): `limen group land` makes the job with it, once, and its
+	 * `group` stays null, since land refuses a job of a group (R-203). Any other job, and a record from before R-205, has
+	 * none (D-079).
+	 */
+	readonly landsGroup?: string;
 };
 
 /**
@@ -538,8 +549,9 @@ export type Marker =
 
 /**
  * The fields a change may set; the state, the transitions and the markers are the record module's own, and the ticket
- * with its criteria, the carried judgments and its round is written once, by the job's creation (R-063 Decision 13,
- * R-069, R-177). `question` is set while the job runs (`limen ask`), and its answer only by the marker `answered`.
+ * with its criteria, the carried judgments, its round and the group it lands is written once, by the job's creation
+ * (R-063 Decision 13, R-069, R-177, R-205). `question` is set while the job runs (`limen ask`), and its answer only by
+ * the marker `answered`.
  */
 export type Fields = Partial<
 	Omit<
@@ -558,6 +570,7 @@ export type Fields = Partial<
 		| "criteriaCommit"
 		| "carried"
 		| "round"
+		| "landsGroup"
 	>
 >;
 
@@ -626,6 +639,7 @@ const RECORD_FIELDS = [
 	"question",
 	"criteriaRuns",
 	"filing",
+	"landsGroup",
 ] as const;
 
 /**
@@ -1414,13 +1428,14 @@ async function writeDeadClaim(jobDir: string): Promise<boolean> {
 /**
  * The first record of a job (state `starting`), which its creation writes once into its creation folder `folder`, with
  * `quotaAttempt` when the job is a resume after the subscription limit, its ticket's criteria when its task names a
- * ticket (R-063), the judgments a review carries over (R-177), and its review round when it is a job of a ticket's
- * rounds (R-069).
+ * ticket (R-063), the judgments a review carries over (R-177), its review round when it is a job of a ticket's rounds
+ * (R-069), and the group it lands when it is a group's land job (R-205).
  */
 export async function createRecord(
 	folder: string,
 	id: string,
-	facts: Facts & Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit" | "carried" | "round">,
+	facts: Facts &
+		Pick<JobRecord, "quotaAttempt" | "ticket" | "criteria" | "criteriaCommit" | "carried" | "round" | "landsGroup">,
 ): Promise<void> {
 	const at = new Date().toISOString();
 	const record: JobRecord = {
@@ -2237,7 +2252,13 @@ function recordOf(value: unknown, field: string): JobRecord {
 		...review,
 		...question,
 		...afterEndFields(fields, field),
+		...landsGroupField(fields, field),
 	};
+}
+/** The group a land job lands, which is optional (D-079): only a group's land job holds it (R-205). */
+function landsGroupField(fields: ReadonlyMap<string, unknown>, field: string): Pick<JobRecord, "landsGroup"> {
+	const group = matching(GROUP_ID, "a group's id");
+	return fields.has("landsGroup") ? { landsGroup: group(fields.get("landsGroup"), at(field, "landsGroup")) } : {};
 }
 /**
  * The stop request of a record: its reason, and who declared the job done when the stop did (R-186), which is optional

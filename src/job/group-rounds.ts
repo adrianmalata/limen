@@ -12,6 +12,7 @@ import { ownerState } from "../runtime/liveness.ts";
 import { TICKET_FORM } from "../spec/ticket-number.ts";
 import { startContinue } from "./continuation.ts";
 import {
+	finalJob,
 	type GroupMember,
 	type GroupRun,
 	groupLock,
@@ -226,16 +227,16 @@ async function groupResult(run: GroupRun): Promise<string> {
 		`Group ${run.feature} (${run.id}) finished round ${last + 1} of ${run.rounds.length} (${run.rounds.join(" → ")}).`,
 	];
 	// The lead decides from the teams' own words: each final message of the last round goes whole, never cut.
-	const finalJob = run.rounds[last] === "final" ? roundJobs(run, last)[0] : undefined;
-	if (!finalJob) {
+	const final = finalJob(run);
+	if (!final) {
 		lines.push(`Results of round ${last + 1} (${run.rounds[last]}), one file per team: ${roundFolder(run, last)}/`);
 	}
-	const ended = finalJob ? [finalJob] : run.teams.flatMap((team) => lastJob(run, last, team) ?? []);
+	const ended = final ? [final] : run.teams.flatMap((team) => lastJob(run, last, team) ?? []);
 	for (const job of ended) {
 		const path = `${roundFolder(run, last)}/${job.team}.md`;
 		const result = await jobText(run, job, "result");
 		const route = routeName(teamRoute(run, job.team));
-		lines.push(`${finalJob ? "Final result" : "Result"} (${job.team}, ${route}): ${path}`, ...(result ? [result] : []));
+		lines.push(`${final ? "Final result" : "Result"} (${job.team}, ${route}): ${path}`, ...(result ? [result] : []));
 	}
 	lines.push("Teams:");
 	for (const team of run.teams) {

@@ -4200,7 +4200,7 @@ Columns:
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | done |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | done |
-| R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | ready |
+| R-205 | `limen group land` makes a model-free job at the final result's tip, which checks and review pass like any job | 8 | A-045, A-075, T-35, D-254 | R-203 | M | delegated | night | yes | — | — | done |
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | planned |
@@ -6275,11 +6275,30 @@ facts of `a5159e5c` only `State:` commits.
   content. Round 1 `PASS`, six notes: one fixed by the main session in `docs/groups.md` (`job`, D-053 (2)), five
   without change (`review.md`). Gate 3869/3869, tools 840/840; `fails-before.mjs` 7 of 18 at HEAD. No night default:
   its Decisions 1 and 2 are `limen-rebuild-105`'s, under D-183 and D-186.
+- R-205 `done` (commit `R-205:`), started at `3972b42d` (its facts of `a5159e5c` held; only `docs/groups.md:101` moved
+  to `:103` after R-204, corrected in `ticket.md`). `limen group land <group>` makes a `group-land` job (no engine,
+  `ROLE_NO_ENGINE` for spawn and continue) `done` at creation on `limen/<id>` at the final job's tip, no worktree;
+  its done end writes the criteria run, the ticket's reviewer reviews it, `limen land` merges it; `landsGroup` and
+  `landJob` optional (D-079); a rerun prints the recorded job. Three review rounds, each `PASS`, two of fixes by
+  fresh implementers: round 1's note 2 (land's `REVIEW_FAILED` after a FAIL of the land job named a continuation that
+  refuses `JOB_NO_WORKTREE` with no `next`) became Decision 5, and the two refusals of the kind round 2's implementer
+  found became Decision 6, added to the same round before its review (every land and continue refusal now names the
+  ticket's worker spawn, and `JOB_NO_WORKTREE` of the land job names it in `next`); round 2's notes 1 and 2 (`group
+  close` failing after its write on a damaged land job record; a `--note` over 120 words) became Decisions 7 and 8,
+  the last round. The ticket's Rollback was false for job records (Decision 4, text only). Gate 3901/3901, tools
+  840/840; `fails-before.mjs` 39 of 111 at HEAD. Open, in `outcome.md` → Open points: commands outside land and
+  continue (`CRITERIA_FAILED` and `CRITERIA_NOT_RUN` on a reviewer spawn, `UNLANDED_WORK`, `ticket check`'s fix line,
+  the one-more-round wake, `limen status`) still name a continuation of the land job; each chain now ends in the
+  worker spawn through `JOB_NO_WORKTREE`, without the instruction. No night default.
+- No `ready` ticket is left in stage 8, so the night ends with `no-ticket`; no question for Adrian.
 
-Next (for the night run of 2026-12-10/11, then `limen-rebuild-106` at the runner's end; stage 8: R-192–R-201,
-R-203, R-204, R-209, R-212, R-079, R-080 and R-167 `done`; R-205 `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and
-R-211 `planned`):
-0. The night run goes on with R-205. Done before, by D-257 and D-227 (2): D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
+Next (for `limen-rebuild-106` at the runner's end, by D-257; stage 8: R-192–R-201, R-203–R-205, R-209, R-212, R-079,
+R-080 and R-167 `done`; none `ready`; R-077, R-078, R-202, R-206–R-208, R-210 and R-211 `planned`):
+0. The night run ended `no-ticket` after R-204 and R-205 (`.night/status.json`); by D-257 the session checks its drafts
+   of R-207 (after R-204), R-206 (after R-205) and R-210 at the new HEAD, makes them `ready` and restarts the night
+   with `--until 07:00`. R-206's `ticket.md` weighs the wake lines of R-205's open point (the one-more-round wake names
+   a continuation of the land job) and R-205's `group land` `next` (the review spawn, whose `CRITERIA_FAILED` names that
+   continuation). Done before, by D-257 and D-227 (2): D-024's preflight (`node --test adrian-rebuild/tools/test-night.mjs`,
    `test-handover.mjs`, no `.night/lock` and no `night.mjs` running, `HEAD` equal to `origin/adrian-rebuild`, a clean
    tree, a new `claude -p` listing `rebuild-implementer` and `rebuild-reviewer`), then `nohup node
    adrian-rebuild/tools/night.mjs --until 07:00` with stdout and stderr appended to `adrian-rebuild/.night/launcher.log`,

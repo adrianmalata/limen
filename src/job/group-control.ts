@@ -39,7 +39,7 @@ import { roundNames } from "./group-packet.ts";
 import { teamJobLabel } from "./group-rounds.ts";
 import { parseDuration, SESSION_ID } from "./job.ts";
 import { holdJobSlots } from "./job-slots.ts";
-import { readRecord, transition } from "./record.ts";
+import { type JobRecord, readRecord, transition } from "./record.ts";
 import { checkedSpawn, type SpawnedRecord, type SpawnPlan, startChecked } from "./spawning.ts";
 import { stopJob } from "./stopping.ts";
 
@@ -534,8 +534,8 @@ export async function shareFinding(
 	const finding = [...(word === undefined ? [] : [word]), ...words].join(" ");
 	return (await shareEvent(identity, finding, "finding", team)).id;
 }
-/** The group the lead names for `command`; a member is refused. */
-async function leadGroup(given: string | undefined, cwd: string, command: string): Promise<GroupIdentity> {
+/** The group the lead names for `command`; a member is refused with GROUP_LEAD_ONLY. */
+export async function leadGroup(given: string | undefined, cwd: string, command: string): Promise<GroupIdentity> {
 	const { identity } = await selectedGroup(given, cwd);
 	// A member is known by its group variables (`groupIdentity`), a mistake guard, not a boundary (A-029). No state
 	// condition refuses without them: a caller that names the group passes as its lead when its session (`leadSession`),
@@ -693,11 +693,13 @@ function stopCause(error: unknown): Pick<MemberFailure, "class" | "remedy"> {
 /**
  * `limen group close`: marks the run closed once every member job is over and no member worktree holds uncommitted Git
  * work. A member whose worktree is gone or is no Git checkout has none; close names that folder, and prune removes it
- * afterwards.
+ * afterwards. A run that records the land job of its final result gets a line with that job's state (R-205); the land
+ * job is no member, so it never holds a close back. Its line is read before the write, so no failure after the write
+ * comes from it (T-38, R-205 Decision 7).
  */
 export async function closeGroup(given: string | undefined, cwd: string, out: CommandText): Promise<void> {
 	const identity = await leadGroup(given, cwd, "close");
-	const lost = await groupLock(
+	const { lost, landLine } = await groupLock(
 		`${groupPath(identity.run)}/launch`,
 		async () => {
 			const run = await readRun(identity.run.root, identity.run.id);
@@ -721,15 +723,40 @@ export async function closeGroup(given: string | undefined, cwd: string, out: Co
 					folders.set(tree, `${name}: ${tree} is no Git checkout, so it holds no Git work; prune removes it`);
 				}
 			}
+			const landLine = run.landJob === undefined ? undefined : await landJobLine(run.root, run.landJob);
 			run.closed = true;
 			run.stopped = true;
 			await saveJson(`${groupPath(run)}/run.json`, run);
-			return [...folders.values()];
+			return { lost: [...folders.values()], landLine };
 		},
 		"wait",
 	);
 	for (const line of lost) {
 		out.line(line);
 	}
+	if (landLine !== undefined) {
+		out.line(landLine);
+	}
 	out.line("group closed; clean member paths released for ordinary pruning");
+}
+/**
+ * The line of `limen group close` for the land job `id` of the project at `root` (R-205 Change 4): its state, `landed`
+ * with the commit once its land merged it, or that `.limen/jobs/` holds no record of it, as once the seat sweep's daily
+ * retire moved it to the archive. A record that the read refuses, damaged (BAD_DATA) or an older Limen's
+ * (NOT_MIGRATED), gives the refusal's code on the line, since the land job is no member and its record decides nothing
+ * of the close (R-205 Decision 7); a failure of the file system to open it is no reading of the record and goes on.
+ */
+async function landJobLine(root: string, id: string): Promise<string> {
+	const line = (state: string) => `land job ${id} of the final result: ${state}`;
+	let record: JobRecord | undefined;
+	try {
+		record = await readRecord(`${root}/.limen/jobs/${id}`);
+	} catch (error) {
+		if (!(error instanceof LimenError)) {
+			throw error;
+		}
+		return line(`its record in .limen/jobs/ cannot be read (${error.code})`);
+	}
+	const state = record?.landed ? `landed in ${record.landed.sha.slice(0, 12)}` : record?.state;
+	return line(state ?? "no record in .limen/jobs/");
 }

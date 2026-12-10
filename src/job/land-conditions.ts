@@ -8,7 +8,8 @@ import { shownField } from "../boundary.ts";
 import { LimenError, type Refusal, refused } from "../outcome.ts";
 import { limenCommand } from "../parser.ts";
 import { branchTip, changedPaths, holdsCommit } from "../project/git.ts";
-import { failedRunText } from "./criteria-output.ts";
+import { jobRole } from "../runtime/roles.ts";
+import { failedRunNote, failedRunText } from "./criteria-output.ts";
 import { isTerminal, repositoryOf } from "./job.ts";
 import { filedOnMain } from "./prior-findings.ts";
 import { type CriteriaRun, type JobRecord, jobFoldersSync, readRecordSync, startOrder } from "./record.ts";
@@ -206,10 +207,11 @@ function short(sha: string): string {
  * The refusal of the run at the tip (A-031 (7)), RUN_NOT_PASSED, or undefined when it counts as passed: it passed, or is
  * `not run` only for a change that touches only `spec/` with every other result passed (`countsAsPassed`, D-243 (5)); a
  * record of no ticket that holds no run needs none (D-243 (7)). A failed run names each failed ID with its command, its
- * end and the tail the record holds (A-031 (8)), and continues the writing job in `next` with an instruction code
- * builds from those IDs, in the words a review's spawn refuses it with (`failedRunText`); a run that has not ended, and
+ * end and the tail the record holds (A-031 (8)), and has the writing job change its branch in `next` with an
+ * instruction code builds from those IDs, in the words a review's spawn refuses it with (`failedRunText`,
+ * `repairCommand`), cut to the lead's word limit for a worker's spawn (`failedRunNote`); a run that has not ended, and
  * a writing job that has not ended, name the land again, whose wake comes; a run not run, and none at the tip of a
- * finished job, show the job, whose continuation ends it done at its tip, which Limen then runs.
+ * finished job, show the job, and say what ends it done at its tip again, which Limen then runs (`runRepair`).
  */
 function runRefusal(at: At): Refusal | undefined {
 	const { id, jobDir, record } = at.writer;
@@ -223,14 +225,13 @@ function runRefusal(at: At): Refusal | undefined {
 	}
 	const of = `Limen's run of the criteria of job ${id} at ${short(at.tip)}, the commit this land merges,`;
 	const show = limenCommand("show", { positionals: [id] });
-	const rerun = `limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs`;
+	const { fix, rerun } = runRepair(at);
 	if (run?.outcome === "failed") {
 		const { lines, instruction } = failedRunText(jobDir, run, record.criteria);
-		const fix = "continue the job to make each failed ID pass, and its done end runs them again";
 		return refused(
 			"RUN_NOT_PASSED",
 			[`land refused: ${of} failed, and ${ONLY_PASSED}; ${fix}:`, criteriaLineWithReason(run), ...lines].join("\n"),
-			limenCommand("continue", { positionals: [id, instruction] }),
+			repairCommand(id, record, instruction, failedRunNote(run, record.criteria, show)),
 		);
 	}
 	if (run?.outcome === "pending") {
@@ -255,6 +256,29 @@ function runRefusal(at: At): Refusal | undefined {
 		`land refused: job ${id} has no passed run, since ${why}; ${ONLY_PASSED}, and ${rerun}`,
 		show,
 	);
+}
+
+/**
+ * What a refusal of the run at the tip of `at` says mends it: `fix`, for a failed run, the continuation of the writing
+ * job that makes each failed ID pass, and `rerun`, for a run not run or none at the tip, the continuation that ends the
+ * job done at its tip again, which Limen then runs. A writing job no engine runs has no continuation, so a new worker of
+ * its ticket that takes over the branch does either in its place (`takeOver`, R-205 Decision 6).
+ */
+function runRepair(at: At): { readonly fix: string; readonly rerun: string } {
+	const { id, record } = at.writer;
+	const worker = takeOver(record);
+	if (worker === undefined) {
+		return {
+			fix: "continue the job to make each failed ID pass, and its done end runs them again",
+			rerun: `limen continue ${id} "instruction" ends the job done at its tip, which Limen then runs`,
+		};
+	}
+	const instead = noContinuation(id);
+	const newWorker = `a new worker of ticket ${worker.code}`;
+	return {
+		fix: `${instead} makes each failed ID pass: ${newWorker} takes over ${at.branch} and makes each pass, and its done end runs them again`,
+		rerun: `${instead} ends it done again: ${worker.spawn} starts ${newWorker} that takes over ${at.branch} and ends done at its tip, which Limen then runs`,
+	};
 }
 
 /**
@@ -385,7 +409,8 @@ function movedSince(since: readonly string[] | undefined): string {
 /**
  * REVIEW_FAILED for the newest review `review`, a FAIL: at the tip, its findings are fixed by a continuation of the
  * writing job once Limen filed the review on main (R-070, `filedOnMain`), whose task names that file on a line of
- * its own (R-183), so the instruction names the review alone (R-185 Decision (4)), else `limen show` prints them; at
+ * its own (R-183), so the instruction names the review alone (R-185 Decision (4)), else `limen show` prints them, and a
+ * writing job no engine runs has no continuation, so a new worker of its ticket takes over the branch (`takeOver`); at
  * an older commit, the branch moved since, so a review of the tip is due, and so it is for a FAIL whose record names no
  * commit.
  */
@@ -402,6 +427,10 @@ function failedRefusal(at: At, review: Held): Refusal {
 			reviewOfTip(at),
 		);
 	}
+	const worker = takeOver(at.writer.record);
+	if (worker !== undefined) {
+		return takenOverRefusal("REVIEW_FAILED", head, review, { writer: at.writer.id, branch: at.branch, worker });
+	}
 	const findings = filedOnMain(review.record.filing);
 	const writer = at.writer.id;
 	if (findings !== undefined) {
@@ -416,6 +445,65 @@ function failedRefusal(at: At, review: Held): Refusal {
 		`${head}; read its blocking findings with limen show ${review.id} --result, fix them in a continuation of job ${writer}, then review the new tip`,
 		limenCommand("show", { positionals: [review.id], flags: ["--result"] }),
 	);
+}
+
+/**
+ * The worker spawn of the ticket of the writing job `record`, with `flags`, that takes over its branch in place of a
+ * continuation, for a job no engine runs, a group's land job, which no continue resumes, since it holds no worktree
+ * (JOB_NO_WORKTREE): a worker of a ticket takes over the branch of the ticket's newest finished job with unlanded work
+ * (R-181 Decision (2), R-205 Decisions 5 and 6). Undefined for a job an engine runs, which its continuation repairs, and
+ * for one of no ticket, which no worker of a ticket's number takes over. Every refusal of land and continue that would
+ * name a continuation of the job names this spawn in its place.
+ */
+export function takeOver(record: JobRecord, flags: readonly string[] = []): TicketSpawn | undefined {
+	return jobRole(record.role ?? "worker")?.engine === false ? ticketSpawn("worker", record, flags) : undefined;
+}
+
+/**
+ * The command that changes the branch of the writing job `id`, of `record`, by `instruction`: its continuation, or for
+ * a job no engine runs the worker spawn that takes over its branch with `note` as its lead (`takeOver`, `--note`,
+ * T-07), as a continuation's task is its instruction (R-205 Decision 6). `note` is the instruction unless the caller
+ * gives one that keeps to the lead's word limit (`failedRunNote`, R-205 Decision 8).
+ */
+export function repairCommand(id: string, record: JobRecord, instruction: string, note = instruction): string {
+	return takeOver(record, ["--note", note])?.spawn ?? limenCommand("continue", { positionals: [id, instruction] });
+}
+
+/** Why no continuation repairs the writing job `id`, which no engine runs, as a refusal says it (`takeOver`). */
+export function noContinuation(id: string): string {
+	return `no engine runs job ${id}, so no continuation of it`;
+}
+
+/** The branch of a writing job no engine runs, `writer`, that `worker`, a new worker of its ticket, takes over. */
+type TakenOver = { readonly writer: string; readonly branch: string; readonly worker: TicketSpawn };
+
+/**
+ * `code`, headed `head`, for a FAIL, `review`, at the tip of a branch whose writing job no engine runs (`takeOver`): a
+ * new worker of its ticket takes over the branch and fixes the findings. Its task names the review once Limen filed it
+ * on main (R-183), so with the file the worker's spawn is `next`; before then `limen show` prints the findings, and the
+ * message names the spawn after the filing, since a worker's spawn waits for it (FINDINGS_NOT_FILED). Land's
+ * REVIEW_FAILED and continue's REVIEW_GIVEN of the reviewer give it (R-205 Decisions 5 and 6).
+ */
+export function takenOverRefusal(
+	code: "REVIEW_FAILED" | "REVIEW_GIVEN",
+	head: string,
+	review: { readonly id: string; readonly record: Pick<JobRecord, "filing"> },
+	{ writer, branch, worker }: TakenOver,
+): Refusal {
+	const of = `${noContinuation(writer)} fixes`;
+	const newWorker = `a new worker of ticket ${worker.code}`;
+	const fix = `takes over ${branch} and fixes them, then review the new tip`;
+	const findings = filedOnMain(review.record.filing);
+	if (findings !== undefined) {
+		return refused(
+			code,
+			`${head}; ${of} its blocking findings, filed as ${findings}: ${newWorker} ${fix}`,
+			worker.spawn,
+		);
+	}
+	const show = limenCommand("show", { positionals: [review.id], flags: ["--result"] });
+	const after = `once they are filed on main, ${worker.spawn} starts ${newWorker} that ${fix}`;
+	return refused(code, `${head}; read its blocking findings with ${show}; ${of} them: ${after}`, show);
 }
 
 /**
@@ -443,16 +531,37 @@ function judgmentRefusal(at: At, review: Held | undefined, spec: boolean): Refus
 	);
 }
 
-/**
- * The spawn of a reviewer of the tip of the land at `at`, by its ticket's number (R-181), which reviews the branch of
- * the ticket's newest finished worker with unlanded work, pinned to the tip by `--head`, so a branch that moves before
- * it starts refuses it; null for a job of no ticket, since only a ticket's number names a reviewer's spawn.
- */
+/** The spawn of a reviewer of the tip of the land at `at` (`tipReview`). */
 function reviewOfTip(at: At): string | null {
-	const code = at.record.ticket === undefined ? undefined : ticketNumberOf(at.record.ticket);
+	return tipReview(at.record, at.tip);
+}
+
+/**
+ * The spawn of a reviewer of `tip`, the tip of the job of `record`, by its ticket's number (R-181), which reviews the
+ * branch of the ticket's newest finished job with unlanded work, pinned to the tip by `--head`, so a branch that moves
+ * before it starts refuses it; null for a job of no ticket, since only a ticket's number names a reviewer's spawn. A
+ * land's refusal names it, and so does `limen group land` for the job it makes (R-205).
+ */
+export function tipReview(record: Pick<JobRecord, "ticket" | "repo">, tip: string): string | null {
+	return ticketSpawn("reviewer", record, ["--head", tip])?.spawn ?? null;
+}
+
+/** A spawn by a ticket's number: the number, and the spawn's command line. */
+export type TicketSpawn = { readonly code: string; readonly spawn: string };
+
+/**
+ * The spawn of a `role` of the ticket of the job of `record` by the ticket's number (R-181), with `flags` and the
+ * record's workspace repository; undefined for a job of no ticket, since only a ticket's number names such a spawn.
+ */
+function ticketSpawn(
+	role: "reviewer" | "worker",
+	record: Pick<JobRecord, "ticket" | "repo">,
+	flags: readonly string[],
+): TicketSpawn | undefined {
+	const code = record.ticket === undefined ? undefined : ticketNumberOf(record.ticket);
 	if (code === undefined) {
-		return null;
+		return undefined;
 	}
-	const repo = at.record.repo ? ["--repo", at.record.repo] : [];
-	return limenCommand("spawn", { positionals: ["reviewer", code], flags: ["--head", at.tip, ...repo] });
+	const repo = record.repo ? ["--repo", record.repo] : [];
+	return { code, spawn: limenCommand("spawn", { positionals: [role, code], flags: [...flags, ...repo] }) };
 }
