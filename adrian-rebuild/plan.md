@@ -4171,7 +4171,7 @@ Columns:
 | R-077 | The group prompts say what the code does | 8 | G1.2, T-35, D-122, D-251, D-254 | R-203, R-204, R-205, R-206, R-207, R-208 | S | pair | day-after | — | — | 8.1 | planned |
 | R-199 | Code parses a synthesis result and checks each quote in a fetched source | 8 | T-35, T-08, A-034, D-251 | — | M | delegated | night | — | — | — | done |
 | R-200 | `limen research submit` queues a question, and a scanner refuses one that holds a secret or names no source | 8 | G1.11, G2, T-18, T-10, T-25, A-014, D-251 | R-044, R-199 | M | delegated | night | — | — | — | done |
-| R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | planned |
+| R-201 | The research account's seat tool installs the spool and a service that scans each request again | 8 | G1.11, G2, A-004, D-251, D-255 | R-200 | M | delegated | night | — | systemd | 8.2 | ready |
 | R-202 | Limen files the reports and the judgment, starts the judge after both, and counts open divergences in the wake | 8 | G1.11, A-046, A-016, §6, T-35, T-37, D-121, D-236, D-251 | R-059, R-070, R-198, R-199, R-200, R-201, R-210, R-211 | M | delegated | night | yes | — | 8.2 | planned |
 | R-203 | A group's job lands only through its group: land refuses a member by its record, and the environment checks are mistake guards | 8 | A-029, D-254 | — | S | delegated | night | — | — | — | planned |
 | R-204 | Peer batches are JSON data under a fixed header, and a member's tool result keeps its structured content | 8 | A-069, D-254 | — | M | delegated | night | — | pi | 8.1 | planned |
