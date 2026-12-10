@@ -1,5 +1,5 @@
 // The fixture of root's install of the engine (seat/engine-setup.ts) for the tests that run it: a folder that counts as
-// root's alone, with a password file, a project registry and the folder of the stores of logins, and a fake npm that
+// root's alone, with a password file, a project registry and the folders of the stores of logins, and a fake npm that
 // unpacks Pi, the bridge and Claude Code into the staging tree, so a test gets the layout the install itself makes.
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -20,6 +20,11 @@ const GID = process.getgid?.() ?? 1000;
  * or nobody's when the tests run as root, so the account is never root's.
  */
 export const AGENTS_UID = UID === 0 ? 65_534 : UID;
+/**
+ * The uid of the fixtures' research account, which must differ from the agents' and from root's (D-251 (8)): an
+ * ordinary account cannot give a file to it, so the fixture's owner seam gives the test's own uid in its place.
+ */
+export const RESEARCH_UID = AGENTS_UID === 65_534 ? 65_533 : AGENTS_UID + 1;
 const NOW = Date.parse("2026-12-01T12:00:00Z");
 
 export type Fixture = {
@@ -28,16 +33,20 @@ export type Fixture = {
 	readonly root: string;
 	/** The folder of the agents' stores of logins, in place of /var/lib/limen-engine-auth. */
 	readonly stores: string;
+	/** The folder of the research account's stores of logins, in place of /var/lib/limen-research-auth. */
+	readonly researchStores: string;
 	readonly passwd: string;
 	/** A project of the agents' registry, with no running job until a test gives it one. */
 	readonly project: string;
+	/** Each path the tool gave an owner through the owner seam, with the uid it asked for, in order. */
+	readonly owned: Array<readonly [string, number]>;
 };
 
 /**
  * A folder of the test, root's alone as far as the root-owned check goes (LIMEN_ROOT_UID, LIMEN_ROOT_TOP), holding a
- * password file with root's account and the agents' account, whose home has a registry that names one project, or with
- * `registry` false none, as on a seat where no project is registered yet, the folder that holds the stores of logins
- * in place of /var/lib, and no install root yet.
+ * password file with root's account, the agents' account, whose home has a registry that names one project, or with
+ * `registry` false none, as on a seat where no project is registered yet, and the research account, the folder that
+ * holds the folders of the stores of logins in place of /var/lib, and no install root yet.
  */
 export async function fixture(t: TestContext, { registry = true } = {}): Promise<Fixture> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "limen-engine-tool-")));
@@ -50,13 +59,26 @@ export async function fixture(t: TestContext, { registry = true } = {}): Promise
 		await writeFile(join(home, ".limen", "projects"), `${project}\n`);
 	}
 	const passwd = join(dir, "passwd");
-	// Root's home lies in the fixture, with no registry, since the running-job check reads every home's.
-	const accounts = [`root:x:0:0:root:${join(dir, "root")}:/bin/sh`, `agents:x:${AGENTS_UID}:${GID}::${home}:/bin/sh`];
+	// Root's home and the research account's lie in the fixture, with no registry, since the running-job check reads
+	// every home's.
+	const accounts = [
+		`root:x:0:0:root:${join(dir, "root")}:/bin/sh`,
+		`agents:x:${AGENTS_UID}:${GID}::${home}:/bin/sh`,
+		`research:x:${RESEARCH_UID}:${GID}::${join(dir, "research")}:/bin/sh`,
+	];
 	await writeFile(passwd, `${accounts.join("\n")}\n`);
 	const lib = join(dir, "lib");
 	await mkdir(lib);
 	await chmod(lib, 0o755);
-	return { dir, root: join(dir, "engine"), stores: join(lib, "limen-engine-auth"), passwd, project };
+	return {
+		dir,
+		root: join(dir, "engine"),
+		stores: join(lib, "limen-engine-auth"),
+		researchStores: join(lib, "limen-research-auth"),
+		passwd,
+		project,
+		owned: [],
+	};
 }
 
 /** What the fake npm did, and what it answers: the latest Claude Code, and the integrity it gives each package. */
@@ -220,7 +242,11 @@ export function fakeNpm(npm: Npm): Runner {
 	};
 }
 
-/** The tool's input for the fixture `f`, run by root for the agents' account, with the fake npm `npm`. */
+/**
+ * The tool's input for the fixture `f`, run by root for the agents' account, with the fake npm `npm`. Its owner seam
+ * records each path and the uid the tool asks for in `f.owned` and gives that uid only when the test runs as root,
+ * else the test's own, the one other owner an ordinary account may give a file (R-209 Decision 4).
+ */
 export function input(f: Fixture, npm: Npm, args: readonly string[] = ["install", "--account", "agents"]): EngineInput {
 	return {
 		args,
@@ -231,7 +257,12 @@ export function input(f: Fixture, npm: Npm, args: readonly string[] = ["install"
 		now: () => NOW,
 		run: fakeNpm(npm),
 		move: atomicRename,
+		owner: (path, uid) => {
+			f.owned.push([path, uid]);
+			return UID === 0 ? uid : UID;
+		},
 		root: f.root,
 		stores: f.stores,
+		researchStores: f.researchStores,
 	};
 }

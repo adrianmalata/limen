@@ -1,5 +1,6 @@
-// src/platform/engine-install.ts: the packages of root's install of the engine, the paths below it and of the agents'
-// stores of logins at the constants and under the test knob, and the version an installed package's package.json names.
+// src/platform/engine-install.ts: the packages of root's install of the engine, the paths below it and of the agents' and
+// the research account's stores of logins at the constants and under the test knob, and the version an installed
+// package's package.json names.
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,9 +12,10 @@ import { withEnvironment } from "../environment.ts";
 
 /**
  * The paths below the install root `root`, written out with the package names, so a renamed package shows as a moved
- * path here (T-25 (1)), and the agents' stores of logins in the folder `stores`, each named after its agent folder.
+ * path here (T-25 (1)), the agents' stores of logins in the folder `stores` and the research account's in the folder
+ * `researchStores`, each named after its agent folder.
  */
-function pathsBelow(root: string, stores: string) {
+function pathsBelow(root: string, stores: string, researchStores: string) {
 	return {
 		root,
 		pi: `${root}/node_modules/@earendil-works/pi-coding-agent`,
@@ -22,28 +24,38 @@ function pathsBelow(root: string, stores: string) {
 		claudeCode: `${root}/node_modules/@anthropic-ai/claude-code`,
 		agentFolder: `${root}/pi-agent`,
 		coordinatorAgentFolder: `${root}/coordinator-agent`,
+		researchAgentFolder: `${root}/research-agent`,
 		stores,
 		agentStore: `${stores}/pi-agent.json`,
 		coordinatorAgentStore: `${stores}/coordinator-agent.json`,
+		researchStores,
+		researchAgentStore: `${researchStores}/research-agent.json`,
 	};
 }
 
 // T-03: a test knob is read only in test mode, so a spawner's environment that holds one changes nothing on the seat.
-// D-202: Pi locks its store of logins beside it at every read, so the stores lie outside root's tree.
-test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job's and the coordinator's agent folders below it, and their stores of logins in /var/lib/limen-engine-auth, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
+// D-202: Pi locks its store of logins beside it at every read, so the stores lie outside root's tree; D-251 (8): the
+// research account's lie in a folder of its own, since the agents' folder is the agents' account's alone.
+test("the install is /opt/limen-engine with the packages of Pi, the bridge and Claude Code and the job's, the coordinator's and the research agent folders below it, the agents' stores of logins in /var/lib/limen-engine-auth and the research account's in /var/lib/limen-research-auth, also when LIMEN_ENGINE_DIR is set outside test mode", (t) => {
 	withEnvironment(t, { LIMEN_TEST_MODE: "0", LIMEN_ENGINE_DIR: "/elsewhere" });
-	assert.deepEqual(engineInstall(), pathsBelow("/opt/limen-engine", "/var/lib/limen-engine-auth"));
-});
-
-test("in test mode LIMEN_ENGINE_DIR names the folder in place of /opt/limen-engine, with the same paths below it and the stores of logins in the folder beside it", (t) => {
-	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
-	assert.deepEqual(engineInstall(), pathsBelow("/fixture/engine", "/fixture/engine-auth"));
-});
-
-test("an install laid out below another root, as the staging tree, keeps the stores of logins in the folder it is given", () => {
 	assert.deepEqual(
-		engineInstallAt("/opt/limen-engine.new", "/var/lib/limen-engine-auth"),
-		pathsBelow("/opt/limen-engine.new", "/var/lib/limen-engine-auth"),
+		engineInstall(),
+		pathsBelow("/opt/limen-engine", "/var/lib/limen-engine-auth", "/var/lib/limen-research-auth"),
+	);
+});
+
+test("in test mode LIMEN_ENGINE_DIR names the folder in place of /opt/limen-engine, with the same paths below it and both folders of stores of logins beside it", (t) => {
+	withEnvironment(t, { LIMEN_ENGINE_DIR: "/fixture/engine" });
+	assert.deepEqual(
+		engineInstall(),
+		pathsBelow("/fixture/engine", "/fixture/engine-auth", "/fixture/engine-research-auth"),
+	);
+});
+
+test("an install laid out below another root, as the staging tree, keeps both folders of stores of logins it is given", () => {
+	assert.deepEqual(
+		engineInstallAt("/opt/limen-engine.new", "/var/lib/limen-engine-auth", "/var/lib/limen-research-auth"),
+		pathsBelow("/opt/limen-engine.new", "/var/lib/limen-engine-auth", "/var/lib/limen-research-auth"),
 	);
 });
 

@@ -2,7 +2,8 @@
 (`seat/engine-setup.ts`) zawsze buduje w drzewie folder agenta `research-agent/` z ustawieniami bridge'a bez źródeł
 ustawień i linkiem `auth.json` do magazynu loginów poza drzewem; z flagą `--research <konto>` zakłada folder magazynów
 konta research (jego, 0700, magazyn 0600). Odmawia konta research równego kontu agentów albo roota. Uruchamianie
-pytania (R-210) i logowanie Adriana w kroku 8.2 są poza zakresem. Stan: napisany 10.12, gotowy na noc. -->
+pytania (R-210) i logowanie Adriana w kroku 8.2 są poza zakresem. Stan: napisany 10.12; w nocy dwa domyślne
+rozstrzygnięcia (fikstura testu seat-check i szew zmiany właściciela magazynu w testach), w toku. -->
 
 # R-209 Root's engine install gives the research account an agent folder and a store of logins
 
@@ -78,6 +79,10 @@ pytania (R-210) i logowanie Adriana w kroku 8.2 są poza zakresem. Stan: napisan
      stores folder;
    - `--research` naming root's account, the agents' account, or an account the password file lacks exits 1 before
      npm runs; `--research` with no name or with words after it exits 2 with the usage.
+6. **Seat check's fixture** (`adrian-rebuild/tools/test-seat-check.mjs`, Decision 3): `engineTree` also builds
+   `research-agent/` with its `claude-bridge.json` and root's link `auth.json` to the research store, since
+   `adrian-rebuild/tools/seat-check.mjs` takes its 5.3 link checks from `storeLinks` and needs no change; the file's
+   Polish summary follows.
 
 ## Out of scope
 
@@ -97,6 +102,7 @@ pytania (R-210) i logowanie Adriana w kroku 8.2 są poza zakresem. Stan: napisan
 - AC-6: `git grep -n "research" -- seat/engine-setup.ts src/platform/engine-install.ts src/platform/job-agent-folder.ts` → exit 0, each of the three files among the matches (exit 1 at `d2860c87`).
 - AC-7 (judgment): the research account's store and folder are that account's alone, the tree stays root's alone with
   exactly the links `storeLinks` names, and nothing of the job's or the coordinator's folders or stores changes.
+- AC-8: `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0 (Decision 3; the gate does not run it).
 
 ## Migration
 
@@ -119,3 +125,21 @@ Settled by `limen-rebuild-105` under D-183 and D-186, each Adrian's to overturn 
 1. The research stores folder is `/var/lib/limen-research-auth`, beside `/var/lib/limen-engine-auth`, a folder of its
    own since the agents' stores folder is the agents' account's with mode 0700 (fact 1; inventory §1.2).
 2. B16's refusal while the runner is active goes to R-210 (Out of scope), since the unit it asks about is R-210's.
+
+Night defaults, for Adrian to confirm in the morning (night run of 2026-12-10/11, settled under D-183 and D-186 and
+D-054 (2) (b), on the first implementer's `BLOCKED`):
+3. Change 2's third `storeLinks` entry makes 21 cases of `adrian-rebuild/tools/test-seat-check.mjs` fail (840 tools
+   tests, 819 pass): `seat-check.mjs:157` takes `STORE_LINKS` from `storeLinks(ENGINE)`, `storeChecks` (`:1873`) runs
+   one 5.3 check per link, and the fixture's `engineTree` makes only the two older links. Option (a) of three: the
+   ticket's commit changes only that fixture (Change 6, AC-8), so every tools test passes at the commit and the seat
+   check keeps one list of links (T-25), as R-150's Decision 1 did for its 5.19 case. Rejected: (b) a seat check of the
+   research folder's settings beside the job's and the coordinator's (`seat-check.mjs:1843-1853`), past the ticket's
+   scope while nothing on the seat runs from that folder yet; it goes to `outcome.md` → Open points, for R-210, whose
+   runner first reads it; (c) a second list of links for the research folder, against Change 2 and T-25.
+4. The tests run as an ordinary account, which cannot give a file to another uid, while the research account must
+   differ from the agents' (whose fixture uid is the test's own). `EngineInput` gains a seam beside its `move` and
+   `run`, through which every change of a store's owner goes (the agents' and the research account's): on the seat it
+   takes the uid unchanged; the fixture records each path and uid and gives its own uid unless it runs as root. The
+   store's owner is still set inside `atomicWrite`, before the file gets its name. The research test asserts the
+   modes (0700, 0600), the `{}` content, and that the tool asked for the research account's uid for exactly the
+   research stores folder and its store; as root it also asserts the owner.

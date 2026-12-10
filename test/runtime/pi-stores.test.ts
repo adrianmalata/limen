@@ -54,7 +54,10 @@ const READ_ONLY_SKIP =
 /** The mode of an agent folder that is not the agents' to write: read and enter for everyone, write for no one. */
 const READ_ONLY = 0o555;
 
-/** The two agent folders that root's install makes, each with the store of logins its `auth.json` links to (D-202). */
+/**
+ * The agent folders of the agents' account that root's install makes, each with the store of logins its `auth.json`
+ * links to (D-202).
+ */
 const AGENT_FOLDERS = [
 	{ name: "job agent folder", folder: "agentFolder", store: "agentStore" },
 	{ name: "coordinator agent folder", folder: "coordinatorAgentFolder", store: "coordinatorAgentStore" },

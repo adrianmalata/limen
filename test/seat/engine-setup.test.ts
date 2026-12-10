@@ -1,7 +1,7 @@
 // seat/engine-setup.ts on fixtures: root's install of Pi, the bridge and Claude Code into a staging tree beside the
 // install root, through a fake npm that the injected runner stands for, with Claude Code's native binary in place of its
-// placeholder, the job's and the coordinator's agent folders and the agents' stores of logins outside the tree, then
-// the swap that keeps the tree before it.
+// placeholder, the job's, the coordinator's and the research agent folders, the agents' stores of logins and, with
+// --research, the research account's outside the tree, then the swap that keeps the tree before it.
 import assert from "node:assert/strict";
 import {
 	chmodSync,
@@ -12,10 +12,11 @@ import {
 	readFileSync,
 	readlinkSync,
 	rmSync,
+	type Stats,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { runEngine } from "../../seat/engine-setup.ts";
@@ -37,24 +38,40 @@ import {
 	nativeBytes,
 	npmWith,
 	PLACEHOLDER,
+	RESEARCH_UID,
 	UID,
 } from "./engine-setup-fixture.ts";
 
 const JOB = "2026-12-01-demo-1a2b3c4d";
+/** The tool's words that name the fixture's research account beside its agents' account (D-251 (8)). */
+const RESEARCH = ["install", "--account", "agents", "--research", "research"];
+/** The usage that every usage error prints, which names both forms of the tool's words. */
+const USAGE = "usage: node /opt/limen/seat/engine-setup.ts install --account <agents> [--research <research>]";
 
-/** Every path below `folder` with its kind and content, in order: what a test compares before and after a run. */
+/**
+ * Every path below `folder` with its kind and content, a link with its target, in order: what a test compares before
+ * and after a run. A link is not followed, since the research agent folder's leads to no store until root names the
+ * research account (D-251 (8)).
+ */
 function treeOf(folder: string): string[] {
 	if (!existsSync(folder)) {
 		return [];
 	}
 	const listed: string[] = [];
+	const shown = (entry: string, info: Stats): string => {
+		if (info.isDirectory()) {
+			return `${entry}/`;
+		}
+		if (info.isSymbolicLink()) {
+			return `${entry} -> ${readlinkSync(entry)}`;
+		}
+		return `${entry} ${(info.mode & 0o777).toString(8)} ${readFileSync(entry, "utf8")}`;
+	};
 	const walk = (path: string): void => {
 		for (const name of readdirSync(path).sort()) {
 			const entry = join(path, name);
 			const info = lstatSync(entry);
-			listed.push(
-				info.isDirectory() ? `${entry}/` : `${entry} ${(info.mode & 0o777).toString(8)} ${readFileSync(entry, "utf8")}`,
-			);
+			listed.push(shown(entry, info));
 			if (info.isDirectory()) {
 				walk(entry);
 			}
@@ -356,6 +373,23 @@ test("the coordinator agent folder beside the job agent folder holds claude-brid
 	);
 });
 
+// D-255 (2): a research run works in no project checkout, so its Claude Code loads no settings file; every install
+// makes the folder, so the research runner finds it whether or not root has named the research account yet.
+test("every install, one without --research too, makes the research agent folder beside the coordinator's, holding claude-bridge.json naming the installed Claude Code's claude entry with no settings source, and auth.json", async (t) => {
+	const f = await fixture(t);
+	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
+	const install = engineInstallAt(f.root);
+	const settings = JSON.parse(readFileSync(join(install.researchAgentFolder, "claude-bridge.json"), "utf8"));
+	assert.deepEqual(
+		[install.researchAgentFolder, readdirSync(install.researchAgentFolder).sort(), settings],
+		[
+			join(f.root, "research-agent"),
+			["auth.json", "claude-bridge.json"],
+			{ provider: { pathToClaudeCodeExecutable: join(install.claudeCode, CLAUDE_BIN), settingSources: [] } },
+		],
+	);
+});
+
 test("the job agent folder's settings name the project as Claude Code's one settings source and the coordinator agent folder's none", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
@@ -591,12 +625,72 @@ test("any other words than install --account <name> exit 2 with the usage", asyn
 		["install", "--account", "Agents!"],
 	];
 	const runs = await Promise.all(words.map((args) => runEngine(input(f, npm, args))));
-	const usage = "usage: node /opt/limen/seat/engine-setup.ts install --account <agents>";
 	assert.deepEqual(
-		runs.map((run) => [run.code, run.stderr.includes(usage)]),
+		runs.map((run) => [run.code, run.stderr.includes(USAGE)]),
 		words.map(() => [2, true]),
 	);
 	assert.deepEqual([npm.calls, existsSync(f.root), existsSync(f.stores)], [[], false, false]);
+});
+
+// D-251 (8): the research account is the one more account root names, by the one flag after --account.
+test("--research with no name, with a name that is no system account name, before --account or with words after it exits 2 with the usage, before npm runs", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	const words = [
+		["install", "--account", "agents", "--research"],
+		["install", "--account", "agents", "--research", "Research!"],
+		["install", "--research", "research", "--account", "agents"],
+		[...RESEARCH, "--now"],
+	];
+	const runs = await Promise.all(words.map((args) => runEngine(input(f, npm, args))));
+	assert.deepEqual(
+		runs.map((run) => [run.code, run.stderr.includes(USAGE)]),
+		words.map(() => [2, true]),
+	);
+	assert.deepEqual([npm.calls, existsSync(f.root), existsSync(f.researchStores)], [[], false, false]);
+});
+
+// G2 B2c: a research run has an open network and its own Claude login and reaches neither the repos nor the agents'
+// home, so the research account is neither root's nor the agents', by its name or its uid.
+for (const { what, name, said } of [
+	{ what: "root's account", name: "root", said: "refused: root has uid 0, root's; " },
+	{
+		what: "the agents' account",
+		name: "agents",
+		said: `refused: agents is the agents' account (agents, uid ${AGENTS_UID}); `,
+	},
+	{
+		what: "an account with the agents' uid",
+		name: "twin",
+		said: `refused: twin is the agents' account (agents, uid ${AGENTS_UID}); `,
+	},
+	{
+		what: "no account of the password file",
+		name: "nobody-here",
+		said: "refused: the account nobody-here does not exist",
+	},
+]) {
+	test(`a --research that names ${what} is refused with exit 1 before npm runs`, async (t) => {
+		const f = await fixture(t);
+		await appendFile(f.passwd, `twin:x:${AGENTS_UID}:0::${join(f.dir, "twin")}:/bin/sh\n`);
+		const npm = npmWith("2.1.0");
+		const run = await runEngine(input(f, npm, ["install", "--account", "agents", "--research", name]));
+		assert.deepEqual(
+			[run.code, npm.calls, existsSync(f.root), existsSync(f.stores), existsSync(f.researchStores)],
+			[1, [], false, false, false],
+			run.stderr,
+		);
+		assert.ok(run.stderr.includes(said), run.stderr);
+	});
+}
+
+test("a --research whose line in the password file holds no uid ends the install with exit 4 naming the file, before npm runs", async (t) => {
+	const f = await fixture(t);
+	await appendFile(f.passwd, `broken:x:none:0::${join(f.dir, "broken")}:/bin/sh\n`);
+	const npm = npmWith("2.1.0");
+	const run = await runEngine(input(f, npm, ["install", "--account", "agents", "--research", "broken"]));
+	assert.deepEqual([run.code, npm.calls, existsSync(f.root)], [4, [], false], run.stderr);
+	assert.ok(run.stderr.includes(`the line of broken in ${f.passwd} holds no uid`), run.stderr);
 });
 
 test("an --account that names no account of the password file is refused with exit 1 before npm runs", async (t) => {
@@ -617,19 +711,20 @@ test("an --account that names root's account is refused with exit 1 before npm r
 
 // D-202: Pi 1.5.1 locks its store of logins at every read with a folder beside the file a link names, so the store
 // lies where the agents' account writes, outside root's tree, which stays root's alone.
-test("D-202: in each agent folder auth.json is a link, root's, to that folder's store of logins outside the tree", async (t) => {
+test("D-202: in each agent folder auth.json is a link, root's, to that folder's store of logins outside the tree, the research agent folder's to the research account's store", async (t) => {
 	const f = await fixture(t);
 	assert.equal((await runEngine(input(f, npmWith("2.1.0")))).code, 0);
-	const install = engineInstallAt(f.root, f.stores);
+	const install = engineInstallAt(f.root, f.stores, f.researchStores);
 	const link = (folder: string) => {
 		const path = join(folder, "auth.json");
 		return [lstatSync(path).isSymbolicLink(), lstatSync(path).uid, readlinkSync(path)];
 	};
 	assert.deepEqual(
-		[link(install.agentFolder), link(install.coordinatorAgentFolder)],
+		[link(install.agentFolder), link(install.coordinatorAgentFolder), link(install.researchAgentFolder)],
 		[
 			[true, UID, join(f.stores, "pi-agent.json")],
 			[true, UID, join(f.stores, "coordinator-agent.json")],
+			[true, UID, join(f.researchStores, "research-agent.json")],
 		],
 	);
 });
@@ -707,4 +802,120 @@ test("a folder above the stores of logins that others can write ends the install
 		run.stderr,
 	);
 	assert.ok(run.stderr.includes(`${lib} is writable by its group or by others (mode 777)`), run.stderr);
+});
+
+/** The research agent folder's store of logins in the fixture `f`'s folder of the research account's stores. */
+const researchStore = (f: Fixture) => join(f.researchStores, "research-agent.json");
+
+// D-251 (8), D-202: the research account runs Pi with a login of its own, which Pi locks beside its store, so the
+// store lies in a folder that account alone writes. The tests run as an ordinary account, which can give a file to no
+// other uid, so they read the uid the tool asked for from the owner seam, and the owner itself only as root.
+test("D-251: --research makes the research stores folder with mode 0700 and in it the research agent folder's store, {} with mode 0600, both given to the research account", async (t) => {
+	const f = await fixture(t);
+	const run = await runEngine(input(f, npmWith("2.1.0"), RESEARCH));
+	assert.equal(run.code, 0, run.stderr);
+	const mode = (path: string) => lstatSync(path).mode & 0o7777;
+	assert.deepEqual(
+		[
+			mode(f.researchStores),
+			readdirSync(f.researchStores),
+			mode(researchStore(f)),
+			readFileSync(researchStore(f), "utf8"),
+		],
+		[0o700, ["research-agent.json"], 0o600, "{}\n"],
+	);
+	assert.deepEqual(f.owned, [
+		[f.stores, AGENTS_UID],
+		[join(f.stores, "pi-agent.json"), AGENTS_UID],
+		[join(f.stores, "coordinator-agent.json"), AGENTS_UID],
+		[f.researchStores, RESEARCH_UID],
+		[researchStore(f), RESEARCH_UID],
+	]);
+	if (UID === 0) {
+		assert.deepEqual([lstatSync(f.researchStores).uid, lstatSync(researchStore(f)).uid], [RESEARCH_UID, RESEARCH_UID]);
+	}
+});
+
+test("an install with --research says the research stores folder and the store it made, a line each", async (t) => {
+	const f = await fixture(t);
+	const run = await runEngine(input(f, npmWith("2.1.0"), RESEARCH));
+	const lines = run.stdout.split("\n");
+	assert.deepEqual(
+		[
+			lines.includes(`the stores of logins: ${f.researchStores}, research's with mode 0700`),
+			lines.includes(`made ${researchStore(f)}, {} with mode 0600`),
+		],
+		[true, true],
+		run.stdout,
+	);
+});
+
+// D-202: the research store holds the login the owner gives the research account, which a next install must not lose.
+test("a research store that is there already is kept as it is by the next install with --research", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm, RESEARCH))).code, 0);
+	writeFileSync(researchStore(f), '{"other":{"type":"api_key","key":"dummy-not-a-secret"}}');
+	chmodSync(researchStore(f), 0o640);
+	npm.latest = "2.2.0";
+	const run = await runEngine(input(f, npm, RESEARCH));
+	assert.deepEqual(
+		[run.code, readFileSync(researchStore(f), "utf8"), lstatSync(researchStore(f)).mode & 0o7777],
+		[0, '{"other":{"type":"api_key","key":"dummy-not-a-secret"}}', 0o640],
+		run.stderr,
+	);
+	assert.ok(run.stdout.split("\n").includes(`kept ${researchStore(f)} as it was`), run.stdout);
+});
+
+test("an install without --research makes no research stores folder and asks for no owner of the research account", async (t) => {
+	const f = await fixture(t);
+	const run = await runEngine(input(f, npmWith("2.1.0")));
+	assert.deepEqual(
+		[run.code, existsSync(f.researchStores), f.owned.some(([, uid]) => uid === RESEARCH_UID)],
+		[0, false, false],
+		run.stderr,
+	);
+});
+
+test("an install without --research leaves a research stores folder that is there as it was", async (t) => {
+	const f = await fixture(t);
+	const npm = npmWith("2.1.0");
+	assert.equal((await runEngine(input(f, npm, RESEARCH))).code, 0);
+	chmodSync(f.researchStores, 0o750);
+	chmodSync(researchStore(f), 0o640);
+	const before = [lstatSync(f.researchStores).mode, ...treeOf(f.researchStores)];
+	npm.latest = "2.2.0";
+	const run = await runEngine(input(f, npm));
+	assert.deepEqual(
+		[run.code, lstatSync(f.researchStores).mode, ...treeOf(f.researchStores)],
+		[0, ...before],
+		run.stderr,
+	);
+});
+
+test("with --research, a folder above the research stores folder that others can write ends the install with exit 4 naming it, before any store is made", async (t) => {
+	const f = await fixture(t);
+	const open = join(f.dir, "open");
+	await mkdir(open);
+	await chmod(open, 0o777);
+	const researchStores = join(open, "limen-research-auth");
+	const run = await runEngine({ ...input(f, npmWith("2.1.0"), RESEARCH), researchStores });
+	assert.deepEqual(
+		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), existsSync(f.stores), existsSync(researchStores)],
+		[4, false, false, false, false],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes(`${open} is writable by its group or by others (mode 777)`), run.stderr);
+});
+
+test("with --research, a file where the research stores folder belongs ends the install with exit 4 naming it, before the swap", async (t) => {
+	const f = await fixture(t);
+	await writeFile(f.researchStores, "not a folder\n");
+	const run = await runEngine(input(f, npmWith("2.1.0"), RESEARCH));
+	assert.deepEqual(
+		[run.code, existsSync(f.root), existsSync(`${f.root}.new`), readFileSync(f.researchStores, "utf8")],
+		[4, false, false, "not a folder\n"],
+		run.stderr,
+	);
+	assert.ok(run.stderr.includes(`${f.researchStores}, the folder of the stores of logins, is a file`), run.stderr);
 });

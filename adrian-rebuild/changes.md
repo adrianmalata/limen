@@ -1,6 +1,6 @@
 <!-- PL: Dziennik zmian przebudowy Limena: jeden wpis na zamknięty ticket R-NNN, tylko dopisywany, najnowszy na dole.
 Każdy wpis wskazuje pliki, źródła (A-NNN, T-NN), dowód, status pomiaru, commit (po temacie „R-NNN:”, D-009) i sposób
-wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 7 w toku; wpisy: R-008, R-010, R-011, R-001, R-088,
+wycofania; wpis wchodzi do commitu swojego ticketu. Stan: etap 8 w toku; wpisy: R-008, R-010, R-011, R-001, R-088,
 R-002, R-003, R-004, R-005, R-006, R-007, R-009, R-012, R-013, R-014, R-090, R-091, R-015, R-016, R-018, R-017, R-020,
 R-019, R-021, R-022, R-093, R-094, R-089, R-023, R-095, R-096, R-092, R-024, R-025, R-097, R-099, R-026, R-030, R-033,
 R-027, R-028, R-031, R-035, R-100, R-029, R-032, R-034, R-036, R-037, R-087, R-098, R-101, R-102, R-103, R-038, R-111,
@@ -11,7 +11,8 @@ R-134, R-122, R-135, R-137, R-139, R-061, R-143, R-147, R-148, R-149, R-150, R-1
 R-154, R-158, R-063, R-064, R-065, R-068, R-144, R-153, R-155, R-159, R-163, R-160, R-161, R-162, R-157, R-156, R-066,
 R-164, R-165, R-168, R-166, R-170, R-169, R-172, R-175, R-173, R-171, R-174, R-176, R-069, R-070, R-072, R-067, R-075,
 R-145, R-177, R-184, R-071, R-178, R-180, R-074, R-076, R-181, R-182, R-183, R-073, R-138, R-179, R-185, R-186, R-187,
-R-188, R-190, R-189, R-191. -->
+R-188, R-190, R-189, R-191, R-192, R-193, R-194, R-196, R-195, R-197, R-079, R-080, R-198, R-167, R-199, R-200, R-201,
+R-203, R-209. -->
 
 # Changes
 
@@ -1575,3 +1576,11 @@ computed when it is read. `check.mjs` checks both (`tools/changes-entries.mjs`).
 - Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; groups are off on every project)
 - Commit: R-203
 - Rollback: git revert $(git log --format=%H --grep='^R-203:' adrian-rebuild --)
+
+## 2026-12-10 R-209 Root's engine install gives the research account an agent folder and a store of logins
+- What: `src/platform/engine-install.ts` (`research-agent`, `/var/lib/limen-research-auth` and its store `research-agent.json` in `EngineInstall`; the usage names `[--research <research>]`), `src/platform/job-agent-folder.ts` (`RESEARCH_SETTING_SOURCES = []`, the third `storeLinks` entry), `seat/engine-setup.ts` (`install --account <agents> [--research <research>]`; the research account refused when it is root's, the agents' by name or uid, or missing; every run builds `research-agent/`; with the flag the research stores folder 0700 and its store 0600; the owner seam `EngineInput.owner`), `docs/seat/README.md` (`## Engine`, `## Research`), `adrian-rebuild/tools/test-seat-check.mjs` (the fixture's research folder and link); tests in `test/seat/engine-setup.test.ts`, `test/seat/engine-setup-fixture.ts`, `test/platform/engine-install.test.ts`, `test/platform/job-agent-folder.test.ts` and a comment in `test/runtime/pi-stores.test.ts`
+- Why: G1.11, G2 (B2c), D-251 (8), D-255 (1) and (2) (B16); night defaults `ticket.md` → Decisions 3 and 4
+- Proof: `node adrian-rebuild/tools/gate.mjs --out node_modules/.rebuild-review/R-209.gate` → exit 0 (3864/3864, tools 840/840); `node adrian-rebuild/tools/fails-before.mjs --out node_modules/.rebuild-review/R-209.fails` → exit 0 (19 of 67 tests fail at HEAD); `node --test adrian-rebuild/tools/test-seat-check.mjs` → exit 0 (354/354); review PASS in round 1
+- Measurement: unmeasured (plan.md → Measurement: M-10, the new tests in the gate's time; the research account's real owner and its login are checks of seat step 8.2)
+- Commit: R-209
+- Rollback: git revert $(git log --format=%H --grep='^R-209:' adrian-rebuild --)

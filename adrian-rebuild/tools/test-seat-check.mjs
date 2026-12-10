@@ -11,7 +11,9 @@
    na bloku owner, z `find` kroku 5.23, że każde polecenie innego konta, którego kontrola nie podaje folderu, biegnie
    w `/`. Od R-143 atrapa ma w obu folderach agentów dowiązanie roota `auth.json` do magazynu logowań konta agentów
    poza drzewem silnika, a przypadki bloku engine psują to dowiązanie (inna nazwa, inny cel, inny właściciel, zwykły
-   plik) i folder magazynów (tryb, właściciel, folder nad nim); od R-148 atrapa ma też timer dystrybucji z plikami
+   plik) i folder magazynów (tryb, właściciel, folder nad nim); od R-209 atrapa ma też folder agenta research
+   `research-agent/` z ustawieniami bridge'a i dowiązaniem roota `auth.json` do magazynu konta research, którego
+   przed krokiem 8.2 jeszcze nie ma; od R-148 atrapa ma też timer dystrybucji z plikami
    roota, który raport pomija także z drop-inem roota, a przypadki kroku 5.19 dają jego usłudze drop-in konta agentów
    albo dowiązanie do pliku tego konta, dopisują go do raportu, zabierają z raportu timer konta i psują odczyt plików
    timera; od R-149 dwa testy kroku 5.14 sprawdzają, że kontrole czytają najnowszy job ze steerem obok starszego
@@ -710,6 +712,7 @@ function engineTree(fx) {
 	fx.on(AGENTS.name, CLAUDE_VERSION, { stdout: "2.1.9 (Claude Code)\n" });
 	fx.file(join(ENGINE.agentFolder, "claude-bridge.json"), bridgeSettings(CLAUDE_EXECUTABLE, ["project"]));
 	fx.file(join(ENGINE.coordinatorAgentFolder, "claude-bridge.json"), bridgeSettings(CLAUDE_EXECUTABLE, []));
+	fx.file(join(ENGINE.researchAgentFolder, "claude-bridge.json"), bridgeSettings(CLAUDE_EXECUTABLE, []));
 	// D-202: each agent folder's store of logins is root's link to the agents' account's store outside the tree.
 	fx.dir(ENGINE.stores, { uid: AGENTS.uid, mode: 0o700 });
 	for (const [folder, store] of [
@@ -719,6 +722,9 @@ function engineTree(fx) {
 		fx.file(store, "{}", { uid: AGENTS.uid, mode: 0o600 });
 		fx.link(join(folder, "auth.json"), store);
 	}
+	// D-251 (8): every install makes the research agent folder's link, whose store appears only when root names the
+	// research account at step 8.2, so before it the link leads to no file.
+	fx.link(join(ENGINE.researchAgentFolder, "auth.json"), ENGINE.researchAgentStore);
 	fx.link(join(ENGINE.root, "node_modules", ".bin", "pi"), "../@earendil-works/pi-coding-agent/dist/bundle/cli.js");
 }
 

@@ -454,7 +454,8 @@ zapisuje też lekcję z hookiem pytań (pytanie poza jego formą, formułka zami
 Noc 9/10.12: R-079, R-080 i R-198 zrobione; 10.12 rano hook pytań blokuje pytanie poza formą i bez niezależnego
 sprawdzenia arkusza (D-250 (4), recenzja PASS w rundzie 3). 10.12: arkusz R-078 po dwóch niezależnych sprawdzeniach
 nie zostawił pytania do Adriana; D-251 dzieli R-078 na R-199–R-202 (synteza, kolejka ze skanerem, konto badań, zapis
-raportów i sędzia) i zostawia R-078 teksty promptów (`pair`). -->
+raportów i sędzia) i zostawia R-078 teksty promptów (`pair`). Noc 10/11.12: R-209 zrobiony (instalacja silnika
+buduje folder agenta research, a z `--research` magazyn loginów konta research). -->
 
 
 
@@ -4202,7 +4203,7 @@ Columns:
 | R-206 | The lead hears a group once, by a wake whose header counts the final result's open divergences; the lead hook, its timer and the Herdr prompt go | 8 | A-080, A-082, D-122, T-35, D-254 | R-205 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-207 | A team member gets its workers' results without `limen group wait`, which goes with the registry's `movedBy` | 8 | G1.2, D-042, D-254 | R-204 | M | delegated | night | yes | pi | 8.1 | planned |
 | R-208 | Groups take their teams' routes from `routes.json`, a team's role is named apart from the coordinator, and the fixture runs | 8 | G1.2, T-18, D-254 | R-206 | M | delegated | night | yes | — | — | planned |
-| R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | ready |
+| R-209 | Root's engine install gives the research account an agent folder and a store of logins | 8 | G1.11, D-251, D-255 | — | S | delegated | night | — | pi, bridge | 8.2 | done |
 | R-210 | A runner unit runs a queued question's two researchers, one at a time, in a sandbox | 8 | G1.11, A-004, A-016, D-251, D-255 | R-201, R-209 | M | delegated | night | — | pi, systemd | 8.2 | planned |
 | R-211 | Code fetches each cited source of a report into a folder it makes after the engine ended | 8 | G1.11, T-35, D-251, D-255 | R-210 | M | delegated | night | — | — | 8.2 | planned |
 | R-212 | A queued job survives a start reading that its test rewrites | 8 | A-112, D-256 | — | S | delegated | night | — | — | — | ready |
@@ -6263,22 +6264,21 @@ and `Next`. A session's first act after `close-previous`, and a night run's firs
 with a copy of `Next`, and keeps `Next`; the session then writes its entry above `Next`, opening it with its name in
 backticks and its date in parentheses, or with `Night run`. `check.mjs` refuses a second entry and a second `Next`.
 
-`limen-rebuild-105` (2026-12-10): `close-previous` closed `limen-rebuild-104`; `log-previous` moved 2 paragraphs.
-- R-203 `done` by day: `ticket.md` from the inventory (`evidence/inventories/R-077.md` §1.4, §2, §6) and facts at
-  HEAD; the implementer `DONE` at once; the first gate 3849/3850 failed "a queued job's timeout counts from its engine's
-  start …" (`test/runtime/wrapper.test.ts`), outside the ticket: settled under D-183 and D-186 by D-133's method as
-  D-256 (10 of 10 runs of the file alone pass; finding A-112, medium: `readLoad`'s test reading catches the read's
-  failure but not `JSON.parse`'s, and the test empties the file as it rewrites it; fix ticket R-212, S, no
-  dependency); the second gate 3850/3850 (tools 840/840); review PASS in round 1, two notes rejected with reasons
-  (`review.md`), one kept as open point 5.
-- Q-165 (the night), its sheet checked by D-250 (4) (b) (version 1 missed D-227 (2)'s restart) and asked as version 2
-  with a push; Adrian: "zgodnie z rekomendacjami", D-257: the night starts at once with R-209 and R-212 `ready`
-  (`ticket.md` written by day), `--until 07:00`, and the session restarts it with R-204 and R-205 drafted meanwhile.
+Night run (2026-12-10/11, until 07:00, started 19:37 by `night.mjs`): `log-previous` moved 1 paragraph of the section
+to `state-log.md`. HEAD `19d8da6c`; since the tickets' facts of `d2860c87` only `State:` commits.
+- R-209 `done` (commit `R-209:`), started at `19d8da6c`. Every engine install builds `research-agent/` (settings
+  sources `[]`, `auth.json` root's link to `/var/lib/limen-research-auth/research-agent.json`); `--research <account>`
+  makes that folder the research account's (0700) with its store `{}` (0600), refusing root's, the agents' (by name or
+  uid) and a missing account. The first implementer's `BLOCKED` (21 cases of `tools/test-seat-check.mjs` fail on the
+  third link) settled as **night defaults** Decisions 3 (the ticket fixes that fixture only, Change 6, AC-8, as R-150's
+  Decision 1) and 4 (the owner seam `EngineInput.owner` for tests run as an ordinary account). Round 1 `PASS`, three
+  notes: one fixed by the main session in `docs/seat/README.md` → Research (D-053 (2)), two without change
+  (`review.md`). Gate 3864/3864, tools 840/840; `fails-before.mjs` 19 of 67 at HEAD.
 
 Next (for the night run of 2026-12-10/11, D-257, then `limen-rebuild-105` at the runner's end; stage 8:
-R-192–R-201, R-203, R-079, R-080 and R-167 `done`; R-209 and R-212 `ready`; R-077, R-078, R-202, R-204–R-208,
-R-210 and R-211 `planned`):
-0. The night run: R-209, then R-212 (both `ready`, no dependency, lowest ID first), by protocol steps 1–7.
+R-192–R-201, R-203, R-209, R-079, R-080 and R-167 `done`; R-212 `ready`; R-077, R-078, R-202, R-204–R-208, R-210
+and R-211 `planned`):
+0. The night run: R-212 (`ready`, no dependency), by protocol steps 1–7; R-209 is `done`.
 1. By day, or at the runner's end by D-257, the lowest `planned` ticket of stage 8 whose dependencies are `done`:
    R-204 (M, pi), R-205, R-207, R-206, R-208, R-210, R-211, R-202 by their `Depends`. Each `ticket.md`
    is written by the main session from its inventory (`evidence/inventories/R-077.md` §2, §4(b), §6 and §7 for
